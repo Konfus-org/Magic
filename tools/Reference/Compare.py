@@ -11,6 +11,11 @@
 # A point whose data states "maxNits" gets a leak row: the light Magic leaves there, which the leakNits limit judges.
 # A view whose reference lights no pixel, such as a sealed room, gets those rows alone, because a ratio to no light,
 # its colour or its noise reads nothing.
+# The rows judge contrast, not absolute brightness: Magic's light is first divided by its own median patch ratio of the
+# view and hour, its exposure against the reference, and every row and picture after that reads the relative light.
+# The absolute median prints as information and fails nothing. The leak rows stay absolute.
+# With --terms and --passes, Magic's albedo, normals and indirect diffuse light are each compared with the Cycles pass
+# of the same term (tools/Reference/Terms.py).
 # --pick prints the world position of one pixel.
 # --check-points renders nothing and answers one question: does every point of each view stay in the picture at each
 # camera angle? The pictures get the scene's look (tools/Reference/Photograph.py); the numbers stay the raw light.
@@ -25,11 +30,16 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import Camera
 import Metrics
+import Noise
 import Photograph
 import Settings
+import Suspects
+import Terms
 
 # The part of the reference's median light under which a pixel counts as unlit and stays out of the percentiles.
 FLOOR = 0.01
+# The note of a row that is information alone: it has no limit and fails nothing.
+INFORMATION = 'information: absolute brightness, never judged'
 
 
 def read_frames(paths):
@@ -85,19 +95,19 @@ def print_rows(rows):
 
 
 def write_pictures(out, magic, reference, exposure):
-    """The split picture: Magic on the left and the reference on the right, with a white line between them, at the one
-    exposure the caller gives for both. The graded light is made one time and written twice."""
-    width = magic.shape[1]
-    split = reference.copy()
-    split[:, :width // 2] = magic[:, :width // 2]
-    split[:, width // 2 - 1:width // 2 + 1] = 1e6
-    graded = Photograph.grade(split, exposure)
-    Photograph.write_photograph(os.path.join(out, 'split.png'), graded)
-    Photograph.write_photograph(os.path.join(out, 'split.jpg'), graded, scale=0.5)
-    print(f'split.png  {os.path.join(out, "split.png")}  (AgX, exposure x{exposure:.4g})')
-    print(f'split.jpg  {os.path.join(out, "split.jpg")}  (the split at half the size)')
-    return [{'file': 'split.png', 'caption': 'Magic on the left, Cycles on the right'},
-            {'file': 'split.jpg', 'caption': 'the split at half the size'}]
+    """The two whole pictures side by side: all of Magic's on the left and all of the reference's on the right, with a
+    white line between them, at the one exposure the caller gives for both. Every pixel of each picture shows, so a fault
+    in any part of the view can be seen; a picture cut in half hid what only one half held. The graded light is made one
+    time and written twice."""
+    line = np.full((magic.shape[0], 4) + magic.shape[2:], 1e6, dtype=magic.dtype)
+    both = np.concatenate([magic, line, reference], axis=1)
+    graded = Photograph.grade(both, exposure)
+    Photograph.write_photograph(os.path.join(out, 'side.png'), graded)
+    Photograph.write_photograph(os.path.join(out, 'side.jpg'), graded, scale=0.5)
+    print(f'side.png   {os.path.join(out, "side.png")}  (AgX, exposure x{exposure:.4g})')
+    print(f'side.jpg   {os.path.join(out, "side.jpg")}  (the two pictures at half the size)')
+    return [{'file': 'side.png', 'caption': 'all of Magic on the left, all of Cycles on the right'},
+            {'file': 'side.jpg', 'caption': 'the two pictures at half the size'}]
 
 
 def pick(view, pose, args):
@@ -136,6 +146,7 @@ def compare(view, pose, args):
     lit = reference_light > floor
     magic_light = np.maximum(Metrics.luminance(magic), 1e-6)
     reference_light = np.maximum(reference_light, 1e-6)
+    sky = np.zeros_like(lit)
     if args.mask:
         sky = Photograph.read_image(args.mask, 'Non-Color', channels=1)[..., 0] < 0.5
         if sky.shape != lit.shape:
@@ -144,16 +155,36 @@ def compare(view, pose, args):
 
     # The ratio over patches of pixels, where the reference's own noise cancels.
     patches = Metrics.patch_ratios(magic_light, reference_light, lit)
+    leak_magic = magic
+    term_rows, term_pictures, surfaces = [], [], None
+    if args.terms:
+        with open(args.terms, encoding='utf-8') as f:
+            term_rows, term_pictures, surfaces = Terms.compare(view, pose, json.load(f), args.passes, args.out, ~sky,
+                                                               args.glass)
 
-    # A reference that lights no patch says nothing about a ratio, a colour or a noise. Its pictures take the exposure
-    # of the leak limit, which puts that limit at the middle grey, so a leak shows.
-    if patches.size == 0:
+    # A reference that lights no patch says nothing about a ratio, a colour or a noise, and neither does the sealed room,
+    # whose every point is a leak point: its reference holds a trace of light, which the floor counts as lit. Its
+    # pictures take the exposure of the leak limit, which puts that limit at the middle grey, so a leak shows.
+    if patches.size == 0 or all('maxNits' in point for point in view['points']):
         exposure = Photograph.exposure_for_leak(Settings.limit('leakNits')['max'])
         pictures = write_pictures(args.out, magic, reference, exposure)
-        return {'rows': leak_rows(view, pose, magic, width, height), 'pictures': pictures}
+        suspects, more = write_suspects(args.out, magic, reference, magic_light, reference_light, ~sky,
+                                        Settings.limit('leakNits')['max'])
+        return {'rows': leak_rows(view, pose, leak_magic, width, height) + term_rows,
+                'pictures': more + term_pictures + pictures, 'suspects': suspects}
+
+    # Magic's exposure against the reference, which the rows take out: from here on Magic's light is relative, so that
+    # its median patch ratio is 1 and each row judges how the light is spread, not how bright it is.
+    median = float(np.median(patches))
+    scale = 1 / max(median, 1e-9)
+    frames = [frame * scale for frame in frames]
+    magic, magic_light, patches = magic * scale, magic_light * scale, patches * scale
+    print(f'exposure   Magic is x{median:.4g} the reference at the median patch: the rows take it out')
 
     exposure = Photograph.exposure_for(reference_light)
     pictures = write_pictures(args.out, magic, reference, exposure)
+    suspects, more = write_suspects(args.out, magic, reference, magic_light, reference_light, ~sky, floor)
+    pictures = more + pictures
 
     # The ratio map: grey-green is the same light, red brighter than the reference, blue darker, full at 8 times.
     stops = np.clip(np.log2(magic_light / reference_light) / 3, -1, 1)
@@ -161,16 +192,19 @@ def compare(view, pose, args):
                          np.dstack([0.5 + 0.5 * stops, 0.5 - 0.5 * np.abs(stops), 0.5 - 0.5 * stops]))
     mean_flip, flip_map = Metrics.flip(magic, reference, exposure)
     Photograph.write_png(os.path.join(args.out, 'flip.png'), flip_map)
-    pictures += [{'file': 'ratio.png', 'caption': 'red is brighter than Cycles, blue darker, full at 8 times'},
+    pictures += [{'file': 'ratio.png', 'caption': 'red is brighter than Cycles, blue darker, against the median '
+                                                  'ratio, full at 8 times'},
                  {'file': 'flip.png', 'caption': "FLIP's error map: black is no difference"}]
     print(f'ratio.png  {os.path.join(args.out, "ratio.png")}')
     print(f'flip.png   {os.path.join(args.out, "flip.png")}')
 
     still_light = [Metrics.luminance(frame) for frame in frames]
     rows = [
-        {'name': 'patch ratio median', 'value': float(np.median(patches)), 'limit': 'patchRatioMedian'},
-        {'name': 'patch ratio 10th', 'value': float(np.percentile(patches, 10)), 'limit': 'patchRatioLow'},
-        {'name': 'patch ratio 90th', 'value': float(np.percentile(patches, 90)), 'limit': 'patchRatioHigh'},
+        {'name': 'patch ratio median', 'value': median, 'limit': '', 'note': INFORMATION},
+        {'name': 'patch ratio 10th, relative', 'value': float(np.percentile(patches, 10)), 'limit': 'patchRelativeLow'},
+        {'name': 'patch ratio 90th, relative', 'value': float(np.percentile(patches, 90)),
+         'limit': 'patchRelativeHigh'},
+        {'name': 'contrast', 'value': Metrics.contrast(magic_light, reference_light, lit), 'limit': 'contrast'},
         {'name': 'fireflies in a million', 'limit': 'firefliesPerMillion',
          'value': Metrics.fireflies(still_light, reference_light)},
         {'name': 'banding', 'limit': 'bandingPart',
@@ -179,11 +213,15 @@ def compare(view, pose, args):
         {'name': 'mean FLIP', 'value': mean_flip, 'limit': 'meanFlip'},
         {'name': 'flicker', 'value': Metrics.flicker(still_light, lit), 'limit': 'flickerPart'},
     ]
+    # Where the flicker and the grain are, each as a map and its crops (tools/Reference/Noise.py).
+    noise_rows, noise_pictures = Noise.compare(args.out, frames, reference, lit, floor, surfaces)
+    rows += noise_rows
+    pictures += noise_pictures
 
     # Each point: the colour of Magic's patch against the reference's, which a limit judges, and the light that the
     # three-angle rows read.
     point_lights = []
-    print(f'{"point":<24} {"x":>5} {"y":>5} {"magic/ref":>9}  {"r/g":>11}  {"b/g":>11}')
+    print(f'{"point":<24} {"x":>5} {"y":>5} {"relative":>9}  {"r/g":>11}  {"b/g":>11}')
     for point in view['points']:
         x, y = Camera.project(view, pose, point, width, height)
         m = Camera.patch(magic, x, y, width, height)
@@ -191,18 +229,30 @@ def compare(view, pose, args):
         point_lights.append(float(Metrics.luminance(m)))
         ratio = point_lights[-1] / max(float(Metrics.luminance(r)), 1e-9)
         colour = max(abs(m[0] / m[1] / (r[0] / r[1]) - 1), abs(m[2] / m[1] / (r[2] / r[1]) - 1))
-        rows.append({'name': f'colour of {point["name"]}', 'value': colour, 'limit': 'pointColour'})
+        # The colour of a point that the reference leaves unlit is 0 over 0: it reads nothing.
+        if float(Metrics.luminance(r)) > floor:
+            rows.append({'name': f'colour of {point["name"]}', 'value': colour, 'limit': 'pointColour'})
         print(f'{point["name"]:<24} {x:5.2f} {y:5.2f} {ratio:9.2f}  '
               f'{m[0] / m[1]:5.2f}/{r[0] / r[1]:5.2f}  {m[2] / m[1]:5.2f}/{r[2] / r[1]:5.2f}')
     print(f'{"median of the picture":<24} {"":>5} {"":>5} '
-          f'{float(np.median(magic_light[lit] / reference_light[lit])):9.2f}'
+          f'{float(np.median(magic_light[lit] / reference_light[lit])) * median:9.2f}'
           f'  (over {floor:.4g} nits, {lit.mean():.0%} of the pixels)')
 
     if args.angles:
         with open(args.angles, encoding='utf-8') as f:
             rows += angle_rows(view, json.load(f), point_lights, width, height)
-    rows += leak_rows(view, pose, magic, width, height)
-    return {'rows': rows, 'pictures': pictures}
+    rows += leak_rows(view, pose, leak_magic, width, height)
+    return {'rows': rows + term_rows, 'pictures': pictures + term_pictures, 'suspects': suspects}
+
+
+def write_suspects(out, magic, reference, magic_light, reference_light, usable, floor):
+    """The patches where the two lights differ most, each as a crop at its own exposure, listed before the other
+    pictures because they are where to look first (tools/Reference/Suspects.py)."""
+    height, width = magic_light.shape
+    suspects = Suspects.find(magic_light, reference_light, usable, floor)
+    Suspects.print_table(suspects, width, height)
+    print(f'suspects   {os.path.join(out, "suspects")}')
+    return suspects, Suspects.write(out, suspects, magic, reference)
 
 
 def main():
@@ -222,6 +272,12 @@ def main():
     parser.add_argument('--pose', nargs=7, type=float, metavar=('X', 'Y', 'Z', 'QX', 'QY', 'QZ', 'QW'),
                         help="Where the camera stands and how it is turned, from the view's ReferenceView entity.")
     parser.add_argument('--mask', help='A Cycles mask of the same view, which is black where the sky shows.')
+    parser.add_argument('--terms',
+                        help="A JSON object of Magic's terms at the view's pose: \"indirect\", a list of HDR frames "
+                             'of the IndirectDiffuse view, and "albedo" and "normal", screen pictures of those views. '
+                             'Needs --passes.')
+    parser.add_argument('--passes', help='The Cycles passes of the reference, which --terms is compared with.')
+    parser.add_argument('--glass', help='The mask of the glass of the view, which the term rows leave out.')
     parser.add_argument('--check-points', metavar='JOBS',
                         help='A JSON list of [{view, poses}], where each pose is {"label", "pose"}: the places the '
                              'capture measures the view at. Prints where each point falls at each of them, and ends '
@@ -249,6 +305,8 @@ def main():
             raise SystemExit('--pick needs --depth, a screenshot of the Depth debug view of the same view.')
         pick(view, args.pose, args)
         return
+    if args.terms and not args.passes:
+        raise SystemExit('--terms needs --passes, the Cycles passes of the same view and hour.')
     if not (args.reference and args.magic and args.out and args.json):
         raise SystemExit('To compare, give --reference, --magic, --out and --json, and --angles for the three-angle '
                          'rows. To read a pixel, give --pick and --depth.')

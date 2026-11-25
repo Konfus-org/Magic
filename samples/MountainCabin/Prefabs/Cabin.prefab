@@ -52,15 +52,6 @@
         {"name": "Water tray", "components": {"Transform": {"position": {"x": -1.98, "y": 0.742, "z": 0.44}, "scale": {"x": 0.125, "y": 0.012, "z": 0.095}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300126}]}}},
         {"name": "Water", "components": {"Transform": {"position": {"x": -1.98, "y": 0.752, "z": 0.44}, "scale": {"x": 0.11, "y": 0.004, "z": 0.08}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300128}]}}},
         {"name": "Glow bead", "components": {"Transform": {"position": {"x": -1.6, "y": 0.755, "z": 0.45}, "scale": {"x": 0.025, "y": 0.025, "z": 0.025}}, "Renderer": {"model": {"id": 517}, "materials": [{"id": 300129}]}}},
-        // A brass plate on a cord from the roof, over the carpet, which turns one time in 6 seconds. The
-        // cabin-room view sees it move. Its angle comes from the time since the load, so each run shows it at the
-        // same place at the same time, and at a whole number of turns it stands where the Blender reference draws
-        // it. No point of a view is on it or on the circle that it sweeps.
-        {"name": "Turning ornament", "tags": ["ornament"], "components": {"Transform": {"position": {"x": 0.2, "y": 1.95, "z": -0.2}}, "ScriptContainer": [{"id": 100411, "degreesPerSec": 60}]},
-            "children": [
-                {"name": "Cord", "components": {"Transform": {"position": {"x": 0, "y": 0.775, "z": 0}, "scale": {"x": 0.008, "y": 0.775, "z": 0.008}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300066}]}}},
-                {"name": "Plate", "components": {"Transform": {"position": {"x": 0, "y": -0.2, "z": 0}, "scale": {"x": 0.16, "y": 0.1, "z": 0.04}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300069}]}}}
-            ]},
         {"name": "Fire", "tags": ["fire"], "components": {"Transform": {"position": {"x": 3.0, "y": 0.7, "z": 0}}, "PointLight": {"color": {"r": 1, "g": 0.423, "b": 0.1}, "intensity": 760, "range": 16, "radius": 0.15}, "ScriptContainer": [{"id": 100330, "depth": 0.4}]}}
     ]
 }

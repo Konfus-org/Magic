@@ -30,8 +30,8 @@ commands.RegisterQuery("gpu", "Prints the GPU that draws", GraphicsApi.Describe)
 `gpu` this way (see the console commands in the [README](../README.md)).
 
 To add a command that does something else, call `commands.Register` with a `System.CommandLine` `Command`, as
-Magic's own commands are. Reference the package in the csproj of the gem with
-`PrivateAssets="all" ExcludeAssets="runtime"`, so that the gem builds against it and runs on the copy that Magic
+Magic's own commands are. The RenderDoc gem adds `render-doc` this way. Reference the package in the csproj of the gem
+with `PrivateAssets="all" ExcludeAssets="runtime"`, so that the gem builds against it and runs on the copy that Magic
 loaded.
 
 Give a subject or a command a name that Magic's own do not have. The one exception is `save`: a gem's `save` takes the
@@ -192,6 +192,16 @@ Reads FBX, glTF and OBJ files into models. Provides `IAssetImporter<Model>`.
   materials. The number of slots stops at the number that a renderer has.
 - The `origin` in the `.meta` file is the point that the importer moves to (0, 0, 0) of the model.
 
+### RenderDoc
+
+Captures frames with RenderDoc, when RenderDoc started Magic, on Windows. It adds the console command
+`render-doc [--frames <n>]`, which captures the next frames that the window presents into `Captures/` beside Magic, and
+logs the path of each capture file that RenderDoc writes. A run that RenderDoc did not start logs that, and captures
+nothing. It works with any GPU provider, because RenderDoc starts and ends a capture at the presents of the window, so
+a headless run captures nothing and logs an error. `RenderDocApi.cs` binds by
+hand the calls that the gem makes, by their indices in the function table of `renderdoc_app.h`
+([RenderDoc capture](DEBUGGING.md#renderdoc-capture)).
+
 ### SdlBindings
 
 The C APIs of SDL3 and SDL_image, for the gems that use SDL. `Sdl.Error` gives the reason why the last SDL call
@@ -313,9 +323,6 @@ settings of the gem are in `VulkanGraphicsSettings`. `query Window` and `query R
 
 - In a Debug build, or with the setting `Debug.IsSyncValidationOn`, the gem turns on the Khronos validation layer if
   the Vulkan loader finds it. It logs what the layer reports ([Vulkan validation](DEBUGGING.md#vulkan-validation)).
-- When RenderDoc started Magic, the gem captures the frames that the `capture` command asks for
-  ([RenderDoc capture](DEBUGGING.md#renderdoc-capture)). `RenderDoc.cs` binds by hand the calls that the gem makes,
-  by their indices in the function table of `renderdoc_app.h`.
 - The gem publishes the GPU time of each pass and each frame, and the memory, on its `Magic.Gems.VulkanGraphics` meter.
   The tags of the meter name the Vulkan version, the GPU, its kind and its driver.
 - The memory in use is what the driver says that the process holds on the GPU, if the driver has

@@ -1,6 +1,70 @@
 {
+    "cabin-fireplace-12":  {
+                               "hash":  "2E996586DFABF61C",
+                               "pose":  {
+                                            "position":  [
+                                                             -3073.889,
+                                                             1151.7,
+                                                             -216.747
+                                                         ],
+                                            "rotation":  [
+                                                             0.169532,
+                                                             0.21315,
+                                                             -0.037584,
+                                                             0.961463
+                                                         ]
+                                        }
+                           },
+    "cabin-fireplace-16":  {
+                               "hash":  "52DE771CC33369EC",
+                               "pose":  {
+                                            "position":  [
+                                                             -3073.889,
+                                                             1151.7,
+                                                             -216.747
+                                                         ],
+                                            "rotation":  [
+                                                             0.169532,
+                                                             0.21315,
+                                                             -0.037584,
+                                                             0.961463
+                                                         ]
+                                        }
+                           },
+    "cabin-fireplace-22":  {
+                               "hash":  "BDF4C3C554F9F143",
+                               "pose":  {
+                                            "position":  [
+                                                             -3073.889,
+                                                             1151.7,
+                                                             -216.747
+                                                         ],
+                                            "rotation":  [
+                                                             0.169532,
+                                                             0.21315,
+                                                             -0.037584,
+                                                             0.961463
+                                                         ]
+                                        }
+                           },
+    "cabin-fireplace-8":  {
+                              "hash":  "D552303843FC88DC",
+                              "pose":  {
+                                           "position":  [
+                                                            -3073.889,
+                                                            1151.7,
+                                                            -216.747
+                                                        ],
+                                           "rotation":  [
+                                                            0.169532,
+                                                            0.21315,
+                                                            -0.037584,
+                                                            0.961463
+                                                        ]
+                                       }
+                          },
     "cabin-lantern-12":  {
-                             "hash":  "C697E004D338B1D5",
+                             "hash":  "A9962DD343E9A3B5",
                              "pose":  {
                                           "position":  [
                                                            -3073.212,
@@ -16,7 +80,7 @@
                                       }
                          },
     "cabin-lantern-22":  {
-                             "hash":  "DCCBF353C1DB16F1",
+                             "hash":  "683D4A87B64FE6FE",
                              "pose":  {
                                           "position":  [
                                                            -3073.212,
@@ -32,7 +96,7 @@
                                       }
                          },
     "cabin-outside-12":  {
-                             "hash":  "34B56FF77FB19A73",
+                             "hash":  "4DF3EF8A6101F668",
                              "pose":  {
                                           "position":  [
                                                            -3067.484,
@@ -48,7 +112,7 @@
                                       }
                          },
     "cabin-outside-16":  {
-                             "hash":  "DA4F30CF7B0794CC",
+                             "hash":  "94F968F70067AD00",
                              "pose":  {
                                           "position":  [
                                                            -3067.484,
@@ -64,7 +128,7 @@
                                       }
                          },
     "cabin-outside-22":  {
-                             "hash":  "4B2F3B3359440EDF",
+                             "hash":  "86BA25C643F62356",
                              "pose":  {
                                           "position":  [
                                                            -3067.484,
@@ -80,7 +144,7 @@
                                       }
                          },
     "cabin-outside-8":  {
-                            "hash":  "191BE43C951D953A",
+                            "hash":  "F99F008A45354AFA",
                             "pose":  {
                                          "position":  [
                                                           -3067.484,
@@ -96,7 +160,7 @@
                                      }
                         },
     "cabin-room-12":  {
-                          "hash":  "3CDA5852291283FA",
+                          "hash":  "A01135BF68C6363D",
                           "pose":  {
                                        "position":  [
                                                         -3076.191,
@@ -112,7 +176,7 @@
                                    }
                       },
     "cabin-room-16":  {
-                          "hash":  "87C0B19E1499A3C0",
+                          "hash":  "D8FEDAE6DA1F1EC5",
                           "pose":  {
                                        "position":  [
                                                         -3076.191,
@@ -128,7 +192,7 @@
                                    }
                       },
     "cabin-room-22":  {
-                          "hash":  "40B3C2789FF4F6BA",
+                          "hash":  "AF7B9B85C7BEA22B",
                           "pose":  {
                                        "position":  [
                                                         -3076.191,
@@ -144,7 +208,7 @@
                                    }
                       },
     "cabin-room-8":  {
-                         "hash":  "59C27C2E01AAEB7D",
+                         "hash":  "C9D161863B067689",
                          "pose":  {
                                       "position":  [
                                                        -3076.191,
@@ -160,7 +224,7 @@
                                   }
                      },
     "cabin-surfaces-12":  {
-                              "hash":  "D602FA453E0D0A22",
+                              "hash":  "0BB11620BF72813E",
                               "pose":  {
                                            "position":  [
                                                             -3074.876,
@@ -176,7 +240,7 @@
                                        }
                           },
     "cabin-surfaces-16":  {
-                              "hash":  "877EEECF454BC1C4",
+                              "hash":  "EDBEC4542117821F",
                               "pose":  {
                                            "position":  [
                                                             -3074.876,
@@ -192,7 +256,7 @@
                                        }
                           },
     "cabin-surfaces-22":  {
-                              "hash":  "FDDB5943EF8CDEB1",
+                              "hash":  "1B1BCA347675C730",
                               "pose":  {
                                            "position":  [
                                                             -3074.876,
@@ -208,7 +272,7 @@
                                        }
                           },
     "cabin-surfaces-8":  {
-                             "hash":  "E8D908CD0910BD60",
+                             "hash":  "0C29152CBA0932ED",
                              "pose":  {
                                           "position":  [
                                                            -3074.876,
@@ -224,7 +288,7 @@
                                       }
                          },
     "cabin-surfaces-close-12":  {
-                                    "hash":  "F0EB3CBAD8CC56DD",
+                                    "hash":  "C999DA42F59CA21C",
                                     "pose":  {
                                                  "position":  [
                                                                   -3075.13,
@@ -240,7 +304,7 @@
                                              }
                                 },
     "cabin-surfaces-close-22":  {
-                                    "hash":  "6FD0FAC91BFF7420",
+                                    "hash":  "438281B429CF58F8",
                                     "pose":  {
                                                  "position":  [
                                                                   -3075.13,
@@ -256,7 +320,7 @@
                                              }
                                 },
     "cabin-trees-12":  {
-                           "hash":  "F293287C63A027F5",
+                           "hash":  "CB0FBDED1676B225",
                            "pose":  {
                                         "position":  [
                                                          -3046.1,
@@ -272,7 +336,7 @@
                                     }
                        },
     "cabin-trees-16":  {
-                           "hash":  "204A60BD86D6047D",
+                           "hash":  "A3DD3D2CA82F2E82",
                            "pose":  {
                                         "position":  [
                                                          -3046.1,
@@ -288,7 +352,7 @@
                                     }
                        },
     "cabin-trees-22":  {
-                           "hash":  "7C1E65BD24AAAD09",
+                           "hash":  "3F239684B708B8BC",
                            "pose":  {
                                         "position":  [
                                                          -3046.1,
@@ -304,7 +368,7 @@
                                     }
                        },
     "cabin-trees-8":  {
-                          "hash":  "010D55B821D7FA6E",
+                          "hash":  "F3160798B90682F5",
                           "pose":  {
                                        "position":  [
                                                         -3046.1,
@@ -320,7 +384,7 @@
                                    }
                       },
     "cabin-wall-12":  {
-                          "hash":  "D96F5E8F6EEC9AED",
+                          "hash":  "B3A4F43A0081BC3B",
                           "pose":  {
                                        "position":  [
                                                         -3071.406,
@@ -336,7 +400,7 @@
                                    }
                       },
     "cabin-wall-16":  {
-                          "hash":  "74C9A86E20A31D12",
+                          "hash":  "D188EBEA95D7DE2E",
                           "pose":  {
                                        "position":  [
                                                         -3071.406,
@@ -352,7 +416,7 @@
                                    }
                       },
     "cabin-wall-22":  {
-                          "hash":  "689CA7EFC58D5AB0",
+                          "hash":  "E2D1B13D41560CD5",
                           "pose":  {
                                        "position":  [
                                                         -3071.406,
@@ -368,7 +432,7 @@
                                    }
                       },
     "cabin-wall-8":  {
-                         "hash":  "C76142F9FFE0AB07",
+                         "hash":  "431F287EC691CC97",
                          "pose":  {
                                       "position":  [
                                                        -3071.406,
@@ -384,7 +448,7 @@
                                   }
                      },
     "cabin-window-glow-12":  {
-                                 "hash":  "8510E005A1BE668B",
+                                 "hash":  "DCB18175DA8DB087",
                                  "pose":  {
                                               "position":  [
                                                                -3073.152,
@@ -400,7 +464,7 @@
                                           }
                              },
     "cabin-window-glow-16":  {
-                                 "hash":  "2C6E7F232DFD6B1A",
+                                 "hash":  "EDC5E6D69B89DB7C",
                                  "pose":  {
                                               "position":  [
                                                                -3073.152,
@@ -416,7 +480,7 @@
                                           }
                              },
     "cabin-window-glow-22":  {
-                                 "hash":  "2EC679FFECE9BA67",
+                                 "hash":  "29436FA7397DEF83",
                                  "pose":  {
                                               "position":  [
                                                                -3073.152,
@@ -432,7 +496,7 @@
                                           }
                              },
     "cabin-window-glow-8":  {
-                                "hash":  "CA42E6704861A85A",
+                                "hash":  "02E04A481FC994D7",
                                 "pose":  {
                                              "position":  [
                                                               -3073.152,
@@ -448,12 +512,12 @@
                                          }
                             },
     "leak-room-12":  {
-                         "hash":  "AC6E142689363315",
+                         "hash":  "B12D19CE28CD4C13",
                          "pose":  {
                                       "position":  [
-                                                       -3069.87,
+                                                       20000,
                                                        1150.54,
-                                                       -208.99
+                                                       19999.15
                                                    ],
                                       "rotation":  [
                                                        -0.173648,
@@ -464,12 +528,12 @@
                                   }
                      },
     "leak-room-16":  {
-                         "hash":  "19C604501EDB3776",
+                         "hash":  "3EFFFB6CEA6757AF",
                          "pose":  {
                                       "position":  [
-                                                       -3069.87,
+                                                       20000,
                                                        1150.54,
-                                                       -208.99
+                                                       19999.15
                                                    ],
                                       "rotation":  [
                                                        -0.173648,
@@ -480,12 +544,12 @@
                                   }
                      },
     "leak-room-22":  {
-                         "hash":  "64F8E390FE22AFD6",
+                         "hash":  "AD3ED2AD0A3C37F5",
                          "pose":  {
                                       "position":  [
-                                                       -3069.87,
+                                                       20000,
                                                        1150.54,
-                                                       -208.99
+                                                       19999.15
                                                    ],
                                       "rotation":  [
                                                        -0.173648,
@@ -496,12 +560,12 @@
                                   }
                      },
     "leak-room-8":  {
-                        "hash":  "085CFE609EB809D9",
+                        "hash":  "BE5667109A3AC7B7",
                         "pose":  {
                                      "position":  [
-                                                      -3069.87,
+                                                      20000,
                                                       1150.54,
-                                                      -208.99
+                                                      19999.15
                                                   ],
                                      "rotation":  [
                                                       -0.173648,

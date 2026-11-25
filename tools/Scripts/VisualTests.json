@@ -18,7 +18,6 @@
     "glideScript": 100413,
     "controllerScript": 100412,
     "flickerScript": 100330,
-    "ornamentDegreesPerSecond": 60,
     "fireIntensity": 760,
     "fireFlickerDepth": 0.4,
     "lanternIntensity": 320,
@@ -26,7 +25,8 @@
   },
   "frames": {
     "still": 6,
-    "angle": 3,
+    "angle": 4,
+    "term": 4,
     "moving": 4,
     "moveHeld": 30,
     "light": 40
@@ -34,6 +34,7 @@
   "waitFrames": {
     "settle": 120,
     "angle": 30,
+    "term": 4,
     "beforeMove": 20,
     "light": 90
   },
@@ -47,9 +48,9 @@
     "stillFloor": 0.0005
   },
   "limits": {
-    "patchRatioMedian": { "min": 0.9, "max": 1.1 },
-    "patchRatioLow": { "min": 0.8 },
-    "patchRatioHigh": { "max": 1.25 },
+    "patchRelativeLow": { "min": 0.8 },
+    "patchRelativeHigh": { "max": 1.25 },
+    "contrast": { "min": 0.8, "max": 1.25 },
     "pointColour": { "max": 0.05 },
     "pointAcrossAngles": { "max": 0.05 },
     "settleFrames": { "max": 10 },
@@ -59,11 +60,38 @@
     "bandingPart": { "max": 0.05 },
     "flickerPart": { "max": 0.1 },
     "meanFlip": { "max": 0.25 },
-    "leakNits": { "max": 0.05 }
+    "leakNits": { "max": 0.05 },
+    "termAlbedoMedian": { "max": 0.01 },
+    "termAlbedoHigh": { "max": 0.01 },
+    "termAlbedoColour": { "max": 0.015 },
+    "termNormalMedian": { "max": 0.5 },
+    "termNormalHigh": { "max": 0.5 },
+    "termIndirectRelativeLow": { "min": 0.87 },
+    "termIndirectRelativeHigh": { "max": 1.17 },
+    "termIndirectRelativePoint": { "min": 0.65, "max": 1.35 },
+    "noiseFlickerHigh": { "max": 0.042 },
+    "noiseGrainHigh": { "max": 0.016 }
+  },
+  "limitReasons": {
+    "patchRelativeLow": "The old 10th percentile limit of the patch ratio, now over the median patch ratio, so Magic's exposure does not move it.",
+    "patchRelativeHigh": "The old 90th percentile limit of the patch ratio, now over the median patch ratio, so Magic's exposure does not move it.",
+    "contrast": "A quarter either way, as the patch ratio's percentiles allow. Not yet measured over runs.",
+    "termAlbedoMedian": "About one 8-bit step of the albedo screenshot, more than 3 times the spread of 3 runs (0.0006). A second Cycles seed moves it by 0. Pixels near an edge are left out.",
+    "termAlbedoHigh": "About one 8-bit step of the albedo screenshot, more than 3 times the spread of 3 runs (0.0025).",
+    "termAlbedoColour": "3 times the spread of 3 runs (0.005).",
+    "termNormalMedian": "The 8-bit normal screenshot moves a normal by up to about 0.5 degrees, more than 3 times the spread of 3 runs (0.027). Pixels near an edge are left out.",
+    "termNormalHigh": "The 8-bit step of the normal screenshot (0.5 degrees), more than 3 times the spread of 3 runs (0.096).",
+    "termIndirectRelativeLow": "A second Cycles seed against the first gives a 10th percentile of 0.875, less 3 times the spread of 3 runs (0.002). Measured when the median was 1, so it holds over the median.",
+    "termIndirectRelativeHigh": "A second Cycles seed against the first gives a 90th percentile of 1.14, plus 3 times the spread of 3 runs (0.010). Measured when the median was 1, so it holds over the median.",
+    "termIndirectRelativePoint": "3 times the spread of 3 runs (0.118), more than a second Cycles seed against the first moves a point (0.27). Measured when the median was 1, so it holds over the median.",
+    "noiseFlickerHigh": "3 times the spread of 3 runs (0.014). The reference does not flicker.",
+    "noiseGrainHigh": "A second Cycles seed against the first gives 0.0155, more than 3 times the spread of 3 runs (0.004)."
   },
   "proposed": [
-    "patchRatioMedian", "patchRatioLow", "patchRatioHigh", "firefliesPerMillion", "bandingPart", "flickerPart",
-    "meanFlip", "leakNits"
+    "patchRelativeLow", "patchRelativeHigh", "contrast", "firefliesPerMillion", "bandingPart", "flickerPart",
+    "meanFlip", "leakNits", "termAlbedoMedian", "termAlbedoHigh", "termAlbedoColour", "termNormalMedian",
+    "termNormalHigh", "termIndirectRelativeLow", "termIndirectRelativeHigh", "termIndirectRelativePoint",
+    "noiseFlickerHigh", "noiseGrainHigh"
   ],
   "tolerances": {
     "default": 0.05,
@@ -71,10 +99,15 @@
     "flickerPart": 0.25,
     "bandingPart": 0.35,
     "pointColour": 0.35,
-    "pointAcrossAngles": 1.5
+    "pointAcrossAngles": 1.5,
+    "firefliesPerMillion": 0.15,
+    "noiseFlickerHigh": 0.15,
+    "noiseGrainHigh": 0.1,
+    "termIndirectRelativePoint": 0.15
   },
   "proposedTolerances": [
-    "patchRatioMedian", "patchRatioLow", "patchRatioHigh", "meanFlip", "gpuFrameMs", "flickerPart", "bandingPart",
-    "pointColour", "pointAcrossAngles", "firefliesPerMillion"
+    "patchRelativeLow", "patchRelativeHigh", "contrast", "meanFlip", "gpuFrameMs", "flickerPart", "bandingPart",
+    "pointColour", "pointAcrossAngles", "firefliesPerMillion", "noiseFlickerHigh", "noiseGrainHigh",
+    "termIndirectRelativePoint"
   ]
 }

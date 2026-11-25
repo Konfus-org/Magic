@@ -15,8 +15,9 @@ line. A typed option can omit the `--` at its start.
 - `exit` ends the run.
 - `save <name>` saves the game, and `load <name>` puts the game back as that save holds it. The save gem adds them
   ([SaveFiles](GEMS.md#savefiles)). A project that does not list the gem has neither.
-- `capture [--frames <n>]` captures the next frame, or the next `n` frames, with RenderDoc into `Captures/` beside
-  Magic, when RenderDoc started Magic ([RenderDoc capture](DEBUGGING.md#renderdoc-capture)).
+- `render-doc [--frames <n>]` captures the next frame, or the next `n` frames, with RenderDoc into `Captures/` beside
+  Magic, when RenderDoc started Magic. The project must list the RenderDoc gem
+  ([RenderDoc capture](DEBUGGING.md#renderdoc-capture)).
 
 ### Entities
 
@@ -66,6 +67,9 @@ cycle at it (`set Day.Hour 12`), or set the rotation of each light. The lights a
 - `open <domain>` opens a domain of the project that runs, by its path or its name, in place of the world. It puts
   the player at the spawn of the domain.
 - `set player.transform.position 10 2 5` moves the player.
+- `view <view>` puts the player's camera at a reference view: the entity tagged `render-reference` that is named
+  `ReferenceView.<Name>`, as `view cabin-wall` or `view ReferenceView.CabinWall`. `view` alone lists the views. A script
+  that turns the player goes on turning it, and the field of view stays.
 - `spawn <prefab> [x y z]` puts a prefab, by its path or its name, at the position that you give. Without a
   position, it puts the prefab a few metres in front of the player. It prints the ids of the entities that it made
   as JSON.

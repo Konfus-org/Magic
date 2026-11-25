@@ -18,6 +18,25 @@ function Get-MagicPath([string] $Configuration = 'Debug') {
     return $magic
 }
 
+# Points the Vulkan loader at the validation layer of the newest SDK under C:\VulkanSDK when the loader would find
+# none: no VK_ADD_LAYER_PATH is set, and no SDK registered its layer in the registry, as an SDK unpacked by hand
+# does not. Without the layer a Debug run, or a run with Debug.IsSyncValidationOn, validates nothing. Windows only.
+function Set-ValidationLayerPath {
+    if ([System.Environment]::OSVersion.Platform -ne 'Win32NT' -or $env:VK_ADD_LAYER_PATH) { return }
+    $manifest = 'VkLayer_khronos_validation.json'
+    foreach ($hive in 'HKLM:', 'HKCU:') {
+        $key = Get-Item "$hive\SOFTWARE\Khronos\Vulkan\ExplicitLayers" -ErrorAction SilentlyContinue
+        if ($key -and @($key.Property | Where-Object { $_ -like "*$manifest" -and (Test-Path $_) }).Count -gt 0) {
+            return
+        }
+    }
+    $bin = Get-ChildItem 'C:\VulkanSDK' -Directory -ErrorAction SilentlyContinue |
+        Sort-Object { [version] ($_.Name -replace '[^0-9.]', '') } -Descending |
+        ForEach-Object { Join-Path $_.FullName 'Bin' } |
+        Where-Object { Test-Path (Join-Path $_ $manifest) } | Select-Object -First 1
+    if ($bin) { $env:VK_ADD_LAYER_PATH = $bin }
+}
+
 # The .magic file of a project: -Project as given, or the one .magic file in it when it is a folder. Relative paths
 # start at the repository root.
 function Resolve-ProjectFile([string] $Project, [string] $Root) {

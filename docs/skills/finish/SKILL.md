@@ -41,12 +41,13 @@ flowchart TD
 3. Run the validate and stamp command at the level of the branch: for a root branch, the highest level of its slices.
    If a test fails, fix the cause. Do not make the test weaker, skip it or delete it.
 4. For a change at the visual level, open each screenshot that the command printed and examine it. If the change shows
-   only where the samples do not go, take a screenshot there with the screenshot command.
+   only where the samples do not go, take a screenshot there with the screenshot command. For a change to what the
+   engine draws, also get the blind review of the [rendering skill](../rendering/SKILL.md#the-blind-review).
 5. Write the summary:
    - What changed and why. Give the reason for each hunk where it is not clear. Keep the fix and the cleanup apart.
      For a root branch, one line for each slice.
    - The level that you validated at, your assumptions, and what you did not check. For a visual change, what the
-     screenshots show.
+     screenshots show, and the answers of the blind review with what you did about each fault.
    - Each type, member, field and parameter that you added, and the caller that needs it. Remove each one that has no
      caller (Simplest first).
    - The next work that you propose, in one line.

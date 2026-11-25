@@ -78,39 +78,75 @@ error that the layer finds. The message ID is in brackets, as `[SYNC-HAZARD-WRIT
 
 The layer comes with the Vulkan SDK. If the Vulkan loader does not find the layer, the gem does not validate. It logs
 a warning when the setting `Debug.IsSyncValidationOn` is on, because the setting then does nothing. Otherwise a Debug
-build logs an info line. If the SDK is in a folder that its installer did not register, set `VK_ADD_LAYER_PATH` to the `Bin`
-folder of the SDK.
+build logs an info line. `Run.ps1` and `Screenshot.ps1` set `VK_ADD_LAYER_PATH` to the `Bin` folder of the newest SDK
+under `C:\VulkanSDK` when no SDK registered its layer and the variable is not set. The messages of the Vulkan loader
+itself, of the `General` type alone, log at Info: they say nothing about what Magic does.
 
 To run a sample with sync validation:
 
 ```powershell
-$env:VK_ADD_LAYER_PATH = 'C:\VulkanSDK\<version>\Bin'
 tools/Scripts/Run.ps1 -Headless -Configure 'Debug.IsSyncValidationOn=true' -Commands 'wait loaded', 'exit'
 ```
+
+The visual tests validate in the same run with `-Validate`
+([Reference views](#reference-views)).
 
 A headless run ends at the first error, so it shows only the first error that the layer finds.
 
 ## RenderDoc capture
 
-The console command `capture` writes the next frames of the GPU provider to a RenderDoc capture file, which you open
-in RenderDoc. It captures only when RenderDoc started Magic, on Windows. Magic never loads RenderDoc itself.
+The console command `render-doc` of the RenderDoc gem writes the next frames to a RenderDoc capture file, which you
+open in RenderDoc. It captures only when RenderDoc started Magic, on Windows. Magic never loads RenderDoc itself.
 
 1. Install [RenderDoc](https://renderdoc.org).
-2. Build Magic.
+2. List `RenderDoc` in the gems of the project, as the MountainCabin sample does. Build Magic.
 3. Start Magic from RenderDoc. In the RenderDoc window, use **Launch Application**. Or, on the command line:
 
    ```powershell
    renderdoccmd capture Build/bin/Debug/Magic.exe open samples/MountainCabin/MountainCabin.magic
    ```
 
-4. When the frame that you want to see shows, type `capture` into the terminal of Magic. To capture more than one
-   frame, type `capture --frames <n>`.
+4. When the frame that you want to see shows, type `render-doc` into the terminal of Magic. To capture more than one
+   frame, type `render-doc --frames <n>`.
 5. Find the path of the capture file in the log, in the line `RenderDoc wrote the capture`. The file is in
    `Captures/` beside Magic.
 6. Open the file in RenderDoc.
 
-A capture holds whole frames, from the start of the next frame. A headless run captures too. When RenderDoc did not
-start Magic, the log gets `RenderDoc is not attached`, and the command does nothing else.
+A capture holds whole frames that the window presents. A headless run presents none, so `render-doc` logs an error
+there and captures nothing. When RenderDoc did not start Magic, the log gets `RenderDoc is not attached`, and the
+command does nothing else.
+
+An agent captures and reads a capture with two scripts, and needs no install but RenderDoc:
+
+```powershell
+tools/Scripts/Capture.ps1 -View cabin-wall -Hour 12                 # prints the path of the .rdc
+tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask actions       # each event id, its name and its targets
+tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask textures      # each texture by Magic's name
+tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask pixel -X 800 -Y 450 -Texture Visibility
+tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask event -Event <id>
+```
+
+`Capture.ps1` starts Magic through `renderdoccmd`, puts the camera at the view with `view`, holds the hour and
+captures one settled frame. `ReadCapture.ps1` runs `tools/Reference/RenderDoc.py` inside RenderDoc's own
+`qrenderdoc.exe`, which holds RenderDoc's Python module. Its window shows for the few seconds that the script runs.
+
+What it can and cannot tell:
+
+- The pixel history lists the draws, clears and copies that wrote a pixel, with the value before and after, and the
+  test that rejected a draw (depth, back face, scissor). Magic writes its HDR picture, its GBuffer and most other
+  textures from compute shaders, which the history of RenderDoc on Vulkan does not list. Use it on the `Visibility`
+  buffer, the depth and the swapchain.
+- `event` lists the targets of an event and the descriptors that its shaders use statically. A shader that reads
+  the bindless heap reads more than RenderDoc lists.
+
+The recipes, each from the [rendering skill](skills/rendering/SKILL.md)'s Verification loop:
+
+| Fault | Read |
+| --- | --- |
+| An object that does not show | `pixel` on `Visibility` at the object: no draw is a culling or a missing instance; a rejected draw names the test that failed |
+| A wrong colour or light | `textures`, then `Probe.py` on the HDR frame of the run, and the pass that writes the term: `actions` gives its event, `event` its targets |
+| A shadow that does not fit | `actions` for the passes of the sun's shadow, then `event` on each, to see what it writes |
+| One pixel that is wrong | `pixel` on `Visibility` and on the depth, then the passes after the event that last wrote it |
 
 ## ImGuiDebugUI
 
@@ -199,13 +235,17 @@ hour and stores it in the repository ([Tools](TOOLS.md#updatereferencesps1)):
 | Where | What |
 | --- | --- |
 | `tools/Reference/References/<view>-<hour>.exr` | The light of the reference, half floats, with its mask beside it |
+| `tools/Reference/References/<view>-<hour>-passes.exr` | With `-Passes`: Cycles' light, colour and normal passes of the same render, which the term rows compare with |
+| `tools/Reference/References/<view>-glass.png` | Where the camera sees glass first, white, which the term rows leave out. Of the view alone, as the mask is |
 | `tools/Reference/References/manifest.json` | The hash of what each reference was rendered from, and the pose it was rendered at |
 | `tools/Reference/Previews/<view>-<hour>-cycles.jpg` | The reference as a photograph, which the docs show |
 
 Run it by hand after a change to the scene: the materials, the models, the lights, a view's camera, the hours, or
-the modules of the add-on that build the scene. A reference's hash holds the files of the project, `BuildScene.py`
-and those modules, so a change to one of them marks the references stale. The add-on's menu code is not in the hash,
-because it does not reach a render.
+the modules of the add-on that build the scene. A reference's hash holds the files of the project, those modules and
+the `PICTURE_VERSION` that `BuildScene.py` states, so a change to one of them marks the references stale. Raise
+`PICTURE_VERSION` with each change to `BuildScene.py` that can change a rendered picture. A change that only writes
+more beside the picture, such as a mask, keeps it: `UpdateReferences.ps1 -Masks` then writes the masks of the views
+in seconds, with no render. The add-on's menu code is not in the hash, because it does not reach a render.
 
 To look at a domain in Blender yourself, or to lay one out there, install the add-on. It gives Blender
 File > Import > Magic (.magic), which the reference renders use, and File > Export > Magic (.magic), which writes a
@@ -241,9 +281,13 @@ To run every visual test:
    or FAIL for each measurement against the limits in `tools/Scripts/VisualTests.json`.
 3. Read the paths it prints. Open the report page, then look at each picture at full size.
 
-Magic runs one time for each view and hour, and each run waits for a free run slot. Its window is pinned to the size
-of `picture` in `tools/Scripts/VisualTests.json`, which is the size the references are rendered at, so that a run on
-any display measures the same picture.
+Magic loads one time for each project and hour, and each load waits for a free run slot. It takes every view of that
+hour in the load, and the comparison measures them as soon as the load ends. Before each view it opens the domain
+again, which clears the light that the renderer keeps in world space, so no job carries light over from the one
+before. Its window is pinned to the size of `picture` in `tools/Scripts/VisualTests.json`, which is the size the
+references are rendered at, so that a run on any display measures the same picture. Give `-Validate` to run it with
+Vulkan validation and sync validation on: the log row then counts each validation error, and a run that did not
+validate stops.
 
 The tests render nothing. They read the stored reference of each view and hour, and a reference that is not there, or
 that was rendered from a scene that has moved on, ends the run before Magic starts and names what to render again. To
@@ -254,25 +298,47 @@ a job.
 To look at one view alone, run `tools/Scripts/VisualTests.ps1 -View cabin-wall -Hour 12 -Tier Quick`.
 Without `-View` it runs every view, and without `-Hour` each of the view's hours.
 
-Everything of a run is written to `Screenshots/Reference/<view>-<hour>` beside Magic: Magic's picture, the
-reference's picture, the ratio map, the FLIP map, the split picture and the measurements. The report page of the
-whole run, `report.html`, is written beside those folders. Open it first: it holds each view and hour's table and
+Each run keeps its own folder, `Screenshots/Reference/<date>-<time>-<commit>` beside Magic, with `-changed` after the
+commit when the checkout held edits. In it, `<view>-<hour>` holds Magic's still frames (the others are deleted once
+measured, because the frames of a Full run of every view and hour are about 115 GB), the ratio map, the FLIP map, the
+side-by-side picture, the crops and the measurements of that view and hour. The report page of the whole run, `report.html`,
+and its rows, `rows.json`, are written beside those folders. Open it first: it holds each view and hour's table and
 its pictures, the failing rows first. Every picture but the ratio map and the FLIP map gets the exposure and the
 grade.
 
-How to read the split picture:
+How to read the rows:
 
-- Magic's light is on the left and the reference's on the right.
-- Both halves get one exposure, taken from the reference's median, then the scene's look: the grade of
-  `tools/Scripts/VisualTests.json`, then one AgX curve. The two halves get the same numbers, so they compare.
-- The measurements and the ratio map stay the raw light, before the exposure and the grade.
+- The rows judge contrast, not absolute brightness. Magic does not have to match the light of Cycles in nits. It must
+  match the relations in the light: the darks against the brights, a room against its window, a shadow against the
+  lit ground, a corner against the open wall.
+- Before it measures, the comparison divides Magic's light by the median patch ratio of the view and hour. This
+  median is Magic's exposure against Cycles. All the rows, the maps and the crops after it read this relative light.
+- `patch ratio median` and `indirect ratio median` are the two medians before the division. They are information
+  only: they have no limit and never fail.
+- `patch ratio 10th, relative` and `patch ratio 90th, relative` are the percentiles of the patch ratios over their
+  median. They show the parts of the picture that are darker or brighter than the rest, against Cycles.
+- `contrast` is the spread of Magic's patch light (the 90th percentile over the 10th) over the same spread of Cycles'.
+  1 is the same contrast. Under 1, Magic is flatter. Over 1, Magic is harsher.
+- The `indirect` rows do the same for the indirect diffuse term, over its own median.
+- The `leak at <point>` rows stay absolute, in nits. A leak is light where there must be none, at any exposure.
+- A fault that you see fails, also when every row passes. A picture that is closer to the brightness of Cycles is
+  never a reason to accept a fault.
+
+How to read the side-by-side picture, `side.png`:
+
+- All of Magic's picture is on the left and all of the reference's on the right, each whole. Look at every part of
+  both: a fault can be anywhere in the view, not only at its points.
+- Magic's picture is the relative light: its median patch ratio is 1. Then both pictures get one exposure, taken from
+  the reference's median, then the scene's look: the grade of `tools/Scripts/VisualTests.json`, then one AgX curve.
+  The two pictures get the same numbers, so you compare their contrast, not their brightness.
+- The measurements and the ratio map stay the light before the exposure and the grade.
 - The preview of the same view and hour is `tools/Reference/Previews/<view>-<hour>-cycles.jpg`.
 
 How to read the ratio map:
 
-- It compares the light before the exposure, in nits, so the exposure does not change it.
-- Grey is the same light. Red is brighter than the reference, blue is darker. Full red is 8 times or more, and full
-  blue an eighth or less.
+- It compares the relative light before the exposure, so the exposure does not change it.
+- Grey is the median ratio. Red is brighter than the reference against the rest of the picture, blue is darker. Full
+  red is 8 times or more, and full blue an eighth or less.
 - A thin line along an edge is the jitter of Magic's picture, not a fault.
 
 How to read the FLIP map:
@@ -281,23 +347,43 @@ How to read the FLIP map:
 - Black is no difference. The brighter a pixel is, the more a person sees there.
 - The `mean FLIP` row is the mean of this map.
 
-The table gives each point's name, its place as a part of the picture's width and height, Magic's light over the
-reference's, and the colour of each as red over green and blue over green.
+The table gives each point's name, its place as a part of the picture's width and height, Magic's relative light over
+the reference's, and the colour of each as red over green and blue over green.
+
+The crops, each listed with its caption under `pictures` in `metrics.json`:
+
+- `suspects/`: the 10 patches where Magic's light and the reference's differ most, in both directions. Each is a crop
+  of Magic beside the reference at the crop's own exposure, with its ratio map, so a dark leak shows.
+- `terms/albedo/` and `terms/indirect/`: the same for Magic's albedo against Cycles' Diffuse Color, and for Magic's
+  `IndirectDiffuse` view against Cycles' Diffuse Indirect. Both are the light that a white diffuse surface reflects.
+  Pixels seen through glass are left out, by the view's mask of the glass, and the albedo is compared only where
+  Cycles' Diffuse Color holds a colour: it is black on a metal and on a part that only glows. `normal-angle.png` is
+  the angle between the two pictures' normals.
+- `flicker/`: the patches that move most over the still frames, and `grain/`: the patches with the most fine detail
+  of light over albedo that the reference does not have, on flat surfaces. Both at twice the size.
+
+The term rows need the reference's passes (`UpdateReferences.ps1 -Passes`). Cycles counts the light of the sky as
+direct light, and Magic traces it with the indirect light, so where a surface sees the sky Magic's indirect term holds
+more than the reference's. The rows do not take that out.
 
 How to read the verdict beside PASS or FAIL:
 
-- The baseline in `tools/Reference/Baseline` holds each row's value from an earlier run. A run with no baseline
-  prints no verdict.
-- WORSE means that the row moved away from its limit by more than its tolerance, BETTER that it moved towards it,
-  and SAME that it moved less than that. The tolerances are in `tools/Scripts/VisualTests.json`.
+- `-Against <the folder of a run>` compares each row with that control run: a run of the merge target's code on this
+  machine. A run without it prints no verdict.
+- WORSE means that the row moved away from its limit by more than the larger of its tolerance and the control's
+  spread, BETTER that it moved towards it by that much, and SAME that it moved less. A control from `-Repeat 3` has a
+  spread for each row. The tolerances are in `tools/Scripts/VisualTests.json`.
 - The command ends with 0 when every row passes, 2 when rows fail but none is WORSE, and 1 when a row is WORSE or
   the run broke.
-- `-UpdateBaseline` writes the baseline again from this run. Run it only after the user approved the run's
-  pictures.
-- `-Repeat <n>` runs each view and hour n times and prints the spread of each row. It judges no baseline.
+- `-Repeat <n>` runs each view and hour n times and prints the spread of each row. It judges no control.
 
-A row whose limit key is not in the limits file prints "no limit yet" and fails nothing. A row whose limit the file
-marks as a proposal prints "proposed": the tools set that limit, and only the user makes it final.
+A row whose limit key is not in the limits file prints "no limit yet" and fails nothing. A row with no limit key
+prints "information" and fails nothing. A row whose limit the file
+marks as a proposal prints "proposed": the tools set that limit, and only the user makes it final. The reason of each
+limit that the tools set from data is under `limitReasons` in the limits file.
+
+`tools/Reference/Probe.py` prints the light of an EXR or a PFM at a pixel, over a region or at a named point of a
+view, in nits, with no Blender scene. Run it with Blender's own `python.exe`. `--pass` reads one pass of a passes file.
 
 The tool holds the day at the hour with `set Day.Hour`, so each `DayCycle` keeps the sun at the hour and the moon
 opposite it.
@@ -326,6 +412,7 @@ A view's data can also hold:
 | Key | What it does |
 | --- | --- |
 | `"strafe": {"meters": <m>, "seconds": <s>}` | The camera glides that far along its own right axis in that time, which uncovers what nearer things hid |
+| `"opening": {"tag": <tag>, "open": <position>, "closed": <position>, "openFrames": <n>, "closedFrames": <n>}` | Before the settle wait, the run stops the scripts of the entity with that tag, moves it to its open position, waits `openFrames` while the light floods in, moves it back to its closed position and waits `closedFrames`. The rows then read the light that is left that long after it shut. The positions are in the world, as a child of a prefab stands once it loads. The sealed room's roof is one |
 | `"maxNits": <number>` on a point | Marks the point a leak point: it gets a `leak at <point>` row, which is the light that Magic leaves there, judged by the `leakNits` limit. The number of the field is the mark alone. A view whose every point states one, such as the sealed room, is measured at its own pose alone |
 
 To add a point, add its name and its world position to the view. The tool projects it through the view's camera on

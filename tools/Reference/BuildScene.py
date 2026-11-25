@@ -2,11 +2,13 @@
 # comes from the Magic domain add-on in tools/Blender, which says what the reference cannot copy. Run it with
 # Blender's own Python:
 #   blender -b --python tools/Reference/BuildScene.py -- --jobs jobs.json --magic Build/bin/Debug/Magic.exe
-# --jobs is a JSON list of {"view", "hour", "pose", "out", "mask", "preview"}: it builds the scene one time and
-# renders every one of them from that build, which is what tools/Scripts/UpdateReferences.ps1 gives it: the build is
-# most of the time. Each job carries the pose of its camera in Magic's axes, which the engine itself resolved from
-# the entity that carries the view tag, so this script finds no camera of its own. The size of the picture and the
-# Cycles settings come from tools/Scripts/VisualTests.json.
+# --jobs is a JSON list of {"view", "hour", "pose", "out", "mask", "glass", "preview", "passes"}: it builds the scene
+# one time and renders every one of them from that build, which is what tools/Scripts/UpdateReferences.ps1 gives it: the
+# build is most of the time. Each job carries the pose of its camera in Magic's axes, which the engine itself resolved
+# from the entity that carries the view tag, so this script finds no camera of its own. A job with "passes" also writes
+# the light and surface passes of PASSES into that multilayer EXR. A job with no "out" renders no picture: it writes its
+# masks alone, which take seconds. The size of the picture and the Cycles settings come from
+# tools/Scripts/VisualTests.json.
 import argparse
 import json
 import math
@@ -22,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import Camera  # noqa: E402
 import Photograph  # noqa: E402
 import Settings  # noqa: E402
+import Terms  # noqa: E402
 
 # The add-on that builds the scene, which runs from its folder and needs no install.
 sys.path.insert(0, os.path.join(Settings.ROOT, 'tools', 'Blender'))
@@ -29,8 +32,18 @@ from magic_domain import import_domain, set_hour  # noqa: E402
 from magic_domain.lights import lit_by  # noqa: E402
 from magic_domain.project import magic_matrix, run_queries  # noqa: E402
 
+# The version of the picture that this script renders. A reference's hash holds this number and not the script, so
+# raise it with each change that can change a rendered reference: the camera, the light, Cycles' settings, the
+# render. A change that only writes more beside the picture, such as a mask or a pass, keeps it, and every reference
+# stays current (tools/Scripts/ReferenceLib.ps1, Get-ReferenceHash).
+PICTURE_VERSION = 1
+
 # The camera that set_view makes anew for each picture, and removes from the one before.
 CAMERA_NAME = 'ReferenceCamera'
+# The light and surface passes that a job with "passes" writes, which tools/Reference/Terms.py compares with Magic's
+# terms one at a time. Cycles writes them in the same render as the picture, so they cost no second render.
+PASSES = ('diffuse_direct', 'diffuse_indirect', 'diffuse_color', 'glossy_direct', 'glossy_indirect', 'glossy_color',
+          'transmission_color', 'emit', 'normal')
 
 
 def project_path(view):
@@ -81,6 +94,7 @@ def set_picture(scene):
     gives the same file whatever its place in a batch."""
     scene.view_settings.view_transform = 'Standard'
     scene.render.film_transparent = False
+    scene.render.image_settings.media_type = 'IMAGE'
     scene.render.image_settings.file_format = 'OPEN_EXR'
     scene.render.image_settings.color_mode = 'RGB'
     # A reference is kept in the repository, so it is packed: half floats, which git keeps at a third of the size of
@@ -179,35 +193,99 @@ def render(scene, path, samples, settings):
         bpy.ops.render.render(write_still=True)
 
 
-def write_mask(scene, path):
-    """Writes a black and white PNG of the view the scene already holds, black where the sky shows and white where a
-    surface does, which keeps the sky out of the numbers that Compare.py takes over the picture. One sample is enough
-    for the alpha that the mask is made from, and the scene is the built one, so the mask costs seconds. set_picture
-    sets each of these values again for the next render, so the mask puts none of them back."""
+def set_passes(scene, on):
+    """Turns the passes of PASSES on or off for the next render."""
+    layer = scene.view_layers[0]
+    for name in PASSES:
+        setattr(layer, f'use_pass_{name}', on)
+
+
+def write_passes(scene, path):
+    """Writes every pass of the render that just ran into one multilayer EXR, at the depth and compression of the
+    picture, then keeps the passes that tools/Reference/Terms.py reads. The mask renders after it, so the passes go off
+    and the format comes back to a picture of one layer."""
+    settings = scene.render.image_settings
+    settings.media_type = 'MULTI_LAYER_IMAGE'
+    settings.file_format = 'OPEN_EXR_MULTILAYER'
+    bpy.data.images['Render Result'].save_render(os.path.abspath(path), scene=scene)
+    Terms.keep_passes(os.path.abspath(path))
+    settings.media_type = 'IMAGE'
+    settings.file_format = 'OPEN_EXR'
+    set_passes(scene, False)
+
+
+def write_flat_mask(scene, path, channel):
+    """Renders the view the scene holds with one sample on a clear film, and writes a black and white PNG of it: white
+    where the channel, 0 to 3 for red to alpha, is half or more. The scene is the built one, so a mask costs seconds.
+    The mask holds one of two values at each pixel, so it is kept as a small PNG and not as the HDR picture that the
+    render writes: 2 MB in place of 18 MB of a 1920 by 987 view. set_picture sets each of these values again for the
+    next render, so the mask puts none of them back."""
     scene.render.film_transparent = True
     scene.render.image_settings.color_mode = 'RGBA'
     scene.cycles.samples = 1
     scene.cycles.use_denoising = False
-    alpha = os.path.abspath(path) + '.exr'
-    scene.render.filepath = alpha
+    rendered_path = os.path.abspath(path) + '.exr'
+    scene.render.filepath = rendered_path
     bpy.ops.render.render(write_still=True)
-    # The mask holds one of two values at each pixel, so it is kept as a small PNG and not as the HDR picture with an
-    # alpha that a transparent render writes: 2 MB in place of 18 MB of a 1920 by 987 view.
-    rendered = bpy.data.images.load(alpha)
+    rendered = bpy.data.images.load(rendered_path)
     width, height = rendered.size
     pixels = np.empty(width * height * 4, dtype=np.float32)
     rendered.pixels.foreach_get(pixels)
     bpy.data.images.remove(rendered)
-    os.remove(alpha)
-    surface = np.where(pixels.reshape(-1, 4)[:, 3] < 0.5, 0, 1)
+    os.remove(rendered_path)
+    white = np.where(pixels.reshape(-1, 4)[:, channel] < 0.5, 0, 1)
     mask = bpy.data.images.new('mask', width, height)
     mask.colorspace_settings.name = 'Non-Color'
-    mask.pixels.foreach_set(np.column_stack([surface, surface, surface, np.ones_like(surface)])
-                            .ravel().astype(np.float32))
+    mask.pixels.foreach_set(np.column_stack([white, white, white, np.ones_like(white)]).ravel().astype(np.float32))
     mask.file_format = 'PNG'
     mask.filepath_raw = os.path.abspath(path)
     mask.save()
     bpy.data.images.remove(mask)
+
+
+def write_mask(scene, path):
+    """Writes the mask of the sky of the view the scene holds: black where the sky shows and white where a surface
+    does, from the alpha of the render, which keeps the sky out of the numbers that Compare.py takes over the
+    picture."""
+    write_flat_mask(scene, path, 3)
+
+
+def flat_material(name, colour):
+    """A material that shows one colour and lights nothing else: an emission of that colour."""
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    nodes.clear()
+    emission = nodes.new('ShaderNodeEmission')
+    emission.inputs['Color'].default_value = (colour, colour, colour, 1)
+    output = nodes.new('ShaderNodeOutputMaterial')
+    material.node_tree.links.new(emission.outputs[0], output.inputs[0])
+    return material
+
+
+def write_glass(scene, path):
+    """Writes the mask of the glass of the view the scene holds: white where the camera sees glass first. Magic's
+    glass is a lit pane mixed with a clear part (tools/Blender/magic_domain/materials.py, build_glass), so the light
+    passes of Cycles hold the pane and what is behind it, and Magic's views hold what is behind it alone: the term
+    rows leave these pixels out. Each material is swapped for a flat one for the mask's one sample, white for a glass
+    and black for anything else, so a wall in front of a window still hides it, and is put back after."""
+    # The glass is found before any slot is swapped, so a slot never reads a flat material that it took from another.
+    glass = {material for material in bpy.data.materials if material.use_nodes and any(
+        node.bl_idname == 'ShaderNodeBsdfTransparent' for node in material.node_tree.nodes)}
+    white, black = flat_material('GlassMaskGlass', 1.0), flat_material('GlassMaskOther', 0.0)
+    swapped = []
+    for each in bpy.data.objects:
+        for slot in getattr(each, 'material_slots', []):
+            if slot.material is not None:
+                swapped.append((slot, slot.material))
+                slot.material = white if slot.material in glass else black
+    try:
+        write_flat_mask(scene, path, 0)
+    finally:
+        for slot, material in swapped:
+            slot.material = material
+        bpy.data.materials.remove(white)
+        bpy.data.materials.remove(black)
 
 
 def write_preview(exr, path):
@@ -220,8 +298,8 @@ def write_preview(exr, path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--jobs', required=True,
-                        help='A JSON list of {"view", "hour", "pose", "out", "mask", "preview"} to render from one '
-                             'build of the scene.')
+                        help='A JSON list of {"view", "hour", "pose", "out", "mask", "glass", "preview", "passes"} to '
+                             'render from one build of the scene.')
     parser.add_argument('--samples', type=int,
                         help='The Cycles samples of every job. Without it, the samples of VisualTests.json.')
     parser.add_argument('--settings', help='A JSON object of Cycles settings by name, over the ones of '
@@ -249,10 +327,16 @@ def main():
     for job in jobs:
         started = time.monotonic()
         lit = set_view(domain, by_name[job['view']], suns[job.get('hour')], brightness, job['pose'])
-        render(domain.scene, job['out'], samples, settings)
+        if job.get('out'):
+            set_passes(domain.scene, bool(job.get('passes')))
+            render(domain.scene, job['out'], samples, settings)
+            if job.get('passes'):
+                write_passes(domain.scene, job['passes'])
         if job.get('mask'):
             write_mask(domain.scene, job['mask'])
-        if job.get('preview'):
+        if job.get('glass'):
+            write_glass(domain.scene, job['glass'])
+        if job.get('out') and job.get('preview'):
             write_preview(job['out'], job['preview'])
         print(f"rendered {job['view']} at {job.get('hour')}, lit by the {lit}, "
               f'in {time.monotonic() - started:.1f} s')

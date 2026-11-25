@@ -118,6 +118,10 @@ internal sealed class ClusterResources(
         if (Result.FindFailure(table, impostors) is { Ok: false } failedTable)
             return Result.Failure(failedTable.Error);
 
+        // A read that Start finished completes on this thread inside the loop below, so its model is settled by the next
+        // Prepare: a row emptied and filled in one frame gets two copies with no barrier between them.
+        int readBefore = _madeModels.Count;
+
         // A row whose model changed draws nothing until what it holds now arrives.
         for (int index = 0; index < models.Length; index++)
         {
@@ -140,8 +144,9 @@ internal sealed class ClusterResources(
         // Each model read since the last frame takes its ranges, which may grow the pools. A model read for a row that
         // has since changed or been dropped, or that a read before it settled, is dropped; the row asked for what it
         // holds now.
-        foreach ((int index, ModelPlace place, Result<ModelClusters> made) in _madeModels)
+        for (int i = 0; i < readBefore; i++)
         {
+            (int index, ModelPlace place, Result<ModelClusters> made) = _madeModels[i];
             if (index >= _rows.Count || _rows[index].Place != place || _rows[index].State != RowState.Loading)
                 continue;
 
@@ -167,7 +172,7 @@ internal sealed class ClusterResources(
             _placedModels.Add((index, place, model));
         }
 
-        _madeModels.Clear();
+        _madeModels.RemoveRange(0, readBefore);
 
         // Asked for once the ranges are taken and before anything is copied into them, as a pool that grew is a new
         // buffer, which the GPU provider fills with what the old one held.

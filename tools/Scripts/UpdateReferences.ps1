@@ -33,6 +33,17 @@ Cycles' samples a pixel, in place of VisualTests.json's. A reference rendered at
 .PARAMETER All
 Renders every chosen view and hour again, even the references that are current.
 
+.PARAMETER Masks
+Writes the masks of the sky and of the glass of each chosen view, from the pose that its references were rendered at,
+and renders no picture. It takes seconds a view, and it changes no reference and no hash. Use it when a mask is
+missing, or after a change to BuildScene.py that only writes masks.
+
+.PARAMETER Passes
+Also writes Cycles' light and surface passes of each chosen view and hour, in the same render, into
+<view>-<hour>-passes.exr beside the reference. A reference that is current but has no passes file is rendered again.
+A reference whose passes file is already there gets its passes again each time it is rendered, so the two stay of
+one render. The visual tests compare Magic's terms with them (tools/Reference/Terms.py).
+
 .PARAMETER Blender
 The path of blender.exe.
 
@@ -41,6 +52,12 @@ tools/Scripts/UpdateReferences.ps1
 
 .EXAMPLE
 tools/Scripts/UpdateReferences.ps1 -View cabin-room,cabin-outside -Hour 12 -Samples 64
+
+.EXAMPLE
+tools/Scripts/UpdateReferences.ps1 -View cabin-room -Hour 12 -Passes
+
+.EXAMPLE
+tools/Scripts/UpdateReferences.ps1 -Masks
 #>
 [CmdletBinding()]
 param(
@@ -49,6 +66,8 @@ param(
     [ValidateRange(1, 100000)]
     [int] $Samples,
     [switch] $All,
+    [switch] $Passes,
+    [switch] $Masks,
     [string] $Blender
 )
 
@@ -81,12 +100,42 @@ $views = Get-ReferenceViews $View -CheckTags
 $states = Get-ReferenceStates $views $asked $Samples $size
 $manifest = Read-ReferenceManifest
 
+# With -Masks, the masks of each chosen view, at the pose of its first hour, and no picture. Every hour of a view masks
+# the same pixels.
+if ($Masks) {
+    foreach ($project in @($views | ForEach-Object { $_.project } | Sort-Object -Unique)) {
+        $list = Join-Path (Get-WorkRoot) 'UpdateReferences-masks.json'
+        Write-JsonList $list @($views | Where-Object { $_.project -eq $project } | ForEach-Object {
+            $at = @(Get-ViewHours $_ $asked)[0]
+            $paths = Get-ReferencePaths $_.name $at
+            $pose = Get-ReferencePose $_.name $at
+            @{ view = $_.name; hour = $at; mask = $paths.Mask; glass = $paths.Glass
+                pose = [ordered]@{ position = $pose.position; rotation = $pose.rotation } }
+        })
+        & (Join-Path $scripts 'Profiling.ps1') -Wait
+        $slot = & (Join-Path $scripts 'Profiling.ps1') -Slot
+        try {
+            Invoke-Blender $Blender 'BuildScene.py' @('--jobs', $list, '--samples', $Samples, '--magic', $magic) 3600 |
+                Where-Object { $_ -match '^(built|rendered)' } | Write-Output
+        } finally {
+            $slot.Dispose()
+        }
+    }
+    foreach ($each in $views) {
+        $paths = Get-ReferencePaths $each.name @(Get-ViewHours $each $asked)[0]
+        Write-Output ('{0,-24} mask {1,-6} glass {2}' -f $each.name, (Test-Path $paths.Mask), (Test-Path $paths.Glass))
+    }
+    exit 0
+}
+
 # What this run renders: the references that are missing or stale, or every one of them with -All.
 $jobs = [Collections.Generic.List[object]]::new()
 foreach ($each in $views) {
     foreach ($at in Get-ViewHours $each $asked) {
         $paths = Get-ReferencePaths $each.name $at
         $state = $states[$paths.Name]
+        $withPasses = $Passes -or (Test-Path $paths.Passes)
+        if ($Passes -and $state -eq 'current' -and -not (Test-Path $paths.Passes)) { $state = 'no passes' }
         if (-not $All -and $state -eq 'current') {
             Write-Output "current    $($paths.Name)"
             continue
@@ -97,6 +146,7 @@ foreach ($each in $views) {
             State = $state
             Paths = $paths
             Hash  = Get-ReferenceHash $each $at $Samples $size
+            WithPasses = $withPasses
             # The pose poses Blender's camera and goes into the manifest, so that a test sets Magic's camera to
             # the pose of its own reference.
             Pose  = Get-ViewPose $each.project $each.entity
@@ -115,24 +165,26 @@ foreach ($project in @($jobs.View.project | Sort-Object -Unique)) {
     Write-Output ("Rendering $($here.Count) reference(s) of $project at $($size -join ' x '), $Samples samples, " +
         'from one build of the scene.')
     $list = Join-Path (Get-WorkRoot) 'UpdateReferences-jobs.json'
-    # The mask is of the view alone, because it comes from the alpha of the render and every hour of a view masks the
-    # same pixels, so the first job of each view writes it and the others read it.
+    # The masks of the sky and of the glass are of the view alone, because every hour of a view masks the same pixels,
+    # so the first job of each view writes them and the others read them.
     $masked = @{}
     Write-JsonList $list @($here | ForEach-Object {
         $mask = if ($masked.ContainsKey($_.View.name)) { $null } else { $_.Paths.Mask }
+        $glass = if ($mask) { $_.Paths.Glass } else { $null }
         $masked[$_.View.name] = $true
         # The preview that the docs show is written right after the render of its own job, so no second Blender run
         # opens the EXR again. The pose goes with the job, so that Blender poses the camera from the one pose that
         # the engine resolved, and finds no camera of its own.
-        @{ view = $_.View.name; hour = $_.Hour; out = $_.Paths.Picture; mask = $mask
-            preview = $_.Paths.Preview
+        $passesFile = if ($_.WithPasses) { $_.Paths.Passes } else { $null }
+        @{ view = $_.View.name; hour = $_.Hour; out = $_.Paths.Picture; mask = $mask; glass = $glass
+            preview = $_.Paths.Preview; passes = $passesFile
             pose = [ordered]@{ position = $_.Pose.position; rotation = $_.Pose.rotation } }
     })
     New-Item -ItemType Directory -Force (Split-Path -Parent $here[0].Paths.Preview) | Out-Null
     # The picture, the mask and the preview of each job go before the render, so that a render that fails leaves no
     # older file behind for the next run to read as the new one.
     Remove-Item -Force -ErrorAction Ignore @($here | ForEach-Object {
-        $_.Paths.Picture; $_.Paths.Mask; $_.Paths.Preview
+        $_.Paths.Picture; $_.Paths.Mask; $_.Paths.Glass; $_.Paths.Preview; if ($_.WithPasses) { $_.Paths.Passes }
     })
     # Blender starts Magic for the light of each hour and for the component types, so the run holds a run slot, as
     # every script that runs Magic does, and waits for another branch's profiling turn first.
@@ -148,6 +200,9 @@ foreach ($project in @($jobs.View.project | Sort-Object -Unique)) {
 
 foreach ($job in $jobs) {
     if (-not (Test-Path $job.Paths.Picture)) { throw "Blender wrote no reference of $($job.Paths.Name)." }
+    if ($job.WithPasses -and -not (Test-Path $job.Paths.Passes)) {
+        throw "Blender wrote no passes of $($job.Paths.Name)."
+    }
     $manifest[$job.Paths.Name] = [ordered]@{
         hash = $job.Hash
         pose = [ordered]@{ position = $job.Pose.position; rotation = $job.Pose.rotation }
@@ -156,14 +211,15 @@ foreach ($job in $jobs) {
 Write-ReferenceManifest $manifest
 
 Write-Output ''
-Write-Output ('{0,-24} {1,-8} {2,10} {3,10} {4,10}' -f 'reference', 'was', 'picture', 'mask', 'preview')
+Write-Output ('{0,-24} {1,-9} {2,10} {3,10} {4,10} {5,10}' -f 'reference', 'was', 'picture', 'mask', 'preview',
+    'passes')
 foreach ($job in $jobs) {
-    $sizes = @($job.Paths.Picture, $job.Paths.Mask, $job.Paths.Preview | ForEach-Object {
+    $sizes = @($job.Paths.Picture, $job.Paths.Mask, $job.Paths.Preview, $job.Paths.Passes | ForEach-Object {
         if (Test-Path $_) { [string]::Format($script:Invariant, '{0:0.0} MB', (Get-Item $_).Length / 1MB) }
         else { '-' }
     })
-    Write-Output ('{0,-24} {1,-8} {2,10} {3,10} {4,10}' -f $job.Paths.Name, $job.State, $sizes[0], $sizes[1],
-        $sizes[2])
+    Write-Output ('{0,-24} {1,-9} {2,10} {3,10} {4,10} {5,10}' -f $job.Paths.Name, $job.State, $sizes[0], $sizes[1],
+        $sizes[2], $sizes[3])
 }
 Write-Output ''
 Write-Output ([string]::Format($script:Invariant,

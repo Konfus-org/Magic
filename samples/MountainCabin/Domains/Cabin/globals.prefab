@@ -12,7 +12,10 @@
         {"name": "ReferenceView.CabinSurfaces", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3074.876, "y": 1150.650, "z": -217.445}, "rotation": {"x": 0.032443, "y": -0.965266, "z": 0.146340, "w": 0.213994}}}},
         {"name": "ReferenceView.CabinSurfacesClose", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3075.130, "y": 1150.550, "z": -217.989}, "rotation": {"x": 0.046846, "y": -0.953161, "z": 0.211310, "w": 0.211310}}}},
         {"name": "ReferenceView.CabinLantern", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3073.212, "y": 1150.650, "z": -216.124}, "rotation": {"x": 0.023406, "y": -0.447606, "z": 0.011721, "w": 0.893843}}}},
-        {"name": "ReferenceView.LeakRoom", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3069.870, "y": 1150.540, "z": -208.990}, "rotation": {"x": -0.173648, "y": 0.000000, "z": 0.000000, "w": 0.984808}}}},
+        // The hearth from above the table, looking down on it: the seams of the chimney and the log wall, where light from outside has
+        // shown as a pale strip that the other views do not see.
+        {"name": "ReferenceView.CabinFireplace", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3073.889, "y": 1151.700, "z": -216.747}, "rotation": {"x": 0.169532, "y": 0.213150, "z": -0.037584, "w": 0.961463}}}},
+        {"name": "ReferenceView.LeakRoom", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": 20000.000, "y": 1150.540, "z": 19999.150}, "rotation": {"x": -0.173648, "y": 0.000000, "z": 0.000000, "w": 0.984808}}}},
         // The look: the sky gives 1.6 times the light of the air itself, which lifts the shadows and the room, and
         // the sun and the moon keep their own light.
         {"name": "Sky", "tags": ["sky"], "components": {"Sky": {"material": {"id": 4569236087865836549}, "brightness": 1.6}}},
@@ -24,15 +27,15 @@
         // down. Its hour and its speed keep it there: a change to the sun's needs the same change here.
         {"name": "Moon", "tags": ["moon"], "components": {"Transform": {"rotation": {"x": 0, "y": 0.9763, "z": 0, "w": -0.21644}}, "DirectionalLight": {"mode": "moon", "color": {"r": 0.75, "g": 0.85, "b": 1}, "intensity": 0.3}, "ScriptContainer": [{"id": 100421, "hour": 3, "hoursPerMinute": 1}]}},
         {"name": "Terrain", "components": {"Transform": {}, "Renderer": {"model": {"id": 300001}, "materials": [{"id": 300011}]}}},
-        // A sealed room 10 m behind the cabin, in the clearing: a shell of the cabin's own logs, floorboards and
-        // slates, 0.5 m thick, around a space of 2 m on each axis, with no opening and no light in it. Every part
-        // runs past the next one, so no two faces meet on a line. Its floor stands clear of the ground, which
-        // slopes, and its slab reaches 0.9 m down into it. The leak-room view stands in it: what it sees
-        // must be black, and any light in it is a leak.
-        {"name": "Leak room", "components": {"Transform": {"position": {"x": -3069.87, "y": 1151.39, "z": -208.14}}},
+        // A sealed room far out past the terrain's edge, in the open sun and sky: a shell of the cabin's own logs,
+        // floorboards and slates, 0.5 m thick, around a space of 2 m on each axis, with no light in it. Every part
+        // runs past the next one, so no two faces meet on a line. Its roof slides off and back on a cycle (SlideCycle),
+        // so the sun floods in and the room must go black again once it shuts. The leak-room view stands in it: closed,
+        // what it sees must be black, and any light in it is a leak.
+        {"name": "Leak room", "components": {"Transform": {"position": {"x": 20000.00, "y": 1151.39, "z": 20000.00}}},
             "children": [
                 {"name": "Floor", "components": {"Transform": {"position": {"x": 0, "y": -1.45, "z": 0}, "scale": {"x": 1.5, "y": 0.45, "z": 1.5}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300062}]}}},
-                {"name": "Roof", "components": {"Transform": {"position": {"x": 0, "y": 1.25, "z": 0}, "scale": {"x": 1.5, "y": 0.25, "z": 1.5}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300063}]}}},
+                {"name": "Roof", "tags": ["leaklid"], "components": {"Transform": {"position": {"x": 0, "y": 1.25, "z": 0}, "scale": {"x": 1.5, "y": 0.25, "z": 1.5}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300063}]}, "ScriptContainer": [{"id": 100414}]}},
                 {"name": "Wall -X", "components": {"Transform": {"position": {"x": -1.25, "y": 0, "z": 0}, "scale": {"x": 0.25, "y": 1.25, "z": 1.5}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300061}]}}},
                 {"name": "Wall +X", "components": {"Transform": {"position": {"x": 1.25, "y": 0, "z": 0}, "scale": {"x": 0.25, "y": 1.25, "z": 1.5}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300061}]}}},
                 {"name": "Wall -Z", "components": {"Transform": {"position": {"x": 0, "y": 0, "z": -1.25}, "scale": {"x": 1.5, "y": 1.25, "z": 0.25}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300061}]}}},

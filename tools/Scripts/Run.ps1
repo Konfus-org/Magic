@@ -66,6 +66,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
 . (Join-Path $PSScriptRoot 'RunLib.ps1')
+Set-ValidationLayerPath
 
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 # Another branch's profiling turn must not be disturbed: wait for it to end.
