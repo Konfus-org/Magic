@@ -32,7 +32,7 @@ public void Capture([Option("--frames", "How many frames in a row the capture ho
   show.
 - A parameter with a default value can be left out. An array takes each value that is left.
 - A method that returns a `Task` or a `ValueTask` starts work that `wait loaded` waits for.
-- A name of more words is a subcommand, as `compile shaders`.
+- A name of more words is a subcommand, as `save settings`.
 
 To let a tool read values, put `[ConsoleQuery]` on a method that returns a `JsonObject`, or a `Task` of one:
 

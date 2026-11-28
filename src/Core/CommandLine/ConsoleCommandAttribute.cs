@@ -8,8 +8,8 @@ namespace Magic.CommandLine;
 /// <remarks>
 /// <para>
 /// Put it on a method of a part of a gem, or of the gem's entry point. Magic adds the command when the gem starts, for
-/// the rest of the run. A name of more words is a subcommand: <c>"compile shaders"</c> is <c>shaders</c> under
-/// <c>compile</c>.
+/// the rest of the run. A name of more words is a subcommand: <c>"save settings"</c> is <c>settings</c> under
+/// <c>save</c>.
 /// </para>
 /// <para>
 /// The method runs on the game thread. When it returns a <see cref="Task"/> or a <see cref="ValueTask"/>, that is the

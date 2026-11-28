@@ -45,13 +45,13 @@ public sealed class SdlPlatformSettings : ISettings
     /// <summary>
     /// The most frames a second while the window doesn't have the focus, to spare the machine; 0 for no cap.
     /// </summary>
-    public int BackgroundFrameRate { get; set; }
+    public int UnfocusedMaxFrameRate { get; set; }
 
     /// <summary>
     /// Whether the world pauses while the window doesn't have the focus, and goes on as it gets it back.
     /// </summary>
     [Category("Simulation")]
-    public bool PauseWhenUnfocused { get; set; }
+    public bool IsPausedWhenUnfocused { get; set; }
 
     /// <summary>
     /// How many times the mouse's motion is multiplied: 2 moves twice as far.

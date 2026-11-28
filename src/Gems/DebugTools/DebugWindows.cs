@@ -13,11 +13,15 @@ namespace Magic.DebugTools;
 /// <remarks>
 /// A key, also a setting, turns each on and off: the frame rate and memory line (F1), on from the start in a Debug
 /// build, the stats window (F3) and the window of every gem's settings (F4). Without input, no key works. It listens to
-/// the meters only while the counter or the stats window shows, and collects them as often as
-/// <see cref="DebugToolsSettings.StatsCollectSec"/> says.
+/// the meters only while the counter or the stats window shows, and collects them each <see cref="StatsCollectSec"/>.
 /// </remarks>
 internal sealed class DebugWindows : Disposable
 {
+    /// <summary>
+    /// Seconds between refreshes of the counter's and the stats window's numbers.
+    /// </summary>
+    private const float StatsCollectSec = 0.5f;
+
     private readonly DebugToolsSettings _settings;
 
     private readonly OpenWindows _open;
@@ -66,7 +70,7 @@ internal sealed class DebugWindows : Disposable
         // Collect what the meters measured every so often, while anything shows.
         bool isListening = _open.IsCounterShown || _open.IsStatsOpen;
         _metrics.Listen(isListening);
-        if (isListening && Stopwatch.GetElapsedTime(_collectedTimestamp).TotalSeconds >= _settings.StatsCollectSec)
+        if (isListening && Stopwatch.GetElapsedTime(_collectedTimestamp).TotalSeconds >= StatsCollectSec)
         {
             _collectedTimestamp = Stopwatch.GetTimestamp();
             _stats.Refresh(_metrics.Collect());

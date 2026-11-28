@@ -6,7 +6,7 @@ namespace Magic.SlangShaderCompiler;
 /// <summary>
 /// How shaders compile.
 /// </summary>
-[Category("Debug")]
+[Category("Rendering")]
 public sealed class SlangShaderCompilerSettings : ISettings
 {
     /// <summary>

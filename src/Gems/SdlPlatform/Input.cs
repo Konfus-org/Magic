@@ -237,7 +237,7 @@ public sealed class Input : Disposable, IInput
                     _sdl.IsFocused = (SDL_EventType)sdlEvent.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
 
                     // PROTO: coming back resumes a world the game had paused itself, until a game's menu owns the pause.
-                    if (_settings.PauseWhenUnfocused)
+                    if (_settings.IsPausedWhenUnfocused)
                         _world.IsPaused = !_sdl.IsFocused;
 
                     break;

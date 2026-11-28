@@ -46,6 +46,11 @@ public sealed class DebugUI : Disposable, IDebugUI
     private const int InputBytes = 256;
 
     /// <summary>
+    /// The height of a line of text before the UI's scale, which every widget is sized around.
+    /// </summary>
+    private const float FontSize = 20;
+
+    /// <summary>
     /// How wide a window that fits what is in it is at least, in font sizes.
     /// </summary>
     private const float FittedWindowWidth = 16;
@@ -528,11 +533,11 @@ public sealed class DebugUI : Disposable, IDebugUI
         // by FontScaleMain itself, and its spacing only by ScaleAllSizes.
         ImGuiStyle_t* style = ImGui_GetStyle();
         float scale = _settings.UiScale > 0 ? _settings.UiScale : (_app.Window?.DisplayScale ?? 1);
-        if (style->FontScaleMain != scale || style->FontSizeBase != _settings.FontSize)
+        if (style->FontScaleMain != scale || style->FontSizeBase != FontSize)
         {
             *style = _look;
             ImGuiStyle_ScaleAllSizes(style, scale);
-            style->FontSizeBase = _settings.FontSize;
+            style->FontSizeBase = FontSize;
             style->FontScaleMain = scale;
         }
 
@@ -746,7 +751,7 @@ public sealed class DebugUI : Disposable, IDebugUI
     /// </summary>
     /// <remarks>
     /// Text in the world shows where the window's camera sees it within
-    /// <see cref="ImGuiDebugUISettings.TextDistance"/>. The lines show oldest first, as many of the last as fit. A
+    /// <see cref="ImGuiDebugUISettings.WorldTextDistance"/>. The lines show oldest first, as many of the last as fit. A
     /// report shows its tooltip while the mouse rests on its plate and on no window. ImGui draws its background under
     /// every window, so the windows stay readable over the reports.
     /// </remarks>
@@ -755,7 +760,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         ImDrawList_t* under = ImGui_GetBackgroundDrawList();
         bool canHover = !ImGui_IsWindowHovered((int)ImGuiHoveredFlags_AnyWindow);
         Vector2 size = GetDisplaySize();
-        float reach = _settings.TextDistance;
+        float reach = _settings.WorldTextDistance;
 
         // Plates are black at the set opacity, as ImGui packs a colour, and as big as the UI's scale makes them.
         uint plate = (uint)(Math.Clamp(_settings.OverlayOpacity, 0, 1) * 255) << 24;

@@ -351,10 +351,10 @@ command `query stats <category> --every <seconds>` logs them.
 
 ```powershell
 tools/Scripts/Run.ps1 -Configuration Optimize -Project <project> -Seconds 150 -Commands `
-  'set Window.BackgroundFrameRate 0', 'set Window.MaxFrameRate 0', 'wait loaded', 'wait 10s', 'query stats all --every 20', 'wait 61s', 'exit'
+  'set Window.UnfocusedMaxFrameRate 0', 'set Window.MaxFrameRate 0', 'wait loaded', 'wait 10s', 'query stats all --every 20', 'wait 61s', 'exit'
 ```
 
-- The agent's window does not have the focus, so `Window.BackgroundFrameRate` caps it. The first command removes the
+- The agent's window does not have the focus, so `Window.UnfocusedMaxFrameRate` caps it. The first command removes the
   cap. Keep `Window.IsVSyncOn` off.
 - On a laptop with two GPUs, make sure that the GPU tag names the discrete GPU.
 

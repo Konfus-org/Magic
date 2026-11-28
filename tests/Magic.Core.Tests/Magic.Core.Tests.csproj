@@ -13,6 +13,9 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <!-- Core's, which Core keeps from what references it: without it, the tests load the older copy that the code
+         analysis package carries, and Core's hashing fails to load. -->
+    <PackageReference Include="System.IO.Hashing" TreatAsUsed="true" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />

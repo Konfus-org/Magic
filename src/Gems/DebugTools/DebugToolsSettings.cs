@@ -5,7 +5,7 @@ using Magic.Input;
 namespace Magic.DebugTools;
 
 /// <summary>
-/// The keys that show the debug lines and windows, and how often their numbers refresh.
+/// The keys that show the debug lines and windows.
 /// </summary>
 [Category("Debug")]
 public sealed class DebugToolsSettings : ISettings
@@ -24,9 +24,4 @@ public sealed class DebugToolsSettings : ISettings
     /// The key that opens and closes the settings window.
     /// </summary>
     public Control SettingsKey { get; set; } = Control.KeyF4;
-
-    /// <summary>
-    /// Seconds between refreshes of the counter's and the stats window's numbers.
-    /// </summary>
-    public float StatsCollectSec { get; set; } = 0.5f;
 }
