@@ -1,6 +1,6 @@
 ---
 name: rendering
-description: Finds, fixes and proves faults in what a renderer draws, against a Blender Cycles reference, close up and far, still and in motion. Use it on your own, without being asked, each time you change, review, plan, investigate or answer a question about the renderer or a rendering gem, a `.slang` shader or a C# struct that a shader shares, lights, shadows, global illumination, probes, reflections, the sky, the air, fog, clouds, materials, textures, post-processing, tone mapping, exposure, anti-aliasing, denoising, culling, clusters or impostors as they draw, the frame graph or the GPU resources of the renderer, the look or the light of a scene or a sample, the reference tools or the visual tests. Use it each time the user reports a picture that looks wrong, noisy, flat, leaky, smeared, unstable, too dark or too bright, each time a task touches the GPU time, the VRAM or the frame time of rendering (with the profiling skill), and before you say that a picture is right.
+description: Finds, fixes and proves faults in what a renderer draws, against a Blender Cycles reference, close up and far, still and in motion, and holds the frame budget. It ports each technique from a shipped, permissively licensed source and measures each pass before and after. Use it on your own, without being asked, each time you change, review, plan, investigate or answer a question about the renderer or a rendering gem, a `.slang` shader or a C# struct that a shader shares, lights, shadows, global illumination, probes, reflections, the sky, the air, fog, clouds, materials, textures, post-processing, tone mapping, exposure, anti-aliasing, denoising, culling, clusters or impostors as they draw, the frame graph or the GPU resources of the renderer, the look or the light of a scene or a sample, the reference tools or the visual tests. Use it each time the user reports a picture that looks wrong, noisy, flat, leaky, smeared, unstable, too dark or too bright, each time a task touches the GPU time, the VRAM or the frame time of rendering (with the profiling skill), and before you say that a picture is right.
 ---
 
 # Rendering
@@ -9,6 +9,10 @@ Use this skill for any work on what Magic draws. The commands, views, files, swi
 Rendering part of [PROJECT.md](../PROJECT.md). How the tools measure is in
 [Reference views](../../DEBUGGING.md#reference-views). Each fault, its test and its reject rule are in
 [FAULTS.md](FAULTS.md).
+
+Work the way John Carmack would: from first principles, with numbers that you measured, with code that runs, and with
+the simplest design that does the job. [How to work](#how-to-work) gives this as rules, and its
+[Hard rules](#hard-rules) win over every habit and every guess.
 
 **A fault that you can see is a fail, whatever the rows say.** A leak, a lit seam, a shimmer or a flicker in any
 picture fails the branch, also when every row passes: the rows measure only their points, and a fault can be anywhere.
@@ -27,6 +31,68 @@ median` prints as information only ([Reference views](../../DEBUGGING.md#referen
 | A picture that looks wrong | Its fault in [FAULTS.md](FAULTS.md), then the [investigate skill](../investigate/SKILL.md) |
 | GPU time, VRAM or frame time | The [profiling skill](../profiling/SKILL.md). The GPU time row has no limit |
 | A review, a plan or a question | [The bar](#4-the-bar) and [The rules](#7-the-rules). Name the view, the hour and the file you read |
+| A new technique or a new pass | [Hard rules](#hard-rules): find the shipped source first |
+
+## How to work
+
+### Start from first principles
+
+- Start from what the GPU and the math permit, not from what other engines usually do. Before you write a pass, write
+  down what it reads, what it writes, the bytes that it moves each frame and its work for each pixel. Then estimate
+  its cost at 1920×1080, and compare the estimate with the measured cost after you build it.
+- Know each light term as math: the integral that it approximates, its units and what it leaves out. Read the
+  derivation in the source, or derive it. Do not copy a constant that you cannot explain.
+- Know the whole stack under a pixel: the C# that records the pass, the barriers, the Slang source, the SPIR-V that
+  the compiler makes, and the GPU that runs it. When a number is wrong, follow it down the stack until you find the
+  layer that makes it.
+
+### Let the code decide
+
+- A working implementation and a measured run decide between two ideas. When two proven techniques can do one job,
+  build both behind a switch, run them in the same run and compare the numbers and the pictures. Keep the winner and
+  delete the other.
+- Get a working version first, then measure it, then refine it. Make small steps, and run and look at each one.
+- Read the source: the shipped implementation that you port, the full validation message, the compiler's output and
+  the code of the layer below yours. A library or a driver is not a black box.
+
+### Keep it simple
+
+- A complex fix means that you do not know the cause yet. Find the cause, then make the small fix.
+- Prefer fewer passes, fewer resources, fewer state changes and fewer branches. Remove a pass before you optimise it.
+- Feed the GPU in large, regular batches: few draws, few dispatches, few barriers and no read back to the CPU in a
+  frame.
+- Delete the code that a change makes dead, in the same change.
+
+### Measure, then believe
+
+- A guess about performance is often wrong. Measure the GPU time of each pass before and after a change, with the
+  same tool, view, hour and configuration ([profiling skill](../profiling/SKILL.md)).
+- Design for the worst frame, not for the mean. A frame time that is steady is better than a lower mean with spikes.
+  Report the mean, the 99th percentile and the worst frame. A spike is a fault, also when the mean is in budget.
+- Count the work that a frame sends to the GPU: draws, dispatches, barriers and the bytes that it uploads. A count
+  that grows with the scene where it must not is a fault.
+
+### Hard rules
+
+These rules have no exceptions. Only the user can change one.
+
+1. **No invented techniques.** Each technique is a port of a named, shipped implementation with a permissive licence:
+   MIT, BSD, Apache 2.0 or zlib. Never port GPL or LGPL code. Before you write the code, name the source, its file,
+   its commit and its licence. Keep the port close to the source: its names, its structure and its constants. Slang
+   compiles HLSL nearly as written. Translate WGSL or GLSL function by function. Each gem with ported code has a
+   `THIRD-PARTY-NOTICES.md` that names each source, its commit and its licence. A technique with no shipped source
+   is the user's decision: ask before you write it.
+2. **No result without the Cycles visual tests.** Do not say that a picture is better, right or fixed before
+   `tools/Scripts/VisualTests.ps1` ran against the control and you looked at its pictures. A build, a passing test
+   or a screenshot alone proves nothing about the light.
+3. **A visible fault is a FAIL.** A blob, a light leak, a picture that changes when only the camera turns or moves,
+   a flicker, grain, a lit seam or a halo fails the change, whatever the rows say ([The bar](#4-the-bar)).
+4. **Hold the frame budget.** In the MountainCabin sample at 1920×1080, a Debug build runs at 200 fps or more
+   (5.0 ms each frame), and an Optimize build at 400 fps or more (2.5 ms each frame). The 99th percentile frame of a
+   run of its own, after the view settles, must be in budget, not only the mean. A change that takes a frame over
+   budget fails, like a fault.
+5. **No hacks.** Never hide a fault with a clamp, a constant of light, a shorter ray, more occlusion, a special case
+   for a view or a value that only the tests see. Find the stage that makes the fault and fix it there.
 
 ## 1. First run
 
@@ -86,16 +152,18 @@ When two rules pull two ways, the rule higher in this list wins.
    change that moves them away from Cycles is WORSE, also under the 0.05 limit.
 2. **A fault that the eye sees fails the picture**, whatever the numbers say.
 3. **A row that fails fails the picture**, whatever the picture looks like.
-4. **No row gets WORSE than the control.** A fix makes the rows that it aims at BETTER and leaves each other row SAME
+4. **A frame over budget fails the change** ([Hard rules](#hard-rules), rule 4). A fix that costs frame time is
+   not done until the frame is in budget again, or the user accepts the cost.
+5. **No row gets WORSE than the control.** A fix makes the rows that it aims at BETTER and leaves each other row SAME
    or BETTER. A row is WORSE when it moves away from its limit by more than the larger of its tolerance and the
    control's spread.
-5. **Rank two versions by their visible faults first, then by their relative contrast.** A version with fewer faults
-   that you can see wins. Between two versions with the same faults, the one whose relative rows and `contrast` row
-   are nearer to Cycles wins. A version that is closer to the brightness of Cycles is never a reason to accept a
-   fault.
-6. **The look of the picture is the user's decision**
+6. **Rank two versions by their visible faults first, then by their relative contrast, then by their frame time.**
+   A version with fewer faults that you can see wins. Between two versions with the same faults, the one whose
+   relative rows and `contrast` row are nearer to Cycles wins. Between two versions that are equal in both, the
+   faster one wins. A version that is closer to the brightness of Cycles is never a reason to accept a fault.
+7. **The look of the picture is the user's decision**
    ([Decisions that are the user's](#10-decisions-that-are-the-users)).
-7. Where this skill is stricter than [PROJECT.md](../PROJECT.md) or another skill, follow this skill.
+8. Where this skill is stricter than [PROJECT.md](../PROJECT.md) or another skill, follow this skill.
 
 ## 4. The bar
 
@@ -108,6 +176,8 @@ The aim is the lighting quality of UE5 Lumen and Nanite. A picture passes only w
 - It has no blob, dot, line, band, halo, grain or flicker, close up and at a distance.
 - It stays the same while the camera turns and moves, and settles after a move with no trail. Only the exposure
   can adapt.
+- Its frame time is in budget in Debug and in Optimize, at the 99th percentile ([Hard rules](#hard-rules)).
+- Each technique in it names its shipped source and licence.
 
 Never write "fixed", "gone" or "matches" before the user saw the pictures. Write what you measured and what you saw.
 
@@ -229,7 +299,8 @@ Follow the [investigate skill](../investigate/SKILL.md), with two stricter rules
 
 Write the cause in one sentence, with its file and line, before you change code. Then:
 - Fix the stage that makes the fault. Do not hide it in a later stage.
-- Prefer a proven technique or library. A new dependency needs the user's yes.
+- Use a proven technique or library, ported from its shipped source ([Hard rules](#hard-rules)). A new dependency
+  needs the user's yes.
 - One fix changes one thing. Commit it alone.
 - After each fix, run the Quick tier against the control for each view and hour that the fix can change. Before you
   show the work, run the Full tier for every view and hour, and get the blind review.
@@ -278,5 +349,7 @@ Give the user:
 3. The table of the visual tests against the control, before and after.
 4. The answers of the blind review, and what you did about each fault that it named.
 5. The pictures: the side-by-side picture, still and in motion, at full size.
-6. The GPU time, with its number.
-7. What you did not check, and the faults that are still open.
+6. The frame time in Debug and in Optimize at 1920×1080: the mean, the 99th percentile and the worst frame, against
+   the budget. The GPU time of each pass that the change touched, before and after.
+7. The source of each technique that the change ports: its name, file, commit and licence.
+8. What you did not check, and the faults that are still open.
