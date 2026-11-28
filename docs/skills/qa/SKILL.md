@@ -32,6 +32,8 @@ validation.
    - A magic constant, or a value tuned until one picture or one test looks right.
    - A stub, a hard-coded result or a `TODO` in place of the feature.
    - A test that is skipped, deleted or made looser, and a check, warning or feature that is turned off.
+   - A temporary debug view: a debug write in a lit shader or a pass, a view behind a `#if`, or a view that the
+     debug view commands do not list ([Rendering skill](../rendering/SKILL.md), Agent rules).
 
    These are not hacks: `// PROTO` code in a prototype slice, and a hack that the brief names and that the user
    approved.

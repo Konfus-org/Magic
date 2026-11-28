@@ -524,6 +524,9 @@ A command that runs Magic waits for a free run slot first, and its limit must ho
 which the `Depth` view turns black. A setting's key starts with the category of its own member, or with the category of its
 settings class when the member names none.
 
+An agent reads a stage only through a view of this list, and only with `set` and `query` (the rendering skill,
+Agent rules). A stage that no view shows gets a new view of the gem that owns its data, in a slice of its own.
+
 A fix keeps a switch for each stage that it changes, so that a comparison of before and after is a `set`, not a
 rebuild. These values turn off one term of the light, to measure each one alone. Set each with `set <value> false`. A
 `GlobalIllumination` value is state of the run and is not saved:

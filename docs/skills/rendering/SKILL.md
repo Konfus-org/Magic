@@ -116,6 +116,13 @@ Never write "fixed", "gone" or "matches" before the user saw the pictures. Write
 - **Never change the measure in a fix.** Do not edit a limit, a tolerance, a reference, a view's point or the code
   that measures, in the same change as a fix. A change to the tools is a slice of its own.
 - **Each claim names a file of a run folder**, a row or a picture. Open a picture before you say anything about it.
+- **Look at a stage only through a debug view, and only through the CLI.** Pick a view and read it with the
+  commands in [PROJECT.md](../PROJECT.md), Debug views and switches, in `Run.ps1 -Commands`, a script or the
+  console. Do not edit a shader, a pass or a gem to show a value for a time, and do not write a value into the
+  picture in place of the light.
+- **A missing debug view is a slice of its own.** Add it as a view of the gem that owns the data, with a name, a
+  summary and a line in [Rendering](../../RENDERING.md). Commit it before the fix that uses it: it is a change to the
+  tools ("Never change the measure in a fix").
 - **Keep a switch for each stage that a fix changes**, so that a comparison of before and after is a `set`, not a
   rebuild. The switches are in [PROJECT.md](../PROJECT.md), Debug views and switches.
 - **Validate the run that you show.** Add `-Validate`: the run then has Vulkan validation and sync validation on, and
@@ -213,8 +220,8 @@ Do these for each change to rendering code, shaders included.
    validation` on its `GPU:` line. Fix each `VUID-` or `SYNC-HAZARD-` error at its cause before you trust a picture.
    A barrier comes from what a pass declares that it reads and writes, so the cause is usually a wrong declaration
    ([Validation error or sync hazard](FAULTS.md#a-validation-error-or-sync-hazard)).
-4. **Look at the stage alone** with `DeferredRendering.RenderView`, and read the light before the exposure with
-   `screenshot --hdr` and `Probe.py`.
+4. **Look at the stage alone** with its debug view ([Agent rules](#5-agent-rules)), and read the light before the
+   exposure with `screenshot --hdr` and `Probe.py`.
 5. **Capture, when the cause is inside a pass** and steps 3 and 4 name no cause: `Capture.ps1`, then
    `ReadCapture.ps1`. Follow the recipe for the fault in [RenderDoc capture](../../DEBUGGING.md#renderdoc-capture).
 6. **Run the visual tests against the control**, and read [FAULTS.md](FAULTS.md) again.
