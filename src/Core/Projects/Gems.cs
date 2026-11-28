@@ -66,6 +66,8 @@ internal sealed class Gems : Disposable
 
     private readonly World _world;
 
+    private readonly RuntimeStates _states;
+
     private readonly EventCoordinator _events;
 
     private readonly Threads _threads;
@@ -76,6 +78,11 @@ internal sealed class Gems : Disposable
     private readonly Stopwatch _clock = new();
 
     private readonly List<LoadedGem> _loaded = [];
+
+    /// <summary>
+    /// Each gem that started, in the order of the project's list, as <c>query gems</c> prints it.
+    /// </summary>
+    private readonly JsonArray _started = [];
 
     private readonly Rendering _rendering = new();
 
@@ -129,7 +136,7 @@ internal sealed class Gems : Disposable
     /// <paramref name="assemblies"/>, makes the gems through the provider built from those, and starts the render
     /// thread. What a gem brings is registered before it is made, so its constructor can find it: its folder of assets, its asset
     /// types and its code, which goes when it does. Then the gem is set up: the app's window for as long as it lasts
-    /// when it provides one, the world's ECS, its settings, its place on the log when it is a sink, the asset types it
+    /// when it provides one, the world's ECS, its settings, its runtime state, its place on the log when it is a sink, the asset types it
     /// reads and writes, and its part of the frame; and, once every gem is made, its hooks into domain loading, unless
     /// it can never render.
     /// </summary>
@@ -144,6 +151,7 @@ internal sealed class Gems : Disposable
         ServiceCollection services,
         App app,
         Settings settings,
+        RuntimeStates states,
         IFileSystem files,
         AssetManager assets,
         World world,
@@ -152,6 +160,7 @@ internal sealed class Gems : Disposable
     )
     {
         _app = app;
+        _states = states;
         _world = world;
         _events = events;
         _threads = threads;
@@ -161,19 +170,14 @@ internal sealed class Gems : Disposable
         services.MakeReadOnly();
         IServiceProvider provider = services.BuildServiceProvider();
 
-        // The console's own, which the host put among the services: it takes each part that has a console path.
+        // The console's own, which the host put among the services: it takes the commands of each part.
         ConsoleCommands commands = provider.GetRequiredService<ConsoleCommands>();
 
         // A constructor may load an asset of a type a gem made after it reads.
         assets.Expect(registered.SelectMany(gem => gem.PartTypes));
 
-        // What query gems prints: each gem that started, in the order of the project's list.
-        JsonArray started = [];
-        commands.RegisterQuery(
-            "gems",
-            "Prints each gem that the run started, with its version, its author and what it provides",
-            () => new JsonObject { ["gems"] = started.DeepClone() }
-        );
+        // The console gets query gems, and the commands of each gem as it starts.
+        commands.Add(this);
         foreach (RegisteredGem gem in registered)
         {
             if (gem.Resources is not null)
@@ -204,6 +208,7 @@ internal sealed class Gems : Disposable
                 [new Subscription(() => (made as IDisposable)?.Dispose()), code]
             );
             _loaded.Add(loaded);
+            commands.Add(made);
             foreach (PropertyInfo property in gem.Parts)
             {
                 if (property.GetValue(made) is not { } part)
@@ -248,8 +253,20 @@ internal sealed class Gems : Disposable
                 if (part is ILogSink sink)
                     loaded.Ends.Add(Log.Register(sink));
 
-                if (CliPathAttribute.FindMarked(part.GetType()) is { } marked)
-                    loaded.Ends.Add(commands.Register(marked.Path, part, marked.Type));
+                // A part whose state can't be reached still runs; only the console can't reach it.
+                if (part is IRuntimeState state)
+                {
+                    try
+                    {
+                        loaded.Ends.Add(_states.Register(state));
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        Log.Error($"Gem {gem.Name}'s runtime state can't be reached: {ex.Message}");
+                    }
+                }
+
+                commands.Add(part);
 
                 if (part is IEcs ecs)
                     loaded.Ends.Add(_world.Register(ecs));
@@ -279,7 +296,7 @@ internal sealed class Gems : Disposable
 
             string what = gem.Description.Length > 0 ? $": {gem.Description}" : string.Empty;
             Log.Info($"Gem {gem.Name} {gem.Version.ToString(3)} by {gem.Author} started{what}");
-            started.Add(
+            _started.Add(
                 new JsonObject
                 {
                     ["name"] = gem.Name,
@@ -371,6 +388,12 @@ internal sealed class Gems : Disposable
 
         _frameStart = Stopwatch.GetTimestamp();
     }
+
+    /// <summary>
+    /// Each gem that started, in the order of the project's list, as <c>query gems</c> prints it.
+    /// </summary>
+    [ConsoleQuery("gems", "Prints each gem that the run started, with its version, its author and what it provides")]
+    public JsonObject DescribeGems() => new() { ["gems"] = _started.DeepClone() };
 
     /// <summary>
     /// Stops the render thread, then ends the gems on this one, which is the render thread from then on, last made first,

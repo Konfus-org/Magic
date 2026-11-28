@@ -493,7 +493,7 @@ A tool or an agent asks Magic what Magic knows. The form of each command, and wh
 | `query ProceduralSky.Brightness` | What the sky's light is multiplied by |
 | `view [<view>]` | Puts the camera at a reference view, as `view cabin-wall`. Alone, it lists the views |
 
-A gem adds a subject of `query` or a command of its own through `ConsoleCommands` ([Gems](../GEMS.md)).
+A gem adds a subject of `query` or a command of its own with `[ConsoleQuery]` or `[ConsoleCommand]` ([Gems](../GEMS.md)).
 
 Each `query` takes `--out <file>`. Get the JSON from a headless run:
 

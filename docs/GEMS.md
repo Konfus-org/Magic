@@ -17,37 +17,51 @@ other gem.
 
 ## Console commands
 
-A gem can add to Magic's console what only that gem knows. To do this, take `ConsoleCommands` in the constructor of
-the entry point of the gem.
+A gem can add to Magic's console what only that gem knows. Put an attribute on a method of the entry point of the gem,
+or of one of its parts. Magic adds the command when the gem starts, and it stays to the end of the run.
 
-To let a tool read values, register a subject of `query`. The function gives the values as a JSON object:
-
-```csharp
-commands.RegisterQuery("gpu", "Prints the GPU that draws", GraphicsApi.Describe);
-```
-
-`query gpu` then prints the JSON, and `query gpu --out <file>` writes it to a file. The GPU provider adds
-`gpu` this way (see the console commands in the [README](../README.md)).
-
-To add a command that does something else, call `commands.Register` with a `System.CommandLine` `Command`, as
-Magic's own commands are. The RenderDoc gem adds `render-doc` this way. Reference the package in the csproj of the gem
-with `PrivateAssets="all" ExcludeAssets="runtime"`, so that the gem builds against it and runs on the copy that Magic
-loaded.
-
-Give a subject or a command a name that Magic's own do not have. The one exception is `save`: a gem's `save` takes the
-subcommand `settings` of Magic's. It joins the console before the next line is parsed, and stays to the end of the run.
-
-To let `set` and `query` reach the properties of a part, put `[CliPath]` on the class of the part, or on an
-interface that the part provides:
+To add a command, put `[ConsoleCommand]` on the method. Each parameter is an argument of the command, and a parameter
+with `[Option]` is an option:
 
 ```csharp
-[CliPath("Window")]
-public interface IWindow
+[ConsoleCommand("render-doc", "Captures the next frames with RenderDoc")]
+public void Capture([Option("--frames", "How many frames in a row the capture holds")] int frames = 1)
 ```
 
-`query Window.Title` then reads the property, and `set Window.Title "my run"` writes it. A property with no public
-setter is read-only. The console shows only the properties of the type that has the attribute. Use `[CliPath]` for
-state of the run, which is not saved. A value that the user keeps is a setting.
+- `[Argument]` gives an argument its help text, and a name of its own when the parameter's name is not the one to
+  show.
+- A parameter with a default value can be left out. An array takes each value that is left.
+- A method that returns a `Task` or a `ValueTask` starts work that `wait loaded` waits for.
+- A name of more words is a subcommand, as `compile shaders`.
+
+To let a tool read values, put `[ConsoleQuery]` on a method that returns a `JsonObject`, or a `Task` of one:
+
+```csharp
+[ConsoleQuery("gpu", "Prints the GPU that draws")]
+internal JsonObject Describe()
+```
+
+`query gpu` then prints the JSON, and `query gpu --out <file>` writes it to a file. The GPU provider adds `gpu` this way
+(see the console commands in the [README](../README.md)).
+
+Give a command or a subject a name that no other has. The first that Magic adds keeps the name. A gem's command can
+take the name of a word on the way to another command: a gem's `save` takes the subcommand `settings` of Magic's.
+
+To let `set` and `query` reach the properties of a part, have the part, or an interface that the part provides,
+implement `IRuntimeState`, and give it a `[Category]`:
+
+```csharp
+[Category("Window")]
+public interface IWindow : IRuntimeState
+```
+
+- `query Window.Title` then reads the property, and `set Window.Title "my run"` writes it.
+- A property with no public setter is read-only. `[DisplayName]` gives a property another name, and
+  `[Browsable(false)]` hides it.
+- The console shows only the properties of the type that has the category.
+- Runtime state is not saved. When the run restarts, as after a build of the code of the run, each property that the
+  console can set gets the value that the run left, after the constructor of the gem: read it in a hook. A value
+  that the user keeps is a setting.
 
 ## Native libraries
 

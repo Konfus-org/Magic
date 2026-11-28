@@ -1,8 +1,7 @@
-using System.CommandLine;
+using System.Text.Json.Nodes;
 using Magic.Assets;
 using Magic.Assets.Pipeline;
 using Magic.Debugging;
-using Magic.Files;
 using Magic.Utils;
 
 namespace Magic.CommandLine.Commands;
@@ -13,43 +12,31 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// A tool that holds an id or a path reads the other from here, so that no tool reads a <c>.meta</c> itself.
 /// </remarks>
-internal static class AssetQuery
+internal sealed class AssetQuery(App app, AssetManager assets)
 {
-    public static Command Create(App app, IFileSystem files, AssetManager assets, Option<string> output)
+    [ConsoleQuery("asset", "Prints the id, the path and the type of an asset, by its path or its id")]
+    public JsonObject? Describe(
+        [Argument("The path of an asset under its project, gem or Magic, as Materials/Carpet.mat, or its file's name")]
+            string? path = null,
+        [Option("--id", "An asset's id, which gives its path and its type")] string? id = null
+    )
     {
-        Argument<string?> path = new("path")
+        if (!CommandLookups.IsProjectOpen(app, "look up an asset"))
+            return null;
+
+        if ((id ?? path) is not { } asked)
         {
-            Description =
-                "The path of an asset under its project, gem or Magic, as Materials/Carpet.mat, or its file's name",
-            Arity = ArgumentArity.ZeroOrOne,
-        };
-        Option<string> id = new("--id") { Description = "An asset's id, which gives its path and its type" };
-        Command asset = new("asset", "Prints the id, the path and the type of an asset, by its path or its id")
-        {
-            path,
-            id,
-        };
-        asset.SetAction(parsed => Print(parsed.GetValue(id) ?? parsed.GetValue(path), parsed.GetValue(output)));
+            Log.Error("No asset was printed: give an asset's path, or its id as --id 300124.");
 
-        return asset;
-
-        void Print(string? asked, string? file)
-        {
-            if (!CommandLookups.IsProjectOpen(app, "look up an asset"))
-                return;
-
-            if (asked is null)
-            {
-                Log.Error("No asset was printed: give an asset's path, or its id as --id 300124.");
-
-                return;
-            }
-
-            Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
-            if (found.Ok)
-                CommandLookups.Print(files, file, CommandLookups.DescribeAsset(found.Value), "The asset is in");
-            else
-                Log.Error($"No asset was printed: {found.Error}");
+            return null;
         }
+
+        Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
+        if (found.Ok)
+            return CommandLookups.DescribeAsset(found.Value);
+
+        Log.Error($"No asset was printed: {found.Error}");
+
+        return null;
     }
 }

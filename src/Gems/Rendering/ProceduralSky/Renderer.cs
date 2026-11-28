@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 using Magic.Assets;
-using Magic.CommandLine;
+using Magic.Configuration;
 using Magic.DeferredRendering;
 using Magic.DeferredRendering.View;
 using Magic.Ecs;
@@ -24,8 +24,8 @@ public readonly record struct SkyInput(GpuView View);
 /// It hands on the sky's shader type each frame, with no tables while there are none. Shading and the indirect light
 /// take them. Without tables, they light the world with the open sky.
 /// </remarks>
-[CliPath("ProceduralSky")]
-public sealed class Renderer : IRender<SkyInput, SkyTables>, IRender, IHookIntoDomainLoading
+[System.ComponentModel.Category("ProceduralSky")]
+public sealed class Renderer : IRender<SkyInput, SkyTables>, IRender, IHookIntoDomainLoading, IRuntimeState
 {
     private static readonly TextureDescription _transmittanceTable = GetTable("Sky transmittance", 256, 64);
 

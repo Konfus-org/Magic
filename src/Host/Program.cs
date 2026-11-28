@@ -86,10 +86,14 @@ internal static class Program
     {
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
 
-        // What outlasts a run: the app, which the commands set, the gems' settings, and the world as the last run saved
-        // it.
+        // What outlasts a run: the app, which the commands set, the gems' settings, the runtime state that the last run
+        // left, and the world as the last run saved it.
         using App app = new();
         Settings settings = new(app, new FileSystem());
+        RuntimeStates states = new(app);
+
+        // The app's state, which the console reads and sets, lasts as the app does.
+        using Subscription appState = states.Register(app);
         Task<Result<byte[]>>? worldRestorePoint = null;
         string[]? launchCommands = commandLine;
 
@@ -97,7 +101,7 @@ internal static class Program
         // code of a gem, ends the run, and the next run starts new.
         while (true)
         {
-            (int? exitCode, worldRestorePoint) = RunPass(app, settings, launchCommands, worldRestorePoint);
+            (int? exitCode, worldRestorePoint) = RunPass(app, settings, states, launchCommands, worldRestorePoint);
             if (exitCode is { } code)
                 return code;
 
@@ -116,6 +120,7 @@ internal static class Program
     private static (int? ExitCode, Task<Result<byte[]>>? WorldRestorePoint) RunPass(
         App app,
         Settings settings,
+        RuntimeStates states,
         string[]? launchCommands,
         Task<Result<byte[]>>? worldRestorePoint
     )
@@ -126,7 +131,7 @@ internal static class Program
         Caches caches = new(files, app);
         using AssetManager assets = new(files, caches, events, app);
         using World world = new(assets, events, threads, app);
-        Cli cli = new(app, settings, files, events, assets, world);
+        Cli cli = new(app, settings, states, files, events, assets, world);
 
         if (launchCommands is not null)
         {
@@ -149,6 +154,9 @@ internal static class Program
         // won't open does.
         if (app.IsExiting || app.Project is not { } project)
             return (Log.ErrorCount == 0 ? 0 : 1, null);
+
+        // The world's state, which the console reads and sets, with what the last run of the project left.
+        using Subscription worldState = states.Register(world);
 
         // The project's folder comes first, as the first winning a path two directories have.
         assets.Register(files.GetParent(project.Path));
@@ -178,7 +186,19 @@ internal static class Program
         if (projectCodePath is not null)
             assemblies.Add(projectCodePath);
 
-        using Gems gems = new(project.Gems, assemblies, services, app, settings, files, assets, world, events, threads);
+        using Gems gems = new(
+            project.Gems,
+            assemblies,
+            services,
+            app,
+            settings,
+            states,
+            files,
+            assets,
+            world,
+            events,
+            threads
+        );
         using Subscription? projectCode = LoadProjectCode(project, projectCodePath, assets, assemblies);
         settings.ReportUnknownKeys();
         world.StartAsync(worldRestorePoint?.WaitAsync(app.Lifetime), Terminal.Progress, app.Lifetime).FireAndForget();

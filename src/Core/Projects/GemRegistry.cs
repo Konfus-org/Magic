@@ -43,6 +43,7 @@ internal static class GemRegistry
         typeof(IAssetImporter<>),
         typeof(IAssetExporter<>),
         typeof(ISettings),
+        typeof(IRuntimeState),
         typeof(IRender<,>),
         typeof(IRenderFrom<>),
         typeof(IRenderInto<>),

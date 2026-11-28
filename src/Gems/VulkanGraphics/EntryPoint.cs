@@ -1,4 +1,3 @@
-using Magic.CommandLine;
 using Magic.Files;
 using Magic.Graphics;
 using Magic.Platform;
@@ -9,8 +8,8 @@ using Magic.Utils;
 namespace Magic.VulkanGraphics;
 
 /// <summary>
-/// The gem: it makes the <see cref="GraphicsApi"/> over its <see cref="Settings"/>, and adds the <c>gpu</c> subject of
-/// <c>query</c>, which prints the GPU that draws.
+/// The gem: it makes the <see cref="GraphicsApi"/> over its <see cref="Settings"/>, whose <c>gpu</c> subject of
+/// <c>query</c> prints the GPU that draws.
 /// </summary>
 public sealed class EntryPoint : Disposable, IGem
 {
@@ -19,7 +18,6 @@ public sealed class EntryPoint : Disposable, IGem
         App app,
         Threads threads,
         IShaderCompiler compiler,
-        ConsoleCommands commands,
         Caches caches,
         IWindow? window = null
     )
@@ -27,12 +25,6 @@ public sealed class EntryPoint : Disposable, IGem
         Settings = settings;
         GraphicsApi = new(settings, app, threads, compiler, caches, window);
         Track(GraphicsApi);
-
-        commands.RegisterQuery(
-            "gpu",
-            "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates",
-            GraphicsApi.Describe
-        );
     }
 
     /// <summary>

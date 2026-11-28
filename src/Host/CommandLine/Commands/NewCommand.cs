@@ -1,20 +1,20 @@
 using System.CommandLine;
 using System.ComponentModel;
 using System.Diagnostics;
-using Magic.Assets;
 using Magic.Debugging;
-using Magic.Files;
 
 namespace Magic.CommandLine.Commands;
 
 /// <summary>
 /// <c>new</c>: makes a project or gem from the <c>dotnet new</c> templates of Magic, and passes on each option that
-/// Magic does not know, such as <c>-o</c>; <c>new asset</c> makes the file of an
-/// asset.
+/// Magic does not know, such as <c>-o</c>. <see cref="AssetCommand"/> adds <c>new asset</c> under it.
 /// </summary>
+/// <remarks>
+/// The options that it passes on are no parameters, so it is built here, and not from an attribute.
+/// </remarks>
 internal static class NewCommand
 {
-    public static Command Create(App app, IFileSystem files, AssetManager assets, CommandQueue queue)
+    public static Command Create()
     {
         Argument<string> template = new("template") { Description = "Which template: X in dotnet new magic-X" };
         Argument<string> name = new("name") { Description = "What to call it" };
@@ -22,7 +22,6 @@ internal static class NewCommand
         {
             template,
             name,
-            AssetCommand.Create(app, files, assets, queue),
         };
 
         // Options Magic doesn't know, like -o or --force, go to dotnet new.

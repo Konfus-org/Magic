@@ -11,9 +11,9 @@
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
     <!-- Core's packages, which Core keeps from the gems, so Magic carries them for it. Hashing is Core's alone. -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
-    <PackageReference Include="System.CommandLine" />
     <PackageReference Include="System.IO.Hashing" TreatAsUsed="true" />
   </ItemGroup>
 </Project>

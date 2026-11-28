@@ -1,4 +1,5 @@
-using Magic.CommandLine;
+using System.ComponentModel;
+using Magic.Configuration;
 
 namespace Magic.DebugTools;
 
@@ -9,8 +10,8 @@ namespace Magic.DebugTools;
 /// A key of <see cref="DebugToolsSettings"/> or the close button of a window changes one, and so does the console, as
 /// <c>set DebugTools.IsStatsOpen true</c>. It is state of the run and is not saved. Game thread.
 /// </remarks>
-[CliPath("DebugTools")]
-public sealed class OpenWindows
+[Category("DebugTools")]
+public sealed class OpenWindows : IRuntimeState
 {
     /// <summary>
     /// Whether the line of the frame rate, the frame time and the memory shows in the top left corner. It shows from

@@ -1,4 +1,3 @@
-using System.CommandLine;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,31 +10,8 @@ namespace Magic.CommandLine.Commands;
 /// <summary>
 /// <c>query settings</c>: prints the settings of each gem, of a category or of one key.
 /// </summary>
-internal static class SettingsQuery
+internal sealed class SettingsQuery(Settings settings)
 {
-    public static Command Create(Settings settings, IFileSystem files, Option<string> output)
-    {
-        Argument<string?> named = new("category-or-key")
-        {
-            Description = "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
-            Arity = ArgumentArity.ZeroOrOne,
-        };
-        Command query = new("settings", "Prints the settings, a category's or one, each with its value and summary")
-        {
-            named,
-        };
-        query.SetAction(parsed =>
-            CommandLookups.Print(
-                files,
-                parsed.GetValue(output),
-                Describe(settings, parsed.GetValue(named)),
-                "The settings are in"
-            )
-        );
-
-        return query;
-    }
-
     /// <summary>
     /// Each setting with nothing named, or the settings of the category or key that <paramref name="named"/> is.
     /// </summary>
@@ -63,4 +39,13 @@ internal static class SettingsQuery
 
         return new() { ["settings"] = rows };
     }
+
+    [ConsoleQuery("settings", "Prints the settings, a category's or one, each with its value and summary")]
+    public JsonObject Describe(
+        [Argument(
+            "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
+            Name = "category-or-key"
+        )]
+            string? named = null
+    ) => Describe(settings, named);
 }

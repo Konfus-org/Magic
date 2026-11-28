@@ -3,7 +3,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.Json.Nodes;
 using Magic.Assets;
 using Magic.CommandLine.Commands;
 using Magic.Configuration;
@@ -40,38 +39,50 @@ internal sealed class Cli
 
     private readonly IFileSystem _files;
 
-    public Cli(App app, Settings settings, IFileSystem files, EventCoordinator events, AssetManager assets, World world)
+    public Cli(
+        App app,
+        Settings settings,
+        RuntimeStates states,
+        IFileSystem files,
+        EventCoordinator events,
+        AssetManager assets,
+        World world
+    )
     {
         _files = files;
         _queue = new CommandQueue(events);
-        Commands = new ConsoleCommands(_queue);
-        _query = QueryCommand.Create(app, settings, files, assets, world, _queue, Commands, _queryOutput);
+        Commands = new ConsoleCommands();
+        _query = QueryCommand.Create(app, settings, states, files, world, _queryOutput);
 
-        // The state of the run that Core itself gives a path, each through the few properties that the console shows.
-        // They last as long as the console.
-        Commands.Register("World", world, typeof(IWorldClock));
-        Commands.Register("App", app, typeof(IRunOptions));
+        // Magic's own commands and subjects of query, each given only the services it uses. They join the console as
+        // the gems' do, before the first line is parsed.
+        Commands.Add(new OpenCommand(app, files, assets, world));
+        Commands.Add(new AssetCommand(app, files, assets, _queue));
+        Commands.Add(new ScreenshotCommand(app, files, events));
+        Commands.Add(new SaveSettingsCommand(settings));
+        Commands.Add(new BakeCommand(app, assets, _queue));
+        Commands.Add(new ImportCommand(app, files, assets, _queue));
+        Commands.Add(new ExportCommand(app, assets, _queue));
+        Commands.Add(new SetCommand(app, settings, states, assets, world, _queue));
+        Commands.Add(new SpawnCommand(app, world, assets));
+        Commands.Add(new WaitCommand(_queue, world));
+        Commands.Add(new ViewCommand(app, assets, world, _queue));
+        Commands.Add(new ExitCommand(app));
+        Commands.Add(new DomainQuery(app, files, assets, world));
+        Commands.Add(typeof(ComponentsQuery));
+        Commands.Add(new AssetQuery(app, assets));
+        Commands.Add(new SettingsQuery(settings));
+        Commands.Add(new StateQuery(states, files));
+        Commands.Add(typeof(StatsQuery));
+        Commands.Add(typeof(LogQuery));
+        Commands.Add(new WorldQuery(assets, world));
 
-        // The commands, each given only the services it uses: verbs that act on the app or do a job of their own, and
-        // options that set how it runs, given before or after the verb.
+        // What attributes do not give is built here: query reads a path or the subject under it, and new passes the
+        // options that it does not know to dotnet new. The options set how the app runs, given before or after the
+        // verb.
         _cliCommands = new("Magic CLI.\nAllows interaction with the Magic game engine from the command line.")
         {
-            Subcommands =
-            {
-                OpenCommand.Create(app, files, assets, world, _queue),
-                NewCommand.Create(app, files, assets, _queue),
-                ScreenshotCommand.Create(app, files, events),
-                SaveSettingsCommand.Create(settings),
-                BakeCommand.Create(app, assets, _queue),
-                ImportCommand.Create(app, files, assets, _queue),
-                ExportCommand.Create(app, assets, _queue),
-                _query,
-                SetCommand.Create(app, settings, assets, world, Commands, _queue),
-                SpawnCommand.Create(app, world, assets, _queue),
-                WaitCommand.Create(_queue, world),
-                ViewCommand.Create(app, assets, world, _queue),
-                ExitCommand.Create(app),
-            },
+            Subcommands = { NewCommand.Create(), _query },
             Options =
             {
                 CreateOption<string[]>(
@@ -272,36 +283,16 @@ internal sealed class Cli
     }
 
     /// <summary>
-    /// Puts the commands that gems registered since the last parse beside Magic's own, and their subjects of
-    /// <c>query</c> beside Magic's.
+    /// Puts the commands and the subjects of <c>query</c> that were added since the last parse into the console.
     /// </summary>
     /// <remarks>
     /// The gems are made after the console, so a gem's command joins it here, before the line that uses it is parsed.
     /// </remarks>
     private void TakeGemCommands()
     {
-        while (Commands.TryTake(out Command? command))
+        while (Commands.TryTake(out object? target))
         {
-            // A gem's command that has the name of one of Magic's takes its subcommands, as the save gem's save takes
-            // the subcommand settings.
-            Command? same = _cliCommands.Subcommands.FirstOrDefault(own => own.Name == command.Name);
-            if (same is not null)
-            {
-                _cliCommands.Subcommands.Remove(same);
-                foreach (Command own in same.Subcommands.ToArray())
-                {
-                    command.Subcommands.Add(own);
-                }
-            }
-
-            _cliCommands.Subcommands.Add(command);
-        }
-
-        while (Commands.TryTakeQuery(out (string Name, string Description, Func<JsonObject> Read) added))
-        {
-            _query.Subcommands.Add(
-                QueryCommand.CreateSubject(_files, _queryOutput, added.Name, added.Description, added.Read)
-            );
+            ConsoleMethods.Add(target, _cliCommands, _query, _queryOutput, _files, _queue);
         }
     }
 }

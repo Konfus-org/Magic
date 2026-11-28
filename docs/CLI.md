@@ -44,7 +44,9 @@ line. A typed option can omit the `--` at its start.
 Magic keeps the saved settings of a project under the local application data folder, in `Magic/<project>/Settings/`.
 The save gem keeps the saves in `Magic/<project>/Saves/`.
 
-A part of a gem can give its properties a path. These values are state of the run, and Magic does not save them.
+A part of a gem can give its properties a path. These values are state of the run, and Magic does not save them. When
+the run restarts, as after a build of the code of the run, each value that `set` can write comes back as the run left
+it.
 
 - The window gives the path `Window`. `set Window.Title "my run"` names the window while the run goes on, and
   `query Window.Width` reads its width.
@@ -117,7 +119,7 @@ cycle at it (`set Day.Hour 12`), or set the rotation of each light. The lights a
 `query <subject>` prints what the run knows about a subject, as one JSON object. With `--out <file>`, it writes the
 JSON to the file.
 
-The subjects are `domain`, `components`, `asset`, `settings`, `stats`, `log`, `world` and `gems`, and each subject
+The subjects are `domain`, `components`, `asset`, `settings`, `state`, `stats`, `log`, `world` and `gems`, and each subject
 that a gem adds, such as `gpu`. A first word that is not a subject is a path that `set` takes. `query <path>`
 prints the settings of a category or a key, or the value on each entity that the path names.
 
@@ -127,6 +129,8 @@ prints the settings of a category or a key, or the value on each entity that the
 - `query log` prints the path of the log file of the run, and how many warnings and errors the run logged.
 - `query world` prints the domains of the world and how many entities it holds.
 - `query gems` prints each gem that the run started.
+- `query state [category-or-path]` prints each value of the run's state that has a path, as `Window.Title`, with
+  the summary of its doc comment and whether `set` can write it.
 - `query gpu` prints the GPU that draws. The GPU provider adds this subject.
 - `query components` prints each component type that the run knows, from Magic and from each loaded gem. It gives
   the name, the type and the default value of each field, and the same for a material and its params. A tool reads

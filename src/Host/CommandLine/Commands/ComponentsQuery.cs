@@ -1,4 +1,3 @@
-using System.CommandLine;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -22,26 +21,16 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal static class ComponentsQuery
 {
-    public static Command Create(IFileSystem files, Option<string> output)
-    {
-        Command components = new(
-            "components",
-            "Prints each component type that the run knows, and the material types, with each field's name, type and default value"
-        );
-        components.SetAction(parsed => Describe(parsed.GetValue(output)));
-
-        return components;
-
-        void Describe(string? file)
+    [ConsoleQuery(
+        "components",
+        "Prints each component type that the run knows, and the material types, with each field's name, type and default value"
+    )]
+    public static JsonObject Describe() =>
+        new()
         {
-            JsonObject described = new()
-            {
-                ["components"] = DescribeTypes(Assemblies.GetAll<IComponent>()),
-                ["assets"] = DescribeTypes([typeof(Material), typeof(MaterialParam)]),
-            };
-            CommandLookups.Print(files, file, described, "The component types are in");
-        }
-    }
+            ["components"] = DescribeTypes(Assemblies.GetAll<IComponent>()),
+            ["assets"] = DescribeTypes([typeof(Material), typeof(MaterialParam)]),
+        };
 
     /// <summary>
     /// Each type of <paramref name="types"/>: its name, and each field that a file can set.

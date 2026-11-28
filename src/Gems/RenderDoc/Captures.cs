@@ -1,4 +1,5 @@
 using System.Globalization;
+using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Utils;
@@ -35,7 +36,11 @@ public sealed class Captures
     /// Asks RenderDoc to capture the next <paramref name="frames"/> frames that the window presents, or logs why it
     /// cannot.
     /// </summary>
-    public void Capture(int frames)
+    [ConsoleCommand(
+        "render-doc",
+        "Captures the next frames with RenderDoc, when RenderDoc started Magic, into Captures/ beside Magic"
+    )]
+    public void Capture([Option("--frames", "How many frames in a row the capture holds")] int frames = 1)
     {
         if (_api is null)
         {

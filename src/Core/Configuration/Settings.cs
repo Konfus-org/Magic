@@ -1,13 +1,11 @@
 using System.Collections.Immutable;
 using System.ComponentModel;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using System.Xml.Linq;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Projects;
@@ -272,7 +270,13 @@ public sealed class Settings
             member.Set(madeWith, member.Get(settings));
 
         // The key is taken now, as the project may change before the gem ends.
-        RegisteredSettings registered = new(settings, madeWith, members, ReadSummaries(type), GetLiveKey(type));
+        RegisteredSettings registered = new(
+            settings,
+            madeWith,
+            members,
+            DocComments.ReadSummaries(_files, type),
+            GetLiveKey(type)
+        );
         _registered = _registered.Add(registered);
 
         return new Subscription(() =>
@@ -455,36 +459,6 @@ public sealed class Settings
         }
 
         _live = _live.SetItem(key, JsonSerializer.SerializeToElement(changed, Json.Options));
-    }
-
-    /// <summary>
-    /// The summary of each of <paramref name="type"/>'s properties, by name, from its gem's doc file beside its
-    /// assembly; none when the file is missing.
-    /// </summary>
-    private ImmutableDictionary<string, string> ReadSummaries(Type type)
-    {
-        Result<string> docs = _files.ReadText(
-            Path.ChangeExtension(GemRegistry.GetPath(_files, GemRegistry.GetGemName(type)), ".xml")
-        );
-        if (!docs.Ok)
-            return [];
-
-        // A property's doc is the member P:Namespace.Type.Property, its summary's text on one line.
-        string prefix = $"P:{type.FullName?.Replace('+', '.')}.";
-        ImmutableDictionary<string, string>.Builder summaries = ImmutableDictionary.CreateBuilder<string, string>();
-        foreach (XElement member in XDocument.Parse(docs.Value).Descendants("member"))
-        {
-            if ((string?)member.Attribute("name") is not { } id || !id.StartsWith(prefix, StringComparison.Ordinal))
-                continue;
-
-            if (member.Element("summary") is not { } summary)
-                continue;
-
-            string[] words = summary.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            summaries[id[prefix.Length..]] = string.Join(' ', words);
-        }
-
-        return summaries.ToImmutable();
     }
 
     private sealed record SettingMember(

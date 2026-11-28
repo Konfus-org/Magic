@@ -63,15 +63,11 @@ internal sealed class CommandQueue(EventCoordinator events)
         });
 
     /// <summary>
-    /// Returns <paramref name="change"/>, a change to the world a command started: <see cref="IsChangingWorld"/> holds
-    /// until it ends.
+    /// Has <see cref="IsChangingWorld"/> hold until <paramref name="change"/>, the work that a command started, ends,
+    /// and each change before it that has not ended.
     /// </summary>
-    public Task<T> ChangeWorldAsync<T>(Task<T> change)
-    {
-        _change = change;
-
-        return change;
-    }
+    public void ChangeWorld(Task change) =>
+        _change = _change is { IsCompleted: false } ? Task.WhenAll(_change, change) : change;
 
     /// <summary>
     /// Gets the next line to run when no hold keeps it back: a queued line, else a line typed into the terminal.

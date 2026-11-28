@@ -1,6 +1,5 @@
 using System.CommandLine;
 using System.Text.Json.Nodes;
-using Magic.Assets;
 using Magic.Configuration;
 using Magic.Debugging;
 using Magic.Files;
@@ -15,7 +14,7 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 /// <remarks>
 /// A subject is a command under it, as <c>query domain</c>. A first word that is no subject is a path: the key or the
-/// category of a setting, a property of a part that has a <see cref="CliPathAttribute"/>, or a value of an entity. A
+/// category of a setting, a property of the runtime state of a part (<see cref="Configuration.IRuntimeState"/>), or a value of an entity. A
 /// tool reads the JSON instead of working the values out again, and <c>--out</c> writes it to a file.
 /// </remarks>
 internal static class QueryCommand
@@ -30,34 +29,12 @@ internal static class QueryCommand
             Recursive = true,
         };
 
-    /// <summary>
-    /// A subject of <c>query</c> that a gem adds: it prints what <paramref name="read"/> gives, or writes it to the
-    /// file that <paramref name="output"/> names.
-    /// </summary>
-    public static Command CreateSubject(
-        IFileSystem files,
-        Option<string> output,
-        string name,
-        string description,
-        Func<JsonObject> read
-    )
-    {
-        Command subject = new(name, description);
-        subject.SetAction(parsed =>
-            CommandLookups.Print(files, parsed.GetValue(output), read(), $"The answer of query {name} is in")
-        );
-
-        return subject;
-    }
-
     public static Command Create(
         App app,
         Settings settings,
+        RuntimeStates states,
         IFileSystem files,
-        AssetManager assets,
         World world,
-        CommandQueue queue,
-        ConsoleCommands commands,
         Option<string> output
     )
     {
@@ -74,34 +51,7 @@ internal static class QueryCommand
         {
             path,
             output,
-            DomainQuery.Create(app, files, assets, world, queue, output),
-            ComponentsQuery.Create(files, output),
-            AssetQuery.Create(app, files, assets, output),
-            SettingsQuery.Create(settings, files, output),
-            StatsQuery.Create(files, queue, output),
-            CreateSubject(
-                files,
-                output,
-                "log",
-                "Prints the path of the log file of this process, and how many warnings and errors were logged",
-                () =>
-                    new JsonObject
-                    {
-                        ["path"] = Log.FilePath,
-                        ["warnings"] = Log.WarningCount,
-                        ["errors"] = Log.ErrorCount,
-                    }
-            ),
         };
-        query.Subcommands.Add(
-            CreateSubject(
-                files,
-                output,
-                "world",
-                "Prints the world's domains and how many entities it holds",
-                () => WorldQuery.Describe(assets, world)
-            )
-        );
         query.SetAction(parsed => Read(parsed.GetValue(path), parsed.GetValue(output)));
 
         return query;
@@ -124,10 +74,10 @@ internal static class QueryCommand
                 return;
             }
 
-            // Else a property of the part of a gem that has the path.
-            if (commands.FindService(what) is { } found)
+            // Else a property of the runtime state of a part that has the path.
+            if (states.Find(what) is { } found)
             {
-                Result<JsonNode?> value = ServicePaths.Read(found.Service, found.Type, what);
+                Result<JsonNode?> value = RuntimeStatePaths.Read(found, what);
                 if (value.Ok)
                     CommandLookups.Print(
                         files,

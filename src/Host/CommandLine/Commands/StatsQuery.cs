@@ -1,9 +1,6 @@
-using System.CommandLine;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Magic.Debugging;
-using Magic.Files;
-using Magic.Threading;
 
 namespace Magic.CommandLine.Commands;
 
@@ -21,64 +18,37 @@ internal static class StatsQuery
     /// </summary>
     private static readonly TimeSpan _sampleTime = TimeSpan.FromSeconds(1);
 
-    public static Command Create(IFileSystem files, CommandQueue queue, Option<string> output)
+    [ConsoleQuery("stats", "Prints what the meters measure over a second, or a category of it")]
+    public static async Task<JsonObject?> DescribeAsync(
+        [Argument("A part of the instruments' names, such as gpu; all when left out")] string category = MetricsLog.All,
+        [Option("--every", "Log it every so many seconds, in place of one print; 0 stops the log")] double? every = null
+    )
     {
-        Argument<string> category = new("category")
+        if (every < 0)
         {
-            Description = "A part of the instruments' names, such as gpu; all when left out",
-            DefaultValueFactory = _ => MetricsLog.All,
-        };
-        Option<double?> every = new("--every")
-        {
-            Description = "Log it every so many seconds, in place of one print; 0 stops the log",
-        };
-        Command stats = new("stats", "Prints what the meters measure over a second, or a category of it")
-        {
-            category,
-            every,
-        };
-        stats.SetAction(parsed =>
-            Start(parsed.GetRequiredValue(category), parsed.GetValue(every), parsed.GetValue(output))
-        );
+            Log.Error($"--every takes a number of seconds, 0 to stop, not {every}.");
 
-        return stats;
-
-        void Start(string measured, double? everySec, string? file)
-        {
-            if (everySec < 0)
-            {
-                Log.Error($"--every takes a number of seconds, 0 to stop, not {everySec}.");
-
-                return;
-            }
-
-            if (everySec is { } seconds)
-            {
-                MetricsLog.Start(measured, seconds);
-
-                return;
-            }
-
-            // The lines after it wait for the second that it measures, so an exit does not leave before it prints.
-            Task printing = PrintAsync(measured, file);
-            printing.FireAndForget();
-            queue.Hold(() => !printing.IsCompleted);
+            return null;
         }
 
-        async Task PrintAsync(string measured, string? file)
+        if (every is { } seconds)
         {
-            string stats = await MetricsLog
-                .SampleAsync(measured, _sampleTime, CancellationToken.None)
-                .ConfigureAwait(false);
+            MetricsLog.Start(category, seconds);
 
-            // The first line says the category and the time; each line after it is one instrument, as the log has it.
-            JsonObject described = new()
-            {
-                ["category"] = measured,
-                ["seconds"] = _sampleTime.TotalSeconds,
-                ["stats"] = new JsonArray([.. stats.Split('\n').Skip(1).Select(line => JsonValue.Create(line))]),
-            };
-            CommandLookups.Print(files, file, described, "The stats are in");
+            return null;
         }
+
+        // The lines after it wait for the second that it measures, so an exit does not leave before it prints.
+        string stats = await MetricsLog
+            .SampleAsync(category, _sampleTime, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        // The first line says the category and the time; each line after it is one instrument, as the log has it.
+        return new JsonObject
+        {
+            ["category"] = category,
+            ["seconds"] = _sampleTime.TotalSeconds,
+            ["stats"] = new JsonArray([.. stats.Split('\n').Skip(1).Select(line => JsonValue.Create(line))]),
+        };
     }
 }

@@ -3,6 +3,7 @@ using System.Diagnostics.Metrics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
+using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Graphics;
@@ -316,6 +317,10 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
     /// The GPU that draws, as <c>query gpu</c> prints it: the tags of the gem's meter, the device memory and whether
     /// the API validates, also for hazards between commands.
     /// </summary>
+    [ConsoleQuery(
+        "gpu",
+        "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates"
+    )]
     internal JsonObject Describe()
     {
         // A tag is named as an instrument is, and the answer keeps only what comes after the gem's part of the name.

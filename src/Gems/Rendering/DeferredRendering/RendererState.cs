@@ -1,5 +1,6 @@
+using System.ComponentModel;
 using System.Numerics;
-using Magic.CommandLine;
+using Magic.Configuration;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 
@@ -19,8 +20,8 @@ public readonly record struct SunLight(Vector3 Towards, Vector3 Illuminance, Dir
 /// console, as <c>set DeferredRendering.RenderView Normal</c>. The view is state of the run and is not saved. The game
 /// thread writes it, and the render thread reads it. Game thread.
 /// </remarks>
-[CliPath("DeferredRendering")]
-public sealed class RendererState
+[Category("DeferredRendering")]
+public sealed class RendererState : IRuntimeState
 {
     private readonly IEcs _ecs;
 

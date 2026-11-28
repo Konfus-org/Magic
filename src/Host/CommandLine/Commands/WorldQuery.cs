@@ -14,9 +14,10 @@ namespace Magic.CommandLine.Commands;
 /// The console path <c>World</c> gives what a path can give, as <c>query World.IsPaused</c>, and <c>wait loaded</c>
 /// holds a line until the world is there.
 /// </remarks>
-internal static class WorldQuery
+internal sealed class WorldQuery(AssetManager assets, World world)
 {
-    public static JsonObject Describe(AssetManager assets, World world)
+    [ConsoleQuery("world", "Prints the world's domains and how many entities it holds")]
+    public JsonObject Describe()
     {
         int entities = 0;
         foreach (EcsChunk chunk in world.Query())

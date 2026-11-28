@@ -1,4 +1,3 @@
-using System.CommandLine;
 using Magic.Debugging;
 
 namespace Magic.CommandLine.Commands;
@@ -6,28 +5,20 @@ namespace Magic.CommandLine.Commands;
 /// <summary>
 /// <c>exit</c>: ends the run and exits; with <c>--now</c>, exits the process at once, without ending the run.
 /// </summary>
-internal static class ExitCommand
+internal sealed class ExitCommand(App app)
 {
-    public static Command Create(App app)
+    [ConsoleCommand("exit", "Ends the run and exits")]
+    public void Exit([Option("--now", "Exit at once, without ending the run")] bool now = false)
     {
-        Option<bool> now = new("--now") { Description = "Exit at once, without ending the run" };
-        Command exit = new("exit", "Ends the run and exits") { now };
-        exit.SetAction(parsed => Exit(parsed.GetValue(now)));
-
-        return exit;
-
-        void Exit(bool isNow)
+        if (!now)
         {
-            if (!isNow)
-            {
-                Log.Info("Exiting.");
-                app.Exit();
-                return;
-            }
-
-            Log.Info("Exiting immediately with code 0.");
-            Log.Flush();
-            Environment.Exit(0);
+            Log.Info("Exiting.");
+            app.Exit();
+            return;
         }
+
+        Log.Info("Exiting immediately with code 0.");
+        Log.Flush();
+        Environment.Exit(0);
     }
 }

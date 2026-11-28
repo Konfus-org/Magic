@@ -1,4 +1,5 @@
-using Magic.CommandLine;
+using System.ComponentModel;
+using Magic.Configuration;
 
 namespace Magic.GlobalIllumination;
 
@@ -9,8 +10,8 @@ namespace Magic.GlobalIllumination;
 /// Each is on until the console turns it off, as <c>set GlobalIllumination.IsDiffuseSkyOn false</c>. It is state of
 /// the run and is not saved. The game thread writes it, and the render thread reads it.
 /// </remarks>
-[CliPath("GlobalIllumination")]
-public sealed class LightTerms
+[Category("GlobalIllumination")]
+public sealed class LightTerms : IRuntimeState
 {
     /// <summary>
     /// Whether a diffuse ray's hit takes the probes' light around it. Off, it takes only its direct light.
