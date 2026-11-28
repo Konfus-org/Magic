@@ -52,6 +52,14 @@ The width and the height of the window in pixels, which is the size of every scr
 window opens the way the project's settings say. The size reaches the window only at the launch, so no console line
 can change it.
 
+.PARAMETER Configure
+More settings that the run starts with, as `Category.Member=value`, such as `Debug.IsSyncValidationOn=true`. Magic
+gets them with `--configure`, after the window's own.
+
+.PARAMETER RenderDoc
+The path of RenderDoc's renderdoccmd. Magic starts through it, so that the console command `render-doc` of the
+RenderDoc gem writes a capture file. Windows only.
+
 .PARAMETER AllowErrors
 Runs Magic without --fail-on-error, so a run that logs errors still takes its screenshots. The error lines of the log
 are shown again before the paths.
@@ -89,6 +97,8 @@ param(
     [int] $Display = 1,
     [ValidateCount(2, 2)]
     [int[]] $Size,
+    [string[]] $Configure = @(),
+    [string] $RenderDoc,
     [switch] $AllowErrors,
     [switch] $Window
 )
@@ -99,6 +109,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
 . (Join-Path $PSScriptRoot 'RunLib.ps1')
+Set-ValidationLayerPath
 
 if ($Window -and [System.Environment]::OSVersion.Platform -ne 'Win32NT') {
     Write-Host 'The capture of the window needs Windows: run without -Window.'
@@ -134,6 +145,7 @@ $Display = Limit-Display $Display
 # made, so they are given here and not by a console line.
 $arguments += @('--configure', "Window.Display=$Display")
 if ($Size) { $arguments += @('Window.Mode=Windowed', "`"Window.WindowedSize=$($Size[0]) $($Size[1])`"") }
+$arguments += @($Configure | ForEach-Object { "`"$_`"" })
 $env:SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0'
 
 if ($Window) {
@@ -201,7 +213,14 @@ $log = Join-Path $work 'log.txt'
 # Only a few runs of Magic go at the same time, from all sessions: wait for a free slot, and hold it for the run.
 $slot = & (Join-Path $PSScriptRoot 'Profiling.ps1') -Slot
 try {
-    $process = Start-Process -FilePath $magic -ArgumentList $arguments -NoNewWindow -PassThru `
+    # Through RenderDoc, renderdoccmd starts Magic with RenderDoc in it and waits for it, with the same console lines.
+    $program = $magic
+    if ($RenderDoc) {
+        if (-not (Test-Path $RenderDoc)) { throw "No renderdoccmd at $RenderDoc. Install RenderDoc (renderdoc.org)." }
+        $arguments = @('capture', '--wait-for-exit', "`"$magic`"") + $arguments
+        $program = $RenderDoc
+    }
+    $process = Start-Process -FilePath $program -ArgumentList $arguments -NoNewWindow -PassThru `
         -RedirectStandardInput $input_ -RedirectStandardOutput $results -RedirectStandardError $log
     # Holding the handle is what keeps the exit code readable once the process has ended.
     $null = $process.Handle

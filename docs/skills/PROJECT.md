@@ -407,10 +407,9 @@ shaders and the structs that they share with C# are in [Shader Standards](../SHA
 | The views file | `tools/Scripts/ReferenceViews.json`: each view's name, project, entity, hours and named world points |
 | The limits file | `tools/Scripts/VisualTests.json`: the pass limits, the frame counts, the waits, Cycles' samples, and the values of the scene that a capture holds still |
 | The previews folder | `tools/Reference/Previews`: `<view>-<hour>-cycles.jpg`, the reference of each view and hour as a photograph |
-| The pictures of a run | `Screenshots/Reference/<view>-<hour>` beside Magic: Magic's picture, the reference's, the split picture, the ratio map, the FLIP map and the metrics |
-| The report page of a run | `Screenshots/Reference/report.html` beside Magic |
-| The baseline | `tools/Reference/Baseline`: each row's value from a run whose pictures the user approved |
-| The references | `tools/Reference/References`: `<view>-<hour>.exr`, its mask and `manifest.json`, which git keeps with Git LFS |
+| The folder of a run | `Screenshots/Reference/<date>-<time>-<commit>` beside Magic: `report.html`, `rows.json`, and a folder for each view and hour with Magic's frames, the side-by-side picture, the ratio map, the FLIP map, the crops and the metrics |
+| The control | The folder of a run of the merge target's code on this machine, which `-Against` compares with |
+| The references | `tools/Reference/References`: `<view>-<hour>.exr`, its mask, its passes (`<view>-<hour>-passes.exr`) and `manifest.json`, which git keeps with Git LFS |
 | The script that renders them | `tools/Scripts/UpdateReferences.ps1`, the one script that runs Cycles |
 | Blender | `C:/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe` |
 
@@ -423,13 +422,14 @@ Each view is posed by an entity named `ReferenceView.<Name>` with the tag `rende
 | --- | --- |
 | `cabin-wall` | Inside, at the window wall |
 | `cabin-window-glow` | Outside, at a window |
-| `cabin-room` | Inside, over the carpet, with the turning plate in the frame |
+| `cabin-room` | Inside, over the carpet |
 | `cabin-surfaces` | Inside, at the table that carries the test surfaces |
 | `cabin-surfaces-close` | Inside, 0.85 m from the table's surfaces, at hours 12 and 22 |
 | `cabin-lantern` | Inside, 1 m from the lantern on the bench, at hours 12 and 22 |
+| `cabin-fireplace` | Inside, over the table, looking down on the hearth and the seams of the chimney and the log wall |
 | `cabin-outside` | Outside, at the door |
 | `cabin-trees` | In a gap at the clearing's edge, 40 m from the cabin, towards the forest |
-| `leak-room` | In a sealed room 10 m behind the cabin. Each of its points states the light it may hold at most |
+| `leak-room` | In a sealed room far out past the terrain's edge, in the open sun. Its roof slides off and back: the run opens it, lets the sun in, shuts it, and measures a few seconds later. Each of its points states the light it may hold at most |
 
 The hours are 8, 12, 16 and 22, or those that a view states. The turns are at 6, 20, 120 and 360 degrees a second. The slow two show a trail
 and a shadow that swims, and the fast two show what a mouse turn does. Each turn has the same limits, which are in
@@ -460,15 +460,18 @@ The sun and the moon take no part of this. Magic's own window shows no grade.
 
 | Role | Command |
 | --- | --- |
-| The visual tests | `tools/Scripts/VisualTests.ps1`, with a list in `-View` and in `-Hour` for part of the set, and `-Tier Quick` for the fast tier |
-| The references | `tools/Scripts/UpdateReferences.ps1`, with `-View`, `-Hour`, `-Samples` and `-All`. It is the one script that runs Cycles |
+| The visual tests | `tools/Scripts/VisualTests.ps1`, with a list in `-View` and in `-Hour` for part of the set, `-Tier Quick` for the fast tier, `-Against <control>` for the verdicts and `-Validate` for validation in the same run |
+| The control | `tools/Scripts/VisualTests.ps1 -View <view> -Hour <hour> -Tier Quick -Repeat 3` on the merge target's code |
+| The references | `tools/Scripts/UpdateReferences.ps1`, with `-View`, `-Hour`, `-Samples`, `-All`, `-Passes` and `-Masks`. It is the one script that runs Cycles |
+| The light at a point of a picture | `tools/Reference/Probe.py <picture> --point <name> --view <view> --hour <hour>`, with Blender's own `python.exe` |
+| A RenderDoc capture of a view | `tools/Scripts/Capture.ps1 -View <view> -Hour <hour>`, then `tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask actions\|textures\|pixel\|event` |
 | The judging and the report page of a run | `tools/Scripts/JudgeVisualTests.ps1 -Run <the folder of a run>`, which `VisualTests.ps1` calls at the end of a run |
 | The comparison of one view | `tools/Scripts/VisualTests.ps1 -View <view> -Hour <hour> -Tier Quick` |
 | Magic's HDR picture | The console command `screenshot --hdr`, through `tools/Scripts/Screenshot.ps1` |
 | The reference scene, every view and hour from one build of it | `tools/Reference/BuildScene.py --jobs <list of views and hours>`, through Blender |
 | Cycles' own settings, by name | `tools/Reference/BuildScene.py --settings <JSON>`, or a `settings` key of a job |
 | The light at an hour | The console commands `set Day.Hour <hour>`, then `query DeferredRendering.Sun` |
-| The comparison | `tools/Reference/Compare.py`, through Blender: the ratio map, the split picture, the preview and the metrics |
+| The comparison | `tools/Reference/Compare.py`, through Blender: the ratio map, the side-by-side picture, the preview and the metrics |
 | The world point of a pixel | `tools/Reference/Compare.py --view <view> --pose <7 numbers> --pick <x> <y> --depth <screenshot>` |
 | The settle and the edge noise | `tools/Reference/MeasureDenoise.py --moves <list> --out <folder>` |
 
@@ -488,6 +491,7 @@ A tool or an agent asks Magic what Magic knows. The form of each command, and wh
 | `new asset <file>` | The id, the path and the type of a new asset file, with the values of Magic's default asset of its type |
 | `query DeferredRendering.Sun` | The light that lights the frame: the direction towards it, its lux above the air and what it is to the sky |
 | `query ProceduralSky.Brightness` | What the sky's light is multiplied by |
+| `view [<view>]` | Puts the camera at a reference view, as `view cabin-wall`. Alone, it lists the views |
 
 A gem adds a subject of `query` or a command of its own through `ConsoleCommands` ([Gems](../GEMS.md)).
 
@@ -505,7 +509,8 @@ tools/Scripts/Run.ps1 -Headless -Project samples/MountainCabin/MountainCabin.mag
 | --- | --- |
 | One Cycles render of this scene | 8 to 14 minutes |
 | `tools/Scripts/JudgeVisualTests.ps1` on the folder of a run | 2 minutes |
-| `tools/Scripts/VisualTests.ps1 -Tier Quick` for one view and hour | 30 minutes |
+| `tools/Scripts/VisualTests.ps1 -Tier Quick` for one view and hour | 10 minutes |
+| `tools/Scripts/VisualTests.ps1 -Tier Quick -Repeat 3` for a control of one view and hour | 20 minutes |
 | `tools/Scripts/VisualTests.ps1` for one view and hour | 90 minutes |
 | `tools/Scripts/VisualTests.ps1` for every view and hour | 7 hours |
 
@@ -519,7 +524,8 @@ A command that runs Magic waits for a free run slot first, and its limit must ho
 which the `Depth` view turns black. A setting's key starts with the category of its own member, or with the category of its
 settings class when the member names none.
 
-These values turn off one term of the light, to measure each one alone. Set each with `set <value> false`. A
+A fix keeps a switch for each stage that it changes, so that a comparison of before and after is a `set`, not a
+rebuild. These values turn off one term of the light, to measure each one alone. Set each with `set <value> false`. A
 `GlobalIllumination` value is state of the run and is not saved:
 
 | Value | What it turns off |

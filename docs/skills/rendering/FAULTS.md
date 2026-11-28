@@ -18,9 +18,9 @@ switches are in the Rendering part of [PROJECT.md](../PROJECT.md).
 
 | Fault | Looks like | Test that finds it | Reject rule |
 | --- | --- | --- | --- |
-| [Light leak](#light-leak) | Pale light on a seam, a corner, a wall's foot or a reveal | The `leak at <point>` rows of the sealed room, the ratio map, the inside views at night | **Automatic fail.** Any light through a wall, a roof or a seam fails the picture |
-| [Too dark or too bright inside](#too-dark-or-too-bright-inside) | A room that is flat, grey, dim or glowing | The patch ratio rows of an inside view at each hour | A median outside 0.9 to 1.1 fails |
-| [Too dark or too bright outside](#too-dark-or-too-bright-outside) | A night that reads like dusk, or a blown-out day | The patch ratio rows of an outside view at each hour | A median outside 0.9 to 1.1 fails |
+| [Light leak](#light-leak) | Pale light on a seam, a corner, a wall's foot or a reveal | The `leak at <point>` rows of the sealed room, the whole of Magic's picture in `side.png` of every view and hour, still and in motion, the ratio map, the inside views at night | **Automatic fail.** Any light through a wall, a roof or a seam that the eye sees anywhere fails the picture, also when every row passes |
+| [Too dark or too bright inside](#too-dark-or-too-bright-inside) | A room that is flat, grey, dim or glowing | The relative patch ratio rows and the `contrast` row of an inside view at each hour | A relative 10th percentile under 0.8, a relative 90th over 1.25, or a `contrast` outside 0.8 to 1.25 fails. The median alone fails nothing |
+| [Too dark or too bright outside](#too-dark-or-too-bright-outside) | A night that reads like dusk, or a blown-out day | The relative patch ratio rows and the `contrast` row of an outside view at each hour, and the light against real values | A relative row or `contrast` outside its limit fails, and light more than 2 times off a real value. The median alone fails nothing |
 | [The wrong light for the hour](#the-wrong-light-for-the-hour) | Daylight at night, a morning that looks like noon | `query DeferredRendering.Sun`, the ratio at each hour | A sun height, colour or lux that does not fit the hour fails |
 | [The indoor to outdoor ratio](#the-indoor-to-outdoor-ratio) | A room too bright or too dark against the view through its window | The patch ratio median of the inside view over the outside view's at the same hour | A ratio more than 1.2 times the reference's fails |
 | [Light or shadows that do not fit a room](#light-or-shadows-that-do-not-fit-a-room) | No sun patch, no soft shadow under furniture, even light | The inside views against Cycles, the switches, the ratio map | A missing or wrong-shaped sun patch, or no contact darkening, fails |
@@ -28,9 +28,9 @@ switches are in the Rendering part of [PROJECT.md](../PROJECT.md).
 | [Black shadows and black corners](#black-shadows-and-black-corners) | Shadows with no detail, near pure black | The ratio in the shadow, the open-shadow lux check | An open shadow under 10 % of the sunlit light fails |
 | [Light that changes with the camera](#light-that-changes-with-the-camera) | A surface that gets brighter as the camera turns | The point at three camera angles | More than 5 % between the three angles fails |
 | [Light that ignores what is off screen](#light-that-ignores-what-is-off-screen) | Light that drops when its source leaves the screen | The point at three angles, the inside view against the outside view | Any light term that reads only the screen fails |
-| [Soft or lit contact](#soft-or-lit-contact) | A gap of light where an object meets the floor | The split picture at full size, close up and far | A lit gap or an outline at a contact fails |
-| [A bright rim at a silhouette](#a-bright-rim-at-a-silhouette) | A one-pixel bright line along a mesh's edge | The split picture at full size | Any rim fails |
-| [Shadow acne and peter-panning](#shadow-acne-and-peter-panning) | Stripes on a lit surface, or a shadow that stands off its caster | The split picture, close up | Acne stripes, or a shadow off its caster, fail |
+| [Soft or lit contact](#soft-or-lit-contact) | A gap of light where an object meets the floor | The side-by-side picture at full size, close up and far | A lit gap or an outline at a contact fails |
+| [A bright rim at a silhouette](#a-bright-rim-at-a-silhouette) | A one-pixel bright line along a mesh's edge | The side-by-side picture at full size | Any rim fails |
+| [Shadow acne and peter-panning](#shadow-acne-and-peter-panning) | Stripes on a lit surface, or a shadow that stands off its caster | The side-by-side picture, close up | Acne stripes, or a shadow off its caster, fail |
 | [Streaks and dashes in motion](#streaks-and-dashes-in-motion) | Lit lines in a shadow while the camera turns | The turn frames of the visual tests | Any streak or dash fails |
 | [Shadow swim and flicker](#shadow-swim-and-flicker) | A shadow edge that crawls or flickers while the view moves | The `flicker` row, the turn frames, the held frames | A shadow edge that moves under a still caster and a still light fails |
 | [A shadow cut off](#a-shadow-cut-off) | A shadow that ends at a straight line on the ground | The outside and tree views at full size | A shadow that ends where no geometry ends fails |
@@ -41,9 +41,9 @@ switches are in the Rendering part of [PROJECT.md](../PROJECT.md).
 | [Slow settle](#slow-settle) | A picture that takes many frames to come right | The settle rows of each turn, of the strafe and of the light change | More than 10 frames fails |
 | [Light that holds after a change](#light-that-holds-after-a-change) | Daylight that stays after the hour jumps | The settle row after the light change | More than 10 frames fails |
 | [Reflections that look off](#reflections-that-look-off) | A mottled rough surface, sky indoors, a missing reflection | `cabin-surfaces`, the ratio map, the `Reflections` debug view | A reflection of what the scene does not hold fails |
-| [Banding, shimmer and aliasing](#banding-shimmer-and-aliasing-far-away) | Bands in a gradient, shimmer on far detail | The `banding` row, the tree view at full size, still and in motion | Any band or shimmer fails |
+| [Banding, shimmer and aliasing](#banding-shimmer-and-aliasing-far-away) | Bands in a gradient, shimmer on far detail | The `banding` row, the `flicker` row, every view at full size, still and in motion | **Automatic fail.** Any band or shimmer that the eye sees, on far detail, an emissive or a reflection, fails, also when every row passes |
 | [Impostors and far geometry](#impostors-and-far-geometry) | Foliage that goes flat or black past a distance | The tree view at full size, still and in motion | A visible switch to an impostor fails |
-| [Faceted or wrong light on a mesh](#faceted-or-wrong-light-on-a-mesh) | Facets on a curve, a lit gradient on a shadowed face | The split picture, the `Normal` debug view | Shading that the model's normals cause fails |
+| [Faceted or wrong light on a mesh](#faceted-or-wrong-light-on-a-mesh) | Facets on a curve, a lit gradient on a shadowed face | The side-by-side picture, the `Normal` debug view | Shading that the model's normals cause fails |
 | [Resource warnings](#resource-warnings) | Light where it cannot be, at random runs | The log row of the visual tests | One warning or error in the log fails |
 | [A validation error or sync hazard](#a-validation-error-or-sync-hazard) | Nothing, or a fault that shows on one GPU or one driver only | A Debug run with sync validation on, and the log row of the visual tests | One `VUID-` or `SYNC-HAZARD-` line fails |
 | [Floating or sunk objects](#floating-or-sunk-objects) | A trunk in the air, or a model that sinks into the ground | A low picture at ground level, the overlay | A trunk that floats, or a sink deeper than the ground's rise across it, fails |
@@ -122,11 +122,15 @@ still and in motion.
 - **Looks like:** a room that is flat, grey and dull, or a room that glows. The form of the logs is lost.
 - **Example:** `cabin-wall` at hour 12 has a median of 0.551 against Cycles, a 10th percentile of 0.344 and a 90th
   of 0.877. At hour 22 the same view has a median of 1.691 and a 90th percentile of 3.529.
-- **Test:** the patch ratio rows of each inside view at the hours 8, 12, 16 and 22. Also check
-  the room against real light. A room at noon with one window has a bright sun patch, and the light falls off
-  strongly from the window to the back wall.
-- **Reject rule:** a median outside 0.9 to 1.1 fails. A 10th percentile under 0.8, or a 90th percentile over 1.25,
-  fails.
+- **Judged by contrast:** Magic does not have to be as bright as Cycles. A room fails when its relations are wrong:
+  the dark back wall against the sun patch, the corners against the open walls, the room against its window. A room
+  that is darker or brighter as a whole, with the right relations, is an exposure, not this fault.
+- **Test:** the relative patch ratio rows and the `contrast` row of each inside view at the hours 8, 12, 16 and 22.
+  `patch ratio median` is information only. Also check the room against real light. A room at noon with one window
+  has a bright sun patch, and the light falls off strongly from the window to the back wall.
+- **Reject rule:** a relative 10th percentile under 0.8, a relative 90th percentile over 1.25, or a `contrast` outside
+  0.8 to 1.25 fails. A flat room has a `contrast` under 1. The median alone fails nothing, and a change that brings
+  the median nearer to 1 is never a reason to accept a fault.
 - **Causes proved:**
   - A filter that averages the light through a curve such as `x/(1+x)` in absolute units holds the mean 2 to 3
     times too low. This happens when a few of the rays carry most of the light (`5a1ddce8`, `4199b876`).
@@ -154,8 +158,10 @@ still and in motion.
 - **Example:** `cabin-outside` at hour 22 has a median of 5.787 against Cycles and a 90th percentile of 52.416.
   Magic's night is about six times too bright. At hour 12 the same view is 0.919, so the day is near the bar and
   the night is not. The snow and the ground through the doorway blow out to white at noon.
-- **Test:** the patch ratio median of `cabin-outside` and `cabin-trees` at each hour. Check the light against real
-  values with `query DeferredRendering.Sun`:
+- **Judged by contrast:** as inside, the rows judge the relations in the light, not its brightness as a whole. A night
+  that is brighter as a whole than Cycles' night, with the right relations, fails only by the real values below.
+- **Test:** the relative patch ratio rows and the `contrast` row of `cabin-outside` and `cabin-trees` at each hour.
+  Check the light against real values with `query DeferredRendering.Sun`:
 
   | Light | Real value |
   | --- | --- |
@@ -164,8 +170,8 @@ still and in motion.
   | Overcast or dusk | 1,000 to 10,000 lux |
   | A full moon | 0.1 to 0.3 lux |
 
-- **Reject rule:** a median outside 0.9 to 1.1 fails. Light more than 2 times off a real value fails, also when
-  Magic and the reference agree with each other.
+- **Reject rule:** a relative row or a `contrast` row outside its limit fails. Light more than 2 times off a real
+  value fails, also when Magic and the reference agree with each other. The median alone fails nothing.
 
 ### The wrong light for the hour
 
@@ -194,8 +200,9 @@ still and in motion.
   as a flat white hole.
 - **Example:** at hour 12 `cabin-wall` is 0.551 and `cabin-outside` is 0.919. The room is about six tenths as
   bright as it must be against the same outside.
-- **Test:** take the patch ratio median of the inside view and that of the outside view at the same hour. Divide one
-  by the other. Do the same for the two Cycles references. The two ratios must agree.
+- **Test:** take the `patch ratio median` of the inside view and that of the outside view at the same hour, which
+  the rows print as information. Divide one by the other. The result must be near 1: this relation between two views
+  is contrast, so it is judged, although each median alone is not.
 - **Reject rule:** an inside to outside ratio more than 1.2 times the reference's fails.
 
 ### Light or shadows that do not fit a room
@@ -285,7 +292,7 @@ The user's rule: light and shadows must not depend on where the camera looks. On
 - **Looks like:** a gap of light where an object meets the floor, or a soft edge where the shadow must be hard. The
   user: "there is an obvious outline around the question mark where no shadow is rendered". Also: "Shadows should
   be sharp at the base and blurry far away from the caster".
-- **Test:** the split picture at full size, at the view's own zoom, close up and at a distance, still and in motion.
+- **Test:** the side-by-side picture at full size, at the view's own zoom, close up and at a distance, still and in motion.
 - **Reject rule:** a lit gap or a pale outline at a contact fails. A number from a crop never proves that it is
   gone. The shadow must touch the mesh along the whole silhouette in a full picture.
 - **Causes proved:**
@@ -302,7 +309,7 @@ The user's rule: light and shadows must not depend on where the camera looks. On
   three pixels wide ran
   along the mesh's silhouette, with pale flecks on the curved part, where the shadow must touch the mesh. The user
   called it "a HUGE visual artifact". The fix below took the bright line away, and a lighter fringe stayed after it.
-- **Test:** the split picture at full size.
+- **Test:** the side-by-side picture at full size.
 - **Reject rule:** any rim fails.
 - **Causes proved:**
   - A traced pixel was mapped to its picture pixel with float maths that fell one pixel short (`5cf34751`).
@@ -316,7 +323,7 @@ The user's rule: light and shadows must not depend on where the camera looks. On
 
 - **Looks like:** stripes or dashes on a lit surface, or a shadow that stands off from the foot of its caster.
 - **Example:** lit red dashes lay in the black shadow on the block's top under the stem.
-- **Test:** the split picture, close up, with the sun at a grazing angle.
+- **Test:** the side-by-side picture, close up, with the sun at a grazing angle.
 - **Reject rule:** acne stripes fail. A shadow that does not start at its caster's foot fails.
 - **Cause proved:** a shadow ray lifted towards the curve of its vertex normals started centimetres off a flat
   face. The model smoothed that face over a hard edge, and the ray passed its own mesh (`63aed878`).
@@ -473,7 +480,7 @@ The user's rule: light and shadows must not depend on where the camera looks. On
   - A pane of glass that mirrors nothing, or that mirrors the room too strongly.
 - **Example:** the user: "the horrible specular reflections". A shadowed side face seen along its face took a pale
   sheen from the rise of the indirect specular towards edge-on. It read as an outline with no shadow around the
-  mesh. In the split picture of `cabin-outside` at hour 12, the Cycles window glass is a grey frosted
+  mesh. In the side-by-side picture of `cabin-outside` at hour 12, the Cycles window glass is a grey frosted
   pane and Magic's glass is clear. Magic's clear pane is the one that differs
   ([Reference views](../../DEBUGGING.md#reference-views)), so Magic does not light its translucent surfaces as their
   material says. A real window reflects about 8 % sharply and diffuses nothing. At hour 12 in `cabin-surfaces`,
@@ -576,7 +583,7 @@ The user's rule: light and shadows must not depend on where the camera looks. On
 ### Faceted or wrong light on a mesh
 
 - **Looks like:** hard facets on a curved surface, or a lit gradient on a flat face that stands in shadow.
-- **Test:** the split picture and the `Normal` debug view.
+- **Test:** the side-by-side picture and the `Normal` debug view.
 - **Reject rule:** shading that the model's normals cause fails. The fix is in the model, not in the shader.
 - **Cause proved:** a model shaded one side band as a smooth ring. Flat faces then took normals bent 45 degrees
   towards their neighbours and the sun (`b2957fec`).

@@ -118,7 +118,12 @@ internal static class DomainQuery
             Dictionary<ulong, Material> used
         )
         {
-            ImmutableDictionary<ulong, ImmutableArray<PlacedPart>> prefabs = await ReadPrefabsAsync(spawned)
+            ImmutableDictionary<ulong, ImmutableArray<PlacedPart>> prefabs = await ReadPrefabsAsync(
+                    app,
+                    assets,
+                    world,
+                    spawned
+                )
                 .ConfigureAwait(false);
 
             // The engine hashes each name asked for, so no caller holds a hash of its own.
@@ -171,52 +176,6 @@ internal static class DomainQuery
             }
 
             return names;
-        }
-
-        // Each prefab that a domain placed, with its parts where the domain put them: the globals at the domain's
-        // origin and a chunk's prefab at its corner, so a part's transform is in the world as its entity's is.
-        async Task<ImmutableDictionary<ulong, ImmutableArray<PlacedPart>>> ReadPrefabsAsync(
-            ImmutableArray<Spawned> spawned
-        )
-        {
-            Dictionary<ulong, Transform> places = [];
-            foreach (Handle<Domain> open in world.Domains)
-            {
-                Result<Domain> loaded = await assets.LoadAsync(open, null, app.Lifetime).ConfigureAwait(false);
-                if (!loaded.Ok)
-                {
-                    Log.Error($"The entities of domain {open.Id} go without their names: {loaded.Error}");
-
-                    continue;
-                }
-
-                foreach (Handle<Prefab> global in loaded.Value.Globals)
-                {
-                    places[global.Id] = new Transform();
-                }
-
-                foreach (Chunk chunk in loaded.Value.Chunks)
-                {
-                    places[chunk.Prefab.Id] = chunk.At;
-                }
-            }
-
-            ImmutableDictionary<ulong, ImmutableArray<PlacedPart>>.Builder prefabs = ImmutableDictionary.CreateBuilder<
-                ulong,
-                ImmutableArray<PlacedPart>
-            >();
-            foreach (ulong id in spawned.Select(entity => entity.Owner?.Prefab.Id ?? 0).Where(id => id != 0).Distinct())
-            {
-                Result<Prefab> loaded = await assets
-                    .LoadAsync(new Handle<Prefab>(id), null, app.Lifetime)
-                    .ConfigureAwait(false);
-                if (loaded.Ok)
-                    prefabs[id] = loaded.Value.Place(places.GetValueOrDefault(id, new Transform()));
-                else
-                    Log.Error($"The entities of prefab {id} go without their names: {loaded.Error}");
-            }
-
-            return prefabs.ToImmutable();
         }
 
         // Each component of the entity, by its type's name, with only the fields that differ from the type's defaults.
@@ -372,14 +331,6 @@ internal static class DomainQuery
             return set;
         }
 
-        // The part of a prefab that spawned the entity, for an entity that a domain placed.
-        static PlacedPart? FindPart(ImmutableDictionary<ulong, ImmutableArray<PlacedPart>> prefabs, Spawned entity) =>
-            entity.Owner is { } owner
-            && prefabs.TryGetValue(owner.Prefab.Id, out ImmutableArray<PlacedPart> parts)
-            && owner.Index < parts.Length
-                ? parts[owner.Index]
-                : null;
-
         // Adds the path and the type of the asset to each handle under the node, which a file writes as its id alone.
         // A handle is any object with an id that an asset has, so the id of a script that a container holds is
         // resolved as the id of a material is.
@@ -427,6 +378,84 @@ internal static class DomainQuery
     }
 
     /// <summary>
+    /// Each prefab that a domain placed, with its parts where the domain put them: the globals at the domain's
+    /// origin and a chunk's prefab at its corner, so a part's transform is in the world as its entity's is.
+    /// </summary>
+    internal static async Task<ImmutableDictionary<ulong, ImmutableArray<PlacedPart>>> ReadPrefabsAsync(
+        App app,
+        AssetManager assets,
+        World world,
+        ImmutableArray<Spawned> spawned
+    )
+    {
+        Dictionary<ulong, Transform> places = [];
+        foreach (Handle<Domain> open in world.Domains)
+        {
+            Result<Domain> loaded = await assets.LoadAsync(open, null, app.Lifetime).ConfigureAwait(false);
+            if (!loaded.Ok)
+            {
+                Log.Error($"The entities of domain {open.Id} go without their names: {loaded.Error}");
+
+                continue;
+            }
+
+            foreach (Handle<Prefab> global in loaded.Value.Globals)
+            {
+                places[global.Id] = new Transform();
+            }
+
+            foreach (Chunk chunk in loaded.Value.Chunks)
+            {
+                places[chunk.Prefab.Id] = chunk.At;
+            }
+        }
+
+        ImmutableDictionary<ulong, ImmutableArray<PlacedPart>>.Builder prefabs = ImmutableDictionary.CreateBuilder<
+            ulong,
+            ImmutableArray<PlacedPart>
+        >();
+        foreach (ulong id in spawned.Select(entity => entity.Owner?.Prefab.Id ?? 0).Where(id => id != 0).Distinct())
+        {
+            Result<Prefab> loaded = await assets
+                .LoadAsync(new Handle<Prefab>(id), null, app.Lifetime)
+                .ConfigureAwait(false);
+            if (loaded.Ok)
+                prefabs[id] = loaded.Value.Place(places.GetValueOrDefault(id, new Transform()));
+            else
+                Log.Error($"The entities of prefab {id} go without their names: {loaded.Error}");
+        }
+
+        return prefabs.ToImmutable();
+    }
+
+    /// <summary>
+    /// The part of a prefab that spawned the entity, for an entity that a domain placed.
+    /// </summary>
+    internal static PlacedPart? FindPart(
+        ImmutableDictionary<ulong, ImmutableArray<PlacedPart>> prefabs,
+        Spawned entity
+    ) =>
+        entity.Owner is { } owner
+        && prefabs.TryGetValue(owner.Prefab.Id, out ImmutableArray<PlacedPart> parts)
+        && owner.Index < parts.Length
+            ? parts[owner.Index]
+            : null;
+
+    /// <summary>
+    /// Each entity of <paramref name="world"/> with its components, boxed copies to print.
+    /// </summary>
+    internal static ImmutableArray<Spawned> ReadWorld(World world)
+    {
+        List<Entity> alive = [];
+        foreach (EcsChunk chunk in world.Query())
+        {
+            alive.AddRange(chunk.Entities);
+        }
+
+        return [.. alive.Select(entity => new Spawned(entity.Id, [.. world.GetComponents(entity)]))];
+    }
+
+    /// <summary>
     /// <paramref name="value"/> as a JSON node of its own, with or without the defaults of its type as a file is
     /// written, or none when JSON cannot hold it, which it logs.
     /// </summary>
@@ -469,23 +498,9 @@ internal static class DomainQuery
     }
 
     /// <summary>
-    /// Each entity of <paramref name="world"/> with its components, boxed copies to print.
-    /// </summary>
-    private static ImmutableArray<Spawned> ReadWorld(World world)
-    {
-        List<Entity> alive = [];
-        foreach (EcsChunk chunk in world.Query())
-        {
-            alive.AddRange(chunk.Entities);
-        }
-
-        return [.. alive.Select(entity => new Spawned(entity.Id, [.. world.GetComponents(entity)]))];
-    }
-
-    /// <summary>
     /// One entity of the live world, read on the game thread: its id and its components.
     /// </summary>
-    private sealed record Spawned(int Id, ImmutableArray<IComponent> Components)
+    internal sealed record Spawned(int Id, ImmutableArray<IComponent> Components)
     {
         // What placed it, for an entity that a domain's files placed.
         public Owner? Owner => Components.OfType<Owner>().Select(owner => (Owner?)owner).FirstOrDefault();

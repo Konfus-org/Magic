@@ -74,13 +74,10 @@ function Get-MoveCommand([object] $Scene, [double] $DegreesPerSecond, [double] $
         $Scene.controllerScript)
 }
 
-# The commands that hold the cabin's own moving props where its Cycles reference has them: the turning ornament at the
-# angle it starts at, and the fire and the lantern at the strength the prefab gives them, because their Flicker script
-# moves it every frame. Every frame that a row reads holds them there, so the two pictures show the same scene.
+# The commands that hold the cabin's own moving props where its Cycles reference has them: the fire and the lantern at
+# the strength the prefab gives them, because their Flicker script moves it every frame. Every frame that a row reads holds them there, so the two pictures show the same scene.
 function Get-HeldSceneCommands([object] $Scene) {
     return @(
-        'set ornament.scriptcontainer ''[]''',
-        'set ornament.transform.rotation ''{"x":0,"y":0,"z":0,"w":1}''',
         'set fire.scriptcontainer ''[]''',
         "set fire.pointlight.intensity $(Format-Number $Scene.fireIntensity)",
         'set lantern.scriptcontainer ''[]''',
@@ -91,8 +88,6 @@ function Get-HeldSceneCommands([object] $Scene) {
 # row does, so they show the scene as a run of Magic shows it.
 function Get-MovingSceneCommands([object] $Scene) {
     return @(
-        [string]::Format($script:Invariant, 'set ornament.scriptcontainer ''[{{"id":{0},"degreesPerSec":{1}}}]''',
-            $Scene.spinScript, $Scene.ornamentDegreesPerSecond),
         [string]::Format($script:Invariant, 'set fire.scriptcontainer ''[{{"id":{0},"depth":{1}}}]''',
             $Scene.flickerScript, $Scene.fireFlickerDepth),
         [string]::Format($script:Invariant, 'set lantern.scriptcontainer ''[{{"id":{0},"depth":{1}}}]''',
@@ -104,10 +99,11 @@ function Get-MovingSceneCommands([object] $Scene) {
 The console lines of one run of Magic, the label of each HDR frame it takes, and the moves it makes.
 
 .DESCRIPTION
-It gives back a hashtable of Commands, Labels and Moves. Labels holds one label for each HDR frame, in the order the
-run takes them, which is how a frame on disk is known again. Each move of Moves is a label of a group of frames that
-MeasureDenoise.py measures together: the frames taken while the move ran, the frames held still after it, and which
-edge of the picture the move brought into view.
+It gives back a hashtable of Commands, Labels, Pictures and Moves. Labels holds one label for each HDR frame, in the
+order the run takes them, which is how a frame on disk is known again. Pictures does the same for each screen
+picture that the commands take, before the one that Screenshot.ps1 takes at the end. Each move of Moves is a label
+of a group of frames that MeasureDenoise.py measures together: the frames taken while the move ran, the frames held
+still after it, and which edge of the picture the move brought into view.
 
 .PARAMETER Lights
 The commands that set the sun and the moon to the hour of the run.
@@ -126,6 +122,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     $waits = $Settings.waitFrames
     $commands = [Collections.Generic.List[string]]::new()
     $labels = [Collections.Generic.List[string]]::new()
+    $pictures = [Collections.Generic.List[string]]::new()
     $moves = [Collections.Generic.List[object]]::new()
 
     # Each HDR frame, with the label that names what it holds. A frame takes a frame's time to write, so one frame of
@@ -170,6 +167,20 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     $commands.Add("set player.camera.fov $(Format-Number $fieldOfView)")
     $Lights | ForEach-Object { $commands.Add($_) }
     Get-HeldSceneCommands $scene | ForEach-Object { $commands.Add($_) }
+
+    # A view with an opening stops what moves it, opens it while the light floods in, and shuts it before the settle
+    # wait, so the rows read the light that is left a few seconds after it shut.
+    if (Test-Field $ViewJson 'opening') {
+        $opening = $ViewJson.opening
+        $commands.Add("set $($opening.tag).scriptcontainer '[]'")
+        foreach ($place in @('open', 'closed')) {
+            $at = $opening.$place
+            $commands.Add([string]::Format($script:Invariant,
+                'set {0}.transform.position ''{{"x":{1},"y":{2},"z":{3}}}''', $opening.tag, $at.x, $at.y, $at.z))
+            $commands.Add("wait $(if ($place -eq 'open') { $opening.openFrames } else { $opening.closedFrames })")
+        }
+    }
+
     $commands.Add("wait $($waits.settle)")
     $commands.Add("query stats gpu --out `"$Stats`"")
 
@@ -183,12 +194,28 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
         Add-Frames $frames.angle $place.side
     }
 
+    # The terms that tools/Reference/Terms.py compares with the reference's Cycles passes one at a time, at the view's
+    # pose: the indirect diffuse light as HDR frames, and the albedo and the normals as the screen pictures of their
+    # debug views. They come after the angles, so the debug views change nothing that the rows of the picture read,
+    # and the camera first goes back to the view and settles there again.
+    if ($places.Count -gt 1) {
+        $commands.Add((Get-RotationCommand $Pose.rotation))
+        $commands.Add("wait $($waits.settle)")
+    }
+    $commands.Add('set DeferredRendering.RenderView IndirectDiffuse')
+    $commands.Add("wait $($waits.term)")
+    Add-Frames $frames.term 'indirect'
+    foreach ($term in 'Albedo', 'Normal') {
+        $commands.Add("set DeferredRendering.RenderView $term")
+        $commands.Add("wait $($waits.term)")
+        $commands.Add('screenshot')
+        $commands.Add('wait 2')
+        $pictures.Add($term.ToLowerInvariant())
+    }
+    $commands.Add('set DeferredRendering.RenderView Final')
+    $commands.Add("wait $($waits.term)")
+
     if ($Tier -eq 'Full') {
-        # The camera goes back to the view before the moves, which each start away from it.
-        if ($places.Count -gt 1) {
-            $commands.Add((Get-RotationCommand $Pose.rotation))
-            $commands.Add("wait $($waits.angle)")
-        }
         # Every turn goes in the direction that Get-Turned's positive degrees give, so the right edge of the picture
         # is the one that each of them brings into view.
         foreach ($speed in $Settings.turnSpeedsPerSecond) {
@@ -218,5 +245,6 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
         }
     }
 
-    return @{ Commands = @($commands); Labels = @($labels); Moves = @($moves); Places = $places }
+    return @{ Commands = @($commands); Labels = @($labels); Pictures = @($pictures); Moves = @($moves)
+        Places = $places }
 }

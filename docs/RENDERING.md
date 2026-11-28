@@ -177,8 +177,9 @@ the views.
 
 To measure the light against a path tracer, use the reference views ([Debugging](DEBUGGING.md#reference-views)).
 `screenshot --hdr` saves the frame's lit light before the exposure, in nits, as a PFM. The camera does not jitter
-in that frame, so the light is at the middle of each pixel and has no anti-aliasing. In a debug view it still saves
-the lit light, not the view.
+in that frame, so the light is at the middle of each pixel and has no anti-aliasing. The light views,
+`IndirectDiffuse` and `Reflections`, write their own light into the picture, so it saves that light. A view of the
+GBuffer, such as `Albedo`, saves the lit light, not the view.
 
 ### Change the renderer
 

@@ -1,5 +1,5 @@
-# The measures that judge a comparison, in place of an eye: the ratio over patches, the fireflies, the banding, the
-# flicker of a still picture and NVIDIA's FLIP. It also reads the HDR frames that Magic writes, which every tool here
+# The measures that judge a comparison, in place of an eye: the ratio over patches, the contrast, the fireflies, the
+# banding, the flicker of a still picture and NVIDIA's FLIP. It also reads the HDR frames that Magic writes, which every tool here
 # measures from. tools/Reference/Compare.py calls the measures and writes each one as a row of its JSON. Each one
 # takes plain arrays of light, so made-up data tests it. To run those tests, run this file with Blender's Python:
 #   "<Blender>/python/bin/python.exe" tools/Reference/Metrics.py
@@ -52,6 +52,34 @@ def patch_ratios(magic_light, reference_light, lit, size=PATCH):
     counts = block_sums(lit.astype(np.float64))
     full = counts >= size * size / 2
     return block_sums(magic_light * lit)[full] / np.maximum(block_sums(reference_light * lit)[full], 1e-9)
+
+
+def patch_means(light, lit, size=PATCH):
+    """The mean light of the lit pixels of each patch of size by size pixels, for each patch that patch_ratios reads:
+    one that is lit over at least half its pixels."""
+    height, width = light.shape
+    rows, columns = height // size, width // size
+
+    def block_sums(picture):
+        return picture[:rows * size, :columns * size].reshape(rows, size, columns, size).sum(axis=(1, 3))
+
+    counts = block_sums(lit.astype(np.float64))
+    full = counts >= size * size / 2
+    return block_sums(light * lit)[full] / np.maximum(counts[full], 1)
+
+
+def contrast(magic_light, reference_light, lit, size=PATCH):
+    """Magic's contrast against the reference's: the 90th percentile of Magic's patch light over its 10th, divided by
+    the same spread of the reference's patches. 1 is the same contrast; under 1 Magic is flatter, over 1 harsher. It
+    does not change with Magic's exposure, so it judges how the darks stand to the brights, not how bright they are."""
+    magic, reference = patch_means(magic_light, lit, size), patch_means(reference_light, lit, size)
+    if magic.size == 0:
+        return 1.0
+
+    def spread(patches):
+        return float(np.percentile(patches, 90)) / max(float(np.percentile(patches, 10)), 1e-9)
+
+    return spread(magic) / max(spread(reference), 1e-9)
 
 
 def window_medians(picture, window):
@@ -178,6 +206,13 @@ def _tests():
     moving = [truth * (1 + 0.1 * value) for value in (-1, -0.6, -0.2, 0.2, 0.6, 1)]
     print(f'flicker          still {flicker(still, lit):.4f}, moving {flicker(moving, lit):.4f} '
           f'(want 0.0000 and {np.std([-0.1, -0.06, -0.02, 0.02, 0.06, 0.1]):.4f})')
+
+    # A picture that holds the reference's light at half the exposure has the same contrast, and one whose darks are
+    # lifted to the middle of the range is flatter.
+    ramp = np.tile(np.linspace(1, 100, shape[1]), (shape[0], 1))
+    lifted = 50 + 0.5 * ramp
+    print(f'contrast         half as bright {contrast(ramp * 0.5, ramp, lit):.3f}, darks lifted '
+          f'{contrast(lifted, ramp, lit):.3f} (want 1.000 and under 1)')
 
     # FLIP of a picture against itself, and against one that is a fifth brighter.
     colour = np.clip(random.random((64, 64, 3)), 0.02, None)

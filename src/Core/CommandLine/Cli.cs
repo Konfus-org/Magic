@@ -61,7 +61,6 @@ internal sealed class Cli
                 OpenCommand.Create(app, files, assets, world, _queue),
                 NewCommand.Create(app, files, assets, _queue),
                 ScreenshotCommand.Create(app, files, events),
-                CaptureCommand.Create(app, files, events),
                 SaveSettingsCommand.Create(settings),
                 BakeCommand.Create(app, assets, _queue),
                 ImportCommand.Create(app, files, assets, _queue),
@@ -70,6 +69,7 @@ internal sealed class Cli
                 SetCommand.Create(app, settings, assets, world, Commands, _queue),
                 SpawnCommand.Create(app, world, assets, _queue),
                 WaitCommand.Create(_queue, world),
+                ViewCommand.Create(app, assets, world, _queue),
                 ExitCommand.Create(app),
             },
             Options =

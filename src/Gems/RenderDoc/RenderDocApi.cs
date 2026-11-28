@@ -1,19 +1,18 @@
 using System.Runtime.InteropServices;
 using Magic.Utils;
-using Vortice.Vulkan;
 
-namespace Magic.VulkanGraphics;
+namespace Magic.RenderDoc;
 
 /// <summary>
-/// The RenderDoc in-application API of a RenderDoc that started Magic: it writes the frames between
-/// <see cref="Start"/> and <see cref="End"/> on the Vulkan instance to a capture file.
+/// The RenderDoc in-application API of a RenderDoc that started Magic: it captures the next frames that the
+/// application presents, and gives the path of each capture file that it wrote.
 /// </summary>
 /// <remarks>
 /// It finds a RenderDoc that is loaded already and never loads one. The binding follows <c>renderdoc_app.h</c>
 /// (https://github.com/baldurk/renderdoc/blob/v1.x/renderdoc/api/app/renderdoc_app.h), written by hand because no
 /// generator makes it: each call is a slot of the struct <c>RENDERDOC_API_1_1_2</c>, an array of function pointers.
 /// </remarks>
-internal sealed unsafe partial class RenderDoc
+internal sealed unsafe partial class RenderDocApi
 {
     /// <summary>
     /// <c>eRENDERDOC_API_Version_1_1_2</c>, the oldest version that has every call used here.
@@ -26,31 +25,24 @@ internal sealed unsafe partial class RenderDoc
 
     private const int GetCaptureSlot = 14;
 
-    private const int StartFrameCaptureSlot = 19;
-
-    private const int EndFrameCaptureSlot = 21;
+    private const int TriggerMultiFrameCaptureSlot = 22;
 
     private readonly void** _api;
 
+    private RenderDocApi(void** api) => _api = api;
+
     /// <summary>
-    /// What RenderDoc calls the device of a Vulkan instance: the dispatch table pointer, the first pointer in the
-    /// memory of the <c>VkInstance</c> (<c>RENDERDOC_DEVICEPOINTER_FROM_VKINSTANCE</c>).
+    /// How many capture files RenderDoc has written in this run.
     /// </summary>
-    private readonly nint _device;
-
-    private RenderDoc(void** api, VkInstance instance)
-    {
-        _api = api;
-        _device = *(nint*)instance.Handle;
-    }
+    public int CaptureCount => (int)((delegate* unmanaged[Cdecl]<uint>)_api[GetNumCapturesSlot])();
 
     /// <summary>
-    /// The API of the RenderDoc that started Magic, or null when none did. Call it before the frames to capture.
+    /// The API of the RenderDoc that started Magic, or null when none did.
     /// </summary>
     /// <remarks>
     /// Only Windows is searched: <c>GetModuleHandle</c> finds <c>renderdoc.dll</c> only when RenderDoc loaded it.
     /// </remarks>
-    public static RenderDoc? Find(VkInstance instance)
+    public static RenderDocApi? Find()
     {
         if (!OperatingSystem.IsWindows())
             return null;
@@ -62,40 +54,39 @@ internal sealed unsafe partial class RenderDoc
         void** api = null;
         int found = ((delegate* unmanaged[Cdecl]<int, void***, int>)getApi)(ApiVersion, &api);
 
-        return found == 1 ? new RenderDoc(api, instance) : null;
+        return found == 1 ? new RenderDocApi(api) : null;
     }
 
     /// <summary>
-    /// Starts to capture what the Vulkan instance does, into a file whose name starts with
-    /// <paramref name="pathTemplate"/>. RenderDoc adds the frame number and <c>.rdc</c>.
+    /// Captures the next <paramref name="frames"/> frames that the application presents, into a file whose name starts
+    /// with <paramref name="pathTemplate"/>. RenderDoc adds the frame number and <c>.rdc</c>.
     /// </summary>
-    public void Start(string pathTemplate)
+    /// <remarks>
+    /// RenderDoc starts and ends the capture at the presents itself, so it holds whole frames from any thread.
+    /// </remarks>
+    public void Capture(string pathTemplate, int frames)
     {
         // RenderDoc copies the template, so the bytes need to last only for the call.
         fixed (byte* template = CString.ToBytes(pathTemplate))
             ((delegate* unmanaged[Cdecl]<byte*, void>)_api[SetCaptureFilePathTemplateSlot])(template);
-        ((delegate* unmanaged[Cdecl]<nint, nint, void>)_api[StartFrameCaptureSlot])(_device, 0);
+        ((delegate* unmanaged[Cdecl]<uint, void>)_api[TriggerMultiFrameCaptureSlot])((uint)frames);
     }
 
     /// <summary>
-    /// Ends the capture and writes its file. Gives the path of the file as RenderDoc reports it.
+    /// The path of the capture file at <paramref name="index"/>, from 0 for the first that RenderDoc wrote in this run.
     /// </summary>
-    public Result<string> End()
+    public Result<string> GetCapture(int index)
     {
-        if (((delegate* unmanaged[Cdecl]<nint, nint, uint>)_api[EndFrameCaptureSlot])(_device, 0) == 0)
-            return Result.Failure("RenderDoc could not capture the frames.");
-
-        // The newest capture is the last; a first call gets the length of its path, a second the path itself.
+        // A first call gets the length of the path, a second the path itself.
         var getCapture = (delegate* unmanaged[Cdecl]<uint, byte*, uint*, ulong*, uint>)_api[GetCaptureSlot];
-        uint count = ((delegate* unmanaged[Cdecl]<uint>)_api[GetNumCapturesSlot])();
         uint length = 0;
-        if (count == 0 || getCapture(count - 1, null, &length, null) == 0)
-            return Result.Failure("RenderDoc reports no capture file.");
+        if (getCapture((uint)index, null, &length, null) == 0)
+            return Result.Failure($"RenderDoc reports no capture file {index}.");
 
         byte[] path = new byte[length + 1];
         fixed (byte* bytes = path)
         {
-            getCapture(count - 1, bytes, null, null);
+            getCapture((uint)index, bytes, null, null);
 
             return Result.Success(CString.Read(bytes));
         }

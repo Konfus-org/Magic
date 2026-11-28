@@ -10,7 +10,12 @@
       {"name": "stone base course", "position": {"x": -3075.809, "y": 1149.96, "z": -220.657}},
       {"name": "floor in the room", "position": {"x": -3076.993, "y": 1149.85, "z": -219.071}},
       {"name": "floor in the corner", "position": {"x": -3077.168, "y": 1149.85, "z": -217.07}},
-      {"name": "ceiling boards", "position": {"x": -3077.248, "y": 1152.972, "z": -218.085}}
+      {"name": "ceiling boards", "position": {"x": -3077.248, "y": 1152.972, "z": -218.085}},
+      {"name": "seam of the wall and the roof by the window", "position": {"x": -3075.547, "y": 1152.63, "z": -220.872}},
+      {"name": "seam of the wall and the roof", "position": {"x": -3076.512, "y": 1152.692, "z": -220.446}},
+      {"name": "corner of the two walls under the roof", "position": {"x": -3078.204, "y": 1152.336, "z": -219.187}},
+      {"name": "corner of the two walls at the floor", "position": {"x": -3077.577, "y": 1149.849, "z": -219.055}},
+      {"name": "seam of the stone course and the floor", "position": {"x": -3076.093, "y": 1149.857, "z": -220.512}}
     ]
   },
   {
@@ -109,20 +114,43 @@
     ]
   },
   {
+    "name": "cabin-fireplace",
+    "project": "samples/MountainCabin/MountainCabin.magic",
+    "entity": "ReferenceView.CabinFireplace",
+    "hours": [8, 12, 16, 22],
+    "points": [
+      {"name": "logs left of the chimney", "position": {"x": -3073.05, "y": 1151.974, "z": -213.341}},
+      {"name": "logs right of the chimney", "position": {"x": -3071.784, "y": 1151.978, "z": -213.871}},
+      {"name": "logs left of the chimney above the mantel", "position": {"x": -3073.099, "y": 1151.569, "z": -213.422}},
+      {"name": "logs right of the chimney above the mantel", "position": {"x": -3071.815, "y": 1151.567, "z": -213.963}},
+      {"name": "logs left of the mantel", "position": {"x": -3073.632, "y": 1150.818, "z": -213.11}},
+      {"name": "logs right of the mantel", "position": {"x": -3071.225, "y": 1150.804, "z": -214.174}},
+      {"name": "chimney face", "position": {"x": -3072.705, "y": 1151.828, "z": -214.209}}
+    ]
+  },
+  {
     "name": "leak-room",
     "project": "samples/MountainCabin/MountainCabin.magic",
     "entity": "ReferenceView.LeakRoom",
     "hours": [8, 12, 16, 22],
+    "opening": {"tag": "leaklid", "open": {"x": 20003.2, "y": 1152.64, "z": 20000}, "closed": {"x": 20000, "y": 1152.64, "z": 20000}, "openFrames": 180, "closedFrames": 300},
     "points": [
-      {"name": "far wall at eye height", "position": {"x": -3069.87, "y": 1150.84, "z": -207.14}, "maxNits": 0.05},
-      {"name": "far wall at its foot", "position": {"x": -3069.87, "y": 1150.4, "z": -207.14}, "maxNits": 0.05},
-      {"name": "far wall under the roof", "position": {"x": -3069.87, "y": 1152.37, "z": -207.14}, "maxNits": 0.05},
-      {"name": "left wall", "position": {"x": -3070.87, "y": 1150.84, "z": -207.4}, "maxNits": 0.05},
-      {"name": "right wall", "position": {"x": -3068.87, "y": 1150.84, "z": -207.4}, "maxNits": 0.05},
-      {"name": "floor in the middle", "position": {"x": -3069.87, "y": 1150.39, "z": -207.7}, "maxNits": 0.05},
-      {"name": "floor by the far wall", "position": {"x": -3069.87, "y": 1150.39, "z": -207.3}, "maxNits": 0.05},
-      {"name": "corner left of the far wall", "position": {"x": -3070.82, "y": 1150.44, "z": -207.19}, "maxNits": 0.05},
-      {"name": "corner right of the far wall", "position": {"x": -3068.92, "y": 1150.44, "z": -207.19}, "maxNits": 0.05}
+      {"name": "far wall at eye height", "position": {"x": 20000.00, "y": 1150.84, "z": 20001.00}, "maxNits": 0.05},
+      {"name": "far wall at its foot", "position": {"x": 20000.00, "y": 1150.4, "z": 20001.00}, "maxNits": 0.05},
+      {"name": "far wall under the roof", "position": {"x": 20000.00, "y": 1152.37, "z": 20001.00}, "maxNits": 0.05},
+      {"name": "left wall", "position": {"x": 19999.00, "y": 1150.84, "z": 20000.74}, "maxNits": 0.05},
+      {"name": "right wall", "position": {"x": 20001.00, "y": 1150.84, "z": 20000.74}, "maxNits": 0.05},
+      {"name": "floor in the middle", "position": {"x": 20000.00, "y": 1150.39, "z": 20000.44}, "maxNits": 0.05},
+      {"name": "floor by the far wall", "position": {"x": 20000.00, "y": 1150.39, "z": 20000.84}, "maxNits": 0.05},
+      {"name": "corner left of the far wall", "position": {"x": 19999.05, "y": 1150.44, "z": 20000.95}, "maxNits": 0.05},
+      {"name": "corner right of the far wall", "position": {"x": 20000.95, "y": 1150.44, "z": 20000.95}, "maxNits": 0.05},
+      {"name": "seam of the far wall and the floor", "position": {"x": 20000.00, "y": 1150.39, "z": 20001.00}, "maxNits": 0.05},
+      {"name": "seam of the left wall and the floor", "position": {"x": 19999.00, "y": 1150.39, "z": 20000.46}, "maxNits": 0.05},
+      {"name": "seam of the right wall and the floor", "position": {"x": 20001.00, "y": 1150.39, "z": 20000.46}, "maxNits": 0.05},
+      {"name": "left corner at eye height", "position": {"x": 19999.00, "y": 1151.2, "z": 20001.00}, "maxNits": 0.05},
+      {"name": "right corner at eye height", "position": {"x": 20001.00, "y": 1151.2, "z": 20001.00}, "maxNits": 0.05},
+      {"name": "left corner under the roof", "position": {"x": 19999.00, "y": 1152.4, "z": 20001.00}, "maxNits": 0.05},
+      {"name": "right corner under the roof", "position": {"x": 20001.00, "y": 1152.4, "z": 20001.00}, "maxNits": 0.05}
     ]
   },
   {

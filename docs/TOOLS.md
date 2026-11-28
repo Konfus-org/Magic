@@ -44,7 +44,10 @@ Builds and runs:
 
 - Build a new worktree one time before the first run of `Format.ps1` or `AgentTaskComplete.ps1`. Before the build,
   the generated bindings do not exist, and the format removes the `using` lines for them.
-- `Run.ps1` and `Screenshot.ps1` do not build. Build after each edit, before the run that checks it.
+- `Run.ps1`, `Screenshot.ps1` and `VisualTests.ps1` do not build. Build after each edit, before the run that checks
+  it, in the configuration that the run uses: its `-Configuration`, `Debug` when not given. For a run with
+  `-Configuration Optimize`, build with `Validate.ps1 -Only Build -Configuration Optimize`. Magic compiles the shaders
+  from the source when it runs, so a run after a C# edit and no build pairs the new shaders with the old C#.
 - The build does not compile `.slang` files. Run Magic to check a shader edit: `Validate.ps1 -Only Headless`.
 - A Magic that the user started in a terminal holds `Magic.exe`, and the build then fails at its copy step. Ask the
   user to close it.
@@ -132,12 +135,13 @@ tools/Scripts/Screenshot.ps1 -AllowErrors -Window -Commands 'set player.scriptco
 ## VisualTests.ps1
 
 Runs the visual tests of the cabin against its Blender Cycles references and prints PASS or FAIL for each view, hour
-and limit, with the paths of the AgX split pictures and of the report page.
+and limit, with the paths of the AgX side-by-side pictures and of the report page.
 
 ```pwsh
 tools/Scripts/VisualTests.ps1                                      # every view at each of its hours
 tools/Scripts/VisualTests.ps1 -View cabin-wall,cabin-outside -Hour 12,22
 tools/Scripts/VisualTests.ps1 -View cabin-outside -Hour 12 -Tier Quick
+tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Configure Rendering.IsReflectionsOn=false  # an A/B of a setting
 ```
 
 `-Tier Quick` takes the still frames and the two camera angles beside the view. `-Tier Full`, the default, takes the
@@ -146,9 +150,11 @@ turns, the strafe and the light change as well, and so it judges the settle rows
 The run waits for the picture to settle in frames, not in seconds (`waitFrames` in `VisualTests.json`: 120 for the
 settle), so a GPU that other runs share gives the same picture. The time limit of the run is `-Seconds`.
 
-`-UpdateBaseline` writes the baseline again from this run. `-Repeat <n>` runs each view and hour n times and prints
-the spread of each row. What a verdict beside PASS or FAIL means, and what the command's exit code says, are in
-[Reference views](DEBUGGING.md#reference-views).
+`-Against <the folder of a run>` prints BETTER, SAME or WORSE beside each row against that control run. Each run keeps
+its own folder, which it prints. `-Validate` runs Magic with sync validation on. A run stops at the first error in Magic's log, a validation error
+too, and names it. `-Repeat <n>` runs each view and hour
+n times and prints the spread of each row. What a verdict beside PASS or FAIL means, and what the command's exit
+code says, are in [Reference views](DEBUGGING.md#reference-views).
 
 The views, their hours and the world points it measures are in `tools/Scripts/ReferenceViews.json`, and the limits
 are in `tools/Scripts/VisualTests.json`. It needs Blender. Give its path with `-Blender` when it is not the default
@@ -179,6 +185,8 @@ lights, the camera of a view, the hours, or the code that builds the scene in Bl
 tools/Scripts/UpdateReferences.ps1                                   # what is missing or stale
 tools/Scripts/UpdateReferences.ps1 -View cabin-room -Hour 12 -Samples 64
 tools/Scripts/UpdateReferences.ps1 -All                              # every view and hour again
+tools/Scripts/UpdateReferences.ps1 -View cabin-room -Hour 12 -Passes # with Cycles' passes, for the term rows
+tools/Scripts/UpdateReferences.ps1 -Masks                            # the masks of the sky and the glass, no render
 ```
 
 `tools/Reference/References` holds one reference of each view and hour, and git keeps them with Git LFS. A new clone
@@ -187,6 +195,13 @@ in [Reference views](DEBUGGING.md#reference-views).
 
 It needs Blender. Give its path with `-Blender` when it is not the default one. It builds Magic one time and gives
 Blender the program of that build, which Blender starts with no window.
+
+## Capture.ps1 and ReadCapture.ps1
+
+`Capture.ps1 -View <view> -Hour <hour>` captures one settled frame of a reference view with RenderDoc and prints the
+path of the capture. `ReadCapture.ps1 -Capture <file.rdc> -Ask actions|textures|pixel|event` prints what the capture
+holds, through RenderDoc's own `qrenderdoc.exe`. Both need RenderDoc, which the user installs. What each one tells,
+and the recipe for each fault, are in [RenderDoc capture](DEBUGGING.md#renderdoc-capture).
 
 ## Profiling.ps1
 

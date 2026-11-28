@@ -75,9 +75,9 @@ function Get-ReferenceFolder {
     return $folder
 }
 
-# Every path of one view and hour: the name they are known by, the stored reference and its mask, the preview picture,
-# the baseline of its rows, and with -Under the folder of a run that keeps its frames and its pictures. The mask is of
-# the view alone, because it comes from the alpha of the render and every hour of a view masks the same pixels.
+# Every path of one view and hour: the name they are known by, the stored reference, its masks of the sky and of the
+# glass, its Cycles passes, the preview picture, and with -Under the folder of a run that keeps its frames and its
+# pictures. Each mask is of the view alone, because every hour of a view masks the same pixels.
 function Get-ReferencePaths([string] $View, [double] $At, [string] $Under, [int] $Run = 1) {
     $reference = Join-Path (Split-Path -Parent $PSScriptRoot) 'Reference'
     $name = "$View-$At"
@@ -85,8 +85,9 @@ function Get-ReferencePaths([string] $View, [double] $At, [string] $Under, [int]
         Name     = $name
         Picture  = Join-Path (Get-ReferenceFolder) "$name.exr"
         Mask     = Join-Path (Get-ReferenceFolder) "$View-mask.png"
+        Glass    = Join-Path (Get-ReferenceFolder) "$View-glass.png"
+        Passes   = Join-Path (Get-ReferenceFolder) "$name-passes.exr"
         Preview  = Join-Path (Join-Path $reference 'Previews') "$name-cycles.jpg"
-        Baseline = Join-Path (Join-Path $reference 'Baseline') "$name.json"
         Out      = if ($Under) { Join-Path $Under "$name$(if ($Run -gt 1) { "-run$Run" })" } else { $null }
     }
 }
@@ -104,9 +105,9 @@ function Get-LimitRange($Limits, [string] $Key) {
     return @{ Least = $least; Most = $most; Text = $text }
 }
 
-# How far a value lies outside its limit, which is 0 while it passes. A baseline verdict is the change in it. The
-# floor is written 0.0, because Windows PowerShell gives [Math]::Max a whole number of two the integer overload, which
-# would cut every distance under one to zero.
+# How far a value lies outside its limit, which is 0 while it passes. A verdict against a control is the change in it.
+# The floor is written 0.0, because Windows PowerShell gives [Math]::Max a whole number of two the integer overload,
+# which would cut every distance under one to zero.
 function Get-Outside([double] $Value, $Range) {
     if ($null -eq $Range) { return 0.0 }
     return [Math]::Max(0.0, [Math]::Max($Range.Least - $Value, $Value - $Range.Most))
@@ -176,6 +177,17 @@ function Get-ViewPose([string] $Project, [string] $Entity) {
         throw "No entity '$Entity' tagged '$script:ViewTag' in a globals.prefab of $Project."
     }
     return $poses[$Entity]
+}
+
+# The name of the domain that a project opens first, from the id of its entry point and the .meta file that holds that
+# id. `open <name>` loads it again in place of the world, which clears every history that a renderer keeps.
+function Get-EntryDomain([string] $Project) {
+    $path = Join-Path (Get-RepositoryRoot) $Project
+    $id = (Read-Json $path).entryPoint.id
+    $meta = @(Get-ChildItem (Split-Path -Parent $path) -Recurse -Filter '*.domain.meta' |
+        Where-Object { (Read-Json $_.FullName).id -eq $id })
+    if ($meta.Count -ne 1) { throw "No one domain of $Project has the id $id of its entry point." }
+    return $meta[0].Name -replace '\.domain\.meta$', ''
 }
 
 # The views of ReferenceViews.json, those of -View alone when it is given. With -CheckTags, each view's entity must
@@ -255,6 +267,11 @@ function Get-ReferenceHash([object] $ViewJson, [double] $At, [int] $WithSamples,
     foreach ($name in @($cycles.PSObject.Properties.Name | Where-Object { $_ -ne 'samples' } | Sort-Object)) {
         [void] $text.Append("$name=$($cycles.$name | ConvertTo-Json -Depth 5 -Compress)|")
     }
+    # The render script counts by the version of the picture that it states, so a change to it that writes only more
+    # beside the picture, such as a mask, keeps every reference.
+    $script = Get-Content -Raw (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'Reference') 'BuildScene.py')
+    if ($script -notmatch '(?m)^PICTURE_VERSION = (\d+)') { throw 'BuildScene.py states no PICTURE_VERSION.' }
+    [void] $text.Append("picture $($Matches[1])|")
     [void] $text.Append((Get-ProjectHash $ViewJson.project))
     $stream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($text.ToString()))
     return (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.Substring(0, 16)
@@ -274,11 +291,11 @@ function Get-ProjectFolders([string] $Project) {
     return @($folders | Sort-Object -Unique)
 }
 
-# The files of the look: the folders the scene is built from, the script that renders and the add-on that builds the
-# scene. Each one counts by what is in it and by its path under the root, never by when it was written, so that the
-# hash of a reference is the same in every clone. Only the files that git knows count: a file that git ignores, such
-# as a build's output or a scratch file, must not make a reference stale. One project is read one time a run, because
-# it is a few seconds of hashing.
+# The files of the look: the folders the scene is built from and the add-on that builds the scene. The render script
+# counts by its picture version, in Get-ReferenceHash. Each file counts by what is in it and by its path under the root,
+# never by when it was written, so that the hash of a reference is the same in every clone. Only the files that git
+# knows count: a file that git ignores, such as a build's output or a scratch file, must not make a reference stale. One
+# project is read one time a run, because it is a few seconds of hashing.
 function Get-ProjectHash([string] $Project) {
     if ($script:ProjectHashes.ContainsKey($Project)) { return $script:ProjectHashes[$Project] }
     $root = Get-RepositoryRoot
@@ -286,7 +303,7 @@ function Get-ProjectHash([string] $Project) {
     # one holds the operators, the dialogs and the menu items, which no render reads. An edit of it keeps every
     # reference, and an edit of any other module makes them stale.
     $folders = @(Get-ProjectFolders $Project | ForEach-Object { $_.Substring($root.Length + 1).Replace('\', '/') }) +
-        @('tools/Reference/BuildScene.py', 'tools/Blender/*.py', ':(exclude)tools/Blender/*/__init__.py')
+        @('tools/Blender/*.py', ':(exclude)tools/Blender/*/__init__.py')
     $text = [Text.StringBuilder]::new()
     foreach ($name in @(git -C $root ls-files --cached --others --exclude-standard -- $folders | Sort-Object)) {
         $file = Join-Path $root $name
