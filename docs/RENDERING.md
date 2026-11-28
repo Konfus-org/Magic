@@ -64,6 +64,11 @@ flowchart LR
   list them, and `set` changes them, as `set Rendering.ShadowScale 1`.
 - The shaders of a gem are the `Shaders/` modules in its `Resources` folder. They import the shader library
   ([Shaders](SHADERS.md)).
+- A gem registers the debug views of its own data with Core's `DebugViews`, each as `Owner.Name` with its stage:
+  `Light` before the post effects or `Data` after them. `query DebugViews.All` lists them, and
+  `set DebugViews.Shown <key>` shows one in place of the finished picture (`Final`). A step reads the view that shows
+  from `RenderFrame.DebugView`, and does work for its own views only while one shows. The renderer gives the target
+  that a view draws into.
 - `bake` in the console loads each asset, which makes what each gem makes of each model. `bake <path>` loads one
   asset, or each asset under a folder. It opens no domain: a compiled shader is cached when a domain first draws
   with it.

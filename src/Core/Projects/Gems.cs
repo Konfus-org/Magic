@@ -77,7 +77,12 @@ internal sealed class Gems : Disposable
 
     private readonly List<LoadedGem> _loaded = [];
 
-    private readonly Rendering _rendering = new();
+    /// <summary>
+    /// The debug views that the gems register, which the gems take as a service and the console shows.
+    /// </summary>
+    private readonly DebugViews _debugViews = new();
+
+    private readonly Rendering _rendering;
 
     /// <summary>
     /// The frame every gem's Render records into, which the GPU provider presents. Render thread.
@@ -155,6 +160,8 @@ internal sealed class Gems : Disposable
         _world = world;
         _events = events;
         _threads = threads;
+        _rendering = new Rendering(_debugViews);
+        services.AddSingleton(_debugViews);
         List<RegisteredGem> registered = GemRegistry.Register(assemblies, files, listed, services);
 
         // Never disposed, since its singletons are the gems, which Dispose ends.
@@ -163,6 +170,7 @@ internal sealed class Gems : Disposable
 
         // The console's own, which the host put among the services: it takes each part that has a console path.
         ConsoleCommands commands = provider.GetRequiredService<ConsoleCommands>();
+        Track(commands.Register("DebugViews", _debugViews, typeof(DebugViews)));
 
         // A constructor may load an asset of a type a gem made after it reads.
         assets.Expect(registered.SelectMany(gem => gem.PartTypes));
