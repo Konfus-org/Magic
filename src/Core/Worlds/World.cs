@@ -923,7 +923,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
             bool wasShowing = false;
             foreach (EcsChunk chunk in Query())
             {
-                wasShowing |= !_app.IsHeadless && chunk.Entities.Length > 0;
+                wasShowing |= _app.Window is not null && chunk.Entities.Length > 0;
             }
 
             if (wasShowing)
@@ -1075,7 +1075,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
     {
         long start = Stopwatch.GetTimestamp();
         float done = 0;
-        while (!_app.IsHeadless && done < 1)
+        while (_app.Window is not null && done < 1)
         {
             CoverOpacity = float.Lerp(from, to, done);
             await WaitForFrameAsync(cancel).ConfigureAwait(false);

@@ -49,8 +49,7 @@ A part of a gem can give its properties a path. These values are state of the ru
 - The window gives the path `Window`. `set Window.Title "my run"` names the window while the run goes on, and
   `query Window.Width` reads its width.
 - Magic gives the path `World`, with `IsPaused` and `TimeScale`, as in `set World.TimeScale 0.5`.
-- Magic gives the path `App`, with `ShouldExitOnError` and `Verbosity`. It also has `IsHeadless`, which you can only
-  read.
+- Magic gives the path `App`, with `ShouldExitOnError` and `Verbosity`.
 - The shared gem of the samples gives the path `Day`. `set Day.Hour 12` holds the sun of each day cycle at that
   hour, and the moon 12 hours from it.
 - The renderer gives the path `DeferredRendering`. `query DeferredRendering.Sun` prints the light that lights the

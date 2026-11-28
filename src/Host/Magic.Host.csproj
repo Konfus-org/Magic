@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Magic: the executable that reads the command line, loads a project and runs it on Core. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Magic</AssemblyName>
+    <RootNamespace>Magic</RootNamespace>
+    <!-- Magic's version; CI adds the run's number as the patch. -->
+    <VersionPrefix>0.1</VersionPrefix>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Core's packages, which Core keeps from the gems, so Magic carries them for it. Hashing is Core's alone. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="System.CommandLine" />
+    <PackageReference Include="System.IO.Hashing" TreatAsUsed="true" />
+  </ItemGroup>
+</Project>

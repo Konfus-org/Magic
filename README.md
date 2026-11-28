@@ -51,13 +51,14 @@ Build/bin/Debug/Magic --help
 ```
 
 [Command Line](docs/CLI.md) gives the commands that you can type while Magic runs, the output of Magic and its exit
-codes. The code of the commands is in [`Commands/`](src/Core/CommandLine/Commands/).
+codes. The code of the commands is in [`Commands/`](src/Host/CommandLine/Commands/).
 
 ## Folders
 
 | Folder | Holds |
 | --- | --- |
-| `src/Core/` | The engine: the `Magic` program and all the parts that it is made from |
+| `src/Core/` | The engine: the parts that Magic is made from, and the API that the gems compile against |
+| `src/Host/` | The `Magic` program: the command line, the console commands, and the loop that runs a project |
 | `src/Gems/` | The gems that come with Magic ([Gems](docs/GEMS.md)) |
 | `samples/` | The sample projects |
 | `tools/` | The scripts, the templates and the analyzer ([Tools](docs/TOOLS.md)) |

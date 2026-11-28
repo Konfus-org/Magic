@@ -8,6 +8,9 @@
     <File Path="../README.md" />
     <Project Path="Core/Magic.Core.csproj" />
   </Folder>
+  <Folder Name="/Host/">
+    <Project Path="Host/Magic.Host.csproj" />
+  </Folder>
   <Folder Name="/Gems/">
     <Project Path="Gems/ArchEcs/ArchEcs.csproj" />
     <Project Path="Gems/AssimpModelImporter/AssimpModelImporter.csproj" />

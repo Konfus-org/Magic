@@ -90,7 +90,8 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
     {
         _settings = settings;
         _threads = threads;
-        IWindow? drawn = app.IsHeadless ? null : window;
+        // A headless run has the platform's window part too, but the app has no window, so nothing presents to it.
+        IWindow? drawn = app.Window is null ? null : window;
         _device = new VulkanDevice(
             drawn,
             settings.Gpu,

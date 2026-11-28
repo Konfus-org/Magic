@@ -7,9 +7,6 @@ namespace Magic;
 /// </summary>
 internal interface IRunOptions
 {
-    /// <inheritdoc cref="App.IsHeadless"/>
-    bool IsHeadless { get; }
-
     /// <inheritdoc cref="App.ShouldExitOnError"/>
     bool ShouldExitOnError { get; set; }
 

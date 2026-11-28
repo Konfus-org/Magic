@@ -1,3 +1,6 @@
+using System.Linq;
+using System.Reflection;
+
 namespace Magic.CommandLine;
 
 /// <summary>
@@ -15,4 +18,19 @@ namespace Magic.CommandLine;
 public sealed class CliPathAttribute(string path) : Attribute
 {
     public string Path { get; } = path;
+
+    /// <summary>
+    /// The type that gives <paramref name="part"/> a console path, its class or an interface of it, with that path;
+    /// null when none has one.
+    /// </summary>
+    internal static (string Path, Type Type)? FindMarked(Type part)
+    {
+        foreach (Type type in part.GetInterfaces().Prepend(part))
+        {
+            if (type.GetCustomAttribute<CliPathAttribute>(inherit: false) is { } marked)
+                return (marked.Path, type);
+        }
+
+        return null;
+    }
 }

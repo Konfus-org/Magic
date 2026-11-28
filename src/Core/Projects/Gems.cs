@@ -218,7 +218,7 @@ internal sealed class Gems : Disposable
                 loaded.Ends.Add(assets.Register(part));
 
                 // The part is an IWindow in any mode, but a headless run has no window.
-                if (part is IWindow window && !_app.IsHeadless)
+                if (part is IWindow window && !_app.IsHeadlessRequested)
                 {
                     _app.Window = window;
 
@@ -248,7 +248,7 @@ internal sealed class Gems : Disposable
                 if (part is ILogSink sink)
                     loaded.Ends.Add(Log.Register(sink));
 
-                if (ServicePaths.FindMarked(part.GetType()) is { } marked)
+                if (CliPathAttribute.FindMarked(part.GetType()) is { } marked)
                     loaded.Ends.Add(commands.Register(marked.Path, part, marked.Type));
 
                 if (part is IEcs ecs)

@@ -18,8 +18,8 @@ public sealed class EntryPoint : IGem
 {
     public EntryPoint(App app, ConsoleCommands commands, IFileSystem files, IWindow? window = null)
     {
-        // A headless run has the platform's window part too, but it shows no window and presents no frame.
-        Captures = new(files, window is not null && !app.IsHeadless);
+        // A headless run has the platform's window part too, but no window of the app: it presents no frame.
+        Captures = new(files, window is not null && app.Window is not null);
         Option<int> frames = new("--frames")
         {
             Description = "How many frames in a row the capture holds",

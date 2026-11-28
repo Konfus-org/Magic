@@ -8,8 +8,15 @@
     <RunWorkingDirectory>$(MagicRoot)</RunWorkingDirectory>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Built against, never copied: the project's code uses the Magic that loads it. Built before the project, so its
-         Run has a Magic to start. Kept when no code uses it yet. -->
+    <!-- Built against, never copied: the project's code uses the Core of the Magic that loads it. Kept when no code
+         uses it yet. -->
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" TreatAsUsed="true" />
+    <!-- Built before the project, so its Run has a Magic to start; nothing of it is referenced or copied. -->
+    <ProjectReference
+      Include="$(MagicRoot)src/Host/Magic.Host.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
   </ItemGroup>
 </Project>

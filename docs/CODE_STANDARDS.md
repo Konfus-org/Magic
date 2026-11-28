@@ -110,6 +110,7 @@ things:
   that read them. Core changes a member on that same object. Game code reads and sets the settings through `Settings`,
   by type. The console and tools use the key, as `Rendering.Resolution`.
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
+  A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from
   those fields.
 - Work over many entities is a system: a function over chunks that a gem calls from a hook, on its own thread. It
@@ -200,9 +201,13 @@ things:
 
 ### Folders and files
 
-- A namespace is the project's root namespace (`Magic` for Core, `Magic.<Name>` otherwise) plus its folders.
-- Core is one project, `src/Core/Magic.Core.csproj`. Its root holds only what starts the process. Every other type
-  goes in the folder of its area, such as `Files` or `Plugins`. A new area is a new folder, never a new project.
+- A namespace is the project's root namespace (`Magic` for Core and the host, `Magic.<Name>` otherwise) plus its
+  folders.
+- Core is one project, `src/Core/Magic.Core.csproj`. It is the API that the gems compile against. Its root holds only
+  the `App` of the run and its `IRunOptions`. Every other type goes in the folder of its area, such as `Files` or
+  `Plugins`. A new area is a new folder, never a new project.
+- The host, `src/Host/Magic.Host.csproj`, is the `Magic` program: what starts the process, the command line and the
+  console's own commands. A gem never references it.
 - A folder exists only when it holds something. Split a big folder into a subfolder for each area. Never name a
   subfolder like a type in it.
 - A gem's files are in `Magic.<Gem>`, and the files in a folder of it in `Magic.<Gem>.<Folder>`. Its `Resources/`

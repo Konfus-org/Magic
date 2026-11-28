@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -17,21 +16,6 @@ namespace Magic.CommandLine;
 /// </remarks>
 internal static class ServicePaths
 {
-    /// <summary>
-    /// The type that gives <paramref name="part"/> a console path, its class or an interface of it, with that path;
-    /// null when none has one.
-    /// </summary>
-    public static (string Path, Type Type)? FindMarked(Type part)
-    {
-        foreach (Type type in part.GetInterfaces().Prepend(part))
-        {
-            if (type.GetCustomAttribute<CliPathAttribute>(inherit: false) is { } marked)
-                return (marked.Path, type);
-        }
-
-        return null;
-    }
-
     /// <summary>
     /// The value at <paramref name="path"/> under <paramref name="service"/> as JSON, or why there is none.
     /// </summary>

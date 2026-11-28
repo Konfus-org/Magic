@@ -79,7 +79,11 @@ internal sealed class Cli
                     "Run for an app on this computer, as --owner Wizard 1234, and exit when it stops sending",
                     values => app.Owner = ParseOwner(values)
                 ),
-                CreateOption<bool>("--headless", "Run without a GUI (headless mode)", value => app.IsHeadless = value),
+                CreateOption<bool>(
+                    "--headless",
+                    "Run without a GUI (headless mode)",
+                    value => app.IsHeadlessRequested = value
+                ),
                 CreateOption<Log.VerbosityLevel>(
                     "--verbosity",
                     "How much the log prints",

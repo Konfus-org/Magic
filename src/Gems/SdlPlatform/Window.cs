@@ -126,7 +126,7 @@ public sealed class Window : IWindow
     internal void Update()
     {
         Placement settings = new(_settings.Mode, _settings.Display, _settings.IsResizable);
-        if (settings != _shown && !_app.IsHeadless)
+        if (settings != _shown && _app.Window is not null)
             ShowWindowAsync(_shown, settings).FireAndForget();
 
         _shown = settings;
