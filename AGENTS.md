@@ -35,7 +35,8 @@ These rules apply to each task, also when no skill is in use. The detail of each
 - **Work in a worktree.** Make it before the first edit, also when the task started as a question. Never edit or
   commit in the main checkout. The final merge is the one exception (Worktrees).
 - **One merge at the end.** Nothing merges into the main checkout's branch before the cleanup branch pass, a QA
-  `PASS`, the stamp and the user's yes (the finish skill, Branches and Merges). Never push.
+  `PASS`, the stamp and the user's yes (the finish skill, Branches and Merges). A review that closes with an approval
+  or with no comments is that yes: do not ask again. Never push.
 - **Post the status.** Post it in a code block with a progress bar, when a step finishes and at the end of each
   turn that leaves work open (Status).
 - **Start Magic only with the scripts** (Commands). Give each command a time limit (the timeouts skill).

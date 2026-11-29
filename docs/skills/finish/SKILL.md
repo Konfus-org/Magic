@@ -57,10 +57,10 @@ flowchart TD
    - If the project has no review command, show `git diff --stat` and the important hunks in the chat. Ask "Can I
      merge `<branch>` into `<main checkout's branch>`?" Wait.
 7. Address all the comments of the round. If you do not address a comment, give the evidence. Commit, do step 3 one
-   time for the round, and go back to step 5. If the user's review closes with no comments and no approval, ask the
-   user what to do.
-8. Approval in the user's review, or a yes in the chat, means merge. Do not ask again. If the yes is in the chat, stop
-   the user's review. Then:
+   time for the round, and go back to step 5.
+8. The user's review approves the merge when it closes with an approval, or with no comments: plannotator then says
+   "no changes requested". A yes in the chat approves it too. Do not ask again. If the yes is in the chat, stop the
+   user's review. Then:
    1. If the main checkout's branch moved, do step 1 and step 3 again. Do not get QA again. After a pull with no
       conflict, the stamp command runs only the build.
    2. In the main checkout, run the final merge command one time. It makes one commit of the branch. Write a subject

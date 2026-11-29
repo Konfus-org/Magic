@@ -285,7 +285,7 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../TOOLS.md)).
 | Read a value while the app runs | The console command `query <setting>` |
 | Take a profiling turn | `tools/Scripts/Profiling.ps1 -Minutes <n>`, at most 20 |
 | Release a profiling turn | `tools/Scripts/Profiling.ps1 -Release` |
-| The user's review | `plannotator review --base <merge target>`. It opens the change as a diff in the user's browser and returns when they comment or approve. `plannotator sessions --json` lists the URL and the worktree of each open review. |
+| The user's review | `plannotator review --base <merge target>`. It opens the change as a diff in the user's browser and returns when they comment or approve. A review that closes with an approval or with no comments ("no changes requested") is the user's yes to merge. `plannotator sessions --json` lists the URL and the worktree of each open review. |
 | QA in a fresh context | In Claude Code, the `qa` subagent, in the foreground |
 | The final merge | `git merge --squash <branch>`, then `git commit -m "<type>: <subject>"`, each in a command of its own, in the main checkout |
 | Is a branch's work in its merge target | `git merge-tree --write-tree <merge target> <branch>` prints the same tree as `git rev-parse "<merge target>^{tree}"` |
