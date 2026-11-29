@@ -7,7 +7,6 @@
     "deny": [
       "Bash(git push)",
       "Bash(git push *)",
-      "Bash(git branch -D *)",
       "Bash(git commit --no-verify*)",
       "Bash(git merge --no-verify*)",
       "Bash(git reset --hard*)",
