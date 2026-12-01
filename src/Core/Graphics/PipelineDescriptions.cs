@@ -32,6 +32,11 @@ public enum DepthMode : byte
     /// Every fragment passes and writes its depth over what the target holds, as a copy or a clear of a rectangle does.
     /// </summary>
     Always,
+
+    /// <summary>
+    /// Nearer or as near passes, and the depth is not written, as for what blends over the depth of a prepass.
+    /// </summary>
+    Test,
 }
 
 /// <summary>
@@ -58,6 +63,12 @@ public enum BlendMode : byte
     /// Multiplies it, as a transmittance does.
     /// </summary>
     Multiply,
+
+    /// <summary>
+    /// Multiplies it by the colour, premultiplied, and keeps the part of it that the colour's alpha does not cover. At
+    /// an alpha of 1 it is <see cref="Multiply"/>. Bevy's blend of <c>AlphaMode::Multiply</c>.
+    /// </summary>
+    MultiplyOver,
 }
 
 /// <summary>
@@ -70,4 +81,11 @@ public readonly record struct DrawShaders(ShaderEntry Vertex, ShaderEntry Pixel)
     public BlendMode Blend { get; init; }
 
     public CullMode Cull { get; init; } = CullMode.Back;
+
+    /// <summary>
+    /// Clamps the depth of what lies outside the near and the far planes to them, instead of clipping it, as an
+    /// orthographic shadow view does so that a caster between the light and its near plane still casts. Bevy's
+    /// <c>unclipped_depth</c> of <c>UNCLIPPED_DEPTH_ORTHO</c>.
+    /// </summary>
+    public bool DepthClamp { get; init; }
 }

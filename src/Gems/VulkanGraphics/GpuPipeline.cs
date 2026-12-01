@@ -62,5 +62,7 @@ internal readonly record struct GraphicsPipelineDescription
 
     public CullMode Cull { get; init; } = CullMode.Back;
 
+    public bool DepthClamp { get; init; }
+
     public string Name { get; init; } = string.Empty;
 }

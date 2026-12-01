@@ -50,7 +50,8 @@
        declared in C++ headers) with what it Defines, every
        declaration under its IncludePath bound under its C name, the functions and constants in a static class its
        Class names, but those Unbound names, which have no C# that is right on every platform; and the headers its
-       build would generate from a template, which Shims makes as header=template. -->
+       build would generate from a template, which Shims makes as header=template. A type of another API that is bound
+       already, such as Vulkan's handles, is named as Remaps says (C type=C# type), from the namespaces Usings names. -->
   <ItemDefinitionGroup>
     <NativeLibrary>
       <Repository />
@@ -72,6 +73,8 @@
       <Class />
       <Shims />
       <Unbound />
+      <Remaps />
+      <Usings />
       <HeadersOnly>false</HeadersOnly>
     </NativeLibrary>
   </ItemDefinitionGroup>
@@ -743,6 +746,11 @@ Success = !Log.HasLoggedErrors;
       <_BindingsDefine Include="%(_NativeGenerated.Defines)" />
       <_BindingsUnbound Remove="@(_BindingsUnbound)" />
       <_BindingsUnbound Include="%(_NativeGenerated.Unbound)" />
+      <_BindingsRemap Remove="@(_BindingsRemap)" />
+      <!-- Split by a property function, so that the * of a pointer type (VkDevice_T*) is not read as a file wildcard. -->
+      <_BindingsRemap Include="$([System.String]::Copy('%(_NativeGenerated.Remaps)').Split(';'))" />
+      <_BindingsUsing Remove="@(_BindingsUsing)" />
+      <_BindingsUsing Include="%(_NativeGenerated.Usings)" />
     </ItemGroup>
     <PropertyGroup>
       <_BindingsHelpers>false</_BindingsHelpers>
@@ -759,7 +767,7 @@ Success = !Log.HasLoggedErrors;
       File="%(_NativeGenerated.Response)"
       Overwrite="true"
       WriteOnlyWhenDifferent="true"
-      Lines="--language=%(_NativeGenerated.Language);--file=%(_NativeGenerated.RootHeader);@(_BindingsTraversed->'--traverse=%(FullPath)');@(_NativeInclude->'--include-directory=%(Checkout)%(IncludePath)');--include-directory=%(_NativeGenerated.ShimFolder);@(_BindingsDefine->'--define-macro=%(Identity)');@(_BindingsUnbound->'--exclude=%(Identity)');--namespace=%(_NativeGenerated.Namespace);--library-path=%(_NativeGenerated.Identity);--method-class-name=$([MSBuild]::ValueOrDefault('%(_NativeGenerated.Class)', '%(_NativeGenerated.Identity)'));--output=%(_NativeGenerated.Generated);--header-file=$(IntermediateOutputPath)bindings.header;--config=codegen=latest;--generate=macro-bindings;--generate=funcs-with-body=false;--generate=disable-runtime-marshalling;--generate=generated-code=none;--generate=helper-types=$(_BindingsHelpers);--remap=_Bool=bool;--remap=char=byte;--remap=FILE=void;--with-callconv=*=Cdecl;--with-type=__AnonymousEnum_*=int;--no-resource-directory-detection;--additional=-Wno-implicit-function-declaration;@(_BindingsSystemArgument)"
+      Lines="--language=%(_NativeGenerated.Language);--file=%(_NativeGenerated.RootHeader);@(_BindingsTraversed->'--traverse=%(FullPath)');@(_NativeInclude->'--include-directory=%(Checkout)%(IncludePath)');--include-directory=%(_NativeGenerated.ShimFolder);@(_BindingsDefine->'--define-macro=%(Identity)');@(_BindingsUnbound->'--exclude=%(Identity)');@(_BindingsRemap->'--remap=%(Identity)');@(_BindingsUsing->'--with-using=*=%(Identity)');--namespace=%(_NativeGenerated.Namespace);--library-path=%(_NativeGenerated.Identity);--method-class-name=$([MSBuild]::ValueOrDefault('%(_NativeGenerated.Class)', '%(_NativeGenerated.Identity)'));--output=%(_NativeGenerated.Generated);--header-file=$(IntermediateOutputPath)bindings.header;--config=codegen=latest;--generate=macro-bindings;--generate=funcs-with-body=false;--generate=disable-runtime-marshalling;--generate=generated-code=none;--generate=helper-types=$(_BindingsHelpers);--remap=_Bool=bool;--remap=char=byte;--remap=FILE=void;--with-callconv=*=Cdecl;--with-type=__AnonymousEnum_*=int;--no-resource-directory-detection;--additional=-Wno-implicit-function-declaration;@(_BindingsSystemArgument)"
     />
   </Target>
 

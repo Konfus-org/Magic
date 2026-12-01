@@ -16,8 +16,13 @@
         // shown as a pale strip that the other views do not see.
         {"name": "ReferenceView.CabinFireplace", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3073.889, "y": 1151.700, "z": -216.747}, "rotation": {"x": 0.169532, "y": 0.213150, "z": -0.037584, "w": 0.961463}}}},
         {"name": "ReferenceView.LeakRoom", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": 20000.000, "y": 1150.540, "z": 19999.150}, "rotation": {"x": -0.173648, "y": 0.000000, "z": 0.000000, "w": 0.984808}}}},
-        {"name": "ReferenceView.CaveMouth", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3062.000, "y": 1152.0, "z": -197.000}, "rotation": {"x": 0.000000, "y": 1.000000, "z": 0.000000, "w": 0.000000}}}},
-        {"name": "ReferenceView.CaveDeep", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3062.000, "y": 1152.0, "z": -194.500}, "rotation": {"x": 0.000000, "y": 0.707107, "z": 0.000000, "w": 0.707107}}}},
+        {"name": "ReferenceView.CaveMouth", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -20000.000, "y": 1152.0, "z": -19992.000}, "rotation": {"x": 0.000000, "y": 1.000000, "z": 0.000000, "w": 0.000000}}}},
+        {"name": "ReferenceView.CaveDeep", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -20000.000, "y": 1152.0, "z": -19989.500}, "rotation": {"x": 0.000000, "y": 0.707107, "z": 0.000000, "w": 0.707107}}}},
+        {"name": "ReferenceView.CabinCeiling", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3074.100, "y": 1151.450, "z": -217.200}, "rotation": {"x": -0.112932, "y": -0.832885, "z": -0.509363, "w": 0.184661}}}},
+        {"name": "ReferenceView.CabinDoor", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3075.731, "y": 1151.450, "z": -216.439}, "rotation": {"x": 0.037480, "y": 0.841336, "z": -0.058832, "w": 0.535991}}}},
+        {"name": "ReferenceView.CabinWalk", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3074.553, "y": 1151.450, "z": -216.989}, "rotation": {"x": 0.000000, "y": -0.537300, "z": 0.000000, "w": 0.843391}}}},
+        {"name": "ReferenceView.Mountains", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3046.100, "y": 1150.333, "z": -210.200}, "rotation": {"x": -0.008989, "y": -0.857037, "z": -0.014960, "w": 0.514960}}}},
+        {"name": "ReferenceView.TreeUnder", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3043.838, "y": 1154.394, "z": -225.265}, "rotation": {"x": -0.031467, "y": 0.903792, "z": 0.421445, "w": 0.067481}}}},
         // The look: the sky gives 1.6 times the light of the air itself, which lifts the shadows and the room, and
         // the sun and the moon keep their own light.
         {"name": "Sky", "tags": ["sky"], "components": {"Sky": {"material": {"id": 4569236087865836549}, "brightness": 1.6}}},
@@ -28,7 +33,7 @@
         // The full moon goes the sun's path 12 hours behind it, so it stands opposite the sun and is up while the sun is
         // down. Its hour and its speed keep it there: a change to the sun's needs the same change here.
         {"name": "Moon", "tags": ["moon"], "components": {"Transform": {"rotation": {"x": 0, "y": 0.9763, "z": 0, "w": -0.21644}}, "DirectionalLight": {"mode": "moon", "color": {"r": 0.75, "g": 0.85, "b": 1}, "intensity": 0.3}, "ScriptContainer": [{"id": 100421, "hour": 3, "hoursPerMinute": 1}]}},
-        {"name": "Terrain", "components": {"Transform": {}, "Renderer": {"model": {"id": 300001}, "materials": [{"id": 300011}]}}},
+        {"name": "Terrain", "tags": ["static"], "components": {"Transform": {}, "Renderer": {"model": {"id": 300001}, "materials": [{"id": 300011}]}}},
         // A sealed room far out past the terrain's edge, in the open sun and sky: a shell of the cabin's own logs,
         // floorboards and slates, 0.5 m thick, around a space of 2 m on each axis, with no light in it. Every part
         // runs past the next one, so no two faces meet on a line. Its roof slides off and back on a cycle (SlideCycle),
@@ -47,7 +52,7 @@
         // goes 12 m in from its mouth, which faces -Z, and turns 90 degrees to +X for 8.5 m more, so the sky does not
         // reach its end. The rock goes 4 m down under its floor, past the ground, which slopes. The cave-mouth view
         // looks out at the mouth from inside, and the cave-deep view looks into the end past the turn.
-        {"name": "Cave", "components": {"Transform": {"position": {"x": -3062, "y": 1150.5, "z": -205}}},
+        {"name": "Cave", "components": {"Transform": {"position": {"x": -20000, "y": 1150.5, "z": -20000}}},
             "children": [
                 {"name": "Floor", "components": {"Transform": {"position": {"x": 4.25, "y": -2, "z": 6}, "scale": {"x": 6.75, "y": 2, "z": 7}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300064}]}}},
                 {"name": "Roof", "components": {"Transform": {"position": {"x": 4.25, "y": 3, "z": 6.5}, "scale": {"x": 6.75, "y": 0.5, "z": 6.5}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300064}]}}},

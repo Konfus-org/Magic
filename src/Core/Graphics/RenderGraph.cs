@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -24,16 +24,43 @@ public sealed class RenderGraph
 {
     private readonly List<GpuPass> _passes = [];
 
-    private readonly ImmutableArray<GpuUse>.Builder _uses = ImmutableArray.CreateBuilder<GpuUse>();
+    /// <summary>
+    /// The uses of the frame's passes. The open pass's uses are those from <see cref="_openUses"/>.
+    /// </summary>
+    private readonly FrameList<GpuUse> _uses = new();
 
-    private readonly ImmutableArray<GpuCommand>.Builder _commands = ImmutableArray.CreateBuilder<GpuCommand>();
+    /// <summary>
+    /// The commands of the frame's passes. The open pass's commands are those from <see cref="_openCommands"/>.
+    /// </summary>
+    private readonly FrameList<GpuCommand> _commands = new();
 
     /// <summary>
     /// The passes of the views before this one, in the order they run.
     /// </summary>
-    private readonly ImmutableArray<GpuPass>.Builder _ordered = ImmutableArray.CreateBuilder<GpuPass>();
+    private readonly FrameList<GpuPass> _ordered = new();
+
+    /// <summary>
+    /// The index in <see cref="_ordered"/> of the first pass of each batch.
+    /// </summary>
+    private readonly FrameList<int> _batchStarts = new();
+
+    /// <summary>
+    /// The passes of this view, stage by stage, before they are put into batches.
+    /// </summary>
+    private readonly List<GpuPass> _byStage = [];
+
+    private readonly PassBatches _batches = new();
+
+    /// <summary>
+    /// The names of the passes that <see cref="WarnIfWritesNothing"/> warned about, so each warns one time.
+    /// </summary>
+    private readonly HashSet<string> _warnedWritesNothing = [];
 
     private GpuPass? _pass;
+
+    private int _openUses;
+
+    private int _openCommands;
 
     /// <summary>
     /// The GPU provider whose upload ring the graph stages into. Core sets it after the gems load; null while no gem
@@ -290,6 +317,13 @@ public sealed class RenderGraph
     }
 
     /// <summary>
+    /// Lets the host read what the passes before wrote into <paramref name="buffer"/>, a
+    /// <see cref="BufferUsages.Readback"/> buffer that shaders write, after the frame finishes on the GPU.
+    /// </summary>
+    public void ReadBack(GpuBuffer buffer, RenderStage stage) =>
+        UseInTransfer(GetUse(buffer, GpuAccess.HostRead), stage);
+
+    /// <summary>
     /// Sets each byte of <paramref name="buffer"/> to 0, in a transfer pass of its own.
     /// </summary>
     public void Clear(GpuBuffer buffer)
@@ -321,8 +355,7 @@ public sealed class RenderGraph
     }
 
     /// <summary>
-    /// Takes the frame's passes, view by view and stage by stage in the order recorded, and empties the graph for the
-    /// next frame.
+    /// Takes the frame's passes, view by view and batch by batch, and empties the graph for the next frame.
     /// </summary>
     /// <remarks>
     /// An open transfer pass ends. A compute or draw pass that was never ended is left out.
@@ -331,26 +364,33 @@ public sealed class RenderGraph
     {
         OrderPasses();
 
-        // A copy, then Clear, so the builder keeps its capacity for the next frame; a drain would start it empty.
-        ImmutableArray<GpuPass> passes = _ordered.ToImmutable();
+        // The lists keep their arrays, so the commands hold until the next frame writes over them.
+        GpuCommands commands = new(_ordered.Memory, _batchStarts.Memory);
         _ordered.Clear();
+        _batchStarts.Clear();
+        _uses.Clear();
+        _commands.Clear();
+        _openUses = 0;
+        _openCommands = 0;
 
-        return new(passes);
+        return commands;
     }
 
     /// <summary>
-    /// Puts the passes recorded since the last call in the order they run, after those of every call before: stage by
-    /// stage, and in the order they were recorded within one. Core calls it between two views, so a view's passes all
-    /// run before the next view's.
+    /// Puts the passes recorded since the last call in the order they run, after those of every call before. Core
+    /// calls it between two views, so a view's passes all run before the next view's.
     /// </summary>
+    /// <remarks>
+    /// The passes go stage by stage, in the order they were recorded within one. That order sets what each pass
+    /// depends on, and <see cref="PassBatches"/> then moves each pass as early as its uses let it.
+    /// </remarks>
     internal void OrderPasses()
     {
         EndOpenPass();
 
         // Each turn takes the lowest stage not yet taken, then its passes in the order they were recorded.
-        int end = _ordered.Count + _passes.Count;
         int taken = -1;
-        while (_ordered.Count < end)
+        while (_byStage.Count < _passes.Count)
         {
             int stage = byte.MaxValue;
             foreach (GpuPass pass in _passes)
@@ -362,21 +402,24 @@ public sealed class RenderGraph
             foreach (GpuPass pass in _passes)
             {
                 if (pass.Stage.Order == stage)
-                    _ordered.Add(pass);
+                    _byStage.Add(pass);
             }
 
             taken = stage;
         }
 
+        _batches.Order(CollectionsMarshal.AsSpan(_byStage), _ordered, _batchStarts);
+        _byStage.Clear();
         _passes.Clear();
     }
 
     internal void EndPass()
     {
         GpuPass pass = _pass ?? throw new InvalidOperationException("No pass has begun.");
-        _passes.Add(pass with { Uses = _uses.ToImmutable(), Commands = _commands.ToImmutable() });
-        _uses.Clear();
-        _commands.Clear();
+        WarnIfWritesNothing(pass);
+        _passes.Add(pass with { Uses = _uses.GetFrom(_openUses), Commands = _commands.GetFrom(_openCommands) });
+        _openUses = _uses.Count;
+        _openCommands = _commands.Count;
         _pass = null;
     }
 
@@ -416,10 +459,22 @@ public sealed class RenderGraph
         if (_pass is not { Kind: not GpuPassKind.Transfer })
             return;
 
-        _uses.Clear();
-        _commands.Clear();
+        _uses.RemoveFrom(_openUses);
+        _commands.RemoveFrom(_openCommands);
         _pass = null;
     }
+
+    private static bool IsWrite(GpuAccess access) =>
+        access is GpuAccess.ShaderWrite or GpuAccess.ColorTarget or GpuAccess.DepthTarget or GpuAccess.CopyDestination;
+
+    private static bool IsWork(GpuCommandKind kind) =>
+        kind
+            is GpuCommandKind.Dispatch
+                or GpuCommandKind.DispatchThreads
+                or GpuCommandKind.DispatchIndirect
+                or GpuCommandKind.DrawIndexed
+                or GpuCommandKind.DrawIndirectCount
+                or GpuCommandKind.DrawIndexedIndirectCount;
 
     private static GpuUse GetUse(GpuResource resource, GpuAccess access, int level = -1) =>
         new()
@@ -499,7 +554,7 @@ public sealed class RenderGraph
 
     private bool IsUsedOtherwise(in GpuUse use)
     {
-        foreach (GpuUse held in _uses)
+        foreach (GpuUse held in _uses.GetFrom(_openUses).Span)
         {
             bool isSame =
                 held.Id == use.Id
@@ -519,8 +574,38 @@ public sealed class RenderGraph
     private void AddUse(in GpuUse use)
     {
         ThrowIfNotInPass();
-        if (use.Id != 0 && !_uses.Contains(use))
+        if (use.Id != 0 && !_uses.GetFrom(_openUses).Span.Contains(use))
             _uses.Add(use);
+    }
+
+    /// <summary>
+    /// Warns, one time for each pass name, about a compute or draw pass that dispatches or draws but declares no write
+    /// and no target: a write that its shader does through a heap id and that it does not declare is the likeliest
+    /// cause, and the graph cannot order the readers of what it writes. Debug builds only.
+    /// </summary>
+    [Conditional("DEBUG")]
+    private void WarnIfWritesNothing(in GpuPass pass)
+    {
+        if (pass.Kind == GpuPassKind.Transfer)
+            return;
+
+        bool isWorking = false;
+        foreach (GpuCommand command in _commands.GetFrom(_openCommands).Span)
+        {
+            isWorking |= IsWork(command.Kind);
+        }
+
+        if (!isWorking)
+            return;
+
+        foreach (GpuUse use in _uses.GetFrom(_openUses).Span)
+        {
+            if (IsWrite(use.Access))
+                return;
+        }
+
+        if (_warnedWritesNothing.Add(pass.Name))
+            Log.Warn($"{pass.Name} writes nothing it declares.");
     }
 
     private void ThrowIfNotInPass()

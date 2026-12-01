@@ -161,7 +161,7 @@ internal sealed unsafe class VulkanDevice : Disposable
             HasSyncValidation ? ", validating with sync validation"
             : HasValidation ? ", validating"
             : string.Empty;
-        Log.Info($"GPU: {Limits.DeviceName}, {api}{validating}.");
+        Log.Info($"GPU: {Limits.DeviceName}, driver {picked.Driver}, {api}{validating}.");
     }
 
     public VkInstance Instance { get; }
@@ -210,8 +210,8 @@ internal sealed unsafe class VulkanDevice : Disposable
     public bool HasDebugUtils { get; }
 
     /// <summary>
-    /// Whether the driver says how much memory the process holds in each heap, through
-    /// <see cref="GetDeviceMemoryUsage"/>.
+    /// Whether the driver says how much memory the process holds in each heap, and its budget, through
+    /// <c>VK_EXT_memory_budget</c>.
     /// </summary>
     public bool HasMemoryBudget { get; }
 
@@ -219,44 +219,6 @@ internal sealed unsafe class VulkanDevice : Disposable
     /// Whether a swapchain can say that it must never own the display, as a window that fills it otherwise can.
     /// </summary>
     public bool HasFullScreenExclusive { get; }
-
-    /// <summary>
-    /// Finds a memory type among <paramref name="typeBits"/> that has <paramref name="wanted"/>; -1 when none.
-    /// </summary>
-    public int FindMemoryType(uint typeBits, VkMemoryPropertyFlags wanted)
-    {
-        VkPhysicalDeviceMemoryProperties memory = Memory;
-        for (int i = 0; i < memory.memoryTypeCount; i++)
-        {
-            bool isAllowed = (typeBits & (1u << i)) != 0;
-            if (isAllowed && memory.memoryTypes[i].propertyFlags.HasFlag(wanted))
-                return i;
-        }
-
-        return -1;
-    }
-
-    /// <summary>
-    /// Gets the bytes of device-local memory that the process holds now, as the driver tells it.
-    /// </summary>
-    /// <remarks>
-    /// The total includes the resources, the window's images and the driver's own memory. Call it only when
-    /// <see cref="HasMemoryBudget"/> is true.
-    /// </remarks>
-    public long GetDeviceMemoryUsage()
-    {
-        VkPhysicalDeviceMemoryBudgetPropertiesEXT budget = new();
-        VkPhysicalDeviceMemoryProperties2 properties = new() { pNext = &budget };
-        InstanceApi.vkGetPhysicalDeviceMemoryProperties2(PhysicalDevice, &properties);
-        long bytes = 0;
-        for (int i = 0; i < properties.memoryProperties.memoryHeapCount; i++)
-        {
-            if (properties.memoryProperties.memoryHeaps[i].flags.HasFlag(VkMemoryHeapFlags.DeviceLocal))
-                bytes += (long)budget.heapUsage[i];
-        }
-
-        return bytes;
-    }
 
     // Not tracked: wait idle first, then the device, the surface, the messenger and the instance, in that order.
     protected override void Dispose(bool disposing)
@@ -480,7 +442,8 @@ internal sealed unsafe class VulkanDevice : Disposable
         VkPhysicalDeviceVulkan11Features features11 = new() { pNext = &features12 };
         VkPhysicalDeviceFeatures2 features = new() { pNext = &features11 };
         InstanceApi.vkGetPhysicalDeviceFeatures2(device, &features);
-        VkPhysicalDeviceVulkan12Properties properties12 = new();
+        VkPhysicalDeviceAccelerationStructurePropertiesKHR accelerationProperties = new();
+        VkPhysicalDeviceVulkan12Properties properties12 = new() { pNext = &accelerationProperties };
         VkPhysicalDeviceProperties2 properties = new() { pNext = &properties12 };
         InstanceApi.vkGetPhysicalDeviceProperties2(device, &properties);
         string name = CString.Read(properties.properties.deviceName);
@@ -498,6 +461,8 @@ internal sealed unsafe class VulkanDevice : Disposable
             || !core.fragmentStoresAndAtomics
             || !core.vertexPipelineStoresAndAtomics
             || !core.shaderClipDistance
+            || !core.depthClamp
+            || !core.shaderImageGatherExtended
             || !core.shaderStorageImageReadWithoutFormat
             || !core.shaderStorageImageWriteWithoutFormat
             || !core.textureCompressionBC
@@ -579,6 +544,7 @@ internal sealed unsafe class VulkanDevice : Disposable
                 {
                     DeviceName = name,
                     UploadAlignment = (int)Math.Max(limits.optimalBufferCopyOffsetAlignment, 16),
+                    ScratchAlignment = accelerationProperties.minAccelerationStructureScratchOffsetAlignment,
                     DeviceMemoryBytes = GetDeviceMemoryBytes(device),
                 },
             }
@@ -698,6 +664,10 @@ internal sealed unsafe class VulkanDevice : Disposable
                 // The heap's buffers are writable in every stage, vertex stages included.
                 vertexPipelineStoresAndAtomics = true,
                 shaderClipDistance = true,
+                // The cascades of the sun clamp the depth of the casters in front of their near planes.
+                depthClamp = true,
+                // XeGTAO's denoise gathers with an offset that is not a constant.
+                shaderImageGatherExtended = true,
                 shaderStorageImageReadWithoutFormat = true,
                 shaderStorageImageWriteWithoutFormat = true,
                 textureCompressionBC = true,
@@ -766,7 +736,8 @@ internal sealed unsafe class VulkanDevice : Disposable
 }
 
 /// <summary>
-/// What the GPU is and holds: its name, the alignment an upload's offset takes and its device memory.
+/// What the GPU is and holds: its name, the alignments of an upload's offset and of a build's scratch, and its device
+/// memory.
 /// </summary>
 internal readonly record struct GpuLimits
 {
@@ -776,6 +747,11 @@ internal readonly record struct GpuLimits
     /// Bytes an upload's offset is a multiple of.
     /// </summary>
     public required int UploadAlignment { get; init; }
+
+    /// <summary>
+    /// Bytes the address of an acceleration structure's build scratch is a multiple of; 0 without ray queries.
+    /// </summary>
+    public required uint ScratchAlignment { get; init; }
 
     /// <summary>
     /// Bytes of device memory the GPU has for the heap's resources.

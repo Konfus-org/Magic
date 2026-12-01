@@ -42,23 +42,54 @@ FLOOR = 0.01
 INFORMATION = 'information: absolute brightness, never judged'
 
 
+# The pixels of Magic's frames that were not finite (NaN or infinite), counted as the frames are read.
+non_finite = [0]
+
+
 def read_frames(paths):
     """The light of each frame, read one time. The comparison takes their mean; the flicker and the fireflies read
-    them one by one."""
-    return [Metrics.read_pfm(path) for path in paths]
+    them one by one. A pixel that is not finite is a fault of its own, which the non-finite row counts. It reads as
+    black, so that one such pixel does not make every other row of the picture NaN."""
+    frames = []
+    for path in paths:
+        frame = Metrics.read_pfm(path)
+        bad = ~np.isfinite(frame)
+        non_finite[0] += int(bad.any(axis=-1).sum())
+        frames.append(np.where(bad, 0.0, frame))
+    return frames
 
 
-def leak_rows(view, pose, magic, width, height):
-    """One row for each point that "maxNits" marks as a leak point: the light that Magic leaves there, which the
-    leakNits limit of tools/Scripts/VisualTests.json judges. A sealed room marks each of its points, and so may a
-    point of any view that must stay dark. The number of the field is the mark alone; the limit holds the value."""
+def middle_grey(stats):
+    """The light in nits that Magic's eye adaptation showed as middle grey in the run, from its stats file."""
+    with open(stats, encoding='utf-8') as f:
+        for line in json.load(f)['stats']:
+            if line.startswith('magic.gems.post_effects.middle_grey:'):
+                return float(line.split(':', 1)[1].split()[0])
+    raise SystemExit(f'{stats} has no magic.gems.post_effects.middle_grey, which the leak rows take the floor from.')
+
+
+def leak_rows(view, pose, magic, width, height, stats):
+    """One row for each point that "maxNits" marks as a leak point: the light that Magic leaves there above the ambient
+    floor, which the leakNits limit of tools/Scripts/VisualTests.json judges. A sealed room marks each of its points,
+    and so may a point of any view that must stay dark. The number of the field is the mark alone; the limit holds the
+    value.
+
+    The floor is the light that no occlusion takes away (Rendering.AmbientFloor), a part of the light that the eye's
+    adaptation shows as middle grey. A view of leak points alone, as the sealed room, runs with no floor, so its rows
+    measure all the light. In another view the run sets the floor white to the scene's ambientFloor, and the floor in
+    nits is that part of the run's middle grey, which its stats hold. A surface reflects at most all of it, so the row
+    takes away the whole floor, and a leak above it still shows."""
+    is_leak_view = all('maxNits' in point for point in view['points'])
     rows = []
+    floor = None
     for point in view['points']:
         if 'maxNits' not in point:
             continue
+        if floor is None:
+            floor = 0.0 if is_leak_view else float(Settings.TESTS['scene']['ambientFloor']) * middle_grey(stats)
         x, y = Camera.project(view, pose, point, width, height)
         light = float(Metrics.luminance(Camera.patch(magic, x, y, width, height)))
-        rows.append({'name': f'leak at {point["name"]}', 'value': light, 'limit': 'leakNits'})
+        rows.append({'name': f'leak at {point["name"]}', 'value': max(light - floor, 0.0), 'limit': 'leakNits'})
     return rows
 
 
@@ -118,7 +149,7 @@ def pick(view, pose, args):
         raise SystemExit(f'The picture is {width} by {height}: --pick is outside it.')
     value = float(depth_view[args.pick[1], args.pick[0]])
     if value <= 1 / 255:
-        raise SystemExit('The pixel is black in the Depth view: it is the sky, or past DeferredRendering.DepthViewFar.')
+        raise SystemExit('The pixel is black in the Depth view: it is the sky, or past ForwardRendering.DepthViewFar.')
     # The Depth view's log scale, undone (ShowSurface.slang, DebugView.Depth).
     depth = 2 ** ((1 - value) * math.log2(1 + args.far)) - 1
     x, y = (args.pick[0] + 0.5) / width, (args.pick[1] + 0.5) / height
@@ -170,7 +201,7 @@ def compare(view, pose, args):
         pictures = write_pictures(args.out, magic, reference, exposure)
         suspects, more = write_suspects(args.out, magic, reference, magic_light, reference_light, ~sky,
                                         Settings.limit('leakNits')['max'])
-        return {'rows': leak_rows(view, pose, leak_magic, width, height) + term_rows,
+        return {'rows': leak_rows(view, pose, leak_magic, width, height, args.stats) + term_rows,
                 'pictures': more + term_pictures + pictures, 'suspects': suspects}
 
     # Magic's exposure against the reference, which the rows take out: from here on Magic's light is relative, so that
@@ -212,6 +243,7 @@ def compare(view, pose, args):
                                   Metrics.display_levels(reference_light, exposure), lit)},
         {'name': 'mean FLIP', 'value': mean_flip, 'limit': 'meanFlip'},
         {'name': 'flicker', 'value': Metrics.flicker(still_light, lit), 'limit': 'flickerPart'},
+        {'name': 'non-finite pixels', 'value': non_finite[0], 'limit': 'nonFinitePixels'},
     ]
     # Where the flicker and the grain are, each as a map and its crops (tools/Reference/Noise.py).
     noise_rows, noise_pictures = Noise.compare(args.out, frames, reference, lit, floor, surfaces)
@@ -241,7 +273,7 @@ def compare(view, pose, args):
     if args.angles:
         with open(args.angles, encoding='utf-8') as f:
             rows += angle_rows(view, json.load(f), point_lights, width, height)
-    rows += leak_rows(view, pose, leak_magic, width, height)
+    rows += leak_rows(view, pose, leak_magic, width, height, args.stats)
     return {'rows': rows + term_rows, 'pictures': pictures + term_pictures, 'suspects': suspects}
 
 
@@ -269,6 +301,7 @@ def main():
                              'capture gives it no angle.')
     parser.add_argument('--out', help='The folder the pictures are written to.')
     parser.add_argument('--json', help='Writes the rows and the pictures that a test runner reads to this path.')
+    parser.add_argument('--stats', help="The run's stats file, which holds the middle grey that the floor is a part of.")
     parser.add_argument('--pose', nargs=7, type=float, metavar=('X', 'Y', 'Z', 'QX', 'QY', 'QZ', 'QW'),
                         help="Where the camera stands and how it is turned, from the view's ReferenceView entity.")
     parser.add_argument('--mask', help='A Cycles mask of the same view, which is black where the sky shows.')
@@ -287,7 +320,7 @@ def main():
                         help="Prints the world position of this pixel, counted from the picture's top left corner.")
     parser.add_argument('--depth', help='A screenshot of the Depth debug view, which --pick reads.')
     parser.add_argument('--far', type=float, default=1000,
-                        help='DeferredRendering.DepthViewFar of the run that took the Depth screenshot.')
+                        help='ForwardRendering.DepthViewFar of the run that took the Depth screenshot.')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
 
     if args.check_points:

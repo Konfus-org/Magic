@@ -32,7 +32,7 @@ REACH_NODE = 'MagicReach'
 def sun_towards(components):
     """The unit direction towards a directional light of a domain, in Magic's axes, from the way that its entity is
     turned: Magic's light shines along the entity's own +Z. Which light lights the world, and the light of an hour, are
-    Magic's own: `query DeferredRendering.Sun` prints them (lit_by)."""
+    Magic's own: `query ForwardRendering.Sun` prints them (lit_by)."""
     r = components.get('Transform', {}).get('rotation', {})
     rotation = Quaternion((r.get('w', 1), r.get('x', 0), r.get('y', 0), r.get('z', 0)))
     return -(rotation @ Vector((0, 0, 1)))
@@ -247,7 +247,7 @@ def point_light_values(o):
 
 
 def lit_by(lit):
-    """The light that lights the world, from what `query DeferredRendering.Sun` prints: the unit direction towards it
+    """The light that lights the world, from what `query ForwardRendering.Sun` prints: the unit direction towards it
     in Magic's axes, its colour times its intensity in lux above the air, and what it is to the sky. Magic picks it by
     the renderer's own rule, so no rule of it stands here."""
     towards, illuminance = ([value.get(axis, 0) for axis in 'xyz'] for value in (lit['towards'], lit['illuminance']))

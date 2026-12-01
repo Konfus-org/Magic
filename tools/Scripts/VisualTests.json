@@ -21,7 +21,8 @@
     "fireIntensity": 760,
     "fireFlickerDepth": 0.4,
     "lanternIntensity": 320,
-    "lanternFlickerDepth": 0.1
+    "lanternFlickerDepth": 0.1,
+    "ambientFloor": 0.05
   },
   "frames": {
     "still": 6,
@@ -37,6 +38,11 @@
     "term": 4,
     "beforeMove": 20,
     "light": 90
+  },
+  "waitSeconds": {
+    "settle": 5,
+    "angle": 1,
+    "light": 3
   },
   "turnSpeedsPerSecond": [6, 20, 120, 360],
   "turnSeconds": 1.5,
@@ -61,6 +67,7 @@
     "flickerPart": { "max": 0.1 },
     "meanFlip": { "max": 0.25 },
     "leakNits": { "max": 0.05 },
+    "nonFinitePixels": { "max": 0 },
     "termAlbedoMedian": { "max": 0.01 },
     "termAlbedoHigh": { "max": 0.01 },
     "termAlbedoColour": { "max": 0.015 },

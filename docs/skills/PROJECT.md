@@ -253,7 +253,7 @@ change, or the higher one when unsure:
 | --- | --- | --- |
 | `Docs` | Markdown, comments, docstrings, and the tool files in `tools/Scripts/`, `.claude/` and `.githooks/` | Nothing. It only stamps the state |
 | `Code` | Anything that runs differently but draws the same, refactors and renames included | The build, the tests, every sample project headless |
-| `Visual` | Anything that can change what is drawn | The build, the tests, a screenshot of every sample project to look at. It prints the paths of the screenshots |
+| `Visual` | Anything that can change what is drawn | The build, the tests, a screenshot of every sample project to look at. It prints the paths of the screenshots. It does not run the visual tests: a change to what the renderer draws also needs a run of the visual tests command on the views that it touches, and the report gives that run's folder (the rendering skill, Report) |
 
 - An engine change is a change to code, shaders or assets that Magic builds or loads. A change to tools, scripts,
   docs, skills or comments is not an engine change. Only an engine change gets a run of Magic. A change of Markdown,
@@ -367,12 +367,12 @@ Read `magic.core.*`, `magic.gems.<gem>.*` and `dotnet.*`.
 | Frame | `frame.duration`, `frame.work.duration`, `render.frame.duration` | Work near the frame time: CPU-bound. Work far below it: waits or pacing. |
 | CPU | `step.duration`, `gem.hook.duration` | The step, gem and hook that take the time. |
 | GPU | `gpu.frame.duration`, `gpu.pass.duration` | GPU frame near the frame time: GPU-bound. Start with the slowest pass. `query stats gpu` lists the passes. |
-| VRAM | `gpu.memory.usage`, `gpu.memory.allocated`, `gpu.memory.limit` | Use against the limit. The `source` tag says if the driver measured it. |
-| RAM | `process.memory.usage`, `gc.last_collection.heap.size` | Growth that does not stop is a leak. Process growth without heap growth is native. |
+| VRAM | `gpu.memory.usage`, `gpu.memory.host`, `gpu.memory.driver_usage`, `gpu.memory.driver_budget`, `gpu.memory.blocks`, `gpu.memory.limit` | `usage` is the VRAM of the allocator's blocks, and `host` is their system RAM. Use `usage` against the limit, and `driver_usage` against `driver_budget` where the driver gives them. `blocks` counts the blocks held now, which the driver limits to a few thousand. `query vram` lists the resources that hold the most. |
+| RAM | `process.memory.usage`, `gc.last_collection.memory.committed_size`, `gc.last_collection.heap.size` | Growth that does not stop is a leak. Process growth without heap growth is native. The stats window splits the RAM into the GC heap and the native and driver part. |
 | Allocations | `gc.heap.total_allocated`, `gc.collections`, `gc.pause.time` | A steady frame allocates nearly nothing. Gen 0 collections during play mean per-frame allocations. |
 
 - Over `gpu.memory.limit`, the driver moves memory to system RAM, and the GPU time jumps.
-- If `gpu.memory.allocated` grows each time the same world loads, a resource is not freed.
+- If `gpu.memory.usage` or `gpu.memory.host` grows each time the same world loads, a resource is not freed.
 
 ## Rendering
 
@@ -389,16 +389,16 @@ shaders and the structs that they share with C# are in [Shader Standards](../SHA
 | Invariant | Magic | Evidence |
 | --- | --- | --- |
 | Host | C#. Vulkan through Vortice.Vulkan. Slang through its C library, in process | [VulkanGraphics.csproj:15](../../src/Gems/VulkanGraphics/VulkanGraphics.csproj#L15), [Slang.cs:14](../../src/Gems/SlangShaderCompiler/Slang.cs#L14) |
-| Axes | Left-handed: +Y up, +X right, +Z forward. 1 unit is 1 m. Front faces are clockwise | [Transform.cs:6-10](../../src/Core/Ecs/Components/Transform.cs#L6), [VulkanResources.cs:596](../../src/Gems/VulkanGraphics/VulkanResources.cs#L596) |
-| Matrices | Row vectors (System.Numerics). Slang compiles row-major | [FrameView.cs:203](../../src/Gems/Rendering/DeferredRendering/View/FrameView.cs#L203), [ShaderCompiler.cs:650](../../src/Gems/SlangShaderCompiler/ShaderCompiler.cs#L650) |
-| Depth | Reverse-Z with no far plane: 1 at the near plane, 0 at infinity. `D32_SFLOAT`, `GREATER_OR_EQUAL`, a clear to 0. One exception, which the user agreed to (D11 of the traditional renderer's plan): the sky's direction maps of LightProbes are `D16_UNORM` | [FrameView.cs:203-218](../../src/Gems/Rendering/DeferredRendering/View/FrameView.cs#L203), [Renderer.cs:621](../../src/Gems/Rendering/DeferredRendering/Renderer.cs#L621), [VulkanResources.cs:599-603](../../src/Gems/VulkanGraphics/VulkanResources.cs#L599), [GpuCommands.cs:158](../../src/Core/Graphics/GpuCommands.cs#L158) |
-| API | Vulkan 1.3 or later, with `synchronization2` and dynamic rendering. No `VkRenderPass` | [VulkanDevice.cs:478](../../src/Gems/VulkanGraphics/VulkanDevice.cs#L478), [VulkanDevice.cs:523-528](../../src/Gems/VulkanGraphics/VulkanDevice.cs#L523), [VulkanRecorder.cs:310](../../src/Gems/VulkanGraphics/VulkanRecorder.cs#L310) |
-| Barriers | A pass declares what it reads and writes. The GPU provider puts in the barriers from these uses. Never write a barrier by hand | [ComputePass.cs:9](../../src/Core/Graphics/ComputePass.cs#L9), [GpuCommands.cs:111](../../src/Core/Graphics/GpuCommands.cs#L111) |
-| Bindings | One bindless heap in set 0, and a push constant of 16 bytes. A shader reads each resource through a heap reference | [Heap.slang:18-26](../../src/Resources/Shaders/Core/Heap.slang#L18), [Pass.slang:15](../../src/Resources/Shaders/Core/Pass.slang#L15), [GpuCommands.cs:191](../../src/Core/Graphics/GpuCommands.cs#L191) |
+| Axes | Left-handed: +Y up, +X right, +Z forward. 1 unit is 1 m. Front faces are clockwise | [Transform.cs:6-10](../../src/Core/Ecs/Components/Transform.cs#L6), [VulkanResources.cs:694](../../src/Gems/VulkanGraphics/VulkanResources.cs#L694) |
+| Matrices | Row vectors (System.Numerics). Slang compiles row-major | [Views.cs:48](../../src/Gems/Rendering/ForwardRendering/Views.cs#L48), [ShaderCompiler.cs:650](../../src/Gems/SlangShaderCompiler/ShaderCompiler.cs#L650) |
+| Depth | Reverse-Z with no far plane: 1 at the near plane, 0 at infinity. `D32_SFLOAT`, `GREATER_OR_EQUAL`, a clear to 0 | [Views.cs:25](../../src/Gems/Rendering/ForwardRendering/Views.cs#L25), [Passes.cs:74](../../src/Gems/Rendering/ForwardRendering/Passes.cs#L74), [VulkanResources.cs:678](../../src/Gems/VulkanGraphics/VulkanResources.cs#L678), [GpuCommands.cs:177](../../src/Core/Graphics/GpuCommands.cs#L177) |
+| API | Vulkan 1.3 or later, with `synchronization2` and dynamic rendering. No `VkRenderPass` | [VulkanDevice.cs:462](../../src/Gems/VulkanGraphics/VulkanDevice.cs#L462), [VulkanDevice.cs:508-513](../../src/Gems/VulkanGraphics/VulkanDevice.cs#L508), [VulkanRecorder.cs:449](../../src/Gems/VulkanGraphics/VulkanRecorder.cs#L449) |
+| Barriers | A pass declares what it reads and writes. The GPU provider puts in the barriers from these uses. Never write a barrier by hand | [ComputePass.cs:9](../../src/Core/Graphics/ComputePass.cs#L9), [GpuCommands.cs:130](../../src/Core/Graphics/GpuCommands.cs#L130) |
+| Bindings | One bindless heap in set 0, and a push constant of 16 bytes. A shader reads each resource through a heap reference | [Heap.slang:18-26](../../src/Resources/Shaders/Core/Heap.slang#L18), [Pass.slang:15](../../src/Resources/Shaders/Core/Pass.slang#L15), [GpuCommands.cs:210](../../src/Core/Graphics/GpuCommands.cs#L210) |
 | Shared structs | Scalar buffer layout, the same bytes as a C# struct with `Pack = 4`. Matrices row-major | [ShaderCompiler.cs:662](../../src/Gems/SlangShaderCompiler/ShaderCompiler.cs#L662), [Heap.slang:6-7](../../src/Resources/Shaders/Core/Heap.slang#L6) |
 | Shaders | Profile `spirv_1_6`, entry point names kept, warnings as errors | [ShaderCompiler.cs:639-653](../../src/Gems/SlangShaderCompiler/ShaderCompiler.cs#L639) |
-| Resources | A pass asks for each texture and buffer by name and description in each frame. The same description gives the same resource, so history carries over. A resource that no frame asks for is destroyed | [IGraphicsApi.cs:28-37](../../src/Core/Graphics/IGraphicsApi.cs#L28) |
-| Rays | Inline `RayQuery` alone: no ray tracing pipeline, no shader binding table. Rays are optional: check `GpuFeatures.HasRayQuery` before you build or trace | [HitSurface.slang:74](../../src/Gems/Rendering/DeferredRendering/Resources/Shaders/Trace/HitSurface.slang#L74), [VulkanDevice.cs:539-545](../../src/Gems/VulkanGraphics/VulkanDevice.cs#L539), [GlobalIllumination/Renderer.cs:128](../../src/Gems/Rendering/GlobalIllumination/Renderer.cs#L128) |
+| Resources | A pass asks for each texture and buffer by name and description in each frame. The same description gives the same resource, so history carries over. A transient texture is the one exception: it keeps no contents between frames, and shares memory with other transient textures. A resource that no frame asks for is destroyed | [IGraphicsApi.cs:28-37](../../src/Core/Graphics/IGraphicsApi.cs#L28) |
+| Rays | Inline `RayQuery` alone: no ray tracing pipeline, no shader binding table. Rays are optional: check `GpuFeatures.HasRayQuery` before you build or trace. No gem traces rays now | [VulkanDevice.cs:460](../../src/Gems/VulkanGraphics/VulkanDevice.cs#L460) |
 
 ### Files
 
@@ -470,7 +470,7 @@ The sun and the moon take no part of this. Magic's own window shows no grade.
 | Magic's HDR picture | The console command `screenshot --hdr`, through `tools/Scripts/Screenshot.ps1` |
 | The reference scene, every view and hour from one build of it | `tools/Reference/BuildScene.py --jobs <list of views and hours>`, through Blender |
 | Cycles' own settings, by name | `tools/Reference/BuildScene.py --settings <JSON>`, or a `settings` key of a job |
-| The light at an hour | The console commands `set Day.Hour <hour>`, then `query DeferredRendering.Sun` |
+| The light at an hour | The console commands `set Day.Hour <hour>`, then `query ForwardRendering.Sun` |
 | The comparison | `tools/Reference/Compare.py`, through Blender: the ratio map, the side-by-side picture, the preview and the metrics |
 | The world point of a pixel | `tools/Reference/Compare.py --view <view> --pose <7 numbers> --pick <x> <y> --depth <screenshot>` |
 | The settle and the edge noise | `tools/Reference/MeasureDenoise.py --moves <list> --out <folder>` |
@@ -489,8 +489,8 @@ A tool or an agent asks Magic what Magic knows. The form of each command, and wh
 | `query asset <path>`, `query asset --id <id>` | An asset's id, path and type |
 | `import <file>` | The id, the path and the type of a file as an asset. A file that the project holds already gets its `.meta` where it stands |
 | `new asset <file>` | The id, the path and the type of a new asset file, with the values of Magic's default asset of its type |
-| `query DeferredRendering.Sun` | The light that lights the frame: the direction towards it, its lux above the air and what it is to the sky |
-| `query ProceduralSky.Brightness` | What the sky's light is multiplied by |
+| `query ForwardRendering.Sun` | The light that lights the frame: the direction towards it, its lux above the air and what it is to the sky |
+| `query ForwardRendering.SkyBrightness` | What the sky's light is multiplied by |
 | `view [<view>]` | Puts the camera at a reference view, as `view cabin-wall`. Alone, it lists the views |
 
 A gem adds a subject of `query` or a command of its own with `[ConsoleQuery]` or `[ConsoleCommand]` ([Gems](../GEMS.md)).
@@ -518,10 +518,12 @@ A command that runs Magic waits for a free run slot first, and its limit must ho
 
 ### Debug views and switches
 
-`DeferredRendering.RenderView` shows one part of a frame: `Final`, `Albedo`, `Normal`, `Depth`, `Roughness`, `Metalness`,
-`Occlusion`, `Velocity`, `IndirectDiffuse`, `Reflections`, `CascadeAtlas`, `ShadowCascades`, `Penumbra`,
-`ContactShadows`, `ShadowAtlas`, `AmbientOcclusion` and `SkyVisibility`. `DeferredRendering.DepthViewFar` sets the distance at
-which the `Depth` view turns black. A setting's key starts with the category of its own member, or with the category of its
+Each rendering gem registers its own debug views with Core's `DebugViews`. `query DebugViews.All` lists them, and
+`set DebugViews.Shown <Owner.Name>` shows one in place of the finished picture; `set DebugViews.Shown Final` shows the
+picture again. The forward renderer's views are `ForwardRendering.Albedo`, `Normal`, `Roughness`, `Metalness`,
+`Occlusion`, `Emissive`, `Unlit`, `IndirectDiffuse`, `LightingOnly`, `Depth`, `Velocity` and `BannerFont`.
+`ForwardRendering.DepthViewFar` sets the distance at which the `Depth` view turns black. Look at a view only through the
+console. A view that does not exist yet is added to its gem's registered views, never as a temporary change. A setting's key starts with the category of its own member, or with the category of its
 settings class when the member names none.
 
 An agent reads a stage only through a view of this list, and only with `set` and `query` (the rendering skill,

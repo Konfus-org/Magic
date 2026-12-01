@@ -22,6 +22,82 @@ public enum Transparency : byte
 }
 
 /// <summary>
+/// How a <see cref="Material"/>'s alpha mixes it with what is behind it, as Bevy's <c>AlphaMode</c>: a finer choice
+/// than <see cref="Transparency"/>, for a material that sets it.
+/// </summary>
+public enum AlphaMode : byte
+{
+    /// <summary>
+    /// The alpha is not used: the surface hides what is behind it.
+    /// </summary>
+    Opaque,
+
+    /// <summary>
+    /// Opaque, but pixels whose alpha is less than the material's cutoff are not drawn.
+    /// </summary>
+    Mask,
+
+    /// <summary>
+    /// The colour mixes with what is behind it by its alpha.
+    /// </summary>
+    Blend,
+
+    /// <summary>
+    /// The colour is already multiplied by its alpha. It adds to what is behind it, which the alpha dims.
+    /// </summary>
+    Premultiplied,
+
+    /// <summary>
+    /// The colour, multiplied by its alpha, adds to what is behind it.
+    /// </summary>
+    Add,
+
+    /// <summary>
+    /// The colour multiplies what is behind it, mixed by its alpha, as a stained glass does.
+    /// </summary>
+    Multiply,
+}
+
+/// <summary>
+/// The light that goes through a <see cref="Material"/>, as through glass or leaves: the transmission of Bevy's
+/// <c>StandardMaterial</c>. A material with no transmission lets none through, unless its shader is translucent.
+/// </summary>
+public sealed record MaterialTransmission
+{
+    /// <summary>
+    /// The part of the light that is not reflected that goes straight through, 0 to 1. Above 0, the material draws
+    /// after the opaque ones and refracts them. Null for a translucent shader takes one less its surface's alpha.
+    /// </summary>
+    public float? Specular { get; init; }
+
+    /// <summary>
+    /// The part of the diffuse light that goes through and scatters, 0 to 1, as through paper or leaves.
+    /// </summary>
+    public float Diffuse { get; init; }
+
+    /// <summary>
+    /// Metres that the light goes through inside the surface, which bends what shows through it. 0 for a thin pane.
+    /// </summary>
+    public float Thickness { get; init; }
+
+    /// <summary>
+    /// The index of refraction: 1.5 for glass, 1.33 for water.
+    /// </summary>
+    public float Ior { get; init; } = 1.5f;
+
+    /// <summary>
+    /// Metres in the surface after which the light that goes through has <see cref="AttenuationColor"/>. Null for
+    /// none.
+    /// </summary>
+    public float? AttenuationDistance { get; init; }
+
+    /// <summary>
+    /// The colour of the light that goes through, after <see cref="AttenuationDistance"/>.
+    /// </summary>
+    public Color AttenuationColor { get; init; } = new(1, 1, 1);
+}
+
+/// <summary>
 /// What a surface looks like: a material shader, values for the parameters of its struct, and how much shows through.
 /// </summary>
 /// <remarks>
@@ -39,6 +115,28 @@ public sealed class Material : IAsset<Material>
     /// How much of what is behind it shows through.
     /// </summary>
     public Transparency Transparency { get; set; }
+
+    /// <summary>
+    /// How its alpha mixes it with what is behind it, when it needs more than <see cref="Transparency"/> gives. Null
+    /// takes it from <see cref="Transparency"/>: opaque, masked as <see cref="AlphaMode.Mask"/>, and transparent as
+    /// <see cref="AlphaMode.Blend"/>.
+    /// </summary>
+    public AlphaMode? AlphaMode { get; set; }
+
+    /// <summary>
+    /// The alpha under which a masked material draws nothing.
+    /// </summary>
+    public float AlphaCutoff { get; set; } = 0.5f;
+
+    /// <summary>
+    /// The light that goes through it, or null for none beyond what a translucent shader lets through.
+    /// </summary>
+    public MaterialTransmission? Transmission { get; set; }
+
+    /// <summary>
+    /// Whether it casts shadows. Null casts them when it is opaque or masked and lets no light through.
+    /// </summary>
+    public bool? CastsShadows { get; set; }
 
     /// <summary>
     /// Its back faces are drawn too.

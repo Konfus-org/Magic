@@ -22,23 +22,25 @@
     <Project Path="Gems/SdlBindings/SdlBindings.csproj" />
     <Project Path="Gems/SdlTextureImporter/SdlTextureImporter.csproj" />
     <Project Path="Gems/VulkanGraphics/VulkanGraphics.csproj" />
+    <Project Path="Gems/ErrorReport/ErrorReport.csproj" />
     <Project Path="Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
     <Project Path="Gems/DebugTools/DebugTools.csproj" />
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
+    <Project Path="Gems/Rendering/ForwardRendering/ForwardRendering.csproj" />
+    <Project Path="Gems/Rendering/GpuCulling/GpuCulling.csproj" />
     <Project Path="Gems/RenderDoc/RenderDoc.csproj" />
-    <Project Path="Gems/Rendering/AccelerationStructures/AccelerationStructures.csproj" />
     <Project Path="Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj" />
-    <Project Path="Gems/Rendering/ClusteredGeometry/ClusteredGeometry.csproj" />
-    <Project Path="Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
-    <Project Path="Gems/Rendering/GlobalIllumination/GlobalIllumination.csproj" />
-    <Project Path="Gems/Rendering/LightProbes/LightProbes.csproj" />
-    <Project Path="Gems/Rendering/PostEffects/PostEffects.csproj" />
-    <Project Path="Gems/Rendering/ProceduralSky/ProceduralSky.csproj" />
+    <Project Path="Gems/Rendering/Impostors/Impostors.csproj" />
+    <Project Path="Gems/Rendering/LevelsOfDetail/LevelsOfDetail.csproj" />
     <Project Path="Gems/Rendering/ShadowMaps/ShadowMaps.csproj" />
-    <Project Path="Gems/Rendering/TaaUpscaling/TaaUpscaling.csproj" />
-    <Project Path="Gems/Rendering/TracedReflections/TracedReflections.csproj" />
-    <Project Path="Gems/Rendering/TracedShadows/TracedShadows.csproj" />
-    <Project Path="Gems/Rendering/WeatherFX/WeatherFX.csproj" />
+    <Project Path="Gems/Rendering/Sky/Sky.csproj" />
+    <Project Path="Gems/Rendering/SkyLight/SkyLight.csproj" />
+    <Project Path="Gems/Rendering/SkyOcclusion/SkyOcclusion.csproj" />
+    <Project Path="Gems/Rendering/ScreenSpaceReflections/ScreenSpaceReflections.csproj" />
+    <Project Path="Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.csproj" />
+    <Project Path="Gems/Rendering/MeshTiles/MeshTiles.csproj" />
+    <Project Path="Gems/Rendering/PostEffects/PostEffects.csproj" />
+    <Project Path="Gems/Rendering/Upscaling/Upscaling.csproj" />
   </Folder>
   <Folder Name="/Docs/">
     <File Path="../AGENTS.md" />
@@ -53,7 +55,6 @@
     <File Path="../docs/TOOLS.md" />
   </Folder>
   <Folder Name="/Tests/">
-    <Project Path="../tests/ClusteredGeometry.Tests/ClusteredGeometry.Tests.csproj" />
     <Project Path="../tests/Magic.Core.Tests/Magic.Core.Tests.csproj" />
   </Folder>
   <Folder Name="/Samples/">

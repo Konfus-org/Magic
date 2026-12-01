@@ -290,8 +290,8 @@ Do these for each change to rendering code, shaders included.
    validation` on its `GPU:` line. Fix each `VUID-` or `SYNC-HAZARD-` error at its cause before you trust a picture.
    A barrier comes from what a pass declares that it reads and writes, so the cause is usually a wrong declaration
    ([Validation error or sync hazard](FAULTS.md#a-validation-error-or-sync-hazard)).
-4. **Look at the stage alone** with its debug view ([Agent rules](#5-agent-rules)), and read the light before the
-   exposure with `screenshot --hdr` and `Probe.py`.
+4. **Look at the stage alone** with its debug view, `set DebugViews.Shown <Owner>.<Name>`
+   ([Agent rules](#5-agent-rules)), and read the light before the exposure with `screenshot --hdr` and `Probe.py`.
 5. **Capture, when the cause is inside a pass** and steps 3 and 4 name no cause: `Capture.ps1`, then
    `ReadCapture.ps1`. Follow the recipe for the fault in [RenderDoc capture](../../DEBUGGING.md#renderdoc-capture).
 6. **Run the visual tests against the control**, and read [FAULTS.md](FAULTS.md) again.
@@ -353,10 +353,12 @@ Give the user:
 
 1. The fault and the cause, with its file and line, and the run that proved it.
 2. What changed, by commit.
-3. The table of the visual tests against the control, before and after.
+3. The run folder of a visual tests run on the state that you report, and its table against the control, before and
+   after. A report on a change to what is drawn without a run folder is not a report: hand-made screenshots do not
+   replace it.
 4. The answers of the blind review, and what you did about each fault that it named.
 5. The pictures: the side-by-side picture, still and in motion, at full size.
 6. The frame time in Debug and in Optimize at 1920×1080: the mean, the 99th percentile and the worst frame, against
    the budget. The GPU time of each pass that the change touched, before and after.
 7. The source of each technique that the change ports: its name, file, commit and licence.
-8. What you did not check, and the faults that are still open.
+8. What you did not check. Name each fault that the eye sees as a FAIL (rule 2), never as "open" or "a next step".

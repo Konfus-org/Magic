@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/PostEffects/PostEffects.dll when a project lists PostEffects. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>The post effects: the exposure, the tonemap and the other effects of the world's post processing, run over each view's lit picture before the renderer shows it.</Description>
+    <Description>The post effects, ported from Bevy: the eye's adaptation from a histogram of the picture's light, the bloom of bright light, and the AgX tonemap, from the HDR picture of each view to the picture for the display.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->
@@ -10,8 +10,11 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its interfaces, and
-         the renderer a project lists beside it, whose view's picture it runs the effects over. -->
+         the renderer that a project lists beside it, whose pictures it takes. -->
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
-    <ProjectReference Include="../DeferredRendering/DeferredRendering.csproj" Private="false" />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/ForwardRendering/ForwardRendering.csproj"
+      Private="false"
+    />
   </ItemGroup>
 </Project>

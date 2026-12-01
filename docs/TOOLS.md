@@ -147,8 +147,14 @@ tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Configure Rendering.IsR
 `-Tier Quick` takes the still frames and the two camera angles beside the view. `-Tier Full`, the default, takes the
 turns, the strafe and the light change as well, and so it judges the settle rows and the noise of a move too.
 
-The run waits for the picture to settle in frames, not in seconds (`waitFrames` in `VisualTests.json`: 120 for the
-settle), so a GPU that other runs share gives the same picture. The time limit of the run is `-Seconds`.
+It does not build. It stops before it starts Magic when a `.cs` or `.csproj` file under `src` is newer than its
+project's last build: run `tools/Scripts/Validate.ps1 -Only Build` first. The shaders need no build, because they
+compile when Magic runs, so a build older than the C# would run old code with new shaders.
+
+The run waits for the picture to settle in frames, then in seconds (`waitFrames` and `waitSeconds` in
+`VisualTests.json`: 120 frames and 5 s for the settle). The frames make sure that a GPU that other runs share draws
+enough of them. The seconds let what settles over time, as the eye's adaptation does, settle the same at any frame
+rate. The time limit of the run is `-Seconds`.
 
 `-Against <the folder of a run>` prints BETTER, SAME or WORSE beside each row against that control run. Each run keeps
 its own folder, which it prints. `-Validate` runs Magic with sync validation on. A run stops at the first error in Magic's log, a validation error
@@ -187,7 +193,39 @@ tools/Scripts/UpdateReferences.ps1 -View cabin-room -Hour 12 -Samples 64
 tools/Scripts/UpdateReferences.ps1 -All                              # every view and hour again
 tools/Scripts/UpdateReferences.ps1 -View cabin-room -Hour 12 -Passes # with Cycles' passes, for the term rows
 tools/Scripts/UpdateReferences.ps1 -Masks                            # the masks of the sky and the glass, no render
+tools/Scripts/UpdateReferences.ps1 -Restamp                          # the hashes of the scene as it is, no render
 ```
+
+A reference is stale only when something that can reach its view changed. The manifest keeps two hashes of each
+reference:
+
+| Hash | What it holds | When it tells the reference current |
+| --- | --- | --- |
+| `files` | The render and every file of the scene. | Nothing in the scene's files changed. No run of Magic. |
+| `scene` | What reaches the view (below), from one headless run of Magic with `query domain --placed`. | Nothing that reaches the view changed. |
+
+The `scene` hash of a view holds these:
+
+- The render: the view's entry, the hour, the samples, the size, Cycles' settings and `PICTURE_VERSION`.
+- The camera: the transform of the view's entity.
+- Each entity that lights or fills the whole scene, as the sky and the sun: any entity with no `Renderer` and no
+  `PointLight` that is more than a transform and tags.
+- Each entity with a `Renderer` whose model's box comes within the view's reach, and each `PointLight` within the
+  reach. The reach is 1000 m around the camera, or the view's `reach` field in `ReferenceViews.json`. It is wide,
+  because a bounce of light, a shadow and a reflection reach past the frustum.
+- With each such entity, its name, its components but its tags, and the bytes of each file that it names, with the
+  `.meta` of the file: its model, its materials and their textures.
+- Each file of the scene that no entity names and that is no prefab, for each view. So a file that the hash does not
+  know of makes every reference stale.
+
+Thus a tag such as `static`, or an entity that moves far from a view, does not make that view stale. When a reference
+is current by its `scene` hash, the script writes the `files` hash of the scene as it is now, so that the next run needs
+no run of Magic. `-Restamp` writes both hashes of the scene as it is, with no render: use it only for references that
+are of that scene, such as after a change to how the hashes are made.
+
+The cabin views' references (all but `cabin-ceiling`, the cave views and `leak-room`) were rendered before the Cave
+moved out of the cabin's bounds, and were restamped on a measurement. With the Cave moved, the mean of a frame changes
+by at most 0.08%, and the mean of one sixteenth of a frame by at most 2%. Render them again when that error matters.
 
 `tools/Reference/References` holds one reference of each view and hour, and git keeps them with Git LFS. A new clone
 needs `git lfs install` one time, and the checkout step of a CI job needs `lfs: true`. What each stored file holds is

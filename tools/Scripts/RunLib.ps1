@@ -18,6 +18,39 @@ function Get-MagicPath([string] $Configuration = 'Debug') {
     return $magic
 }
 
+# Stops when a configuration's build is older than the C# that it is built from: a .cs or .csproj file under src that
+# is newer than the newest assembly that its project's last build wrote under Build/obj. A run of such a build mixes
+# old code with the shaders of the sources, which compile when Magic runs, so it can draw a picture that no commit
+# draws. A project that was never built is left out.
+function Assert-BuildCurrent([string] $Configuration = 'Debug') {
+    $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    $objRoot = Join-Path (Join-Path (Join-Path $root 'Build') 'obj') $Configuration
+    $projects = @(Get-ChildItem (Join-Path $root 'src') -Recurse -Filter '*.csproj' |
+        Sort-Object { $_.DirectoryName.Length } -Descending)
+    $newest = @{}
+    foreach ($file in Get-ChildItem (Join-Path $root 'src') -Recurse -File -Include '*.cs', '*.csproj') {
+        # The project of a file is the one whose folder holds it most closely.
+        $owner = $projects | Where-Object { $file.FullName.StartsWith($_.DirectoryName + [IO.Path]::DirectorySeparatorChar) } |
+            Select-Object -First 1
+        if (-not $owner) { continue }
+        if (-not $newest.ContainsKey($owner.FullName) -or $file.LastWriteTimeUtc -gt $newest[$owner.FullName].LastWriteTimeUtc) {
+            $newest[$owner.FullName] = $file
+        }
+    }
+    foreach ($project in $projects) {
+        if (-not $newest.ContainsKey($project.FullName)) { continue }
+        $obj = Join-Path $objRoot $project.BaseName
+        $built = @(Get-ChildItem $obj -Filter '*.dll' -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTimeUtc -Descending)
+        if ($built.Count -eq 0) { continue }
+        if ($newest[$project.FullName].LastWriteTimeUtc -gt $built[0].LastWriteTimeUtc) {
+            throw ("VisualTests: the build is older than the sources, run Build first " +
+                "(tools/Scripts/Validate.ps1 -Only Build): $($newest[$project.FullName].FullName) is newer than " +
+                "$($built[0].FullName).")
+        }
+    }
+}
+
 # Points the Vulkan loader at the validation layer of the newest SDK under C:\VulkanSDK when the loader would find
 # none: no VK_ADD_LAYER_PATH is set, and no SDK registered its layer in the registry, as an SDK unpacked by hand
 # does not. Without the layer a Debug run, or a run with Debug.IsSyncValidationOn, validates nothing. Windows only.

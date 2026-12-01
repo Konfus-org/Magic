@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/ShadowMaps/ShadowMaps.dll when a project lists ShadowMaps. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>Shadows each pixel from shadow maps of the sun, drawn each frame from the world as it is.</Description>
+    <Description>The shadow maps of the forward renderer, ported from Bevy: the cascades of the sun, the cube of each point light and the map of each spot light, drawn each frame and read with PCF, or with PCSS for a light that has a size.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->
@@ -10,8 +10,11 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its interfaces, and
-         the renderer a project lists beside it, whose views it shadows. -->
+         the renderer that a project lists beside it, whose views it shadows. -->
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
-    <ProjectReference Include="../DeferredRendering/DeferredRendering.csproj" Private="false" />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/ForwardRendering/ForwardRendering.csproj"
+      Private="false"
+    />
   </ItemGroup>
 </Project>

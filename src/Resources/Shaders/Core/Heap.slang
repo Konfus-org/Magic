@@ -61,6 +61,18 @@ public struct BufferRef
         heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].InterlockedMax(offset, value);
     }
 
+    // Keeps the less of value and the word at offset.
+    public void InterlockedMin(uint offset, uint value)
+    {
+        heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].InterlockedMin(offset, value);
+    }
+
+    // Sets the bits of value in the word at offset.
+    public void InterlockedOr(uint offset, uint value)
+    {
+        heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].InterlockedOr(offset, value);
+    }
+
     // How many bytes the buffer holds.
     public property uint size
     {
@@ -96,6 +108,21 @@ public struct SamplerRef
 public struct TextureRef
 {
     public uint id;
+
+    // The texture itself, for a read that these methods do not give.
+    public Texture2D<float4> Get() { return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))]; }
+
+    // A sample at the level that the derivatives of uv across the pixel pick.
+    public float4 Sample(SamplerRef sampler, float2 uv)
+    {
+        return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].Sample(sampler.Get(), uv);
+    }
+
+    // A sample at the level that the derivatives of uv pick, moved by bias levels.
+    public float4 SampleBias(SamplerRef sampler, float2 uv, float bias)
+    {
+        return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].SampleBias(sampler.Get(), uv, bias);
+    }
 
     public float4 SampleLevel(SamplerRef sampler, float2 uv, float level)
     {
@@ -148,6 +175,11 @@ public struct VolumeRef
     public float4 SampleLevel(SamplerRef sampler, float3 uvw, float level)
     {
         return heapTextures3D[NonUniformResourceIndex(ClampTextureId(id))].SampleLevel(sampler.Get(), uvw, level);
+    }
+
+    public float4 Load(int3 texel, int level)
+    {
+        return heapTextures3D[NonUniformResourceIndex(ClampTextureId(id))].Load(int4(texel, level));
     }
 }
 

@@ -1,0 +1,95 @@
+# ShadowMaps
+
+The shadow maps of the forward renderer (ForwardRendering), ported from Bevy v0.20.1. The gem draws the shadows of
+the sun, of the point lights and of the spot lights each frame.
+
+- **The sun:** cascaded shadow maps, as Bevy's `CascadeShadowConfig`. The cascades follow the view, and each next
+  cascade blends over the last one in their overlap.
+- **A point light:** a cube of six depth maps, one for each face.
+- **A spot light:** one depth map, at the size of a cascade.
+- **Filter:** Bevy's default filter, `ShadowFilteringMethod::Gaussian`: Castano '13 for the sun and the spot lights,
+  and a Gaussian over 8 samples for the point lights.
+- **Soft shadows:** PCSS for a light that has a size: the radius of a point or spot light, and the soft shadow size of
+  the sun's light row.
+
+## How it plugs in
+
+The renderer has two render steps for each view.
+
+```mermaid
+flowchart LR
+    A[ShadowInputs] --> B[Views step]
+    B --> C[ShadowViews]
+    C --> D[Culling gem]
+    D --> E[DrawLists]
+    E --> F[Draw step]
+    F --> G[ShadowMaps]
+    G --> H[Forward shading]
+```
+
+1. The views step makes `ShadowViews`, in this order: the cascades of the sun, the six faces of each point light, then
+   each spot light. Only lights that cast shadows get a view.
+2. In `ForwardStages.ShadowSetup`, after the whole prepass, the GPU fits the sun's cascades to that frame's depth
+   (Sample Distribution Shadow Maps, as MJP's `SetupShadows.hlsl`): `DepthBounds.slang` finds the nearest and farthest
+   depth, and `SetupCascades.slang` writes each cascade's row and its map's view row. Then each cascade's box shrinks to
+   the light-space bounds of the samples that it holds (the tight partition bounds of SDSM). Each near plane moves
+   towards the sun by the sun's depth bias, its normal bias and one texel, so that a receiver that its biases move
+   never gets in front of a caster that clamps to the near plane. Each far plane moves away from the sun by its normal
+   bias and one texel, so that each receiver's depth stays above 0. The culling, the maps and the shading read them in
+   the same frame, so a sudden move of the camera finds every surface in a cascade.
+3. The culling gem keeps the casters that each shadow view sees, in draw list 2 and after, in the same stage.
+4. The draw step draws each batch that casts shadows into the map of each view, in `ForwardStages.Shadows`. It uses
+   the material's `DrawDepthPixel`, so a masked material cuts out its shadow. A blended material and a material that light goes through cast no shadow,
+   unless the material asset sets `castsShadows`.
+5. The forward shading reads the maps through `ForwardRendering/Shadows.slang`, which this gem fills.
+
+Each shadow view has a depth texture of its own (`D32Sfloat`), not a tile of an atlas. The GPU provider sets the
+viewport to the whole target, and an indirect draw has no scissor. A tile would need a clip in the vertex stage and a
+clamp in each sample. The shading finds each texture by its heap id.
+
+## Settings
+
+The category is `ShadowMaps`. The defaults are Bevy's.
+
+| Setting | Default | What it sets |
+| --- | --- | --- |
+| `DirectionalShadowMapSize` | 2048 | Texels along an edge of a cascade and of a spot light's map |
+| `PointShadowMapSize` | 1024 | Texels along an edge of a face of a point light's cube |
+| `CascadeCount` | 4 | The cascades of the sun, 1 to 4 |
+| `MinimumDistance` | 0.1 | Metres to the near bound of the first cascade |
+| `MaximumDistance` | 150 | Metres to the far bound of the last cascade |
+| `FirstCascadeFarBound` | 10 | Metres to the far bound of the first cascade |
+| `MaxPointLightShadowMaps` | 4 | The point lights that get a cube, in the order of the scene's lights |
+| `MaxSpotLightShadowMaps` | 8 | The spot lights that get a map, in the order of the scene's lights |
+
+A light beyond the counts casts no shadow. The overlap of the cascades is Bevy's 0.2, which the forward renderer also
+holds.
+
+## Limits
+
+- Magic has no cube textures, no texture arrays and no comparison samplers. The shading compares each texel with a
+  2x2 gather and the bilinear weights. At the edge of a cube face, the gather clamps, where a hardware cube filter
+  reads into the next face.
+- What is nearer to the sun than a cascade's near plane clamps to it through the pipeline's depth clamp, as Bevy's
+  `unclipped_depth`. Bevy also writes the depth that it did not clamp in the pixel stage. This gem does not, as
+  `DrawDepthPixel` writes no depth.
+- The maps are drawn again for each view, as the culling keeps the casters of each view's shadow views.
+- The sun's cascades fit the depth of the opaque prepass. A surface that only the forward pass draws, as glass that
+  blends, gets no cascade where it lies outside the boxes of the opaque samples, and the sun lights it unshadowed.
+
+## Shadow casters
+
+A model that casts shadows obeys these rules, or light gets in where it must not:
+
+- The model is closed where light must not pass: no hole and no gap at a seam between two parts. Test it with rays from
+  the surfaces inside, both towards the sun and out from the camera's places: a gap that faces down, such as one over
+  the top log of a wall under the eaves, lets no sun in but shows the sky's light on the outside surfaces behind it.
+  The cabin's model closes that gap with a board on the top log of each long wall.
+- A caster that must keep the sun off a surface just behind it is thicker than the sun's biases move that surface:
+  the depth bias, 2 cm along the light, and the normal bias, 1.8 times the square root of 2 texels of the cascade
+  along the surface's normal. A thinner board lets the sun through to a surface that touches its back.
+
+## Sources
+
+See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Each ported file names its source and its changes from the
+source at its top.

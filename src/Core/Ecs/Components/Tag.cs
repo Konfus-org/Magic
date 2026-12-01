@@ -39,6 +39,12 @@ public readonly record struct Tag(int Id)
     /// </summary>
     public static Tag Global { get; } = From("global");
 
+    /// <summary>
+    /// Never moves: what a gem may bake its world position into, such as the split of a large mesh into the tiles of its
+    /// domain.
+    /// </summary>
+    public static Tag Static { get; } = From("static");
+
     public bool IsValid => Id != 0;
 
     /// <summary>

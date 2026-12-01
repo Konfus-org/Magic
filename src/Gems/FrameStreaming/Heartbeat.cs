@@ -2,6 +2,7 @@ using Magic.Debugging;
 using Magic.Projects;
 
 namespace Magic.FrameStreaming;
+
 /// <summary>
 /// Logs that the gem runs, one time every <see cref="FrameStreamingSettings.HeartbeatFrames"/> frames.
 /// </summary>

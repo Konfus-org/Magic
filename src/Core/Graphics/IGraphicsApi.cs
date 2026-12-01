@@ -43,6 +43,30 @@ public interface IGraphicsApi
         GetTexture(description with { Name = ViewNames.Get(description.Name, view) });
 
     /// <summary>
+    /// Gets the transient texture under the description's name: a texture that lives inside the frame.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Its contents do not carry from frame to frame, so each frame's first pass that uses it writes it, or draws into
+    /// it with <see cref="TargetLoad.Clear"/> or <see cref="TargetLoad.Discard"/>. Its memory is shared with other
+    /// transient textures whose passes do not overlap with its own, so a texture that a later frame reads, such as a
+    /// history, is a <see cref="GetTexture(in TextureDescription)"/> texture.
+    /// </para>
+    /// <para>
+    /// The heap id is known at once, to write into constants. It can differ from frame to frame, so ask in each frame
+    /// that uses it. Each pass that reads or writes it must declare the use, as its lifetime comes from those uses.
+    /// </para>
+    /// </remarks>
+    Result<GpuTexture> GetTransientTexture(in TextureDescription description);
+
+    /// <summary>
+    /// Gets the transient texture of <paramref name="view"/> under the description's name: each view of the frame has
+    /// its own.
+    /// </summary>
+    Result<GpuTexture> GetTransientTexture(in TextureDescription description, int view) =>
+        GetTransientTexture(description with { Name = ViewNames.Get(description.Name, view) });
+
+    /// <summary>
     /// Gets the buffer under the description's name, kept as <see cref="GetTexture(in TextureDescription)"/> keeps a texture.
     /// </summary>
     /// <remarks>

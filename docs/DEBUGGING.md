@@ -320,7 +320,12 @@ How to read the rows:
 - `contrast` is the spread of Magic's patch light (the 90th percentile over the 10th) over the same spread of Cycles'.
   1 is the same contrast. Under 1, Magic is flatter. Over 1, Magic is harsher.
 - The `indirect` rows do the same for the indirect diffuse term, over its own median.
-- The `leak at <point>` rows stay absolute, in nits. A leak is light where there must be none, at any exposure.
+- The `leak at <point>` rows stay absolute, in nits. A leak is light where there must be none, at any exposure. A row
+  is the light above the ambient floor (`Rendering.AmbientFloor`): every surface gets that small part of the light
+  that the eye's adaptation shows as middle grey, which no occlusion takes away, so no picture is pitch black. A view of
+  leak points alone, as the sealed room, runs with no floor, so its rows measure all the light. In another view the run
+  sets the floor white to the scene's `ambientFloor` in `VisualTests.json`, reads the middle grey in nits from the
+  run's stat `magic.gems.post_effects.middle_grey`, and the row takes the whole floor away.
 - A fault that you see fails, also when every row passes. A picture that is closer to the brightness of Cycles is
   never a reason to accept a fault.
 
@@ -412,6 +417,8 @@ A view's data can also hold:
 | Key | What it does |
 | --- | --- |
 | `"strafe": {"meters": <m>, "seconds": <s>}` | The camera glides that far along its own right axis in that time, which uncovers what nearer things hid |
+| `"walk": {"meters": <m>, "seconds": <s>, "frames": <n>}` | The camera settles that far behind the view and walks forward to its pose in that time, with the Glide script's forward speed. It takes n frames spread over the walk, for the eye, and then the held frames of a move. A view inside a room walks in through its door |
+| `"jump": {"meters": <m>}` | The camera settles that far in front of the view, then goes back in one frame: the jump's settle row shows what lags a sudden move |
 | `"opening": {"tag": <tag>, "open": <position>, "closed": <position>, "openFrames": <n>, "closedFrames": <n>}` | Before the settle wait, the run stops the scripts of the entity with that tag, moves it to its open position, waits `openFrames` while the light floods in, moves it back to its closed position and waits `closedFrames`. The rows then read the light that is left that long after it shut. The positions are in the world, as a child of a prefab stands once it loads. The sealed room's roof is one |
 | `"maxNits": <number>` on a point | Marks the point a leak point: it gets a `leak at <point>` row, which is the light that Magic leaves there, judged by the `leakNits` limit. The number of the field is the mark alone. A view whose every point states one, such as the sealed room, is measured at its own pose alone |
 
@@ -419,7 +426,7 @@ To add a point, add its name and its world position to the view. The tool projec
 each run, so the point stays on the same surface at any resolution. Keep a point off the glass and off the doorway. A
 point that falls outside the picture at any of the three camera angles is an error, not a measurement.
 To find the world position of a pixel, take a screenshot with the `Depth` debug view and
-`DeferredRendering.DepthViewFar` set. Then run `tools/Reference/Compare.py` with the view, its pose, `--pick <x> <y>` and `--depth <screenshot>`.
+`ForwardRendering.DepthViewFar` set. Then run `tools/Reference/Compare.py` with the view, its pose, `--pick <x> <y>` and `--depth <screenshot>`.
 
 ## Measuring
 
@@ -442,9 +449,13 @@ Where a measurement shows in the stats window:
 - An instrument named `gpu.*` shows under GPU. The values of its tags are the rows of a fold of its own. The tags of
   the meter are above it.
 - An instrument in bytes shows under its gem in Memory. An instrument named `memory.usage` is the total of the gem.
-  `gpu.memory.usage` also shows in the counter as the memory of the GPU.
+  `gpu.memory.usage` also shows in the counter as the memory of the GPU. It is the VRAM alone. The host memory and
+  the driver's numbers have other names, so the counter does not count them.
 - `process.memory.usage` is the RAM in the counter and in the Memory header. The platform gem publishes it. Without a
   platform gem, they show the working set of .NET, which also counts the pages that the process shares.
+- A line under the Memory header splits the RAM into two parts. The .NET GC heap is the memory that the GC committed
+  at its last collection. The native and driver part is the rest of the RAM. Native libraries and the GPU driver hold
+  it. The line shows after the first collection.
 
 The console command `query stats [category] --every <seconds>` of Core logs the instruments as text, each so many seconds. It works
 with or without the debug tools gem. For example, `query stats gpu --every 30` logs the instruments with `gpu` in their name.

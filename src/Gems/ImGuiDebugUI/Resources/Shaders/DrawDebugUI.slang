@@ -1,59 +1,69 @@
-// The debug UI over a finished picture: 2D triangles in target pixels, +Y down from the top left corner, each vertex
-// with its texture coordinate and an RGBA8 colour, read from the UI's vertices by index, then the draw's texture
-// (ImGui's atlas of characters, with a white texel for solid shapes) times the vertex colour, blended over the target
-// by its alpha. ImGui's colours are already encoded, as a target holding encoded values wants them. The pass header's
-// x is the constants, y the draw's first vertex, which its indices count from, and z its texture.
+// Draws Dear ImGui's draw lists. A port of the vertex and fragment shaders of Dear ImGui's Vulkan backend
+// (backends/imgui_impl_vulkan.cpp, glsl_shader.vert and glsl_shader.frag; MIT, see THIRD-PARTY-NOTICES.md).
+//
+// Changes from the source: the vertices come from a heap buffer (Magic has no vertex input), the scale and translate
+// of the backend's push constants come from the inverse size of the window, with +Y up as the GPU provider's viewport
+// has it, and the vertex colour is decoded from sRGB, because the window's image is sRGB.
 module "DrawDebugUI";
-
 import Core.Heap;
 import Core.Pass;
-import Core.Pack;
 
-// One of the UI's vertices, as ImGui writes it.
-struct DebugUIVertex
-{
-    float2 position;
-    float2 uv;
-    uint color;
-};
-
-// C#'s DebugUIConstants.
+// The twin of DebugUIConstants in DebugUIOverlay.cs.
 struct DebugUIConstants
 {
-    // One over the target's size in pixels.
     float2 inverseSize;
     uint vertices;
     uint sampler;
-};
+}
 
-struct Varyings
+// ImGui's ImDrawVert: position in pixels from the top left, texture coordinates, and colour as RGBA8.
+struct ImDrawVert
+{
+    float2 pos;
+    float2 uv;
+    uint col;
+}
+
+struct DebugUIVaryings
 {
     float4 position : SV_Position;
+    float4 color : COLOR0;
     float2 uv : TEXCOORD0;
-    float4 color : TEXCOORD1;
-};
+}
+
+float3 ToLinear(float3 srgb)
+{
+    return select(srgb <= 0.04045, srgb / 12.92, pow((srgb + 0.055) / 1.055, 2.4));
+}
 
 [shader("vertex")]
-Varyings DrawDebugUIVertex(uint index : SV_VertexID)
+DebugUIVaryings DrawDebugUIVertex(uint vertexId : SV_VertexID)
 {
+    PassHeader header = GetPassHeader();
     DebugUIConstants constants = LoadConstants<DebugUIConstants>();
-    ArrayRef<DebugUIVertex> vertices = { constants.vertices };
-    DebugUIVertex vertex = vertices[GetPassHeader().y + index];
-    float2 ndc = vertex.position * constants.inverseSize * 2.0 - 1.0;
+    ArrayRef<ImDrawVert> vertices = { constants.vertices };
+    ImDrawVert vertex = vertices[vertexId + header.y];
 
-    Varyings output;
-    output.position = float4(ndc.x, -ndc.y, 0.0, 1.0);
+    // The backend's uScale is 2 / size and its uTranslate is -1. Y is negated for the viewport's +Y up.
+    float2 scale = 2.0 * constants.inverseSize;
+    float2 position = vertex.pos * scale - 1.0;
+    float4 color = unpackUnorm4x8ToFloat(vertex.col);
+
+    DebugUIVaryings output;
+    output.position = float4(position.x, -position.y, 0.0, 1.0);
+    output.color = float4(ToLinear(color.rgb), color.a);
     output.uv = vertex.uv;
-    output.color = UnpackUnorm4x8(vertex.color);
     return output;
 }
 
 [shader("pixel")]
-float4 DrawDebugUIPixel(Varyings input) : SV_Target0
+float4 DrawDebugUIPixel(DebugUIVaryings input) : SV_Target0
 {
+    PassHeader header = GetPassHeader();
     DebugUIConstants constants = LoadConstants<DebugUIConstants>();
-    TextureRef texture = { GetPassHeader().z };
+    TextureRef texture = { header.z };
     SamplerRef sampler = { constants.sampler };
-    float4 color = texture.SampleLevel(sampler, input.uv, 0.0) * input.color;
+    float4 color = input.color * texture.SampleLevel(sampler, input.uv, 0.0);
+    // BlendMode.Alpha takes the colour premultiplied.
     return float4(color.rgb * color.a, color.a);
 }

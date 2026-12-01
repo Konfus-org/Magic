@@ -132,7 +132,7 @@ public sealed class RenderingTests
 
     private static Rendering Register(params object[] parts)
     {
-        Rendering rendering = new();
+        Rendering rendering = new(new DebugViews());
         foreach (object part in parts)
         {
             rendering.Register(part);

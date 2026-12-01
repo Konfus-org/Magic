@@ -12,11 +12,17 @@ The shader compiler loads a module and its imports from the assets. A module in 
 to the library.
 
 - `Core/` has what each module needs: the heap that each resource is read through (`Heap`), the data of a pass
-  (`Pass`), the data that each pass of a frame reads (`Frame`), math, colour, packing, sampling and hashing.
+  (`Pass`), and math (`Math`).
 - `Surface/` has the data that a material gets for a pixel, and the data that it gives back.
 - `Material/` has the material contract, `IMaterial`, and the materials of each project: `Standard`, which is
-  metal-roughness PBR, and `Glass`, which is translucent.
-- `Sky/` has the sky contract, `ISky`, and `OpenSky`, the sky of a frame that has no sky tables.
+  metal-roughness PBR, `Glass`, which is translucent, and `Foliage`, which is `Standard` for leaves and needles and is
+  porous. The material asset, not the shader, makes a surface masked or blended
+  ([Rendering](RENDERING.md#materials)).
+- A material shader declares a trait as a constant of its struct, which the renderer reads by reflection:
+  - `static const uint Translucent = 1;` draws it over the lit picture, letting what is behind through, as `Glass`.
+  - `static const uint Porous = 1;` lets the sky's light through the gaps between its leaves, as `Foliage`: a sky
+    occlusion gem fades the sky through it, from the solid surfaces under it to the top of what covers it. Every
+    other material is solid, and what covers it hides the sky.
 
 The tables and techniques of a renderer are in the `Resources/Shaders/` folder of its gem ([Rendering](RENDERING.md)).
 
@@ -25,26 +31,14 @@ The tables and techniques of a renderer are in the `Resources/Shaders/` folder o
 A contract between shaders is an interface, named `I` and a noun. A pass that works with each implementation is
 generic over the interface.
 
-To add a material, a sky or a post effect to a game:
+To add a material to a game:
 
 1. Implement the contract in a module of the game.
 2. Name the module in the asset that uses it.
 
-The step of a sky gem hands on its type with its tables. A pass that is generic over `ISky` uses that type where there
-are tables, and `OpenSky` where there are none. It has the two built before a domain shows.
-
 ## Post effects
 
-A post effect implements `IPixelEffect`. The library has the contract, in `Post/IPixelEffect`, and the temporal
-anti-aliasing, which the upscaling gem also uses. The post-effects gem has its other effects in `Post/`. The effects
-run in the order of their list.
-
-- An effect before `Exposure` works in the light of the world. An effect after it works in exposed light. An effect
-  after the tonemap works in the colours of the screen.
-- An effect that needs a target of its own declares levels. Each level can read the level before it. `Bloom` shows
-  this.
-- An effect that reads the picture of the last frame declares a history. `Exposure` shows this.
-- An effect that blends frames declares jitter. `TemporalAntiAliasing` shows this.
-- An effect reads the frame and its lights itself.
+The post effects, the sky and the temporal anti-aliasing are gems of their own, each with its shaders in its
+`Resources/Shaders/` folder ([Rendering](RENDERING.md#the-gems)). They have no contract in the library.
 
 Code from another engine keeps its licence, in the `THIRD-PARTY-NOTICES.md` beside it: the library's, or its gem's.

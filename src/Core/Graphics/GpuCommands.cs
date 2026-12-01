@@ -4,15 +4,33 @@ using System.Runtime.InteropServices;
 namespace Magic.Graphics;
 
 /// <summary>
-/// A frame's commands as a value: passes in the order they run, each with what it uses.
+/// A frame's commands as a value: passes in the order they run, each with what it uses, in batches.
 /// </summary>
 /// <remarks>
 /// Gems record it into <see cref="RenderGraph"/> and Core hands it to <see cref="IGraphicsApi.Present"/>. Only the GPU
-/// provider turns it into API calls.
+/// provider turns it into API calls. It holds until the graph records the next frame, so read it in
+/// <see cref="IGraphicsApi.Present"/> and keep nothing of it.
 /// </remarks>
-public readonly record struct GpuCommands(ImmutableArray<GpuPass> Passes)
+/// <param name="Passes">The passes, batch by batch.</param>
+/// <param name="BatchStarts">
+/// The index of the first pass of each batch, in order. The passes of a batch do not depend on each other, so the GPU
+/// provider puts in the barriers of a whole batch as one, before its first pass.
+/// </param>
+public readonly record struct GpuCommands(ReadOnlyMemory<GpuPass> Passes, ReadOnlyMemory<int> BatchStarts)
 {
-    public static GpuCommands None => new([]);
+    public static GpuCommands None => default;
+
+    /// <summary>
+    /// The passes of batch <paramref name="batch"/>.
+    /// </summary>
+    public ReadOnlySpan<GpuPass> GetBatch(int batch)
+    {
+        ReadOnlySpan<int> starts = BatchStarts.Span;
+        int start = starts[batch];
+        int end = batch + 1 < starts.Length ? starts[batch + 1] : Passes.Length;
+
+        return Passes.Span[start..end];
+    }
 }
 
 /// <summary>
@@ -57,9 +75,9 @@ public readonly record struct GpuPass
         : Shader is not null || BoundShader is not null ? GpuPassKind.Compute
         : GpuPassKind.Transfer;
 
-    public ImmutableArray<GpuUse> Uses { get; init; } = [];
+    public ReadOnlyMemory<GpuUse> Uses { get; init; }
 
-    public ImmutableArray<GpuCommand> Commands { get; init; } = [];
+    public ReadOnlyMemory<GpuCommand> Commands { get; init; }
 
     /// <summary>
     /// What a <see cref="GpuPassKind.Draw"/> pass draws into.
@@ -88,8 +106,9 @@ public readonly record struct GpuPass
 /// Where a pass runs in the frame: passes of a lower <see cref="Order"/> run first.
 /// </summary>
 /// <remarks>
-/// Passes of one order run in the order they were recorded, whichever gem records them. Core names the first and the
-/// last stage; a renderer names the stages between them.
+/// Stages set the order in which the passes of a view count as recorded, whichever gem records them. A pass then runs
+/// as early as the uses that it declares let it, so a pass of a later stage can run before one of an earlier stage
+/// that it does not depend on. Core names the first and the last stage; a renderer names the stages between them.
 /// </remarks>
 public readonly record struct RenderStage(byte Order)
 {
@@ -214,6 +233,7 @@ public enum GpuCommandKind : byte
     FillBuffer,
     BuildAcceleration,
     DispatchThreads,
+    DrawIndexedIndirectCount,
 }
 
 /// <summary>

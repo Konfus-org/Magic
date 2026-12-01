@@ -220,10 +220,11 @@ internal sealed class FileSystem : IFileSystem
 
     /// <summary>
     /// Opens <paramref name="path"/> to read, so that a replace of the file does not collide with the read: Windows
-    /// refuses a replace of a file that a handle holds open, unless the handle shares delete.
+    /// refuses a replace of a file that a handle holds open, unless the handle shares delete. It also shares write, so
+    /// it reads a file that another handle still writes, such as the log of this run.
     /// </summary>
     private static SafeFileHandle OpenForRead(string path, FileOptions options) =>
-        File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, options);
+        File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, options);
 
     private static int ReadableLength(SafeFileHandle handle)
     {

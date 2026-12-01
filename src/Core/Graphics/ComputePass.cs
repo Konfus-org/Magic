@@ -6,7 +6,8 @@ namespace Magic.Graphics;
 /// then end it with a dispatch.
 /// </summary>
 /// <remarks>
-/// The GPU provider puts in the barriers from these declarations. It ignores an access of <c>None</c>.
+/// The GPU provider puts in the barriers from these declarations. It ignores an access of <c>None</c>. An indirect
+/// dispatch declares its arguments itself.
 /// </remarks>
 public readonly ref struct ComputePass
 {
@@ -64,13 +65,21 @@ public readonly ref struct ComputePass
         _graph.EndPass();
     }
 
+    /// <summary>
+    /// Declares that the pass reads <paramref name="resources"/> as the arguments of an indirect command.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="DispatchIndirect"/> declares its own arguments, so this is only needed for another indirect read.
+    /// </remarks>
     public ComputePass Indirect(params ReadOnlySpan<GpuResource> resources) => Use(resources, GpuAccess.Indirect);
 
     /// <summary>
-    /// Dispatches three unsigned group counts read from <paramref name="arguments"/> at <paramref name="offset"/>.
+    /// Dispatches three unsigned group counts read from <paramref name="arguments"/> at <paramref name="offset"/>, and
+    /// declares <paramref name="arguments"/> as an indirect read.
     /// </summary>
     public void DispatchIndirect(GpuBuffer arguments, ulong offset)
     {
+        _graph.Use(arguments, GpuAccess.Indirect);
         _graph.Add(
             new()
             {

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A gem: Magic loads it from Gems/LevelsOfDetail/LevelsOfDetail.dll when a project lists LevelsOfDetail. -->
+  <PropertyGroup>
+    <!-- Shown beside the gem as Magic starts it. -->
+    <Description>Makes the levels of detail of each mesh with meshoptimizer as its model loads, each with about half the triangles of the level before, and keeps them on the GPU with the error of each level, for the culling to pick from.</Description>
+    <Version>1.0.0</Version>
+    <Authors>Konfus</Authors>
+    <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <!-- meshoptimizer is a C API over arrays. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <!-- meshoptimizer, built from its release tag as a shared library. -->
+  <ItemGroup>
+    <NativeLibrary
+      Include="meshoptimizer"
+      Repository="https://github.com/zeux/meshoptimizer"
+      Tag="v1.3"
+      CMakeOptions="-DMESHOPT_BUILD_SHARED_LIBS=ON;-DMESHOPT_INSTALL=ON"
+      Headers="src/meshoptimizer.h"
+      IncludePath="src"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its interfaces, and
+         the renderer that a project lists beside it, whose meshes it makes the levels of. -->
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/ForwardRendering/ForwardRendering.csproj"
+      Private="false"
+    />
+  </ItemGroup>
+</Project>

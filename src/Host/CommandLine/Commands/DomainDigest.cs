@@ -1,0 +1,237 @@
+using System.Collections.Immutable;
+using System.IO.Hashing;
+using System.Linq;
+using System.Numerics;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Magic.Assets;
+using Magic.Assets.Pipeline;
+using Magic.Debugging;
+using Magic.Ecs;
+using Magic.Ecs.Components;
+using Magic.Files;
+using Magic.Utils;
+using Magic.Worlds;
+
+namespace Magic.CommandLine.Commands;
+
+/// <summary>
+/// <c>query domain --digest</c>: one short row for each entity that the domain's files place, for a tool that must tell
+/// which entities changed and where they are, as the hash of a reference view does (UpdateReferences.ps1).
+/// </summary>
+/// <remarks>
+/// <para>
+/// A row holds the entity's name, its kind, the centre and the radius of a sphere around what it draws, and a digest of
+/// what a render of it reads: each component as the prefab part holds it at its place, but its tags, and the bytes of
+/// each asset file that a handle of those components names, with each file that asset depends on and each
+/// <c>.meta</c>. A domain of many entities prints in seconds, where a script that hashed the full print would take
+/// minutes.
+/// </para>
+/// <para>
+/// The kinds: <c>drawn</c> has a <see cref="Renderer"/>, with the sphere around its model's box; <c>lamp</c> has a
+/// <see cref="PointLight"/>, with a radius of 0; <c>marker</c> holds only a <see cref="Transform"/> and tags, as the
+/// camera of a view; <c>global</c> is any other, as the sky and the sun, and a drawn entity whose model does not load.
+/// The <c>files</c> list holds each file that a digest read, so a tool can tell the files that no entity names.
+/// </para>
+/// </remarks>
+internal sealed class DomainDigest(App app, IFileSystem files, AssetManager assets, World world)
+{
+    /// <summary>
+    /// The digest of each asset's files that a row read, by the asset's id.
+    /// </summary>
+    private readonly Dictionary<ulong, string> _assetDigests = [];
+
+    /// <summary>
+    /// The sphere of each model in its own space, by its id; null for one that did not load.
+    /// </summary>
+    private readonly Dictionary<ulong, (Vector3 Centre, float Radius)?> _models = [];
+
+    /// <summary>
+    /// Each file that a digest read.
+    /// </summary>
+    private readonly SortedSet<string> _read = new(StringComparer.Ordinal);
+
+    public async Task<JsonObject> DescribeAsync(ImmutableArray<DomainQuery.Spawned> spawned)
+    {
+        ImmutableDictionary<ulong, ImmutableArray<PlacedPart>> prefabs = await DomainQuery
+            .ReadPrefabsAsync(app, assets, world, spawned)
+            .ConfigureAwait(false);
+        List<JsonObject> rows = [];
+        foreach (DomainQuery.Spawned entity in spawned)
+        {
+            if (DomainQuery.FindPart(prefabs, entity) is not { } part)
+                continue;
+
+            rows.Add(await DescribeAsync(part).ConfigureAwait(false));
+        }
+
+        // By name and digest, not in the order of the world's storage, which a new component of one entity changes.
+        rows.Sort(
+            (a, b) =>
+                string.CompareOrdinal(
+                    $"{(string?)a["name"]}|{(string?)a["digest"]}",
+                    $"{(string?)b["name"]}|{(string?)b["digest"]}"
+                )
+        );
+
+        return new JsonObject
+        {
+            ["entities"] = new JsonArray([.. rows]),
+            ["files"] = new JsonArray([.. _read.Select(file => (JsonNode)file)]),
+        };
+    }
+
+    private static string Hash(string text) => Convert.ToHexString(XxHash128.Hash(Encoding.UTF8.GetBytes(text)));
+
+    // Each asset id that a handle under the node names.
+    private static void FindIds(JsonNode? node, SortedSet<ulong> ids)
+    {
+        if (node is JsonArray items)
+        {
+            foreach (JsonNode? item in items)
+            {
+                FindIds(item, ids);
+            }
+
+            return;
+        }
+
+        if (node is not JsonObject held)
+            return;
+
+        if (held["id"] is JsonValue value && value.TryGetValue(out ulong id) && id != 0)
+            ids.Add(id);
+
+        foreach (KeyValuePair<string, JsonNode?> pair in held)
+        {
+            FindIds(pair.Value, ids);
+        }
+    }
+
+    private async Task<JsonObject> DescribeAsync(PlacedPart part)
+    {
+        StringBuilder text = new();
+        SortedSet<ulong> ids = [];
+        bool isDrawn = false;
+        bool isLamp = false;
+        bool isMarker = true;
+        Handle<Model> model = Handle<Model>.None;
+
+        // The part's components but its tags, which no render reads, with its transform where the domain put it.
+        IComponent[] components = [part.At, .. part.Part.Components.Where(held => held is not Transform and not Tags)];
+        foreach (IComponent component in components.OrderBy(held => held.GetType().Name, StringComparer.Ordinal))
+        {
+            Type type = component.GetType();
+            Result<JsonElement> written = Json.Write(component, type, includesDefaults: false);
+            if (!written.Ok)
+            {
+                Log.Error($"A {type.Name} of {part.Part.Name} is left out of its digest: {written.Error}");
+
+                continue;
+            }
+
+            text.Append(type.Name).Append('=').Append(written.Value.GetRawText()).Append('|');
+            FindIds(JsonNode.Parse(written.Value.GetRawText()), ids);
+            isDrawn |= component is Renderer;
+            isLamp |= component is PointLight;
+            isMarker &= component is Transform;
+            if (component is Renderer renderer)
+                model = renderer.Model;
+        }
+
+        foreach (ulong id in ids)
+        {
+            text.Append("asset ").Append(id).Append(' ').Append(GetAssetDigest(id)).Append('|');
+        }
+
+        string kind =
+            isDrawn ? "drawn"
+            : isLamp ? "lamp"
+            : isMarker ? "marker"
+            : "global";
+        Vector3 centre = part.At.Position;
+        float radius = 0;
+        if (isDrawn)
+        {
+            if (await GetModelSphereAsync(model).ConfigureAwait(false) is { } sphere)
+            {
+                Vector3 scale = Vector3.Abs(part.At.Scale);
+                centre = Vector3.Transform(sphere.Centre, part.At.Matrix);
+                radius = sphere.Radius * MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z));
+            }
+            else
+            {
+                // A model that does not load has no box, so it reaches each view.
+                kind = "global";
+            }
+        }
+
+        return new JsonObject
+        {
+            ["name"] = part.Part.Name,
+            ["kind"] = kind,
+            ["at"] = new JsonArray(centre.X, centre.Y, centre.Z),
+            ["radius"] = radius,
+            ["digest"] = Hash(text.ToString()),
+        };
+    }
+
+    // The digest of the files of an asset and of each asset that it depends on, each with its .meta, by their paths
+    // under the asset directories; "none" for an id that no file has.
+    private string GetAssetDigest(ulong id)
+    {
+        if (_assetDigests.TryGetValue(id, out string? known))
+            return known;
+
+        StringBuilder text = new();
+        foreach (ulong each in (ulong[])[id, .. assets.Database.GetDependencies(id, AssetManager.AllLevels).Order()])
+        {
+            if (!assets.Database.Index.ById.TryGetValue(each, out IndexedFile? found))
+                continue;
+
+            text.Append(found.Path).Append(' ').Append(GetFileDigest(found.File));
+            string meta = found.File + ".meta";
+            if (files.FileExists(meta))
+                text.Append(" meta ").Append(GetFileDigest(meta));
+
+            text.Append('|');
+        }
+
+        string digest = text.Length > 0 ? Hash(text.ToString()) : "none";
+        _assetDigests[id] = digest;
+
+        return digest;
+    }
+
+    private string GetFileDigest(string file)
+    {
+        _read.Add(file);
+        Result<byte[]> bytes = files.ReadBytes(file);
+        if (bytes.Ok)
+            return Convert.ToHexString(XxHash128.Hash(bytes.Value));
+
+        // A file that cannot be read now digests as unread, which no digest of its bytes matches.
+        Log.Warn($"{file} is unread in the digest: {bytes.Error}");
+
+        return "unread";
+    }
+
+    // The sphere around the box of a model's vertices, in its own space; null when it does not load, which it logs.
+    private async Task<(Vector3 Centre, float Radius)?> GetModelSphereAsync(Handle<Model> model)
+    {
+        if (_models.TryGetValue(model.Id, out (Vector3 Centre, float Radius)? known))
+            return known;
+
+        (Vector3 Centre, float Radius)? sphere = null;
+        Result<Model> loaded = await assets.LoadAsync(model, null, app.Lifetime).ConfigureAwait(false);
+        if (!loaded.Ok)
+            Log.Error($"Model {model.Id} has no box in the digest: {loaded.Error}");
+        else if (DomainQuery.GetBox(loaded.Value) is { } box)
+            sphere = ((box.Low + box.High) / 2, (box.High - box.Low).Length() / 2);
+
+        _models[model.Id] = sphere;
+
+        return sphere;
+    }
+}

@@ -19,7 +19,7 @@ namespace Magic.Graphics;
 /// Register each gem's parts as the gem is made, then pump them once a frame on the render thread. Logs and timings
 /// name a gem by its assembly, as the project lists it.
 /// </remarks>
-internal sealed class Rendering
+internal sealed class Rendering(DebugViews debugViews)
 {
     private const string Hook = "Render";
 
@@ -140,7 +140,10 @@ internal sealed class Rendering
         (_failedBefore, _failures) = (_failures, _failedBefore);
         _failures.Clear();
         ToldCount = 0;
-        RenderFrame once = new(frame, 0, this);
+
+        // The debug view is read once, so each step of the frame draws the same one.
+        DebugView? debugView = debugViews.ShownView;
+        RenderFrame once = new(frame, 0, debugView, this);
         (int first, int count) = _viewSteps.GetOffsetAndLength(_steps.Count);
         for (int i = 0; i < first; i++)
         {
@@ -154,7 +157,7 @@ internal sealed class Rendering
             if (view > 0)
                 graph.OrderPasses();
 
-            RenderFrame ofView = new(frame, view, this);
+            RenderFrame ofView = new(frame, view, debugView, this);
             // A gem whose last step is one of a view is timed after the last view, for all of them.
             for (int i = first; i < first + count; i++)
             {

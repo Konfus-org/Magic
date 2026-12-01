@@ -22,8 +22,10 @@ namespace Magic.CommandLine.Commands;
 /// A tool that draws the same scene reads this file, so that no tool reads a prefab, a material or a <c>.meta</c>
 /// itself. The values are Magic's own: left-handed, +Y up, metres, and the units of each component. Every entity of
 /// the live world is in it, with its world transform, its components as <c>query</c> prints them, and each handle as its
-/// id, path and type. A field that holds the default of its type is left out, as a file leaves it out; the components
-/// query prints the defaults.
+/// id, path, type and file. A field that holds the default of its type is left out, as a file leaves it out; the
+/// components query prints the defaults. With <c>--placed</c>, each entity is as the domain's files placed it: the
+/// components of its prefab part at its place in the world, and only the entities that the files placed. A gem that
+/// changes an entity as it runs, as MeshTiles gives a static entity its tiles, then changes nothing that it prints.
 /// </remarks>
 internal sealed class DomainQuery(App app, IFileSystem files, AssetManager assets, World world)
 {
@@ -35,7 +37,17 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
         [Option("--names", "Only the entities whose name starts with one of these, as --names ReferenceView Cabin")]
             string[] names,
         [Option("--tags", "Only the entities that hold one of these tags, as --tags render-reference spawn")]
-            string[] tags
+            string[] tags,
+        [Option(
+            "--placed",
+            "Each entity as the domain's files placed it, not as the live world holds it, and only those entities"
+        )]
+            bool placed = false,
+        [Option(
+            "--digest",
+            "One short row for each entity that the domain's files place: its kind, a sphere around it and a digest of what draws it"
+        )]
+            bool digest = false
     )
     {
         if (app.Project is not { } project)
@@ -46,7 +58,10 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
         }
 
         // The ECS is read on this thread; the assets that name and resolve what it holds are loaded after.
-        return DescribeAsync(project, ReadWorld(world), names, tags);
+        if (digest)
+            return DescribeDigestAsync(ReadWorld(world));
+
+        return DescribeAsync(project, ReadWorld(world), names, tags, placed);
     }
 
     /// <summary>
@@ -112,6 +127,25 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
         && owner.Index < parts.Length
             ? parts[owner.Index]
             : null;
+
+    /// <summary>
+    /// The box of the vertices of <paramref name="model"/> in its own space; null for a model with no vertex.
+    /// </summary>
+    internal static (Vector3 Low, Vector3 High)? GetBox(Model model)
+    {
+        Vector3 low = new(float.MaxValue);
+        Vector3 high = new(float.MinValue);
+        foreach (Mesh mesh in model.Meshes)
+        {
+            foreach (Vertex vertex in mesh.Vertices.Span)
+            {
+                low = Vector3.Min(low, vertex.Position);
+                high = Vector3.Max(high, vertex.Position);
+            }
+        }
+
+        return low.X <= high.X ? (low, high) : null;
+    }
 
     /// <summary>
     /// Each entity of <paramref name="world"/> with its components, boxed copies to print.
@@ -183,24 +217,30 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
         return left.Count > 0 ? left : null;
     }
 
+    private async Task<JsonObject?> DescribeDigestAsync(ImmutableArray<Spawned> spawned) =>
+        await new DomainDigest(app, files, assets, world).DescribeAsync(spawned).ConfigureAwait(false);
+
     private async Task<JsonObject?> DescribeAsync(
         Project project,
         ImmutableArray<Spawned> spawned,
         string[] named,
-        string[] tagged
+        string[] tagged,
+        bool isPlaced
     )
     {
         // The entities come first: each material that a slot of theirs holds is resolved while they are walked,
         // and the materials block then holds each one time, however many entities draw with it.
         Dictionary<ulong, Material> used = [];
-        JsonArray entities = await DescribeEntitiesAsync(spawned, named, tagged, used).ConfigureAwait(false);
+        HashSet<ulong> drawn = [];
+        JsonArray entities = await DescribeEntitiesAsync(spawned, named, tagged, isPlaced, used, drawn)
+            .ConfigureAwait(false);
 
         return new JsonObject
         {
             ["project"] = DescribeProject(project),
             ["entities"] = entities,
             ["materials"] = DescribeMaterials(used),
-            ["models"] = await DescribeModelsAsync(spawned).ConfigureAwait(false),
+            ["models"] = await DescribeModelsAsync(drawn).ConfigureAwait(false),
         };
     }
 
@@ -219,7 +259,9 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
         ImmutableArray<Spawned> spawned,
         string[] named,
         string[] tagged,
-        Dictionary<ulong, Material> used
+        bool isPlaced,
+        Dictionary<ulong, Material> used,
+        HashSet<ulong> drawn
     )
     {
         ImmutableDictionary<ulong, ImmutableArray<PlacedPart>> prefabs = await ReadPrefabsAsync(
@@ -233,9 +275,21 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
         // The engine hashes each name asked for, so no caller holds a hash of its own.
         Tag[] asked = [.. tagged.Where(tag => tag.Length > 0).Select(Tag.From)];
         JsonArray entities = [];
-        foreach (Spawned entity in spawned)
+        foreach (Spawned live in spawned)
         {
-            PlacedPart? part = FindPart(prefabs, entity);
+            PlacedPart? part = FindPart(prefabs, live);
+            if (isPlaced && part is null)
+                continue;
+
+            // A placed entity is as its prefab part placed it: the part's components, with its transform where the
+            // domain put it.
+            Spawned entity =
+                isPlaced && part is { } from
+                    ? live with
+                    {
+                        Components = [from.At, .. from.Part.Components.Where(component => component is not Transform)],
+                    }
+                    : live;
             string name = part?.Part.Name ?? string.Empty;
             if (named.Length > 0 && !named.Any(start => name.StartsWith(start, StringComparison.OrdinalIgnoreCase)))
                 continue;
@@ -253,12 +307,19 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
             if (DescribeTags(tags) is { Count: > 0 } tagNames)
                 described["tags"] = tagNames;
 
-            if (part is { } placed && DescribeBase(entity, placed) is { } held)
+            if (!isPlaced && part is { } placed && DescribeBase(entity, placed) is { } held)
                 described["base"] = held;
 
+            Renderer? renderer = entity
+                .Components.OfType<Renderer>()
+                .Select(drawer => (Renderer?)drawer)
+                .FirstOrDefault();
+            if (renderer is { } drawer && drawer.Model.Id != 0)
+                drawn.Add(drawer.Model.Id);
+
             if (
-                entity.Components.OfType<Renderer>().FirstOrDefault() is { Materials.Count: > 0 } renderer
-                && await DescribeSlotsAsync(renderer, used).ConfigureAwait(false) is { Count: > 0 } slots
+                renderer is { Materials.Count: > 0 } slotted
+                && await DescribeSlotsAsync(slotted, used).ConfigureAwait(false) is { Count: > 0 } slots
             )
                 described["slots"] = slots;
 
@@ -358,18 +419,13 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
         return materials;
     }
 
-    // Each model that a renderer draws, one time: where its origin is, and the material slot of each of its
-    // meshes, in the order that the model holds them. What the importer did to the file's axes, units and texture
-    // coordinates is the importer's own, and its gem prints it.
-    private async Task<JsonArray> DescribeModelsAsync(ImmutableArray<Spawned> spawned)
+    // Each model that a printed renderer draws, one time: where its origin is, the box of its vertices in its own
+    // space, and the material slot of each of its meshes, in the order that the model holds them. What the importer
+    // did to the file's axes, units and texture coordinates is the importer's own, and its gem prints it.
+    private async Task<JsonArray> DescribeModelsAsync(HashSet<ulong> drawn)
     {
         JsonArray models = [];
-        IEnumerable<ulong> drawn = spawned
-            .SelectMany(entity => entity.Components.OfType<Renderer>())
-            .Select(renderer => renderer.Model.Id)
-            .Where(id => id != 0)
-            .Distinct();
-        foreach (ulong id in drawn)
+        foreach (ulong id in drawn.Order())
         {
             Result<Model> loaded = await assets
                 .LoadAsync(new Handle<Model>(id), null, app.Lifetime)
@@ -399,6 +455,13 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
                 {
                     ["handle"] = DescribeHandle(id),
                     ["origin"] = Resolved(loaded.Value.Origin, typeof(Vector3)),
+                    ["bounds"] = GetBox(loaded.Value) is { } box
+                        ? new JsonObject
+                        {
+                            ["min"] = new JsonArray(box.Low.X, box.Low.Y, box.Low.Z),
+                            ["max"] = new JsonArray(box.High.X, box.High.Y, box.High.Z),
+                        }
+                        : null,
                     ["meshes"] = meshes,
                 }
             );
@@ -462,6 +525,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
 
         handle["path"] = found.Path;
         handle["type"] = found.Type;
+        handle["file"] = found.File;
     }
 
     /// <summary>

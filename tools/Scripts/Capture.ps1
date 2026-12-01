@@ -54,6 +54,7 @@ $commands = @(
     "set player.camera.fov $(Format-Number $fieldOfView)",
     "set Day.Hour $(Format-Number $Hour)",
     "wait $($settings.waitFrames.settle)",
+    "wait $(Format-Number $settings.waitSeconds.settle)s",
     "render-doc --frames $Frames",
     'wait 10s'
 )

@@ -1,0 +1,67 @@
+# ErrorReport
+
+ErrorReport writes an error report: one zip with what a person needs to see a fault again.
+
+## Use it
+
+- Push F8 in the game. The gem takes the screenshots first, then it opens the Error Report window. Type a note and
+  click Create. Close the window to stop with no report.
+- Or type `report <note>` in the console. The note is optional.
+
+The gem then writes the zip and opens its folder.
+
+The window needs a debug UI gem, such as ImGuiDebugUI. Without one, only the console command writes a report.
+
+## The zip
+
+The name is `Error_<domain>_<x>_<y>_<z>_<yyyyMMdd-HHmmss>.zip`: the open domains, the player's position and the
+local time. Each character that a file name can not hold on some OS becomes `_`.
+
+| File | What it holds |
+| --- | --- |
+| `screenshot.png` | The frame as it shows, before the window opens. |
+| `screenshot.pfm` | The light of the same frame before the exposure, in linear floats. |
+| `<time>_<process>.log` | The log of this run, up to the report. |
+| `note.txt` | The note. |
+| `report.json` | The state of the run. |
+
+`report.json` holds:
+
+- the time, the project and the domains;
+- the player's position and rotation;
+- the gems of the project;
+- `state`: each runtime state that the console reads, by its path, such as `Day.Hour`;
+- `lights`: each directional light, with its mode, its direction, its height over the horizon and its intensity;
+- `settings`: each setting, by its key;
+- `system`: the OS, the CPU architecture, the .NET runtime and the processor count;
+- `gpu`: the log lines that name the GPU, its driver and the API.
+
+## Settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `ErrorReport.Key` | `KeyF8` | The key that opens the window. |
+| `ErrorReport.Folder` | empty | The folder of the reports. Empty is `Magic/Bug Reports` in the user's local application data. |
+| `ErrorReport.IncludesHdrScreenshot` | `true` | Adds `screenshot.pfm`, about 25 MB at 1080p before the zip compresses it. |
+| `ErrorReport.OpensFolder` | `true` | Opens the folder when a report is written. |
+
+The default folder on each OS:
+
+| OS | Folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Magic\Bug Reports` |
+| macOS | `~/Library/Application Support/Magic/Bug Reports` |
+| Linux | `$XDG_DATA_HOME/Magic/Bug Reports`, or `~/.local/share/Magic/Bug Reports` |
+
+The file manager then shows the zip: Explorer and Finder select it, and `xdg-open` opens its folder on Linux.
+
+A Magic that a packaged Windows app starts (MSIX, such as the Claude desktop app) writes under the local application
+data into that package's own store, `Packages/<package>/LocalCache/Local/Magic`. Explorer does not see that store, so the
+gem gives Explorer the real path of the zip, which Windows gives for an open handle to it.
+
+## How it works
+
+1. The capture reads the state on the game thread, and asks the renderer for the screenshots of the next frame
+   (`ScreenshotRequested`).
+2. It waits up to 15 s for each screenshot file. A screenshot that does not come is left out, with a warning.
+3. Create reads the log, puts the files in the zip, writes it, and deletes the screenshots.

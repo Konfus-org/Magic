@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A gem: Magic loads it from Gems/Upscaling/Upscaling.dll when a project lists Upscaling. -->
+  <PropertyGroup>
+    <!-- Shown beside the gem as Magic starts it. -->
+    <Description>AMD FidelityFX Super Resolution 2.2: the world draws smaller, and FSR2 upscales each view to its output size from the jittered frames, the depth and the motion vectors, then sharpens it with RCAS. A project lists it in place of TemporalAntiAliasing.</Description>
+    <Version>1.0.0</Version>
+    <Authors>Konfus</Authors>
+    <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its interfaces, and
+         the renderer that a project lists beside it, whose views it upscales. -->
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/ForwardRendering/ForwardRendering.csproj"
+      Private="false"
+    />
+  </ItemGroup>
+</Project>

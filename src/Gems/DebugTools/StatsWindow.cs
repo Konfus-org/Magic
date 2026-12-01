@@ -165,6 +165,17 @@ internal sealed class StatsWindow(IDebugUI ui)
         double processBytes = privateBytes > 0 ? privateBytes : workingSetBytes;
         string gpuMemory = gpuBytes > 0 ? FormatGigabytes(", GPU", gpuBytes) : string.Empty;
         memory.SetLabel($"Memory: {FormatGigabytes("RAM", processBytes)}{gpuMemory}");
+
+        // The RAM in two parts: the memory that the GC heap committed at its last collection, and the rest, which
+        // native libraries and the GPU driver hold. Before the first collection, the GC has no number to give.
+        double gcBytes = GC.GetGCMemoryInfo().TotalCommittedBytes;
+        if (processBytes > 0 && gcBytes > 0)
+        {
+            double nativeBytes = Math.Max(processBytes - gcBytes, 0);
+            memory.Lines.Add(
+                $"RAM: .NET GC heap {FormatAmount(gcBytes, "By")}, native and driver {FormatAmount(nativeBytes, "By")}"
+            );
+        }
         foreach (Section part in memory.Children)
         {
             part.SetLabel(part.Amount > 0 ? $"{part.Name}: {FormatAmount(part.Amount, "By")}" : part.Name);

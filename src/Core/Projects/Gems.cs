@@ -84,7 +84,12 @@ internal sealed class Gems : Disposable
     /// </summary>
     private readonly JsonArray _started = [];
 
-    private readonly Rendering _rendering = new();
+    /// <summary>
+    /// The debug views that the gems register, which the gems take as a service and the console shows.
+    /// </summary>
+    private readonly DebugViews _debugViews = new();
+
+    private readonly Rendering _rendering;
 
     /// <summary>
     /// The frame every gem's Render records into, which the GPU provider presents. Render thread.
@@ -164,6 +169,12 @@ internal sealed class Gems : Disposable
         _world = world;
         _events = events;
         _threads = threads;
+        _rendering = new Rendering(_debugViews);
+        services.AddSingleton(_debugViews);
+        services.AddSingleton<IRuntimeStateReader>(states);
+
+        // The console's DebugViews.All and DebugViews.Shown.
+        Track(states.Register(_debugViews));
         List<RegisteredGem> registered = GemRegistry.Register(assemblies, files, listed, services);
 
         // Never disposed, since its singletons are the gems, which Dispose ends.

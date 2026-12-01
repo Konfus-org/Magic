@@ -55,3 +55,16 @@ public enum GpuAccess : byte
     /// </summary>
     HostRead,
 }
+
+public static class GpuAccessExtensions
+{
+    /// <summary>
+    /// Whether two uses of a resource as <paramref name="access"/> need no barrier between them: a read that leaves
+    /// the resource and its layout as they are.
+    /// </summary>
+    /// <remarks>
+    /// A write after a write still needs a barrier, so that the second sees the first.
+    /// </remarks>
+    public static bool IsSharedRead(this GpuAccess access) =>
+        access is GpuAccess.ShaderRead or GpuAccess.Indirect or GpuAccess.Index or GpuAccess.CopySource;
+}

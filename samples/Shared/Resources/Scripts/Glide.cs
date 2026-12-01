@@ -8,24 +8,42 @@ using Magic.Worlds;
 namespace Magic.SamplesShared.Resources.Scripts;
 
 /// <summary>
-/// Moves its entity along its own right axis at a steady rate, in the time of the world, so it stands still while the
-/// world is paused.
+/// Moves its entity along its own right axis and its own forward axis at steady rates, in the time of the world, so it
+/// stands still while the world is paused.
 /// </summary>
 public sealed class Glide(Entity owner, World world) : IBehavior
 {
+    private double _movedSec;
+
     /// <summary>
     /// Metres a second. A positive value moves the entity to its own right.
     /// </summary>
     public float MetresPerSec { get; set; } = 1;
 
+    /// <summary>
+    /// Metres a second along the way the entity faces, its own +Z axis, as a camera looks. A positive value moves it
+    /// forward.
+    /// </summary>
+    public float ForwardMetresPerSec { get; set; }
+
+    /// <summary>
+    /// Seconds of the world's time after which it stops, so that it ends where it was sent however late it is told to
+    /// stop; 0 for never.
+    /// </summary>
+    public float Seconds { get; set; }
+
     public void Update(in Frame frame)
     {
-        // A paused world, or no speed, leaves the entity unchanged, so its renderer uploads nothing.
-        if (frame.SimDeltaSec <= 0 || MetresPerSec == 0)
+        // A paused world, no speed, or a glide that is over leaves the entity unchanged, so its renderer uploads nothing.
+        bool isOver = Seconds > 0 && _movedSec >= Seconds;
+        if (frame.SimDeltaSec <= 0 || (MetresPerSec == 0 && ForwardMetresPerSec == 0) || isOver)
             return;
 
+        double step = Seconds > 0 ? Math.Min(frame.SimDeltaSec, Seconds - _movedSec) : frame.SimDeltaSec;
+        _movedSec += step;
         ref Transform transform = ref world.Mutate<Transform>(owner);
         Vector3 right = Vector3.Transform(Vector3.UnitX, transform.Rotation);
-        transform.Position += right * (MetresPerSec * (float)frame.SimDeltaSec);
+        Vector3 forward = Vector3.Transform(Vector3.UnitZ, transform.Rotation);
+        transform.Position += ((right * MetresPerSec) + (forward * ForwardMetresPerSec)) * (float)step;
     }
 }

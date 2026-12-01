@@ -1,0 +1,16 @@
+{
+    "shader": { "id": 4125894954893300900 },
+    "params": {
+        "skyTopColor": { "r": 0.1226, "g": 0.17391, "b": 0.26327, "a": 1 },
+        "skyHorizonColor": { "r": 0.37529, "g": 0.3876, "b": 0.40753, "a": 1 },
+        "skyCurve": { "x": 0.15 },
+        "skyEnergyMultiplier": { "x": 1 },
+        "groundBottomColor": { "r": 0.0331, "g": 0.02425, "b": 0.01593, "a": 1 },
+        "groundHorizonColor": { "r": 0.37529, "g": 0.3876, "b": 0.40753, "a": 1 },
+        "groundCurve": { "x": 0.02 },
+        "groundEnergyMultiplier": { "x": 1 },
+        "sunAngleMax": { "x": 30 },
+        "sunCurve": { "x": 0.15 },
+        "energyMultiplier": { "x": 1 }
+    }
+}

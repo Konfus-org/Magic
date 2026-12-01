@@ -11,6 +11,15 @@
             "children": [
                 {"name": "Doorstep", "components": {"Transform": {"position": {"x": 0, "y": 0.05, "z": -3.7}, "scale": {"x": 0.9, "y": 0.4, "z": 0.4}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300064}]}}}
             ]},
+        // The room keeps the sky out where the sky occlusion map cannot: under the apex of the roof. One box holds the
+        // air of the room up to the eaves, and one box under each slope of the roof holds it up to 2 cm under the roof's
+        // top, so the outside of the roof still sees the sky. The boxes stop inside the logs, so the outside of the
+        // walls keeps the sky; the walls themselves take the sky occlusion map's cover, which holds there. Each face
+        // that ends in a wall is at least the blend distance past the wall's inner face and in front of its outer face:
+        // at the gables, 4.0 m from the middle, between the boards' inner face at 3.94 m and their outer face at 4.02 m.
+        {"name": "Room sky volume", "components": {"Transform": {"position": {"x": 0, "y": 1.8, "z": 0}, "scale": {"x": 8.0, "y": 3.0, "z": 6.1}}, "Volume": {"blendDistance": 0.05}, "SkyOcclusionVolume": {"skyDiffuse": 0, "skySpecular": 0}}},
+        {"name": "Roof sky volume +Z", "components": {"Transform": {"position": {"x": 0, "y": 3.204, "z": 0.643}, "rotation": {"x": 0.309017, "y": 0, "z": 0, "w": 0.951057}, "scale": {"x": 8.0, "y": 3.0, "z": 3.770}}, "Volume": {"blendDistance": 0.05}, "SkyOcclusionVolume": {"skyDiffuse": 0, "skySpecular": 0}}},
+        {"name": "Roof sky volume -Z", "components": {"Transform": {"position": {"x": 0, "y": 3.204, "z": -0.643}, "rotation": {"x": -0.309017, "y": 0, "z": 0, "w": 0.951057}, "scale": {"x": 8.0, "y": 3.0, "z": 3.770}}, "Volume": {"blendDistance": 0.05}, "SkyOcclusionVolume": {"skyDiffuse": 0, "skySpecular": 0}}},
         // A light wool carpet, 1 cm thick, on the floor at 0.45 in the middle of the room: its bounce light shows on
         // the walls and the ceiling.
         {"name": "Carpet", "components": {"Transform": {"position": {"x": 0.2, "y": 0.455, "z": -0.2}, "scale": {"x": 1.4, "y": 0.005, "z": 1.0}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300124}]}}},
@@ -19,7 +28,7 @@
         // The shelf is the one thing the half turn does not fit: it already backs on to its model's +z, so a turn
         // puts its open side in the wall and leaves its back board standing on the room's side of the logs.
         {"name": "Shelf", "components": {"Transform": {"position": {"x": -2.9, "y": 0.45, "z": 2.84}}, "Renderer": {"model": {"id": 300054}, "materials": [{"id": 300068}]}}},
-        {"name": "Lantern", "components": {"Transform": {"position": {"x": 1.55, "y": 1, "z": 0.6}, "rotation": {"x": 0, "y": 1, "z": 0, "w": 0}, "scale": {"x": 1.6, "y": 1.6, "z": 1.6}}, "Renderer": {"model": {"id": 300055}, "materials": [{"id": 300069}, {"id": 300070}], "isShadowless": true}}},
+        {"name": "Lantern", "components": {"Transform": {"position": {"x": 1.55, "y": 1, "z": 0.6}, "rotation": {"x": 0, "y": 1, "z": 0, "w": 0}, "scale": {"x": 1.6, "y": 1.6, "z": 1.6}}, "Renderer": {"model": {"id": 300055}, "materials": [{"id": 300069}, {"id": 300070}]}}},
         {"name": "Lantern light", "tags": ["lantern"], "components": {"Transform": {"position": {"x": 1.55, "y": 1.17, "z": 0.6}}, "PointLight": {"color": {"r": 1, "g": 0.402, "b": 0.083}, "intensity": 320, "range": 12}, "ScriptContainer": [{"id": 100330, "depth": 0.1}]}},
         {"name": "Ash", "components": {"Transform": {"position": {"x": 3.45, "y": 0.525, "z": 0}, "scale": {"x": 0.16, "y": 0.03, "z": 0.27}}, "Renderer": {"model": {"id": 517}, "materials": [{"id": 300073}]}}},
         {"name": "Coal", "components": {"Transform": {"position": {"x": 3.45, "y": 0.545, "z": 0.0}, "rotation": {"x": 0, "y": 0.30071, "z": 0, "w": 0.95372}, "scale": {"x": 0.095, "y": 0.055, "z": 0.085}}, "Renderer": {"model": {"id": 517}, "materials": [{"id": 300071}]}}},

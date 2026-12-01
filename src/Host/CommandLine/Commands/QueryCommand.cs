@@ -14,7 +14,7 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 /// <remarks>
 /// A subject is a command under it, as <c>query domain</c>. A first word that is no subject is a path: the key or the
-/// category of a setting, a property of the runtime state of a part (<see cref="Configuration.IRuntimeState"/>), or a value of an entity. A
+/// category of a setting, a property of the runtime state of a part (<see cref="IRuntimeState"/>), or a value of an entity. A
 /// tool reads the JSON instead of working the values out again, and <c>--out</c> writes it to a file.
 /// </remarks>
 internal static class QueryCommand

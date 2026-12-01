@@ -326,8 +326,8 @@ class Build:
         self.stage = self.text = 'the component types and the light of Magic'
         yield
         opened = [f'open {domain}', 'wait loaded'] if domain else []
-        printed = run_queries(project_path, [(*opened, 'query components'), ('query DeferredRendering.Sun',),
-                                             ('query ProceduralSky.Brightness',)])
+        printed = run_queries(project_path, [(*opened, 'query components'), ('query ForwardRendering.Sun',),
+                                             ('query ForwardRendering.SkyBrightness',)])
         self.schema = read_schema(printed[0])
         keep_schema(self.scene, self.schema)
         self.sun = lit_by(printed[1]['value'])
@@ -401,7 +401,7 @@ def import_domain(project_path, domain=None, scene=None):
 
 def set_hour(domain, sun, brightness, altitude):
     """The light of one hour, in the place of the light that the domain's files hold, from what Magic's
-    `query DeferredRendering.Sun` prints at that hour (lights.lit_by): the sun or the moon as a lamp, with the sky that
+    `query ForwardRendering.Sun` prints at that hour (lights.lit_by): the sun or the moon as a lamp, with the sky that
     it lights, so many metres over the ground. It gives back which of the two lights the world. A slice that
     exaggerates the look of an hour changes this one function."""
     scene = domain.scene

@@ -1,0 +1,10 @@
+{
+    // The lantern's glass: a warm, clear pane that the flame inside lights. Light goes through it, so it casts no
+    // shadow.
+    "shader": { "id": 10004 },
+    "params": {
+        "color": { "r": 1, "g": 0.85, "b": 0.6, "a": 1 },
+        "clarity": { "x": 0.9 },
+        "roughness": { "x": 0.1 }
+    }
+}

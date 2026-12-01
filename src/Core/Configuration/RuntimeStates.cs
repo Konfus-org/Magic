@@ -18,7 +18,7 @@ namespace Magic.Configuration;
 /// It lasts for the whole process, so a part that is made again in the next run of the same project gets back the
 /// values that the last one left. Nothing of it goes to disk. Use it on the game thread.
 /// </remarks>
-internal sealed class RuntimeStates(App app)
+internal sealed class RuntimeStates(App app) : IRuntimeStateReader
 {
     /// <summary>
     /// Each part that the run holds, by its category.
@@ -37,6 +37,21 @@ internal sealed class RuntimeStates(App app)
     /// Each part that the run holds.
     /// </summary>
     public IEnumerable<RuntimeState> All => _registered.Values;
+
+    public JsonObject ReadAll()
+    {
+        JsonObject all = [];
+        foreach (RuntimeState state in _registered.Values.OrderBy(state => state.Category, StringComparer.Ordinal))
+        {
+            foreach (RuntimeProperty property in state.Properties)
+            {
+                Result<JsonElement> value = Json.Write(property.Info.GetValue(state.Value), property.Info.PropertyType);
+                all[$"{state.Category}.{property.Name}"] = value.Ok ? JsonNode.Parse(value.Value.GetRawText()) : null;
+            }
+        }
+
+        return all;
+    }
 
     /// <summary>
     /// The part whose category is the first word of <paramref name="path"/>, as <c>Window</c> of <c>Window.Title</c>;

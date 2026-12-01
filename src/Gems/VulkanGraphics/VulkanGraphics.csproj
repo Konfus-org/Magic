@@ -14,6 +14,35 @@
     <!-- The API over the system's Vulkan loader; the one native library that is a package (CODE_STANDARDS, Ground rules). -->
     <PackageReference Include="Vortice.Vulkan" />
   </ItemGroup>
+  <!-- AMD's Vulkan Memory Allocator, VMA, built from its own repository: its one source compiles its implementation,
+       and it finds the Vulkan functions through the loader at run time, so it links to no Vulkan library. It reads
+       Vulkan's headers, from Khronos, as it is compiled and bound. Its Vulkan types are bound as Vortice's, the API
+       the gem already calls. -->
+  <ItemGroup>
+    <NativeLibrary
+      Include="VulkanHeaders"
+      Repository="https://github.com/KhronosGroup/Vulkan-Headers"
+      Tag="v1.4.369"
+      IncludePath="include"
+      HeadersOnly="true"
+    />
+    <NativeLibrary
+      Include="vma"
+      DependsOn="VulkanHeaders"
+      Repository="https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator"
+      Tag="v3.5.0"
+      Sources="src/VmaUsage.cpp"
+      Headers="include/vk_mem_alloc.h"
+      IncludePath="include"
+      Language="c++"
+      Defines="VMA_STATIC_VULKAN_FUNCTIONS=0;VMA_DYNAMIC_VULKAN_FUNCTIONS=1"
+      Class="Vma"
+      Remaps="VkInstance_T*=VkInstance;VkPhysicalDevice_T*=VkPhysicalDevice;VkDevice_T*=VkDevice;
+              VkBuffer_T*=VkBuffer;VkImage_T*=VkImage;VkDeviceMemory_T*=VkDeviceMemory;VkCommandBuffer_T*=VkCommandBuffer;
+              PFN_vkGetInstanceProcAddr=void*;PFN_vkGetDeviceProcAddr=void*"
+      Usings="Vortice.Vulkan"
+    />
+  </ItemGroup>
   <ItemGroup>
     <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its interfaces. -->
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />

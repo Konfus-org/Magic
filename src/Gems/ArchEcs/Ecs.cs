@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -654,6 +655,11 @@ public sealed class Ecs : Disposable, IEcs
             Activator.CreateInstance(typeof(Typed<>).MakeGenericType(type)) as ColumnWriter
             ?? throw new InvalidOperationException($"No column writer for {type.Name}.");
 
+        [SuppressMessage(
+            "Performance",
+            "CA1812:Avoid uninstantiated internal classes",
+            Justification = "Create makes it by reflection, for each component type."
+        )]
         private sealed class Typed<T> : ColumnWriter
             where T : unmanaged, IComponent
         {

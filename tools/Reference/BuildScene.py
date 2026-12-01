@@ -163,14 +163,14 @@ def query_light(view, hours):
     None, the lights are where the world has them once it is loaded. One run of Magic answers every hour."""
     held = [[] if hour is None else [f'set Day.Hour {hour:g}', 'wait 2s'] for hour in hours]
     answers = run_queries(project_path(view),
-                          [(*lines, 'query DeferredRendering.Sun') for lines in held]
-                          + [('query ProceduralSky.Brightness',)])
+                          [(*lines, 'query ForwardRendering.Sun') for lines in held]
+                          + [('query ForwardRendering.SkyBrightness',)])
     return {hour: lit_by(answers[at]['value']) for at, hour in enumerate(hours)}, answers[-1]['value']
 
 
 def set_view(domain, view, sun, brightness, pose):
     """Everything one picture changes: the camera at the pose of the view, and the light of the hour, from what
-    `query DeferredRendering.Sun` prints at it."""
+    `query ForwardRendering.Sun` prints at it."""
     if CAMERA_NAME in bpy.data.objects:
         bpy.data.objects.remove(bpy.data.objects[CAMERA_NAME], do_unlink=True)
     position = place_camera(domain.scene, view, pose)

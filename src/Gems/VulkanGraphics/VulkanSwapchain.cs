@@ -123,7 +123,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         foreach (GpuTexture texture in _textures)
         {
             if (_resources.Textures.Remove(texture.Id) is { } removed)
-                _resources.Free(new(texture.Id, removed));
+                _resources.Free(new VulkanFrames.Trash(texture.Id, removed));
         }
 
         foreach (VkSemaphore semaphore in _rendered)

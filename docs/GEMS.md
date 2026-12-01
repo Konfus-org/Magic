@@ -81,6 +81,8 @@ the item. To make a new gem with the item, use the `--native` option of the gem 
 - Make a callback an `[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]` method.
 - For a C API declared in C++ headers, set the `Language` metadata of the item to `c++`.
 - To leave out a declaration, list it in the `Unbound` metadata of the item, with a comment that tells why.
+- When a header uses the types of an API that the project binds already, such as Vulkan's, name the C# types in the
+  `Remaps` metadata of the item (`VkDevice_T*=VkDevice`), and their namespace in `Usings`.
 - To run the generator by hand, run `ClangSharpPInvokeGenerator @<library>.bindings.rsp`. The build writes this file
   in the intermediate folder of the project.
 
@@ -192,6 +194,27 @@ to the console ([CLI](CLI.md#the-run)).
   that the snapshot refers to cannot free. Without this gem, the console has no `save <name>` or `load <name>`, and a
   restart of the run keeps no world state: the log says so and the entry point opens again.
 - Format changes are a new version. Old saves do not load.
+
+### MeshTiles
+
+Cuts each large mesh of an entity tagged `static` into tiles on its domain's grid as the domain loads, so the culling
+and the shadow maps keep only the tiles that a view sees ([README](../src/Gems/Rendering/MeshTiles/README.md)).
+
+- A tile is the chunk size over `MeshTiles.TilesPerChunk` (32 m), and the tiles join into a quadtree of nodes of at
+  most 8192 triangles. A mesh in one tile stays whole.
+- The tiled model is registered in memory, and each static entity gets it when the domain arrived.
+
+### ErrorReport
+
+Writes an error report: one zip that holds what a person needs to see a fault again. It adds `report [note]` to the
+console, and a key that opens the report window ([README](../src/Gems/ErrorReport/README.md)).
+
+- F8 (`ErrorReport.Key`) takes the screenshots, then opens the window. Type a note and click Create.
+- A report is `Error_<domain>_<x>_<y>_<z>_<yyyyMMdd-HHmmss>.zip`, by default in `Magic/Bug Reports` under the local
+  application data of the user (`ErrorReport.Folder`).
+- The zip holds `screenshot.png`, `screenshot.pfm` (the light before the exposure), the log of the run, `note.txt` and
+  `report.json`. `report.json` holds the player's transform, the domains, the gems, the runtime state (`Day.Hour`
+  among it), each setting, the OS and the GPU with its driver.
 
 ### AssimpModelImporter
 
@@ -339,6 +362,17 @@ settings of the gem are in `VulkanGraphicsSettings`. `query Window` and `query R
   the Vulkan loader finds it. It logs what the layer reports ([Vulkan validation](DEBUGGING.md#vulkan-validation)).
 - The gem publishes the GPU time of each pass and each frame, and the memory, on its `Magic.Gems.VulkanGraphics` meter.
   The tags of the meter name the Vulkan version, the GPU, its kind and its driver.
-- The memory in use is what the driver says that the process holds on the GPU, if the driver has
-  `VK_EXT_memory_budget`. Otherwise, it is what the resources hold. The `source` tag says which.
-- The allocated gauge is what the resources and the upload memory hold.
+- The gem splits the memory of the allocator's blocks by the kind of heap. The blocks include their free space. Thus
+  they can be more than the bytes of the resources, which `query vram` gives.
+  - `gpu.memory.usage` is the VRAM: the blocks in the heaps that are device-local.
+  - `gpu.memory.host` is the system RAM that the GPU can read, such as the upload memory: the blocks in the other
+    heaps.
+  - `gpu.memory.blocks` counts the blocks in all heaps.
+- On most GPUs with unified memory, each heap is device-local. Thus all of their memory is VRAM, and the host gauge
+  is 0. Some, such as AMD's APUs, also have a heap of system RAM, which the host gauge counts.
+- If the driver has `VK_EXT_memory_budget`, the gem also publishes what the driver says of the device-local heaps:
+  - `gpu.memory.driver_usage` is the VRAM that the process holds. It includes the window's images and the driver's
+    own memory, so it can be more than the VRAM gauge.
+  - `gpu.memory.driver_budget` is the VRAM that the process can hold before the driver moves memory to system RAM.
+- The memory of each buffer and texture comes from AMD's Vulkan Memory Allocator, which puts many resources in one
+  block. `query vram` prints the bytes of each resource by its name.

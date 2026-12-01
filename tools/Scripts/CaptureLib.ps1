@@ -25,6 +25,12 @@ function Get-Turned([double[]] $Rotation, [double] $Degrees) {
     )
 }
 
+# The camera's own forward axis, which is where a jump starts from: the third column of the rotation's matrix.
+function Get-ForwardAxis([double[]] $Rotation) {
+    $x, $y, $z, $w = $Rotation
+    return @((2 * ($x * $z + $y * $w)), (2 * ($y * $z - $x * $w)), (1 - 2 * ($x * $x + $y * $y)))
+}
+
 # The camera's own right axis, which is where a strafe goes: the first column of the rotation's matrix.
 function Get-RightAxis([double[]] $Rotation) {
     $x, $y, $z, $w = $Rotation
@@ -65,19 +71,26 @@ function Get-RotationCommand([double[]] $Rotation) {
 }
 
 # The command that turns and moves the camera, with the Spin and the Glide script of the shared sample. Both step by
-# the frame's own time, so the speeds are of real time whatever the frame rate is. The player's own controller is kept,
-# because the command sets the whole list.
-function Get-MoveCommand([object] $Scene, [double] $DegreesPerSecond, [double] $MetresPerSecond) {
+# the frame's own time, so the speeds are of real time whatever the frame rate is. The Glide script moves the camera to
+# its right at $MetresPerSecond and forward at $ForwardMetresPerSecond. The player's own controller is kept, because
+# the command sets the whole list.
+function Get-MoveCommand([object] $Scene, [double] $DegreesPerSecond, [double] $MetresPerSecond,
+        [double] $ForwardMetresPerSecond = 0, [double] $Seconds = 0) {
     return [string]::Format($script:Invariant,
-        'set player.scriptcontainer ''[{{"id":{0},"degreesPerSec":{1}}},{{"id":{2},"metresPerSec":{3}}},' +
-        '{{"id":{4}}}]''', $Scene.spinScript, $DegreesPerSecond, $Scene.glideScript, $MetresPerSecond,
+        'set player.scriptcontainer ''[{{"id":{0},"degreesPerSec":{1}}},' +
+        '{{"id":{2},"metresPerSec":{3},"forwardMetresPerSec":{4},"seconds":{5}}},{{"id":{6}}}]''', $Scene.spinScript,
+        $DegreesPerSecond, $Scene.glideScript, $MetresPerSecond, $ForwardMetresPerSecond, $Seconds,
         $Scene.controllerScript)
 }
 
 # The commands that hold the cabin's own moving props where its Cycles reference has them: the fire and the lantern at
 # the strength the prefab gives them, because their Flicker script moves it every frame. Every frame that a row reads holds them there, so the two pictures show the same scene.
-function Get-HeldSceneCommands([object] $Scene) {
+function Get-HeldSceneCommands([object] $Scene, [double] $Floor) {
     return @(
+        # The ambient floor, white, so the run draws the floor that the leak rows know (tools/Reference/Compare.py): the
+        # scene's own part of middle grey, or none in a view of leak points alone, whose rows then measure all the light.
+        "set Rendering.AmbientFloor $(Format-Number $Floor)",
+        'set Rendering.AmbientFloorColor ''{"r":1,"g":1,"b":1,"a":1}''',
         'set fire.scriptcontainer ''[]''',
         "set fire.pointlight.intensity $(Format-Number $Scene.fireIntensity)",
         'set lantern.scriptcontainer ''[]''',
@@ -125,6 +138,13 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     $pictures = [Collections.Generic.List[string]]::new()
     $moves = [Collections.Generic.List[object]]::new()
 
+    # The wait of one kind: its frames, so that a GPU that other runs share still draws them, then its seconds, so that
+    # what settles over time, as the eye's adaptation does, settles the same at any frame rate.
+    function Add-Wait([string] $Kind) {
+        $commands.Add("wait $($waits.$Kind)")
+        if (Test-Field $Settings.waitSeconds $Kind) { $commands.Add("wait $(Format-Number $Settings.waitSeconds.$Kind)s") }
+    }
+
     # Each HDR frame, with the label that names what it holds. A frame takes a frame's time to write, so one frame of
     # waiting follows each.
     function Add-Frames([int] $Count, [string] $Label) {
@@ -150,7 +170,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
         $commands.Add((Get-MoveCommand $scene 0 0))
         $commands.Add($Back)
         $commands.Add('wait 2')
-        Get-HeldSceneCommands $scene | ForEach-Object { $commands.Add($_) }
+        Get-HeldSceneCommands $scene $floor | ForEach-Object { $commands.Add($_) }
         Add-Frames $frames.moveHeld "$Label-held"
         $moves.Add(@{ label = $Label; revealed = $Revealed; moving = "$Label-moving"; held = "$Label-held"
             still = 'still' })
@@ -159,6 +179,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     # The player's own Spin turns the camera from the first frame, so it is stopped and the camera put at the view
     # before any wait. The lights of the hour and the held props follow at once, so that the one settle wait after
     # them settles the picture that the rows read.
+    $floor = if (Test-LeakView $ViewJson) { 0 } else { [double] $scene.ambientFloor }
     $commands.Add((Get-MoveCommand $scene 0 0))
     $commands.Add((Get-PositionCommand $Pose.position))
     $commands.Add((Get-RotationCommand $Pose.rotation))
@@ -166,7 +187,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
         else { [double] $Settings.fieldOfView }
     $commands.Add("set player.camera.fov $(Format-Number $fieldOfView)")
     $Lights | ForEach-Object { $commands.Add($_) }
-    Get-HeldSceneCommands $scene | ForEach-Object { $commands.Add($_) }
+    Get-HeldSceneCommands $scene $floor | ForEach-Object { $commands.Add($_) }
 
     # A view with an opening stops what moves it, opens it while the light floods in, and shuts it before the settle
     # wait, so the rows read the light that is left a few seconds after it shut.
@@ -181,7 +202,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
         }
     }
 
-    $commands.Add("wait $($waits.settle)")
+    Add-Wait 'settle'
     $commands.Add("query stats gpu --out `"$Stats`"")
 
     Add-Frames $frames.still 'still'
@@ -190,7 +211,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     $places = @(Get-Places $Pose $Settings.angleDegrees -AtItsPoseAlone:(Test-LeakView $ViewJson))
     foreach ($place in @($places | Where-Object { $_.ContainsKey('side') })) {
         $commands.Add((Get-RotationCommand @($place.pose[3..6])))
-        $commands.Add("wait $($waits.angle)")
+        Add-Wait 'angle'
         Add-Frames $frames.angle $place.side
     }
 
@@ -200,19 +221,19 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     # and the camera first goes back to the view and settles there again.
     if ($places.Count -gt 1) {
         $commands.Add((Get-RotationCommand $Pose.rotation))
-        $commands.Add("wait $($waits.settle)")
+        Add-Wait 'settle'
     }
-    $commands.Add('set DeferredRendering.RenderView IndirectDiffuse')
+    $commands.Add('set DebugViews.Shown ForwardRendering.IndirectDiffuse')
     $commands.Add("wait $($waits.term)")
     Add-Frames $frames.term 'indirect'
     foreach ($term in 'Albedo', 'Normal') {
-        $commands.Add("set DeferredRendering.RenderView $term")
+        $commands.Add("set DebugViews.Shown ForwardRendering.$term")
         $commands.Add("wait $($waits.term)")
         $commands.Add('screenshot')
         $commands.Add('wait 2')
         $pictures.Add($term.ToLowerInvariant())
     }
-    $commands.Add('set DeferredRendering.RenderView Final')
+    $commands.Add('set DebugViews.Shown Final')
     $commands.Add("wait $($waits.term)")
 
     if ($Tier -eq 'Full') {
@@ -235,10 +256,53 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
             Add-Move 'strafe' (Get-PositionCommand $start) (Get-MoveCommand $scene 0 ($metres / $over)) $over `
                 (Get-PositionCommand $Pose.position) $null
         }
+        # The jump of a view that asks for one: the camera settles the distance in front of the view, nearer to what
+        # it looks at, and then goes back to the view's pose in one frame. The frames from the first one after the jump
+        # show whatever the renderer fitted to the near place and has not fitted again yet, such as shadow cascades
+        # fitted to a depth range that the GPU gave a few frames late.
+        if (Test-Field $ViewJson 'jump') {
+            $forward = Get-ForwardAxis $Pose.rotation
+            $near = @(0, 1, 2 | ForEach-Object { $Pose.position[$_] + $forward[$_] * [double] $ViewJson.jump.meters })
+            $commands.Add((Get-PositionCommand $near))
+            Add-Wait 'settle'
+            Add-Frames $frames.moving 'jump-moving'
+            $commands.Add((Get-PositionCommand $Pose.position))
+            Add-Frames $frames.moveHeld 'jump-held'
+            $moves.Add(@{ label = 'jump'; revealed = $null; moving = 'jump-moving'; held = 'jump-held'
+                still = 'still' })
+        }
+        # The walk of a view that asks for one: the camera settles the distance behind the view and walks forward to
+        # its pose, through a doorway for a view inside a room. Its frames spread over the walk, one every so often, so
+        # that the eye sees each step of the way in: a pop, a lag or a leak along it. The frames held after it show
+        # what settles late.
+        if (Test-Field $ViewJson 'walk') {
+            $metres = [double] $ViewJson.walk.meters
+            $over = [double] $ViewJson.walk.seconds
+            $count = [int] $ViewJson.walk.frames
+            $forward = Get-ForwardAxis $Pose.rotation
+            $start = @(0, 1, 2 | ForEach-Object { $Pose.position[$_] - $forward[$_] * $metres })
+            $commands.Add((Get-PositionCommand $start))
+            Add-Wait 'settle'
+            Get-MovingSceneCommands $scene | ForEach-Object { $commands.Add($_) }
+            # The glide stops itself after the walk's seconds, so the frames, which take time to write, never carry the
+            # camera past the view's pose.
+            $commands.Add((Get-MoveCommand $scene 0 0 ($metres / $over) $over))
+            for ($i = 0; $i -lt $count; $i++) {
+                Add-Frames 1 'walk-moving'
+                $commands.Add("wait $(Format-Number ($over / $count))s")
+            }
+            $commands.Add((Get-MoveCommand $scene 0 0))
+            $commands.Add((Get-PositionCommand $Pose.position))
+            $commands.Add('wait 2')
+            Get-HeldSceneCommands $scene $floor | ForEach-Object { $commands.Add($_) }
+            Add-Frames $frames.moveHeld 'walk-held'
+            $moves.Add(@{ label = 'walk'; revealed = $null; moving = 'walk-moving'; held = 'walk-held'
+                still = 'still' })
+        }
         if ($ChangedLights) {
             $ChangedLights | ForEach-Object { $commands.Add($_) }
             Add-Frames $frames.light 'light'
-            $commands.Add("wait $($waits.light)")
+            Add-Wait 'light'
             Add-Frames $frames.still 'lightstill'
             $moves.Add(@{ label = 'light change'; revealed = $null; moving = $null; held = 'light'
                 still = 'lightstill' })

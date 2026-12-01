@@ -4,104 +4,79 @@ using Magic.Configuration;
 namespace Magic.ShadowMaps;
 
 /// <summary>
-/// How the shadow maps are drawn and read.
+/// The sizes of the shadow maps, the cascades of the sun and how many lights have a map. The defaults are Bevy's, but
+/// for the reach of the sun's shadow, the smaller maps of the far cascades, and the casters that are too small to cast
+/// in a cascade.
 /// </summary>
-[Category("Rendering")]
+[Category("ShadowMaps")]
 public sealed class ShadowMapsSettings : ISettings
 {
     /// <summary>
-    /// Whether shadow maps are drawn; off, every light reaches every surface.
+    /// Texels along an edge of each cascade of the sun and of each spot light's map, as Bevy's
+    /// <c>DirectionalLightShadowMap</c>. A power of two keeps the cascades stable as the camera moves.
     /// </summary>
-    public bool IsShadowMapsOn { get; set; } = true;
+    public int DirectionalShadowMapSize { get; set; } = 2048;
 
     /// <summary>
-    /// How many cascades the sun's shadow is split into along the view, from 1 to 4. More keep near shadows sharp.
+    /// Texels along an edge of each of the six faces of a point light's cube, as Bevy's <c>PointLightShadowMap</c>.
+    /// </summary>
+    public int PointShadowMapSize { get; set; } = 1024;
+
+    /// <summary>
+    /// The cascades of the sun's shadow, 1 to 4. More cascades keep more texels near the camera.
     /// </summary>
     public int CascadeCount { get; set; } = 4;
 
     /// <summary>
-    /// The texels along each side of one cascade's shadow map. The cascades share an atlas of two by two of them.
+    /// Texels along an edge of each far cascade's map, from <see cref="FirstFarCascade"/> on. A far cascade covers so
+    /// much ground that a large map adds texels where the eye cannot see them. A power of two.
     /// </summary>
-    public int CascadeResolution { get; set; } = 2048;
+    public int FarCascadeShadowMapSize { get; set; } = 512;
 
     /// <summary>
-    /// How the cascades split the view, from 0 to 1: 0 splits it into even lengths, 1 so each cascade reaches the same
-    /// number of times further than the one before (Zhang and others, GPU Gems 3, ch. 10).
+    /// The first cascade, from 0, that has a map of <see cref="FarCascadeShadowMapSize"/>.
     /// </summary>
-    public float SplitLambda { get; set; } = 0.5f;
+    public int FirstFarCascade { get; set; } = 2;
 
     /// <summary>
-    /// The metres from the camera to which the sun casts shadows.
+    /// The least radius of a caster's bounding sphere, as a part of the radius of a cascade, at which it casts in that
+    /// cascade, as Unreal Engine's <c>r.Shadow.RadiusThreshold</c>. Smaller casters cast in the near cascades and not
+    /// in the far ones, so a small prop stops casting at a distance while a tree and the terrain cast to the horizon.
+    /// 0 lets every caster cast.
     /// </summary>
-    public float MaxShadowDistance { get; set; } = 150;
+    public float CasterRadiusThreshold { get; set; } = 0.01f;
 
     /// <summary>
-    /// How far a surface moves along its normal before it is tested, in texels of its cascade at a glancing light. It
-    /// is half a texel where the light faces the surface. More removes acne and pulls the shadow off its caster.
+    /// Metres from the camera to the near bound of the first cascade. Nearer surfaces are not shadowed.
     /// </summary>
-    public float NormalBias { get; set; } = 1.5f;
+    public float MinimumDistance { get; set; } = 0.1f;
 
     /// <summary>
-    /// The share of a cascade's side, at its edge, over which it blends into the next, from 0 to 0.5.
+    /// Metres from the camera to the far bound of the last cascade. Farther surfaces are not shadowed.
     /// </summary>
-    public float CascadeBlend { get; set; } = 0.1f;
+    public float MaximumDistance { get; set; } = 1000;
 
     /// <summary>
-    /// The taps that look for the casters in front of a point, which set how soft its shadow is.
+    /// Fits the sun's cascades to the nearest and farthest depth that the view sees, between
+    /// <see cref="MinimumDistance"/> and <see cref="MaximumDistance"/>, as Sample Distribution Shadow Maps do. The GPU
+    /// fits them to the depth of the same frame, so a sudden move of the camera finds every surface in a cascade.
     /// </summary>
-    public int BlockerTaps { get; set; } = 16;
+    public bool FitsCascadesToDepth { get; set; } = true;
 
     /// <summary>
-    /// The taps that filter a shadow over its penumbra. More make a wide penumbra smoother.
+    /// Metres from the camera to the far bound of the first cascade. The bounds of the cascades between it and
+    /// <see cref="MaximumDistance"/> grow by the same factor each.
     /// </summary>
-    public int FilterTaps { get; set; } = 32;
+    public float FirstCascadeFarBound { get; set; } = 10;
 
     /// <summary>
-    /// The half width of the widest penumbra, in texels of its shadow map, from 1 to 32. A caster further from its
-    /// shadow than this allows gives a shadow no softer.
+    /// The point lights that cast shadows with a map, in the order of the scene's lights. The others are unshadowed.
+    /// Each has six faces.
     /// </summary>
-    public float MaxPenumbraTexels { get; set; } = 32;
+    public int MaxPointLightShadowMaps { get; set; } = 4;
 
     /// <summary>
-    /// Whether a short march through the depth buffer towards the light shadows the gap that the shadow map leaves
-    /// where a caster meets its shadow.
+    /// The spot lights that cast shadows with a map, in the order of the scene's lights. The others are unshadowed.
     /// </summary>
-    public bool IsContactShadowsOn { get; set; } = true;
-
-    /// <summary>
-    /// The metres that the contact shadow's march goes towards the light.
-    /// </summary>
-    public float ContactShadowLength { get; set; } = 0.2f;
-
-    /// <summary>
-    /// The steps of the contact shadow's march, from 1 to 64.
-    /// </summary>
-    public int ContactShadowSteps { get; set; } = 12;
-
-    /// <summary>
-    /// The metres behind the depth buffer that a step of the march still counts as hidden, so a thin surface far
-    /// behind another does not shadow.
-    /// </summary>
-    public float ContactShadowThickness { get; set; } = 0.05f;
-
-    /// <summary>
-    /// The texels along each side of the atlas that the local lights' tiles share, and of its cache of still depth.
-    /// </summary>
-    public int AtlasResolution { get; set; } = 4096;
-
-    /// <summary>
-    /// The fewest texels along a side of a local light's tile, which a far light keeps.
-    /// </summary>
-    public int MinTileSize { get; set; } = 32;
-
-    /// <summary>
-    /// The most texels along a side of a local light's tile, which a light the camera is in or near gets.
-    /// </summary>
-    public int MaxTileSize { get; set; } = 1024;
-
-    /// <summary>
-    /// The most tiles a frame whose still depth the cache draws again. A tile that waits draws all its casters each
-    /// frame, so a lower number costs time, not a wrong shadow.
-    /// </summary>
-    public int CacheTilesPerFrame { get; set; } = 32;
+    public int MaxSpotLightShadowMaps { get; set; } = 8;
 }

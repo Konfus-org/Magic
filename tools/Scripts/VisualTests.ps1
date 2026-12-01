@@ -106,6 +106,10 @@ $ErrorActionPreference = 'Stop'
 $scripts = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scripts 'ReferenceLib.ps1')
 . (Join-Path $scripts 'CaptureLib.ps1')
+. (Join-Path $scripts 'RunLib.ps1')
+
+# This script does not build, so a run of a build older than its C# would draw what no commit draws.
+Assert-BuildCurrent $Configuration
 
 # A list given to powershell -File comes in as one string of commas, so both lists are split again here.
 $View = @($View | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
@@ -195,7 +199,8 @@ function Measure-Job([object] $job) {
     Remove-Item -Force -ErrorAction Ignore $metrics
     Invoke-Blender $Blender 'Compare.py' (@('--view', $job.View.name, '--pose') + $pose +
         @('--reference', $job.Paths.Picture, '--mask', $job.Paths.Mask, '--out', $job.Paths.Out,
-            '--json', $metrics) + @(if ($job.Places.Count -gt 1) { @('--angles', $angles) }) + $withTerms +
+            '--json', $metrics, '--stats', (Join-Path $job.Work 'stats.json')) +
+        @(if ($job.Places.Count -gt 1) { @('--angles', $angles) }) + $withTerms +
         @('--magic') + @($job.Frames['still'])) 900 |
         Where-Object { $_ -match '^(ratio|side|preview|flip|metrics|terms|noise|suspects|exposure)' } | Write-Output
     $measured = @(Read-Json $metrics)
@@ -285,7 +290,7 @@ for ($pass = 1; $pass -le $Repeat; $pass++) {
             # A job after a Full job, whose light change moved the hour, waits for the light to settle before its own
             # settle wait.
             if ($null -ne $lastHour -and $Tier -eq 'Full') {
-                $lights += "wait $($settings.waitFrames.light)"
+                $lights += @("wait $($settings.waitFrames.light)", "wait $(Format-Number $settings.waitSeconds.light)s")
             }
             $capture = Get-RunCommands $each $poses[$each.name] $settings $Tier $lights `
                 (Join-Path $work 'stats.json') $changed

@@ -1,10 +1,18 @@
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
 using Magic.Assets;
 using Magic.Debugging;
 using Magic.Graphics;
 using Magic.Utils;
 using Vortice.Vulkan;
+using static Magic.VulkanGraphics.Vma;
+using static Magic.VulkanGraphics.VmaAllocationCreateFlagBits;
+using static Magic.VulkanGraphics.VmaAllocatorCreateFlagBits;
+using static Magic.VulkanGraphics.VmaMemoryUsage;
+using static Vortice.Vulkan.Vulkan;
 
 namespace Magic.VulkanGraphics;
 
@@ -15,7 +23,10 @@ internal sealed unsafe class VulkanBuffer
 {
     public required VkBuffer Buffer { get; init; }
 
-    public required VkDeviceMemory Memory { get; init; }
+    /// <summary>
+    /// Its place in a block of the memory allocator, which holds its size and its memory.
+    /// </summary>
+    public required VmaAllocation_T* Allocation { get; init; }
 
     public required BufferDescription Description { get; init; }
 
@@ -34,6 +45,28 @@ internal sealed unsafe class VulkanBuffer
     /// </summary>
     public GpuAccess Access { get; set; }
 }
+
+/// <summary>
+/// The memory that the allocator holds, by the kind of heap, as <see cref="VulkanResources.GetMemory"/> gives it.
+/// </summary>
+/// <param name="DeviceBytes">The bytes of the blocks in device-local heaps: VRAM, free space in the blocks included.</param>
+/// <param name="HostBytes">The bytes of the blocks in the other heaps, which are system RAM.</param>
+/// <param name="Blocks">The count of blocks in all heaps. Each block is one <c>vkAllocateMemory</c> not yet freed.</param>
+/// <param name="DriverUsageBytes">
+/// The device-local bytes that the process holds, as the driver says: the resources, the window's images and the
+/// driver's own memory. Null when the device does not have <c>VK_EXT_memory_budget</c>.
+/// </param>
+/// <param name="DriverBudgetBytes">
+/// The device-local bytes that the driver lets the process hold before it moves memory to system RAM. Null when the
+/// device does not have <c>VK_EXT_memory_budget</c>.
+/// </param>
+internal readonly record struct GpuMemory(
+    long DeviceBytes,
+    long HostBytes,
+    int Blocks,
+    long? DriverUsageBytes,
+    long? DriverBudgetBytes
+);
 
 /// <summary>
 /// An acceleration structure as Vulkan holds it: the structure in its buffer, the scratch its builds use, what it is
@@ -84,14 +117,15 @@ internal sealed unsafe class VulkanAcceleration
 /// It has a view of the whole texture for sampling, and a view of each level for writing and drawing into. The layout
 /// of each level follows its access, and the barriers change it.
 /// </remarks>
-internal sealed class VulkanTexture
+internal sealed unsafe class VulkanTexture
 {
     public required VkImage Image { get; init; }
 
     /// <summary>
-    /// Null for a window's image, whose memory is the swapchain's.
+    /// Its place in a block of the memory allocator. Null for a window's image, whose memory is the swapchain's, and
+    /// for a transient texture, whose memory is the transient block's.
     /// </summary>
-    public required VkDeviceMemory Memory { get; init; }
+    public required VmaAllocation_T* Allocation { get; init; }
 
     public required TextureDescription Description { get; init; }
 
@@ -104,7 +138,29 @@ internal sealed class VulkanTexture
 
     public required GpuAccess[] Accesses { get; init; }
 
-    public bool IsWindow => Memory.IsNull;
+    /// <summary>
+    /// What a first use, from <see cref="GpuAccess.None"/>, waits for: the last uses of the transient textures that
+    /// held the same memory earlier in the frame. None for a texture that shares no memory.
+    /// </summary>
+    public (VkPipelineStageFlags2 Stages, VkAccessFlags2 Access) AliasWait { get; set; } =
+        (VkPipelineStageFlags2.TopOfPipe, VkAccessFlags2.None);
+
+    public bool IsWindow { get; init; }
+}
+
+/// <summary>
+/// One allocation of the memory allocator that transient textures share, each at its own offset.
+/// </summary>
+internal sealed unsafe class VulkanMemoryBlock
+{
+    public required VmaAllocation_T* Allocation { get; init; }
+
+    public required ulong Bytes { get; init; }
+
+    /// <summary>
+    /// The memory type that the allocator put the block in.
+    /// </summary>
+    public required uint MemoryType { get; init; }
 }
 
 internal sealed class VulkanPipeline
@@ -173,6 +229,11 @@ internal sealed class Slots<T>(uint capacity)
     /// Lets a removed resource's id be taken again.
     /// </summary>
     public void Release(uint id) => _free.Push(id);
+
+    /// <summary>
+    /// Puts <paramref name="item"/> under the taken <paramref name="id"/>, in place of the resource there.
+    /// </summary>
+    public void Replace(uint id, T item) => _items[(int)id] = item;
 }
 
 /// <summary>
@@ -180,17 +241,20 @@ internal sealed class Slots<T>(uint capacity)
 /// </summary>
 /// <remarks>
 /// A freed resource goes to the frame's trash, and is destroyed after the frames in flight are done with it. Its id
-/// waits as long.
+/// waits as long. The memory of each buffer and texture comes from AMD's Vulkan Memory Allocator: a TLSF allocator
+/// over large blocks of each memory type. It gives an empty block back to the driver, but keeps one of each type.
 /// </remarks>
 internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap heap, VulkanPipelineCache pipelineCache)
     : Disposable
 {
     private const float LodClampNone = 1000;
 
+    private readonly VmaAllocator_T* _allocator = CreateAllocator(device);
+
     /// <summary>
-    /// Every allocation's size, so what is freed takes off what it added.
+    /// The count of <see cref="FetchBudget"/> calls, which the allocator takes as its frame index.
     /// </summary>
-    private readonly Dictionary<VkDeviceMemory, ulong> _allocations = [];
+    private uint _budgetFetches;
 
     public Slots<VulkanBuffer> Buffers { get; } = new(VulkanHeap.Buffers);
 
@@ -203,9 +267,107 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
     public Slots<VulkanAcceleration> Accelerations { get; } = new(VulkanHeap.Accelerations);
 
     /// <summary>
-    /// Bytes of device memory the resources hold now.
+    /// Gets the memory that the allocator holds now, by the kind of heap that it is in.
     /// </summary>
-    public long MemoryBytes { get; private set; }
+    /// <remarks>
+    /// A heap with <c>VK_MEMORY_HEAP_DEVICE_LOCAL_BIT</c> is VRAM. The other heaps are system RAM that the GPU can
+    /// read, such as host staging. On most GPUs with unified memory, each heap is device-local. Thus all of their
+    /// memory is VRAM, and the host bytes are 0. Some, such as AMD's APUs, also have a heap of system RAM. The driver's usage and budget are there only when the device has
+    /// <c>VK_EXT_memory_budget</c>. They are from the last <see cref="FetchBudget"/>, plus the allocator's changes
+    /// since then.
+    /// </remarks>
+    public GpuMemory GetMemory()
+    {
+        VmaBudget* budgets = stackalloc VmaBudget[(int)VK_MAX_MEMORY_HEAPS];
+        vmaGetHeapBudgets(_allocator, budgets);
+        long deviceBytes = 0;
+        long hostBytes = 0;
+        int blocks = 0;
+        long driverUsage = 0;
+        long driverBudget = 0;
+        for (int i = 0; i < device.Memory.memoryHeapCount; i++)
+        {
+            long blockBytes = (long)budgets[i].statistics.blockBytes;
+            blocks += (int)budgets[i].statistics.blockCount;
+            if (device.Memory.memoryHeaps[i].flags.HasFlag(VkMemoryHeapFlags.DeviceLocal))
+            {
+                deviceBytes += blockBytes;
+                driverUsage += (long)budgets[i].usage;
+                driverBudget += (long)budgets[i].budget;
+            }
+            else
+            {
+                hostBytes += blockBytes;
+            }
+        }
+
+        bool hasDriver = device.HasMemoryBudget;
+
+        return new GpuMemory(
+            deviceBytes,
+            hostBytes,
+            blocks,
+            hasDriver ? driverUsage : null,
+            hasDriver ? driverBudget : null
+        );
+    }
+
+    /// <summary>
+    /// Asks the driver again for the usage and the budget of each heap, which <see cref="GetMemory"/> gives.
+    /// </summary>
+    /// <remarks>
+    /// Without it, the allocator asks the driver again only when it is next asked after 30 allocations and frees. It
+    /// is one driver call. It
+    /// does nothing when the device does not have <c>VK_EXT_memory_budget</c>.
+    /// </remarks>
+    public void FetchBudget()
+    {
+        if (device.HasMemoryBudget)
+            vmaSetCurrentFrameIndex(_allocator, ++_budgetFetches);
+    }
+
+    /// <summary>
+    /// Gets the bytes that the resources of each name hold, from the allocator's map of its blocks.
+    /// </summary>
+    /// <remarks>It walks every allocation, so a query calls it, never a frame.</remarks>
+    public Dictionary<string, long> GetMemoryByName()
+    {
+        byte* map;
+        vmaBuildStatsString(_allocator, &map, 1);
+        try
+        {
+            // Each allocation in the map is an object whose Size comes before its Name. A free range has no name.
+            Dictionary<string, long> bytesByName = [];
+            Utf8JsonReader reader = new(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(map));
+            long size = 0;
+            while (reader.Read())
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    continue;
+
+                if (reader.ValueTextEquals("Size"u8))
+                {
+                    reader.Read();
+                    size = reader.GetInt64();
+                }
+                else if (reader.ValueTextEquals("Name"u8))
+                {
+                    reader.Read();
+                    CollectionsMarshal.GetValueRefOrAddDefault(
+                        bytesByName,
+                        reader.GetString() ?? string.Empty,
+                        out _
+                    ) += size;
+                }
+            }
+
+            return bytesByName;
+        }
+        finally
+        {
+            vmaFreeStatsString(_allocator, map);
+        }
+    }
 
     /// <summary>
     /// Creates a bottom-level acceleration structure over triangles in the heap's buffers, and puts it in the heap for
@@ -355,11 +517,12 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         VulkanTexture texture = new()
         {
             Image = image,
-            Memory = VkDeviceMemory.Null,
+            Allocation = null,
             Description = description,
             View = view.Value,
             LevelViews = [view.Value],
             Accesses = [GpuAccess.None],
+            IsWindow = true,
         };
         if (!Textures.TryAdd(texture, out uint id))
         {
@@ -571,12 +734,15 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
             description.Cull.ToVulkan(),
             VkPolygonMode.Fill,
             VkFrontFace.Clockwise
-        );
+        )
+        {
+            depthClampEnable = description.DepthClamp,
+        };
         VkPipelineMultisampleStateCreateInfo multisample = new(VkSampleCountFlags.Count1);
         // Depth is reversed, so nearer is greater.
         VkPipelineDepthStencilStateCreateInfo depth = new(
             description.Depth != DepthMode.None,
-            description.Depth != DepthMode.None,
+            description.Depth is DepthMode.TestAndWrite or DepthMode.Always,
             description.Depth == DepthMode.Always ? VkCompareOp.Always : VkCompareOp.GreaterOrEqual
         );
         VkPipelineColorBlendStateCreateInfo blend = new((uint)colorCount, blends);
@@ -654,41 +820,6 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
     }
 
     /// <summary>
-    /// Allocates memory for <paramref name="requirements"/> of a type with <paramref name="wanted"/>, else with
-    /// <paramref name="fallback"/>.
-    /// </summary>
-    public Result<VkDeviceMemory> Allocate(
-        in VkMemoryRequirements requirements,
-        VkMemoryPropertyFlags wanted,
-        VkMemoryPropertyFlags fallback,
-        bool hasDeviceAddress
-    )
-    {
-        int type = device.FindMemoryType(requirements.memoryTypeBits, wanted);
-        if (type < 0)
-            type = device.FindMemoryType(requirements.memoryTypeBits, fallback);
-
-        if (type < 0)
-            return Result.Failure("no memory type suits it.");
-
-        VkMemoryAllocateFlagsInfo flags = new() { flags = VkMemoryAllocateFlags.DeviceAddress };
-        VkMemoryAllocateInfo allocateInfo = new()
-        {
-            pNext = hasDeviceAddress ? &flags : null,
-            allocationSize = requirements.size,
-            memoryTypeIndex = (uint)type,
-        };
-        VkResult result = device.Api.vkAllocateMemory(&allocateInfo, out VkDeviceMemory memory);
-        if (result != VkResult.Success)
-            return Result.Failure($"Vulkan gave no memory for {requirements.size} bytes: {result}.");
-
-        _allocations[memory] = requirements.size;
-        MemoryBytes += (long)requirements.size;
-
-        return Result.Success(memory);
-    }
-
-    /// <summary>
     /// Records into <paramref name="cmd"/> a copy of a built bottom-level structure at its compacted size
     /// <paramref name="bytes"/>, and puts the copy in the heap with no scratch.
     /// </summary>
@@ -726,6 +857,84 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         return compacted;
     }
 
+    /// <summary>
+    /// Gets the memory that a texture of <paramref name="description"/> needs, with no image made.
+    /// </summary>
+    public VkMemoryRequirements GetImageRequirements(in TextureDescription description)
+    {
+        VkImageCreateInfo createInfo = CreateImageInfo(description);
+        VkDeviceImageMemoryRequirements info = new() { pCreateInfo = &createInfo };
+        VkMemoryRequirements2 requirements = new();
+        device.Api.vkGetDeviceImageMemoryRequirements(&info, &requirements);
+
+        return requirements.memoryRequirements;
+    }
+
+    /// <summary>
+    /// Allocates one block of device memory that meets <paramref name="requirements"/>, in an allocation of its own,
+    /// for textures that share it.
+    /// </summary>
+    public Result<VulkanMemoryBlock> AllocateBlock(in VkMemoryRequirements requirements, string name)
+    {
+        // VMA's AUTO usages need the create info of a buffer or an image, which memory alone does not have: the block
+        // asks for device-local memory by its flags.
+        VmaAllocationCreateInfo allocationInfo = new()
+        {
+            usage = VMA_MEMORY_USAGE_UNKNOWN,
+            requiredFlags = (uint)VkMemoryPropertyFlags.DeviceLocal,
+            flags = (uint)VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT,
+        };
+        VkMemoryRequirements asked = requirements;
+        VmaAllocation_T* allocation;
+        VmaAllocationInfo info;
+        VkResult result = vmaAllocateMemory(_allocator, &asked, &allocationInfo, &allocation, &info);
+        if (result != VkResult.Success)
+            return Result.Failure($"Vulkan could not allocate {requirements.size} bytes for {name}: {result}.");
+
+        NameAllocation(allocation, name);
+
+        return Result.Success(
+            new VulkanMemoryBlock
+            {
+                Allocation = allocation,
+                Bytes = requirements.size,
+                MemoryType = info.memoryType,
+            }
+        );
+    }
+
+    /// <summary>
+    /// Makes a texture of <paramref name="description"/> in <paramref name="block"/> at <paramref name="offset"/>, with
+    /// its views. The block keeps the memory, so the texture frees only its image and views.
+    /// </summary>
+    public Result<VulkanTexture> CreateAliasingTexture(
+        VulkanMemoryBlock block,
+        ulong offset,
+        in TextureDescription description
+    )
+    {
+        VkImageCreateInfo createInfo = CreateImageInfo(description);
+        VkImage image;
+        VkResult result = vmaCreateAliasingImage2(_allocator, block.Allocation, offset, &createInfo, &image);
+        if (result != VkResult.Success)
+            return Result.Failure($"Vulkan could not place the texture {description.Name}: {result}.");
+
+        Name(VkObjectType.Image, image.Handle, description.Name);
+
+        return AddViews(image, null, description);
+    }
+
+    /// <summary>
+    /// Frees a texture at once. Call it only for a texture that no frame in flight uses.
+    /// </summary>
+    public void FreeNow(VulkanTexture texture) => Free(texture);
+
+    /// <summary>
+    /// Frees a block of memory at once. Call it only for a block that no frame in flight uses, such as when the GPU is
+    /// idle.
+    /// </summary>
+    public void FreeBlock(VulkanMemoryBlock block) => vmaFreeMemory(_allocator, block.Allocation);
+
     // Not tracked: buffers, textures, samplers, acceleration structures, then pipelines.
     protected override void Dispose(bool disposing)
     {
@@ -758,10 +967,66 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
             Free(pipeline);
         }
 
+        vmaDestroyAllocator(_allocator);
         base.Dispose(disposing);
     }
 
-    private Result<VulkanBuffer> CreateVulkanBuffer(in BufferDescription description)
+    /// <summary>
+    /// Creates the memory allocator over the device, which finds the Vulkan functions through the loader.
+    /// </summary>
+    private static VmaAllocator_T* CreateAllocator(VulkanDevice device)
+    {
+        VmaVulkanFunctions functions = new()
+        {
+            vkGetInstanceProcAddr = vkGetInstanceProcAddr_ptr,
+            vkGetDeviceProcAddr = vkGetInstanceProcAddr(device.Instance, "vkGetDeviceProcAddr"u8).Value,
+        };
+        // Buffers are read by address, and the driver's budget is the one usage that counts the driver's own memory.
+        VmaAllocatorCreateFlagBits flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
+        if (device.HasMemoryBudget)
+            flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
+
+        VmaAllocatorCreateInfo createInfo = new()
+        {
+            flags = (uint)flags,
+            physicalDevice = device.PhysicalDevice,
+            device = device.Device,
+            pVulkanFunctions = &functions,
+            instance = device.Instance,
+            vulkanApiVersion = VkVersion.Version_1_3,
+            // Smaller than VMA's 256 MiB, so the free space of a block and the empty block it keeps hold less memory.
+            preferredLargeHeapBlockSize = 64 * 1024 * 1024,
+        };
+        VmaAllocator_T* allocator;
+        vmaCreateAllocator(&createInfo, &allocator).ThrowIfFailed("the memory allocator");
+
+        return allocator;
+    }
+
+    private static VkImageCreateInfo CreateImageInfo(in TextureDescription description) =>
+        new()
+        {
+            imageType = description.Kind.ToImageType(),
+            format = description.Format.ToVulkan(),
+            extent = new VkExtent3D(
+                (uint)description.Width,
+                (uint)description.Height,
+                (uint)(description.Kind == TextureKind.Texture3D ? description.Depth : 1)
+            ),
+            mipLevels = (uint)description.Levels,
+            arrayLayers = 1,
+            samples = VkSampleCountFlags.Count1,
+            tiling = VkImageTiling.Optimal,
+            usage = description.Usage.ToVulkan(),
+            sharingMode = VkSharingMode.Exclusive,
+            initialLayout = VkImageLayout.Undefined,
+        };
+
+    /// <summary>
+    /// Creates a buffer in a block of the allocator, at an address that is a multiple of <paramref name="alignment"/>
+    /// too when it is not 0.
+    /// </summary>
+    private Result<VulkanBuffer> CreateVulkanBuffer(in BufferDescription description, ulong alignment = 0)
     {
         VkBufferCreateInfo createInfo = new()
         {
@@ -769,37 +1034,30 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
             usage = description.Usage.ToVulkan(device.Features.HasRayQuery),
             sharingMode = VkSharingMode.Exclusive,
         };
-        VkResult result = device.Api.vkCreateBuffer(&createInfo, out VkBuffer buffer);
+        // Host memory stays coherent, so nothing is flushed or invalidated. A readback prefers memory the CPU caches,
+        // as the CPU reads it at random.
+        bool isReadback = description.Usage.HasFlag(BufferUsages.Readback);
+        bool isHost = isReadback || description.Usage.HasFlag(BufferUsages.Upload);
+        VmaAllocationCreateFlagBits flags =
+            isReadback ? VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
+            : isHost ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
+            : 0;
+        VmaAllocationCreateInfo allocationInfo = new()
+        {
+            flags = (uint)flags,
+            usage = VMA_MEMORY_USAGE_AUTO,
+            requiredFlags = (uint)(isHost ? VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent : 0),
+            preferredFlags = (uint)(isReadback ? VkMemoryPropertyFlags.HostCached : 0),
+            minAlignment = alignment,
+        };
+        VkBuffer buffer;
+        VmaAllocation_T* allocation;
+        VmaAllocationInfo info;
+        VkResult result = vmaCreateBuffer(_allocator, &createInfo, &allocationInfo, &buffer, &allocation, &info);
         if (result != VkResult.Success)
             return Result.Failure($"Vulkan could not make a buffer of {description.Bytes} bytes: {result}.");
 
-        bool isHost =
-            description.Usage.HasFlag(BufferUsages.Upload) || description.Usage.HasFlag(BufferUsages.Readback);
-        VkMemoryPropertyFlags wanted =
-            description.Usage.HasFlag(BufferUsages.Readback)
-                ? VkMemoryPropertyFlags.HostVisible
-                    | VkMemoryPropertyFlags.HostCoherent
-                    | VkMemoryPropertyFlags.HostCached
-            : isHost ? VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent
-            : VkMemoryPropertyFlags.DeviceLocal;
-        VkMemoryPropertyFlags fallback = isHost
-            ? VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent
-            : VkMemoryPropertyFlags.None;
-        device.Api.vkGetBufferMemoryRequirements(buffer, out VkMemoryRequirements requirements);
-        Result<VkDeviceMemory> memory = Allocate(
-            requirements,
-            wanted,
-            fallback,
-            description.Usage.HasFlag(BufferUsages.Storage) || description.Usage.HasFlag(BufferUsages.Acceleration)
-        );
-        if (!memory.Ok)
-        {
-            device.Api.vkDestroyBuffer(buffer);
-
-            return Result.Failure($"a buffer of {description.Bytes} bytes was not made: {memory.Error}");
-        }
-
-        device.Api.vkBindBufferMemory(buffer, memory.Value, 0);
+        NameAllocation(allocation, description.Name);
         ulong address = 0;
         if (description.Usage.HasFlag(BufferUsages.Storage) || description.Usage.HasFlag(BufferUsages.Acceleration))
         {
@@ -807,46 +1065,19 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
             address = device.Api.vkGetBufferDeviceAddress(&addressInfo);
         }
 
-        byte* mapped = null;
-        if (isHost)
-        {
-            void* pointer;
-            result = device.Api.vkMapMemory(memory.Value, 0, (ulong)description.Bytes, VkMemoryMapFlags.None, &pointer);
-            if (result != VkResult.Success)
-            {
-                device.Api.vkDestroyBuffer(buffer);
-                FreeMemory(memory.Value);
-
-                return Result.Failure($"Vulkan could not map a buffer of {description.Bytes} bytes: {result}.");
-            }
-
-            mapped = (byte*)pointer;
-        }
-
         return Result.Success(
             new VulkanBuffer
             {
                 Buffer = buffer,
-                Memory = memory.Value,
+                Allocation = allocation,
                 Description = description,
-                Mapped = mapped,
+                Mapped = (byte*)info.pMappedData,
                 Address = address,
             }
         );
     }
 
-    private void Free(VulkanBuffer buffer)
-    {
-        device.Api.vkDestroyBuffer(buffer.Buffer);
-        FreeMemory(buffer.Memory);
-    }
-
-    private void FreeMemory(VkDeviceMemory memory)
-    {
-        device.Api.vkFreeMemory(memory);
-        if (_allocations.Remove(memory, out ulong bytes))
-            MemoryBytes -= (long)bytes;
-    }
+    private void Free(VulkanBuffer buffer) => vmaDestroyBuffer(_allocator, buffer.Buffer, buffer.Allocation);
 
     /// <summary>
     /// Creates an acceleration structure of a type over geometries, at the driver's size, with its buffer, its scratch
@@ -886,8 +1117,10 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         Result<VulkanBuffer> buffer = CreateVulkanBuffer(
             new BufferDescription(name, (long)sizes.accelerationStructureSize, BufferUsages.Acceleration)
         );
+        // A block holds many buffers, so the scratch's address takes the driver's alignment for a build's scratch.
         Result<VulkanBuffer> scratch = CreateVulkanBuffer(
-            new BufferDescription($"{name} scratch", (long)Math.Max(sizes.buildScratchSize, 256))
+            new BufferDescription($"{name} scratch", (long)Math.Max(sizes.buildScratchSize, 256)),
+            device.Limits.ScratchAlignment
         );
         if (!buffer.Ok || !scratch.Ok)
         {
@@ -1000,8 +1233,11 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         if (texture.IsWindow)
             return;
 
-        device.Api.vkDestroyImage(texture.Image);
-        FreeMemory(texture.Memory);
+        // A transient texture's memory is its block's, which frees it.
+        if (texture.Allocation is null)
+            device.Api.vkDestroyImage(texture.Image);
+        else
+            vmaDestroyImage(_allocator, texture.Image, texture.Allocation);
     }
 
     private Result<GpuPipeline> AddPipeline(VkPipeline pipeline, VkPipelineBindPoint bindPoint)
@@ -1016,42 +1252,28 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
 
     private Result<VulkanTexture> CreateVulkanTexture(in TextureDescription description)
     {
-        VkImageCreateInfo createInfo = new()
-        {
-            imageType = description.Kind.ToImageType(),
-            format = description.Format.ToVulkan(),
-            extent = new VkExtent3D(
-                (uint)description.Width,
-                (uint)description.Height,
-                (uint)(description.Kind == TextureKind.Texture3D ? description.Depth : 1)
-            ),
-            mipLevels = (uint)description.Levels,
-            arrayLayers = 1,
-            samples = VkSampleCountFlags.Count1,
-            tiling = VkImageTiling.Optimal,
-            usage = description.Usage.ToVulkan(),
-            sharingMode = VkSharingMode.Exclusive,
-            initialLayout = VkImageLayout.Undefined,
-        };
-        VkResult result = device.Api.vkCreateImage(&createInfo, out VkImage image);
+        VkImageCreateInfo createInfo = CreateImageInfo(description);
+        VmaAllocationCreateInfo allocationInfo = new() { usage = VMA_MEMORY_USAGE_AUTO };
+        VkImage image;
+        VmaAllocation_T* allocation;
+        VkResult result = vmaCreateImage(_allocator, &createInfo, &allocationInfo, &image, &allocation, null);
         if (result != VkResult.Success)
             return Result.Failure($"Vulkan could not make the texture {description.Name}: {result}.");
 
-        device.Api.vkGetImageMemoryRequirements(image, out VkMemoryRequirements requirements);
-        Result<VkDeviceMemory> memory = Allocate(
-            requirements,
-            VkMemoryPropertyFlags.DeviceLocal,
-            VkMemoryPropertyFlags.None,
-            hasDeviceAddress: false
-        );
-        if (!memory.Ok)
-        {
-            device.Api.vkDestroyImage(image);
+        NameAllocation(allocation, description.Name);
 
-            return Result.Failure($"the texture {description.Name} was not made: {memory.Error}");
-        }
+        return AddViews(image, allocation, description);
+    }
 
-        device.Api.vkBindImageMemory(image, memory.Value, 0);
+    /// <summary>
+    /// Makes the texture of an image and its memory, with its views. A view that fails frees the image.
+    /// </summary>
+    private Result<VulkanTexture> AddViews(
+        VkImage image,
+        VmaAllocation_T* allocation,
+        in TextureDescription description
+    )
+    {
         // A texture only copied to and from has no view to make: Vulkan refuses one, and nothing reads it through one.
         bool isViewed =
             (
@@ -1066,7 +1288,7 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         VulkanTexture texture = new()
         {
             Image = image,
-            Memory = memory.Value,
+            Allocation = allocation,
             Description = description,
             LevelViews = new VkImageView[isViewed ? description.Levels : 0],
             Accesses = new GpuAccess[description.Levels],
@@ -1140,6 +1362,17 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
             return result == VkResult.Success
                 ? Result.Success(module)
                 : Result.Failure($"Vulkan refused the shader's SPIR-V: {result}.");
+        }
+    }
+
+    /// <summary>
+    /// Names an allocation by its resource, so the allocator's statistics tell what holds the memory.
+    /// </summary>
+    private void NameAllocation(VmaAllocation_T* allocation, string name)
+    {
+        fixed (byte* pointer = Encoding.UTF8.GetBytes(name + "\0"))
+        {
+            vmaSetAllocationName(_allocator, allocation, pointer);
         }
     }
 

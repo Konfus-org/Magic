@@ -12,7 +12,9 @@ preview picture under tools/Reference/Previews. The manifest of that folder hold
 
 Run it by hand after a change to the scene: the materials, the models, the lights, the camera of a view, the hours, or
 the code that builds the scene in Blender. With no option it renders what is missing or was rendered from a scene that
-moved on, and leaves the rest. The visual tests never render: they read these files, and stop when one is missing or
+moved on, and leaves the rest. A reference is stale only when what can reach its view changed: its camera, its render,
+an entity within its reach or one that lights the whole scene, or a file of the scene that no entity names
+(Get-SceneHash in ReferenceLib.ps1). A tag, or an entity that moves far from each view, makes no reference stale. The visual tests never render: they read these files, and stop when one is missing or
 stale (tools/Scripts/VisualTests.ps1).
 
 It builds Magic one time and gives Blender the program of that build (`--magic`), which Blender starts with no window
@@ -44,6 +46,11 @@ Also writes Cycles' light and surface passes of each chosen view and hour, in th
 A reference whose passes file is already there gets its passes again each time it is rendered, so the two stay of
 one render. The visual tests compare Magic's terms with them (tools/Reference/Terms.py).
 
+.PARAMETER Restamp
+Writes the hashes of the scene as it is now into the manifest for each chosen reference that is there, and renders
+nothing. Use it only for references that you know are of the scene as it is, such as after a change to how the hashes
+are made. A reference that it stamps is current until the scene moves on again.
+
 .PARAMETER Blender
 The path of blender.exe.
 
@@ -58,6 +65,9 @@ tools/Scripts/UpdateReferences.ps1 -View cabin-room -Hour 12 -Passes
 
 .EXAMPLE
 tools/Scripts/UpdateReferences.ps1 -Masks
+
+.EXAMPLE
+tools/Scripts/UpdateReferences.ps1 -Restamp
 #>
 [CmdletBinding()]
 param(
@@ -68,6 +78,7 @@ param(
     [switch] $All,
     [switch] $Passes,
     [switch] $Masks,
+    [switch] $Restamp,
     [string] $Blender
 )
 
@@ -128,6 +139,44 @@ if ($Masks) {
     exit 0
 }
 
+# With -Restamp, the hashes of the scene as it is now for each chosen reference that is there, and no render.
+if ($Restamp) {
+    foreach ($each in $views) {
+        foreach ($at in Get-ViewHours $each $asked) {
+            $paths = Get-ReferencePaths $each.name $at
+            if (-not (Test-Path $paths.Picture) -or -not $manifest.ContainsKey($paths.Name)) {
+                Write-Output "missing    $($paths.Name)"
+                continue
+            }
+            $manifest[$paths.Name] = [ordered]@{
+                files = Get-FilesHash $each $at $Samples $size
+                scene = Get-SceneHash $each $at $Samples $size
+                pose  = $manifest[$paths.Name].pose
+            }
+            Write-Output "stamped    $($paths.Name)"
+        }
+    }
+    Write-ReferenceManifest $manifest
+    exit 0
+}
+
+# A reference that is current while its files changed, because nothing that reaches its view changed, gets the hash of
+# the files as they are now, so that the next run tells it current with no run of Magic.
+foreach ($each in $views) {
+    foreach ($at in Get-ViewHours $each $asked) {
+        $paths = Get-ReferencePaths $each.name $at
+        if ($states[$paths.Name] -ne 'current') { continue }
+        $files = Get-FilesHash $each $at $Samples $size
+        if ((Test-Field $manifest[$paths.Name] 'files') -and $manifest[$paths.Name].files -eq $files) { continue }
+        $manifest[$paths.Name] = [ordered]@{
+            files = $files
+            scene = Get-SceneHash $each $at $Samples $size
+            pose  = $manifest[$paths.Name].pose
+        }
+    }
+}
+Write-ReferenceManifest $manifest
+
 # What this run renders: the references that are missing or stale, or every one of them with -All.
 $jobs = [Collections.Generic.List[object]]::new()
 foreach ($each in $views) {
@@ -145,7 +194,8 @@ foreach ($each in $views) {
             Hour  = $at
             State = $state
             Paths = $paths
-            Hash  = Get-ReferenceHash $each $at $Samples $size
+            Files = Get-FilesHash $each $at $Samples $size
+            Scene = Get-SceneHash $each $at $Samples $size
             WithPasses = $withPasses
             # The pose poses Blender's camera and goes into the manifest, so that a test sets Magic's camera to
             # the pose of its own reference.
@@ -204,7 +254,8 @@ foreach ($job in $jobs) {
         throw "Blender wrote no passes of $($job.Paths.Name)."
     }
     $manifest[$job.Paths.Name] = [ordered]@{
-        hash = $job.Hash
+        files = $job.Files
+        scene = $job.Scene
         pose = [ordered]@{ position = $job.Pose.position; rotation = $job.Pose.rotation }
     }
 }

@@ -14,11 +14,12 @@ public readonly record struct RenderFrame
 
     private readonly Rendering _rendering;
 
-    internal RenderFrame(in Frame frame, int view, Rendering rendering)
+    internal RenderFrame(in Frame frame, int view, DebugView? debugView, Rendering rendering)
     {
         _frame = frame;
         _rendering = rendering;
         View = view;
+        DebugView = debugView;
     }
 
     /// <inheritdoc cref="Frame.Index"/>
@@ -37,6 +38,15 @@ public readonly record struct RenderFrame
     /// A gem keeps what it holds for each view by this.
     /// </remarks>
     public int View { get; }
+
+    /// <summary>
+    /// The debug view that the window shows in place of the finished picture; null for the finished picture.
+    /// </summary>
+    /// <remarks>
+    /// It is the same for each step and each view of the frame. A step that registered it draws it, and a step that
+    /// did not draws as it does for the finished picture. A step does work for its own views only while one shows.
+    /// </remarks>
+    public DebugView? DebugView { get; }
 
     /// <summary>
     /// What failed in this frame, each one time, in the order first told to <see cref="Fail"/>.

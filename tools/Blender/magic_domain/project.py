@@ -254,7 +254,7 @@ def write_answers(entry, answers):
 
 def run_queries(project_path, steps):
     """What each query of Magic answers, in the order asked. A step is the console lines to run and the query to
-    answer, as ('query components',) or ('set Day.Hour 12', 'wait 2s', 'query DeferredRendering.Sun'). One headless
+    answer, as ('query components',) or ('set Day.Hour 12', 'wait 2s', 'query ForwardRendering.Sun'). One headless
     run of Magic answers every step: each query writes its JSON to a file with --out, and this reads it back. The
     answers are kept, so the same steps on a project that nothing changed start Magic no second time."""
     program = magic_path()

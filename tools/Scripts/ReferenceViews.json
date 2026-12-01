@@ -37,6 +37,7 @@
     "entity": "ReferenceView.CabinRoom",
     "hours": [8, 12, 16, 22],
     "strafe": {"meters": 1.5, "seconds": 2},
+    "jump": {"meters": 1.5},
     "points": [
       {"name": "carpet", "position": {"x": -3073.956, "y": 1149.86, "z": -217.047}},
       {"name": "floor before the carpet", "position": {"x": -3072.009, "y": 1149.85, "z": -216.97}},
@@ -154,16 +155,28 @@
     ]
   },
   {
+    "name": "cabin-ceiling",
+    "project": "samples/MountainCabin/MountainCabin.magic",
+    "entity": "ReferenceView.CabinCeiling",
+    "hours": [12],
+    "points": [
+      {"name": "boards beside the ridge, south", "position": {"x": -3074.417, "y": 1154.508, "z": -218.707}},
+      {"name": "boards beside the ridge, north", "position": {"x": -3075.051, "y": 1154.508, "z": -218.412}},
+      {"name": "boards below the ridge, south", "position": {"x": -3074.100, "y": 1154.254, "z": -218.855}},
+      {"name": "boards below the ridge, north", "position": {"x": -3075.368, "y": 1154.254, "z": -218.264}}
+    ]
+  },
+  {
     "name": "cave-mouth",
     "project": "samples/MountainCabin/MountainCabin.magic",
     "entity": "ReferenceView.CaveMouth",
     "hours": [12, 22],
     "points": [
-      {"name": "floor at the mouth", "position": {"x": -3062, "y": 1150.5, "z": -204}},
-      {"name": "floor halfway in", "position": {"x": -3062, "y": 1150.5, "z": -201}},
-      {"name": "wall on -X", "position": {"x": -3063.5, "y": 1151.5, "z": -201}},
-      {"name": "wall on +X", "position": {"x": -3060.5, "y": 1151.5, "z": -201}},
-      {"name": "ceiling", "position": {"x": -3062, "y": 1153, "z": -201}}
+      {"name": "floor at the mouth", "position": {"x": -20000, "y": 1150.5, "z": -19999}},
+      {"name": "floor halfway in", "position": {"x": -20000, "y": 1150.5, "z": -19996}},
+      {"name": "wall on -X", "position": {"x": -20001.5, "y": 1151.5, "z": -19996}},
+      {"name": "wall on +X", "position": {"x": -19998.5, "y": 1151.5, "z": -19996}},
+      {"name": "ceiling", "position": {"x": -20000, "y": 1153, "z": -19996}}
     ]
   },
   {
@@ -172,11 +185,40 @@
     "entity": "ReferenceView.CaveDeep",
     "hours": [12, 22],
     "points": [
-      {"name": "floor past the turn", "position": {"x": -3056, "y": 1150.5, "z": -194.5}},
-      {"name": "end wall", "position": {"x": -3052, "y": 1151.5, "z": -194.5}},
-      {"name": "back wall", "position": {"x": -3057, "y": 1151.5, "z": -193}},
-      {"name": "near wall", "position": {"x": -3058, "y": 1151.5, "z": -196}},
-      {"name": "ceiling", "position": {"x": -3055, "y": 1153, "z": -194.5}}
+      {"name": "floor past the turn", "position": {"x": -19994, "y": 1150.5, "z": -19989.5}},
+      {"name": "end wall", "position": {"x": -19990, "y": 1151.5, "z": -19989.5}},
+      {"name": "back wall", "position": {"x": -19995, "y": 1151.5, "z": -19988}},
+      {"name": "near wall", "position": {"x": -19996, "y": 1151.5, "z": -19991}},
+      {"name": "ceiling", "position": {"x": -19993, "y": 1153, "z": -19989.5}}
     ]
+    },
+  {
+    "name": "cabin-door",
+    "project": "samples/MountainCabin/MountainCabin.magic",
+    "entity": "ReferenceView.CabinDoor",
+    "hours": [12],
+    "points": []
+  },
+  {
+    "name": "cabin-walk",
+    "project": "samples/MountainCabin/MountainCabin.magic",
+    "entity": "ReferenceView.CabinWalk",
+    "hours": [12],
+    "walk": {"meters": 8, "seconds": 4, "frames": 24},
+    "points": []
+  },
+  {
+    "name": "mountains",
+    "project": "samples/MountainCabin/MountainCabin.magic",
+    "entity": "ReferenceView.Mountains",
+    "hours": [12],
+    "points": []
+  },
+  {
+    "name": "tree-under",
+    "project": "samples/MountainCabin/MountainCabin.magic",
+    "entity": "ReferenceView.TreeUnder",
+    "hours": [12],
+    "points": []
   }
 ]

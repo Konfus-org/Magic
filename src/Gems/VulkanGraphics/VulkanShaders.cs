@@ -147,6 +147,7 @@ internal sealed class VulkanShaders : Disposable
                 Depth = shaders.Depth,
                 Blend = shaders.Blend,
                 Cull = shaders.Cull,
+                DepthClamp = shaders.DepthClamp,
                 Name = shaders.Pixel.Name,
             }
         );

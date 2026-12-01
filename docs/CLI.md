@@ -54,10 +54,9 @@ it.
 - Magic gives the path `App`, with `ShouldExitOnError` and `Verbosity`.
 - The shared gem of the samples gives the path `Day`. `set Day.Hour 12` holds the sun of each day cycle at that
   hour, and the moon 12 hours from it.
-- The renderer gives the path `DeferredRendering`. `query DeferredRendering.Sun` prints the light that lights the
-  world, by the rule of the renderer: the direction towards it, its illuminance in lux above the air, and its mode.
-- The sky gem gives the path `ProceduralSky`. `query ProceduralSky.Brightness` prints the factor of the light of
-  the sky.
+- The renderer gives the path `ForwardRendering`. `query ForwardRendering.Sun` prints the light that lights the
+  world, by the rule of the renderer: the direction towards it, its illuminance in lux, and its mode.
+  `query ForwardRendering.SkyBrightness` prints the factor of the light of the sky.
 
 The sun and the brightness are as the world holds them at the call. To read a different hour, first hold the day
 cycle at it (`set Day.Hour 12`), or set the rotation of each light. The lights are entities: `query domain` and
@@ -132,6 +131,13 @@ prints the settings of a category or a key, or the value on each entity that the
 - `query state [category-or-path]` prints each value of the run's state that has a path, as `Window.Title`, with
   the summary of its doc comment and whether `set` can write it.
 - `query gpu` prints the GPU that draws. The GPU provider adds this subject.
+- `query vram` prints the memory that the GPU resources hold, and the bytes of each resource by name, largest first.
+  The GPU provider adds this subject. The memory has these parts:
+  - `vramBytes`, the blocks in device-local heaps, and `hostBytes`, the blocks in the heaps of system RAM.
+  - `blocks`, the number of blocks in all heaps.
+  - `driverUsageBytes` and `driverBudgetBytes`, the VRAM that the driver says that the process holds, and the VRAM
+    that it can hold. They are null if the driver does not have `VK_EXT_memory_budget`.
+  - `memoryBytes`, the device memory of the GPU.
 - `query components` prints each component type that the run knows, from Magic and from each loaded gem. It gives
   the name, the type and the default value of each field, and the same for a material and its params. A tool reads
   the defaults from here, because `query domain` omits them.
@@ -140,13 +146,13 @@ prints the settings of a category or a key, or the value on each entity that the
 
 #### `query domain`
 
-`query domain [--names <name>...] [--tags <tag>...]` prints the open domain as the engine resolves it. A tool that
+`query domain [--names <name>...] [--tags <tag>...] [--placed]` prints the open domain as the engine resolves it. A tool that
 draws the same scene reads this file, not the asset files. The JSON has:
 
 - The project.
 - Each entity with its id, its name, its components and the material of each slot of its renderer.
-- Each model that a renderer draws.
-- For each handle, the id, the path and the type of its asset.
+- Each model that a renderer draws, with the box of its vertices in its own space.
+- For each handle, the id, the path, the type and the file of its asset.
 
 These rules apply to the values:
 
@@ -160,6 +166,9 @@ These options select the entities:
 - `--names` keeps only the entities whose name starts with one of the names, as in
   `query domain --names ReferenceView Cabin --out world.json`.
 - `--tags` keeps only the entities that hold one of the tags, as in `query domain --tags render-reference`.
+- `--placed` prints each entity as the domain's files place it: the components of its prefab part, at its place in
+  the world. It keeps only the entities that the files place, and gives no `base`. A gem that changes an entity as it
+  runs then changes nothing that it prints. `UpdateReferences.ps1` hashes the scene of each view from it.
 
 ## Output and exit codes
 

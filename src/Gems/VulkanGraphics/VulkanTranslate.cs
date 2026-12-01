@@ -200,6 +200,16 @@ internal static class VulkanTranslate
                 VkBlendOp.Add,
                 VkColorComponentFlags.All
             ),
+            BlendMode.MultiplyOver => new(
+                true,
+                VkBlendFactor.DstColor,
+                VkBlendFactor.OneMinusSrcAlpha,
+                VkBlendOp.Add,
+                VkBlendFactor.One,
+                VkBlendFactor.OneMinusSrcAlpha,
+                VkBlendOp.Add,
+                VkColorComponentFlags.All
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(blend), blend, "There is no such blend mode."),
         };
 

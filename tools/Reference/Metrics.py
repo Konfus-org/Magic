@@ -19,6 +19,10 @@ FIREFLY_FACTOR = 8
 # The part of the still frames that a pixel holds a dot in before it counts.
 FIREFLY_PART = 0.5
 FIREFLY_FLOOR = 2
+# How far, in pixels, a hot pixel of the reference excuses a hot pixel of Magic. An edge of high contrast is hot in
+# both pictures, but the two renderers can place it one pixel apart. A tolerance of one pixel for that is the common
+# practice when two renderers' pictures are compared.
+FIREFLY_REACH = 1
 # The pixels across a row that banding is measured over.
 BANDING_RUN = 32
 
@@ -102,13 +106,17 @@ def hot_pixels(picture, window=FIREFLY_WINDOW, factor=FIREFLY_FACTOR, floor=FIRE
     return (picture > factor * window_medians(picture, window)) & (picture > floor * np.median(picture))
 
 
-def fireflies(magic_frames, reference_light, part=FIREFLY_PART):
+def fireflies(magic_frames, reference_light, part=FIREFLY_PART, reach=FIREFLY_REACH):
     """How many pixels in a million hold a white dot that a path tracer leaves and a denoiser keeps: far brighter
-    than the pixels about them in more than part of Magic's still frames, where the reference has no such pixel.
-    One noisy frame is not enough, because a dot that comes and goes is the noise of a frame and not a fault of the
-    picture; a dot the renderer leaves in the same place stands in most of them."""
+    than the pixels about them in more than part of Magic's still frames, where the reference has no such pixel
+    within reach pixels. One noisy frame is not enough, because a dot that comes and goes is the noise of a frame and
+    not a fault of the picture; a dot the renderer leaves in the same place stands in most of them. The reach lets a
+    hot edge that both pictures have, one pixel apart, count as the same edge."""
     hot = sum(hot_pixels(frame).astype(np.int32) for frame in magic_frames)
-    return 1e6 * float(((hot > part * len(magic_frames)) & ~hot_pixels(reference_light)).sum()) / reference_light.size
+    size = 2 * reach + 1
+    reference_hot = np.pad(hot_pixels(reference_light), reach)
+    near_reference = np.lib.stride_tricks.sliding_window_view(reference_hot, (size, size)).any(axis=(2, 3))
+    return 1e6 * float(((hot > part * len(magic_frames)) & ~near_reference).sum()) / reference_light.size
 
 
 def display_levels(light, exposure):
@@ -192,8 +200,11 @@ def _tests():
     once = hot.copy()
     once.ravel()[places[40:]] = 50
     frames = [once, hot, hot, hot]
-    print(f'fireflies        {fireflies(frames, flat):.1f} and {fireflies([flat] * 4, hot):.1f} in a million '
-          f'(want {1e6 * 40 / flat.size:.1f} and 0.0)')
+    # The same forty dots one pixel to the right in the reference: an edge that the two renderers place one pixel
+    # apart, which is not a firefly.
+    shifted = np.roll(hot, 1, axis=1)
+    print(f'fireflies        {fireflies(frames, flat):.1f}, {fireflies([flat] * 4, hot):.1f} and '
+          f'{fireflies([hot] * 4, shifted):.1f} in a million (want {1e6 * 40 / flat.size:.1f}, 0.0 and 0.0)')
 
     # A gradient across the picture, drawn smoothly and drawn in whole steps.
     smooth = np.tile(np.linspace(20, 80, shape[1]), (shape[0], 1))

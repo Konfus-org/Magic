@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A gem: Magic loads it from Gems/MeshTiles/MeshTiles.dll when a project lists MeshTiles. -->
+  <PropertyGroup>
+    <!-- Shown beside the gem as Magic starts it. -->
+    <Description>Cuts each large static mesh into the tiles of its domain's grid as the domain loads, so the culling and the shadows keep only the tiles that a view sees.</Description>
+    <Version>1.0.0</Version>
+    <Authors>Konfus</Authors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its log. -->
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+  </ItemGroup>
+</Project>

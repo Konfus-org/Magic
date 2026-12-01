@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
@@ -57,12 +58,17 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
 
     private readonly Gauge<long> _memoryUsage;
 
-    /// <summary>
-    /// Where <see cref="_memoryUsage"/> comes from: the driver's heaps, or the resources alone where it says nothing.
-    /// </summary>
-    private readonly KeyValuePair<string, object?> _memorySource;
+    private readonly Gauge<long> _memoryHost;
 
-    private readonly Gauge<long> _memoryAllocated;
+    private readonly Gauge<long> _memoryDriverUsage;
+
+    private readonly Gauge<long> _memoryDriverBudget;
+
+    private readonly Gauge<int> _barrierCalls;
+
+    private readonly VulkanTransients _transients;
+
+    private readonly Gauge<int> _memoryBlocks;
 
     private readonly Gauge<long> _memoryLimit;
 
@@ -102,19 +108,36 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads.
         _meter = new Meter(new MeterOptions("Magic.Gems.VulkanGraphics") { Tags = _device.Description });
+        // Only the VRAM gauge ends in memory.usage, so the stats window counts no other as the GPU's memory.
         _memoryUsage = _meter.CreateGauge<long>(
             "magic.gems.vulkan_graphics.gpu.memory.usage",
             "By",
-            "Device memory the process holds, as the driver says, else as the resources hold; its source tag says which."
+            "VRAM in the allocator's blocks, free space included: the blocks in device-local heaps."
         );
-        _memorySource = new(
-            "magic.gems.vulkan_graphics.gpu.memory.source",
-            _device.HasMemoryBudget ? "driver" : "resources"
-        );
-        _memoryAllocated = _meter.CreateGauge<long>(
-            "magic.gems.vulkan_graphics.gpu.memory.allocated",
+        _memoryHost = _meter.CreateGauge<long>(
+            "magic.gems.vulkan_graphics.gpu.memory.host",
             "By",
-            "Memory the resources hold, host staging included."
+            "System RAM in the allocator's blocks, such as host staging: the blocks in heaps that are not device-local."
+        );
+        _memoryDriverUsage = _meter.CreateGauge<long>(
+            "magic.gems.vulkan_graphics.gpu.memory.driver_usage",
+            "By",
+            "VRAM the process holds as the driver says, the window's images and the driver's own memory included."
+        );
+        _memoryDriverBudget = _meter.CreateGauge<long>(
+            "magic.gems.vulkan_graphics.gpu.memory.driver_budget",
+            "By",
+            "VRAM the driver lets the process hold before it moves memory to system RAM."
+        );
+        _memoryBlocks = _meter.CreateGauge<int>(
+            "magic.gems.vulkan_graphics.gpu.memory.blocks",
+            "{block}",
+            "Blocks of device memory the resources hold: the driver allows a few thousand."
+        );
+        _barrierCalls = _meter.CreateGauge<int>(
+            "magic.gems.vulkan_graphics.gpu.barrier_calls",
+            "{call}",
+            "Barrier calls between the batches of the last frame's passes."
         );
         _memoryLimit = _meter.CreateGauge<long>(
             "magic.gems.vulkan_graphics.gpu.memory.limit",
@@ -127,6 +150,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
         _frames = new VulkanFrames(_device, _resources, _meter);
         _shaders = new VulkanShaders(compiler, _resources, _frames, threads);
         _recorder = new VulkanRecorder(_device, _resources, _heap, _shaders);
+        _transients = new VulkanTransients(_device, _resources, _heap);
         if (drawn is not null && _device.Surface.IsNotNull)
             _swapchain = new VulkanSwapchain(_device, _resources, drawn);
 
@@ -171,6 +195,14 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
             static (api, made) => api._resources.CreateTexture(made),
             static (api, texture) => api.Destroy(texture)
         );
+
+    public Result<GpuTexture> GetTransientTexture(in TextureDescription description)
+    {
+        ThrowIfNotOnRender();
+        VulkanFrames.Frame frame = _frames.Current;
+
+        return _transients.Get(description, frame.Index, frame.Serial, frame.Trash);
+    }
 
     public Result<GpuBuffer> GetBuffer(in BufferDescription description)
     {
@@ -258,7 +290,13 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
     {
         ThrowIfNotOnRender();
         VulkanFrames.Frame frame = _frames.Current;
-        _recorder.Record(frame, commands);
+
+        // The frames before used the transient block too, so the frame's first use of it waits for all their work.
+        _recorder.Prepare(commands);
+        if (_transients.Place(commands, frame.Index, _recorder))
+            _recorder.WaitForAll(frame.CommandBuffer);
+
+        _barrierCalls.Record(_recorder.Record(frame, commands));
         // The window's image is shown whatever the passes left it as.
         if (_resources.Textures[WindowTarget.Id] is { } window)
             _recorder.TransitionTo(frame.CommandBuffer, window, GpuAccess.Present);
@@ -300,17 +338,56 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
         // The next frame: what the GPU is done with finished, so a readback awaited completes whether or not anything
         // draws, then its commands begun and the window's next image taken.
         _frames.Poll();
-        _memoryAllocated.Record(_resources.MemoryBytes);
-        _memoryLimit.Record(_device.Limits.DeviceMemoryBytes);
+        // The driver is asked only while something listens. Without its budget, the driver's gauges have no value.
+        if (_memoryDriverUsage.Enabled || _memoryDriverBudget.Enabled)
+            _resources.FetchBudget();
 
-        // The driver is asked only while something listens.
-        if (_memoryUsage.Enabled)
-        {
-            long usage = _device.HasMemoryBudget ? _device.GetDeviceMemoryUsage() : _resources.MemoryBytes;
-            _memoryUsage.Record(usage, _memorySource);
-        }
+        GpuMemory memory = _resources.GetMemory();
+        _memoryUsage.Record(memory.DeviceBytes);
+        _memoryHost.Record(memory.HostBytes);
+        _memoryBlocks.Record(memory.Blocks);
+        _memoryLimit.Record(_device.Limits.DeviceMemoryBytes);
+        if (memory.DriverUsageBytes is long driverUsage)
+            _memoryDriverUsage.Record(driverUsage);
+
+        if (memory.DriverBudgetBytes is long driverBudget)
+            _memoryDriverBudget.Record(driverBudget);
 
         BeginFrame();
+    }
+
+    /// <summary>
+    /// The GPU memory, as <c>query vram</c> prints it: the VRAM and the system RAM in the allocator's blocks, their
+    /// count, the driver's usage and budget, the device memory, and the bytes of each resource by name, largest first.
+    /// </summary>
+    [ConsoleQuery(
+        "vram",
+        "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource"
+    )]
+    internal JsonObject DescribeMemory()
+    {
+        _resources.FetchBudget();
+        GpuMemory memory = _resources.GetMemory();
+        JsonObject resources = [];
+        // A query, not the frame loop, so LINQ is allowed here.
+        foreach (
+            (string name, long resourceBytes) in _resources.GetMemoryByName().OrderByDescending(pair => pair.Value)
+        )
+        {
+            resources[name] = resourceBytes;
+        }
+
+        // Without the driver's budget, its two values are null.
+        return new JsonObject
+        {
+            ["vramBytes"] = memory.DeviceBytes,
+            ["hostBytes"] = memory.HostBytes,
+            ["blocks"] = memory.Blocks,
+            ["driverUsageBytes"] = memory.DriverUsageBytes,
+            ["driverBudgetBytes"] = memory.DriverBudgetBytes,
+            ["memoryBytes"] = _device.Limits.DeviceMemoryBytes,
+            ["resources"] = resources,
+        };
     }
 
     /// <summary>
@@ -347,6 +424,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
         _shaders.Dispose();
         _swapchain?.Dispose();
         _frames.Dispose();
+        _transients.Dispose();
         _resources.Dispose();
         _heap.Dispose();
         SavePipelineCache();
@@ -393,6 +471,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
     private void BeginFrame()
     {
         _frames.Begin();
+        _transients.BeginFrame();
         Compact();
         WindowTarget = _swapchain?.Acquire(_frames.Current.Acquired, _settings.IsVSyncOn) ?? GpuTexture.None;
     }
@@ -512,6 +591,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
         DestroyUnasked(_namedBottomLevels, static (api, acceleration) => api.Destroy(acceleration));
         DestroyUnasked(_namedTopLevels, static (api, acceleration) => api.Destroy(acceleration));
         DestroyUnasked(_samplers, static (api, sampler) => api.Destroy(sampler));
+        _transients.DestroyUnasked(_frames.Current.Serial, UnusedFrames, _frames.Current.Trash);
         _shaders.DestroyUnasked();
     }
 

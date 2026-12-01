@@ -9,8 +9,15 @@ namespace Magic.Files;
 public static class UserFolders
 {
     /// <summary>
+    /// <c>Magic</c> under the user's local application data: the folder of what is the user's own but not one
+    /// project's.
+    /// </summary>
+    public static string GetAppFolder(IFileSystem files) =>
+        files.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Magic");
+
+    /// <summary>
     /// <c>Magic/&lt;project&gt;</c> under the user's local application data.
     /// </summary>
     public static string GetProjectFolder(IFileSystem files, Project project) =>
-        files.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Magic", project.Name);
+        files.Combine(GetAppFolder(files), project.Name);
 }

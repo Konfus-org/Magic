@@ -1,0 +1,357 @@
+// The BRDF and the direct light of a standard surface: a port of Bevy's crates/bevy_pbr/src/render/pbr_lighting.wesl,
+// Bevy v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md), which follows the Filament design doc.
+//
+// Changes from the source:
+// - Only the base layer: Magic's materials have no clearcoat, anisotropy or light textures, so those paths, the LTC
+//   rect lights and the atmosphere's transmittance of the sun are not ported. F_AB is the polynomial, as Bevy's
+//   without DFG_LUT.
+// - The light rows are passed in, as Magic reads them from the heap, where Bevy reads its view bindings.
+module "ForwardRendering/PbrLighting";
+import ForwardRendering.Lights;
+
+public static const float PI = 3.141592653589793;
+
+public static const uint LAYER_BASE = 0u;
+
+// Input to a lighting function for a single layer (either the base layer or the clearcoat layer).
+public struct LayerLightingInput
+{
+    // The normal vector.
+    public float3 N;
+    // The reflected vector.
+    public float3 R;
+    // The normal vector ⋅ the view vector.
+    public float NdotV;
+    // The perceptual roughness of the layer.
+    public float perceptual_roughness;
+    // The roughness of the layer.
+    public float roughness;
+}
+
+// Input to a lighting function (`point_light`, `spot_light`, `directional_light`).
+public struct LightingInput
+{
+    public LayerLightingInput layers[1];
+    // The world-space position.
+    public float3 P;
+    // The vector to the view.
+    public float3 V;
+    // The diffuse color of the material.
+    public float3 diffuse_color;
+    // The 0-1 metallic factor of the material.
+    public float metallic;
+    // Specular reflectance at the normal incidence angle.
+    public float3 F0_dielectric;
+    public float3 F0_metallic;
+    // Constants for the BRDF approximation. See `EnvBRDFApprox` in
+    // <https://www.unrealengine.com/en-US/blog/physically-based-shading-on-mobile>. What we call `F_ab` they call `AB`.
+    public float2 F_ab;
+}
+
+// Values derived from the `LightingInput` for both diffuse and specular lights.
+public struct DerivedLightingInput
+{
+    // The half-vector between L, the incident light vector, and V, the view vector.
+    public float3 H;
+    // The normal vector ⋅ the incident light vector.
+    public float NdotL;
+    // The normal vector ⋅ the half-vector.
+    public float NdotH;
+    // The incident light vector ⋅ the half-vector.
+    public float LdotH;
+}
+
+// distanceAttenuation is simply the square falloff of light intensity combined with a smooth attenuation at the edge
+// of the light radius. light radius is a non-physical construct for efficiency purposes, because otherwise every light
+// affects every fragment in the scene
+public float getDistanceAttenuation(float distanceSquare, float inverseRangeSquared)
+{
+    return getRangeFalloff(distanceSquare, inverseRangeSquared) * 1.0 / max(distanceSquare, 0.0001);
+}
+
+// Falloff without the distance attenuation, for lights that have it baked-in (eg LTC lights)
+public float getRangeFalloff(float distanceSquare, float inverseRangeSquared)
+{
+    float factor = distanceSquare * inverseRangeSquared;
+    float smoothFactor = saturate(1.0 - factor * factor);
+    return smoothFactor * smoothFactor;
+}
+
+// Normal distribution function (specular D). Based on https://google.github.io/filament/Filament.md.html#citation-walter07
+// D_GGX(h,α) = α^2 / { π ((n⋅h)^2 (α2−1) + 1)^2 }
+public float D_GGX(float roughness, float NdotH)
+{
+    float oneMinusNdotHSquared = 1.0 - NdotH * NdotH;
+    float a = NdotH * roughness;
+    float k = roughness / (oneMinusNdotHSquared + a * a);
+    float d = k * k * (1.0 / PI);
+    return d;
+}
+
+// Visibility function (Specular G). V(v,l,a) = G(v,l,α) / { 4 (n⋅v) (n⋅l) } such that f_r becomes
+// f_r(v,l) = D(h,α) V(v,l,α) F(v,h,f0) where
+// V(v,l,α) = 0.5 / { n⋅l sqrt((n⋅v)^2 (1−α2) + α2) + n⋅v sqrt((n⋅l)^2 (1−α2) + α2) }
+public float V_SmithGGXCorrelated(float roughness, float NdotV, float NdotL)
+{
+    float a2 = roughness * roughness;
+    float lambdaV = NdotL * sqrt((NdotV - a2 * NdotV) * NdotV + a2);
+    float lambdaL = NdotV * sqrt((NdotL - a2 * NdotL) * NdotL + a2);
+    float v = 0.5 / (lambdaV + lambdaL);
+    return v;
+}
+
+// Smith geometric shadowing function
+public float G_Smith(float NdotV, float NdotL, float roughness)
+{
+    float k = roughness / 2.0;
+    float GGXL = NdotL / (NdotL * (1.0 - k) + k);
+    float GGXV = NdotV / (NdotV * (1.0 - k) + k);
+    return GGXL * GGXV;
+}
+
+// Fresnel function, see https://google.github.io/filament/Filament.md.html#citation-schlick94
+// F_Schlick(v,h,f_0,f_90) = f_0 + (f_90 − f_0) (1 − v⋅h)^5
+public float3 F_Schlick_vec(float3 f0, float f90, float VdotH)
+{
+    // not using mix to keep the vec3 and float versions identical
+    return f0 + (f90 - f0) * pow(1.0 - VdotH, 5.0);
+}
+
+public float F_Schlick(float f0, float f90, float VdotH)
+{
+    // not using mix to keep the vec3 and float versions identical
+    return f0 + (f90 - f0) * pow(1.0 - VdotH, 5.0);
+}
+
+public float3 fresnel(float3 f0, float LdotH)
+{
+    // f_90 suitable for ambient occlusion
+    // see https://google.github.io/filament/Filament.md.html#lighting/occlusion
+    float f90 = saturate(dot(f0, float3(50.0 * 0.33)));
+    return F_Schlick_vec(f0, f90, LdotH);
+}
+
+// Given distribution, visibility, and Fresnel term, calculates the final specular light.
+// Multiscattering approximation: <https://google.github.io/filament/Filament.md.html#listing_energycompensationimpl>
+public float3 specular_multiscatter(float D, float V, float3 F, float3 F0, float2 F_ab, float specular_intensity)
+{
+    float3 Fr = (specular_intensity * D * V) * F;
+    // F_ab.x + F_ab.y is dfg.y in Filament. See section 9.5 and listing 29 in the Filament spec
+    Fr *= 1.0 + F0 * (1.0 / (F_ab.x + F_ab.y) - 1.0);
+    return Fr;
+}
+
+// N, V, and L must all be normalized.
+public DerivedLightingInput derive_lighting_input(float3 N, float3 V, float3 L)
+{
+    DerivedLightingInput input;
+    float3 H = normalize(L + V);
+    input.H = H;
+    input.NdotL = saturate(dot(N, L));
+    input.NdotH = saturate(dot(N, H));
+    input.LdotH = saturate(dot(L, H));
+    return input;
+}
+
+// Returns L in the `xyz` components and the modified roughness in the `w` component.
+public float4 compute_specular_layer_values_for_point_light(
+    LightingInput input,
+    uint layer,
+    float3 V,
+    float3 light_to_frag,
+    float light_radius,
+    float distance)
+{
+    // Unpack.
+    float3 R = input.layers[layer].R;
+    float a = input.layers[layer].roughness;
+
+    // Representative Point Area Lights.
+    // see http://blog.selfshadow.com/publications/s2013-shading-course/karis/s2013_pbs_epic_notes_v2.pdf p14-16
+    float LtFdotR = dot(light_to_frag, R);
+
+    // HACK: the following line is an amendment to fix a discontinuity when a surface intersects the light sphere.
+    // See https://github.com/bevyengine/bevy/issues/13318. Clamping this dot product to be positive ensures
+    // `centerToRay` lies on ray and not behind it.
+    LtFdotR = max(0.0001, LtFdotR);
+
+    float3 centerToRay = LtFdotR * R - light_to_frag;
+    float3 closestPoint = light_to_frag + centerToRay * saturate(light_radius * rsqrt(dot(centerToRay, centerToRay)));
+    float LspecLengthInverse = rsqrt(dot(closestPoint, closestPoint));
+
+    // Karis 2013, page 14. The constant 2 (or 3) is hand tuned to fit reference.
+    float a_prime = saturate(a + light_radius / (2.0 * distance));
+
+    float3 L = closestPoint * LspecLengthInverse;
+    return float4(L, a_prime);
+}
+
+// Cook-Torrance approximation of the microfacet model integration using Fresnel law F to model f_m
+// f_r(v,l) = { D(h,α) G(v,l,α) F(v,h,f0) } / { 4 (n⋅v) (n⋅l) }
+public float3 specular(LightingInput input, DerivedLightingInput derived_input, float roughness, float specular_intensity)
+{
+    // Unpack.
+    float NdotV = input.layers[LAYER_BASE].NdotV;
+    float3 F0 = lerp(input.F0_dielectric, input.F0_metallic, input.metallic);
+    float NdotL = derived_input.NdotL;
+    float NdotH = derived_input.NdotH;
+    float LdotH = derived_input.LdotH;
+
+    // Calculate distribution.
+    float D = D_GGX(roughness, NdotH);
+    // Calculate visibility.
+    float V = V_SmithGGXCorrelated(roughness, NdotV, NdotL);
+    // Calculate the Fresnel term.
+    float3 F = fresnel(F0, LdotH);
+
+    // Calculate the specular light.
+    float3 Fr = specular_multiscatter(D, V, F, F0, input.F_ab, specular_intensity);
+    return Fr;
+}
+
+// Diffuse BRDF, the Disney approximation. See https://google.github.io/filament/Filament.md.html#citation-burley12
+public float Fd_Burley(LightingInput input, DerivedLightingInput derived_input)
+{
+    // Unpack.
+    float roughness = input.layers[LAYER_BASE].roughness;
+    float NdotV = input.layers[LAYER_BASE].NdotV;
+    float NdotL = derived_input.NdotL;
+    float LdotH = derived_input.LdotH;
+
+    float f90 = 0.5 + 2.0 * roughness * LdotH * LdotH;
+    float lightScatter = F_Schlick(1.0, f90, NdotL);
+    float viewScatter = F_Schlick(1.0, f90, NdotV);
+    return lightScatter * viewScatter * (1.0 / PI);
+}
+
+// Scale/bias approximation. Polynomial approximation, see
+// https://www.unrealengine.com/en-US/blog/physically-based-shading-on-mobile
+public float2 F_AB(float perceptual_roughness, float NdotV)
+{
+    float4 c0 = float4(-1.0, -0.0275, -0.572, 0.022);
+    float4 c1 = float4(1.0, 0.0425, 1.04, -0.04);
+    float4 r = perceptual_roughness * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28 * NdotV)) * r.x + r.y;
+    // Keep F_ab positive to avoid divide-by-zero in downstream BRDF terms.
+    float f_ab_epsilon = 0.00005;
+    return max(float2(-1.04, 1.04) * a004 + r.zw, float2(f_ab_epsilon));
+}
+
+public float3 EnvBRDFApprox(float3 F0, float2 F_ab)
+{
+    return F0 * F_ab.x + F_ab.y;
+}
+
+public float perceptualRoughnessToRoughness(float perceptualRoughness)
+{
+    // clamp perceptual roughness to prevent precision problems
+    // According to Filament design 0.089 is recommended for mobile
+    // Filament uses 0.045 for non-mobile
+    float clampedPerceptualRoughness = clamp(perceptualRoughness, 0.089, 1.0);
+    return clampedPerceptualRoughness * clampedPerceptualRoughness;
+}
+
+// Remaps the roughness of a point light's representative point, as Bevy's specular_fix_remap.
+public float specular_fix_remap(float a)
+{
+    float inv_a_sq = (1.0 - a) * (1.0 - a);
+    return 1.0 - inv_a_sq * inv_a_sq;
+}
+
+public float3 point_light(ClusteredLight light, LightingInput input, bool enable_diffuse)
+{
+    // Unpack.
+    float3 diffuse_color = input.diffuse_color;
+    float3 P = input.P;
+    float3 N = input.layers[LAYER_BASE].N;
+    float3 V = input.V;
+
+    float3 light_to_frag = light.position_radius.xyz - P;
+    float3 L = normalize(light_to_frag);
+    float distance_square = dot(light_to_frag, light_to_frag);
+    float distance = sqrt(distance_square);
+    float rangeAttenuation = getDistanceAttenuation(distance_square, light.color_inverse_square_range.w);
+
+    // Base layer
+    float a = input.layers[LAYER_BASE].roughness;
+    float4 specular_L_a_prime = compute_specular_layer_values_for_point_light(
+        input, LAYER_BASE, V, light_to_frag, light.position_radius.w, distance);
+    float3 L_spec = specular_L_a_prime.xyz;
+    float a_prime = specular_L_a_prime.w;
+    DerivedLightingInput specular_derived_input = derive_lighting_input(N, V, L_spec);
+
+    float normalizationFactor = a / a_prime;
+    float specular_intensity = normalizationFactor * normalizationFactor;
+
+    float brdf_roughness = lerp(a, a_prime, specular_fix_remap(a));
+
+    float3 specular_light = specular(input, specular_derived_input, brdf_roughness, specular_intensity);
+
+    // Horizon clipping: the area light's visible solid angle shrinks as it goes below the surface.
+    float light_radius = light.position_radius.w;
+    if (light_radius > 0.0)
+    {
+        float solid_angle = light_radius * light_radius / (distance * distance);
+        specular_light *= saturate(specular_derived_input.NdotL / max(specular_derived_input.NdotL + solid_angle, 1e-4));
+    }
+
+    // Diffuse.
+    // Comes after specular since its N⋅L is used in the lighting equation.
+    DerivedLightingInput derived_input = derive_lighting_input(N, V, L);
+    float3 diffuse = float3(0.0);
+    if (enable_diffuse)
+        diffuse = diffuse_color * Fd_Burley(input, derived_input);
+
+    // See https://google.github.io/filament/Filament.md.html#mjx-eqn-pointLightLuminanceEquation
+    // Lout = f(v,l) Φ / { 4 π d^2 }⟨n⋅l⟩
+    // where
+    // f(v,l) = (f_d(v,l) + f_r(v,l)) * light_color
+    // Φ is luminous power in lumens
+    // our rangeAttenuation = 1 / d^2 multiplied with an attenuation factor for smoothing at the edge of the non-physical maximum light radius
+    float3 color_times_NdotL = diffuse * derived_input.NdotL + specular_light * specular_derived_input.NdotL;
+
+    return color_times_NdotL * light.color_inverse_square_range.rgb * rangeAttenuation;
+}
+
+public float3 spot_light(ClusteredLight light, LightingInput input, bool enable_diffuse)
+{
+    // reuse the point light calculations
+    float3 point_light_color = point_light(light, input, enable_diffuse);
+
+    // reconstruct spot dir from x/z and y-direction flag
+    float3 spot_dir = float3(light.light_custom_data.x, 0.0, light.light_custom_data.y);
+    spot_dir.y = sqrt(max(0.0, 1.0 - spot_dir.x * spot_dir.x - spot_dir.z * spot_dir.z));
+    if ((light.flags & POINT_LIGHT_FLAGS_SPOT_LIGHT_Y_NEGATIVE) != 0u)
+        spot_dir.y = -spot_dir.y;
+    float3 light_to_frag = light.position_radius.xyz - input.P.xyz;
+
+    // calculate attenuation based on filament formula https://google.github.io/filament/Filament.html#listing_glslpunctuallight
+    // spot_scale and spot_offset have been precomputed
+    // note we normalize here to get "l" from the filament listing. spot_dir is already normalized
+    float cd = dot(-spot_dir, normalize(light_to_frag));
+    float attenuation = saturate(cd * light.light_custom_data.z + light.light_custom_data.w);
+    float spot_attenuation = attenuation * attenuation;
+
+    return point_light_color * spot_attenuation;
+}
+
+public float3 directional_light(DirectionalLight light, LightingInput input, bool enable_diffuse)
+{
+    // Unpack.
+    float3 diffuse_color = input.diffuse_color;
+    float3 N = input.layers[LAYER_BASE].N;
+    float3 V = input.V;
+    float roughness = input.layers[LAYER_BASE].roughness;
+
+    float3 L = light.direction_to_light.xyz;
+    DerivedLightingInput derived_input = derive_lighting_input(N, V, L);
+
+    float3 diffuse = float3(0.0);
+    if (enable_diffuse)
+        diffuse = diffuse_color * Fd_Burley(input, derived_input);
+
+    float3 specular_light = specular(input, derived_input, roughness, 1.0);
+
+    float3 color = (diffuse + specular_light) * derived_input.NdotL;
+    return color * light.color.rgb;
+}

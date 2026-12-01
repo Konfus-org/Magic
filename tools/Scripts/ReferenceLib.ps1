@@ -21,6 +21,19 @@ $script:ProjectHashes = @{}
 # The poses that Get-TaggedPoses has asked Magic for, by project: one headless run of Magic a project a run.
 $script:TaggedPoses = @{}
 
+# The scenes that Get-PlacedScene has asked Magic for, by project: one headless run of Magic a project a run.
+$script:PlacedScenes = @{}
+
+# What of its scene reaches each view, by its project, camera and reach (Get-ReachText).
+$script:ReachTexts = @{}
+
+# The hash of each file that a scene's hash has read, by its full path.
+$script:FileHashes = @{}
+
+# Metres around a view's camera that its picture can depend on, for a view that states no reach of its own. A bounce of
+# Cycles' light, a shadow and a reflection reach past the frustum, so it is far wider than what the camera sees.
+$script:DefaultReach = 1000
+
 $script:Invariant = [Globalization.CultureInfo]::InvariantCulture
 
 # The repository's root, from this script's folder.
@@ -253,10 +266,9 @@ function Invoke-Blender([string] $Blender, [string] $Script, [string[]] $Argumen
     return $text
 }
 
-# What the Cycles reference of a view is built from: the view, the hour, the samples, the size, Cycles' own settings
-# and the files of the project, the render script and the add-on. The manifest holds this hash of each reference, so a
-# reference of a scene that moved on is seen before anything slow runs.
-function Get-ReferenceHash([object] $ViewJson, [double] $At, [int] $WithSamples, [string[]] $Size) {
+# What a render of a view and an hour is, apart from the scene: the view's entry, the hour, the samples, the size,
+# Cycles' own settings and the version of the picture that the render script states.
+function Get-RenderText([object] $ViewJson, [double] $At, [int] $WithSamples, [string[]] $Size) {
     $text = [Text.StringBuilder]::new()
     [void] $text.Append(($ViewJson | ConvertTo-Json -Depth 10 -Compress))
     [void] $text.Append("|$At|$WithSamples|$($Size -join 'x')|")
@@ -272,11 +284,56 @@ function Get-ReferenceHash([object] $ViewJson, [double] $At, [int] $WithSamples,
     $script = Get-Content -Raw (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'Reference') 'BuildScene.py')
     if ($script -notmatch '(?m)^PICTURE_VERSION = (\d+)') { throw 'BuildScene.py states no PICTURE_VERSION.' }
     [void] $text.Append("picture $($Matches[1])|")
-    [void] $text.Append((Get-ProjectHash $ViewJson.project))
-    $stream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($text.ToString()))
+    return $text.ToString()
+}
+
+function Get-TextHash([string] $Text) {
+    $stream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($Text))
     return (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.Substring(0, 16)
 }
 
+# What the Cycles reference of a view was built from as a whole: the render and every file of the project, the render
+# script and the add-on. Any change to a file of the scene changes it. The manifest keeps it as `files`, so that a run
+# tells a reference whose scene did not change at all with no run of Magic.
+function Get-FilesHash([object] $ViewJson, [double] $At, [int] $WithSamples, [string[]] $Size) {
+    return Get-TextHash ((Get-RenderText $ViewJson $At $WithSamples $Size) + (Get-ProjectHash $ViewJson.project))
+}
+
+# What the Cycles reference of a view was built from, of what can reach its picture alone: the render, the camera, the
+# files of the scene that no entity names, each entity that lights or fills the whole scene, and each entity that draws
+# within the view's reach, with the files of its model and materials. A change outside the reach, or to a part of an
+# entity that the render does not read, keeps the hash. The manifest keeps it as `scene` (Get-PlacedScene).
+function Get-SceneHash([object] $ViewJson, [double] $At, [int] $WithSamples, [string[]] $Size) {
+    return Get-TextHash ((Get-RenderText $ViewJson $At $WithSamples $Size) + (Get-ReachText $ViewJson))
+}
+
+# What of the scene reaches a view, the same at each hour of it, so it is made one time a view a run (Get-SceneHash).
+function Get-ReachText([object] $ViewJson) {
+    $reach = if (Test-Field $ViewJson 'reach') { [double] $ViewJson.reach } else { $script:DefaultReach }
+    $key = "$($ViewJson.project)|$($ViewJson.entity)|$reach"
+    if ($script:ReachTexts.ContainsKey($key)) { return $script:ReachTexts[$key] }
+    $scene = Get-PlacedScene $ViewJson.project
+    $camera = @(foreach ($entity in $scene.Entities) { if ($entity.Name -eq $ViewJson.entity) { $entity } })
+    if ($camera.Count -ne 1) { throw "No one entity '$($ViewJson.entity)' is in the domain of $($ViewJson.project)." }
+    $x = $camera[0].X
+    $y = $camera[0].Y
+    $z = $camera[0].Z
+    $text = [Text.StringBuilder]::new()
+    [void] $text.Append("camera $($camera[0].Text)`n")
+    [void] $text.Append($scene.Files)
+    foreach ($entity in $scene.Entities) {
+        if ($entity.Kind -eq 'marker') { continue }
+        if ($entity.Kind -ne 'global') {
+            $dx = $entity.X - $x
+            $dy = $entity.Y - $y
+            $dz = $entity.Z - $z
+            if ([Math]::Sqrt($dx * $dx + $dy * $dy + $dz * $dz) - $entity.Radius -gt $reach) { continue }
+        }
+        [void] $text.Append("$($entity.Kind) $($entity.Text)`n")
+    }
+    $script:ReachTexts[$key] = $text.ToString()
+    return $script:ReachTexts[$key]
+}
 # Every folder whose files the scene is built from: the project's own folder, and the folder of each gem of the
 # project's list that is itself a project under samples, such as the shared sample that holds the scripts and the
 # assets the cabin uses. A change to one of them moves the picture, so it must mark the references stale.
@@ -292,30 +349,97 @@ function Get-ProjectFolders([string] $Project) {
 }
 
 # The files of the look: the folders the scene is built from and the add-on that builds the scene. The render script
-# counts by its picture version, in Get-ReferenceHash. Each file counts by what is in it and by its path under the root,
+# counts by its picture version, in Get-RenderText. Each file counts by what is in it and by its path under the root,
 # never by when it was written, so that the hash of a reference is the same in every clone. Only the files that git
 # knows count: a file that git ignores, such as a build's output or a scratch file, must not make a reference stale. One
 # project is read one time a run, because it is a few seconds of hashing.
 function Get-ProjectHash([string] $Project) {
     if ($script:ProjectHashes.ContainsKey($Project)) { return $script:ProjectHashes[$Project] }
+    $text = [Text.StringBuilder]::new()
+    foreach ($name in Get-ProjectFiles $Project) {
+        [void] $text.Append("/$name|$(Get-ContentHash (Join-Path (Get-RepositoryRoot) $name))`n")
+    }
+    $script:ProjectHashes[$Project] = $text.ToString()
+    return $script:ProjectHashes[$Project]
+}
+
+# The files of the look under the repository's root, as git names them, in order.
+function Get-ProjectFiles([string] $Project) {
     $root = Get-RepositoryRoot
     # The add-on counts by the modules that build the scene, which is every .py of its package but __init__.py: that
     # one holds the operators, the dialogs and the menu items, which no render reads. An edit of it keeps every
     # reference, and an edit of any other module makes them stale.
     $folders = @(Get-ProjectFolders $Project | ForEach-Object { $_.Substring($root.Length + 1).Replace('\', '/') }) +
         @('tools/Blender/*.py', ':(exclude)tools/Blender/*/__init__.py')
-    $text = [Text.StringBuilder]::new()
-    foreach ($name in @(git -C $root ls-files --cached --others --exclude-standard -- $folders | Sort-Object)) {
-        $file = Join-Path $root $name
-        if (-not (Test-Path $file)) { continue }
-        [void] $text.Append("/$name|$((Get-FileHash $file -Algorithm SHA256).Hash)`n")
-    }
-    $script:ProjectHashes[$Project] = $text.ToString()
-    return $script:ProjectHashes[$Project]
+    return @(git -C $root ls-files --cached --others --exclude-standard -- $folders | Sort-Object |
+        Where-Object { Test-Path (Join-Path $root $_) })
 }
 
-# The manifest of the stored references: for each view and hour the hash of what it was rendered from and the pose its
-# camera stood at.
+# The SHA-256 of a file's bytes, read one time a run.
+function Get-ContentHash([string] $File) {
+    $full = [IO.Path]::GetFullPath($File)
+    if (-not $script:FileHashes.ContainsKey($full)) {
+        $script:FileHashes[$full] = (Get-FileHash $full -Algorithm SHA256).Hash
+    }
+    return $script:FileHashes[$full]
+}
+
+# The domain of a project as its files place it, for the hash of each view (Get-SceneHash), from one headless run of
+# Magic with `query domain --digest`. Magic resolves the prefabs, the transforms and the handles, and prints for each
+# entity its name, its kind, the sphere around what it draws, and a digest of what a render of it reads: its
+# components but its tags, and the bytes of the asset files that they name, with what those depend on. So no script
+# reads a prefab, and a domain of a hundred thousand entities takes seconds. The kinds:
+#   drawn   it has a Renderer: it reaches a view when its sphere comes within the view's reach.
+#   lamp    it has a PointLight: Cycles' light has no range, so it reaches a view when its place is within the reach.
+#   marker  it has only a Transform and tags, as a camera of a view: it is in no picture.
+#   global  any other, as the sky or the sun: it reaches each view.
+# The files of the scene that no digest read and no prefab holds count for each view, so that what the digest does not
+# know of still reaches every view.
+function Get-PlacedScene([string] $Project) {
+    if ($script:PlacedScenes.ContainsKey($Project)) { return $script:PlacedScenes[$Project] }
+    $out = Join-Path ([IO.Path]::GetTempPath()) "PlacedScene-$([guid]::NewGuid()).json"
+    try {
+        & (Join-Path $PSScriptRoot 'Run.ps1') -Headless -Project $Project -Seconds 420 -Commands @(
+            'wait loaded', "query domain --digest --out $out", 'exit') | Out-Null
+        if (-not (Test-Path $out)) { throw "Magic printed no digest of the domain of ${Project}: see the run's log above." }
+        $digest = Read-Json $out
+    }
+    finally {
+        Remove-Item $out -ErrorAction SilentlyContinue
+    }
+
+    $entities = [Collections.Generic.List[object]]::new()
+    foreach ($row in @($digest.entities)) {
+        $at = @($row.at)
+        $entities.Add([pscustomobject]@{
+            Name   = $row.name
+            Kind   = $row.kind
+            X      = [double] $at[0]
+            Y      = [double] $at[1]
+            Z      = [double] $at[2]
+            Radius = [double] $row.radius
+            Text   = "$($row.name)|$($row.digest)"
+        })
+    }
+
+    # The files that no digest read and that no prefab holds: a prefab is in the hash as the entities it places.
+    $root = Get-RepositoryRoot
+    $read = @{}
+    foreach ($file in @($digest.files)) { $read[[IO.Path]::GetFullPath($file)] = $true }
+    $text = [Text.StringBuilder]::new()
+    foreach ($name in Get-ProjectFiles $Project) {
+        if ($name -match '\.prefab(\.meta)?$') { continue }
+        $full = [IO.Path]::GetFullPath((Join-Path $root $name))
+        if ($read.ContainsKey($full)) { continue }
+        [void] $text.Append("/$name|$(Get-ContentHash $full)`n")
+    }
+    $script:PlacedScenes[$Project] = [pscustomobject]@{ Entities = $entities; Files = $text.ToString() }
+    return $script:PlacedScenes[$Project]
+}
+
+# The manifest of the stored references: for each view and hour the hashes of what it was rendered from, `files`
+# (Get-FilesHash) and `scene` (Get-SceneHash), and the pose its camera stood at. An entry that holds `hash` alone is
+# of a manifest from before `scene`: that hash is its `files`.
 function Read-ReferenceManifest {
     $path = Join-Path (Get-ReferenceFolder) 'manifest.json'
     if (-not (Test-Path $path)) { return @{} }
@@ -331,14 +455,20 @@ function Write-ReferenceManifest([hashtable] $Manifest) {
 }
 
 # Whether the stored reference of a view and hour is there and was rendered from the scene as it is now: 'current',
-# 'stale' or 'missing'.
+# 'stale' or 'missing'. A reference whose files did not change is current with no run of Magic. Else it is current
+# when what reaches its view did not change (Get-SceneHash).
 function Get-ReferenceState([object] $ViewJson, [double] $At, [int] $WithSamples, [string[]] $Size,
         [hashtable] $Manifest) {
     $paths = Get-ReferencePaths $ViewJson.name $At
     if (-not (Test-Path $paths.Picture) -or -not (Test-Path $paths.Mask)) { return 'missing' }
     if (-not $Manifest.ContainsKey($paths.Name)) { return 'stale' }
-    if ($Manifest[$paths.Name].hash -ne (Get-ReferenceHash $ViewJson $At $WithSamples $Size)) { return 'stale' }
-    return 'current'
+    $entry = $Manifest[$paths.Name]
+    $files = if (Test-Field $entry 'files') { $entry.files } elseif (Test-Field $entry 'hash') { $entry.hash } else { '' }
+    if ($files -eq (Get-FilesHash $ViewJson $At $WithSamples $Size)) { return 'current' }
+    if ((Test-Field $entry 'scene') -and $entry.scene -eq (Get-SceneHash $ViewJson $At $WithSamples $Size)) {
+        return 'current'
+    }
+    return 'stale'
 }
 
 # The state of the stored reference of each view and hour that a run reads, by its name.
