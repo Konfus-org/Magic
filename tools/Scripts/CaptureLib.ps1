@@ -88,7 +88,7 @@ function Get-MoveCommand([object] $Scene, [double] $DegreesPerSecond, [double] $
 function Get-HeldSceneCommands([object] $Scene, [double] $Floor) {
     return @(
         # The ambient floor, white, so the run draws the floor that the leak rows know (tools/Reference/Compare.py): the
-        # scene's own part of middle grey, or none in a view of leak points alone, whose rows then measure all the light.
+        # scene's own floor in nits, or none in a view of leak points alone, whose rows then measure all the light.
         "set Rendering.AmbientFloor $(Format-Number $Floor)",
         'set Rendering.AmbientFloorColor ''{"r":1,"g":1,"b":1,"a":1}''',
         'set fire.scriptcontainer ''[]''',

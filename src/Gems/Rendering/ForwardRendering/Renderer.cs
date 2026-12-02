@@ -52,6 +52,12 @@ public sealed class Renderer
     private const int SettleFrames = 30;
 
     /// <summary>
+    /// The part of the adapted middle grey that the ambient floor is, when it follows the eye's adaptation
+    /// (<see cref="ForwardRenderingSettings.IsAmbientFloorAdapted"/>).
+    /// </summary>
+    private const float AdaptedAmbientFloor = 0.05f;
+
+    /// <summary>
     /// The renderer's debug views, which it registered with Core's.
     /// </summary>
     private readonly ForwardDebugViews _debugViews;
@@ -370,6 +376,7 @@ public sealed class Renderer
             frustum.AsSpan(),
             CollectionsMarshal.AsSpan(_lights)
         );
+        float ambientFloor = _settings.IsAmbientFloorAdapted ? AdaptedAmbientFloor : _settings.AmbientFloor;
         Result<GpuBuffer> lights = _passes.UploadLights(
             graph,
             view,
@@ -379,12 +386,12 @@ public sealed class Renderer
             input.Shadows,
             _settings.AmbientLuminance,
             new Vector4(
-                _settings.AmbientFloorColor.R * _settings.AmbientFloor,
-                _settings.AmbientFloorColor.G * _settings.AmbientFloor,
-                _settings.AmbientFloorColor.B * _settings.AmbientFloor,
-                1
+                _settings.AmbientFloorColor.R * ambientFloor,
+                _settings.AmbientFloorColor.G * ambientFloor,
+                _settings.AmbientFloorColor.B * ambientFloor,
+                _settings.IsAmbientFloorAdapted ? 1 : 0
             ),
-            input.Exposure
+            _settings.IsAmbientFloorAdapted ? input.Exposure : null
         );
         if (!lights.Ok)
         {

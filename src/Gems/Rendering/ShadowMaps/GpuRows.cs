@@ -33,6 +33,11 @@ internal record struct ShadowConstants
     /// How many rows <see cref="FittedCascades"/> holds; 0 when the light's own cascades hold.
     /// </summary>
     public uint FittedCount;
+
+    /// <summary>
+    /// 1 when the sun's penumbra grows with the caster's distance (<see cref="ShadowMapsSettings.IsSunPenumbraOn"/>).
+    /// </summary>
+    public uint IsSunPenumbraOn;
 }
 
 /// <summary>
@@ -88,6 +93,11 @@ internal record struct CascadeSetup
     public float ShadowDepthBias;
 
     public float ShadowNormalBias;
+
+    /// <summary>
+    /// Metres that each near plane moves towards the sun (<see cref="ShadowMapsSettings.SunCasterReach"/>).
+    /// </summary>
+    public float CasterReach;
 }
 
 /// <summary>

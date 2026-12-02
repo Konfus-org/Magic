@@ -407,8 +407,8 @@ internal record struct GpuLights
     public Vector4 AmbientColor;
 
     /// <summary>
-    /// The light that no occlusion takes away, as a part of the light that the eye's adaptation shows as middle grey,
-    /// for each channel (<see cref="ForwardRenderingSettings.AmbientFloor"/>).
+    /// The light that no occlusion takes away, for each channel (<see cref="ForwardRenderingSettings.AmbientFloor"/>).
+    /// W is 0 for a light in nits, and 1 for a part of the light that the eye's adaptation shows as middle grey.
     /// </summary>
     public Vector4 AmbientFloor;
     public uint ClusterDimensionsX;
@@ -426,7 +426,7 @@ internal record struct GpuLights
 
     /// <summary>
     /// The auto exposure's buffer of the view, one float in stops (<see cref="ForwardRendering.AdaptedExposure"/>); 0
-    /// for none, which counts as 0 stops.
+    /// for none, which counts as 0 stops. An ambient floor that follows the adaptation reads it.
     /// </summary>
     public uint AdaptedExposure;
 }

@@ -64,6 +64,19 @@ public sealed class ShadowMapsSettings : ISettings
     public bool FitsCascadesToDepth { get; set; } = true;
 
     /// <summary>
+    /// Gives the sun's shadow a penumbra that grows with the distance from the caster to the receiver, as Godot's
+    /// directional soft shadow. Off, the edge keeps the least blur of Bevy's PCSS at any distance.
+    /// </summary>
+    public bool IsSunPenumbraOn { get; set; } = true;
+
+    /// <summary>
+    /// Metres towards the sun, from the receivers of a cascade, within which a caster keeps its own depth in the map, as
+    /// Godot's <c>directional_shadow_pancake_size</c>. A caster farther towards the sun clamps to the near plane, and its
+    /// penumbra is as narrow as that of a caster at this distance.
+    /// </summary>
+    public float SunCasterReach { get; set; } = 20;
+
+    /// <summary>
     /// Metres from the camera to the far bound of the first cascade. The bounds of the cascades between it and
     /// <see cref="MaximumDistance"/> grow by the same factor each.
     /// </summary>

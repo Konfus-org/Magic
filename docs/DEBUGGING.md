@@ -321,11 +321,10 @@ How to read the rows:
   1 is the same contrast. Under 1, Magic is flatter. Over 1, Magic is harsher.
 - The `indirect` rows do the same for the indirect diffuse term, over its own median.
 - The `leak at <point>` rows stay absolute, in nits. A leak is light where there must be none, at any exposure. A row
-  is the light above the ambient floor (`Rendering.AmbientFloor`): every surface gets that small part of the light
-  that the eye's adaptation shows as middle grey, which no occlusion takes away, so no picture is pitch black. A view of
-  leak points alone, as the sealed room, runs with no floor, so its rows measure all the light. In another view the run
-  sets the floor white to the scene's `ambientFloor` in `VisualTests.json`, reads the middle grey in nits from the
-  run's stat `magic.gems.post_effects.middle_grey`, and the row takes the whole floor away.
+  is the light above the ambient floor (`Rendering.AmbientFloor`): every surface gets that small light in nits, which
+  no occlusion takes away, so no picture is pitch black. A view of leak points alone, as the sealed room, runs with no
+  floor, so its rows measure all the light. In another view the run sets the floor white to the scene's `ambientFloor`
+  in `VisualTests.json`, in nits, and the row takes the whole floor away.
 - A fault that you see fails, also when every row passes. A picture that is closer to the brightness of Cycles is
   never a reason to accept a fault.
 

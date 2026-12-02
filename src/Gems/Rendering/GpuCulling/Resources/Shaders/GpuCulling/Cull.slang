@@ -49,8 +49,8 @@
 //   a view of the impostor's atlas has texels, so the impostor is never magnified: in a map of a light, fewer texels
 //   of the map. The culling counts it into its batch's impostor key, after the keys of all the draw groups, and
 //   BuildIndirectParameters writes one draw of an impostor quad for each batch that kept one, with the batch's
-//   impostor instances. An impostor gem gives the impostors and their shaders. The views of a gem that propagates
-//   light and the views from above of the sky's occlusion draw the meshes.
+//   impostor instances. An impostor gem gives the impostors and their shaders. The views from above of the
+//   sky's occlusion draw the meshes.
 // - There are no skins, morph targets, lightmaps or tags, and no previous_input_index: the instance holds its last
 //   frame's transform.
 module "GpuCulling/Cull";

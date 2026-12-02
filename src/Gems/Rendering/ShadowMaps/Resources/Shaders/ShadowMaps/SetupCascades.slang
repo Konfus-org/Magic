@@ -8,7 +8,8 @@
 // Changes from the sources:
 // - The math is Cascades.cs's, line for line, in Magic's left-handed space with row vectors. A thread makes one cascade.
 // - The near plane moves towards the sun by as far as the receivers' biases can move a receiver, and one texel more
-//   (write_cascade), as Cascades.cs's does.
+//   (write_cascade), as Cascades.cs's does, and by the caster reach, as Godot's pancake_size does
+//   (_light_instance_setup_directional_shadow of servers/rendering/renderer_scene_cull.cpp, Godot 4.5-stable, MIT).
 // - It writes three things: the row of each cascade that the shading and the culling read (FittedCascade), and the view
 //   row that each cascade's map draws with (GpuView), whose inverses are those of an orthographic cascade.
 // - Before the first depth that has a surface (the sky alone), it splits the static bounds of CalculateCascadeBounds,
@@ -52,6 +53,9 @@ struct CascadeSetup
     // The sun's depth bias in metres and its normal bias in texels (ForwardRendering/Shadows.slang).
     float shadow_depth_bias;
     float shadow_normal_bias;
+    // Metres that each near plane moves towards the sun, so that a caster within them keeps its own depth: Godot's
+    // pancake_size.
+    float caster_reach;
 }
 
 // Bevy's orthonormalize: a rotation whose rows are an orthonormal basis with z_basis as its z (LightViews.Orthonormalize).
@@ -99,7 +103,7 @@ void write_cascade(CascadeSetup setup, uint index, float far, float4x4 world_fro
     // sun lit a line through the roof. The biases are those of sample_directional_cascade in
     // ForwardRendering/Shadows.slang, with the normal bias's sqrt(2) for a diagonal offset.
     float normal_reach = (setup.shadow_normal_bias * sqrt(2.0) + 1.0) * texel_size;
-    float near_z = low.z - setup.shadow_depth_bias - normal_reach;
+    float near_z = low.z - setup.shadow_depth_bias - normal_reach - setup.caster_reach;
     // The near plane's centre at whole texels; near_z is the near plane, as the light looks along its +Z.
     float3 centre = float3(
         floor(0.5 * (low.x + high.x) / texel_size) * texel_size,

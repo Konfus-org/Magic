@@ -22,7 +22,7 @@
     "fireFlickerDepth": 0.4,
     "lanternIntensity": 320,
     "lanternFlickerDepth": 0.1,
-    "ambientFloor": 0.05
+    "ambientFloor": 0.2
   },
   "frames": {
     "still": 6,

@@ -4,6 +4,17 @@
 // Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md of the ShadowMaps gem). Without that gem,
 // every light is unshadowed.
 //
+// The sun's soft shadow is a port of sample_directional_soft_shadow and its call in the directional light loop, of
+// servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl and forward_clustered/scene_forward_clustered.glsl,
+// with get_vogel_disk of servers/rendering/renderer_rd/renderer_scene_render_rd.cpp, Godot 4.5-stable, MIT
+// (THIRD-PARTY-NOTICES.md of the ShadowMaps gem). Changes from that source:
+// - The disc turns with Bevy's random_rotation_matrix, which is Godot's quick_hash with the same step for each frame.
+// - The comparison of textureProj on a sampler2DShadow is sample_shadow_map_hardware.
+// - The width of the penumbra is Fernando 2005, "Percentage-Closer Soft Shadows", equation 1, for a light at
+//   infinity: (receiver - blocker) times the tangent of half the sun's angle. Godot divides by the blocker's distance
+//   from the near plane, which is 0 for a caster that clamps to that plane, and takes the tangent of the whole angle.
+// - Bevy's least blur stays the least, so the edge where a shadow meets its caster is as Bevy's PCSS draws it.
+//
 // Changes from the source:
 // - Magic has no cube textures, no texture arrays and no comparison samplers. So each shadow view has a 2D depth
 //   texture of its own, and the constants hold the heap id of each: the cascades of the sun, and for each clustered
@@ -22,9 +33,9 @@
 //   the worst-case diagonal. Magic's light rows hold the bias unscaled, so the fetch functions apply that scale, with
 //   the texel size from the size of the light's own map.
 // - Only Bevy's default filter, ShadowFilteringMethod::Gaussian, is ported: Castano '13 for directional and spot
-//   lights, and the Gaussian over the 8 D3D sample points for point lights. PCSS takes its non-temporal path, so the
-//   noise of random_rotation_matrix uses frame 1, as Bevy's does when it is not temporal. The temporal and hardware
-//   2x2 filters are not ported, so their parameters are gone.
+//   lights, and the Gaussian over the 8 D3D sample points for point lights. PCSS takes the path of
+//   SHADOW_FILTER_METHOD_TEMPORAL: the noise of random_rotation_matrix turns with the frame count, and the temporal
+//   anti-aliasing takes the mean of the frames. The hardware 2x2 filter is not ported, so its parameters are gone.
 // - The lights, the cascades and the maps are passed in, as Magic reads them from the heap, and the loops over the
 //   8 samples are loops, not 8 written-out lines.
 // - A depth of 0, the far plane, is outside a cascade. The PCSS divides by the depth, and a receiver on the far plane
@@ -59,6 +70,9 @@ public struct ShadowConstants
     // none when fitted_count is 0.
     public ArrayRef<FittedCascade> fitted;
     public uint fitted_count;
+    // Whether the sun's penumbra grows with the caster's distance (sample_directional_soft_shadow), or keeps Bevy's
+    // PCSS: the ShadowMaps.IsSunPenumbraOn setting.
+    public uint is_sun_penumbra_on;
 }
 
 static const float PI = 3.141592653589793;
@@ -110,6 +124,19 @@ static const float2 SPIRAL_OFFSETS[8] = {
     float2(0.1250, 0.0000),
 };
 
+// Godot's get_vogel_disk for the 8 samples of its SHADOW_QUALITY_SOFT_LOW: for sample i, a radius of
+// sqrt(i + 0.5) / sqrt(8) at an angle of i * 2.4, its golden angle.
+static const float2 DIRECTIONAL_PENUMBRA_SHADOW_KERNEL[8] = {
+    float2(0.250000, 0.000000),
+    float2(-0.319301, 0.292484),
+    float2(0.048913, -0.556873),
+    float2(0.402387, 0.524962),
+    float2(-0.738516, -0.130745),
+    float2(0.699687, -0.444903),
+    float2(-0.234196, 0.870432),
+    float2(-0.446050, -0.859383),
+};
+
 static const uint X_PLUS = 0u;
 static const uint X_MINUS = 1u;
 static const uint Y_PLUS = 2u;
@@ -128,6 +155,49 @@ ShadowConstants load_shadow_constants(ShadowsRef shadows)
 {
     BufferRef buffer = { shadows.id };
     return buffer.Load<ShadowConstants>(0u);
+}
+
+// The functions below pick one item of an array that the shader holds by value, with a loop that is unrolled, so each
+// index into the array is a constant. An index that is known only as the shader runs makes the compiler keep the whole
+// array in memory for each pixel, which costs milliseconds of the forward pass.
+
+// The depth map of a cascade of the sun.
+TextureRef get_cascade_map(ShadowConstants constants, uint index)
+{
+    TextureRef map = constants.cascades[0];
+    [unroll]
+    for (uint i = 1u; i < MAX_CASCADES_PER_LIGHT; i++)
+    {
+        if (index == i)
+            map = constants.cascades[i];
+    }
+    return map;
+}
+
+// A cascade of a directional light, as the light's own row holds it.
+DirectionalCascade get_light_cascade(DirectionalLight light, uint index)
+{
+    DirectionalCascade cascade = light.cascades[0];
+    [unroll]
+    for (uint i = 1u; i < MAX_CASCADES_PER_LIGHT; i++)
+    {
+        if (index == i)
+            cascade = light.cascades[i];
+    }
+    return cascade;
+}
+
+// The depth map of a face of a point light's cube.
+TextureRef get_face_map(GpuShadowLight maps, uint face)
+{
+    TextureRef map = maps.faces[0];
+    [unroll]
+    for (uint i = 1u; i < 6u; i++)
+    {
+        if (face == i)
+            map = maps.faces[i];
+    }
+    return map;
 }
 
 // An orthonormal basis with z_basis as its third row (Bevy's third column).
@@ -254,9 +324,9 @@ float map(float min1, float max1, float min2, float max2, float value)
 /// Creates a random rotation matrix using interleaved gradient noise.
 ///
 /// See: https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/
-float2x2 random_rotation_matrix(float2 scale)
+float2x2 random_rotation_matrix(float2 scale, uint frame)
 {
-    float random_angle = 2.0 * PI * interleaved_gradient_noise(scale, 1u);
+    float random_angle = 2.0 * PI * interleaved_gradient_noise(scale, frame);
     float2 m = float2(sin(random_angle), cos(random_angle));
     // Bevy's columns as rows: mul(v, matrix) is Bevy's matrix * v.
     return float2x2(m.y, -m.x, m.x, m.y);
@@ -274,9 +344,9 @@ float2 calculate_uv_offset_scale_jimenez_fourteen(TextureRef shadow_map, float t
     return f * blur_size / (texel_size * shadow_map_size);
 }
 
-float sample_shadow_map_jimenez_fourteen(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float2 frag_coord_xy, float texel_size, float blur_size)
+float sample_shadow_map_jimenez_fourteen(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float2 frag_coord_xy, uint frame, float texel_size, float blur_size)
 {
-    float2x2 rotation_matrix = random_rotation_matrix(frag_coord_xy);
+    float2x2 rotation_matrix = random_rotation_matrix(frag_coord_xy, frame);
     float2 uv_offset_scale = calculate_uv_offset_scale_jimenez_fourteen(shadow_map, texel_size, blur_size);
 
     // https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare (slides 120-135)
@@ -335,7 +405,7 @@ float sample_shadow_map(TextureRef shadow_map, SamplerRef shadow_sampler, float2
 ///
 /// A good overview of the technique:
 /// <https://medium.com/@varunm100/soft-shadows-for-mobile-ar-9e8da2e6f4ba>
-float sample_shadow_map_pcss(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float2 frag_coord_xy, float texel_size, float light_size)
+float sample_shadow_map_pcss(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float2 frag_coord_xy, uint frame, float texel_size, float light_size)
 {
     // Determine the average Z value of the closest blocker.
     float z_blocker = search_for_blockers_in_shadow_map(shadow_map, shadow_sampler, light_local, depth, texel_size, light_size);
@@ -347,14 +417,61 @@ float sample_shadow_map_pcss(TextureRef shadow_map, SamplerRef shadow_sampler, f
     // variant this is unfortunately rather noisy. This may be improvable in the
     // future by generating a mip chain of the shadow map and using that to
     // provide better blurs.
-    return sample_shadow_map_jimenez_fourteen(shadow_map, shadow_sampler, light_local, depth, frag_coord_xy, texel_size, blur_size);
+    return sample_shadow_map_jimenez_fourteen(shadow_map, shadow_sampler, light_local, depth, frag_coord_xy, frame, texel_size, blur_size);
+}
+
+/// Godot's sample_directional_soft_shadow: the soft shadow of a directional light.
+///
+/// `tex_scale` is the radius of the blocker search in the map's UV: the penumbra of a blocker on the cascade's near
+/// plane, the widest that a blocker in the map can throw on this receiver. `min_tex_scale` is the least radius of the
+/// filter.
+float sample_directional_soft_shadow(TextureRef shadow, SamplerRef shadow_sampler, float3 pssm_coord, float2 tex_scale, float2 min_tex_scale, float2 frag_coord_xy, uint frame)
+{
+    //find blocker
+    float blocker_count = 0.0;
+    float blocker_average = 0.0;
+
+    float2x2 disk_rotation = random_rotation_matrix(frag_coord_xy, frame);
+
+    [unroll]
+    for (uint i = 0u; i < 8u; i++)
+    {
+        float2 suv = pssm_coord.xy + mul(DIRECTIONAL_PENUMBRA_SHADOW_KERNEL[i], disk_rotation) * tex_scale;
+        float d = shadow.SampleLevel(shadow_sampler, suv, 0.0).r;
+        if (d > pssm_coord.z)
+        {
+            blocker_average += d;
+            blocker_count += 1.0;
+        }
+    }
+
+    //no blockers found, so no shadow
+    if (blocker_count == 0.0)
+        return 1.0;
+
+    //blockers found, do soft shadow
+    blocker_average /= blocker_count;
+    // Magic: the depth is linear and 1 at the near plane, so this is (receiver - blocker) / (receiver - near plane),
+    // the blocker's part of the search radius. A blocker was found, so the receiver is behind the near plane.
+    float penumbra = (blocker_average - pssm_coord.z) / (1.0 - pssm_coord.z);
+    tex_scale = max(tex_scale * penumbra, min_tex_scale);
+
+    float s = 0.0;
+    [unroll]
+    for (uint j = 0u; j < 8u; j++)
+    {
+        float2 suv = pssm_coord.xy + mul(DIRECTIONAL_PENUMBRA_SHADOW_KERNEL[j], disk_rotation) * tex_scale;
+        s += sample_shadow_map_hardware(shadow, shadow_sampler, suv, pssm_coord.z);
+    }
+
+    return s / 8.0;
 }
 
 // The lookup of a point light's cube: the face that the direction points at, compared with 2x2 PCF.
 float sample_shadow_cubemap_hardware(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth)
 {
     CubeFaceUv face = cube_face_uv(light_local);
-    return sample_shadow_map_hardware(maps.faces[face.face], shadow_sampler, face.uv, depth);
+    return sample_shadow_map_hardware(get_face_map(maps, face.face), shadow_sampler, face.uv, depth);
 }
 
 /// Performs one sample of the blocker search. This variation of the blocker
@@ -362,7 +479,7 @@ float sample_shadow_cubemap_hardware(GpuShadowLight maps, SamplerRef shadow_samp
 float2 search_for_blockers_in_shadow_cubemap_hardware(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth)
 {
     CubeFaceUv face = cube_face_uv(light_local);
-    return search_for_blockers_in_shadow_map_hardware(maps.faces[face.face], shadow_sampler, face.uv, depth);
+    return search_for_blockers_in_shadow_map_hardware(get_face_map(maps, face.face), shadow_sampler, face.uv, depth);
 }
 
 float sample_shadow_cubemap_at_offset(float2 position, float coeff, float3 x_basis, float3 y_basis, GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth)
@@ -401,9 +518,9 @@ float sample_shadow_cubemap_gaussian(GpuShadowLight maps, SamplerRef shadow_samp
 /// This is a port of the Jimenez14 filter above to the 3D space. It jitters the
 /// points in the spiral pattern after first creating a 2D orthonormal basis
 /// along the principal light direction.
-float sample_shadow_cubemap_jittered(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth, float2 frag_coord_xy, float scale, float distance_to_light)
+float sample_shadow_cubemap_jittered(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth, float2 frag_coord_xy, uint frame, float scale, float distance_to_light)
 {
-    float2x2 rotation_matrix = random_rotation_matrix(frag_coord_xy);
+    float2x2 rotation_matrix = random_rotation_matrix(frag_coord_xy, frame);
 
     // Create an orthonormal basis so we can apply a 2D sampling pattern to a
     // cubemap.
@@ -453,7 +570,7 @@ float search_for_blockers_in_shadow_cubemap(GpuShadowLight maps, SamplerRef shad
 ///
 /// A good overview of the technique:
 /// <https://medium.com/@varunm100/soft-shadows-for-mobile-ar-9e8da2e6f4ba>
-float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth, float light_size, float2 frag_coord_xy)
+float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth, float light_size, float2 frag_coord_xy, uint frame)
 {
     float z_blocker = search_for_blockers_in_shadow_cubemap(maps, shadow_sampler, light_local, depth, light_size, distance_to_light);
 
@@ -467,10 +584,10 @@ float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler,
     float penumbra = (z_blocker - depth) * light_size / depth;
     float scale = max(penumbra / distance_to_light, POINT_SHADOW_SCALE * 0.5);
 
-    return sample_shadow_cubemap_jittered(maps, shadow_sampler, light_local, depth, frag_coord_xy, scale, distance_to_light);
+    return sample_shadow_cubemap_jittered(maps, shadow_sampler, light_local, depth, frag_coord_xy, frame, scale, distance_to_light);
 }
 
-public float fetch_point_shadow(ShadowsRef shadows, uint light_id, ClusteredLight light, float4 frag_position, float3 surface_normal, float2 frag_coord_xy)
+public float fetch_point_shadow(ShadowsRef shadows, uint light_id, ClusteredLight light, float4 frag_position, float3 surface_normal, float2 frag_coord_xy, uint frame)
 {
     if (shadows.id == 0u)
         return 1.0;
@@ -514,13 +631,13 @@ public float fetch_point_shadow(ShadowsRef shadows, uint light_id, ClusteredLigh
 
     // If soft shadows are enabled, use the PCSS path. Magic's frag_ls is already left-handed, as a cube is.
     if (light.soft_shadow_size > 0.0)
-        return sample_shadow_cubemap_pcss(maps, constants.sampler, frag_ls, distance_to_light, depth, light.soft_shadow_size, frag_coord_xy);
+        return sample_shadow_cubemap_pcss(maps, constants.sampler, frag_ls, distance_to_light, depth, light.soft_shadow_size, frag_coord_xy, frame);
 
     // Do the lookup, using PCF and comparison.
     return sample_shadow_cubemap(maps, constants.sampler, frag_ls, distance_to_light, depth);
 }
 
-public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, ClusteredLight light, float4 frag_position, float3 surface_normal, float near_z, float2 frag_coord_xy)
+public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, ClusteredLight light, float4 frag_position, float3 surface_normal, float near_z, float2 frag_coord_xy, uint frame)
 {
     if (shadows.id == 0u)
         return 1.0;
@@ -567,7 +684,7 @@ public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, ClusteredLight
 
     // If soft shadows are enabled, use the PCSS path.
     if (light.soft_shadow_size > 0.0)
-        return sample_shadow_map_pcss(shadow_map, constants.sampler, shadow_uv, depth, frag_coord_xy, SPOT_SHADOW_TEXEL_SIZE, light.soft_shadow_size);
+        return sample_shadow_map_pcss(shadow_map, constants.sampler, shadow_uv, depth, frag_coord_xy, frame, SPOT_SHADOW_TEXEL_SIZE, light.soft_shadow_size);
 
     return sample_shadow_map(shadow_map, constants.sampler, shadow_uv, depth);
 }
@@ -576,7 +693,7 @@ public uint get_cascade_index(DirectionalLight light, float view_z)
 {
     for (uint i = 0u; i < light.num_cascades; i = i + 1u)
     {
-        if (view_z < light.cascades[i].far_bound)
+        if (view_z < get_light_cascade(light, i).far_bound)
             return i;
     }
     return light.num_cascades;
@@ -626,7 +743,7 @@ float4 world_to_directional_light_local(DirectionalCascade cascade, float4 offse
     return float4(light_local, depth, 1.0);
 }
 
-float sample_directional_cascade(ShadowConstants constants, DirectionalLight light, DirectionalCascade cascade, uint cascade_index, float4 frag_position, float3 surface_normal, float2 frag_coord_xy)
+float sample_directional_cascade(ShadowConstants constants, DirectionalLight light, DirectionalCascade cascade, uint cascade_index, float4 frag_position, float3 surface_normal, float2 frag_coord_xy, uint frame)
 {
     // The normal bias is scaled to the texel size. Bevy's extraction scales it by sqrt(2) for the worst-case diagonal
     // offset.
@@ -638,12 +755,24 @@ float sample_directional_cascade(ShadowConstants constants, DirectionalLight lig
     if (light_local.w == 0.0)
         return 1.0;
 
-    TextureRef shadow_map = constants.cascades[cascade_index];
+    TextureRef shadow_map = get_cascade_map(constants, cascade_index);
     float texel_size = cascade.texel_size;
 
     // If soft shadows are enabled, use the PCSS path.
+    if (light.soft_shadow_size > 0.0 && constants.is_sun_penumbra_on != 0u)
+    {
+        // Godot's test_radius: the receiver's distance from the near plane (its range_pos - range_begin) times the
+        // tangent of the light's angle. The depth is 1 - distance / range, and the z column of the cascade's
+        // projection has a length of 1 / range. Godot's uv_scale is 1 / the width of the map in metres.
+        float3 depth_axis = float3(cascade.clip_from_world[0][2], cascade.clip_from_world[1][2], cascade.clip_from_world[2][2]);
+        float test_radius = (1.0 - light_local.z) / length(depth_axis) * light.soft_shadow_size;
+        float2 tex_scale = test_radius / (texel_size * float2(shadow_map.GetSize(0u)));
+        float2 min_tex_scale = calculate_uv_offset_scale_jimenez_fourteen(shadow_map, texel_size, 0.5);
+        return sample_directional_soft_shadow(shadow_map, constants.sampler, light_local.xyz, tex_scale, min_tex_scale, frag_coord_xy, frame);
+    }
+
     if (light.soft_shadow_size > 0.0)
-        return sample_shadow_map_pcss(shadow_map, constants.sampler, light_local.xy, light_local.z, frag_coord_xy, texel_size, light.soft_shadow_size);
+        return sample_shadow_map_pcss(shadow_map, constants.sampler, light_local.xy, light_local.z, frag_coord_xy, frame, texel_size, light.soft_shadow_size);
 
     return sample_shadow_map(shadow_map, constants.sampler, light_local.xy, light_local.z);
 }
@@ -659,7 +788,7 @@ uint get_cascade_count(ShadowConstants constants, DirectionalLight light)
 DirectionalCascade get_cascade(ShadowConstants constants, DirectionalLight light, uint index)
 {
     if (constants.fitted_count == 0u)
-        return light.cascades[index];
+        return get_light_cascade(light, index);
 
     FittedCascade fitted = constants.fitted[index];
     DirectionalCascade cascade;
@@ -688,12 +817,16 @@ public DirectionalLight with_fitted_cascades(ShadowsRef shadows, DirectionalLigh
 
     ShadowConstants constants = load_shadow_constants(shadows);
     light.num_cascades = get_cascade_count(constants, light);
-    for (uint i = 0u; i < light.num_cascades; i = i + 1u)
-        light.cascades[i] = get_cascade(constants, light, i);
+    [unroll]
+    for (uint i = 0u; i < MAX_CASCADES_PER_LIGHT; i++)
+    {
+        if (i < light.num_cascades)
+            light.cascades[i] = get_cascade(constants, light, i);
+    }
     return light;
 }
 
-public float fetch_directional_shadow(ShadowsRef shadows, uint light_id, DirectionalLight light, float4 frag_position, float3 surface_normal, float view_z, float2 frag_coord_xy)
+public float fetch_directional_shadow(ShadowsRef shadows, uint light_id, DirectionalLight light, float4 frag_position, float3 surface_normal, float view_z, float2 frag_coord_xy, uint frame)
 {
     ShadowConstants constants = load_shadow_constants(shadows);
     uint count = get_cascade_count(constants, light);
@@ -702,7 +835,7 @@ public float fetch_directional_shadow(ShadowsRef shadows, uint light_id, Directi
         return 1.0;
 
     DirectionalCascade cascade = get_cascade(constants, light, cascade_index);
-    float shadow = sample_directional_cascade(constants, light, cascade, cascade_index, frag_position, surface_normal, frag_coord_xy);
+    float shadow = sample_directional_cascade(constants, light, cascade, cascade_index, frag_position, surface_normal, frag_coord_xy, frame);
 
     // Blend with the next cascade, if there is one.
     uint next_cascade_index = cascade_index + 1u;
@@ -713,7 +846,7 @@ public float fetch_directional_shadow(ShadowsRef shadows, uint light_id, Directi
         if (view_z >= next_near_bound)
         {
             DirectionalCascade next = get_cascade(constants, light, next_cascade_index);
-            float next_shadow = sample_directional_cascade(constants, light, next, next_cascade_index, frag_position, surface_normal, frag_coord_xy);
+            float next_shadow = sample_directional_cascade(constants, light, next, next_cascade_index, frag_position, surface_normal, frag_coord_xy, frame);
             shadow = lerp(shadow, next_shadow, (view_z - next_near_bound) / (this_far_bound - next_near_bound));
         }
     }

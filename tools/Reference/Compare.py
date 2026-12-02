@@ -59,26 +59,16 @@ def read_frames(paths):
     return frames
 
 
-def middle_grey(stats):
-    """The light in nits that Magic's eye adaptation showed as middle grey in the run, from its stats file."""
-    with open(stats, encoding='utf-8') as f:
-        for line in json.load(f)['stats']:
-            if line.startswith('magic.gems.post_effects.middle_grey:'):
-                return float(line.split(':', 1)[1].split()[0])
-    raise SystemExit(f'{stats} has no magic.gems.post_effects.middle_grey, which the leak rows take the floor from.')
-
-
-def leak_rows(view, pose, magic, width, height, stats):
+def leak_rows(view, pose, magic, width, height):
     """One row for each point that "maxNits" marks as a leak point: the light that Magic leaves there above the ambient
     floor, which the leakNits limit of tools/Scripts/VisualTests.json judges. A sealed room marks each of its points,
     and so may a point of any view that must stay dark. The number of the field is the mark alone; the limit holds the
     value.
 
-    The floor is the light that no occlusion takes away (Rendering.AmbientFloor), a part of the light that the eye's
-    adaptation shows as middle grey. A view of leak points alone, as the sealed room, runs with no floor, so its rows
-    measure all the light. In another view the run sets the floor white to the scene's ambientFloor, and the floor in
-    nits is that part of the run's middle grey, which its stats hold. A surface reflects at most all of it, so the row
-    takes away the whole floor, and a leak above it still shows."""
+    The floor is the light in nits that no occlusion takes away (Rendering.AmbientFloor). A view of leak points alone,
+    as the sealed room, runs with no floor, so its rows measure all the light. In another view the run sets the floor
+    white to the scene's ambientFloor. A surface reflects at most all of it, so the row takes away the whole floor, and
+    a leak above it still shows."""
     is_leak_view = all('maxNits' in point for point in view['points'])
     rows = []
     floor = None
@@ -86,7 +76,7 @@ def leak_rows(view, pose, magic, width, height, stats):
         if 'maxNits' not in point:
             continue
         if floor is None:
-            floor = 0.0 if is_leak_view else float(Settings.TESTS['scene']['ambientFloor']) * middle_grey(stats)
+            floor = 0.0 if is_leak_view else float(Settings.TESTS['scene']['ambientFloor'])
         x, y = Camera.project(view, pose, point, width, height)
         light = float(Metrics.luminance(Camera.patch(magic, x, y, width, height)))
         rows.append({'name': f'leak at {point["name"]}', 'value': max(light - floor, 0.0), 'limit': 'leakNits'})
@@ -201,7 +191,7 @@ def compare(view, pose, args):
         pictures = write_pictures(args.out, magic, reference, exposure)
         suspects, more = write_suspects(args.out, magic, reference, magic_light, reference_light, ~sky,
                                         Settings.limit('leakNits')['max'])
-        return {'rows': leak_rows(view, pose, leak_magic, width, height, args.stats) + term_rows,
+        return {'rows': leak_rows(view, pose, leak_magic, width, height) + term_rows,
                 'pictures': more + term_pictures + pictures, 'suspects': suspects}
 
     # Magic's exposure against the reference, which the rows take out: from here on Magic's light is relative, so that
@@ -273,7 +263,7 @@ def compare(view, pose, args):
     if args.angles:
         with open(args.angles, encoding='utf-8') as f:
             rows += angle_rows(view, json.load(f), point_lights, width, height)
-    rows += leak_rows(view, pose, leak_magic, width, height, args.stats)
+    rows += leak_rows(view, pose, leak_magic, width, height)
     return {'rows': rows + term_rows, 'pictures': pictures + term_pictures, 'suspects': suspects}
 
 
@@ -301,7 +291,6 @@ def main():
                              'capture gives it no angle.')
     parser.add_argument('--out', help='The folder the pictures are written to.')
     parser.add_argument('--json', help='Writes the rows and the pictures that a test runner reads to this path.')
-    parser.add_argument('--stats', help="The run's stats file, which holds the middle grey that the floor is a part of.")
     parser.add_argument('--pose', nargs=7, type=float, metavar=('X', 'Y', 'Z', 'QX', 'QY', 'QZ', 'QW'),
                         help="Where the camera stands and how it is turned, from the view's ReferenceView entity.")
     parser.add_argument('--mask', help='A Cycles mask of the same view, which is black where the sky shows.')

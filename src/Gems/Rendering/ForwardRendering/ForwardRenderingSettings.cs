@@ -39,19 +39,26 @@ public sealed class ForwardRenderingSettings : ISettings
     public float AmbientLuminance { get; set; }
 
     /// <summary>
-    /// The least light that reaches every surface from all around, which no occlusion takes away, as a part of the
-    /// light that the eye's adaptation shows as middle grey: a diffuse surface reflects at least its colour times this
-    /// light, so no surface is ever pitch black, in the sun as in a dark room. As the Source engine's env_ambient_light,
-    /// it lifts what is darker than it and leaves what is brighter as it is. A volume's ambient light takes its place
+    /// The least light that reaches every surface from all around, in nits, which no occlusion takes away: a diffuse
+    /// surface reflects at least its colour times this light, so no surface in a dark room is pitch black. As the
+    /// Source engine's env_ambient_light, it is one light that does not change with the eye's adaptation, and it
+    /// lifts what is darker than it and leaves what is brighter as it is. A volume's ambient light takes its place
     /// where one is.
     /// </summary>
     /// <remarks>
-    /// The adaptation is the auto exposure of the frame before (<see cref="AdaptedExposure"/>); without an auto
-    /// exposure gem, middle grey is the light that the camera's <see cref="Ev100"/> shows as 0.18. The floor follows the
-    /// adaptation and does not lead it: where the floor is all the light of a view, the adaptation brightens until it
-    /// stops at its range, as it would in the dark, and the floor stays this part of middle grey.
+    /// The default is 0.05 of the light that the eye shows as middle grey when its adaptation is at its dark limit
+    /// (3.97 nits, with the camera at <see cref="Ev100"/> 9.7 and the auto exposure's defaults). In daylight the floor
+    /// is too dark to see.
     /// </remarks>
-    public float AmbientFloor { get; set; } = 0.05f;
+    public float AmbientFloor { get; set; } = 0.2f;
+
+    /// <summary>
+    /// Makes the floor follow the eye's adaptation, as it did before it was a light in nits: 0.05 of the light that
+    /// the auto exposure of the frame before shows as middle grey (<see cref="AdaptedExposure"/>). The light of the
+    /// whole picture then moves for as long as the eye adapts.
+    /// </summary>
+    // PROTO: the switch that compares the two floors in one build.
+    public bool IsAmbientFloorAdapted { get; set; }
 
     /// <summary>
     /// Bevy's contact shadows of the sun or the moon: the steps that a ray from each pixel takes through the depth

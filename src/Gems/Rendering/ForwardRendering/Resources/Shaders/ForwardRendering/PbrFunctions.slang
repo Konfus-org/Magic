@@ -1,12 +1,11 @@
-// The lighting of a standard surface by every light, the sky and the light that bounces: a port of apply_pbr_lighting
+// The lighting of a standard surface by every light and the sky: a port of apply_pbr_lighting
 // and its helpers of Bevy's crates/bevy_pbr/src/render/pbr_functions.wesl, and of ambient_light of
 // crates/bevy_pbr/src/render/pbr_ambient.wesl, Bevy v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
 // - Only the base layer, no lightmaps, contact shadows, irradiance volumes, diffuse transmission, rect lights or fog,
 //   which Magic's materials and scenes do not have.
-// - The light that bounces comes from the gem that propagates it, as Bevy's irradiance volume does, and the sky's
-//   diffuse light is scaled by how much of the sky the point sees.
+// - The sky's diffuse light is scaled by how much of the sky the point sees.
 // - The view, the lights and the features are passed in, as Magic reads them from the heap.
 module "ForwardRendering/PbrFunctions";
 import Core.Heap;
@@ -118,10 +117,14 @@ public float3 ambient_light(
     return (diffuse_ambient + specular_ambient * specular_occlusion) * lights.ambient_color.rgb * occlusion;
 }
 
-// The light that no occlusion takes away, in nits for each channel: the floor's part of the light that the eye's
-// adaptation shows as middle grey, 0.18 after the camera's exposure and the auto exposure's stops.
+// The light that no occlusion takes away, in nits for each channel. A floor that follows the eye's adaptation is its
+// part of the light that the adaptation shows as middle grey, 0.18 after the camera's exposure and the auto exposure's
+// stops.
 public float3 get_ambient_floor(GpuView view, Lights lights)
 {
+    if (lights.ambient_floor.a == 0.0)
+        return lights.ambient_floor.rgb;
+
     float stops = lights.adapted_exposure.id == 0u ? 0.0 : lights.adapted_exposure.Load<float>(0u);
     float middle_grey = 0.18 / max(view.exposure * exp2(stops), 1e-30);
     return lights.ambient_floor.rgb * middle_grey;
@@ -225,7 +228,7 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
 
         float shadow = 1.0;
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && (light.flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u)
-            shadow = fetch_point_shadow(features.shadows, light_id, light, in.world_position, in.world_normal, in.frag_coord.xy);
+            shadow = fetch_point_shadow(features.shadows, light_id, light, in.world_position, in.world_normal, in.frag_coord.xy, view.frame_count);
 
         float3 light_contrib = point_light(light, lighting_input, true);
         direct_light += light_contrib * shadow;
@@ -242,7 +245,7 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
         float shadow = 1.0;
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && (light.flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u)
         {
-            shadow = fetch_spot_shadow(features.shadows, light_id, light, in.world_position, in.world_normal, light.shadow_map_near_z, in.frag_coord.xy);
+            shadow = fetch_spot_shadow(features.shadows, light_id, light, in.world_position, in.world_normal, light.shadow_map_near_z, in.frag_coord.xy, view.frame_count);
         }
 
         float3 light_contrib = spot_light(light, lighting_input, true);
@@ -250,14 +253,21 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     }
 
     // directional lights (direct)
+    // The loop is unrolled over the most lights there can be, so each index into the array is a constant. An index
+    // that is known only as the shader runs made the compiler keep the whole array in memory for each pixel, which
+    // cost 8 ms of the forward pass at 2560 by 1440.
     uint n_directional_lights = lights.n_directional_lights;
-    for (uint i = 0u; i < n_directional_lights; i = i + 1u)
+    [unroll]
+    for (uint i = 0u; i < MAX_DIRECTIONAL_LIGHTS; i = i + 1u)
     {
+        if (i >= n_directional_lights)
+            continue;
+
         DirectionalLight light = lights.directional_lights[i];
 
         float shadow = 1.0;
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && (light.flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u)
-            shadow = fetch_directional_shadow(features.shadows, i, light, in.world_position, in.world_normal, view_z, in.frag_coord.xy);
+            shadow = fetch_directional_shadow(features.shadows, i, light, in.world_position, in.world_normal, view_z, in.frag_coord.xy, view.frame_count);
 
         // Bevy's contact shadow of the light, where the shadow map leaves it lit.
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && shadow > 0.0)
@@ -271,10 +281,6 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     float3 indirect_light = float3(0.0);
     bool found_diffuse_indirect = false;
 
-    // The light that bounced, as Bevy's irradiance volume gives it. It holds no light of the sky, so the sky's
-    // diffuse light below stays, scaled by the sky's occlusion, where Bevy's irradiance volume would replace it. The
-    // occlusion scales the sky's light alone, not the bounce, as Assassin's Creed 4 applies its World Ambient
-    // Occlusion (ForwardRendering/SkyOcclusion.slang).
     // The diffuse part of the indirect light, which the ambient floor lifts.
     float3 indirect_diffuse = float3(0.0);
 

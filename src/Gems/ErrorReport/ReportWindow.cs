@@ -2,12 +2,13 @@ using System.Threading.Channels;
 using Magic.Debugging;
 using Magic.Input;
 using Magic.Threading;
+using Magic.Worlds;
 
 namespace Magic.ErrorReport;
 
 /// <summary>
-/// The report window: its key takes the screenshots first, then the window opens with a note and a Create button that
-/// writes the report.
+/// The report window: its key takes the screenshots first and pauses the world, then the window opens with a note and
+/// a Create button that writes the report. The world runs again as before when the window closes.
 /// </summary>
 /// <remarks>
 /// Without a debug UI the key does nothing, and only the console command writes a report. Game thread.
@@ -17,6 +18,8 @@ public sealed class ReportWindow
     private readonly ErrorReportSettings _settings;
 
     private readonly Reporter _reporter;
+
+    private readonly World _world;
 
     private readonly IDebugUI? _ui;
 
@@ -46,10 +49,21 @@ public sealed class ReportWindow
     /// </summary>
     private bool _isNoteFocused;
 
-    internal ReportWindow(ErrorReportSettings settings, Reporter reporter, IDebugUI? ui, IInput? input)
+    /// <summary>
+    /// Whether the world was paused before the key paused it, which it goes back to when the window closes.
+    /// </summary>
+    private bool _wasPaused;
+
+    /// <summary>
+    /// Whether the capture in work threw. The capture's thread sets it, and the game thread reads it.
+    /// </summary>
+    private volatile bool _hasCaptureFailed;
+
+    internal ReportWindow(ErrorReportSettings settings, Reporter reporter, World world, IDebugUI? ui, IInput? input)
     {
         _settings = settings;
         _reporter = reporter;
+        _world = world;
         _ui = ui;
         _input = input;
     }
@@ -65,7 +79,18 @@ public sealed class ReportWindow
         if (!_isCapturing && _shown is null && _input is not null && _input[_settings.Key].WasPressed)
         {
             _isCapturing = true;
+            // The capture reads the state of the run before it first waits, so the report holds the world as it ran.
             CaptureAsync().FireAndForget();
+            _wasPaused = _world.IsPaused;
+            _world.IsPaused = true;
+        }
+
+        // A capture that failed opens no window, so the world runs again as it did.
+        if (_hasCaptureFailed)
+        {
+            _hasCaptureFailed = false;
+            _isCapturing = false;
+            _world.IsPaused = _wasPaused;
         }
 
         if (_captured.Reader.TryRead(out Capture? captured))
@@ -86,8 +111,17 @@ public sealed class ReportWindow
     /// </summary>
     private async Task CaptureAsync()
     {
-        Capture capture = await _reporter.CaptureAsync(CancellationToken.None).ConfigureAwait(false);
-        _captured.Writer.TryWrite(capture);
+        try
+        {
+            Capture capture = await _reporter.CaptureAsync(CancellationToken.None).ConfigureAwait(false);
+            _captured.Writer.TryWrite(capture);
+        }
+        catch
+        {
+            _hasCaptureFailed = true;
+
+            throw;
+        }
     }
 
     private void Draw(IDebugUI ui, Capture shown)
@@ -104,11 +138,13 @@ public sealed class ReportWindow
         {
             _reporter.WriteAsync(shown, _note, CancellationToken.None).FireAndForget();
             _shown = null;
+            _world.IsPaused = _wasPaused;
         }
         else if (!isOpen)
         {
             _reporter.Discard(shown);
             _shown = null;
+            _world.IsPaused = _wasPaused;
         }
     }
 }

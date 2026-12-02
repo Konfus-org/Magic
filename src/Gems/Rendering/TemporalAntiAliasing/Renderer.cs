@@ -39,12 +39,15 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
         new(0.375f, 0.055555582f),
     ];
 
+    private readonly TemporalAntiAliasingSettings _settings;
+
     private readonly IGraphicsApi _gpu;
 
     private readonly ShaderEntry _resolve;
 
-    internal Renderer(IGraphicsApi gpu, AssetManager assets)
+    internal Renderer(TemporalAntiAliasingSettings settings, IGraphicsApi gpu, AssetManager assets)
     {
+        _settings = settings;
         _gpu = gpu;
         _resolve = PassShaders.GetEntry(assets, "TemporalAntiAliasing/Taa", "taa");
     }
@@ -114,6 +117,7 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
             OutViewTarget = output.Value,
             OutHistory = write,
             Reset = view.IsReset ? 1u : 0u,
+            CountsHistory = _settings.IsHistoryCounted ? 1u : 0u,
         };
         if (!graph.Upload(buffer.Value, [constants]))
         {
@@ -152,4 +156,5 @@ internal record struct TaaConstants
     public GpuTexture OutViewTarget;
     public GpuTexture OutHistory;
     public uint Reset;
+    public uint CountsHistory;
 }

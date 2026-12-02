@@ -461,7 +461,8 @@ public readonly record struct SkyOcclusion(GpuBuffer Constants, ReadOnlyMemory<G
 
 /// <summary>
 /// The eye's adaptation of a view, which an auto exposure gem keeps: one float in its buffer, the exposure in stops
-/// that the gem's tonemap applies, as the frame before left it. The ambient floor follows it.
+/// that the gem's tonemap applies, as the frame before left it. The ambient floor follows it when
+/// <see cref="ForwardRenderingSettings.IsAmbientFloorAdapted"/> is on.
 /// </summary>
 public readonly record struct AdaptedExposure(GpuBuffer Exposure);
 

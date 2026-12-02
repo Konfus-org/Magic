@@ -25,7 +25,7 @@ public sealed class EntryPoint : Disposable, IGem
             "magic.gems.post_effects.middle_grey",
             () => Renderer.MiddleGrey,
             "nit",
-            "The light that the first view's eye adaptation shows as middle grey, which the ambient floor is a part of."
+            "The light that the first view's eye adaptation shows as middle grey."
         );
         Track(_meter);
     }

@@ -85,13 +85,12 @@ flowchart LR
 
 The README of each gem tells its passes and settings.
 
-No surface is pitch black: the forward renderer has an ambient floor (`Rendering.AmbientFloor`, 0.05 of the light
-that the eye's adaptation shows as middle grey, and `Rendering.AmbientFloorColor`). The indirect diffuse light of a
-surface is at least its diffuse colour times the floor, and no occlusion takes the floor away. The floor follows the
-auto exposure of the frame before, so it is as visible in a dark room as in the sun; the stat
-`magic.gems.post_effects.middle_grey` holds that light in nits. It lifts only what is darker than it, as the Source engine's
-`env_ambient_light` does, so a lit surface does not change. A volume's ambient light will take the place of this
-setting.
+No surface in a dark room is pitch black: the forward renderer has an ambient floor (`Rendering.AmbientFloor`, 0.2
+nits, and `Rendering.AmbientFloorColor`). The indirect diffuse light of a surface is at least its diffuse colour times
+the floor, and no occlusion takes the floor away. The floor is one light that does not follow the eye's adaptation, so
+the light of the picture does not move while the eye adapts, and in daylight the floor is too dark to see. It lifts
+only what is darker than it, as the Source engine's `env_ambient_light` does, so a lit surface does not change. A
+volume's ambient light will take the place of this setting.
 
 A `Volume` of Core is a box that changes what holds inside it, through the override components on its entity. The
 first is `SkyOcclusionVolume`: it scales the sky's light inside a box, where the sky occlusion map leaks, such as under

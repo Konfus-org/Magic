@@ -4,8 +4,8 @@ ErrorReport writes an error report: one zip with what a person needs to see a fa
 
 ## Use it
 
-- Push F8 in the game. The gem takes the screenshots first, then it opens the Error Report window. Type a note and
-  click Create. Close the window to stop with no report.
+- Push F8 in the game. The gem takes the screenshots first and pauses the world, then it opens the Error Report
+  window. Type a note and click Create. Close the window to stop with no report. The world then runs again as before.
 - Or type `report <note>` in the console. The note is optional.
 
 The gem then writes the zip and opens its folder.

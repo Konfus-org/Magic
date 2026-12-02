@@ -211,6 +211,7 @@ public sealed class Renderer
             Lights = lightRows.Value,
             FittedCascades = shadows.Fitted,
             FittedCount = (uint)shadows.FittedCount,
+            IsSunPenumbraOn = _settings.IsSunPenumbraOn ? 1u : 0u,
         };
         for (int i = 0; i < shadows.Cascades.Count; i++)
         {
@@ -353,7 +354,8 @@ public sealed class Renderer
             view.Matrices,
             view.Size.Width / (float)view.Size.Height,
             sun.ShadowDepthBias,
-            sun.ShadowNormalBias
+            sun.ShadowNormalBias,
+            _settings.SunCasterReach
         );
         for (int i = 0; i < count; i++)
         {
@@ -452,6 +454,7 @@ public sealed class Renderer
             Partitions = partitions.Value,
             ShadowDepthBias = sun.ShadowDepthBias,
             ShadowNormalBias = sun.ShadowNormalBias,
+            CasterReach = _settings.SunCasterReach,
         };
         Span<GpuResource> written = stackalloc GpuResource[Cascades.MaxCascades + 1];
         written[0] = fitted.Value;

@@ -166,8 +166,9 @@ internal static class Lights
             Flags = 0,
             ShadowDepthBias = sun.ShadowDepthBias,
             ShadowNormalBias = sun.ShadowNormalBias,
-            // The disc's size softens the shadow's penumbra, as Bevy's soft_shadow_size.
-            SoftShadowSize = sun.AngularSize,
+            // Metres of penumbra radius for each metre from the caster to the receiver, as Godot's softshadow_angle:
+            // the tangent of half the disc's angle, as the penumbra is as wide as the whole disc is.
+            SoftShadowSize = MathF.Tan(sun.AngularSize / 2),
             SunDiskAngularSize = sun.AngularSize,
             SunDiskIntensity = 1,
             DecalIndex = uint.MaxValue,

@@ -36,6 +36,9 @@ internal readonly record struct Cascade(
 /// inverts.</item>
 /// <item>The near plane moves towards the light by as far as a receiver's biases can move it, and one texel more, so
 /// that a receiver on it never gets in front of a caster that clamps to it.</item>
+/// <item>The near plane also moves towards the light by the caster reach, as Godot's <c>pancake_size</c> in
+/// <c>_light_instance_setup_directional_shadow</c> of <c>servers/rendering/renderer_scene_cull.cpp</c> (Godot
+/// 4.5-stable, MIT), so that a caster within that reach keeps its own depth, which the soft shadow reads.</item>
 /// <item>Bevy's config checks with asserts; here the count of cascades is clamped to
 /// <see cref="MaxCascades"/>, as Bevy's <c>prepare_lights</c> takes no more.</item>
 /// </list>
@@ -75,8 +78,8 @@ internal static class Cascades
 
     /// <summary>
     /// Bevy's <c>build_directional_light_cascades</c> for one light and one view: a cascade for each of
-    /// <paramref name="bounds"/>. The light's depth bias in metres and its normal bias in texels move each near plane
-    /// towards the light.
+    /// <paramref name="bounds"/>. The light's depth bias in metres, its normal bias in texels and the caster reach in
+    /// metres move each near plane towards the light.
     /// </summary>
     public static void Build(
         Span<Cascade> cascades,
@@ -87,7 +90,8 @@ internal static class Cascades
         in ViewMatrices view,
         float aspectRatio,
         float depthBias,
-        float normalBias
+        float normalBias,
+        float casterReach
     )
     {
         // It is very important to the numerical and thus visual stability of shadows that
@@ -109,7 +113,8 @@ internal static class Cascades
                 lightFromWorld,
                 lightViewFromCamera,
                 depthBias,
-                normalBias
+                normalBias,
+                casterReach
             );
         }
     }
@@ -154,7 +159,8 @@ internal static class Cascades
         in Matrix4x4 lightFromWorld,
         in Matrix4x4 lightFromCamera,
         float depthBias,
-        float normalBias
+        float normalBias,
+        float casterReach
     )
     {
         Vector3 min = new(float.MaxValue);
@@ -185,7 +191,7 @@ internal static class Cascades
         // ShadowMaps/SetupCascades.slang's write_cascade does: a receiver on the near plane that its biases move in front
         // of a caster clamped to that plane reads as lit.
         float normalReach = ((normalBias * MathF.Sqrt(2)) + 1) * cascadeTexelSize;
-        float nearZ = min.Z - depthBias - normalReach;
+        float nearZ = min.Z - depthBias - normalReach - casterReach;
         // NOTE: For shadow stability it is very important that the near_plane_center is at integer
         //       multiples of the texel size to be exactly representable in a floating point value.
         Vector3 nearPlaneCenter = new(

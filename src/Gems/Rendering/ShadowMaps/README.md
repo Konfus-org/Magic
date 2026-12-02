@@ -10,7 +10,8 @@ the sun, of the point lights and of the spot lights each frame.
 - **Filter:** Bevy's default filter, `ShadowFilteringMethod::Gaussian`: Castano '13 for the sun and the spot lights,
   and a Gaussian over 8 samples for the point lights.
 - **Soft shadows:** PCSS for a light that has a size: the radius of a point or spot light, and the soft shadow size of
-  the sun's light row.
+  the sun's light row. The sun's is Godot's directional soft shadow: its penumbra grows with the distance from the
+  caster to the receiver, by the angle of the sun's disc.
 
 ## How it plugs in
 
@@ -34,7 +35,8 @@ flowchart LR
    depth, and `SetupCascades.slang` writes each cascade's row and its map's view row. Then each cascade's box shrinks to
    the light-space bounds of the samples that it holds (the tight partition bounds of SDSM). Each near plane moves
    towards the sun by the sun's depth bias, its normal bias and one texel, so that a receiver that its biases move
-   never gets in front of a caster that clamps to the near plane. Each far plane moves away from the sun by its normal
+   never gets in front of a caster that clamps to the near plane, and by `SunCasterReach`, so that a caster within
+   that distance keeps its own depth for the soft shadow. Each far plane moves away from the sun by its normal
    bias and one texel, so that each receiver's depth stays above 0. The culling, the maps and the shading read them in
    the same frame, so a sudden move of the camera finds every surface in a cascade.
 3. The culling gem keeps the casters that each shadow view sees, in draw list 2 and after, in the same stage.
@@ -59,6 +61,8 @@ The category is `ShadowMaps`. The defaults are Bevy's.
 | `MinimumDistance` | 0.1 | Metres to the near bound of the first cascade |
 | `MaximumDistance` | 150 | Metres to the far bound of the last cascade |
 | `FirstCascadeFarBound` | 10 | Metres to the far bound of the first cascade |
+| `IsSunPenumbraOn` | true | The sun's penumbra grows with the caster's distance. Off, it keeps Bevy's least blur |
+| `SunCasterReach` | 20 | Metres towards the sun within which a caster keeps its own depth, as Godot's pancake size |
 | `MaxPointLightShadowMaps` | 4 | The point lights that get a cube, in the order of the scene's lights |
 | `MaxSpotLightShadowMaps` | 8 | The spot lights that get a map, in the order of the scene's lights |
 
@@ -71,7 +75,7 @@ holds.
   2x2 gather and the bilinear weights. At the edge of a cube face, the gather clamps, where a hardware cube filter
   reads into the next face.
 - What is nearer to the sun than a cascade's near plane clamps to it through the pipeline's depth clamp, as Bevy's
-  `unclipped_depth`. Bevy also writes the depth that it did not clamp in the pixel stage. This gem does not, as
+  `unclipped_depth`. Its penumbra is that of a caster on the near plane, which is narrower than its own. Bevy also writes the depth that it did not clamp in the pixel stage. This gem does not, as
   `DrawDepthPixel` writes no depth.
 - The maps are drawn again for each view, as the culling keeps the casters of each view's shadow views.
 - The sun's cascades fit the depth of the opaque prepass. A surface that only the forward pass draws, as glass that

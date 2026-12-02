@@ -31,7 +31,7 @@ public sealed class EntryPoint : IGem
     {
         Settings = settings;
         Reporter = new Reporter(settings, app, world, assets, allSettings, states, files, events);
-        Window = new ReportWindow(settings, Reporter, ui, input);
+        Window = new ReportWindow(settings, Reporter, world, ui, input);
     }
 
     /// <summary>

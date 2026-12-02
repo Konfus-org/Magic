@@ -27,3 +27,5 @@ SOFTWARE.
 Bevy bases `downsample_depth.wesl` on AMD's FidelityFX SPD v2.1 (https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK, `sdk/include/FidelityFX/gpu/spd/ffx_spd.h`). Magic ports Bevy's shader, not SPD's code.
 
 The choice of a level of detail follows the method in the README of meshoptimizer (https://github.com/zeux/meshoptimizer, "Simplification"). Magic copies no code of it.
+
+The receiver mask of the shadow views (`ReceiverMask.slang`, and its test in `Cull.slang`) follows the fragment mask of Bittner, Mattausch, Silvennoinen and Wimmer, "Shadow Caster Culling for Efficient Shadow Mapping", I3D 2011, section 4.4. The paper has no code, so Magic copies none.

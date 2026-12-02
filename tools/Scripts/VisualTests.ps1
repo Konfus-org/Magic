@@ -199,7 +199,7 @@ function Measure-Job([object] $job) {
     Remove-Item -Force -ErrorAction Ignore $metrics
     Invoke-Blender $Blender 'Compare.py' (@('--view', $job.View.name, '--pose') + $pose +
         @('--reference', $job.Paths.Picture, '--mask', $job.Paths.Mask, '--out', $job.Paths.Out,
-            '--json', $metrics, '--stats', (Join-Path $job.Work 'stats.json')) +
+            '--json', $metrics) +
         @(if ($job.Places.Count -gt 1) { @('--angles', $angles) }) + $withTerms +
         @('--magic') + @($job.Frames['still'])) 900 |
         Where-Object { $_ -match '^(ratio|side|preview|flip|metrics|terms|noise|suspects|exposure)' } | Write-Output

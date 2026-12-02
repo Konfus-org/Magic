@@ -83,9 +83,9 @@ public struct Lights
 {
     public DirectionalLight directional_lights[MAX_DIRECTIONAL_LIGHTS];
     public float4 ambient_color;
-    // The light that no occlusion takes away, as a part of the light that the eye's adaptation shows as middle grey,
-    // for each channel: the indirect diffuse light of a surface is at least its diffuse colour times that light
-    // (get_ambient_floor, apply_pbr_lighting).
+    // The light that no occlusion takes away, for each channel: the indirect diffuse light of a surface is at least
+    // its diffuse colour times that light (get_ambient_floor, apply_pbr_lighting). a is 0 for a light in nits, and 1
+    // for a part of the light that the eye's adaptation shows as middle grey.
     public float4 ambient_floor;
     public uint4 cluster_dimensions;
     // xy: cluster_dimensions.xy / the view's size; z: cluster_dimensions.z / log(far / near); w:
@@ -100,7 +100,8 @@ public struct Lights
     // irradiance volumes and decals.
     public ArrayRef<uint4> cluster_offsets_and_counts;
     public ArrayRef<uint> clusterable_object_index_lists;
-    // One float, the auto exposure in stops of the frame before, which the ambient floor follows; 0 for none.
+    // One float, the auto exposure in stops of the frame before, which an ambient floor that follows the adaptation
+    // reads; 0 for none.
     public BufferRef adapted_exposure;
 }
 
