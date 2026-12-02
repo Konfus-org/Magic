@@ -153,7 +153,7 @@ public float3 indirect_diffuse_light(GpuView view, Lights lights, LightingFeatur
     float3 light = float3(0.0);
     bool found_diffuse_indirect = false;
     EnvironmentMapLight environment_light = environment_map_light(features.environment, lighting_input, normalize(in.N + in.bent_normal), found_diffuse_indirect);
-    float sky_visibility = get_sky_occlusion(features.sky_occlusion, in.world_position.xyz, in.N,
+    float sky_visibility = get_sky_occlusion(features.sky_occlusion, in.world_position.xyz, in.world_normal,
         (in.flags & MESH_FLAGS_POROUS_TO_SKY_BIT) != 0u);
     SkyVolumeLight volumes = get_sky_volumes(view, in.world_position.xyz);
     light += environment_light.diffuse * in.diffuse_occlusion * sky_visibility * volumes.diffuse;
@@ -218,6 +218,9 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     uint cluster_index = lights.view_fragment_cluster_index(in.frag_coord.xy, view.viewport, view_z, in.is_orthographic);
     ClusterableObjectIndexRanges clusterable_object_index_ranges = lights.unpack_clusterable_object_index_ranges(cluster_index);
 
+    // Each light below fetches its shadow only where its contribution is not zero: a shadow multiplies the
+    // contribution, so a surface that faces away from the light, or is out of its range or its cone, needs none.
+
     // Point lights (direct)
     for (uint i = clusterable_object_index_ranges.first_point_light_index_offset;
          i < clusterable_object_index_ranges.first_spot_light_index_offset;
@@ -226,11 +229,14 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
         uint light_id = lights.get_clusterable_object_id(i);
         ClusteredLight light = lights.clustered_lights[light_id];
 
+        float3 light_contrib = point_light(light, lighting_input, true);
+        if (!any(light_contrib > 0.0))
+            continue;
+
         float shadow = 1.0;
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && (light.flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u)
             shadow = fetch_point_shadow(features.shadows, light_id, light, in.world_position, in.world_normal, in.frag_coord.xy, view.frame_count);
 
-        float3 light_contrib = point_light(light, lighting_input, true);
         direct_light += light_contrib * shadow;
     }
 
@@ -242,13 +248,16 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
         uint light_id = lights.get_clusterable_object_id(i);
         ClusteredLight light = lights.clustered_lights[light_id];
 
+        float3 light_contrib = spot_light(light, lighting_input, true);
+        if (!any(light_contrib > 0.0))
+            continue;
+
         float shadow = 1.0;
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && (light.flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u)
         {
             shadow = fetch_spot_shadow(features.shadows, light_id, light, in.world_position, in.world_normal, light.shadow_map_near_z, in.frag_coord.xy, view.frame_count);
         }
 
-        float3 light_contrib = spot_light(light, lighting_input, true);
         direct_light += light_contrib * shadow;
     }
 
@@ -265,6 +274,10 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
 
         DirectionalLight light = lights.directional_lights[i];
 
+        float3 light_contrib = directional_light(light, lighting_input, true);
+        if (!any(light_contrib > 0.0))
+            continue;
+
         float shadow = 1.0;
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && (light.flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u)
             shadow = fetch_directional_shadow(features.shadows, i, light, in.world_position, in.world_normal, view_z, in.frag_coord.xy, view.frame_count);
@@ -273,7 +286,6 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && shadow > 0.0)
             shadow *= get_contact_shadow(features.contact_shadows, in.frag_coord.xy);
 
-        float3 light_contrib = directional_light(light, lighting_input, true);
         direct_light += light_contrib * shadow;
     }
 
@@ -287,7 +299,7 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     // Environment map light (indirect)
     // The sky's diffuse light comes in along normalize(N + bent normal), as XeGTAO's sample's evaluateIBL reads it.
     EnvironmentMapLight environment_light = environment_map_light(features.environment, lighting_input, normalize(in.N + in.bent_normal), found_diffuse_indirect);
-    float sky_visibility = get_sky_occlusion(features.sky_occlusion, in.world_position.xyz, in.N,
+    float sky_visibility = get_sky_occlusion(features.sky_occlusion, in.world_position.xyz, in.world_normal,
         (in.flags & MESH_FLAGS_POROUS_TO_SKY_BIT) != 0u);
     // The volumes that scale the sky's light where its occlusion leaks, such as inside a building.
     SkyVolumeLight volumes = get_sky_volumes(view, in.world_position.xyz);

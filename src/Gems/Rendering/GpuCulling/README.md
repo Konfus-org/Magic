@@ -33,9 +33,9 @@ flowchart LR
   keeps the instances that cast shadows. A view of the sky's occlusion keeps the reflective batches.
 - A shadow view also keeps only the casters whose shadow can fall on a surface that the camera sees: Bittner et al.,
   "Shadow Caster Culling for Efficient Shadow Mapping", I3D 2011, the fragment mask of section 4.4 (`ReceiverMask.slang`).
-  Each pixel of the camera's depth sets its texel in a 32x32 mask of each shadow view, and a caster draws when its
-  light-space rectangle, grown by a texel, covers a set texel of the mask's pyramid. Glass and blended surfaces write
-  no depth, so they are no receivers.
+  Each `ReceiverPixelStep`-th pixel of the camera's depth sets its texel in a 32x32 mask of each shadow view, and a
+  caster draws when its light-space rectangle, grown by a texel, covers a set texel of the mask's pyramid. Glass and
+  blended surfaces write no depth, so they are no receivers.
 - The depth pyramid holds the least depth of each 2x2 texels, as Bevy's single-pass downsampling makes it.
 
 ## Levels of detail
@@ -61,5 +61,6 @@ with a count of 0 or 1 in `DrawLists.ImpostorCounts`. An impostor gem gives the 
 | --- | --- | --- |
 | `GpuCulling.LodPixelError` | 1 | The most pixels on screen that a level of detail may be off from its mesh. A larger value picks coarser levels. |
 | `GpuCulling.CullsCastersByReceivers` | true | Keeps in each shadow view only the casters whose shadow can fall on a surface that the camera sees. |
+| `GpuCulling.ReceiverPixelStep` | 2 | The pixels from one pixel of the camera's depth that marks the receivers to the next, along each axis. 2 does a quarter of the work of 1. A larger step can miss a receiver that is thinner than the step. |
 | `GpuCulling.ShadowLodBias` | 2 | How much coarser a caster may be in a shadow view than on screen. It moves the switch to the caster's impostor by the same factor. |
 | `GpuCulling.ImpostorMagnification` | 1 | How much the camera may magnify an impostor before its mesh draws. The shadow maps never magnify one. |

@@ -69,7 +69,7 @@ def leak_rows(view, pose, magic, width, height):
     as the sealed room, runs with no floor, so its rows measure all the light. In another view the run sets the floor
     white to the scene's ambientFloor. A surface reflects at most all of it, so the row takes away the whole floor, and
     a leak above it still shows."""
-    is_leak_view = all('maxNits' in point for point in view['points'])
+    is_leak_view = bool(view['points']) and all('maxNits' in point for point in view['points'])
     rows = []
     floor = None
     for point in view['points']:
@@ -80,6 +80,11 @@ def leak_rows(view, pose, magic, width, height):
         x, y = Camera.project(view, pose, point, width, height)
         light = float(Metrics.luminance(Camera.patch(magic, x, y, width, height)))
         rows.append({'name': f'leak at {point["name"]}', 'value': max(light - floor, 0.0), 'limit': 'leakNits'})
+    # The points are patches at named places, and a leak of a few pixels between them passes each one. In a view of
+    # leak points alone the whole picture must be dark, so its brightest pixel is a leak row too.
+    if is_leak_view:
+        rows.append({'name': 'leak at the brightest pixel', 'value': float(Metrics.luminance(magic).max()),
+                     'limit': 'leakNits'})
     return rows
 
 

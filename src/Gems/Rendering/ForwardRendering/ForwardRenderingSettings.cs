@@ -65,7 +65,7 @@ public sealed class ForwardRenderingSettings : ISettings
     /// towards the light, to find the shadows where two surfaces meet that the shadow map is too coarse to hold, such
     /// as a seam of a roof. 0 has none.
     /// </summary>
-    public int ContactShadowSteps { get; set; } = 16;
+    public int ContactShadowSteps { get; set; } = 8;
 
     /// <summary>
     /// The metres that a contact shadow's ray reaches towards the light.

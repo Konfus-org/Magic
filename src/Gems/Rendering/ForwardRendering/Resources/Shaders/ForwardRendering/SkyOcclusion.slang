@@ -69,7 +69,9 @@ float get_cover(SkyOcclusionConstants constants, float2 uv)
 }
 
 // The part of the sky's light that reaches a point with normal N, from 0 to 1. A porous point fades from the solid
-// surfaces under it to the top of what covers it.
+// surfaces under it to the top of what covers it. N is the normal of the mesh, as for a shadow's normal offset: a
+// normal from a normal map can point along a wall and move the sample past the wall's end, where nothing covers it.
+// The reflections pass has no normal of the mesh, so it gives the normal of its gbuffer.
 public float get_sky_occlusion(SkyOcclusionRef occlusion, float3 world_position, float3 N, bool is_porous)
 {
     if (occlusion.id == 0u)

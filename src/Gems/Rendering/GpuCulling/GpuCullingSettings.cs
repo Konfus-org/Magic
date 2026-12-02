@@ -38,4 +38,11 @@ public sealed class GpuCullingSettings : ISettings
     /// al., "Shadow Caster Culling for Efficient Shadow Mapping", I3D 2011). Off draws every caster in a view's frustum.
     /// </summary>
     public bool CullsCastersByReceivers { get; set; } = true;
+
+    /// <summary>
+    /// The pixels from one pixel of the camera's depth that marks the receivers of <see cref="CullsCastersByReceivers"/>
+    /// to the next, along each axis: 1 marks every pixel, and 2 every second one, a quarter of the work. A larger step
+    /// can miss a receiver that is thinner than the step, which then takes no shadow from a caster that only it sees.
+    /// </summary>
+    public int ReceiverPixelStep { get; set; } = 2;
 }

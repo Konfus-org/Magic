@@ -141,7 +141,7 @@ and limit, with the paths of the AgX side-by-side pictures and of the report pag
 tools/Scripts/VisualTests.ps1                                      # every view at each of its hours
 tools/Scripts/VisualTests.ps1 -View cabin-wall,cabin-outside -Hour 12,22
 tools/Scripts/VisualTests.ps1 -View cabin-outside -Hour 12 -Tier Quick
-tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Configure Rendering.IsReflectionsOn=false  # an A/B of a setting
+tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Configure ShadowMaps.IsSunPenumbraOn=false  # an A/B of a setting
 ```
 
 `-Tier Quick` takes the still frames and the two camera angles beside the view. `-Tier Full`, the default, takes the

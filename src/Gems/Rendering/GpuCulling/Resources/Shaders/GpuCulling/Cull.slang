@@ -104,6 +104,23 @@ public struct GpuMeshLods
     public GpuMeshLod levels[MAX_LEVELS];
 }
 
+// The functions below read one field of a mesh's row from the table itself. A copy of the row, indexed by a level that
+// is known only as the shader runs, makes the compiler keep all its levels in memory for each thread (Shader Standards).
+
+// How many levels a mesh has; 0 while they are not on the GPU.
+uint LoadLodCount(ArrayRef<GpuMeshLods> lods, uint mesh)
+{
+    BufferRef buffer = { lods.id };
+    return buffer.Load<uint>(mesh * sizeof(GpuMeshLods));
+}
+
+// One level of a mesh. The levels follow the row's four words.
+GpuMeshLod LoadLod(ArrayRef<GpuMeshLods> lods, uint mesh, uint level)
+{
+    BufferRef buffer = { lods.id };
+    return buffer.Load<GpuMeshLod>(mesh * sizeof(GpuMeshLods) + 16u + level * sizeof(GpuMeshLod));
+}
+
 // The indirect arguments of one indexed draw, as vkCmdDrawIndexedIndirectCount reads them.
 public struct IndirectParametersIndexed
 {
@@ -330,15 +347,15 @@ InstanceIndices GetInstanceIndicesForTexel(GpuView view, CullConstants constants
     if (constants.lods.id == 0u || !indices.isDrawn || indices.isImpostor)
         return indices;
 
-    GpuMeshLods lods = constants.lods[instance.mesh];
-    if (lods.level_count == 0u)
+    uint level_count = LoadLodCount(constants.lods, instance.mesh);
+    if (level_count == 0u)
         return indices;
 
     float4x3 m = instance.world_from_local;
     float scale = max(max(length(m[0]), length(m[1])), length(m[2]));
-    for (uint level = lods.level_count - 1u; level > indices.level; level--)
+    for (uint level = level_count - 1u; level > indices.level; level--)
     {
-        GpuMeshLod lod = lods.levels[level];
+        GpuMeshLod lod = LoadLod(constants.lods, instance.mesh, level);
         if (texel * constants.lod_pixel_error >= lod.error * scale)
         {
             indices.first_index = lod.first_index;
@@ -392,16 +409,16 @@ InstanceIndices GetInstanceIndices(GpuView view, CullConstants constants, GpuIns
     if (constants.lods.id == 0u)
         return indices;
 
-    GpuMeshLods lods = constants.lods[instance.mesh];
+    uint level_count = LoadLodCount(constants.lods, instance.mesh);
     // A mesh whose levels are not on the GPU yet draws itself: the loop below needs one level.
-    if (lods.level_count == 0u)
+    if (level_count == 0u)
         return indices;
 
     float4x3 m = instance.world_from_local;
     float scale = max(max(length(m[0]), length(m[1])), length(m[2]));
-    for (uint level = lods.level_count - 1u; level > 0u; level--)
+    for (uint level = level_count - 1u; level > 0u; level--)
     {
-        GpuMeshLod lod = lods.levels[level];
+        GpuMeshLod lod = LoadLod(constants.lods, instance.mesh, level);
         if (e * constants.lod_pixel_error >= lod.error * scale)
         {
             indices.first_index = lod.first_index;
@@ -411,8 +428,9 @@ InstanceIndices GetInstanceIndices(GpuView view, CullConstants constants, GpuIns
         }
     }
 
-    indices.first_index = lods.levels[0].first_index;
-    indices.index_count = lods.levels[0].index_count;
+    GpuMeshLod finest = LoadLod(constants.lods, instance.mesh, 0u);
+    indices.first_index = finest.first_index;
+    indices.index_count = finest.index_count;
     return indices;
 }
 
@@ -548,6 +566,12 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     bool is_kept = light_view < constants.shadow_view_count
         ? (instance.flags & MESH_FLAGS_SHADOW_CASTER_BIT) != 0u
         : (constants.batches[instance.batch].flags & BATCH_FLAGS_REFLECTIVE_BIT) != 0u;
+    if (!is_kept)
+    {
+        drop_instance(constants, list, instance_index);
+        return;
+    }
+
     GpuMesh mesh = constants.meshes[instance.mesh];
     float4 planes[6] = constants.light_views[light_view].planes;
     float texel = constants.light_texels[light_view];
@@ -562,7 +586,7 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
 
     float4x3 world = instance.world_from_local;
     float radius = mesh.bounding_radius * max(max(length(world[0]), length(world[1])), length(world[2]));
-    if (!is_kept || radius < min_radius || !IsInFrustum(planes, instance, mesh, 6))
+    if (radius < min_radius || !IsInFrustum(planes, instance, mesh, 6))
     {
         drop_instance(constants, list, instance_index);
         return;
@@ -606,11 +630,11 @@ uint2 GetLevelIndices(CullConstants constants, uint mesh_index, uint level)
     if (constants.lods.id == 0u)
         return uint2(mesh.first_index, mesh.index_count);
 
-    GpuMeshLods lods = constants.lods[mesh_index];
-    if (level >= lods.level_count)
+    if (level >= LoadLodCount(constants.lods, mesh_index))
         return uint2(0u, 0u);
 
-    return uint2(lods.levels[level].first_index, lods.levels[level].index_count);
+    GpuMeshLod lod = LoadLod(constants.lods, mesh_index, level);
+    return uint2(lod.first_index, lod.index_count);
 }
 
 // The keys that a group of BuildIndirectParameters sums at a time.

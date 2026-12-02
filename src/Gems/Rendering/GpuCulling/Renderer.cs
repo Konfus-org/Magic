@@ -339,11 +339,12 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         if (masks is { } receivers)
         {
             GpuConstants receiverHeader = new(receivers.Constants.Id);
+            int step = Math.Max(_settings.ReceiverPixelStep, 1);
             graph
                 .Compute("Mark receivers", _markReceivers, receiverHeader, ForwardStages.ShadowSetup)
                 .Reads(receivers.Constants, receivers.ClipFromWorld, view.View, view.Depth, fitted)
                 .Writes(receivers.Masks)
-                .DispatchOver(view.Size.Width, view.Size.Height);
+                .DispatchOver((view.Size.Width + step - 1) / step, (view.Size.Height + step - 1) / step);
             graph
                 .Compute("Reduce receivers", _reduceReceivers, receiverHeader, ForwardStages.ShadowSetup)
                 .Reads(receivers.Constants)
@@ -509,6 +510,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             FittedCount = (uint)(input.Shadows?.FittedCascadeCount ?? 0),
             Masks = masks.Value.Id,
             ViewCount = (uint)shadowViews.Length,
+            PixelStep = (uint)Math.Max(_settings.ReceiverPixelStep, 1),
         };
         // The masks start with no receiver; the matrices of the cascades that the GPU fits are replaced by theirs.
         graph.Clear(masks.Value);
@@ -686,6 +688,7 @@ internal record struct ReceiverMaskConstants
     public uint FittedCount;
     public uint Masks;
     public uint ViewCount;
+    public uint PixelStep;
 }
 
 /// <summary>

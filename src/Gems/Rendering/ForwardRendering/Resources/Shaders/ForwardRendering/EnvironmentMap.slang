@@ -238,6 +238,19 @@ public float3 cubemap_direction(uint face_index, float2 face_uv)
     return normalize(direction);
 }
 
+// A level of the specular map, picked with a constant index (get_cascade_map in ForwardRendering/Shadows.slang).
+TextureRef get_specular_environment_map(EnvironmentMapConstants constants, uint level)
+{
+    TextureRef map = constants.specular_environment_maps[0];
+    [unroll]
+    for (uint i = 1u; i < ENVIRONMENT_MAP_MAX_LEVELS; i++)
+    {
+        if (level == i)
+            map = constants.specular_environment_maps[i];
+    }
+    return map;
+}
+
 // The specular map at `level`, between its two nearest mip levels.
 float3 sample_specular_environment_map(EnvironmentMapConstants constants, float3 direction, float level)
 {
@@ -245,10 +258,10 @@ float3 sample_specular_environment_map(EnvironmentMapConstants constants, float3
     float clamped = clamp(level, 0.0, float(smallest));
     uint level0 = uint(clamped);
     uint level1 = min(level0 + 1u, smallest);
-    float3 radiance0 = constants.specular_environment_maps[level0]
+    float3 radiance0 = get_specular_environment_map(constants, level0)
         .SampleLevel(constants.environment_map_sampler, get_bordered_cube_uv(direction, constants.specular_face_size >> level0), 0.0)
         .rgb;
-    float3 radiance1 = constants.specular_environment_maps[level1]
+    float3 radiance1 = get_specular_environment_map(constants, level1)
         .SampleLevel(constants.environment_map_sampler, get_bordered_cube_uv(direction, constants.specular_face_size >> level1), 0.0)
         .rgb;
     return lerp(radiance0, radiance1, clamped - float(level0));

@@ -72,7 +72,7 @@ The build configuration whose Magic runs.
 The path of blender.exe.
 
 .PARAMETER Configure
-Settings for each load of Magic, as Key=Value, such as Rendering.IsReflectionsOn=false: an A/B of a setting, or a tier,
+Settings for each load of Magic, as Key=Value, such as ShadowMaps.IsSunPenumbraOn=false: an A/B of a setting, or a tier,
 is a run with it and a run without, not a rebuild.
 
 .EXAMPLE

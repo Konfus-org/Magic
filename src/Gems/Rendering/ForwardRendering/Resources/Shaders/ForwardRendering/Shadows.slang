@@ -409,6 +409,10 @@ float sample_shadow_map_pcss(TextureRef shadow_map, SamplerRef shadow_sampler, f
 {
     // Determine the average Z value of the closest blocker.
     float z_blocker = search_for_blockers_in_shadow_map(shadow_map, shadow_sampler, light_local, depth, texel_size, light_size);
+    // Magic: no blocker found, so no shadow, as Godot's sample_directional_soft_shadow below. The search gives 0 only
+    // then: a blocker's reversed depth is above 0.
+    if (z_blocker == 0.0)
+        return 1.0;
     // Don't let the blur size go below 0.5, or shadows will look unacceptably aliased.
     float blur_size = max((z_blocker - depth) * light_size / depth, 0.5);
 
@@ -573,6 +577,9 @@ float search_for_blockers_in_shadow_cubemap(GpuShadowLight maps, SamplerRef shad
 float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth, float light_size, float2 frag_coord_xy, uint frame)
 {
     float z_blocker = search_for_blockers_in_shadow_cubemap(maps, shadow_sampler, light_local, depth, light_size, distance_to_light);
+    // Magic: no blocker found, so no shadow, as in sample_shadow_map_pcss.
+    if (z_blocker == 0.0)
+        return 1.0;
 
     // Magic: the width of the penumbra of Fernando 2005, "Percentage-Closer Soft Shadows", equation 1: the light's
     // size times (receiver - blocker) / blocker, in metres at the receiver. The reversed depths are near / distance,

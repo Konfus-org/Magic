@@ -50,6 +50,8 @@ public struct ReceiverMaskConstants
     // MASK_TEXELS uints for each shadow view: non-zero where a visible surface is.
     public ArrayRef<uint> masks;
     public uint view_count;
+    // The pixels of the camera's depth from one that is marked to the next, along each axis.
+    public uint pixel_step;
 }
 
 // The world to clip matrix of a shadow view.
@@ -58,7 +60,8 @@ public float4x4 get_light_clip_from_world(ArrayRef<float4x4> clip_from_world, Ar
     return light_view < fitted_count ? fitted[light_view].clip_from_world : clip_from_world[light_view];
 }
 
-// Each pixel of the camera's depth with a surface sets its texel in the mask of each shadow view that it lies in.
+// Each pixel_step-th pixel of the camera's depth with a surface sets its texel in the mask of each shadow view that it
+// lies in.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 public void cs_mark_receivers(uint3 id : SV_DispatchThreadID)
@@ -66,16 +69,17 @@ public void cs_mark_receivers(uint3 id : SV_DispatchThreadID)
     ReceiverMaskConstants constants = LoadConstants<ReceiverMaskConstants>();
     uint2 size;
     constants.depth.Get().GetDimensions(size.x, size.y);
-    if (any(id.xy >= size))
+    uint2 pixel = id.xy * constants.pixel_step;
+    if (any(pixel >= size))
         return;
 
     // The sky is no receiver.
-    float depth = constants.depth.Load(id.xy, 0u).r;
+    float depth = constants.depth.Load(pixel, 0u).r;
     if (depth <= 0.0)
         return;
 
     GpuView view = LoadConstants<GpuView>(constants.view);
-    float2 uv = (float2(id.xy) + 0.5) / float2(size);
+    float2 uv = (float2(pixel) + 0.5) / float2(size);
     float3 world = view.position_ndc_to_world(float3(uv_to_ndc(uv), depth));
     for (uint light_view = 0u; light_view < constants.view_count; light_view++)
     {

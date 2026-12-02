@@ -146,8 +146,8 @@ public float4 ShadeSurface(
         color = float4(surface.material.base_color.rgb + surface.material.emissive.rgb, 1.0);
         break;
     case DebugView.SkyVisibility:
-        color = float4(float3(get_sky_occlusion(constants.features.sky_occlusion, in.world_position, pbr_input.N,
-            (instance.flags & MESH_FLAGS_POROUS_TO_SKY_BIT) != 0u)), 1.0);
+        color = float4(float3(get_sky_occlusion(constants.features.sky_occlusion, in.world_position,
+            pbr_input.world_normal, (instance.flags & MESH_FLAGS_POROUS_TO_SKY_BIT) != 0u)), 1.0);
         break;
     case DebugView.SkyVolumeWeight:
         color = float4(float3(get_sky_volumes(view, in.world_position).weight), 1.0);

@@ -530,17 +530,14 @@ An agent reads a stage only through a view of this list, and only with `set` and
 Agent rules). A stage that no view shows gets a new view of the gem that owns its data, in a slice of its own.
 
 A fix keeps a switch for each stage that it changes, so that a comparison of before and after is a `set`, not a
-rebuild. These values turn off one term of the light, to measure each one alone. Set each with `set <value> false`. A
-`GlobalIllumination` value is state of the run and is not saved:
+rebuild. These values turn off one stage, to measure each one alone. Set each with `set <value> <off>`, or at the
+launch with `-Configure <value>=<off>`:
 
-| Value | What it turns off |
-| --- | --- |
-| `Rendering.IsTracedShadowsOn` | The sun's traced shadows |
-| `Rendering.IsShadowMapsOn` | The shadow maps' shadows |
-| `Rendering.IsContactShadowsOn` | The sun's contact shadow |
-| `Rendering.IsAmbientOcclusionOn` | The ambient occlusion |
-| `Rendering.IsSkyVisibilityOn` | The sky visibility: off, every surface sees the whole sky |
-| `Rendering.IsIndirectLightOn` | The light that bounces |
-| `Rendering.IsReflectionsOn` | The traced reflections |
-| `GlobalIllumination.IsHitProbeLightOn` | The probes' light at a diffuse ray's hit |
-| `GlobalIllumination.IsDiffuseSkyOn` | The sky on a diffuse ray that reaches nothing |
+| Value | Off | What it turns off |
+| --- | --- | --- |
+| `ShadowMaps.IsSunPenumbraOn` | `false` | The penumbra of the sun's shadow that grows with the caster's distance |
+| `ShadowMaps.MaxPointLightShadowMaps` | `0` | The shadows of the point lights |
+| `ShadowMaps.MaxSpotLightShadowMaps` | `0` | The shadows of the spot lights |
+| `Rendering.ContactShadowSteps` | `0` | The sun's contact shadow |
+| `Rendering.AmbientFloor` | `0` | The ambient floor |
+| `GpuCulling.CullsCastersByReceivers` | `false` | The culling of shadow casters by the receivers in view |
