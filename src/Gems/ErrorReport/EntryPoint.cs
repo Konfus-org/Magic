@@ -4,6 +4,7 @@ using Magic.Configuration;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
+using Magic.Graphics;
 using Magic.Input;
 using Magic.Projects;
 using Magic.Worlds;
@@ -25,12 +26,13 @@ public sealed class EntryPoint : IGem
         IRuntimeStateReader states,
         IFileSystem files,
         EventCoordinator events,
+        DebugViews debugViews,
         IDebugUI? ui = null,
         IInput? input = null
     )
     {
         Settings = settings;
-        Reporter = new Reporter(settings, app, world, assets, allSettings, states, files, events);
+        Reporter = new Reporter(settings, app, world, assets, allSettings, states, files, events, debugViews);
         Window = new ReportWindow(settings, Reporter, world, ui, input);
     }
 
@@ -49,7 +51,11 @@ public sealed class EntryPoint : IGem
     /// </summary>
     public ReportWindow Window { get; }
 
-    public void Update(in Frame frame) => Window.Update();
+    public void Update(in Frame frame)
+    {
+        Reporter.Update();
+        Window.Update();
+    }
 
     [ConsoleCommand("report", "Writes an error report zip with screenshots, the log, the state and a note")]
     public async Task ReportAsync([Argument("A note on what went wrong; none when left out")] string[] note)

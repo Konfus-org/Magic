@@ -7,6 +7,13 @@ namespace Magic.ErrorReport;
 /// </summary>
 /// <param name="Name">The zip's name without its extension, as <c>Error_Cabin_1.0_2.0_3.0_20261128-101500</c>.</param>
 /// <param name="Folder">The folder that the zip goes in.</param>
-/// <param name="Screenshots">Each screenshot that was written, as a path on disk.</param>
+/// <param name="Screenshots">Each screenshot that was written.</param>
 /// <param name="Details">The state of the run, which <c>report.json</c> holds.</param>
-public sealed record Capture(string Name, string Folder, IReadOnlyList<string> Screenshots, JsonObject Details);
+public sealed record Capture(string Name, string Folder, IReadOnlyList<Screenshot> Screenshots, JsonObject Details);
+
+/// <summary>
+/// One screenshot of a report, which is a file on disk until the zip holds it.
+/// </summary>
+/// <param name="Path">The file on disk.</param>
+/// <param name="Entry">Its name in the zip, as <c>screenshot.png</c> or <c>views/ShadowMaps.Cascades.png</c>.</param>
+public readonly record struct Screenshot(string Path, string Entry);

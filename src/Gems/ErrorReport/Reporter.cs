@@ -15,6 +15,7 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
+using Magic.Graphics;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -56,6 +57,13 @@ public sealed class Reporter
 
     private readonly EventCoordinator _events;
 
+    private readonly DebugViews _debugViews;
+
+    /// <summary>
+    /// How many times the gem updated: a capture reads it to wait for frames of the game.
+    /// </summary>
+    private int _updateCount;
+
     internal Reporter(
         ErrorReportSettings settings,
         App app,
@@ -64,7 +72,8 @@ public sealed class Reporter
         Settings allSettings,
         IRuntimeStateReader states,
         IFileSystem files,
-        EventCoordinator events
+        EventCoordinator events,
+        DebugViews debugViews
     )
     {
         _settings = settings;
@@ -75,6 +84,7 @@ public sealed class Reporter
         _states = states;
         _files = files;
         _events = events;
+        _debugViews = debugViews;
     }
 
     /// <summary>
@@ -87,11 +97,13 @@ public sealed class Reporter
             : _files.Combine(UserFolders.GetAppFolder(_files), "Bug Reports");
 
     /// <summary>
-    /// Takes the state of the run and asks for the screenshots of the next frame, then waits until the renderer writes
-    /// them. Start it on the game thread, which the state is read on, before anything more shows.
+    /// Takes the state of the run and asks for the screenshots, one after the other, then waits until the renderer
+    /// writes each. Start it on the game thread, which the state is read on, before anything more shows.
     /// </summary>
     /// <remarks>
-    /// A screenshot that is not written in time is left out, with a warning.
+    /// The first screenshot is the next frame as it shows. With <see cref="ErrorReportSettings.IncludesDebugViews"/>,
+    /// the window then shows each other view for its screenshot, and the view that showed before comes back at the
+    /// end. A screenshot that is not written in time is left out, with a warning.
     /// </remarks>
     public async Task<Capture> CaptureAsync(CancellationToken cancel)
     {
@@ -140,27 +152,73 @@ public sealed class Reporter
             },
         };
 
-        List<string> asked = [_files.Combine(folder, $"{name}.png")];
+        // The frame as it shows comes first, then each other view, the finished picture among them.
+        string shown = _debugViews.Shown;
+        details["shownView"] = shown;
+        List<(string View, Screenshot Screenshot)> asked =
+        [
+            (shown, new Screenshot(_files.Combine(folder, $"{name}.png"), "screenshot.png")),
+        ];
         if (_settings.IncludesHdrScreenshot)
-            asked.Add(_files.Combine(folder, $"{name}.pfm"));
+            asked.Add((shown, new Screenshot(_files.Combine(folder, $"{name}.pfm"), "screenshot.pfm")));
 
-        foreach (string path in asked)
-            _events.Publish(new ScreenshotRequested(path));
-
-        List<string> written = [];
-        foreach (string path in asked)
+        if (_settings.IncludesDebugViews)
         {
-            if (await WaitForFileAsync(path, cancel).ConfigureAwait(false))
+            foreach (string view in _debugViews.All.Select(view => view.Key).Prepend(DebugViews.Final))
             {
-                written.Add(path);
+                if (view != shown)
+                    asked.Add(
+                        (view, new Screenshot(_files.Combine(folder, $"{name}_{view}.png"), $"views/{view}.png"))
+                    );
             }
-            else
+        }
+
+        // The renderer saves one screenshot a frame, so each one is asked for when the one before is written.
+        List<Screenshot> written = [];
+        try
+        {
+            foreach ((string view, Screenshot screenshot) in asked)
             {
+                // A frame that the render thread draws at this time can still show the view before, and it can draw
+                // the same frame of the game again. The screenshot is asked for two frames of the game later: the
+                // frame that takes the event then starts only when a frame that began after the change is drawn. A
+                // view that went away, or a gem that the game no longer updates, gets no screenshot.
+                bool isShown = _debugViews.Shown == view;
+                if (!isShown)
+                {
+                    _debugViews.Shown = view;
+                    int updateCount = Volatile.Read(ref _updateCount);
+                    long started = Stopwatch.GetTimestamp();
+                    while (
+                        Volatile.Read(ref _updateCount) - updateCount < 2
+                        && Stopwatch.GetElapsedTime(started) <= _screenshotTimeout
+                    )
+                    {
+                        await Task.Delay(1, cancel).ConfigureAwait(false);
+                    }
+
+                    isShown = _debugViews.Shown == view && Volatile.Read(ref _updateCount) - updateCount >= 2;
+                }
+
+                if (isShown)
+                    _events.Publish(new ScreenshotRequested(screenshot.Path));
+
+                if (isShown && await WaitForFileAsync(screenshot.Path, cancel).ConfigureAwait(false))
+                {
+                    written.Add(screenshot);
+
+                    continue;
+                }
+
                 Log.Warn(
-                    $"The error report {name} has no {Path.GetExtension(path)} screenshot: none was written in "
+                    $"The error report {name} has no {screenshot.Entry}: it was not shown and written in "
                         + $"{_screenshotTimeout.TotalSeconds} s."
                 );
             }
+        }
+        finally
+        {
+            _debugViews.Shown = shown;
         }
 
         return new Capture(name, folder, written, details);
@@ -197,13 +255,18 @@ public sealed class Reporter
     /// </summary>
     public void Discard(Capture capture)
     {
-        foreach (string screenshot in capture.Screenshots)
+        foreach (Screenshot screenshot in capture.Screenshots)
         {
-            Result deleted = _files.Delete(screenshot);
+            Result deleted = _files.Delete(screenshot.Path);
             if (!deleted.Ok)
-                Log.Warn($"The screenshot {screenshot} of the error report {capture.Name} stays: {deleted.Error}");
+                Log.Warn($"The screenshot {screenshot.Path} of the error report {capture.Name} stays: {deleted.Error}");
         }
     }
+
+    /// <summary>
+    /// Counts a frame of the game, for a capture that waits for one. Game thread.
+    /// </summary>
+    internal void Update() => Interlocked.Increment(ref _updateCount);
 
     private static async Task AddAsync(ZipArchive archive, string name, byte[] contents, CancellationToken cancel)
     {
@@ -268,14 +331,13 @@ public sealed class Reporter
             if (log is not null && Log.FilePath is { } written)
                 await AddAsync(archive, Path.GetFileName(written), log, cancel).ConfigureAwait(false);
 
-            foreach (string screenshot in capture.Screenshots)
+            foreach (Screenshot screenshot in capture.Screenshots)
             {
-                Result<byte[]> shot = await _files.ReadBytesAsync(screenshot, cancel).ConfigureAwait(false);
+                Result<byte[]> shot = await _files.ReadBytesAsync(screenshot.Path, cancel).ConfigureAwait(false);
                 if (!shot.Ok)
-                    return Result.Failure($"the screenshot {screenshot} could not be read: {shot.Error}");
+                    return Result.Failure($"the screenshot {screenshot.Path} could not be read: {shot.Error}");
 
-                string entry = $"screenshot{Path.GetExtension(screenshot)}";
-                await AddAsync(archive, entry, shot.Value, cancel).ConfigureAwait(false);
+                await AddAsync(archive, screenshot.Entry, shot.Value, cancel).ConfigureAwait(false);
             }
         }
 

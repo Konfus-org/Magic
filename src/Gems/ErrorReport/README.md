@@ -20,16 +20,21 @@ local time. Each character that a file name can not hold on some OS becomes `_`.
 | File | What it holds |
 | --- | --- |
 | `screenshot.png` | The frame as it shows, before the window opens. |
-| `screenshot.pfm` | The light of the same frame before the exposure, in linear floats. |
+| `screenshot.pfm` | The light of that view before the exposure, in linear floats. |
+| `views/<Key>.png` | One picture for each other debug view, by its key, such as `views/ShadowMaps.Cascades.png`. When a debug view shows at the time of the report, `views/Final.png` is the finished picture. |
 | `<time>_<process>.log` | The log of this run, up to the report. |
 | `note.txt` | The note. |
 | `report.json` | The state of the run. |
+
+The key pauses the world, so each picture shows the same moment. The console command does not: the world runs on
+while the report takes the views, and each picture shows a later frame.
 
 `report.json` holds:
 
 - the time, the project and the domains;
 - the player's position and rotation;
 - the gems of the project;
+- `shownView`: the key of the view that `screenshot.png` shows, `Final` for the finished picture;
 - `state`: each runtime state that the console reads, by its path, such as `Day.Hour`;
 - `lights`: each directional light, with its mode, its direction, its height over the horizon and its intensity;
 - `settings`: each setting, by its key;
@@ -43,6 +48,7 @@ local time. Each character that a file name can not hold on some OS becomes `_`.
 | `ErrorReport.Key` | `KeyF8` | The key that opens the window. |
 | `ErrorReport.Folder` | empty | The folder of the reports. Empty is `Magic/Bug Reports` in the user's local application data. |
 | `ErrorReport.IncludesHdrScreenshot` | `true` | Adds `screenshot.pfm`, about 25 MB at 1080p before the zip compresses it. |
+| `ErrorReport.IncludesDebugViews` | `true` | Adds `views/<Key>.png` for each debug view. The window shows each view for a moment while the report takes them. |
 | `ErrorReport.OpensFolder` | `true` | Opens the folder when a report is written. |
 
 The default folder on each OS:
@@ -61,7 +67,11 @@ gem gives Explorer the real path of the zip, which Windows gives for an open han
 
 ## How it works
 
-1. The capture reads the state on the game thread, and asks the renderer for the screenshots of the next frame
-   (`ScreenshotRequested`).
-2. It waits up to 15 s for each screenshot file. A screenshot that does not come is left out, with a warning.
-3. Create reads the log, puts the files in the zip, writes it, and deletes the screenshots.
+1. The capture reads the state on the game thread.
+2. It asks the renderer for one screenshot at a time (`ScreenshotRequested`): first the frame as it shows, then each
+   other debug view, which it shows with `DebugViews.Shown`. The renderer saves one screenshot a frame. After a
+   change of the view, the capture waits for two frames of the game before it asks, so that no frame with the view
+   before saves the screenshot.
+3. It waits up to 15 s for each screenshot file. A screenshot that does not come is left out, with a warning.
+4. It shows the view that showed before.
+5. Create reads the log, puts the files in the zip, writes it, and deletes the screenshots.
