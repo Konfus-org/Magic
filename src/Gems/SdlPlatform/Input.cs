@@ -97,10 +97,15 @@ public sealed class Input : Disposable, IInput
 
     public string Text { get; private set; } = string.Empty;
 
+    public bool IsKeyboardTaken { get; set; }
+
     public ControlState this[Control control]
     {
         get
         {
+            if (IsHidden(control))
+                return default;
+
             // The control on every device of its kind as one: the value furthest from 0, and down, pressed or released
             // if any device's is.
             float value = 0;
@@ -130,7 +135,7 @@ public sealed class Input : Disposable, IInput
         {
             int index = device.Kind == control.DeviceKind ? FindIndex(device.Kind, device.Id) : -1;
 
-            return index < 0 ? default : _controls[index][control.Index];
+            return index < 0 || IsHidden(control) ? default : _controls[index][control.Index];
         }
     }
 
@@ -191,6 +196,11 @@ public sealed class Input : Disposable, IInput
             }
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="control"/> is a key that a text field has now.
+    /// </summary>
+    private bool IsHidden(Control control) => IsKeyboardTaken && control.DeviceKind == DeviceKind.Keyboard;
 
     /// <summary>
     /// Gives a control a new value, and with it whether it went down or came up.

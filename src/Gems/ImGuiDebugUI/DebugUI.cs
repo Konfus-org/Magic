@@ -184,6 +184,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         Track(_self);
         Track(_text);
         Track(() => ImGui_DestroyContext(_context));
+        Track(() => _input?.IsKeyboardTaken = false);
     }
 
     public bool IsEnabled => true;
@@ -527,7 +528,11 @@ public sealed class DebugUI : Disposable, IDebugUI
         _text.Reset();
         ImGuiIO_t* io = ImGui_GetIO();
         if (_input is { } input)
+        {
+            // ImGui gets the real keys, also while one of its text fields has the keyboard.
+            input.IsKeyboardTaken = false;
             ImGuiInput.Feed(io, input, _text);
+        }
 
         // The look at the UI's scale and font size, made again from scale 1 only when either changed. ImGui scales the font
         // by FontScaleMain itself, and its spacing only by ScaleAllSizes.
@@ -546,6 +551,9 @@ public sealed class DebugUI : Disposable, IDebugUI
         io->DeltaTime = Math.Max((float)frame.AppDeltaSec, 1e-4f);
         ImGui_NewFrame();
         _isWindowDrawn = false;
+
+        // What the user types into a text field must not also steer the game.
+        _input?.IsKeyboardTaken = io->WantTextInput;
     }
 
     /// <summary>

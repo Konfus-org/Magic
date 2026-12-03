@@ -30,6 +30,17 @@ public interface IInput
     string Text { get; }
 
     /// <summary>
+    /// Whether a text field has the keyboard. While it is true, each control of a keyboard reads as up and at zero, so
+    /// what the user types does not also steer the game. <see cref="Text"/> does not change.
+    /// </summary>
+    /// <remarks>
+    /// A UI that has text fields sets it each frame. To read the keys itself, it sets it to false first.
+    /// A key that is down when this changes gets no press and no release for the change: it only reads as up, or as
+    /// down again.
+    /// </remarks>
+    bool IsKeyboardTaken { get; set; }
+
+    /// <summary>
     /// The state of a control, combined over every device that has it.
     /// </summary>
     /// <remarks>
