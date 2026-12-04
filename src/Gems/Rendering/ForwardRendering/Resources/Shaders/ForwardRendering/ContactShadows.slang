@@ -9,6 +9,10 @@
 //   forward shading, which here draws into the depth that the march reads.
 // - Only the directional light of the view, the sun or the moon, has contact shadows.
 // - The noise is Bevy's interleaved gradient noise of the frame, not its blue noise texture.
+// - The forward shading takes no contact shadow on a face that points away from the light (apply_pbr_lighting), so a
+//   round mesh does not show its faces as steps along the edge of the light.
+// - A surface that the prepass does not draw, such as glass, takes no contact shadow. Bevy marches from each such
+//   surface in its own shading; the mask here holds only the march from the surface in the prepass depth.
 module "ForwardRendering/ContactShadows";
 import Core.Heap;
 import Core.Pass;

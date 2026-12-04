@@ -25,7 +25,7 @@ The renderer needs a culling gem for its `DrawLists`.
 | Full-screen triangle | Bevy's `fullscreen_vertex_shader` |
 | Failure banner and failure table | Magic's own deferred renderer, on dev |
 | Contact shadows of the sun or the moon (`ContactShadows.slang`) | Bevy v0.20.1 `contact_shadows.rs` and `calculate_contact_shadow` of `pbr_functions.wesl`, in a compute pass of its own; the depth ray march (`Raymarch.slang`) is Bevy's `ssr/raymarch.wesl` |
-| Sky occlusion volumes (`SkyVolumes.slang`) | Written for Magic. The design, a box with a blend distance and a priority, is Unity HDRP's local Volume, applied at each pixel as Unreal's lighting volumes are. No code of either is used |
+| Point effects of volumes (`Effect/IPointEffect.slang` of the shader library) | Written for Magic. The design, a box with a blend distance and a priority, is Unity HDRP's local Volume, applied at each pixel as Unreal's lighting volumes are. No code of either is used |
 
 `THIRD-PARTY-NOTICES.md` holds the licences.
 
@@ -44,17 +44,25 @@ two surfaces meet that the shadow map is too coarse to hold, such as the seam of
 are Bevy's `linear_steps`, `length` and `thickness`. The debug view `ForwardRendering.ContactShadows` shows the mask.
 The pass costs about 0.2 to 0.3 ms at 1600 x 900 in Optimize. A seam whose occluder lies along the light, so that the
 camera sees it edge on, keeps a little of the leak: the march finds no depth in front of it.
+A surface that the prepass does not draw, such as glass, takes no contact shadow: the mask at its pixel is that of
+the surface behind it.
 
-## Sky occlusion volumes
+## Point effects
 
-Each entity with a Core `Volume` and a `SkyOcclusionVolume` scales the sky's diffuse and specular light inside its
-box, on top of the sky occlusion gem's map. The renderer uploads the boxes each frame in order of `Priority`, the
-lowest first, and each pixel that reads the sky's light moves the light towards each box's values by the box's weight:
-1 at `BlendDistance` or more inside the box, down to 0 at a face. The screen-space reflections scale the sky's light
-where a ray misses in the same way. The debug view `ForwardRendering.SkyVolumeWeight` shows the largest weight at
-each surface.
+Each entity with a Core `PostProcessing` gives its effect materials to the renderer. With a `Volume` on the entity,
+the effects hold inside the volume's shape. With none, they hold everywhere, under each volume.
 
-The blend is inside the box, so place the boxes by these rules:
+The renderer uploads a row for each effect of each volume that a view sees: where the volume is, and the params of the
+material. The rows of one effect are in order of `Priority`, the lowest first. A shader reads an effect at a point
+with `GetPointEffect`. Each volume moves the params towards its own by its weight: 1 at `BlendDistance` or more
+inside its shape, down to 0 at its surface. After the rows, the buffer holds the face planes of the convex volumes,
+at most 64 for each (`ConvexHull.MaxPlanes`). `Volume.GetWeight` of Core gives the same weight on the CPU.
+
+`SkyOcclusionEffect` is the renderer's own point effect. It scales the sky's diffuse and specular light, on top of the
+sky occlusion gem's map. The screen-space reflections scale the sky's light where a ray misses in the same way. The
+debug view `ForwardRendering.SkyVolumeWeight` shows how much of the effect holds at each surface.
+
+The blend is inside the shape, so place the boxes of `SkyOcclusionEffect` by these rules:
 
 - A face that ends in a wall is at least `BlendDistance` past the wall's inner face, and in front of its outer face.
   A face nearer than that lets part of the sky's light onto the inner face.
@@ -62,8 +70,17 @@ The blend is inside the box, so place the boxes by these rules:
   sky through, and the parts multiply: two half weights leave a quarter of the sky's light.
 - No face comes out through a roof or a wall, or the outside loses the sky's light.
 
-At most 64 volumes apply (`Renderer.MaxSkyVolumes`), as each pixel tests each one. A world with more logs a warning one
-time, and the volumes of the highest priority are left out.
+`AmbientEffect` sets the ambient light inside a volume: a `color`, a `luminance` in nits that occlusion takes away,
+and a `floor` in nits that no occlusion takes away. At a point, the light takes the place of the scene's ambient
+light by the weight of the effect there. The floor takes the place of the renderer's ambient floor only where it is
+the larger of the two, so a volume lifts the floor and does not lower it. The `Volumes` domain of MountainCabin
+shows one.
+
+An effect whose shader implements `IPixelEffect` or `ICameraEffect` is not a point effect and has no rows. The
+renderer blends its params at the camera of each view (`ForwardView.CameraEffects`), for the gem that applies it.
+
+At most 64 volumes of one effect apply (`PointEffects.MaxVolumes`), as each pixel tests each one. A world with more
+logs a warning one time, and the volumes of the highest priority are left out.
 
 ## Limits
 

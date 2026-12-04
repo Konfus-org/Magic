@@ -4,7 +4,6 @@ using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Assets;
-using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
@@ -41,12 +40,6 @@ public sealed class Renderer
         IHookIntoDomainLoading
 {
     /// <summary>
-    /// The most sky occlusion volumes that apply. Each pixel that reads the sky's light tests each of them, so more
-    /// cost each pixel; the world logs a warning one time when it has more.
-    /// </summary>
-    public const int MaxSkyVolumes = 64;
-
-    /// <summary>
     /// The frames that a new world draws with all it needs before it counts as settled.
     /// </summary>
     private const int SettleFrames = 30;
@@ -55,7 +48,7 @@ public sealed class Renderer
     /// The part of the adapted middle grey that the ambient floor is, when it follows the eye's adaptation
     /// (<see cref="ForwardRenderingSettings.IsAmbientFloorAdapted"/>).
     /// </summary>
-    private const float AdaptedAmbientFloor = 0.05f;
+    private const float AdaptedAmbientFloor = 0.15f;
 
     /// <summary>
     /// The renderer's debug views, which it registered with Core's.
@@ -70,11 +63,30 @@ public sealed class Renderer
 
     private readonly Mailbox<SceneFrame> _frames = new();
 
+    /// <summary>
+    /// The shapes of the models of the convex volumes.
+    /// </summary>
+    private readonly ConvexHulls _hulls;
+
     private readonly Models _models;
 
     private readonly Textures _textures;
 
     private readonly Materials _materials;
+
+    private readonly PointEffects _pointEffects;
+
+    private readonly CameraEffects _cameraEffects;
+
+    /// <summary>
+    /// The module of the point effect that scales the sky's light.
+    /// </summary>
+    private readonly Handle<Shader> _skyOcclusionEffect;
+
+    /// <summary>
+    /// The module of the point effect that sets the ambient light.
+    /// </summary>
+    private readonly Handle<Shader> _ambientEffect;
 
     private readonly Output _output;
 
@@ -101,19 +113,6 @@ public sealed class Renderer
     private readonly List<Clusters> _clusters = [];
 
     private readonly List<GpuClusteredLight> _lightRows = [];
-
-    /// <summary>
-    /// The sky's volumes, in order of priority, at most <see cref="MaxSkyVolumes"/>: each row, and the sphere around
-    /// its box that a view culls it by.
-    /// </summary>
-    private readonly List<(int Priority, int Order, GpuSkyVolume Row, Vector4 Sphere)> _skyVolumes = [];
-
-    /// <summary>
-    /// The rows of the sky's volumes that one view sees, which its row names.
-    /// </summary>
-    private readonly List<GpuSkyVolume> _viewSkyVolumeRows = [];
-
-    private bool _hasWarnedSkyVolumes;
 
     private readonly List<SceneLight> _lights = [];
 
@@ -155,6 +154,11 @@ public sealed class Renderer
         _textures = new Textures(assets, gpu);
         _failures = new Failures(gpu);
         _materials = new Materials(assets, gpu, compiler, _textures, _failures);
+        _pointEffects = new PointEffects(gpu, _materials);
+        _cameraEffects = new CameraEffects(gpu, _materials);
+        _skyOcclusionEffect = assets.Find<Shader>("Shaders/ForwardRendering/SkyOcclusionEffect.slang");
+        _hulls = new ConvexHulls(assets);
+        _ambientEffect = assets.Find<Shader>("Shaders/ForwardRendering/AmbientEffect.slang");
         _instances = new Instances(assets, _models, _materials, _failures);
         _output = new Output(assets, gpu, _textures, files);
         _banner = new FailureBanner(assets, gpu);
@@ -172,7 +176,7 @@ public sealed class Renderer
     /// </summary>
     public void Publish(in Frame frame, World world)
     {
-        _frames.Back.Fill(frame, world);
+        _frames.Back.Fill(frame, world, _hulls);
         _frames.Publish();
         _publisher.Publish(world);
         _output.Ask(frame);
@@ -232,7 +236,8 @@ public sealed class Renderer
         Sun = Lights.PickSun(scene.DirectionalLights);
         FindViews(scene);
         CollectLights(scene);
-        CollectSkyVolumes(scene);
+        _pointEffects.Collect(scene);
+        _cameraEffects.Collect(scene);
         while (_publisher.Reader.TryRead(out RendererChanges? changes))
         {
             _instances.Apply(changes);
@@ -294,9 +299,14 @@ public sealed class Renderer
             : history;
         float exposure = Views.GetExposure(_settings.Ev100);
         FrustumPlanes frustum = Views.GetFrustum(unjitteredClipFromWorld);
-        (GpuBuffer Rows, int Count) skyVolumes = UploadViewSkyVolumes(graph, frame.View, frustum, out string? error);
+        ViewPointEffects pointEffects = _pointEffects.Upload(graph, frame.View, frustum, out string? error);
         if (error is not null)
-            frame.Fail(RenderFailure.Resource, "The sky's volumes are not applied", error);
+            frame.Fail(RenderFailure.Resource, "The effects of the volumes are not applied", error);
+
+        ViewCameraEffects cameraEffects = _cameraEffects.Upload(graph, frame.View, matrices.Position, out error);
+        if (error is not null)
+            frame.Fail(RenderFailure.Resource, "The pixel and camera effects are not applied", error);
+
         GpuView row = new()
         {
             ClipFromWorld = clipFromWorld,
@@ -317,8 +327,8 @@ public sealed class Renderer
             Jitter = jitter,
             MipBias = mipBias,
             FrameCount = _frameCount,
-            SkyVolumes = skyVolumes.Rows.Id,
-            SkyVolumeCount = (uint)skyVolumes.Count,
+            SkyOcclusionEffects = pointEffects.Find(_skyOcclusionEffect),
+            AmbientEffects = pointEffects.Find(_ambientEffect),
         };
         _histories[frame.View] = new ViewHistory(
             size,
@@ -356,7 +366,8 @@ public sealed class Renderer
             Exposure = exposure,
             IsReset = isReset,
             FrameCount = _frameCount,
-            SkyVolumes = skyVolumes.Rows,
+            PointEffects = pointEffects,
+            CameraEffects = cameraEffects,
         };
     }
 
@@ -578,85 +589,6 @@ public sealed class Renderer
             _lightRows.Add(row);
             _lights.Add(seen);
         }
-    }
-
-    /// <summary>
-    /// The rows of the volumes that scale the sky's light, the lowest priority first, and in the order of the world
-    /// where two have the same. Each pixel loops over them all, so they are capped at <see cref="MaxSkyVolumes"/>.
-    /// </summary>
-    private void CollectSkyVolumes(SceneFrame scene)
-    {
-        _skyVolumes.Clear();
-        foreach ((Transform transform, Volume volume, SkyOcclusionVolume sky) in scene.SkyVolumes)
-        {
-            Vector4 sphere = new(transform.Position, Vector3.Abs(transform.Scale).Length() / 2);
-            _skyVolumes.Add((volume.Priority, _skyVolumes.Count, GpuSkyVolume.Create(transform, volume, sky), sphere));
-        }
-
-        _skyVolumes.Sort(static (a, b) => (a.Priority, a.Order).CompareTo((b.Priority, b.Order)));
-        if (_skyVolumes.Count <= MaxSkyVolumes)
-            return;
-
-        if (!_hasWarnedSkyVolumes)
-        {
-            _hasWarnedSkyVolumes = true;
-            Log.Warn(
-                $"The world has {_skyVolumes.Count} sky occlusion volumes; only the {MaxSkyVolumes} of the lowest priority apply."
-            );
-        }
-
-        _skyVolumes.RemoveRange(MaxSkyVolumes, _skyVolumes.Count - MaxSkyVolumes);
-    }
-
-    /// <summary>
-    /// Uploads the rows of the sky's volumes whose sphere is in <paramref name="frustum"/>, in order of priority, so a
-    /// view with none in sight loops over none at each pixel. Empty when none is, and with <paramref name="error"/> when
-    /// the rows were not uploaded.
-    /// </summary>
-    private (GpuBuffer Rows, int Count) UploadViewSkyVolumes(
-        RenderGraph graph,
-        int view,
-        in FrustumPlanes frustum,
-        out string? error
-    )
-    {
-        error = null;
-        _viewSkyVolumeRows.Clear();
-        ReadOnlySpan<Vector4> planes = frustum.AsSpan();
-        foreach ((int _, int _, GpuSkyVolume row, Vector4 sphere) in _skyVolumes)
-        {
-            bool isSeen = true;
-            foreach (Vector4 plane in planes)
-            {
-                isSeen &=
-                    Vector3.Dot(new Vector3(plane.X, plane.Y, plane.Z), new Vector3(sphere.X, sphere.Y, sphere.Z))
-                        + plane.W
-                        + sphere.W
-                    > 0;
-            }
-
-            if (isSeen)
-                _viewSkyVolumeRows.Add(row);
-        }
-
-        if (_viewSkyVolumeRows.Count == 0)
-            return (GpuBuffer.None, 0);
-
-        Result<GpuBuffer> rows = _gpu.GetBuffer(
-            new BufferDescription(
-                "View sky volumes",
-                RoundUp((long)_viewSkyVolumeRows.Count * Marshal.SizeOf<GpuSkyVolume>())
-            ),
-            view
-        );
-        if (!rows.Ok || !graph.Upload(rows.Value, CollectionsMarshal.AsSpan(_viewSkyVolumeRows)))
-        {
-            error = rows.Ok ? "the upload ring has no room." : rows.Error;
-
-            return (GpuBuffer.None, 0);
-        }
-
-        return (rows.Value, _viewSkyVolumeRows.Count);
     }
 
     private bool TryUpload(RenderGraph graph, out GpuScene scene, SceneFrame frame, bool isWorldNew)

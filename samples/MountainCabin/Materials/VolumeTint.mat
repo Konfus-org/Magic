@@ -1,0 +1,7 @@
+{
+    // The pixel effect of the Volumes domain's picture volume: a red tint that fades in as the camera goes in.
+    "shader": { "id": 2026434150429415430 },
+    "params": {
+        "color": { "r": 1, "g": 0.55, "b": 0.5, "a": 1 }
+    }
+}

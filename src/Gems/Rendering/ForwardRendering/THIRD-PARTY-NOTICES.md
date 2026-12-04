@@ -35,7 +35,7 @@ licensed under the Apache License 2.0 or MIT, used under MIT.
 
 ## Design sources with no code used
 
-The sky occlusion volumes (`Resources/Shaders/ForwardRendering/SkyVolumes.slang`, `GpuSkyVolume` in `GpuRows.cs` and
+The point effects of volumes (`Effect/IPointEffect.slang` of the shader library, `GpuVolume` in `GpuRows.cs` and
 Core's `Volume` component) take their design from Unity's High Definition Render Pipeline local Volume (a box with a
 blend distance and a priority, as its documentation describes it) and from Unreal Engine's lighting volumes, which
 apply at each point. No code of either is copied, so no licence of theirs applies.

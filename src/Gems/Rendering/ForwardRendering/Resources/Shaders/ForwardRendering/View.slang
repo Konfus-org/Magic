@@ -9,6 +9,7 @@
 //   view z take this sign.
 // - The previous view of the prepass is in the same struct, and the color grading is not (the post effects own it).
 module "ForwardRendering/View";
+import Effect.IPointEffect;
 
 // The twin of GpuView in View.cs.
 public struct GpuView
@@ -35,10 +36,11 @@ public struct GpuView
     public float2 jitter;
     public float mip_bias;
     public uint frame_count;
-    // The SkyVolume rows of the volumes that scale the sky's light (ForwardRendering/SkyVolumes.slang), in order of
-    // priority, and how many there are; 0 and 0 for a view that has none, such as a shadow view.
-    public uint sky_volumes;
-    public uint sky_volume_count;
+    // The rows of the volumes that scale the sky's light (ForwardRendering/SkyOcclusionEffect.slang); a count of 0
+    // for a view that has none, such as a shadow view.
+    public PointEffectsRef sky_occlusion_effects;
+    // The rows of the volumes that set the ambient light (ForwardRendering/AmbientEffect.slang).
+    public PointEffectsRef ambient_effects;
 }
 
 // What a pass gets: the view's row in the heap.

@@ -1,0 +1,9 @@
+{
+    // The point effect of the Volumes domain's sphere volume: a cool light from all around.
+    "shader": { "id": 413625582069023753 },
+    "params": {
+        "color": { "r": 0.15, "g": 0.45, "b": 1, "a": 1 },
+        "luminance": { "x": 6000 },
+        "floor": { "x": 50 }
+    }
+}

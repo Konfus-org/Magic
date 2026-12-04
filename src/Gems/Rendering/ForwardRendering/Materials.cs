@@ -161,6 +161,34 @@ internal sealed class Materials
     }
 
     /// <summary>
+    /// The module of the shader of <paramref name="effect"/>, and the params of its struct as packed, or false while
+    /// it loads and when it failed; the first ask starts to load it.
+    /// </summary>
+    /// <remarks>
+    /// The bytes hold until the next <see cref="Update"/>.
+    /// </remarks>
+    public bool TryGetParams(
+        MaterialInstance effect,
+        out ShaderTypeArgument shader,
+        out EffectKind kind,
+        out ReadOnlySpan<byte> bytes
+    )
+    {
+        shader = default;
+        kind = EffectKind.Point;
+        bytes = default;
+        // A row of no size points at the row of a failure.
+        if (!TryGet(effect, out MaterialDraw draw) || _rows[effect].Size == 0)
+            return false;
+
+        shader = draw.Type;
+        kind = _shaders.TryGetValue(shader.Module.Id, out ShaderInfo info) ? info.Effect : EffectKind.Point;
+        bytes = CollectionsMarshal.AsSpan(_pool).Slice((int)draw.Row, _rows[effect].Size);
+
+        return true;
+    }
+
+    /// <summary>
     /// The row of a solid failure of <paramref name="kind"/>.
     /// </summary>
     public bool TryGetFailure(FailureKind kind, out MaterialDraw draw) =>
@@ -358,6 +386,8 @@ internal sealed class Materials
         MemoryMarshal.Write(CollectionsMarshal.AsSpan(_pool)[((int)offset - PropertiesBytes)..], in properties);
         BatchPhase phase = GetPhase(alphaMode, properties.SpecularTransmission != 0);
         InstanceFlags flags = (InstanceFlags)((uint)alphaMode << (int)InstanceFlags.AlphaModeShift);
+        if (phase is BatchPhase.Opaque or BatchPhase.Masked)
+            flags |= InstanceFlags.InPrepass;
         if (info.IsPorous)
             flags |= InstanceFlags.PorousToSky;
         uint failed = 0;
@@ -525,10 +555,24 @@ internal sealed class Materials
             .ReflectConstantAsync(type, "Porous", CancellationToken.None)
             .ConfigureAwait(false);
         bool isPorous = porous.Ok && porous.Value != 0;
+
+        // The effect contract of the struct tells where the effect holds; a point effect is the default.
+        Result<bool> pixelEffect = await _compiler
+            .ReflectConformsAsync(type, "IPixelEffect", CancellationToken.None)
+            .ConfigureAwait(false);
+        Result<bool> cameraEffect = await _compiler
+            .ReflectConformsAsync(type, "ICameraEffect", CancellationToken.None)
+            .ConfigureAwait(false);
+        EffectKind effect =
+            pixelEffect.Ok && pixelEffect.Value ? EffectKind.Pixel
+            : cameraEffect.Ok && cameraEffect.Value ? EffectKind.Camera
+            : EffectKind.Point;
         _reflected.Enqueue(
             (
                 type.Module.Id,
-                Result.Success(new ShaderInfo(GpuState.Ready, type, fields.Value, size, isTranslucent, isPorous, null))
+                Result.Success(
+                    new ShaderInfo(GpuState.Ready, type, fields.Value, size, isTranslucent, isPorous, effect, null)
+                )
             )
         );
     }
@@ -542,7 +586,7 @@ internal sealed class Materials
 
     /// <summary>
     /// A material shader: its struct, its fields, the bytes of its struct, whether it declares itself translucent or
-    /// porous, and its default row once read back.
+    /// porous, which kind of effect it is when an effect, and its default row once read back.
     /// </summary>
     private readonly record struct ShaderInfo(
         GpuState State,
@@ -551,12 +595,13 @@ internal sealed class Materials
         int Size,
         bool IsTranslucent,
         bool IsPorous,
+        EffectKind Effect,
         byte[]? Defaults
     )
     {
-        public static ShaderInfo Loading => new(GpuState.Loading, default, [], 0, false, false, null);
+        public static ShaderInfo Loading => new(GpuState.Loading, default, [], 0, false, false, EffectKind.Point, null);
 
-        public static ShaderInfo Failed => new(GpuState.Failed, default, [], 0, false, false, null);
+        public static ShaderInfo Failed => new(GpuState.Failed, default, [], 0, false, false, EffectKind.Point, null);
     }
 
     /// <summary>
@@ -567,6 +612,28 @@ internal sealed class Materials
     {
         public bool IsWaiting => Version < 0;
     }
+}
+
+/// <summary>
+/// Where an effect material of a <see cref="PostProcessing"/> holds, which the effect contract of its
+/// shader tells.
+/// </summary>
+public enum EffectKind : byte
+{
+    /// <summary>
+    /// At each point of the world (<c>IPointEffect</c>): a shader reads its params at the point that it shades.
+    /// </summary>
+    Point,
+
+    /// <summary>
+    /// On the picture of a view, by the weight at the camera (<c>IPixelEffect</c>): a pass runs its code.
+    /// </summary>
+    Pixel,
+
+    /// <summary>
+    /// At the camera of a view (<c>ICameraEffect</c>): a gem reads its params.
+    /// </summary>
+    Camera,
 }
 
 /// <summary>

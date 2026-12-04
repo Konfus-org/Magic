@@ -175,7 +175,7 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
             .Reads(view.DeferredBase, view.DeferredProperties)
             .Reads(ReadsOf(input.SkyLight?.Reads))
             .Reads(ReadsOf(input.SkyOcclusion?.Reads))
-            .Reads(view.SkyVolumes)
+            .Reads(view.PointEffects.Rows)
             .Reads(ReadsOf(input.Occlusion?.Reads))
             .Writes(lit)
             .DispatchOver(view.Size.Width, view.Size.Height);

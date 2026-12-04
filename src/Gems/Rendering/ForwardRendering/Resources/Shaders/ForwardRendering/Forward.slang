@@ -19,7 +19,7 @@ import ForwardRendering.PbrFunctions;
 import ForwardRendering.AmbientOcclusion;
 import ForwardRendering.Failures;
 import ForwardRendering.SkyOcclusion;
-import ForwardRendering.SkyVolumes;
+import ForwardRendering.SkyOcclusionEffect;
 import ForwardRendering.ContactShadows;
 import ForwardRendering.Shadows;
 
@@ -44,7 +44,7 @@ public enum DebugView : uint
     ShadowCascades = 11,
     AmbientOcclusionRaw = 12,
     BentNormal = 13,
-    // The largest weight of the sky's volumes at each surface.
+    // How much of the sky occlusion effect holds at each surface.
     SkyVolumeWeight = 14,
     // The part of the directional light that the contact shadows leave.
     ContactShadows = 15,

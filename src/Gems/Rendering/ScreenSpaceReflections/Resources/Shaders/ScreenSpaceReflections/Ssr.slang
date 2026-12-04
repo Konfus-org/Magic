@@ -25,7 +25,7 @@ import ForwardRendering.PbrLighting;
 import ForwardRendering.PbrFunctions;
 import ForwardRendering.EnvironmentMap;
 import ForwardRendering.SkyOcclusion;
-import ForwardRendering.SkyVolumes;
+import ForwardRendering.SkyOcclusionEffect;
 import ForwardRendering.AmbientOcclusion;
 import ForwardRendering.ScreenSpaceReflections;
 import ForwardRendering.Raymarch;

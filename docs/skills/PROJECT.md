@@ -539,5 +539,6 @@ launch with `-Configure <value>=<off>`:
 | `ShadowMaps.MaxPointLightShadowMaps` | `0` | The shadows of the point lights |
 | `ShadowMaps.MaxSpotLightShadowMaps` | `0` | The shadows of the spot lights |
 | `Rendering.ContactShadowSteps` | `0` | The sun's contact shadow |
-| `Rendering.AmbientFloor` | `0` | The ambient floor |
+| `Rendering.IsAmbientFloorAdapted` | `false` | The ambient floor that follows the eye's adaptation |
+| `Rendering.AmbientFloor` | `0` | The fixed ambient floor, when the one that follows the eye is off |
 | `GpuCulling.CullsCastersByReceivers` | `false` | The culling of shadow casters by the receivers in view |

@@ -14,10 +14,11 @@ namespace Magic.ForwardRendering;
 /// </remarks>
 internal static class Lights
 {
-    // Bevy's PointLight::DEFAULT_SHADOW_DEPTH_BIAS, DEFAULT_SHADOW_NORMAL_BIAS and DEFAULT_SHADOW_MAP_NEAR_Z.
+    // Bevy's PointLight::DEFAULT_SHADOW_DEPTH_BIAS and DEFAULT_SHADOW_NORMAL_BIAS, and the near distance of the shadow
+    // gem's maps (LightViews.ShadowMapNearZ), which is nearer than Bevy's 0.1.
     private const float PointShadowDepthBias = 0.08f;
     private const float PointShadowNormalBias = 0.6f;
-    private const float PointShadowMapNearZ = 0.1f;
+    private const float PointShadowMapNearZ = 0.02f;
 
     // Bevy's SpotLight::DEFAULT_SHADOW_DEPTH_BIAS and DEFAULT_SHADOW_NORMAL_BIAS.
     private const float SpotShadowDepthBias = 0.02f;

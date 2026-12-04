@@ -85,17 +85,35 @@ flowchart LR
 
 The README of each gem tells its passes and settings.
 
-No surface in a dark room is pitch black: the forward renderer has an ambient floor (`Rendering.AmbientFloor`, 0.2
-nits, and `Rendering.AmbientFloorColor`). The indirect diffuse light of a surface is at least its diffuse colour times
-the floor, and no occlusion takes the floor away. The floor is one light that does not follow the eye's adaptation, so
-the light of the picture does not move while the eye adapts, and in daylight the floor is too dark to see. It lifts
-only what is darker than it, as the Source engine's `env_ambient_light` does, so a lit surface does not change. A
-volume's ambient light will take the place of this setting.
+No shadow is pitch black: the forward renderer has an ambient floor. The indirect diffuse light of a surface is at
+least its diffuse colour times the floor, and no occlusion takes the floor away. The floor follows the eye's
+adaptation (`Rendering.IsAmbientFloorAdapted`): it is 0.15 of the light that the auto exposure shows as middle grey,
+in the colour of `Rendering.AmbientFloorColor`, so a shadow shows as a dark shade in daylight and at night. The dark
+parts of the picture move while the eye adapts. With the switch off, the floor is one fixed light
+(`Rendering.AmbientFloor`, 0.2 nits), which the visual tests use, and which daylight shows as black. The floor lifts
+only what is darker than it, as the Source engine's `env_ambient_light` does, so a lit surface does not change.
+Inside a volume with an `AmbientEffect` material, the volume's ambient light takes the place of the scene's, by the
+volume's weight at each point, so the light of a room shows from outside it. The volume's floor lifts the floor of
+these settings and does not lower it, so no shadow in a volume is pitch black
+([Forward renderer](../src/Gems/Rendering/ForwardRendering/README.md#point-effects)).
 
-A `Volume` of Core is a box that changes what holds inside it, through the override components on its entity. The
-first is `SkyOcclusionVolume`: it scales the sky's light inside a box, where the sky occlusion map leaks, such as under
-the apex of a roof. The forward renderer applies it at each pixel, with a blend at the box's faces, so a camera that
-walks in through a door sees no pop ([ForwardRendering](../src/Gems/Rendering/ForwardRendering/README.md#sky-occlusion-volumes)).
+A `Volume` of Core is a shape that changes what holds inside it: a box, a sphere, or the convex shape of a model
+(`Volume.Shape`). A `PostProcessing` on the same entity names the effects, each as a material. A `PostProcessing` with no `Volume` holds everywhere, under each volume.
+
+A pixel effect changes the picture of a view. Its shader implements `IPixelEffect`. The forward renderer blends the
+params of the volumes that the camera is in, and the post effects gem mixes the effect into the picture by its weight
+at the camera, so the effect fades in as the camera goes into the volume
+([PostEffects](../src/Gems/Rendering/PostEffects/README.md#pixel-effects)).
+
+A camera effect has params and no code. Its shader implements `ICameraEffect`. The gem that owns it reads the params
+as the volumes at the camera blend them. The bloom and the auto exposure take their values this way
+([PostEffects](../src/Gems/Rendering/PostEffects/README.md#camera-effects)).
+
+A point effect holds at each point of the world inside the volume, so it shows from outside the volume. Its shader
+implements `IPointEffect` ([Shaders](SHADERS.md#contracts)). The forward renderer blends the params of the volumes at
+each pixel, with a blend at the faces of each box, so a camera that walks in through a door sees no pop. The first
+point effect is `SkyOcclusionEffect`. It scales the sky's light inside a box, where the sky occlusion map leaks, such
+as under the apex of a roof ([ForwardRendering](../src/Gems/Rendering/ForwardRendering/README.md#point-effects)).
 
 ## Materials
 
@@ -173,7 +191,7 @@ The forward renderer registers its debug views with Core's `DebugViews` (`Forwar
 | `ForwardRendering.Velocity` | Data | The motion of each pixel |
 | `ForwardRendering.BannerFont` | Light | The picture, with one line of the failure banner's font |
 | `SkyOcclusion.Visibility` | Data | How much of the sky each surface sees |
-| `ForwardRendering.SkyVolumeWeight` | Data | The largest weight of the sky occlusion volumes at each surface |
+| `ForwardRendering.SkyVolumeWeight` | Data | How much of the sky occlusion effect of the volumes holds at each surface |
 | `ForwardRendering.ContactShadows` | Data | The part of the sun's or the moon's light that the contact shadows leave |
 | `ShadowMaps.Cascades` | Data | The sun's cascade of each surface, a hue for each, as Bevy's cascade view |
 | `AmbientOcclusion.Raw` | Data | The visibility that XeGTAO gives each pixel |

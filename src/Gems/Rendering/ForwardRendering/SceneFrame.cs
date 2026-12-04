@@ -25,9 +25,10 @@ internal sealed class SceneFrame
     public List<(Transform Transform, DirectionalLight Light)> DirectionalLights { get; } = [];
 
     /// <summary>
-    /// Each <see cref="Volume"/> that holds a <see cref="SkyOcclusionVolume"/>.
+    /// Each <see cref="PostProcessing"/>. One with no <see cref="Volume"/> holds everywhere, under every volume. A
+    /// convex volume is not here while its model loads.
     /// </summary>
-    public List<(Transform Transform, Volume Volume, SkyOcclusionVolume Sky)> SkyVolumes { get; } = [];
+    public List<PostVolume> PostVolumes { get; } = [];
 
     public Sky? Sky { get; private set; }
 
@@ -38,9 +39,9 @@ internal sealed class SceneFrame
     public uint FrameIndex { get; private set; }
 
     /// <summary>
-    /// Fills the frame from the world, whole.
+    /// Fills the frame from the world, whole. <paramref name="hulls"/> gives the shapes of the convex volumes.
     /// </summary>
-    public void Fill(in Frame frame, Worlds.World world)
+    public void Fill(in Frame frame, Worlds.World world, ConvexHulls hulls)
     {
         FrameIndex = frame.Index;
         CoverOpacity = world.CoverOpacity;
@@ -49,7 +50,7 @@ internal sealed class SceneFrame
         PointLights.Clear();
         SpotLights.Clear();
         DirectionalLights.Clear();
-        SkyVolumes.Clear();
+        PostVolumes.Clear();
         Sky = null;
         foreach (EcsChunk<Transform, Camera> chunk in world.Query<Transform, Camera>())
         {
@@ -83,12 +84,60 @@ internal sealed class SceneFrame
             }
         }
 
-        foreach (EcsChunk<Transform, Volume> chunk in world.Query<Transform, Volume>())
+        foreach (EcsChunk<PostProcessing> chunk in world.Query<PostProcessing>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
-                if (world.Has<SkyOcclusionVolume>(chunk.Entities[i]))
-                    SkyVolumes.Add((chunk.First[i], chunk.Second[i], world.Get<SkyOcclusionVolume>(chunk.Entities[i])));
+                Entity entity = chunk.Entities[i];
+                if (!world.Has<Volume>(entity))
+                {
+                    PostVolumes.Add(
+                        new PostVolume(
+                            GpuVolume.Everywhere,
+                            new Vector4(0, 0, 0, float.PositiveInfinity),
+                            int.MinValue,
+                            chunk.First[i],
+                            [],
+                            default,
+                            default
+                        )
+                    );
+
+                    continue;
+                }
+
+                // A volume with no place or no size holds nowhere, as Volume.GetWeight says.
+                if (!world.Has<Transform>(entity))
+                    continue;
+
+                ref readonly Transform transform = ref world.Get<Transform>(entity);
+                ref readonly Volume volume = ref world.Get<Volume>(entity);
+                Vector3 size = Vector3.Abs(transform.Scale);
+                if (MathF.Min(size.X, MathF.Min(size.Y, size.Z)) <= 0)
+                    continue;
+
+                float radius = size.Length() / 2;
+                ImmutableArray<Vector4> planes = [];
+                if (volume.Shape == VolumeShape.Convex)
+                {
+                    if (!hulls.TryGet(volume.Mesh, out ConvexHull? hull))
+                        continue;
+
+                    planes = hull.Planes;
+                    radius = hull.Radius * MathF.Max(size.X, MathF.Max(size.Y, size.Z));
+                }
+
+                PostVolumes.Add(
+                    new PostVolume(
+                        GpuVolume.Create(transform, volume),
+                        new Vector4(transform.Position, radius),
+                        volume.Priority,
+                        chunk.First[i],
+                        planes,
+                        transform,
+                        volume
+                    )
+                );
             }
         }
 
@@ -98,6 +147,28 @@ internal sealed class SceneFrame
                 Sky = chunk.First[0];
         }
     }
+}
+
+/// <summary>
+/// One <see cref="PostProcessing"/> of the world: where its <see cref="Volume"/> is, the sphere around it, its
+/// priority, its effects, for a convex volume the <see cref="ConvexHull.Planes"/> of its model, and the transform and
+/// the volume of its entity. One with no volume has a sphere of no end.
+/// </summary>
+internal readonly record struct PostVolume(
+    GpuVolume Volume,
+    Vector4 Sphere,
+    int Priority,
+    PostProcessing Effects,
+    ImmutableArray<Vector4> Planes,
+    Transform Transform,
+    Volume Shape
+)
+{
+    /// <summary>
+    /// Gets how much of the effects holds at <paramref name="point"/> of the world, from 0 to 1.
+    /// </summary>
+    public float GetWeight(Vector3 point) =>
+        float.IsPositiveInfinity(Sphere.W) ? 1 : Shape.GetWeight(Transform, point, Planes.AsSpan());
 }
 
 /// <summary>

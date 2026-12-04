@@ -93,7 +93,7 @@ internal sealed class ForwardDebugViews : Disposable
             DebugViewStage.Data,
             14,
             ForwardDebugKind.SurfaceValue,
-            "How much each surface takes of the volumes that scale the sky's light: the largest weight, from 0 to 1."
+            "How much of the sky occlusion effect of the volumes holds at each surface, from 0 to 1."
         );
         Add(
             views,

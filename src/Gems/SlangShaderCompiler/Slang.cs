@@ -138,6 +138,12 @@ internal static unsafe partial class Slang
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     public static partial int spReflectionVariable_GetDefaultValueInt(void* variable, long* value);
 
+    // Whether a struct implements an interface: what a shader is for.
+    [LibraryImport(Library)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    public static partial bool spReflection_isSubType(void* programLayout, void* subType, void* superType);
+
     [LibraryImport(Library)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     public static partial void* spReflection_getEntryPointByIndex(void* programLayout, ulong index);

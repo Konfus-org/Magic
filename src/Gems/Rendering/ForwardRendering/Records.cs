@@ -304,10 +304,14 @@ public readonly record struct ForwardView
     public required uint FrameCount { get; init; }
 
     /// <summary>
-    /// The rows of the volumes that scale the sky's light, which the view's row names: a pass that reads the sky's
-    /// light reads it.
+    /// The point effects of the volumes that the view sees. A pass that reads an effect reads their rows.
     /// </summary>
-    public GpuBuffer SkyVolumes { get; init; }
+    public required ViewPointEffects PointEffects { get; init; }
+
+    /// <summary>
+    /// The pixel effects and the camera effects that hold at the view's camera, for the gems that apply them.
+    /// </summary>
+    public required ViewCameraEffects CameraEffects { get; init; }
 }
 
 /// <summary>

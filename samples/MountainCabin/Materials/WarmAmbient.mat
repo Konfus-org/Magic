@@ -1,0 +1,9 @@
+{
+    // The point effect of the Volumes domain's box volume: a warm light from all around.
+    "shader": { "id": 413625582069023753 },
+    "params": {
+        "color": { "r": 1, "g": 0.35, "b": 0.1, "a": 1 },
+        "luminance": { "x": 6000 },
+        "floor": { "x": 50 }
+    }
+}

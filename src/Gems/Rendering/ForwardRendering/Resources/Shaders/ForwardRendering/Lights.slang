@@ -84,7 +84,7 @@ public struct Lights
     public DirectionalLight directional_lights[MAX_DIRECTIONAL_LIGHTS];
     public float4 ambient_color;
     // The light that no occlusion takes away, for each channel: the indirect diffuse light of a surface is at least
-    // its diffuse colour times that light (get_ambient_floor, apply_pbr_lighting). a is 0 for a light in nits, and 1
+    // its diffuse colour times that light (get_ambient, apply_pbr_lighting). a is 0 for a light in nits, and 1
     // for a part of the light that the eye's adaptation shows as middle grey.
     public float4 ambient_floor;
     public uint4 cluster_dimensions;

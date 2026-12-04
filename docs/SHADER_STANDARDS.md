@@ -20,7 +20,7 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
 - A struct C# reads or writes holds only 32-bit scalars, their vectors, row-major matrices, heap references and such
   structs. Its C# twin is sequential with `Pack = 4` and names the Slang module in its summary. It can hold a heap
   reference as its handle (`GpuTexture`, `GpuSampler`). Nothing checks that the two match, so change them together.
-- A contract between shaders is an interface (`IMaterial`, `ISky`, `IPixelEffect`), and a pass that works with any is
+- A contract between shaders is an interface (`IMaterial`, `IPointEffect`, `IPixelEffect`, `ICameraEffect`), and a pass that works with any is
   generic over it.
 - Totals across a dispatch run in a one-thread pass after it (`FitClusters`).
 - Use wave intrinsics only where the result can't depend on wave size (32 or 64) or the order is already arbitrary. No

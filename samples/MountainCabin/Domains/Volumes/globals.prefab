@@ -1,0 +1,27 @@
+{
+    "entities": [
+        // A stage for the volumes: a floor with a row of shapes, seen from outside the volumes. Each volume changes
+        // what holds inside it through the effect materials of its PostProcessing.
+        {"name": "Spawn", "tags": ["spawn"], "components": {"Transform": {"position": {"x": 0, "y": 2.5, "z": -16}}}},
+        {"name": "Sky", "components": {"Sky": {"material": {"id": 4569236087865836549}}}},
+        {"name": "Sun", "tags": ["sun"], "components": {"Transform": {"rotation": {"x": 0, "y": -0.13053, "z": 0, "w": 0.99144}}, "DirectionalLight": {"mode": "sun", "color": {"r": 1, "g": 0.96, "b": 0.9}, "intensity": 120000}, "ScriptContainer": [{"id": 100421, "hour": 12, "hoursPerMinute": 0}]}},
+        {"name": "Floor", "components": {"Transform": {"position": {"x": 0, "y": -0.5, "z": 0}, "scale": {"x": 60, "y": 0.5, "z": 60}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300124}]}}},
+        {"name": "Cube -8", "components": {"Transform": {"position": {"x": -8, "y": 1, "z": 0}, "scale": {"x": 1, "y": 1, "z": 1}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300124}]}}},
+        {"name": "Sphere -4", "components": {"Transform": {"position": {"x": -4, "y": 1, "z": 0}, "scale": {"x": 1, "y": 1, "z": 1}}, "Renderer": {"model": {"id": 517}, "materials": [{"id": 300124}]}}},
+        {"name": "Cube 0", "components": {"Transform": {"position": {"x": 0, "y": 1, "z": 0}, "scale": {"x": 1, "y": 1, "z": 1}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300124}]}}},
+        {"name": "Sphere 4", "components": {"Transform": {"position": {"x": 4, "y": 1, "z": 0}, "scale": {"x": 1, "y": 1, "z": 1}}, "Renderer": {"model": {"id": 517}, "materials": [{"id": 300124}]}}},
+        {"name": "Cube 8", "components": {"Transform": {"position": {"x": 8, "y": 1, "z": 0}, "scale": {"x": 1, "y": 1, "z": 1}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300124}]}}},
+        // The effect of all the domain: a PostProcessing with no Volume holds everywhere, and each volume applies over
+        // it.
+        {"name": "Day ambient", "components": {"PostProcessing": {"effects": [{"id": 300809}]}}},
+        // The volumes, one of each shape, each with an ambient light of its own colour and an edge 1 m deep: a box
+        // around the left cube, a sphere around the middle cube, and the convex shape of the cone model around the
+        // right cube. The cube and the cone models are 2 m across at a scale of 1.
+        {"name": "Box volume", "components": {"Transform": {"position": {"x": -8, "y": 2, "z": 0}, "scale": {"x": 6, "y": 6, "z": 6}}, "Volume": {"blendDistance": 1}, "PostProcessing": {"effects": [{"id": 300803}]}}},
+        {"name": "Sphere volume", "components": {"Transform": {"position": {"x": 0, "y": 1, "z": 0}, "scale": {"x": 7, "y": 7, "z": 7}}, "Volume": {"shape": "sphere", "blendDistance": 1}, "PostProcessing": {"effects": [{"id": 300804}]}}},
+        {"name": "Convex volume", "components": {"Transform": {"position": {"x": 8, "y": 3, "z": 0}, "scale": {"x": 4, "y": 4, "z": 4}}, "Volume": {"shape": "convex", "mesh": {"id": 513}, "blendDistance": 1}, "PostProcessing": {"effects": [{"id": 300805}]}}},
+        // The picture volume, between the spawn and the shapes: its pixel effects, a tint and a vignette, and its strong bloom fade in
+        // over 2 m as the camera goes into it.
+        {"name": "Picture volume", "components": {"Transform": {"position": {"x": 0, "y": 2.5, "z": -8}, "scale": {"x": 8, "y": 5, "z": 6}}, "Volume": {"blendDistance": 2}, "PostProcessing": {"effects": [{"id": 300806}, {"id": 300807}, {"id": 300808}]}}}
+    ]
+}

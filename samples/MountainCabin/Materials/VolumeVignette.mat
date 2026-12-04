@@ -1,0 +1,7 @@
+{
+    // The pixel effect of the Volumes domain's picture volume: dark corners that fade in as the camera goes in.
+    "shader": { "id": 2026434150429415431 },
+    "params": {
+        "strength": { "x": 1.5 }
+    }
+}

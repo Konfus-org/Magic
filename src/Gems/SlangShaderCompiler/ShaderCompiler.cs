@@ -250,6 +250,28 @@ public sealed partial class ShaderCompiler : Disposable, IShaderCompiler, ICache
             : Result.Failure($"{type.Type} declares no integer constant {name}.");
     }
 
+    /// <summary>
+    /// Reflects whether the struct that <paramref name="type"/> names implements the interface
+    /// <paramref name="contract"/>; or why that is not known.
+    /// </summary>
+    public async Task<Result<bool>> ReflectConformsAsync(
+        ShaderTypeArgument type,
+        string contract,
+        CancellationToken cancel
+    )
+    {
+        // Cached as a constant of 1 or 0, under a name that no constant has.
+        Result<Reflection> reflected = await ReflectAsync(
+                type,
+                $"implements {contract}",
+                (layout, found) => ReadConforms(layout, found, contract),
+                cancel
+            )
+            .ConfigureAwait(false);
+
+        return reflected.Ok ? Result.Success(reflected.Value.Constant == 1) : Result.Failure(reflected.Error);
+    }
+
     public void Write(CompiledShader value, IBufferWriter<byte> bytes)
     {
         byte[] name = Encoding.UTF8.GetBytes(value.EntryPoint);
@@ -433,6 +455,24 @@ public sealed partial class ShaderCompiler : Disposable, IShaderCompiler, ICache
         return new Reflection(
             [],
             variable != null && Slang.spReflectionVariable_GetDefaultValueInt(variable, &value) >= 0 ? value : null
+        );
+    }
+
+    /// <summary>
+    /// Reads whether the struct <paramref name="type"/> implements the interface <paramref name="contract"/>, as a
+    /// constant of 1 or 0. It is 0 when the layout has no such interface.
+    /// </summary>
+    private static unsafe Reflection ReadConforms(nint layout, nint type, string contract)
+    {
+        void* super;
+        fixed (byte* named = CString.ToBytes(contract))
+        {
+            super = Slang.spReflection_FindTypeByName((void*)layout, named);
+        }
+
+        return new Reflection(
+            [],
+            super != null && Slang.spReflection_isSubType((void*)layout, (void*)type, super) ? 1 : 0
         );
     }
 

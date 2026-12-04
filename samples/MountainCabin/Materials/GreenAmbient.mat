@@ -1,0 +1,9 @@
+{
+    // The point effect of the Volumes domain's convex volume: a green light from all around.
+    "shader": { "id": 413625582069023753 },
+    "params": {
+        "color": { "r": 0.2, "g": 1, "b": 0.3, "a": 1 },
+        "luminance": { "x": 6000 },
+        "floor": { "x": 50 }
+    }
+}

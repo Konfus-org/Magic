@@ -1,0 +1,8 @@
+{
+    // The point effect of the cabin's sky volumes: no light of the sky reaches the inside of the room.
+    "shader": { "id": 413625582069023752 },
+    "params": {
+        "diffuse": { "x": 0 },
+        "specular": { "x": 0 }
+    }
+}

@@ -546,29 +546,6 @@ float sample_shadow_cubemap(GpuShadowLight maps, SamplerRef shadow_sampler, floa
     return sample_shadow_cubemap_gaussian(maps, shadow_sampler, light_local, depth, POINT_SHADOW_SCALE, distance_to_light);
 }
 
-/// Searches for PCSS blockers in a cubemap. This is the variant of the blocker
-/// search used for point and spot lights.
-///
-/// This follows the logic in `sample_shadow_cubemap_gaussian`, but uses linear
-/// sampling instead of percentage-closer filtering.
-///
-/// The `scale` parameter represents the size of the light.
-float search_for_blockers_in_shadow_cubemap(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth, float scale, float distance_to_light)
-{
-    // Create an orthonormal basis so we can apply a 2D sampling pattern to a
-    // cubemap.
-    float3x3 basis = orthonormalize(normalize(light_local)) * scale * distance_to_light;
-
-    float2 sum = float2(0.0);
-    [unroll]
-    for (uint i = 0u; i < 8u; i++)
-        sum += search_for_blockers_in_shadow_cubemap_at_offset(D3D_SAMPLE_POINT_POSITIONS[i], basis[0], basis[1], maps, shadow_sampler, light_local, depth);
-
-    if (sum.y == 0.0)
-        return 0.0;
-    return sum.x / sum.y;
-}
-
 /// Samples the shadow map for a point or spot light when percentage-closer soft
 /// shadows are being used.
 ///
@@ -576,7 +553,19 @@ float search_for_blockers_in_shadow_cubemap(GpuShadowLight maps, SamplerRef shad
 /// <https://medium.com/@varunm100/soft-shadows-for-mobile-ar-9e8da2e6f4ba>
 float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth, float light_size, float2 frag_coord_xy, uint frame)
 {
-    float z_blocker = search_for_blockers_in_shadow_cubemap(maps, shadow_sampler, light_local, depth, light_size, distance_to_light);
+    // Magic: Bevy's search_for_blockers_in_shadow_cubemap is as wide as the light and has a fixed pattern.
+    // A blocker very near the light, such as a lantern's own frame, shadows the receiver from a wider angle than
+    // that, so the search loses it, and the fixed pattern draws its outline as hard edges on the receiver. Here the
+    // pattern turns with the frame, as the filter's does, so that edge becomes noise that the TAA resolves.
+    float2x2 rotation_matrix = random_rotation_matrix(frag_coord_xy, frame);
+    float3x3 basis = orthonormalize(normalize(light_local)) * light_size * distance_to_light;
+    float2 blockers = float2(0.0);
+    [unroll]
+    for (uint i = 0u; i < 8u; i++)
+        blockers += search_for_blockers_in_shadow_cubemap_at_offset(mul(SPIRAL_OFFSETS[i], rotation_matrix), basis[0], basis[1], maps, shadow_sampler, light_local, depth);
+
+    float z_blocker = blockers.y == 0.0 ? 0.0 : blockers.x / blockers.y;
+
     // Magic: no blocker found, so no shadow, as in sample_shadow_map_pcss.
     if (z_blocker == 0.0)
         return 1.0;
@@ -589,7 +578,9 @@ float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler,
     // filter spreads over the penumbra, as a part of the distance to the light, which the basis multiplies back.
     // Bevy's least blur of 0.5 stays the least.
     float penumbra = (z_blocker - depth) * light_size / depth;
-    float scale = max(penumbra / distance_to_light, POINT_SHADOW_SCALE * 0.5);
+    // Magic: a scale of at most 1, where the filter is about 47 degrees wide. A wider filter takes the shadow of
+    // casters that are far from the direction to the receiver.
+    float scale = clamp(penumbra / distance_to_light, POINT_SHADOW_SCALE * 0.5, 1.0);
 
     return sample_shadow_cubemap_jittered(maps, shadow_sampler, light_local, depth, frag_coord_xy, frame, scale, distance_to_light);
 }

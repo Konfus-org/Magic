@@ -1,0 +1,8 @@
+{
+    // The camera effect of the Volumes domain's picture volume: a strong bloom of each pixel, with no threshold, that fades in as the camera goes in.
+    "shader": { "id": 2026434150429415432 },
+    "params": {
+        "intensity": { "x": 0.5 },
+        "threshold": { "x": 0 }
+    }
+}

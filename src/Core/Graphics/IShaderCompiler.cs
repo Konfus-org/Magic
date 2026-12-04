@@ -35,4 +35,14 @@ public interface IShaderCompiler
     /// A constant such as <c>static const uint Levels = 2;</c> tells a renderer what a shader needs beyond its params.
     /// </remarks>
     Task<Result<long>> ReflectConstantAsync(ShaderTypeArgument type, string name, CancellationToken cancel);
+
+    /// <summary>
+    /// Gets whether the struct that <paramref name="type"/> names implements the interface
+    /// <paramref name="contract"/>, or why that is not known.
+    /// </summary>
+    /// <remarks>
+    /// A renderer uses it to tell what a shader is for, such as which effect contract an effect implements. It is
+    /// false when the struct's module does not import the module of <paramref name="contract"/>.
+    /// </remarks>
+    Task<Result<bool>> ReflectConformsAsync(ShaderTypeArgument type, string contract, CancellationToken cancel);
 }

@@ -324,7 +324,8 @@ How to read the rows:
   is the light above the ambient floor (`Rendering.AmbientFloor`): every surface gets that small light in nits, which
   no occlusion takes away, so no picture is pitch black. A view of leak points alone, as the sealed room, runs with no
   floor, so its rows measure all the light. In another view the run sets the floor white to the scene's `ambientFloor`
-  in `VisualTests.json`, in nits, and the row takes the whole floor away.
+  in `VisualTests.json`, in nits, and the row takes the whole floor away. Each run turns off the floor that follows
+  the eye's adaptation (`Rendering.IsAmbientFloorAdapted`), which the Cycles reference does not have.
 - A fault that you see fails, also when every row passes. A picture that is closer to the brightness of Cycles is
   never a reason to accept a fault.
 

@@ -57,6 +57,8 @@ public struct GpuInstance
 // STANDARD_MATERIAL_FLAGS_ALPHA_MODE_* shifted down to bit 0.
 public static const uint MESH_FLAGS_ALPHA_MODE_SHIFT = 21u;
 public static const uint MESH_FLAGS_ALPHA_MODE_BITS = 7u << 21;
+// Magic's own: the prepass draws the instance, so the prepass depth at its pixels is its own.
+public static const uint MESH_FLAGS_IN_PREPASS_BIT = 1u << 25;
 public static const uint MESH_FLAGS_SHADOW_CASTER_BIT = 1u << 26;
 // Magic's own: the instance's material shader declares Porous = 1, so the sky's occlusion fades through it.
 public static const uint MESH_FLAGS_POROUS_TO_SKY_BIT = 1u << 27;

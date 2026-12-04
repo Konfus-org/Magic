@@ -18,6 +18,10 @@ to the library.
   metal-roughness PBR, `Glass`, which is translucent, and `Foliage`, which is `Standard` for leaves and needles and is
   porous. The material asset, not the shader, makes a surface masked or blended
   ([Rendering](RENDERING.md#materials)).
+- `Effect/` has the three effect contracts of a `PostProcessing` component. `IPointEffect`, with `GetPointEffect`,
+  gives a shader the params of an effect at a point of the world. `IPixelEffect` is an effect that changes the
+  picture of a view, pixel by pixel. `ICameraEffect` is an effect whose params hold at the camera of a view, for the
+  gem that owns the effect to read (`ForwardView.CameraEffects.TryGet`), such as the bloom's values.
 - A material shader declares a trait as a constant of its struct, which the renderer reads by reflection:
   - `static const uint Translucent = 1;` draws it over the lit picture, letting what is behind through, as `Glass`.
   - `static const uint Porous = 1;` lets the sky's light through the gaps between its leaves, as `Foliage`: a sky
@@ -35,6 +39,27 @@ To add a material to a game:
 
 1. Implement the contract in a module of the game.
 2. Name the module in the asset that uses it.
+
+To add a point effect, which holds at each point inside a `Volume`:
+
+1. Write a struct that implements `IPointEffect`, in a module with the name of the struct. Its fields are the params
+   of the effect: numbers only, 64 bytes at most.
+2. Make a `.mat` that names the module and sets the params. Put it in the `PostProcessing` of an entity with a `Volume`.
+3. In the shader that applies the effect, call `GetPointEffect` with the struct and the world point. Mix its `value`
+   into the value that holds outside by its `weight`.
+4. In the gem of that shader, get the rows of the effect for the view with `ForwardView.PointEffects.Find`, and give
+   them to the shader in its constants. Declare a read of `ForwardView.PointEffects.Rows` in the pass.
+
+To add a pixel effect, which changes the picture and fades in as the camera goes into a `Volume`:
+
+1. Write a struct that implements `IPixelEffect`, in a module with the name of the struct. Its fields are the params
+   of the effect: numbers only. Its `Apply` returns the colour of a pixel after the effect.
+2. Make a `.mat` that names the module and sets the params. Put it in a `PostProcessing`: beside a `Volume` to hold
+   inside it, or alone to hold everywhere.
+
+Nothing else is necessary. The renderer tells the kinds apart by the contract that the struct implements, and
+the post effects gem runs each pixel effect in a pass of its own
+([PostEffects](../src/Gems/Rendering/PostEffects/README.md#pixel-effects)).
 
 ## Post effects
 

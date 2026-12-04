@@ -18,7 +18,9 @@ import ForwardRendering.Shadows;
 import ForwardRendering.AmbientOcclusion;
 import ForwardRendering.EnvironmentMap;
 import ForwardRendering.SkyOcclusion;
-import ForwardRendering.SkyVolumes;
+import ForwardRendering.SkyOcclusionEffect;
+import ForwardRendering.AmbientEffect;
+import Effect.IPointEffect;
 import ForwardRendering.ContactShadows;
 import ForwardRendering.ScreenSpaceReflections;
 import ForwardRendering.Transmission;
@@ -94,7 +96,7 @@ public float3 calculate_F0(float3 base_color, float metallic, float3 reflectance
 // provided separately for more advanced uses. Unlike Bevy's, it also gives its diffuse part, which the ambient floor of
 // apply_pbr_lighting counts.
 public float3 ambient_light(
-    Lights lights,
+    float3 ambient_color,
     float4 world_position,
     float3 world_normal,
     float3 V,
@@ -113,21 +115,37 @@ public float3 ambient_light(
     // See: https://google.github.io/filament/Filament.md.html#specularocclusion
     float specular_occlusion = saturate(dot(specular_color, float3(50.0 * 0.33)));
 
-    diffuse = diffuse_ambient * lights.ambient_color.rgb * occlusion;
-    return (diffuse_ambient + specular_ambient * specular_occlusion) * lights.ambient_color.rgb * occlusion;
+    diffuse = diffuse_ambient * ambient_color * occlusion;
+    return (diffuse_ambient + specular_ambient * specular_occlusion) * ambient_color * occlusion;
 }
 
-// The light that no occlusion takes away, in nits for each channel. A floor that follows the eye's adaptation is its
-// part of the light that the adaptation shows as middle grey, 0.18 after the camera's exposure and the auto exposure's
-// stops.
-public float3 get_ambient_floor(GpuView view, Lights lights)
+// The ambient light and its floor at a point, in nits for each channel.
+public struct Ambient
 {
-    if (lights.ambient_floor.a == 0.0)
-        return lights.ambient_floor.rgb;
+    public float3 color;
+    public float3 floor;
+}
 
-    float stops = lights.adapted_exposure.id == 0u ? 0.0 : lights.adapted_exposure.Load<float>(0u);
-    float middle_grey = 0.18 / max(view.exposure * exp2(stops), 1e-30);
-    return lights.ambient_floor.rgb * middle_grey;
+// The ambient light at a point: the frame's, moved towards that of the volumes that the point is in. The floor moves
+// towards the larger of the frame's and the volumes'.
+public Ambient get_ambient(GpuView view, Lights lights, float3 world_position)
+{
+    // The frame's floor: the light that no occlusion takes away. A floor that follows the eye's adaptation is its part
+    // of the light that the adaptation shows as middle grey, 0.18 after the camera's exposure and the auto exposure's
+    // stops.
+    float3 floor = lights.ambient_floor.rgb;
+    if (lights.ambient_floor.a != 0.0)
+    {
+        float stops = lights.adapted_exposure.id == 0u ? 0.0 : lights.adapted_exposure.Load<float>(0u);
+        floor *= 0.18 / max(view.exposure * exp2(stops), 1e-30);
+    }
+
+    PointEffect<AmbientEffect> effect = GetPointEffect<AmbientEffect>(view.ambient_effects, world_position);
+    Ambient ambient;
+    ambient.color = lerp(lights.ambient_color.rgb, effect.value.color * effect.value.luminance, effect.weight);
+    // A volume lifts the floor and does not lower it, so no shadow in a volume is darker than one outside it.
+    ambient.floor = lerp(floor, max(floor, effect.value.color * effect.value.floor), effect.weight);
+    return ambient;
 }
 
 // What a white diffuse surface reflects at a fragment of the light that reaches it indirectly: the indirect diffuse
@@ -157,8 +175,9 @@ public float3 indirect_diffuse_light(GpuView view, Lights lights, LightingFeatur
         (in.flags & MESH_FLAGS_POROUS_TO_SKY_BIT) != 0u);
     SkyVolumeLight volumes = get_sky_volumes(view, in.world_position.xyz);
     light += environment_light.diffuse * in.diffuse_occlusion * sky_visibility * volumes.diffuse;
-    light += EnvBRDFApprox(white, F_AB(1.0, NdotV)) * lights.ambient_color.rgb * in.diffuse_occlusion;
-    light = max(light, get_ambient_floor(view, lights));
+    Ambient ambient = get_ambient(view, lights, in.world_position.xyz);
+    light += EnvBRDFApprox(white, F_AB(1.0, NdotV)) * ambient.color * in.diffuse_occlusion;
+    light = max(light, ambient.floor);
     return light * view.exposure;
 }
 
@@ -182,6 +201,11 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
 
     float3 diffuse_occlusion = in.diffuse_occlusion;
     float specular_occlusion = in.specular_occlusion;
+
+    // The normal of the flat face under the pixel, towards the viewer. The contact shadows need it: their ray starts
+    // on the face, not on the smooth surface that in.N lights.
+    float3 face_normal = normalize(cross(ddx(in.world_position.xyz), ddy(in.world_position.xyz)));
+    face_normal = dot(face_normal, in.V) < 0.0 ? -face_normal : face_normal;
 
     // Neubelt and Pettineo 2013, "Crafting a Next-gen Material Pipeline for The Order: 1886"
     float NdotV = max(dot(in.N, in.V), 0.0001);
@@ -282,8 +306,14 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && (light.flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u)
             shadow = fetch_directional_shadow(features.shadows, i, light, in.world_position, in.world_normal, view_z, in.frag_coord.xy, view.frame_count);
 
-        // Bevy's contact shadow of the light, where the shadow map leaves it lit.
-        if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && shadow > 0.0)
+        // Bevy's contact shadow of the light, where the shadow map leaves it lit. A face that points away from the
+        // light takes none, which Bevy does not test: its ray starts inside the mesh and shadows the whole face, while
+        // the smooth normal still lights a part of it. On a round mesh that drew the faces as steps along the edge of
+        // the light. The light of that part then fades with the smooth normal alone, as it does without contact shadows.
+        // A surface that the prepass does not draw takes none also: the mask at its pixel is that of the surface
+        // behind it.
+        if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && (in.flags & MESH_FLAGS_IN_PREPASS_BIT) != 0u && shadow > 0.0
+            && dot(face_normal, light.direction_to_light) > 0.0)
             shadow *= get_contact_shadow(features.contact_shadows, in.frag_coord.xy);
 
         direct_light += light_contrib * shadow;
@@ -313,13 +343,14 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
 
     // Ambient light: Bevy adds it to the environment map light.
     float3 ambient_diffuse;
-    indirect_light += ambient_light(lights, in.world_position, in.N, in.V, NdotV, diffuse_color, F0, perceptual_roughness, diffuse_occlusion, ambient_diffuse);
+    Ambient ambient = get_ambient(view, lights, in.world_position.xyz);
+    indirect_light += ambient_light(ambient.color, in.world_position, in.N, in.V, NdotV, diffuse_color, F0, perceptual_roughness, diffuse_occlusion, ambient_diffuse);
 
     // The ambient floor: the diffuse indirect light, with the ambient light's diffuse part, is at least the diffuse
     // colour times the floor's light, which no occlusion takes away, so no surface is pitch black. As the Source engine's
     // env_ambient_light, it lifts only what is darker than it.
     indirect_light += indirect_diffuse
-        + max(diffuse_color * get_ambient_floor(view, lights) - indirect_diffuse - ambient_diffuse, float3(0.0));
+        + max(diffuse_color * ambient.floor - indirect_diffuse - ambient_diffuse, float3(0.0));
 
     // we'll use the specular component of the transmitted environment light in the call to
     // `specular_transmissive_light()` below

@@ -34,14 +34,14 @@ public record struct GpuView
     public uint FrameCount;
 
     /// <summary>
-    /// The <see cref="GpuSkyVolume"/> rows of the frame, in order of priority; 0 for a view that reads none.
+    /// The rows of the volumes that scale the sky's light; a count of 0 for a view that reads none.
     /// </summary>
-    public uint SkyVolumes;
+    public GpuPointEffects SkyOcclusionEffects;
 
     /// <summary>
-    /// How many <see cref="SkyVolumes"/> there are.
+    /// The rows of the volumes that set the ambient light; a count of 0 for a view that reads none.
     /// </summary>
-    public uint SkyVolumeCount;
+    public GpuPointEffects AmbientEffects;
 }
 
 /// <summary>
@@ -63,49 +63,82 @@ internal record struct ContactShadowConstants
 }
 
 /// <summary>
-/// The twin of <c>SkyVolume</c> in <c>ForwardRendering/SkyVolumes.slang</c>: one <see cref="Volume"/> with a
-/// <see cref="SkyOcclusionVolume"/>.
+/// The twin of <c>GpuVolume</c> in <c>Effect/IPointEffect.slang</c>: where a <see cref="Volume"/> is.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-public record struct GpuSkyVolume
+public record struct GpuVolume
 {
     /// <summary>
-    /// The rows of the matrix from the world to the box's own space, in metres, with its centre at 0.
+    /// The rows of the matrix from the world to the volume's own space, in metres, with its centre at 0.
     /// </summary>
     public Vector4 LocalFromWorldRow0;
     public Vector4 LocalFromWorldRow1;
     public Vector4 LocalFromWorldRow2;
 
     /// <summary>
-    /// Half the size of the box in metres, and the blend distance in metres in <c>W</c>.
+    /// Half the size of the volume's box in metres, and the blend distance in metres in <c>W</c>.
     /// </summary>
     public Vector4 HalfSizeAndBlend;
 
     /// <summary>
-    /// The parts of the sky's diffuse light in <c>X</c> and of its specular light in <c>Y</c>.
+    /// The <see cref="VolumeShape"/> of the volume.
     /// </summary>
-    public Vector4 Values;
+    public uint Shape;
 
     /// <summary>
-    /// The row of a volume whose entity is at <paramref name="transform"/>: a box of 1 m on each side stretched by its
-    /// scale, turned and placed with no scale, so that the blend is in metres.
+    /// Where the planes of a convex volume start in the buffer of the row, in bytes. Each is 16 bytes: its normal out
+    /// of the shape and its offset, in the volume's own space in metres.
     /// </summary>
-    public static GpuSkyVolume Create(in Transform transform, in Volume volume, in SkyOcclusionVolume sky)
+    public uint FirstPlane;
+
+    public uint PlaneCount;
+
+    public uint Pad;
+
+    /// <summary>
+    /// The volume that holds every point, with a weight of 1.
+    /// </summary>
+    public static GpuVolume Everywhere =>
+        new()
+        {
+            LocalFromWorldRow0 = Vector4.UnitX,
+            LocalFromWorldRow1 = Vector4.UnitY,
+            LocalFromWorldRow2 = Vector4.UnitZ,
+            HalfSizeAndBlend = new Vector4(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity, 0),
+        };
+
+    /// <summary>
+    /// The row of a volume whose entity is at <paramref name="transform"/>: its shape stretched by the scale, turned
+    /// and placed with no scale, so that the blend is in metres. The planes of a convex volume are set at upload.
+    /// </summary>
+    public static GpuVolume Create(in Transform transform, in Volume volume)
     {
         Matrix4x4 worldFromLocal =
             Matrix4x4.CreateFromQuaternion(transform.Rotation) * Matrix4x4.CreateTranslation(transform.Position);
         Matrix4x4.Invert(worldFromLocal, out Matrix4x4 m);
 
         // Row vectors: local = world * m, so each local axis is a column of m.
-        return new GpuSkyVolume
+        return new GpuVolume
         {
             LocalFromWorldRow0 = new Vector4(m.M11, m.M21, m.M31, m.M41),
             LocalFromWorldRow1 = new Vector4(m.M12, m.M22, m.M32, m.M42),
             LocalFromWorldRow2 = new Vector4(m.M13, m.M23, m.M33, m.M43),
             HalfSizeAndBlend = new Vector4(Vector3.Abs(transform.Scale) / 2, Math.Max(volume.BlendDistance, 0)),
-            Values = new Vector4(Math.Clamp(sky.SkyDiffuse, 0, 1), Math.Clamp(sky.SkySpecular, 0, 1), 0, 0),
+            Shape = (uint)volume.Shape,
         };
     }
+}
+
+/// <summary>
+/// The twin of <c>PointEffectsRef</c> in <c>Effect/IPointEffect.slang</c>: the rows of one point effect that a view
+/// sees, in order of priority.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public record struct GpuPointEffects
+{
+    public uint Rows;
+    public uint First;
+    public uint Count;
 }
 
 /// <summary>
@@ -264,6 +297,12 @@ internal enum InstanceFlags : uint
     /// <c>MESH_FLAGS_ALPHA_MODE_BITS</c>.
     /// </summary>
     AlphaModeBits = 7u << 21,
+
+    /// <summary>
+    /// The prepass draws the instance, so the prepass depth at its pixels is its own: its material is opaque or
+    /// masked, and no light goes through it. Magic's own bit, which Bevy's mesh flags do not use.
+    /// </summary>
+    InPrepass = 1u << 25,
     ShadowCaster = 1u << 26,
 
     /// <summary>

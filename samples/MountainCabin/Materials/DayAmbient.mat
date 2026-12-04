@@ -1,0 +1,10 @@
+{
+    // The point effect that holds in all of the Volumes domain: a floor for the ambient light, which stands for the
+    // daylight that the ground reflects. Without it, what the sky does not reach is black, as no gem makes bounce light.
+    "shader": { "id": 413625582069023753 },
+    "params": {
+        "color": { "r": 1, "g": 1, "b": 1, "a": 1 },
+        "luminance": { "x": 0 },
+        "floor": { "x": 1500 }
+    }
+}

@@ -18,7 +18,8 @@ internal readonly record struct ViewTextures(
     GpuTexture DeferredBase,
     GpuTexture DeferredProperties,
     GpuTexture Color,
-    GpuTexture Background
+    GpuTexture Background,
+    GpuTexture BackgroundDepth
 );
 
 /// <summary>
@@ -78,7 +79,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                 size.Width,
                 size.Height,
                 GpuFormat.D32Sfloat,
-                TextureUsages.DepthTarget | TextureUsages.Sampled
+                TextureUsages.DepthTarget | TextureUsages.Sampled | TextureUsages.CopySource
             ),
             view
         );
@@ -118,7 +119,29 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
             ),
             view
         );
-        Result found = Result.FindFailure(depth, normals, motion, deferredBase, deferredProperties, color, background);
+        // The depth of the opaque picture. The transmissive batches write the view's depth as they draw, so they cannot
+        // read it to tell what is in front of them: Bevy keeps the prepass depth apart from the depth of the main pass
+        // for the same reason.
+        Result<GpuTexture> backgroundDepth = gpu.GetTransientTexture(
+            new TextureDescription(
+                "Transmission depth",
+                size.Width,
+                size.Height,
+                GpuFormat.D32Sfloat,
+                TextureUsages.Sampled | TextureUsages.CopyDestination
+            ),
+            view
+        );
+        Result found = Result.FindFailure(
+            depth,
+            normals,
+            motion,
+            deferredBase,
+            deferredProperties,
+            color,
+            background,
+            backgroundDepth
+        );
         if (!found.Ok)
             return Result.Failure(found.Error);
 
@@ -130,7 +153,8 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                 deferredBase.Value,
                 deferredProperties.Value,
                 color.Value,
-                background.Value
+                background.Value,
+                backgroundDepth.Value
             )
         );
     }
@@ -326,7 +350,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
 
         ViewTextures textures = targets.Value;
         constants.TransmissionBackground = textures.Background.Id;
-        constants.TransmissionDepth = textures.Depth.Id;
+        constants.TransmissionDepth = textures.BackgroundDepth.Id;
         constants.TransmissionSampler = sampler.Value.Id;
         if (!graph.Upload(buffer.Value, [constants]))
             return Result.Failure("the upload ring has no room for the view's constants.");
@@ -346,7 +370,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
             scene.Materials,
             scene.Failures,
             scene.Lights,
-            view.SkyVolumes,
+            view.PointEffects.Rows,
             input.Exposure?.Exposure ?? GpuBuffer.None,
             input.Draws.Slots,
         ];
@@ -582,7 +606,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                 stage
             )
             .Reads(reads)
-            .Reads(batch.Phase == BatchPhase.Transmissive ? [textures.Background] : [])
+            .Reads(batch.Phase == BatchPhase.Transmissive ? [textures.Background, textures.BackgroundDepth] : [])
             .Reads(ReadsOf(input.Shadows?.Reads))
             .Reads(ReadsOf(input.Occlusion?.Reads))
             .Reads(ReadsOf(input.SkyLight?.Reads))
@@ -692,6 +716,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
             if (batch.Phase == BatchPhase.Transmissive && !isCopied)
             {
                 graph.Copy(textures.Color, textures.Background, stage);
+                graph.Copy(textures.Depth, textures.BackgroundDepth, stage);
                 isCopied = true;
             }
 

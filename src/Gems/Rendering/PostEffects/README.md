@@ -20,8 +20,41 @@ renderer draws the view.
 - Until the LUT has loaded and the shaders are built, the step returns nothing, and the forward renderer shows the
   lit picture.
 
-The gem does not run the effect materials of Core's `PostProcessing` component. Its own chain is the default chain
-that the component's doc names.
+## Pixel effects
+
+The gem runs the pixel effects of Core's `PostProcessing` components: each effect material whose shader implements
+`IPixelEffect` of the shader library (`Effect/IPixelEffect.slang`). The forward renderer gives each view the effects
+that hold at its camera, with their params as the volumes there blend them and with their weight
+(`ForwardView.CameraEffects`). A `PostProcessing` with no `Volume` holds everywhere, at a weight of 1.
+
+Each effect is one compute pass, `ApplyPixelEffect` of `PostEffects/PixelEffect.slang`, generic over the effect's
+struct. It reads the HDR picture, and writes the effect's colour mixed with the picture's by the weight. So an effect
+fades in over the volume's `BlendDistance` as the camera goes in. The passes run in the order that the volumes first
+name the effects, before the auto exposure, the bloom and the tonemap, which then read the last picture. An effect
+whose shader does not build is left out, with a line in the failure banner.
+
+The gem has two effects:
+
+| Effect | What it does |
+| --- | --- |
+| `PostEffects/TintEffect.slang` | Multiplies each pixel's colour by a colour |
+| `PostEffects/VignetteEffect.slang` | Darkens the picture towards its corners by the cos^4 law of a lens |
+
+## Camera effects
+
+The auto exposure, the bloom and the tonemap are the gem's own chain of passes, not pixel effects. A volume sets the
+values of the bloom and of the auto exposure with a camera effect: a material whose shader implements `ICameraEffect`
+(`Effect/ICameraEffect.slang`), which has params and no code.
+
+| Effect | Settings that its params take the place of |
+| --- | --- |
+| `PostEffects/BloomEffect.slang` | `PostEffects.Bloom...` of the same names |
+| `PostEffects/AutoExposureEffect.slang` | `PostEffects.AutoExposure...` of the same names |
+
+Outside each volume that has the effect, the settings hold. At the camera of a view, each value moves from its
+setting towards the volumes' value by the weight of the effect there, so the bloom and the adaptation change
+smoothly as the camera goes in. A param that the `.mat` does not set has the default of the setting. The composite
+mode, the largest mip and the compensation curve are settings only.
 
 ## Passes
 
@@ -29,7 +62,9 @@ All passes are compute passes in `ForwardStages.PostEffects`.
 
 ```mermaid
 flowchart LR
-    S[Source, HDR] --> H[ComputeHistogram]
+    P[Lit or resolved picture] --> X[ApplyPixelEffect, one for each effect]
+    X --> S[Source, HDR]
+    S --> H[ComputeHistogram]
     H -->|64 bins| A[ComputeAverage]
     A -->|exposure in stops| T[Tonemap]
     S --> F[DownsampleFirst]

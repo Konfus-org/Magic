@@ -89,6 +89,8 @@ function Get-HeldSceneCommands([object] $Scene, [double] $Floor) {
     return @(
         # The ambient floor, white, so the run draws the floor that the leak rows know (tools/Reference/Compare.py): the
         # scene's own floor in nits, or none in a view of leak points alone, whose rows then measure all the light.
+        # A fixed floor, as the Cycles reference has no floor that follows the eye.
+        'set Rendering.IsAmbientFloorAdapted false',
         "set Rendering.AmbientFloor $(Format-Number $Floor)",
         'set Rendering.AmbientFloorColor ''{"r":1,"g":1,"b":1,"a":1}''',
         'set fire.scriptcontainer ''[]''',

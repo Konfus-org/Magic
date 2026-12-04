@@ -10,7 +10,7 @@ import ForwardRendering.MaterialSurface;
 // The header's x is the heap id of the buffer that gets the row.
 [shader("compute")]
 [numthreads(1, 1, 1)]
-public void WriteMaterialDefaults<TMaterial : IMaterial>()
+public void WriteMaterialDefaults<TMaterial>()
 {
     BufferRef row = { GetPassHeader().x };
     row.Store<TMaterial>(0u, TMaterial());

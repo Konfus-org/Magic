@@ -28,10 +28,15 @@ internal static class LightViews
     public const int CubeFaceCount = 6;
 
     /// <summary>
-    /// Bevy's <c>PointLight::DEFAULT_SHADOW_MAP_NEAR_Z</c> and <c>SpotLight::DEFAULT_SHADOW_MAP_NEAR_Z</c>, which the
-    /// forward renderer's light rows hold.
+    /// The metres from a point or spot light at which its shadow maps start, which the forward renderer's light rows
+    /// also hold. What is nearer to the light casts no shadow.
     /// </summary>
-    public const float ShadowMapNearZ = 0.1f;
+    /// <remarks>
+    /// Bevy's <c>PointLight::DEFAULT_SHADOW_MAP_NEAR_Z</c> is 0.1. At 0.1 m, the body of a lantern around its own light
+    /// cast no shadow, and the parts of it that were farther cast thin pieces of one. The maps hold 32-bit depth with
+    /// the far plane at 0, so the nearer start costs no precision that shows.
+    /// </remarks>
+    public const float ShadowMapNearZ = 0.02f;
 
     /// <summary>
     /// The target and the up of each face of a cube, in the order of a cube's faces: +X, -X, +Y, -Y, +Z, -Z.
