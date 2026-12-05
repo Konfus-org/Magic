@@ -40,6 +40,9 @@
 //   8 samples are loops, not 8 written-out lines.
 // - A depth of 0, the far plane, is outside a cascade. The PCSS divides by the depth, and a receiver on the far plane
 //   with no blocker gave 0/0, a NaN.
+// - Each sample of a point light's PCSS compares with the depth of the receiver's plane along its own direction
+//   (get_receiver_plane_depth), not with the receiver's one depth: the receiver plane depth bias of Isidoro 2006, as
+//   MJP's Shadows sample does it for cascades.
 module "ForwardRendering/Shadows";
 import Core.Heap;
 import ForwardRendering.Lights;
@@ -491,16 +494,6 @@ float sample_shadow_cubemap_at_offset(float2 position, float coeff, float3 x_bas
     return sample_shadow_cubemap_hardware(maps, shadow_sampler, light_local + position.x * x_basis + position.y * y_basis, depth) * coeff;
 }
 
-/// Computes the search position and performs one sample of the blocker search.
-/// This variation of the blocker search function is for point and spot lights.
-///
-/// `x_basis`, `y_basis`, and `light_local` form an orthonormal basis over which
-/// the blocker search happens.
-float2 search_for_blockers_in_shadow_cubemap_at_offset(float2 position, float3 x_basis, float3 y_basis, GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth)
-{
-    return search_for_blockers_in_shadow_cubemap_hardware(maps, shadow_sampler, light_local + position.x * x_basis + position.y * y_basis, depth);
-}
-
 /// This more or less does what Castano13 does, but in 3D space. Castano13 is
 /// essentially an optimized 2D Gaussian filter that takes advantage of the
 /// bilinear filtering hardware to reduce the number of samples needed. This
@@ -519,31 +512,46 @@ float sample_shadow_cubemap_gaussian(GpuShadowLight maps, SamplerRef shadow_samp
     return sum;
 }
 
-/// This is a port of the Jimenez14 filter above to the 3D space. It jitters the
-/// points in the spiral pattern after first creating a 2D orthonormal basis
-/// along the principal light direction.
-float sample_shadow_cubemap_jittered(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth, float2 frag_coord_xy, uint frame, float scale, float distance_to_light)
-{
-    float2x2 rotation_matrix = random_rotation_matrix(frag_coord_xy, frame);
-
-    // Create an orthonormal basis so we can apply a 2D sampling pattern to a
-    // cubemap.
-    float3x3 basis = orthonormalize(normalize(light_local)) * scale * distance_to_light;
-
-    float sum = 0.0;
-    [unroll]
-    for (uint i = 0u; i < 8u; i++)
-    {
-        float2 sample_offset = mul(SPIRAL_OFFSETS[i], rotation_matrix) * POINT_SHADOW_TEMPORAL_OFFSET_SCALE;
-        sum += sample_shadow_cubemap_at_offset(sample_offset, 0.125, basis[0], basis[1], maps, shadow_sampler, light_local, depth);
-    }
-    return sum;
-}
-
 // Bevy's SHADOW_FILTER_METHOD_GAUSSIAN, its default.
 float sample_shadow_cubemap(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth)
 {
     return sample_shadow_cubemap_gaussian(maps, shadow_sampler, light_local, depth, POINT_SHADOW_SCALE, distance_to_light);
+}
+
+// The reversed depth of a point of a cube face, from its distance along the face's axis and the lower-right 2x2
+// values of the face's projection.
+float get_cube_face_depth(float major_axis_magnitude, float4 projection)
+{
+    // NOTE: These simplifications come from multiplying:
+    // projection * vec4(0, 0, -major_axis_magnitude, 1.0)
+    // and keeping only the terms that have any impact on the depth.
+    // Projection-agnostic approach:
+    float2 zw = -major_axis_magnitude * projection.xy + projection.zw;
+    return zw.x / zw.y;
+}
+
+// Magic: the depth that a sample of a point light's soft shadow compares with, where Bevy compares every sample with
+// the receiver's own depth. It is the receiver plane depth bias (Isidoro 2006, "Shadow Mapping: GPU-based Tips and
+// Techniques"), as ComputeReceiverPlaneDepthBias of Shadows/Mesh.hlsl in MJP's Shadows sample (MIT,
+// THIRD-PARTY-NOTICES.md of the ShadowMaps gem) gives each PCF sample the depth of the receiver's plane at its
+// offset. That source takes the plane from the screen derivatives of a cascade's coordinates. A cube has no one
+// projection, so here the plane is the receiver's point and normal, and the sample's ray meets it.
+//
+// A light near a floor meets it at a low angle. A sample that points lower than the receiver then lands on floor
+// that is nearer than the receiver. With one depth for every sample, the blocker search took that floor as a
+// blocker and the filter took it as shadow. A ray that does not meet the plane, or meets it farther than the
+// receiver's depth, keeps the receiver's depth, so a wall behind the receiver is no blocker.
+float get_receiver_plane_depth(float3 direction, float3 receiver, float3 normal, float4 projection, float depth)
+{
+    // The plane faces away from the light where a normal map alone turns the surface to the light. The ray then meets
+    // the plane behind the light, which is no hit.
+    float towards_plane = dot(normal, direction);
+    float light_above_plane = -dot(normal, receiver);
+    if (towards_plane > -1e-5 || light_above_plane <= 0.0)
+        return depth;
+
+    float3 on_plane = abs(direction * (-light_above_plane / towards_plane));
+    return max(get_cube_face_depth(max(on_plane.x, max(on_plane.y, on_plane.z)), projection), depth);
 }
 
 /// Samples the shadow map for a point or spot light when percentage-closer soft
@@ -551,18 +559,25 @@ float sample_shadow_cubemap(GpuShadowLight maps, SamplerRef shadow_sampler, floa
 ///
 /// A good overview of the technique:
 /// <https://medium.com/@varunm100/soft-shadows-for-mobile-ar-9e8da2e6f4ba>
-float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth, float light_size, float2 frag_coord_xy, uint frame)
+float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth, float light_size, float3 surface_normal, float4 projection, float2 frag_coord_xy, uint frame)
 {
     // Magic: Bevy's search_for_blockers_in_shadow_cubemap is as wide as the light and has a fixed pattern.
     // A blocker very near the light, such as a lantern's own frame, shadows the receiver from a wider angle than
     // that, so the search loses it, and the fixed pattern draws its outline as hard edges on the receiver. Here the
     // pattern turns with the frame, as the filter's does, so that edge becomes noise that the TAA resolves.
     float2x2 rotation_matrix = random_rotation_matrix(frag_coord_xy, frame);
-    float3x3 basis = orthonormalize(normalize(light_local)) * light_size * distance_to_light;
+    // Create an orthonormal basis so we can apply a 2D sampling pattern to a
+    // cubemap.
+    float3x3 basis = orthonormalize(normalize(light_local));
+    float3x3 search_basis = basis * light_size * distance_to_light;
     float2 blockers = float2(0.0);
     [unroll]
     for (uint i = 0u; i < 8u; i++)
-        blockers += search_for_blockers_in_shadow_cubemap_at_offset(mul(SPIRAL_OFFSETS[i], rotation_matrix), basis[0], basis[1], maps, shadow_sampler, light_local, depth);
+    {
+        float2 search_offset = mul(SPIRAL_OFFSETS[i], rotation_matrix);
+        float3 direction = light_local + search_offset.x * search_basis[0] + search_offset.y * search_basis[1];
+        blockers += search_for_blockers_in_shadow_cubemap_hardware(maps, shadow_sampler, direction, get_receiver_plane_depth(direction, light_local, surface_normal, projection, depth));
+    }
 
     float z_blocker = blockers.y == 0.0 ? 0.0 : blockers.x / blockers.y;
 
@@ -571,18 +586,33 @@ float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler,
         return 1.0;
 
     // Magic: the width of the penumbra of Fernando 2005, "Percentage-Closer Soft Shadows", equation 1: the light's
-    // size times (receiver - blocker) / blocker, in metres at the receiver. The reversed depths are near / distance,
+    // width times (receiver - blocker) / blocker, in metres at the receiver. The light's width is twice light_size,
+    // which is its radius. The filter's offsets reach half of the scale (POINT_SHADOW_TEMPORAL_OFFSET_SCALE), so
+    // the filter is as wide as the penumbra. With the radius as the width, the filter was half as wide, and a thin
+    // caster kept a dark core that a light of that size does not give it. The reversed depths are near / distance,
     // so (z_blocker - depth) / depth is (receiver - blocker) / blocker. Bevy multiplies that by POINT_SHADOW_SCALE,
     // a part of the distance to the light made for its PCF of a few texels, so its penumbra stays a few millimetres
     // wide whatever the light's size, and a caster seen edge-on from the light draws a hard sawtooth. Here the
     // filter spreads over the penumbra, as a part of the distance to the light, which the basis multiplies back.
     // Bevy's least blur of 0.5 stays the least.
-    float penumbra = (z_blocker - depth) * light_size / depth;
+    float penumbra = (z_blocker - depth) * 2.0 * light_size / depth;
     // Magic: a scale of at most 1, where the filter is about 47 degrees wide. A wider filter takes the shadow of
     // casters that are far from the direction to the receiver.
     float scale = clamp(penumbra / distance_to_light, POINT_SHADOW_SCALE * 0.5, 1.0);
 
-    return sample_shadow_cubemap_jittered(maps, shadow_sampler, light_local, depth, frag_coord_xy, frame, scale, distance_to_light);
+    // This is a port of the Jimenez14 filter above to the 3D space. It jitters the
+    // points in the spiral pattern after first creating a 2D orthonormal basis
+    // along the principal light direction.
+    float3x3 filter_basis = basis * scale * distance_to_light;
+    float sum = 0.0;
+    [unroll]
+    for (uint j = 0u; j < 8u; j++)
+    {
+        float2 sample_offset = mul(SPIRAL_OFFSETS[j], rotation_matrix) * POINT_SHADOW_TEMPORAL_OFFSET_SCALE;
+        float3 direction = light_local + sample_offset.x * filter_basis[0] + sample_offset.y * filter_basis[1];
+        sum += sample_shadow_cubemap_hardware(maps, shadow_sampler, direction, get_receiver_plane_depth(direction, light_local, surface_normal, projection, depth)) * 0.125;
+    }
+    return sum;
 }
 
 public float fetch_point_shadow(ShadowsRef shadows, uint light_id, ClusteredLight light, float4 frag_position, float3 surface_normal, float2 frag_coord_xy, uint frame)
@@ -620,16 +650,11 @@ public float fetch_point_shadow(ShadowsRef shadows, uint light_id, ClusteredLigh
     float3 abs_position_ls = abs(frag_ls);
     float major_axis_magnitude = max(abs_position_ls.x, max(abs_position_ls.y, abs_position_ls.z));
 
-    // NOTE: These simplifications come from multiplying:
-    // projection * vec4(0, 0, -major_axis_magnitude, 1.0)
-    // and keeping only the terms that have any impact on the depth.
-    // Projection-agnostic approach:
-    float2 zw = -major_axis_magnitude * light.light_custom_data.xy + light.light_custom_data.zw;
-    float depth = zw.x / zw.y;
+    float depth = get_cube_face_depth(major_axis_magnitude, light.light_custom_data);
 
     // If soft shadows are enabled, use the PCSS path. Magic's frag_ls is already left-handed, as a cube is.
     if (light.soft_shadow_size > 0.0)
-        return sample_shadow_cubemap_pcss(maps, constants.sampler, frag_ls, distance_to_light, depth, light.soft_shadow_size, frag_coord_xy, frame);
+        return sample_shadow_cubemap_pcss(maps, constants.sampler, frag_ls, distance_to_light, depth, light.soft_shadow_size, surface_normal, light.light_custom_data, frag_coord_xy, frame);
 
     // Do the lookup, using PCF and comparison.
     return sample_shadow_cubemap(maps, constants.sampler, frag_ls, distance_to_light, depth);

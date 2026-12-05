@@ -64,7 +64,10 @@ The depth reduction in `Resources/Shaders/ShadowMaps/DepthBounds.slang`, and the
 logarithmic split in `Resources/Shaders/ShadowMaps/SetupCascades.slang`, are ports of `Shadows/DepthReduction.hlsl` and
 `Shadows/SetupShadows.hlsl` of MJP's
 Shadows sample (https://github.com/TheRealMJP/Shadows), which implements the cascade fit of Sample Distribution Shadow
-Maps (Lauritzen, Salvi and Lefohn, I3D 2011). It is under the MIT licence:
+Maps (Lauritzen, Salvi and Lefohn, I3D 2011). The depth that each sample of a point light's soft shadow compares with,
+`get_receiver_plane_depth` in `ForwardRendering/Shadows.slang` of the ForwardRendering gem, is an adaptation of
+`ComputeReceiverPlaneDepthBias` in `Shadows/Mesh.hlsl` of the same sample to the directions of a cube. The sample is
+under the MIT licence:
 
 ```
 The MIT License (MIT)
