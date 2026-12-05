@@ -19,9 +19,10 @@ Code follows the [Code Standards](CODE_STANDARDS.md). Tests follow [Tests](TESTS
 
 ## Pull requests
 
-- Keep a branch short. A pull request merges by fast-forward.
+- Keep a branch short. The pull request from `dev` into `main` merges with a merge commit.
 - A maintainer reviews the pull request. The maintainer approves it when each comment has an answer.
-- Each check must pass before a merge ([CI](CI.md)). A merge into `main` publishes a release.
+- All the builds and all the tests must pass before a merge into `main` ([CI](CI.md)). A merge into `main` publishes a
+  release.
 
 The reviewer checks that the change:
 

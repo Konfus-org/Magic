@@ -24,6 +24,7 @@ concurrency:
 
 jobs:
   build:
+    # The ruleset of main on GitHub requires this check by its name (docs/TOOLS.md, Git hooks).
     name: Build ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180

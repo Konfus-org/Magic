@@ -11,8 +11,7 @@ are in [its README](../tools/Blender/README.md).
 
 ## Scripts
 
-Each script is one PowerShell file. It runs under `pwsh` and Windows PowerShell 5.1, from any folder. It exits `0`
-when it passes.
+Each script is one PowerShell file. It runs from any folder, and exits `0` when it passes.
 
 The help comment of a script lists its parameters: `Get-Help ./tools/Scripts/Validate.ps1 -Full`.
 
@@ -33,7 +32,8 @@ Shells:
 Git:
 
 - Run `git commit` and `git merge` in a command of their own. The agent hooks read the folder of the first `git -C`
-  or `cd` in the command. Do not send the output of a merge through `tail`, which hides its failure.
+  or `cd` in the command, and not that of a `Set-Location`. Do not send the output of a merge through `tail`, which
+  hides its failure.
 - Do not run `git add -N .` to get a diff. It stages the deletion of tracked files.
 - All the worktrees share one stash list. Do not run a bare `git stash pop`.
 - After a build, `git worktree remove` can fail with "Permission denied". It still removes the worktree from git. An
@@ -88,22 +88,21 @@ before you report it as a failure.
 
 ## AgentTaskComplete.ps1
 
-Runs `Format.ps1`, then the steps of `Validate.ps1` that the `-Change` level needs ([Validation](skills/PROJECT.md#validation)).
-If the change touches only files in sample folders, Markdown aside, only those samples run.
+Runs `Format.ps1`, then the steps of `Validate.ps1` that the `-Change` level needs. If the steps pass, it stamps the
+exact files of the checkout with the level. The levels, when to run the script and what a stamped state skips are in
+[Validation](skills/PROJECT.md#validation). The script adds these:
 
-At the `Docs` level the script runs nothing and only stamps. It accepts Markdown, the files in
-`tools/Scripts/`, `.claude/` and `.githooks/`, and a `.cs` or `.slang` file in which each changed line is a `//`
-comment. It refuses a change that has another file.
-
-If the steps pass, the script stamps the exact files of the checkout with the level. If the state already has a stamp
-at that level or higher, the script stops at once. After a pull that git merged with no conflict, of a stamped state
-into a stamped state, the script runs only the build.
+- If the change touches only files in sample folders, Markdown aside, only those samples run.
+- At the `Docs` level, a `.cs` or `.slang` file passes when each changed line is a `//` comment. The script refuses a
+  change that has a file outside the level.
+- A stamp at a higher level counts as a stamp at the level.
+- The run of only the build is for a pull that git merged with no conflict, of a stamped state into a stamped state.
 
 ## Run.ps1
 
 Runs a project for an agent, and names the window with the branch of the worktree. The window has that name from the
 moment it opens, because the script gives the name to Magic with `--name`. End `-Commands` with `exit` to end the run.
-The script does not build. `-Configure` gives settings to the run, as `Category.Member=value`.
+`-Configure` gives settings to the run, as `Category.Member=value`.
 
 The window opens on the display after the main one, behind the window that has the focus, so that it does not interrupt
 the user. Use `-Display` to select a different display. `Screenshot.ps1` does the same with the name and the display.
@@ -112,8 +111,7 @@ The project's name shows in the title bar when the run gives no `--name`.
 
 ## Screenshot.ps1
 
-Runs a project with a window until its world loads. Then it takes a screenshot and prints the path of the image. The
-script does not build.
+Runs a project with a window until its world loads. Then it takes a screenshot and prints the path of the image.
 
 The screenshot shows the scene only. To photograph a failure:
 
@@ -147,9 +145,8 @@ tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Configure ShadowMaps.Is
 `-Tier Quick` takes the still frames and the two camera angles beside the view. `-Tier Full`, the default, takes the
 turns, the strafe and the light change as well, and so it judges the settle rows and the noise of a move too.
 
-It does not build. It stops before it starts Magic when a `.cs` or `.csproj` file under `src` is newer than its
-project's last build: run `tools/Scripts/Validate.ps1 -Only Build` first. The shaders need no build, because they
-compile when Magic runs, so a build older than the C# would run old code with new shaders.
+It stops before it starts Magic when a `.cs` or `.csproj` file under `src` is newer than its project's last build:
+run `tools/Scripts/Validate.ps1 -Only Build` first ([Traps](#traps)).
 
 The run waits for the picture to settle in frames, then in seconds (`waitFrames` and `waitSeconds` in
 `VisualTests.json`: 120 frames and 5 s for the settle). The frames make sure that a GPU that other runs share draws
@@ -157,10 +154,10 @@ enough of them. The seconds let what settles over time, as the eye's adaptation 
 rate. The time limit of the run is `-Seconds`.
 
 `-Against <the folder of a run>` prints BETTER, SAME or WORSE beside each row against that control run. Each run keeps
-its own folder, which it prints. `-Validate` runs Magic with sync validation on. A run stops at the first error in Magic's log, a validation error
-too, and names it. `-Repeat <n>` runs each view and hour
-n times and prints the spread of each row. What a verdict beside PASS or FAIL means, and what the command's exit
-code says, are in [Reference views](DEBUGGING.md#reference-views).
+its own folder, which it prints. `-Validate` runs Magic with sync validation on. A run stops at the first error in
+Magic's log, a validation error too, and names it. `-Repeat <n>` runs each view and hour n times and prints the spread
+of each row. What a verdict beside PASS or FAIL means, and what the command's exit code says, are in
+[Reference views](DEBUGGING.md#reference-views).
 
 The views, their hours and the world points it measures are in `tools/Scripts/ReferenceViews.json`, and the limits
 are in `tools/Scripts/VisualTests.json`. It needs Blender. Give its path with `-Blender` when it is not the default
@@ -243,17 +240,14 @@ and the recipe for each fault, are in [RenderDoc capture](DEBUGGING.md#renderdoc
 
 ## Profiling.ps1
 
-Takes, waits for or releases a profiling turn. In a profiling turn, only one worktree runs Magic and the tests, so
-that nothing disturbs its measurements. The scripts that run Magic or the tests wait while another worktree holds a
-turn. On Windows, `Format.ps1` and the build of `Validate.ps1` run at once, at idle priority. On other systems, they
-wait.
+Takes, waits for or releases a profiling turn (the [profiling skill](skills/profiling/SKILL.md)). What waits during
+a turn of another worktree, and the run slots, are in [Commands](skills/PROJECT.md#commands). On a system other than
+Windows, `Format.ps1` and the build of `Validate.ps1` wait too.
 
-`-Slot` waits for a free run slot, and gives the slot to the script that asked for it. Only `MAGIC_RUN_SLOTS` runs of
-Magic or of the tests go at the same time, from all the sessions, and only one run if the variable is not set.
-`Run.ps1`, `Screenshot.ps1` and the test and headless steps of `Validate.ps1` hold a slot while they run. Thus the
-sessions build and write code at the same time, but they do not run Magic at the same time. A slot is a file in the
-git folder that its holder keeps open. The system frees the slot when the holder stops, and thus a run that is killed
-does not keep its slot. The wait for a slot ends after the time in the script, with a message that names the holder.
+`-Slot` waits for a free run slot, and gives the slot to the script that asked for it. `Run.ps1`, `Screenshot.ps1`
+and the test and headless steps of `Validate.ps1` hold a slot while they run. A slot is a file in the git folder that
+its holder keeps open. The system frees the slot when the holder stops, and thus a run that is killed does not keep
+its slot. The wait for a slot ends after the time in the script, with a message that names the holder.
 
 ## Templates
 
@@ -336,7 +330,9 @@ To add a rule:
 ## Git hooks
 
 Git runs the hooks in `.githooks/` when `core.hooksPath` names that folder. Run `git config core.hooksPath .githooks`
-once for each clone. `AgentTaskComplete.ps1` also sets it ([Commits](skills/PROJECT.md#commits)).
+once for each clone. `AgentTaskComplete.ps1` and the start of a Claude Code session also set it
+([Commits](skills/PROJECT.md#commits)). The file `.githooks/types` holds the types of a commit and of a branch, and
+`commit-msg` and `prepare-commit-msg` read it.
 
 - `prepare-commit-msg` starts the subject of a commit with `type: `, such as `feat: `. The type comes from the name of
   the branch. If all the staged files are Markdown, CI, build or test files, the type comes from them.
@@ -345,6 +341,52 @@ once for each clone. `AgentTaskComplete.ps1` also sets it ([Commits](skills/PROJ
 - `commit-msg` also refuses a commit on a branch whose name is not `<type>/<feature>`, or that ends in six random
   characters, such as `feature/wizardly-darwin-fd0890` ([Worktrees](skills/PROJECT.md#worktrees)). Rename the branch
   with `git branch -m <type>/<feature>`. `dev`, `main` and a detached HEAD pass.
+- `commit-msg` also refuses a commit on `dev` or `main` that is not the commit of a merge
+  ([Branches and Merges](skills/PROJECT.md#branches-and-merges)):
+  - On `dev`, the commit of `git merge --squash <branch>` and of a merge in progress pass.
+  - On `main`, only the commit of a merge of `dev` passes.
+  - A subject that starts with `FORCE: `, as `FORCE: fix: ...`, passes, for anyone. Claude Code asks the user before
+    an agent runs a `git commit` with `FORCE:` in its command line.
+  - In the main checkout, an agent makes only the commit of a merge, on any branch.
+  - The hooks see only a commit. They do not see a change of `dev` or `main` that makes none. The rules in
+    [Branches and Merges](skills/PROJECT.md#branches-and-merges) forbid each of these, and the ruleset on GitHub holds
+    `main`:
+    - A `git reset`, a `git branch -f` or a `git push . <commit>:dev`.
+    - A merge that fast-forwards: `git merge <branch>` on `dev`, or `git merge dev` on `main`.
+    - A commit on a detached HEAD that a rebase then puts on the branch.
+  - `git merge --squash` leaves `SQUASH_MSG` until a commit or a `git reset`. If you drop a squash merge with
+    `git restore`, run `git reset` too: if not, the next direct commit on `dev` passes.
+- Two rulesets on GitHub hold the same rules there. `main takes only dev` lets `main` change only through a pull
+  request that merges with a merge commit, and requires the `Source is dev` check of `main-source.yml`, which fails a
+  pull request from another branch or a fork. So GitHub refuses a push to `main`, also of a local `git merge dev`:
+  merge `dev` into `main` with a pull request, then run `git fetch origin main:main`.
+  It also refuses a force push to `main` and its deletion. `dev stays` refuses a force push to `dev` and its deletion.
+  - `main takes only dev` also requires the builds and the tests to pass: the checks `Build ubuntu-latest`,
+    `Build windows-latest` and `Build macos-latest` of `build.yml`, and `Test` of `test.yml`. A pull request to `main`
+    cannot merge while one of them fails or did not run.
+  - `dev` has no required check: a red build or test on `dev` does not stop the work there.
+  - The ruleset holds the checks by the names of the jobs. If you rename a job or change the systems of the build,
+    change the ruleset too.
+  - `.github/rulesets/main.json` and `.github/rulesets/dev.json` are the two rulesets. GitHub does not read these
+    files: change a ruleset in its file, then send the file. The first command lists the rulesets with their numbers:
+
+    ```sh
+    gh api repos/Konfus-org/Magic/rulesets
+    gh api -X PUT repos/Konfus-org/Magic/rulesets/<number> --input .github/rulesets/main.json
+    ```
+- `commit-msg` also refuses a message that has a `Co-Authored-By:` line, or a line that starts with `Generated with`.
+- `post-commit` closes the branch that a commit on `dev` in the main checkout merged. `dev` stays when it merges into
+  `main`. It removes the worktree and deletes the branch. The ignored files of the worktree, such as build output, go
+  with it.
+  - A branch closes only when its files are the same as the files of the new commit. The final merge makes them the
+    same.
+  - A branch stays if it has no commit that the main checkout's branch lacks, or if its worktree has a change that is
+    not committed.
+  - A worktree in `.claude/worktrees` stays on a detached HEAD, because a session runs in it.
+  - Each other branch at the same commit closes with it, such as a branch made from the merged branch with no commit
+    of its own, or a backup of it.
+- `pre-push` refuses a push from an agent, also one with an option before it, such as `git -C <path> push`.
+- `post-checkout`, `post-commit`, `post-merge` and `pre-push` run the Git LFS command of the same name.
 
 ## Tests
 

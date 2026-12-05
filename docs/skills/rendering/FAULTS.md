@@ -11,8 +11,8 @@ Every number of Magic against the reference in this file was measured before the
 NVIDIA NRD. Each one says what the fault looked like, not what Magic gives today. Measure again before you report a
 number of your own.
 
-The order of priority, the bar and the rules are in [SKILL.md](SKILL.md). The views, the hours, the commands and the
-switches are in the Rendering part of [PROJECT.md](../PROJECT.md).
+The ranked rules and the rules from past faults are in [SKILL.md](SKILL.md). The views, the hours, the commands and the
+switches are in [VALUES.md](VALUES.md).
 
 ## The table
 
@@ -608,13 +608,13 @@ The user's rule: light and shadows must not depend on where the camera looks. On
 - **Looks like:** often nothing. The picture is right on one GPU and wrong, flickering or black on another, or only at
   some runs. A missing barrier makes a read see old data or a half-written resource.
 - **Test:** a Debug run with `Debug.IsSyncValidationOn=true`, read as in the
-  [Verification loop](SKILL.md#7-verification-loop). The `GPU:` line of the log must end with
+  [Verification loop](SKILL.md#verification-loop). The `GPU:` line of the log must end with
   `validating with sync validation`. The log row of the visual tests also counts each error.
 - **Reject rule:** one log line with a `VUID-` or `SYNC-HAZARD-` ID fails the change, also when the picture looks
   right. A run that did not validate proves nothing. Never hide the line: not with a suppressed message, a barrier
   that you write by hand, or a wait. Fix the cause.
 - **Cause to look at first:** the reads and writes that the pass declares. The GPU provider derives each barrier from
-  them ([Engine invariants](../PROJECT.md#engine-invariants), Barriers).
+  them ([Engine invariants](VALUES.md#engine-invariants), Barriers).
 
 ### Floating or sunk objects
 
@@ -642,7 +642,7 @@ These faults are in the tools, not in the renderer. Each one made earlier number
 - **A run that loads saved state:** a run that loads a saved world can come up at another hour. Check the hour in
   the picture before you trust its numbers.
 - **A turn too slow to see the fault:** a tool that turned 0.1 degrees a frame found no edge noise. A mouse turn
-  is 2 to 13 degrees a frame. The tests now turn at each speed of [PROJECT.md](../PROJECT.md), in the run's own
+  is 2 to 13 degrees a frame. The tests now turn at each speed of [VALUES.md](VALUES.md#views), in the run's own
   frame time (`163edb41`). A slow turn alone never proves that a fault in motion is gone.
 - **Frames with the same name:** two frames within one millisecond had the same file name, so frames were lost.
   Names now go to 100 ns (`163edb41`).

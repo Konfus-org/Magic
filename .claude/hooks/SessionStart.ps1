@@ -6,6 +6,10 @@ try {
     if (-not $cwd) { $cwd = $env:CLAUDE_PROJECT_DIR }
     $checkout = Get-Checkout $cwd
     if (-not $checkout) { exit 0 }
+    # The git hooks run only when the clone names their folder, so a new clone gets it at its first session.
+    if (-not (Invoke-Git $checkout.Top @('config', 'core.hooksPath'))) {
+        Invoke-Git $checkout.Top @('config', 'core.hooksPath', '.githooks') | Out-Null
+    }
 
     $out = New-Object System.Collections.Generic.List[string]
     $out.Add('Magic workflow state, from the SessionStart hook:')
@@ -28,9 +32,6 @@ try {
             }
         }
     }
-    $out.Add('- A request starts when the user agrees to its brief and plan; a small change, or a slice of an agreed plan, starts after its brief (the slice skill). A new effort too big for one slice starts with the kickoff skill. A swarm runs only when the user asks for one, or at four or more slices that do not depend on each other (the parallelize skill).')
-    $out.Add('- Hard rule: an effort of more than one slice has one root branch; its slices go into it, and it merges into the main checkout''s branch one time, at the end, after the user''s yes (docs/skills/PROJECT.md, Branches and Merges).')
-    $out.Add('- A git merge in the main checkout needs AgentTaskComplete and a QA PASS from the qa subagent first, for each branch, after the cleanup branch pass. Commits are free.')
 
     # The desktop app names the branch of a new session before the agent's first turn, so the agent must rename it.
     $branch = [string](Invoke-Git $checkout.Top @('symbolic-ref', '--short', '-q', 'HEAD'))

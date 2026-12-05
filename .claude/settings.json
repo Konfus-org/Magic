@@ -4,13 +4,33 @@
     "csharp-lsp@claude-plugins-official": true
   },
   "permissions": {
+    "ask": [
+      "Bash(git merge --squash*)",
+      "Bash(git merge * --squash*)",
+      "Bash(git * merge --squash*)",
+      "Bash(git * merge * --squash*)",
+      "PowerShell(git merge --squash*)",
+      "PowerShell(git merge * --squash*)",
+      "PowerShell(git * merge --squash*)",
+      "PowerShell(git * merge * --squash*)",
+      "Bash(git commit*FORCE:*)",
+      "Bash(git * commit*FORCE:*)",
+      "PowerShell(git commit*FORCE:*)",
+      "PowerShell(git * commit*FORCE:*)"
+    ],
     "deny": [
       "Bash(git push)",
       "Bash(git push *)",
       "Bash(git commit --no-verify*)",
       "Bash(git merge --no-verify*)",
       "Bash(git reset --hard*)",
-      "Bash(git clean -f*)"
+      "Bash(git clean -f*)",
+      "PowerShell(git push)",
+      "PowerShell(git push *)",
+      "PowerShell(git commit --no-verify*)",
+      "PowerShell(git merge --no-verify*)",
+      "PowerShell(git reset --hard*)",
+      "PowerShell(git clean -f*)"
     ]
   },
   "statusLine": {
@@ -44,21 +64,15 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(git *)",
             "shell": "bash",
-            "command": "input=$(cat); case \"$input\" in *merge*) printf '%s' \"$input\" | powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/tools/Scripts/AgentTaskComplete.ps1\" -Hook || exit 2; printf '%s' \"$input\" | powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/.claude/hooks/ReviewGuard.ps1\" ;; esac",
+            "command": "input=$(cat); case \"$input\" in *git*merge*) printf '%s' \"$input\" | powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/tools/Scripts/AgentTaskComplete.ps1\" -Hook || exit 2 ;; esac",
             "timeout": 120,
             "statusMessage": "Checking the branch was validated and passed QA"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
+          },
           {
             "type": "command",
             "shell": "bash",

@@ -15,7 +15,9 @@ start them by hand from the Actions tab. The workflows are in `.github/workflows
 
 The Screenshot step does not run in CI.
 
-- Each check must pass before a merge into `dev` or `main`. Give each job a name that no other job has.
+- All the builds and all the tests must pass before a merge into `main`: the ruleset of `main` on GitHub requires the
+  Build and Test checks ([Git hooks](TOOLS.md#git-hooks)). `dev` needs no passing check.
+- Give each job a name that no other job has.
 - The Commits check reads the commits of a pull request, or the commits of a push since the commit before it. After a
   force push, it reads the commits since `main`.
 - A new push cancels the run that it replaces. A Build on `main` is not cancelled.

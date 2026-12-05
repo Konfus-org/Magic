@@ -1,0 +1,35 @@
+#!/bin/sh
+# Closes the branch that a commit in the main checkout merged (docs/skills/PROJECT.md, Worktrees). post-commit runs it,
+# so the commit of the final merge closes its branch. It does nothing in a worktree.
+#
+# A branch closes when it has commits that the main checkout's branch does not have, its files are the same as the
+# files of the commit just made, and its worktree has no change that is not committed. The final merge makes the files
+# the same, because the branch pulls the main checkout's branch first. A branch with other files stays, so no work is
+# lost. The worktree goes with the branch, and its ignored files with it. A worktree that the Claude desktop app made
+# stays, on a detached HEAD, because a session runs in that folder: the app removes it with the session.
+unset $(git rev-parse --local-env-vars)
+dir=$(git rev-parse --path-format=absolute --git-dir)
+[ "$dir" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] || exit 0
+target=$(git symbolic-ref --short -q HEAD) || exit 0
+# Only a merge into dev closes a branch. dev stays when it merges into main.
+[ "$target" = dev ] || exit 0
+tree=$(git rev-parse "$target^{tree}")
+
+git for-each-ref --format='%(refname:short) %(worktreepath)' refs/heads | while read -r branch path; do
+    [ "$branch" = dev ] || [ "$branch" = main ] && continue
+    [ "$(git rev-list --count "$target..$branch")" -gt 0 ] || continue
+    [ "$(git rev-parse "$branch^{tree}")" = "$tree" ] || continue
+    if [ -n "$path" ] && [ ! -d "$path" ]; then
+        git worktree prune
+        path=
+    fi
+    if [ -n "$path" ]; then
+        [ -z "$(git -C "$path" status --porcelain)" ] || continue
+        case $path in
+            */.claude/worktrees/*) git -C "$path" checkout -q --detach ;;
+            *) git worktree remove "$path" 2>/dev/null || git -C "$path" checkout -q --detach ;;
+        esac || continue
+    fi
+    git branch -q -D "$branch" && echo "post-commit: closed $branch, because its work is in $target." >&2
+done
+exit 0

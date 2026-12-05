@@ -1,29 +1,80 @@
 #!/bin/sh
-# Refuses a commit whose subject doesn't start with type: , or has a scope, (docs/skills/PROJECT.md, Commits), the same rule the
-# Commits check applies on GitHub. prepare-commit-msg writes the prefix first, so this catches a branch that gives no
-# type and a prefix edited away. Fixups and merge commits pass.
+# Refuses a commit whose subject doesn't start with type: , or has a scope, (docs/skills/PROJECT.md, Commits), the same
+# rule the Commits check applies on GitHub. prepare-commit-msg writes the prefix first, so this catches a branch that
+# gives no type and a prefix edited away. Fixups and merge commits pass. The file types holds the types.
 #
 # Before that, refuses a commit on a branch whose name is not <type>/<feature> in kebab-case, or that ends in the six
 # random characters that the Claude desktop app adds (docs/skills/PROJECT.md, Worktrees). dev, main and a detached HEAD
 # pass. Test-BranchName in .claude/hooks/common.ps1 applies the same rule: change the two together.
+#
+# Then refuses a commit on dev or main that is not the commit of a merge (docs/skills/PROJECT.md, Branches and Merges):
+# dev takes the merge of a branch, and main takes only the merge of dev. In the main
+# checkout, an agent makes only the commit of a merge (AGENTS.md, Work in a worktree): Claude Code sets CLAUDECODE in
+# the shell of an agent. A subject that starts with FORCE: passes.
+#
+# Then refuses a message that has a Co-Authored-By: line, or a line that starts with "Generated with" (AGENTS.md,
+# Commits): a commit names no co-author and does not hint that the work was generated.
+types=$(tr -d '\r\n' < "$(dirname "$0")/types")
 branch=$(git symbolic-ref --short -q HEAD)
 case $branch in
     ''|dev|main) ;;
     *)
         suffix=${branch##*-}
-        if ! printf '%s\n' "$branch" | grep -Eq '^(feature|feat|fix|refactor|docs|test|build|ci)/[a-z0-9]+(-[a-z0-9]+)*$' ||
+        if ! printf '%s\n' "$branch" | grep -Eq "^(feature|$types)/[a-z0-9]+(-[a-z0-9]+)*\$" ||
             { printf '%s\n' "$suffix" | grep -Eq '^[0-9a-f]{6}$' && printf '%s\n' "$suffix" | grep -q '[0-9]'; }; then
-            echo "commit-msg: '$branch' is not a branch name of the form <type>/<feature>, such as fix/material-cache-leak." >&2
-            echo "commit-msg: types are feature or feat, fix, refactor, docs, test, build and ci, and the name has no random suffix." >&2
-            echo "commit-msg: rename the branch with 'git branch -m <type>/<feature>', then commit again (docs/skills/PROJECT.md, Worktrees)." >&2
+            echo "commit-msg: '$branch' is not a branch name of the form <type>/<feature>." >&2
+            echo "commit-msg: the type is feature or one of $types, and the name has no random suffix." >&2
+            echo "commit-msg: rename the branch with 'git branch -m <type>/<feature>', then commit again." >&2
+            echo "commit-msg: an example is fix/material-cache-leak (docs/skills/PROJECT.md, Worktrees)." >&2
             exit 1
         fi ;;
 esac
 
 first=$(git stripspace --strip-comments < "$1" | head -n 1)
+case $first in
+    FORCE:\ *) ;;
+    *)
+        dir=$(git rev-parse --path-format=absolute --git-dir)
+        # The main checkout is the checkout whose git folder is the shared one.
+        if [ -n "$CLAUDECODE" ] && [ "$dir" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] &&
+            [ ! -f "$dir/SQUASH_MSG" ] && [ ! -f "$dir/MERGE_HEAD" ]; then
+            echo "commit-msg: this is the main checkout, where an agent makes only the commit of the final merge." >&2
+            echo "commit-msg: commit in the worktree of the branch (AGENTS.md, Work in a worktree)." >&2
+            exit 1
+        fi
+        case $branch in
+            dev)
+                # git merge --squash leaves SQUASH_MSG, and a merge in progress MERGE_HEAD.
+                if [ ! -f "$dir/SQUASH_MSG" ] && [ ! -f "$dir/MERGE_HEAD" ]; then
+                    echo "commit-msg: dev takes no direct commit. Commit on a branch." >&2
+                    echo "commit-msg: then merge the branch with 'git merge --squash <branch>'." >&2
+                    echo "commit-msg: to commit here all the same, start the subject with 'FORCE: '." >&2
+                    exit 1
+                fi ;;
+            main)
+                # The commit of a merge must have dev as the branch that merges in.
+                if [ ! -f "$dir/MERGE_HEAD" ] ||
+                    [ "$(cat "$dir/MERGE_HEAD")" != "$(git rev-parse -q --verify refs/heads/dev)" ]; then
+                    echo "commit-msg: main takes only the merge of dev, through a pull request from dev on GitHub." >&2
+                    echo "commit-msg: no other branch merges into main, and no commit is made on it." >&2
+                    echo "commit-msg: to commit here all the same, start the subject with 'FORCE: '." >&2
+                    exit 1
+                fi ;;
+        esac ;;
+esac
+
+# Only for an agent, which Claude Code marks with CLAUDECODE: the user's own co-author line passes. LC_ALL=C makes grep
+# read bytes, so that the emoji at the start of the line that Claude Code writes does not hide it.
+if [ -n "$CLAUDECODE" ] && git stripspace --strip-comments < "$1" |
+    LC_ALL=C grep -Eiq '^[[:space:]]*Co-Authored-By:|^[^[:alnum:]]*Generated with '; then
+    echo "commit-msg: remove the Co-Authored-By: line and the 'Generated with' line, then commit again." >&2
+    echo "commit-msg: a commit names no co-author and does not hint that the work was generated (AGENTS.md)." >&2
+    exit 1
+fi
+
 case $first in fixup!*|squash!*|amend!*|Merge\ *) exit 0 ;; esac
-printf '%s\n' "$first" | grep -Eq '^(feat|fix|refactor|docs|test|build|ci)!?: [^ ]' && exit 0
+printf '%s\n' "$first" | grep -Eq "^(FORCE: )?($types)!?: [^ ]" && exit 0
 
 echo "commit-msg: start the subject with type: and no scope, such as 'feat: Add ...'." >&2
-echo "commit-msg: types are feat, fix, refactor, docs, test, build and ci (docs/skills/PROJECT.md, Commits)." >&2
+echo "commit-msg: the types are $types (docs/skills/PROJECT.md, Commits)." >&2
 exit 1

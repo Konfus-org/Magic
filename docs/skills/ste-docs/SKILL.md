@@ -1,38 +1,25 @@
----
-name: ste-docs
-description: Writes docs, summaries, replies and code comments in ASD-STE100 Simplified Technical English, with diagrams where they help. Use it on your own, without being asked, each time you write or rewrite a README, guide, design note, skill, XML doc comment or inline comment. Do not load it for a reply, a summary or a plan in the chat: the Writing rules of the agent rules are enough for those.
----
-
 # STE docs
 
-Write documentation, summaries, replies and comments in ASD-STE100 Simplified Technical English (STE). The goal: short text
-that a reader who is not a native speaker understands on the first read.
-
-Use this skill each time you write these, also when the user does not ask for it:
-
-- Docs: README, guide, design note, changelog, API doc, skill, plan.
-- Code comments: XML doc comments (`/// <summary>`) and inline comments (`//`).
-- Rewrites and reviews of docs or comments.
-
-Sections 5 and 6 give the rules for summaries and replies. You do not need to read this skill again for each one.
+Write docs and code comments in ASD-STE100 Simplified Technical English (STE): short text that a reader who is not a
+native speaker understands on the first read.
 
 Do not apply it to code, identifiers, quoted text or quoted error messages.
 
 The examples in this skill are generic. Do not copy their names or facts into real docs. Get names and facts only
 from the real code.
 
-## 1. Steps
+## Steps
 
 1. Find the reader and the purpose. Ask: "What must the reader do or know after this text?"
 2. Sort each part of the text into one of two types:
    - **Procedure:** steps that the reader does, for example install, build or add a dependency.
    - **Description:** what a thing does and how to use it.
-3. Write the text with the rules in section 2.
-4. Do the checklist in section 8 on each paragraph.
+3. Write the text with the [Rules](#rules).
+4. Check each paragraph against each rule before you finish.
 5. When you rewrite a text, keep each fact that the reader needs. Remove the words and facts that the reader does not
    need.
 
-## 2. Rules
+## Rules
 
 ### Content: what it does, not what it uses
 
@@ -45,9 +32,9 @@ from the real code.
 
 ### Words
 
-- Use one word for one meaning. Use one name for one thing. Do not change between synonyms, for example "plugin",
-  "module" and "extension" for the same thing.
-- Use simple, common words. Use the word table in section 3.
+- Use one word for one meaning. Use one name for one thing in all the text. Do not change between synonyms, for
+  example "plugin", "module" and "extension" for the same thing.
+- Use simple, common words. Do not use a word from the left column of the [Word table](#word-table).
 - Technical names are permitted: type names, method names, file names, commands and product names. Write them exactly
   as in the code, in backticks.
 - Do not make a cluster of more than 3 nouns. Break it up with "of", "for" or a short clause.
@@ -58,8 +45,8 @@ from the real code.
 
 ### Verbs
 
-- Use the active voice. Name who or what does the action. In a description, use the passive voice only when the actor
-  is not known or not important.
+- Use the active voice. Name who or what does the action. Do not use the passive voice in a procedure. In a
+  description, use it only when the actor is not known or not important.
 - Use only simple tenses: present, past, future ("will"), and the imperative.
 - Do not use "-ing" forms as verbs or nouns, except in technical names.
   - Bad: "After loading the file, the method starts parsing."
@@ -99,7 +86,12 @@ from the real code.
     `InvalidOperationException`."
 - Use `> **Warning:**` for a risk of lost data or a crash. Use `> **Note:**` for other important information.
 
-## 3. Word table
+### When to break a rule
+
+Break a rule only if the STE text is wrong or not clear, for example a quoted error message or a code identifier with
+"-ing" in it. Do not break a rule only to make the text sound more natural.
+
+## Word table
 
 This is not the full STE dictionary. Use the simple word on the right. If a word is not in the table, use the most
 simple and common word that has the correct meaning.
@@ -130,7 +122,9 @@ simple and common word that has the correct meaning.
 | simply, just, easily, obviously | (remove) |
 | leverages the power of, seamlessly, robust, powerful | (remove) |
 
-## 4. Code comments
+## Code comments
+
+A `<summary>` says what the member does. A remark or an inline comment says why.
 
 ### XML doc comments
 
@@ -138,8 +132,8 @@ simple and common word that has the correct meaning.
   file from disk.") and with a noun phrase or verb for a type ("Sends email messages to one or more recipients.").
 - Do not say what the member uses inside. Do not repeat the member name. Do not describe the code line by line.
 - `<param>` and `<returns>`: a short phrase. Say what the value is, not its type.
-- `<remarks>`: use it only when the reader needs more than the summary to use the member. Follow the rules for
-  descriptions.
+- `<remarks>`: use it only when the reader needs more than the summary to use the member. Say why there. Follow the
+  rules for descriptions.
 - `<exception>`: start with "If": "If `path` is empty."
 - Write a limit for performance or threads as a clear rule: "Do not call this method from more than one thread at a
   time."
@@ -151,30 +145,7 @@ simple and common word that has the correct meaning.
 - Write a limit as a clear rule: "Do not allocate here. This method runs in a hot loop."
 - Start a `TODO` or `HACK` comment with the tag. Then write one sentence about the problem.
 
-## 5. Summaries
-
-- Write what the thing does or what changed first, in one sentence. Then write how to use it, if the reader needs it.
-- Do not list the libraries, patterns or internal types that it uses.
-- Use a vertical list for more than 2 items. Write one item on each line.
-- Each item is one sentence or a short phrase.
-- Keep only the facts that the reader needs. Do not tell the steps that you did, unless the reader asks.
-- Use the same name for each thing as the code and the docs.
-
-## 6. Replies
-
-1. Write the answer or the result first, in one sentence.
-2. Then give only the details that the user needs:
-   - Use a short list for separate items.
-   - Use a table to compare items on the same attributes.
-   - Use a diagram for a flow, a sequence, states or a structure (section 7).
-3. Write a plan as numbered steps, with one action in each step.
-4. Use headings only when the reply has more than three parts.
-5. To give the reason for a decision, use short sentences in the active voice. The other rules can relax there.
-6. Do not repeat what the user can see, such as tool output or a file that you sent.
-7. Do not tell the steps that you did, unless the user asks.
-8. End with one question or one next step, if there is one. Do not end with a list of offers.
-
-## 7. Diagrams
+## Diagrams
 
 Use a diagram when it shows a flow, a sequence, states or a structure better than text.
 
@@ -188,83 +159,9 @@ Use a diagram when it shows a flow, a sequence, states or a structure better tha
 - Do not put subgraphs side by side. Stack them from top to bottom.
 - Write one sentence before the diagram that says what it shows.
 
-### Full-size view
-
 The reader must be able to open each diagram at full size:
 
 1. If your tool can show a diagram that the reader can expand or zoom, use it.
-2. If not, also write the diagram to an HTML file and give the reader the file path. Put the file in a temporary
-   folder, not in the repository. A browser shows the diagram at full width, and the reader can zoom it.
+2. If not, also write the diagram to an HTML file that loads Mermaid, and give the reader the file path. Put the
+   file in a temporary folder, not in the repository.
 3. In a document in the repository, use only the `mermaid` code block. The document viewer shows it.
-
-HTML file for a diagram:
-
-```html
-<!doctype html>
-<meta charset="utf-8">
-<title>Diagram</title>
-<style>body { margin: 0 } .mermaid svg { width: 100vw; max-width: none; height: auto }</style>
-<pre class="mermaid">
-flowchart TD
-    Brief --> Build --> Validate --> Review --> Merge
-    Review -- findings --> Build
-</pre>
-<script type="module">
-    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-    mermaid.initialize({ startOnLoad: true });
-</script>
-```
-
-Example:
-
-```mermaid
-flowchart TD
-    Brief --> Build --> Validate --> Review --> Merge
-    Review -- findings --> Build
-```
-
-## 8. Checklist
-
-Do this on each paragraph before you finish:
-
-- [ ] The text says what the thing does and how to use it.
-- [ ] The text does not say what the thing uses inside, unless the reader must know it.
-- [ ] No fluff: no praise, history or marketing words.
-- [ ] Each sentence in a procedure has 20 words or fewer. Each sentence in a description has 25 words or fewer.
-- [ ] Each paragraph has 6 sentences or fewer and one topic.
-- [ ] Each instruction is a command, with one instruction in each step.
-- [ ] No passive voice in a procedure. Little or no passive voice in a description.
-- [ ] No "-ing" verb forms, except in technical names.
-- [ ] No noun cluster of more than 3 words.
-- [ ] No semicolons.
-- [ ] Each thing has one name in all the text.
-- [ ] No words from the left column of the word table.
-- [ ] Each technical name is in backticks and matches the code.
-
-## 9. Example
-
-This example uses a generic ASP.NET Core app. `IOrderValidator` and `MyValidator` are example names only.
-
-Before. The text has 2 long sentences, and it says what the app uses, not what the validator does:
-
-> In order to facilitate the validation of incoming orders, the application utilizes dependency injection which, upon
-> startup, resolves implementations of `IOrderValidator`; it is important to ensure that each validator is registered
-> in the service collection. Validators that are not registered will subsequently cause an exception to be thrown when
-> the service is being resolved by the container.
-
-After:
-
-> An `IOrderValidator` checks each new order before the application accepts it.
->
-> To add a validator:
->
-> 1. Make a class that implements `IOrderValidator`.
-> 2. Register the class in `Program.cs`: `builder.Services.AddScoped<IOrderValidator, MyValidator>();`
->
-> > **Warning:** If you do not register the class, the application cannot make the validator. The application throws
-> > an `InvalidOperationException`.
-
-## 10. When to break a rule
-
-Break a rule only if the STE text is wrong or not clear, for example a quoted error message or a code identifier with
-"-ing" in it. Do not break a rule only to make the text sound more natural.

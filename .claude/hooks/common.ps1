@@ -57,7 +57,7 @@ function Get-Checkout([string] $path) {
 
 # Whether a branch has a name that a commit is allowed on: dev, main, or <type>/<feature> in kebab-case that does not
 # end in the six random characters that the Claude desktop app adds (docs/skills/PROJECT.md, Worktrees).
-# .githooks/commit-msg applies the same rule: change the two together.
+# .githooks/commit-msg applies the same rule, with the types of .githooks/types: change them together.
 function Test-BranchName([string] $branch) {
     if ($branch -in @('dev', 'main')) { return $true }
     if ($branch -cnotmatch '^(feature|feat|fix|refactor|docs|test|build|ci)/[a-z0-9]+(-[a-z0-9]+)*$') { return $false }
@@ -88,13 +88,11 @@ function Get-Verdict([string] $report) {
 
 # Whether the work of a branch, in its worktree $top, is in its merge target: a merge of the branch into the target
 # changes nothing, which is also true after a squash merge, the target has moved on since, and the worktree has no
-# change that is not committed. A branch with no commit of its own, as its reflog shows, is a slice that just started,
-# so it does not count.
+# change that is not committed. A branch with no commit of its own is a slice that just started, so it does not count.
 function Test-BranchMerged([string] $top, [string] $branch, [string] $target) {
     if (-not $target -or $branch -eq $target) { return $false }
     $merged = [string](Invoke-Git $top @('merge-tree', '--write-tree', $target, $branch))
     return $merged -and $merged -eq [string](Invoke-Git $top @('rev-parse', "$target^{tree}")) -and
         -not (Invoke-Git $top @('status', '--porcelain')) -and
-        [string](Invoke-Git $top @('rev-parse', $branch)) -ne [string](Invoke-Git $top @('rev-parse', $target)) -and
-        @(Invoke-Git $top @('reflog', 'show', '--format=%gs', "refs/heads/$branch")).Count -gt 1
+        [int][string](Invoke-Git $top @('rev-list', '--count', "$target..$branch")) -gt 0
 }

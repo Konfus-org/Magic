@@ -1,0 +1,26 @@
+# Only dev merges into main (docs/skills/PROJECT.md, Branches and Merges). A ruleset on GitHub lets main change only
+# through a pull request and requires this check, which fails a pull request to main from another branch or a fork.
+name: Main source
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Source is dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the branch of the pull request
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" = dev ] && [ "$HEAD_REPOSITORY" = "$REPOSITORY" ]; then exit 0; fi
+          echo "::error::main takes only the merge of dev, and this pull request comes from $HEAD_REPOSITORY:$HEAD_REF."
+          exit 1

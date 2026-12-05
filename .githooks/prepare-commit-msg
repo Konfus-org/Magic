@@ -1,14 +1,15 @@
 #!/bin/sh
 # Starts the commit's subject with type: , the type from the branch's name, which the staged files override or fill in
-# (docs/skills/PROJECT.md, Commits). A subject that already starts with one, or marks a fixup, is left as it is. Git runs it once
-# core.hooksPath names this folder. It never refuses a commit; commit-msg refuses one whose subject still lacks the
-# prefix.
+# (docs/skills/PROJECT.md, Commits). A subject that already starts with one, or marks a fixup, is left as it is. Git
+# runs it once core.hooksPath names this folder. It never refuses a commit; commit-msg refuses one whose subject still
+# lacks the prefix. The file types holds the types.
+types=$(tr -d '\r\n' < "$(dirname "$0")/types")
 message=$1
 case $2 in merge|squash) exit 0 ;; esac
 first=$(head -n 1 "$message")
-case $first in fixup!*|squash!*|amend!*) exit 0 ;; esac
+case $first in fixup!*|squash!*|amend!*|FORCE:\ *) exit 0 ;; esac
 # A typed prefix, even one with a scope, is left for commit-msg to judge.
-printf '%s\n' "$first" | grep -Eq '^(feat|fix|refactor|docs|test|build|ci)(\(.*\))?!?: ' && exit 0
+printf '%s\n' "$first" | grep -Eq "^($types)(\(.*\))?!?: " && exit 0
 
 # What the commit changes against its parent; on an amend, the whole commit's files; on the first commit, every file.
 base=HEAD
@@ -20,10 +21,10 @@ files=$(git -c core.quotepath=off diff --cached --name-only "$base" 2>/dev/null 
 every() { [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq "$1"; }
 
 branch=$(git symbolic-ref --short -q HEAD)
+type=
 case $branch in
     feature/*) type=feat ;;
-    feat/*|fix/*|refactor/*|docs/*|test/*|build/*|ci/*) type=${branch%%/*} ;;
-    *) type= ;;
+    */*) printf '%s\n' "${branch%%/*}" | grep -Eqx "$types" && type=${branch%%/*} ;;
 esac
 if every '\.md$'; then
     type=docs

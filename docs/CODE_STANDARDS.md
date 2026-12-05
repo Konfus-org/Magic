@@ -14,7 +14,7 @@ things:
 - **Databases:** one place that holds state and does little else, such as the assets' database and the ECS's columns.
 - **Services:** what you call, such as `world.Create` and `assets.Find`.
 - **Steps:** work done in an order, as named methods that take values and return values. `Program` and
-  `AssetManager.RunImportAsync` read this way.
+  `AssetIndex.Create` read this way.
 
 - **Nothing glued in.** Almost everything is a gem that a project can replace.
 - **Direct calls, not webs.** Data moves from A to B to C, and the whole flow reads from top to bottom in one place.
@@ -168,7 +168,8 @@ things:
 
 ## Performance
 
-- Outside the frame loop, write the simple version first. Optimise only after you measure in a Debug build.
+- Outside the frame loop, write the simple version first. Optimise only after you measure, in an `Optimize` build and
+  never in a `Debug` build.
 - Nothing that runs every frame uses LINQ, closures or string formatting. Use plain loops and delegates made once.
 - Pass `Span<T>` and `ReadOnlySpan<T>`, not array slices. A type that must stay on the stack is a `ref struct`.
 - Return `ValueTask` from a method that usually finishes synchronously.
@@ -298,7 +299,7 @@ by what the caller does:
 
 ### Naming
 
-- A name reads well as `Class.Member(arguments)`: `AssetManager.Find<Texture>(path)`, `App.Exit()`. Put the action
+- A name reads well as `Class.Member(arguments)`: `FileSystem.ReadText(path)`, `App.Exit()`. Put the action
   first and the subject second (`ReadDomain`). Name what it acts on, also if the name gets longer. If a name doesn't
   make sense without its summary (`Process()`, `_scratch`), rename it.
 - Each verb means one thing:
@@ -320,8 +321,8 @@ by what the caller does:
 
 ### Comments
 
-- Put XML doc comments on types and on members that are not obvious. They say why, not what. `<summary>` and
-  `</summary>` go on their own lines.
+- Put XML doc comments on types and on members that are not obvious. A `<summary>` says what the member does. A
+  `<remarks>` or a `//` comment says why. `<summary>` and `</summary>` go on their own lines.
 - Put a `//` comment above a block whose purpose isn't obvious at a glance (a loop that does two things, a
   calculation, an order that matters, a workaround). It covers the block down to the next blank line. Never restate
   the line.

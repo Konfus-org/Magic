@@ -1,6 +1,12 @@
 #!/bin/sh
 # Hands a push the Git LFS files it must send first (tools/Reference/References).
 # git-lfs writes this hook itself; `git lfs install --manual` prints it for the hooks folder of this repository.
+# Before that, refuses a push from an agent (AGENTS.md, One merge at the end): Claude Code sets CLAUDECODE in the shell
+# of an agent. The deny rules in .claude/settings.json miss a push with an option before it, such as git -C <path> push.
+if [ -n "$CLAUDECODE" ]; then
+    echo "pre-push: an agent never pushes (AGENTS.md). The user pushes." >&2
+    exit 1
+fi
 command -v git-lfs >/dev/null 2>&1 || {
     printf >&2 '\n%s\n\n' "This repository keeps the Cycles reference pictures with Git LFS, and 'git-lfs' is not on your path: install it and run 'git lfs install' one time."
     exit 2

@@ -1,8 +1,3 @@
----
-name: retro
-description: Turns what went wrong in the workflow into a few small edits to AGENTS.md, PROJECT.md or a skill. Use it on your own, without being asked, when a swarm finishes, a slice needed more than two rounds of review, the same fix failed twice, or the user corrects how you work. Also use it when the user asks for a retro.
----
-
 # Retro
 
 1. **Collect what happened.** Read the conversation and the git log. Find these facts:
@@ -14,5 +9,5 @@ description: Turns what went wrong in the workflow into a few small edits to AGE
    more than it saves. Delete or sharpen a rule before you add one.
 3. **Propose three edits or fewer.** For each edit, give the file, the lines before and after, and what the edit
    would have prevented. Do not propose an edit about one task only, or about taste that the docs already cover.
-4. When the user approves, make the edits as a slice at the lowest validation level ([slice skill](../slice/SKILL.md),
-   [PROJECT.md](../PROJECT.md)).
+4. When the user approves, make the edits as a slice ([slice skill](../slice/SKILL.md)), at the lowest `-Change`
+   level that covers them.

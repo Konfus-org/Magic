@@ -258,8 +258,8 @@ pose that Magic found, so the two cameras stand in the same place. A tagged enti
 end a run with a message that names it.
 
 A tool reads the scene from the engine, not from the asset files. The commands that print what the engine knows, and
-how to get their JSON from a headless run, are in the Rendering part of
-[PROJECT.md](skills/PROJECT.md#the-engines-own-commands).
+how to get their JSON from a headless run, are in
+[the rendering values](skills/rendering/VALUES.md#the-engines-own-commands).
 
 These parts of the tools still hold a copy of a rule of the engine's, which the engine can move away from. Read the
 engine's own code before you trust one of them, and replace the copy with a command where you can:

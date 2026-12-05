@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   test:
+    # The ruleset of main on GitHub requires this check by its name (docs/TOOLS.md, Git hooks).
     name: Test
     runs-on: ubuntu-latest
     timeout-minutes: 180

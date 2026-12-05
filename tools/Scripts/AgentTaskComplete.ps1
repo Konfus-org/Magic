@@ -5,8 +5,8 @@ change can affect needs, then a stamp of the exact state it validated, which a g
 
 .DESCRIPTION
 -Change says what the change can affect, and so what must run to show it works (docs/skills/PROJECT.md, Validation). Docs is a change
-to nothing Magic builds or loads, such as Markdown, comments, docstrings and the tool files in tools/Scripts, .claude
-and .githooks: nothing runs, no format among it, and the state is stamped at once. A change with another file is
+to nothing Magic builds or loads, such as Markdown, comments, docstrings and the tool files in tools/Scripts, .claude,
+.githooks and .github: nothing runs, no format among it, and the state is stamped at once. A change with another file is
 refused as Docs, unless every line it changes in a .cs or .slang file is a // comment. Code is any change to what runs, a refactor among them, as a rename can break a lookup by
 name that only a run finds: the tests run too, and the sample project headless. Visual is
 any change that can alter what is drawn: the samples run with a window through every domain instead, which load and
@@ -26,7 +26,8 @@ its type.
 
 With -Hook it is a guard instead, for a tool hook that runs it before a command that merges, with the hook's input
 as JSON on stdin. A git merge in the main checkout passes when the merged branch's last commit has a stamp, so an edit
-after the run, or a pull of new work, needs a new run. Commits, and merges in a worktree, such as a slice into its
+after the run, or a pull of new work, needs a new run. It then runs .claude/hooks/ReviewGuard.ps1 in the same process,
+which needs the QA verdict of the branch to be PASS. Commits, and merges in a worktree, such as a slice into its
 root branch, pass (docs/skills/PROJECT.md, Branches and Merges). It exits 2 with the reason on stderr to refuse, which the agent is shown, and 0 to let the command run; any other
 command, or one it cannot place in a checkout, passes. Runs under pwsh and Windows PowerShell, from any directory.
 
@@ -111,7 +112,7 @@ function Get-CodeChanges([string] $checkout) {
             $lines = @(& git -C $checkout diff -U0 $base -- $_ 2>$null) -match '^(\+(?!\+\+ )|-(?!-- ))'
             return @($lines | Where-Object { $_.Substring(1).Trim() -notmatch '^(//|$)' }).Count -gt 0
         }
-        return @(@($new) + @($changed) | Where-Object { $_ -and $_ -notlike '*.md' -and $_ -notmatch '^(tools/Scripts|\.claude|\.githooks)/' })
+        return @(@($new) + @($changed) | Where-Object { $_ -and $_ -notlike '*.md' -and $_ -notmatch '^(tools/Scripts|\.claude|\.githooks|\.github)/' })
     } finally {
         $ErrorActionPreference = 'Stop'
     }
@@ -262,11 +263,12 @@ $here = [string]$hookInput.cwd
 # merge as git's own command, not git merge-base.
 if ($command -notmatch '\bgit\b(\s+-C\s+\S+)?\s+merge(?![-\w])') { exit 0 }
 
-# The folder the git command runs in: the one a git -C or a cd before it names, else where the command runs.
+# The folder the git command runs in: the one a git -C, a cd or a Set-Location before it names, else where the
+# command runs.
 $folder = $here
 if ($command -match 'git\s+-C\s+(?:"([^"]+)"|''([^'']+)''|(\S+))') {
     $folder = @($Matches[1], $Matches[2], $Matches[3]) | Where-Object { $_ } | Select-Object -First 1
-} elseif ($command -match '\bcd\s+(?:"([^"]+)"|''([^'']+)''|(\S+))') {
+} elseif ($command -match '\b(?:cd|chdir|pushd|sl|Set-Location|Push-Location)\s+(?:-(?:Literal)?Path\s+)?(?:"([^"]+)"|''([^'']+)''|([^\s;&|]+))') {
     $folder = @($Matches[1], $Matches[2], $Matches[3]) | Where-Object { $_ } | Select-Object -First 1
 }
 $folder = ConvertTo-Native $folder
@@ -287,7 +289,17 @@ $branch = $words[0].Trim('"', "'")
 $tree = & git -C $top rev-parse --verify --quiet "$branch^{tree}"
 if ($LASTEXITCODE -ne 0 -or -not $tree) { exit 0 }
 
-if (Test-Path (Get-StampPath $top $tree)) { exit 0 }
+if (Test-Path (Get-StampPath $top $tree)) {
+    # The state is validated. The same process then checks the QA verdict of the branch, with the copy of the check
+    # that is beside this script: the copy in the main checkout can be an older one.
+    $review = Join-Path $PSScriptRoot '../../.claude/hooks/ReviewGuard.ps1'
+    if (-not (Test-Path $review)) {
+        [Console]::Error.WriteLine("The QA check is missing: $review.")
+        exit 2
+    }
+    & $review -Top $top -Branch $branch
+    exit $LASTEXITCODE
+}
 
 [Console]::Error.WriteLine("$branch as its last commit has it was never validated: run tools/Scripts/AgentTaskComplete.ps1 -Change with what the change can affect in the worktree of $branch, open any screenshot it prints and look at it, then try again (docs/skills/PROJECT.md, Branches and Merges). An edit after the run, or a pull of new work, needs a new run.")
 exit 2
