@@ -62,6 +62,10 @@ at most 64 for each (`ConvexHull.MaxPlanes`). `Volume.GetWeight` of Core gives t
 sky occlusion gem's map. The screen-space reflections scale the sky's light where a ray misses in the same way. The
 debug view `ForwardRendering.SkyVolumeWeight` shows how much of the effect holds at each surface.
 
+Each roofed room needs a volume with `SkyOcclusionEffect`. The sky occlusion map holds heights only, so it cannot
+tell a room from the ground under an eave. It takes each roof as thin, so that the ground under an eave has the sky's
+light, and a room with no volume has that light too.
+
 The blend is inside the shape, so place the boxes of `SkyOcclusionEffect` by these rules:
 
 - A face that ends in a wall is at least `BlendDistance` past the wall's inner face, and in front of its outer face.

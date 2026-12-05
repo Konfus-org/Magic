@@ -78,7 +78,7 @@ flowchart LR
 | `Sky` | The sky of the sun's direction, as a cube and behind the world | Godot `ProceduralSkyMaterial` |
 | `SkyLight` | The diffuse and specular light of the sky cube | Bevy `generate.rs` |
 | `ScreenSpaceReflections` | Reflections of what is on the screen, with the sky's light where a ray misses | Bevy SSR |
-| `SkyOcclusion` | The sky's light dimmed under what covers a point, from the scene's heights seen from above | Assassin's Creed 4 World Ambient Occlusion (talk) |
+| `SkyOcclusion` | The part of the sky's light that a point sees, from the scene's heights seen from above | Assassin's Creed 4 World Ambient Occlusion (talk), xarray-spatial's sky-view factor, XeGTAO's slice integral |
 | `TemporalAntiAliasing` | Anti-aliasing over frames | Bevy TAA |
 | `Upscaling` | Upscaling of a picture drawn smaller. Off unless a project lists it | AMD FSR 2.2 |
 | `PostEffects` | Auto exposure, bloom and the AgX tonemap | Bevy |
@@ -112,8 +112,8 @@ as the volumes at the camera blend them. The bloom and the auto exposure take th
 A point effect holds at each point of the world inside the volume, so it shows from outside the volume. Its shader
 implements `IPointEffect` ([Shaders](SHADERS.md#contracts)). The forward renderer blends the params of the volumes at
 each pixel, with a blend at the faces of each box, so a camera that walks in through a door sees no pop. The first
-point effect is `SkyOcclusionEffect`. It scales the sky's light inside a box, where the sky occlusion map leaks, such
-as under the apex of a roof ([ForwardRendering](../src/Gems/Rendering/ForwardRendering/README.md#point-effects)).
+point effect is `SkyOcclusionEffect`. It scales the sky's light inside a box. Each roofed room needs one, because the
+sky occlusion map takes a roof as thin and lets the sky's light in under it ([ForwardRendering](../src/Gems/Rendering/ForwardRendering/README.md#point-effects)).
 
 ## Materials
 

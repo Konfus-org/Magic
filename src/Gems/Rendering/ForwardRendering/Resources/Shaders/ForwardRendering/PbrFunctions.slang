@@ -329,10 +329,16 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     // Environment map light (indirect)
     // The sky's diffuse light comes in along normalize(N + bent normal), as XeGTAO's sample's evaluateIBL reads it.
     EnvironmentMapLight environment_light = environment_map_light(features.environment, lighting_input, normalize(in.N + in.bent_normal), found_diffuse_indirect);
-    float sky_visibility = get_sky_occlusion(features.sky_occlusion, in.world_position.xyz, in.world_normal,
-        (in.flags & MESH_FLAGS_POROUS_TO_SKY_BIT) != 0u);
     // The volumes that scale the sky's light where its occlusion leaks, such as inside a building.
     SkyVolumeLight volumes = get_sky_volumes(view, in.world_position.xyz);
+    // Where the volumes leave none of the sky's light, its occlusion has nothing to scale: a room pays no march.
+    float sky_visibility = 0.0;
+    if (volumes.diffuse > 0.0 || volumes.specular > 0.0 || specular_transmission > 0.0)
+    {
+        sky_visibility = get_sky_occlusion(features.sky_occlusion, in.world_position.xyz, in.world_normal,
+            (in.flags & MESH_FLAGS_POROUS_TO_SKY_BIT) != 0u);
+    }
+
     indirect_diffuse += environment_light.diffuse * diffuse_occlusion * sky_visibility * volumes.diffuse;
     // If screen space reflections are going to be used for this material, only accumulate the diffuse part of the
     // environment map light. The SSR shader will accumulate the specular part (including the environment map fallback

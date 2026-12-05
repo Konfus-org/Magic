@@ -16,6 +16,8 @@
 //   blend constant and destination factor. Bevy blends it into the main texture in a pass of its own.
 // - The deband dither (DEBAND_DITHER, on by default in Bevy) always runs. The output is linear, as Bevy's, and the
 //   forward renderer encodes it into an 8-bit sRGB target.
+// - The black level: the encoded colour goes from the black level to 1, in place of from 0 to 1, so no pixel of the
+//   display is pure black. It adds no light to the scene. Bevy has no such step.
 module "PostEffects/Tonemapping";
 import Core.Heap;
 import Core.Pass;
@@ -38,6 +40,11 @@ public struct TonemappingConstants
     // The blend constant and the destination factor of the bloom's last upsample.
     public float bloom_constant;
     public float bloom_destination_factor;
+    // The darkest colour of the display, in the encoding of this pass (a power of 1 / 2.2). 0 has no black level.
+    public float black_r;
+    public float black_g;
+    public float black_b;
+    public uint pad;
 }
 
 /// powsafe from bevy_render's maths.wesl.
@@ -151,6 +158,8 @@ public void Tonemap(uint3 id : SV_DispatchThreadID)
     float3 output_rgb = tone_mapping(constants, hdr_color, exposure).rgb;
 
     output_rgb = powsafe(output_rgb.rgb, 1.0 / 2.2);
+    float3 black = float3(constants.black_r, constants.black_g, constants.black_b);
+    output_rgb = black + (1.0 - black) * output_rgb;
     output_rgb = output_rgb + screen_space_dither(float2(id.xy) + 0.5);
     // This conversion back to linear space is required because our output texture format is
     // SRGB; the GPU will assume our output is linear and will apply an SRGB conversion.

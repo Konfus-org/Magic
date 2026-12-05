@@ -56,7 +56,9 @@
       {"name": "logs right of the door", "position": {"x": -3070.798, "y": 1151.02, "z": -217.504}},
       {"name": "logs over the window", "position": {"x": -3070.8, "y": 1151.783, "z": -217.502}},
       {"name": "stone footing", "position": {"x": -3071.613, "y": 1149.494, "z": -219.557}},
-      {"name": "roof", "position": {"x": -3070.928, "y": 1152.403, "z": -218.679}}
+      {"name": "roof", "position": {"x": -3070.928, "y": 1152.403, "z": -218.679}},
+      {"name": "grass under the eave", "position": {"x": -3070.340, "y": 1149.72, "z": -217.411}},
+      {"name": "logs under the eave", "position": {"x": -3070.798, "y": 1152.18, "z": -217.504}}
     ]
   },
   {

@@ -33,7 +33,8 @@ flowchart LR
 2. In `ForwardStages.ShadowSetup`, after the whole prepass, the GPU fits the sun's cascades to that frame's depth
    (Sample Distribution Shadow Maps, as MJP's `SetupShadows.hlsl`): `DepthBounds.slang` finds the nearest and farthest
    depth, and `SetupCascades.slang` writes each cascade's row and its map's view row. Then each cascade's box shrinks to
-   the light-space bounds of the samples that it holds (the tight partition bounds of SDSM). Each near plane moves
+   the light-space bounds of the samples that it holds (the tight partition bounds of SDSM). The last cascade holds each
+   surface past its near bound, so that the farthest surface in view is never past each cascade. Each near plane moves
    towards the sun by the sun's depth bias, its normal bias and one texel, so that a receiver that its biases move
    never gets in front of a caster that clamps to the near plane, and by `SunCasterReach`, so that a caster within
    that distance keeps its own depth for the soft shadow. Each far plane moves away from the sun by its normal

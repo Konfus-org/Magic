@@ -254,7 +254,8 @@ still and in motion.
 - **Reject rule:** an open shadow under 10 % of the sunlit light fails. Do not hide a black area with a constant
   fill. Find the light that is missing.
 - **Causes to check:** too little sky light, too few bounces, an albedo that is too low, and an indirect light term
-  that is off.
+  that is off. Also a sky occlusion that gives 0 under each cover: with `SkyOcclusion.IsHorizonOn` off, the grass
+  under the cabin's eave had 0.02 nits, against about 600 in the sun.
 
 ## The camera
 

@@ -27,6 +27,19 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+The part of the sky that a solid point sees (`get_sky_horizons` in `ForwardRendering/SkyOcclusion.slang`, which this
+gem fills) is a port of two sources. Each is used under the MIT licence, whose text is above.
+
+- xarray-spatial (https://github.com/xarray-contrib/xarray-spatial), commit a796dbf79ec813b682cd45c3899ab41ad89800be,
+  Copyright (c) 2020-2026 makepath, MIT: `_svf_cpu` of `xrspatial/sky_view_factor.py`, the march over the heights along
+  each direction and the horizon angle of each.
+- Intel XeGTAO (https://github.com/GameTechDev/XeGTAO), version 1.30, commit a5b1686c, Copyright (C) 2016-2021 Intel
+  Corporation, MIT: the slice integral of `XeGTAO_MainPass` in `Source/Rendering/Shaders/XeGTAO.hlsli`, the weight
+  of an arc of the sky by the normal.
+
+The thin cover has no source. It is Magic's own: a point under a cover takes the cover as a sheet at its height, and
+sees the sky between the far horizon and the edge of the sheet.
+
 The rest of the gem holds no third-party code. It is written from these talks, which give the method and no code:
 
 - Bartlomiej Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather and Atmospheric Effects", Ubisoft, 2014,

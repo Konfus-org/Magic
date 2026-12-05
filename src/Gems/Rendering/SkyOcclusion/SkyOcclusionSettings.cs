@@ -57,4 +57,24 @@ public sealed class SkyOcclusionSettings : ISettings
     /// draws the map once, offline; between redraws the map keeps what it drew, and its centre stays where it was.
     /// </summary>
     public float RedrawDistance { get; set; } = 16;
+
+    /// <summary>
+    /// Gives a solid point the part of the sky that it sees, from the horizons of the heights around it, and takes
+    /// what covers it as a thin sheet, so the ground under an eave sees the sky past the eave's edge. Off, a point
+    /// under a cover sees no sky, as the talk's fade and the cover test give it.
+    /// </summary>
+    public bool IsHorizonOn { get; set; } = true;
+
+    /// <summary>
+    /// The metres from a point to the last step of the march to its horizons. What is farther hides no sky, and a
+    /// cover that does not end within it hides the sky whole.
+    /// </summary>
+    public float HorizonReach { get; set; } = 16;
+
+    /// <summary>
+    /// The steps of the march along each of its 8 directions. The distance of a step grows with the square of its
+    /// index, so the first steps are the nearest together. Each step is one read of the heights, for each texel
+    /// when the map is drawn and for each pixel under a cover.
+    /// </summary>
+    public int HorizonSteps { get; set; } = 12;
 }

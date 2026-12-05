@@ -56,6 +56,8 @@ public sealed class Renderer
 
     private readonly ShaderEntry _blurY;
 
+    private readonly ShaderEntry _bakeHorizons;
+
     private readonly Dictionary<(ShaderTypeArgument, bool), DrawShaders> _shaders = [];
 
     /// <summary>
@@ -79,6 +81,7 @@ public sealed class Renderer
         );
         _blurX = PassShaders.GetEntry(assets, "SkyOcclusion/BlurHeights", "cs_blur_heights_x");
         _blurY = PassShaders.GetEntry(assets, "SkyOcclusion/BlurHeights", "cs_blur_heights_y");
+        _bakeHorizons = PassShaders.GetEntry(assets, "SkyOcclusion/BakeHorizons", "cs_bake_horizons");
     }
 
     /// <summary>
@@ -99,7 +102,10 @@ public sealed class Renderer
             _settings.Depth,
             scene.InstanceCount,
             scene.InstancesVersion,
-            scene.MovedVersion
+            scene.MovedVersion,
+            _settings.IsHorizonOn,
+            _settings.HorizonReach,
+            _settings.HorizonSteps
         );
         state.IsRedrawn =
             state.Drawn != map
@@ -159,7 +165,7 @@ public sealed class Renderer
     /// </summary>
     public ForwardRendering.SkyOcclusion? Render(in RenderFrame frame, RenderGraph graph, in SkyOcclusionInputs input)
     {
-        GpuState shaderState = _gpu.GetState(_vertex, _depthPixel, _blurX, _blurY);
+        GpuState shaderState = _gpu.GetState(_vertex, _depthPixel, _blurX, _blurY, _bakeHorizons);
         if (shaderState == GpuState.Failed)
             frame.Fail(RenderFailure.Shader, "The sky's occlusion is not drawn", "a shader of the gem was not built.");
 
@@ -211,6 +217,14 @@ public sealed class Renderer
             new TextureDescription("Sky occlusion raw heights", size, size, GpuFormat.R32Sfloat),
             view.Index
         );
+        Result<GpuTexture> horizonsFirst = _gpu.GetTexture(
+            new TextureDescription("Sky occlusion horizons first", size, size, GpuFormat.R16G16B16A16Sfloat),
+            view.Index
+        );
+        Result<GpuTexture> horizonsLast = _gpu.GetTexture(
+            new TextureDescription("Sky occlusion horizons last", size, size, GpuFormat.R16G16B16A16Sfloat),
+            view.Index
+        );
         Result<GpuBuffer> viewRow = _gpu.GetBuffer(
             new BufferDescription("Sky occlusion view", Marshal.SizeOf<GpuView>()),
             view.Index
@@ -246,6 +260,8 @@ public sealed class Renderer
             solidDepth,
             solidHeights,
             rawHeights,
+            horizonsFirst,
+            horizonsLast,
             viewRow,
             drawConstants,
             blurConstants,
@@ -273,11 +289,19 @@ public sealed class Renderer
             RawHeights = rawHeights.Value.Id,
             Size = (uint)size,
             UnderBias = _settings.UnderBias,
+            IsHorizonOn = _settings.IsHorizonOn ? 1u : 0u,
+            // A march of no length divides by 0, so its reach is one texel or more.
+            HorizonReach = Math.Max(_settings.HorizonReach, _settings.Extent / size),
+            HorizonSteps = (uint)Math.Max(_settings.HorizonSteps, 1),
+            HorizonsFirst = horizonsFirst.Value.Id,
+            HorizonsLast = horizonsLast.Value.Id,
         };
         state.Reads[0] = occlusionConstants.Value;
         state.Reads[1] = heights.Value;
         state.Reads[2] = solidHeights.Value;
         state.Reads[3] = rawHeights.Value;
+        state.Reads[4] = horizonsFirst.Value;
+        state.Reads[5] = horizonsLast.Value;
         ForwardRendering.SkyOcclusion kept = new(occlusionConstants.Value, state.Reads);
 
         // The map keeps the heights it drew: only the constants that the shading reads are sent again.
@@ -338,6 +362,20 @@ public sealed class Renderer
             GpuTexture.None,
             size
         );
+        // The horizons of each texel in the open, which the shading reads in place of a march for each pixel.
+        if (_settings.IsHorizonOn)
+        {
+            graph
+                .Compute(
+                    "Sky occlusion horizons",
+                    _bakeHorizons,
+                    new GpuConstants(occlusionConstants.Value.Id),
+                    ForwardStages.Lighting
+                )
+                .Reads(occlusionConstants.Value, rawHeights.Value)
+                .Writes(horizonsFirst.Value, horizonsLast.Value)
+                .DispatchOver(size, size);
+        }
 
         state.Drawn = new DrawnMap(
             size,
@@ -346,7 +384,10 @@ public sealed class Renderer
             _settings.Depth,
             scene.InstanceCount,
             scene.InstancesVersion,
-            scene.MovedVersion
+            scene.MovedVersion,
+            _settings.IsHorizonOn,
+            _settings.HorizonReach,
+            _settings.HorizonSteps
         );
         state.DrawnCamera = state.Camera;
         state.DrawnFrame = view.FrameCount;
@@ -531,7 +572,10 @@ public sealed class Renderer
         float Depth,
         int InstanceCount,
         uint InstancesVersion,
-        uint MovedVersion
+        uint MovedVersion,
+        bool IsHorizonOn,
+        float HorizonReach,
+        int HorizonSteps
     );
 
     /// <summary>
@@ -545,7 +589,7 @@ public sealed class Renderer
 
         public readonly float[] TexelSizes = new float[1];
 
-        public readonly GpuResource[] Reads = new GpuResource[4];
+        public readonly GpuResource[] Reads = new GpuResource[6];
 
         public Matrix4x4 ViewFromWorld;
 
@@ -614,4 +658,9 @@ internal record struct SkyOcclusionConstants
     public uint RawHeights;
     public uint Size;
     public float UnderBias;
+    public uint IsHorizonOn;
+    public float HorizonReach;
+    public uint HorizonSteps;
+    public uint HorizonsFirst;
+    public uint HorizonsLast;
 }

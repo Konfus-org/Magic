@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Magic.PostEffects;
@@ -16,4 +17,6 @@ internal record struct TonemappingConstants
     public uint Display;
     public float BloomConstant;
     public float BloomDestinationFactor;
+    public Vector3 Black;
+    public uint Pad;
 }

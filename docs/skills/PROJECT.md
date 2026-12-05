@@ -536,6 +536,7 @@ launch with `-Configure <value>=<off>`:
 | Value | Off | What it turns off |
 | --- | --- | --- |
 | `ShadowMaps.IsSunPenumbraOn` | `false` | The penumbra of the sun's shadow that grows with the caster's distance |
+| `SkyOcclusion.IsHorizonOn` | `false` | The part of the sky that a solid point sees. Off, a point under a cover sees no sky |
 | `ShadowMaps.MaxPointLightShadowMaps` | `0` | The shadows of the point lights |
 | `ShadowMaps.MaxSpotLightShadowMaps` | `0` | The shadows of the spot lights |
 | `Rendering.ContactShadowSteps` | `0` | The sun's contact shadow |

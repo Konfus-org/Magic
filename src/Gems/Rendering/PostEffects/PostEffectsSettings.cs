@@ -132,4 +132,10 @@ public sealed class PostEffectsSettings : ISettings
     /// The height in texels of the bloom's largest level. Its width keeps the picture's shape.
     /// </summary>
     public int BloomMaxMipDimension { get; set; } = 512;
+
+    /// <summary>
+    /// True makes the darkest colour of the display eigengrau, #16161D: the dark grey that the eye sees with no
+    /// light. No pixel is then pure black. It changes the display's colours only, and adds no light to the scene.
+    /// </summary>
+    public bool HasBlackLevel { get; set; } = true;
 }

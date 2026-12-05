@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Drawing;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Assets;
 using Magic.ForwardRendering;
@@ -42,6 +43,15 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
     /// The frames between two reads of the first view's exposure for the middle grey stat.
     /// </summary>
     private const uint MiddleGreyFrames = 16;
+
+    /// <summary>
+    /// Eigengrau, #16161D, in the encoding of the tonemap pass: the darkest colour of the display.
+    /// </summary>
+    private static readonly Vector3 _eigengrau = new(
+        EncodeForTonemap(0x16),
+        EncodeForTonemap(0x16),
+        EncodeForTonemap(0x1D)
+    );
 
     private readonly PostEffectsSettings _settings;
 
@@ -227,6 +237,17 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
         return new DisplayPicture(display.Value);
     }
 
+    /// <summary>
+    /// A byte of an sRGB colour (IEC 61966-2-1) as the tonemap pass encodes it, with a power of 1 / 2.2.
+    /// </summary>
+    private static float EncodeForTonemap(byte srgb)
+    {
+        float encoded = srgb / 255f;
+        float linear = encoded <= 0.04045f ? encoded / 12.92f : MathF.Pow((encoded + 0.055f) / 1.055f, 2.4f);
+
+        return MathF.Pow(linear, 1 / 2.2f);
+    }
+
     private static Size GetLevelSize(Size size, int level) =>
         new(Math.Max(size.Width >> level, 1), Math.Max(size.Height >> level, 1));
 
@@ -371,6 +392,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             Display = display.Value.Id,
             BloomConstant = bloomConstant,
             BloomDestinationFactor = bloomDestination,
+            Black = _settings.HasBlackLevel ? _eigengrau : Vector3.Zero,
         };
         bool isSent =
             graph.Upload(exposureConstants.Value, [exposureRow])

@@ -46,7 +46,11 @@
                 {"name": "Wall -X", "components": {"Transform": {"position": {"x": -1.25, "y": 0, "z": 0}, "scale": {"x": 0.25, "y": 1.25, "z": 1.5}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300061}]}}},
                 {"name": "Wall +X", "components": {"Transform": {"position": {"x": 1.25, "y": 0, "z": 0}, "scale": {"x": 0.25, "y": 1.25, "z": 1.5}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300061}]}}},
                 {"name": "Wall -Z", "components": {"Transform": {"position": {"x": 0, "y": 0, "z": -1.25}, "scale": {"x": 1.5, "y": 1.25, "z": 0.25}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300061}]}}},
-                {"name": "Wall +Z", "components": {"Transform": {"position": {"x": 0, "y": 0, "z": 1.25}, "scale": {"x": 1.5, "y": 1.25, "z": 0.25}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300061}]}}}
+                {"name": "Wall +Z", "components": {"Transform": {"position": {"x": 0, "y": 0, "z": 1.25}, "scale": {"x": 1.5, "y": 1.25, "z": 0.25}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300061}]}}},
+                // The sky occlusion map takes a roof as thin, so it lets the sky's light into a roofed room. This box
+                // takes that light away: each face is 0.1 m into the shell, past the blend and short of the outside.
+                // It stays while the roof is off, so the leak rows find the sun's and the bounced light, not the sky's.
+                {"name": "Sky volume", "components": {"Transform": {"scale": {"x": 2.2, "y": 2.2, "z": 2.2}}, "Volume": {"blendDistance": 0.05}, "PostProcessing": {"effects": [{"id": 300099}]}}}
             ]},
         // A cave 8 m from the leak room: a shell of stonework 1 m thick around a tunnel 3 m wide and 2.5 m high. It
         // goes 12 m in from its mouth, which faces -Z, and turns 90 degrees to +X for 8.5 m more, so the sky does not

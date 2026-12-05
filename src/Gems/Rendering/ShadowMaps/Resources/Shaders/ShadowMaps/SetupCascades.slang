@@ -14,6 +14,7 @@
 //   row that each cascade's map draws with (GpuView), whose inverses are those of an orthographic cascade.
 // - Before the first depth that has a surface (the sky alone), it splits the static bounds of CalculateCascadeBounds,
 //   as the CPU does when it does not fit the cascades.
+// - The far bound of the last fitted cascade is the maximum distance, so that the cascade holds the farthest surface.
 module "ShadowMaps/SetupCascades";
 import Core.Heap;
 import Core.Pass;
@@ -237,7 +238,11 @@ public void cs_setup_cascades(uint3 id : SV_DispatchThreadID)
     float body_diagonal = dot(corners[0] - corners[6], corners[0] - corners[6]);
     float far_diagonal = dot(corners[4] - corners[6], corners[4] - corners[6]);
     float diameter = ceil(sqrt(max(body_diagonal, far_diagonal)));
-    write_cascade(setup, index, far, world_from_light, light_from_world, low, high, diameter);
+    // The last fitted cascade holds each surface past its near bound, as the last cascade of MJP's Mesh.hlsl does: its
+    // far bound is the farthest depth, which the shading finds again with other math. A surface there that came out a
+    // little farther was past each cascade, and the sun lit it through a roof.
+    float bound = is_fitted && index + 1u == setup.cascade_count ? setup.maximum_distance : far;
+    write_cascade(setup, index, bound, world_from_light, light_from_world, low, high, diameter);
 }
 
 // The order-keeping uint of a float, so that an atomic min and max of uints is one of floats of any sign.

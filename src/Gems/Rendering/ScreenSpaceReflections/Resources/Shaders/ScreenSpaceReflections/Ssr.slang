@@ -317,8 +317,10 @@ public void cs_ssr(uint3 id : SV_DispatchThreadID)
     SurfaceOcclusion surface_occlusion = get_surface_occlusion(
         constants.ambient_occlusion, view, position.xy, base_color, N, reflect(-V, N), perceptual_roughness);
     // The gbuffer has no material flags, so a reflected pixel is taken as solid; foliage is too rough to reflect.
-    float sky_occlusion = get_sky_occlusion(constants.sky_occlusion, world_position, N, false);
-    sky_occlusion *= get_sky_volumes(view, world_position).specular;
+    // Where the volumes leave none of the sky's reflection, its occlusion has nothing to scale.
+    float sky_occlusion = get_sky_volumes(view, world_position).specular;
+    if (sky_occlusion > 0.0)
+        sky_occlusion *= get_sky_occlusion(constants.sky_occlusion, world_position, N, false);
     float specular_occlusion = surface_occlusion.specular * sky_occlusion;
 
     // Build a basis for sampling the BRDF.

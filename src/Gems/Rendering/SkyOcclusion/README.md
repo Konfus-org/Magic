@@ -28,13 +28,38 @@ The talk does not give this test.
 The forward shading multiplies the sky's diffuse and specular light by it, and not the light that bounces, as the talk
 applies it to the sky's ambient light only.
 
+## The part of the sky that a point sees
+
+With `SkyOcclusion.IsHorizonOn`, the default, a solid point does not take the fade above. It takes the part of its
+sky that it sees, from 0 to 1:
+
+- A march over the heights before the blur goes along 8 fixed directions, out to `HorizonReach`. In each direction,
+  the highest surface gives the horizon. This is the sky-view factor of xarray-spatial.
+- For a point in the open, the gem bakes the horizons of each texel at the texel's own height when it draws the
+  heights (`BakeHorizons.slang`), into two RGBA16F maps. The shading reads them, so such a pixel does not march.
+  Measured at the cabin outside in Optimize, the march for each pixel cost 6.8 ms of GPU time a frame, and the baked
+  horizons cost 1.4 ms.
+- XeGTAO's slice integral weights the sky over each horizon by the normal of the surface. The sum is divided by the
+  same sum with no horizon, so a wall with open ground before it sees all of its sky.
+- A point under a cover, by the cover test above, takes the cover as a thin sheet and marches for itself, to find
+  the edge of the sheet. It sees the sky between the far horizon and the edge of the sheet. So the ground under an eave, and the wall below it, see the sky past the eave.
+- A cover that does not end within `HorizonReach` hides the sky.
+- The directions are fixed, so the result has no noise and needs no history.
+
+The thin sheet is Magic's own and has no source. A porous point keeps Far Cry 4's fade.
+
+> **Note:** The map holds no walls. With the thin sheet, a point in a room sees the sky under the roof, through the
+> walls. Put a volume with `SkyOcclusionEffect` in each roofed room to block it
+> ([ForwardRendering](../ForwardRendering/README.md#point-effects)).
+
 ```mermaid
 flowchart LR
     V[View from above] --> C[Culling]
     C --> D[Depth of the opaque and masked batches]
     D --> X[Heights, blurred along x]
     X --> Y[Blurred along y]
-    Y --> F[Forward shading: the sky's light]
+    Y --> H[Horizons of each texel]
+    H --> F[Forward shading: the sky's light]
 ```
 
 ## Passes
@@ -43,12 +68,14 @@ flowchart LR
   `Size` texels on a side. The view starts `Above` metres over the camera and ends `Depth` metres under its top.
 - **Blur:** two compute passes in `ForwardStages.Lighting` turn the depth into world heights and blur them with the
   talk's 7x7 Gaussian (weights 1, 6, 15, 20, 15, 6, 1 over 64), along x and then along y, into R32 maps.
+- **Horizons:** one compute pass after the blur marches from each texel of the heights before the blur, and keeps
+  the 8 horizons in two RGBA16F maps.
 
 The talk draws the map one time, offline. The gem draws it again only when one of these is true:
 
 - The camera moved `RedrawDistance` metres or more from where the map was drawn.
 - The scene's instances were replaced, their count changed, or one of them moved.
-- `Size`, `Extent`, `Above` or `Depth` changed.
+- `Size`, `Extent`, `Above`, `Depth`, `IsHorizonOn`, `HorizonReach` or `HorizonSteps` changed.
 - The map was not drawn or kept in the frame before.
 
 Between redraws, the map keeps its heights and its centre.
@@ -73,4 +100,6 @@ Between redraws, the map keeps its heights and its centre.
 ## Settings
 
 `SkyOcclusionSettings`, category `SkyOcclusion`: `Extent` (128 m), `Size` (1024), `Above` (100 m), `Depth` (400 m),
-`NormalOffset` (1 m), `Falloff` (0.25 m), `UnderBias` (0.06 m) and `RedrawDistance` (16 m).
+`NormalOffset` (1 m), `Falloff` (0.25 m), `UnderBias` (0.06 m), `RedrawDistance` (16 m), `IsHorizonOn` (`true`),
+`HorizonReach` (16 m) and `HorizonSteps` (12). With `IsHorizonOn`, a solid point does not use `NormalOffset` and
+`Falloff`.
