@@ -179,8 +179,15 @@ This is a hard rule. Each agent, skill and worker obeys it. No skill or plugin o
 Every task runs in a worktree: its own, or the root's for a slice of an effort. Never edit or commit in the main
 checkout. The final merge is the one exception.
 
-- **Name:** `<type>/<feature>` in kebab-case, for example `fix/material-cache-leak`. Types: `feature`, `fix`,
-  `refactor`, `docs`, `test`, `build`, `ci`. The worktree folder has the branch's name.
+- **Name:** `<type>/<feature>` in kebab-case, for example `fix/material-cache-leak`. This is a hard rule. Types:
+  `feature` or `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `ci`. The worktree folder has the branch's name,
+  but not a folder that the app made.
+  - The feature is two to four words that say what the branch does, as a person names it. Do not add a random
+    suffix, a number or the words of the user's message.
+  - The Claude desktop app makes the worktree and the branch of a new session, with a name such as
+    `feature/wizardly-darwin-fd0890`. When the brief is agreed, rename that branch before the first commit:
+    `git branch -m <type>/<feature>`. Its folder keeps the name that the app gave it.
+  - A commit on a branch with a different name is refused ([Git hooks](../TOOLS.md#git-hooks)).
 - **Start:** start the session from the repository's root, never from a folder in it. Branch as
   [Branches and Merges](#branches-and-merges) says. Title the session with the branch's name, as
   `fix/material-cache-leak`.
@@ -305,7 +312,8 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../TOOLS.md)).
 
 In Claude Code, the agent hooks in `.claude/settings.json` hold the workflow without anyone typing a command:
 
-- Each session, and each `/clear` or compaction, starts with the checkout and its merge target in context.
+- Each session, and each `/clear` or compaction, starts with the checkout and its merge target in context. If the
+  branch's name breaks the rule in [Worktrees](#worktrees), the session also starts with the instruction to rename it.
 - An edit to a file in the main checkout is refused. Starting Claude Code with `MAGIC_ALLOW_MAIN_EDITS=1` allows it
   for that session; only the user sets it.
 - A command that starts Magic other than through the scripts in [Commands](#commands) is refused.

@@ -34,6 +34,8 @@ These rules apply to each task, also when no skill is in use. The detail of each
   problem first. Then enter plan mode, ask the questions together, and wait for the user's yes to the plan.
 - **Work in a worktree.** Make it before the first edit, also when the task started as a question. Never edit or
   commit in the main checkout. The final merge is the one exception (Worktrees).
+- **Name the branch `<type>/<feature>`,** such as `fix/material-cache-leak`. If the app made the branch, rename it
+  before the first commit (Worktrees).
 - **One merge at the end.** Nothing merges into the main checkout's branch before the cleanup branch pass, a QA
   `PASS`, the stamp and the user's yes (the finish skill, Branches and Merges). A review that closes with an approval
   or with no comments is that yes: do not ask again. Never push.

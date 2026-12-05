@@ -55,6 +55,16 @@ function Get-Checkout([string] $path) {
     }
 }
 
+# Whether a branch has a name that a commit is allowed on: dev, main, or <type>/<feature> in kebab-case that does not
+# end in the six random characters that the Claude desktop app adds (docs/skills/PROJECT.md, Worktrees).
+# .githooks/commit-msg applies the same rule: change the two together.
+function Test-BranchName([string] $branch) {
+    if ($branch -in @('dev', 'main')) { return $true }
+    if ($branch -cnotmatch '^(feature|feat|fix|refactor|docs|test|build|ci)/[a-z0-9]+(-[a-z0-9]+)*$') { return $false }
+    $suffix = $branch.Substring($branch.LastIndexOf('-') + 1)
+    return -not ($suffix -cmatch '^[0-9a-f]{6}$' -and $suffix -match '[0-9]')
+}
+
 # Whether a checkout belongs to the repository that this file is in.
 function Test-ThisRepository($checkout) {
     $project = [string](Invoke-Git $PSScriptRoot @('rev-parse', '--path-format=absolute', '--git-common-dir'))

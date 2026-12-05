@@ -2,6 +2,24 @@
 # Refuses a commit whose subject doesn't start with type: , or has a scope, (docs/skills/PROJECT.md, Commits), the same rule the
 # Commits check applies on GitHub. prepare-commit-msg writes the prefix first, so this catches a branch that gives no
 # type and a prefix edited away. Fixups and merge commits pass.
+#
+# Before that, refuses a commit on a branch whose name is not <type>/<feature> in kebab-case, or that ends in the six
+# random characters that the Claude desktop app adds (docs/skills/PROJECT.md, Worktrees). dev, main and a detached HEAD
+# pass. Test-BranchName in .claude/hooks/common.ps1 applies the same rule: change the two together.
+branch=$(git symbolic-ref --short -q HEAD)
+case $branch in
+    ''|dev|main) ;;
+    *)
+        suffix=${branch##*-}
+        if ! printf '%s\n' "$branch" | grep -Eq '^(feature|feat|fix|refactor|docs|test|build|ci)/[a-z0-9]+(-[a-z0-9]+)*$' ||
+            { printf '%s\n' "$suffix" | grep -Eq '^[0-9a-f]{6}$' && printf '%s\n' "$suffix" | grep -q '[0-9]'; }; then
+            echo "commit-msg: '$branch' is not a branch name of the form <type>/<feature>, such as fix/material-cache-leak." >&2
+            echo "commit-msg: types are feature or feat, fix, refactor, docs, test, build and ci, and the name has no random suffix." >&2
+            echo "commit-msg: rename the branch with 'git branch -m <type>/<feature>', then commit again (docs/skills/PROJECT.md, Worktrees)." >&2
+            exit 1
+        fi ;;
+esac
+
 first=$(git stripspace --strip-comments < "$1" | head -n 1)
 case $first in fixup!*|squash!*|amend!*|Merge\ *) exit 0 ;; esac
 printf '%s\n' "$first" | grep -Eq '^(feat|fix|refactor|docs|test|build|ci)!?: [^ ]' && exit 0

@@ -342,6 +342,9 @@ once for each clone. `AgentTaskComplete.ps1` also sets it ([Commits](skills/PROJ
   the branch. If all the staged files are Markdown, CI, build or test files, the type comes from them.
 - `commit-msg` refuses a commit if its subject does not start with `type: `, or if it has a scope such as
   `feat(core): `.
+- `commit-msg` also refuses a commit on a branch whose name is not `<type>/<feature>`, or that ends in six random
+  characters, such as `feature/wizardly-darwin-fd0890` ([Worktrees](skills/PROJECT.md#worktrees)). Rename the branch
+  with `git branch -m <type>/<feature>`. `dev`, `main` and a detached HEAD pass.
 
 ## Tests
 
