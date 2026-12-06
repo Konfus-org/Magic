@@ -10,10 +10,10 @@ namespace Magic.TemporalAntiAliasing;
 
 /// <summary>
 /// Bevy's temporal anti-aliasing (<c>bevy_anti_alias/src/taa/mod.rs</c>): the jitter of each frame, and the resolve of
-/// each view's lit picture with its history.
+/// each view's lit picture with its history, which upscales it to the output's size as Filament's TAA does.
 /// </summary>
 /// <remarks>
-/// The jitter step runs once a frame, before the views, and asks them to draw at their full size. The resolve step
+/// The jitter step runs once a frame, before the views, and asks them to draw <see cref="Upscaling"/> times smaller than their output. The resolve step
 /// runs for each view, and keeps two history textures for each view: it reads one and writes the other, in turn each
 /// frame. Render thread.
 /// </remarks>
@@ -25,19 +25,9 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
     private const float MipBias = -1;
 
     /// <summary>
-    /// Bevy's <c>prepare_taa_jitter</c>: the Halton sequence (2, 3) less 0.5, in pixels.
+    /// How much smaller than its output a view draws, on each axis: Filament's <c>TemporalAntiAliasingOptions.upscaling</c>.
     /// </summary>
-    private static readonly Vector2[] _haltonSequence =
-    [
-        new(0.0f, 0.0f),
-        new(0.0f, -0.16666666f),
-        new(-0.25f, 0.16666669f),
-        new(0.25f, -0.3888889f),
-        new(-0.375f, -0.055555552f),
-        new(0.125f, 0.2777778f),
-        new(-0.125f, -0.2777778f),
-        new(0.375f, 0.055555582f),
-    ];
+    private const float Upscaling = 1.5f;
 
     private readonly TemporalAntiAliasingSettings _settings;
 
@@ -59,7 +49,7 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
     /// Bevy's offset moves the picture right and down for a positive offset, as Magic's views apply it.
     /// </remarks>
     public TemporalJitter? Render(in RenderFrame frame, RenderGraph graph) =>
-        new TemporalJitter(_haltonSequence[frame.Index % (uint)_haltonSequence.Length], 1, MipBias);
+        new TemporalJitter(GetJitter(frame.Index), 1 / Upscaling, MipBias - MathF.Log2(Upscaling));
 
     /// <summary>
     /// The resolve step: Bevy's <c>temporal_anti_alias</c> and <c>prepare_taa_history_textures</c> for one view.
@@ -67,7 +57,7 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
     public ResolvedPicture? Render(in RenderFrame frame, RenderGraph graph, in TaaInputs input)
     {
         ForwardView view = input.View;
-        Size size = view.Size;
+        Size size = view.OutputSize;
         TextureDescription history = new("TAA history 1", size.Width, size.Height, GpuFormat.R16G16B16A16Sfloat);
         Result<GpuTexture> history1 = _gpu.GetTexture(history, view.Index);
         Result<GpuTexture> history2 = _gpu.GetTexture(history with { Name = "TAA history 2" }, view.Index);
@@ -118,6 +108,8 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
             OutHistory = write,
             Reset = view.IsReset ? 1u : 0u,
             CountsHistory = _settings.IsHistoryCounted ? 1u : 0u,
+            Jitter = view.Matrices.Jitter,
+            Scale = size.Width / (float)view.Size.Width,
         };
         if (!graph.Upload(buffer.Value, [constants]))
         {
@@ -133,6 +125,35 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
             .DispatchOver(size.Width, size.Height);
 
         return new ResolvedPicture(output.Value);
+    }
+
+    /// <summary>
+    /// The jitter of frame <paramref name="index"/> in pixels: Filament's <c>HALTON_23_SCALED</c> pattern, the Halton
+    /// sequence (2, 3) less 0.5, which starts again after 8 points for each pixel of the output in a pixel drawn.
+    /// </summary>
+    private static Vector2 GetJitter(uint index)
+    {
+        uint phaseCount = Math.Clamp((uint)MathF.Ceiling(8 * Upscaling * Upscaling), 8, 128);
+        uint point = (index % phaseCount) + 1;
+
+        return new Vector2(GetHalton(point, 2) - 0.5f, GetHalton(point, 3) - 0.5f);
+    }
+
+    /// <summary>
+    /// Point <paramref name="index"/> of the Halton sequence of <paramref name="radix"/>, 0 to 1.
+    /// </summary>
+    private static float GetHalton(uint index, uint radix)
+    {
+        float part = 1;
+        float point = 0;
+        while (index > 0)
+        {
+            part /= radix;
+            point += part * (index % radix);
+            index /= radix;
+        }
+
+        return point;
     }
 }
 
@@ -157,4 +178,6 @@ internal record struct TaaConstants
     public GpuTexture OutHistory;
     public uint Reset;
     public uint CountsHistory;
+    public Vector2 Jitter;
+    public float Scale;
 }

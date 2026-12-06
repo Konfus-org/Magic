@@ -102,9 +102,15 @@ internal sealed class Gems : Disposable
     private readonly Stopwatch _renderClock = new();
 
     /// <summary>
-    /// Set by the render thread each time it has drawn a frame, for the game thread waiting to stay one frame ahead.
+    /// Set by the render thread each time it starts a frame, for the game thread waiting to stay one frame ahead.
     /// </summary>
-    private readonly AutoResetEvent _drawn = new(initialState: false);
+    private readonly AutoResetEvent _taken = new(initialState: false);
+
+    /// <summary>
+    /// The published frame that the render thread took for the frame it draws now. The render thread writes it, and
+    /// the game thread reads it.
+    /// </summary>
+    private uint _takenFrame;
 
     /// <summary>
     /// The gem whose part is the GPU provider, which presents the frame; null when no gem provides one.
@@ -340,8 +346,8 @@ internal sealed class Gems : Disposable
     /// <summary>
     /// One frame: works out the clocks, runs every gem's hooks but
     /// Render in order with the fixed steps the simulation owes, and tells the world the frame is published. Then it waits
-    /// until the render thread has drawn the frame before, so the next frame is worked out while this one draws, and the
-    /// frames run at the render thread's pace. Time begins with the first frame, not with what was loaded before it.
+    /// until the render thread has taken this frame to draw it, so the next frame is worked out while this one draws, and
+    /// the frames run at the render thread's pace. Time begins with the first frame, not with what was loaded before it.
     /// </summary>
     public void Pump()
     {
@@ -391,10 +397,12 @@ internal sealed class Gems : Disposable
         _frameWorkDuration.RecordSince(_frameStart == 0 ? hooksStart : _frameStart);
 
         // The one wait on the render thread in a frame, so the game thread never runs more than a frame ahead of it; the
-        // render thread never waits for this one.
-        while (_world.DrawnFrame + 1 < frame.Index)
+        // render thread never waits for this one. The wait ends when a render frame starts with this frame, not when one
+        // ends: the game thread then has the whole render frame for its next frame. A wait for the end of a render frame
+        // publishes the next frame after the render thread took the old one again, so each frame draws two times.
+        while (Volatile.Read(ref _takenFrame) < frame.Index)
         {
-            _drawn.WaitOne();
+            _taken.WaitOne();
         }
 
         _frameStart = Stopwatch.GetTimestamp();
@@ -416,7 +424,7 @@ internal sealed class Gems : Disposable
             return;
 
         _threads.Stop(EngineThread.Render);
-        _drawn.Dispose();
+        _taken.Dispose();
         for (int i = _loaded.Count - 1; i >= 0; i--)
         {
             Log.Info($"Unloading {_loaded[i].Name}.");
@@ -499,12 +507,14 @@ internal sealed class Gems : Disposable
     /// <summary>
     /// One frame of the render thread, which runs them as fast as the GPU and the display let it, never waiting for the
     /// game thread: every gem's Render into the frame's graph, then the GPU provider's Present of it. It tells the world
-    /// which published frame it drew at least, the gems taking what was published when it began or newer, and wakes the
-    /// game thread if it waits for that. A render frame has no messages.
+    /// which published frame it drew at least, the gems taking what was published when it began or newer. It wakes the
+    /// game thread at its start, if that waits for this frame to be taken. A render frame has no messages.
     /// </summary>
     private void Render()
     {
         uint published = _world.PublishedFrame;
+        Volatile.Write(ref _takenFrame, published);
+        _taken.Set();
         Frame frame = CreateFrame(_renderClock, _renderFrame, timeScale: 1);
         _renderFrame = frame;
         if (frame.Index > 0)
@@ -517,7 +527,6 @@ internal sealed class Gems : Disposable
         // Without a GPU provider, nothing presents what the gems recorded, so it goes.
         _graph.Finish();
         _world.DrawnFrame = published;
-        _drawn.Set();
     }
 
     /// <summary>

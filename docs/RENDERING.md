@@ -1,7 +1,7 @@
 # Rendering
 
 The rendering gems draw the world into the window. The renderer, `ForwardRendering`, keeps the world on the GPU and
-lights it in a forward pass. The other gems add parts of the picture: culling, levels of detail, shadows, ambient
+lights its opaque surfaces in one deferred pass and its glass in forward passes. The other gems add parts of the picture: culling, levels of detail, shadows, ambient
 occlusion, the sky, the light of the sky, the light that bounces, anti-aliasing, upscaling and the post effects. A
 project lists the gems that it wants in its `.magic` file, after `ForwardRendering`.
 
@@ -17,7 +17,7 @@ step that takes a `ForwardView`, or the output of such a step, runs one time for
 ```mermaid
 flowchart LR
     Scene[ForwardRendering scene] -- GpuScene --> View[ForwardRendering view]
-    Jitter[TemporalAntiAliasing or Upscaling] -- TemporalJitter --> View
+    Jitter[TemporalAntiAliasing] -- TemporalJitter --> View
     Scene -- GpuScene --> Lod[LevelsOfDetail]
     Scene -- GpuScene --> Cube[Sky cube]
     Cube -- SkyCube --> SkyLight[SkyLight]
@@ -42,7 +42,7 @@ flowchart LR
     View -- ForwardView --> SsrSettings[ScreenSpaceReflections settings]
     SsrSettings -- ScreenSpaceReflections --> Draw
     Draw -- LitPicture --> Ssr[ScreenSpaceReflections pass]
-    Draw -- LitPicture --> Taa[TemporalAntiAliasing or Upscaling]
+    Draw -- LitPicture --> Taa[TemporalAntiAliasing]
     Draw -- LitPicture --> Post[PostEffects]
     Taa -- ResolvedPicture --> Post
     Post -- DisplayPicture --> Output[ForwardRendering output]
@@ -79,8 +79,7 @@ flowchart LR
 | `SkyLight` | The diffuse and specular light of the sky cube | Bevy `generate.rs` |
 | `ScreenSpaceReflections` | Reflections of what is on the screen, with the sky's light where a ray misses | Bevy SSR |
 | `SkyOcclusion` | The part of the sky's light that a point sees, from the scene's heights seen from above | Assassin's Creed 4 World Ambient Occlusion (talk), xarray-spatial's sky-view factor, XeGTAO's slice integral |
-| `TemporalAntiAliasing` | Anti-aliasing over frames | Bevy TAA |
-| `Upscaling` | Upscaling of a picture drawn smaller. Off unless a project lists it | AMD FSR 2.2 |
+| `TemporalAntiAliasing` | Anti-aliasing over frames, and upscaling of a picture drawn 1.5 times smaller | Bevy TAA, Filament TAA upscaling |
 | `PostEffects` | Auto exposure, bloom and the AgX tonemap | Bevy |
 
 The README of each gem tells its passes and settings.
@@ -124,7 +123,7 @@ material in one of Bevy's phases:
 
 | Phase | Material | How it draws |
 | --- | --- | --- |
-| Opaque | `transparency` is `opaque`, or `alphaMode` is `opaque` | In the prepass, then in the forward pass |
+| Opaque | `transparency` is `opaque`, or `alphaMode` is `opaque` | In the prepass, which writes the surface. One full-screen pass then lights each pixel |
 | Masked | `transparency` is `masked`, or `alphaMode` is `mask` | As opaque, with the pixels under `alphaCutoff` cut out |
 | Transmissive | The shader declares `Translucent = 1`, or `transmission.specular` is more than 0 | After the opaque ones, back to front. It refracts a copy of the opaque picture |
 | Transparent | `transparency` is `transparent`, or `alphaMode` is `blend`, `premultiplied`, `add` or `multiply` | After the transmissive ones, back to front, blended |
@@ -149,8 +148,8 @@ material in one of Bevy's phases:
 ## Cameras and picture size
 
 - Each camera with a target draws one view. A camera without a target draws into the window.
-- `ForwardRendering.Resolution` sets the size of the picture. `RenderScale` draws the world smaller when no upscaling
-  gem asks for a size.
+- `ForwardRendering.Resolution` sets the size of the picture. `RenderScale` draws the world smaller when no gem
+  asks for a size.
 - `ForwardRendering.Ev100` is the exposure of the camera. `PostEffects` adapts it to the light of the scene.
 
 ## Failures

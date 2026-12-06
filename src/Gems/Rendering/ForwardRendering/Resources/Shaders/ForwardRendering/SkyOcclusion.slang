@@ -80,6 +80,9 @@ public struct SkyOcclusionConstants
     // The gem bakes them when it draws the heights (SkyOcclusion/BakeHorizons.slang).
     public TextureRef horizons_first;
     public TextureRef horizons_last;
+    // The part of the sky that each solid surface of the view sees, at half the view's size, in red, with the depth
+    // along the view in green, 0 for none (SkyOcclusion/ScreenVisibility.slang). No texture when the id is 0.
+    public TextureRef screen_visibility;
 }
 
 static const float HALF_PI = 1.5707963267948966;
@@ -88,6 +91,8 @@ static const float PI = 3.141592653589793;
 static const uint HORIZON_DIRECTIONS = 8u;
 // The halvings of the distance between the last step under a cover and the first step past it, to find its edge.
 static const uint COVER_EDGE_STEPS = 3u;
+// The least y of the normal of a surface whose slope the cover test follows: a slope of 60 degrees.
+static const float OWN_SLOPE_LEAST_UP = 0.5;
 
 // The lowest of the four texels of the heights before the blur around uv: the height of the cover over the point, as
 // low as the texels near it let it be, so a point on top of a surface is not under its own texel.
@@ -105,25 +110,59 @@ float get_cover(SkyOcclusionConstants constants, float2 uv)
     return cover;
 }
 
-// XeGTAO's slice integral: the part of a slice from the axis to `angle` that a surface takes, weighted by the cosine
-// to its normal. `n` is the angle from the axis to the normal projected into the slice.
-float get_arc_integral(float angle, float n, float cos_n)
+// One side of a slice through the zenith, for a surface whose normal, projected into the slice, is `n` from the zenith.
+// XeGTAO's slice integral gives the part of the slice from the zenith to an angle that the surface takes, weighted by
+// the cosine to its normal: (cos(n) + 2 * angle * sin(n) - cos(2 * angle - n)) / 4. The weight of an arc is the
+// difference of the integral at its two angles, so the slice keeps only the part that changes with the angle, the
+// edge: 2 * angle * sin(n) - cos(2 * angle - n). An angle is held to the half circle that the surface faces, from low
+// to high, and the edge grows with the angle between the two.
+struct SkySlice
 {
-    return (cos_n + 2.0 * angle * sin(n) - cos(2.0 * angle - n)) / 4.0;
+    float cos_n;
+    float sin_n;
+    float low;
+    float high;
+    // The edge at low and at high.
+    float edge_low;
+    float edge_high;
 }
 
-// The weight of the sky between two angles from the zenith, on one side of a slice, for a surface whose projected
-// normal is `n` from the zenith: the arc is held to the half circle that the surface faces.
-float get_sky_arc(float from_zenith, float to_zenith, float n, float cos_n)
+// The slice of a normal whose projection is cos_n and sin_n. The cosine of 2 * angle - n needs no call at the ends of
+// the half circle: it is cos(n) at the zenith and at the nadir, and -cos(n) a quarter turn from the normal.
+SkySlice get_sky_slice(float n, float cos_n, float sin_n)
 {
-    float low = max(0.0, n - HALF_PI);
-    float high = min(PI, n + HALF_PI);
-    float from = clamp(from_zenith, low, max(low, high));
-    float to = clamp(to_zenith, low, max(low, high));
-    if (to <= from)
-        return 0.0;
+    SkySlice slice;
+    slice.cos_n = cos_n;
+    slice.sin_n = sin_n;
+    slice.low = max(0.0, n - HALF_PI);
+    slice.high = max(slice.low, min(PI, n + HALF_PI));
+    slice.edge_low = 2.0 * slice.low * sin_n - (n > HALF_PI ? -cos_n : cos_n);
+    float cos_high = n >= HALF_PI || n <= -HALF_PI ? cos_n : -cos_n;
+    slice.edge_high = 2.0 * slice.high * sin_n - cos_high;
+    return slice;
+}
 
-    return get_arc_integral(to, n, cos_n) - get_arc_integral(from, n, cos_n);
+// The edge of a slice at the angle from the zenith whose doubled angle has the cosine cos_2a and the sine sin_2a.
+float get_slice_edge(SkySlice slice, float angle, float cos_2a, float sin_2a)
+{
+    if (angle <= slice.low)
+        return slice.edge_low;
+
+    if (angle >= slice.high)
+        return slice.edge_high;
+
+    // cos(2 * angle - n), by the sum of angles.
+    return 2.0 * angle * slice.sin_n - (cos_2a * slice.cos_n + sin_2a * slice.sin_n);
+}
+
+// The edge of a slice at a horizon whose elevation has the tangent `tangent`, 0 or more. The angle from the zenith is
+// a quarter turn less the elevation, so its doubled angle takes its cosine and sine from the tangent with no call.
+float get_horizon_edge(SkySlice slice, float tangent)
+{
+    // A tangent with no limit, as of a sheet that no step found, is the zenith.
+    tangent = min(tangent, 1e6);
+    float inverse = 1.0 / (1.0 + tangent * tangent);
+    return get_slice_edge(slice, HALF_PI - atan(tangent), (tangent * tangent - 1.0) * inverse, 2.0 * tangent * inverse);
 }
 
 // The height over a place of the map for the march: the heights before the blur, with the linear filter. The blur
@@ -148,8 +187,15 @@ struct OpenPart
 // the cover test, so the two ways to see the sky blend over one texel at the edge of a cover, not at a stair of
 // texels. A texel under the point by as much is another surface, such as the ground beside the top of a wall: its
 // horizons look up at the wall, so they get no weight.
-OpenPart get_open_part(SkyOcclusionConstants constants, float2 uv, float height)
+//
+// A surface that faces up and slopes, such as a roof, rises from the point to the texels up its slope. Each texel
+// is held against the height of the surface's own plane at the texel, not against the height of the point, so the
+// slope does not cover its own points. A steep surface, such as a wall, has no such plane in a height map.
+OpenPart get_open_part(SkyOcclusionConstants constants, float2 uv, float height, float3 N)
 {
+    // The rise of the surface's plane for each metre along x and z.
+    float2 slope = N.y > OWN_SLOPE_LEAST_UP ? -N.xz / N.y : float2(0.0);
+    float texel_metres = 1.0 / (float(constants.size) * constants.inverse_extent);
     int last = int(constants.size) - 1;
     float2 at = uv * float(constants.size) - 0.5;
     int2 corner = int2(floor(at));
@@ -164,7 +210,9 @@ OpenPart get_open_part(SkyOcclusionConstants constants, float2 uv, float height)
     {
         int2 offset = int2(i & 1, i >> 1);
         uint2 texel = uint2(clamp(corner + offset, int2(0), int2(last)));
-        float over = constants.raw_heights.Load(texel, 0u).r - height;
+        // The metres from the point to the middle of the texel, without the clamp at the map's edge.
+        float2 to_texel = (float2(corner + offset) - at) * texel_metres;
+        float over = constants.raw_heights.Load(texel, 0u).r - (height + dot(slope, to_texel));
         float2 weights = lerp(1.0 - part, part, float2(offset));
         float weight = weights.x * weights.y;
         covered += weight * saturate(over / bias - 1.0);
@@ -181,11 +229,17 @@ OpenPart get_open_part(SkyOcclusionConstants constants, float2 uv, float height)
     return open;
 }
 
+static const float SQRT_HALF = 0.7071067811865476;
+// The cosine and the sine of each direction's azimuth: 2 * PI * index / HORIZON_DIRECTIONS.
+static const float2 HORIZON_DIRECTION_VECTORS[HORIZON_DIRECTIONS] = {
+    float2(1.0, 0.0), float2(SQRT_HALF, SQRT_HALF), float2(0.0, 1.0), float2(-SQRT_HALF, SQRT_HALF),
+    float2(-1.0, 0.0), float2(-SQRT_HALF, -SQRT_HALF), float2(0.0, -1.0), float2(SQRT_HALF, -SQRT_HALF),
+};
+
 // The direction of the march at index, of HORIZON_DIRECTIONS.
 float2 get_horizon_direction(uint index)
 {
-    float azimuth = 2.0 * PI * float(index) / float(HORIZON_DIRECTIONS);
-    return float2(cos(azimuth), sin(azimuth));
+    return HORIZON_DIRECTION_VECTORS[index];
 }
 
 // The metres from a point to the step of the march at index, from 1 to the count of steps: they grow with the square
@@ -223,9 +277,9 @@ public float get_open_horizon(SkyOcclusionConstants constants, float2 uv, float 
 // The part of its sky that a solid point sees, from 0 to 1, with XeGTAO's weight by the normal. A point that nothing
 // covers takes the baked horizons of its texels. A point under a cover takes the cover as a thin sheet and marches to
 // find its edge.
-float get_sky_horizons(SkyOcclusionConstants constants, float3 world_position, float3 N, float2 uv)
+public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_position, float3 N, float2 uv)
 {
-    OpenPart open = get_open_part(constants, uv, world_position.y);
+    OpenPart open = get_open_part(constants, uv, world_position.y, N);
     float uncovered = open.uncovered;
     // A height more than this over the point covers it, as in the cover test.
     float cover_height = world_position.y + 2.0 * constants.under_bias;
@@ -235,7 +289,19 @@ float get_sky_horizons(SkyOcclusionConstants constants, float3 world_position, f
     for (uint d = 0u; d < HORIZON_DIRECTIONS; d++)
     {
         float2 direction = get_horizon_direction(d);
-        float horizon = d < 4u ? open.horizons_first[d] : open.horizons_last[d - 4u];
+        // The slice of the direction: the zenith is its axis, and the direction its positive side.
+        float along = dot(N.xz, direction);
+        float projected_length = length(float2(N.y, along));
+        if (projected_length < 1e-4)
+            continue;
+
+        // A surface that faces away from the direction and not up sees none of this side of the slice, so the
+        // direction needs no march.
+        float n = atan2(along, N.y);
+        if (n <= -HALF_PI)
+            continue;
+
+        SkySlice slice = get_sky_slice(n, N.y / projected_length, along / projected_length);
         // The largest tangent past the end of the cover, and the least tangent to the sheet of the cover.
         float far_horizon = 0.0;
         float sheet = 1e30;
@@ -288,19 +354,19 @@ float get_sky_horizons(SkyOcclusionConstants constants, float3 world_position, f
             far_horizon = max(far_horizon, rise / distance);
         }
 
-        // The slice of the direction: the zenith is its axis, and the direction its positive side.
-        float along = dot(N.xz, direction);
-        float projected_length = length(float2(N.y, along));
-        if (projected_length < 1e-4)
-            continue;
+        // The weight of an arc is a quarter of the difference of its edges. The zenith is never past low.
+        float weight = 0.25 * projected_length;
+        whole += weight * (get_slice_edge(slice, HALF_PI, -1.0, 0.0) - slice.edge_low);
+        // A point that is all under a cover takes nothing from the baked horizons.
+        if (uncovered > 0.0)
+        {
+            float horizon = d < 4u ? open.horizons_first[d] : open.horizons_last[d - 4u];
+            seen_open += weight * (get_horizon_edge(slice, horizon) - slice.edge_low);
+        }
 
-        float n = atan2(along, N.y);
-        float cos_n = cos(n);
-        whole += projected_length * get_sky_arc(0.0, HALF_PI, n, cos_n);
-        seen_open += projected_length * get_sky_arc(0.0, HALF_PI - atan(horizon), n, cos_n);
         // A cover that does not end within the reach hides the sky of the direction.
         if (!is_under && uncovered < 1.0)
-            seen_covered += projected_length * get_sky_arc(HALF_PI - atan(max(sheet, 0.0)), HALF_PI - atan(far_horizon), n, cos_n);
+            seen_covered += weight * max(get_horizon_edge(slice, far_horizon) - get_horizon_edge(slice, max(sheet, 0.0)), 0.0);
     }
 
     // A surface that faces straight down has no sky to see.
@@ -308,6 +374,59 @@ float get_sky_horizons(SkyOcclusionConstants constants, float3 world_position, f
         return 0.0;
 
     return saturate(lerp(seen_covered, seen_open, uncovered) / whole);
+}
+
+// The depth along the view, in metres at 1 m and as a part of the depth past it, that is an edge for the filter of the
+// half-size map: Filament's bilateralThreshold, 0.05.
+static const float SCREEN_EDGE_DISTANCE = 0.05;
+// The least sum of the weights of the four texels with which the filter gives a value.
+static const float SCREEN_LEAST_WEIGHT = 1e-3;
+
+// The part of the sky that the surface at a pixel sees, from the half-size map of the view: the four texels around
+// the pixel, each weighed by its bilinear weight and by how near its depth is to the pixel's. False when there is no
+// map or no texel of the pixel's surface, such as on glass, which the prepass does not draw.
+//
+// It is the high-quality upsampling of evaluateSSAO in Google Filament, shaders/src/surface_ambient_occlusion.fs,
+// commit 9dd8684df84fe0b4d32a6029a3f0fd9397330395, Apache-2.0 (the SkyOcclusion gem's THIRD-PARTY-NOTICES.md).
+//
+// Changes from the source:
+// - The four texels are loads, and the depth is a channel of the map, not 16 bits in two channels.
+// - A texel of the map stands for the first pixel of its 2 by 2, so the bilinear weights come from the pixel's place
+//   in its 2 by 2, not from a UV.
+// - The edge distance grows with the depth past 1 m. The source's is fixed, so a slope far from the camera, where
+//   texels side by side are far apart in depth, loses each texel.
+// - A texel with no value has no weight, and the least weight of the source is 0 here. So a pixel with no texel of
+//   its own surface is known, and the caller marches for it.
+bool get_screen_sky_visibility(SkyOcclusionConstants constants, float2 frag_coord, float view_z, out float visibility)
+{
+    visibility = 1.0;
+    if (constants.screen_visibility.id == 0u)
+        return false;
+
+    int2 pixel = int2(frag_coord);
+    int2 corner = pixel >> 1;
+    float2 f = float2(pixel & 1) * 0.5;
+    int2 last = int2(constants.screen_visibility.GetSize(0u)) - 1;
+    float edge_distance = 1.0 / (SCREEN_EDGE_DISTANCE * max(view_z, 1.0));
+    float sum = 0.0;
+    float seen = 0.0;
+    [unroll]
+    for (int i = 0; i < 4; i++)
+    {
+        int2 offset = int2(i & 1, i >> 1);
+        float2 weights = lerp(1.0 - f, f, float2(offset));
+        float2 texel = constants.screen_visibility.Load(min(corner + offset, last), 0).rg;
+        float w = (view_z - texel.g) * edge_distance;
+        w = texel.g > 0.0 ? max(0.0, 1.0 - w * w) * weights.x * weights.y : 0.0;
+        sum += w;
+        seen += w * texel.r;
+    }
+
+    if (sum < SCREEN_LEAST_WEIGHT)
+        return false;
+
+    visibility = seen / sum;
+    return true;
 }
 
 // The part of the sky's light that reaches a point with normal N, from 0 to 1. A porous point fades from the solid
@@ -354,4 +473,21 @@ public float get_sky_occlusion(SkyOcclusionRef occlusion, float3 world_position,
     float uncovered = saturate(2.0 - under / max(constants.under_bias, 1e-4));
 
     return min(talk, uncovered);
+}
+
+// get_sky_occlusion for the surface that a pixel of the view draws, at frag_coord and view_z metres along the view. A
+// solid surface takes the half-size map of the view where it has one, and marches only where the map has no texel
+// of the surface.
+public float get_sky_occlusion_at_pixel(SkyOcclusionRef occlusion, float3 world_position, float3 N, bool is_porous,
+    float2 frag_coord, float view_z)
+{
+    if (occlusion.id != 0u && !is_porous)
+    {
+        SkyOcclusionConstants constants = LoadConstants<SkyOcclusionConstants>(occlusion.id);
+        float visibility;
+        if (constants.is_horizon_on != 0u && get_screen_sky_visibility(constants, frag_coord, view_z, visibility))
+            return visibility;
+    }
+
+    return get_sky_occlusion(occlusion, world_position, N, is_porous);
 }

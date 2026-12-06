@@ -20,7 +20,8 @@ namespace Magic.Debugging;
 /// of tags.
 /// </para>
 /// <para>
-/// A histogram shows its mean, its count a second and its maximum. A counter shows its rise and its rise a second.
+/// A histogram shows its mean, its count a second, its 99th percentile and its maximum. A counter shows its rise and
+/// its rise a second.
 /// Other instruments show their latest value. Seconds show as milliseconds and bytes as megabytes. It listens only
 /// while it measures.
 /// </para>
@@ -34,6 +35,14 @@ internal static class MetricsLog
     /// from the start of the process, because a load is over before a command can ask for it.
     /// </summary>
     public const string Load = "load";
+
+    /// <summary>
+    /// The buckets of a histogram's values, from which its 99th percentile comes: <see cref="BucketsPerOctave"/> for
+    /// each doubling, from 2^-<see cref="BucketOctaves"/>/2 up. A percentile is thus within 2.2 % of the true value.
+    /// </summary>
+    private const int BucketsPerOctave = 32;
+
+    private const int BucketOctaves = 48;
 
     /// <summary>
     /// Records the <see cref="Load"/> instruments from the start of the process; null before that.
@@ -104,11 +113,46 @@ internal static class MetricsLog
         return sum.Instrument switch
         {
             Histogram<double> or Histogram<float> or Histogram<long> or Histogram<int> =>
-                $"{name}: {Format(sum.Total / sum.Count, unit)}, {perSecond}, max {Format(sum.Max, unit)}",
+                $"{name}: {Format(sum.Total / sum.Count, unit)}, {perSecond}, p99 {Format(GetPercentile(sum, 0.99), unit)}, max {Format(sum.Max, unit)}",
             Counter<double> or Counter<float> or Counter<long> or Counter<int> =>
                 $"{name}: {Format(sum.Total, unit)}, {Format(sum.Total / seconds, unit)}/s",
             _ => $"{name}: {Format(sum.Latest, unit)}",
         };
+    }
+
+    /// <summary>
+    /// The bucket of <paramref name="value"/>: its place on a scale of <see cref="BucketsPerOctave"/> steps for each
+    /// doubling. A value under or over the scale takes the first or the last bucket.
+    /// </summary>
+    private static int GetBucket(double value)
+    {
+        if (!(value > 0))
+            return 0;
+
+        double place = (Math.Log2(value) + (BucketOctaves / 2)) * BucketsPerOctave;
+
+        return (int)Math.Clamp(place, 0, (BucketOctaves * BucketsPerOctave) - 1);
+    }
+
+    /// <summary>
+    /// The value that <paramref name="part"/> of the measurements of a histogram are under: the top of the bucket that
+    /// holds it, and at most the maximum.
+    /// </summary>
+    private static double GetPercentile(in Sum sum, double part)
+    {
+        if (sum.Buckets is not { } buckets)
+            return sum.Max;
+
+        double wanted = part * sum.Count;
+        long seen = 0;
+        for (int i = 0; i < buckets.Length; i++)
+        {
+            seen += buckets[i];
+            if (seen >= wanted)
+                return Math.Min(sum.Max, Math.Pow(2, ((i + 1.0) / BucketsPerOctave) - (BucketOctaves / 2)));
+        }
+
+        return sum.Max;
     }
 
     /// <summary>
@@ -125,16 +169,24 @@ internal static class MetricsLog
         };
 
     /// <summary>
-    /// What one instrument measured under one set of tags since the last summary.
+    /// What one instrument measured under one set of tags since the last summary. <c>Buckets</c> counts the
+    /// measurements of a histogram in each bucket, and is null for other instruments.
     /// </summary>
-    private readonly record struct Sum(Instrument Instrument, int Count, double Total, double Max, double Latest);
+    private readonly record struct Sum(
+        Instrument Instrument,
+        int Count,
+        double Total,
+        double Max,
+        double Latest,
+        int[]? Buckets
+    );
 
     /// <summary>
     /// Listens to one category's instruments until it is disposed, and sums up what came since the last summary.
     /// </summary>
     /// <remarks>
     /// The threads that record add each measurement to its sum under a lock, so the memory stays flat however long it
-    /// listens.
+    /// listens. A histogram's sum also counts its values in buckets.
     /// </remarks>
     private sealed class Sampler : Disposable
     {
@@ -244,7 +296,18 @@ internal static class MetricsLog
             double measured = double.CreateTruncating(value);
             lock (_lock)
             {
-                Sum sum = _sums.GetValueOrDefault(key, new Sum(instrument, 0, 0, double.MinValue, 0));
+                if (!_sums.TryGetValue(key, out Sum sum))
+                {
+                    bool isHistogram =
+                        instrument.GetType() is { IsGenericType: true } type
+                        && type.GetGenericTypeDefinition() == typeof(Histogram<>);
+                    int[]? buckets = isHistogram ? new int[BucketOctaves * BucketsPerOctave] : null;
+                    sum = new Sum(instrument, 0, 0, double.MinValue, 0, buckets);
+                }
+
+                if (sum.Buckets is { } counts)
+                    counts[GetBucket(measured)]++;
+
                 _sums[key] = sum with
                 {
                     Count = sum.Count + 1,

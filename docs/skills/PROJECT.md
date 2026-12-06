@@ -256,6 +256,7 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../TOOLS.md)).
 | Take a screenshot | `tools/Scripts/Screenshot.ps1 -Project <project> -Commands <commands>`. It runs a project until its world loads and prints the screenshot's path. Use `-Domains` to reach what the samples do not show |
 | Run one test project | `dotnet test --project tests/<Gem>.Tests/<Gem>.Tests.csproj` |
 | Read a value while the app runs | The console command `query <setting>` |
+| Measure against the frame budget | `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>`, in a profiling turn ([Tools](../TOOLS.md#framebudgetps1)) |
 | Take or release a profiling turn | `tools/Scripts/Profiling.ps1` (the [profiling skill](profiling/SKILL.md)) |
 | The visual tests and the reference tools | [The rendering values](rendering/VALUES.md) |
 | The user's review | `plannotator review --base <merge target>`. It opens the change as a diff in the user's browser and returns when they comment or approve. An approval or "no changes requested" ends the review. `plannotator sessions --json` lists the URL and the worktree of each open review |

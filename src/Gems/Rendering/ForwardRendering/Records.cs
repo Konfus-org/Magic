@@ -123,6 +123,18 @@ public readonly record struct GpuScene
     /// the instances' places may be out of date.
     /// </summary>
     public uint MovedVersion { get; init; }
+
+    /// <summary>
+    /// The least corner of the world box around the instances that moved in the frame that
+    /// <see cref="MovedVersion"/> last counted, where they were and where they are. A gem that keeps something of a
+    /// part of the world makes it again only when this box reaches that part.
+    /// </summary>
+    public Vector3 MovedMin { get; init; }
+
+    /// <summary>
+    /// The greatest corner of that box.
+    /// </summary>
+    public Vector3 MovedMax { get; init; }
 }
 
 /// <summary>
@@ -434,13 +446,16 @@ public readonly record struct DrawLists
 /// <see cref="ForwardStages.ShadowSetup"/>, a <c>FittedCascade</c> each (<c>ForwardRendering/Lights.slang</c>), whose
 /// frustums, texel sizes and least caster radii replace those of the first views; none when it fits none.</param>
 /// <param name="FittedCascadeCount">How many of the first views the fitted cascades replace.</param>
+/// <param name="MaskedCount">How many of the first views keep only the casters whose shadow can fall on what the
+/// camera sees. The views after them keep each caster in their frustum, as a map that outlasts the frame needs.</param>
 public readonly record struct ShadowViews(
     ReadOnlyMemory<Matrix4x4> ClipFromWorld,
     ReadOnlyMemory<FrustumPlanes> Frustums,
     ReadOnlyMemory<float> TexelSizes,
     ReadOnlyMemory<float> MinCasterRadii,
     GpuBuffer FittedCascades = default,
-    int FittedCascadeCount = 0
+    int FittedCascadeCount = 0,
+    int MaskedCount = int.MaxValue
 );
 
 /// <summary>
@@ -482,14 +497,12 @@ public readonly record struct AdaptedExposure(GpuBuffer Exposure);
 /// instance to its impostor.</param>
 /// <param name="Vertex">The vertex entry of the quads.</param>
 /// <param name="PrepassPixel">The pixel entry of the prepass, with the targets of the prepass.</param>
-/// <param name="ForwardPixel">The pixel entry of the forward pass, which lights the impostor.</param>
 /// <param name="DepthPixel">The pixel entry of a shadow map, which cuts out the impostor's shape.</param>
 /// <param name="Reads">What the entries read beyond the scene: the atlases.</param>
 public readonly record struct Impostors(
     GpuBuffer Table,
     ShaderEntry Vertex,
     ShaderEntry PrepassPixel,
-    ShaderEntry ForwardPixel,
     ShaderEntry DepthPixel,
     ReadOnlyMemory<GpuResource> Reads
 );

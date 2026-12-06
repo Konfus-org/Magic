@@ -257,6 +257,8 @@ float3 from_ordered(uint3 bits)
     return asfloat(select((bits & 0x80000000u) != 0u, bits & 0x7FFFFFFFu, ~bits));
 }
 
+static const uint PARTITION_PIXEL_STEP = 2u;
+
 // The tight partition bounds of Sample Distribution Shadow Maps (Lauritzen, Salvi and Lefohn, I3D 2011, section 4):
 // each pixel of the camera's depth with a surface widens the light-space box of each cascade whose depth range holds
 // it, the two cascades of a blend included. The box is six ordered uints for each cascade: the min x, y, z, then the max.
@@ -267,15 +269,18 @@ public void cs_partition_bounds(uint3 id : SV_DispatchThreadID)
     CascadeSetup setup = LoadConstants<CascadeSetup>();
     uint2 size;
     setup.depth.Get().GetDimensions(size.x, size.y);
-    if (any(id.xy >= size))
+    // Each PARTITION_PIXEL_STEP-th pixel, the twin of DepthPixelStep in Renderer.cs: tighten_cascades pads each box.
+    // A surface one pixel thin that no sample reads can be outside the box of its cascade.
+    uint2 pixel = id.xy * PARTITION_PIXEL_STEP;
+    if (any(pixel >= size))
         return;
 
-    float depth = setup.depth.Load(id.xy, 0u).r;
+    float depth = setup.depth.Load(pixel, 0u).r;
     if (depth <= 0.0)
         return;
 
     GpuView view = LoadConstants<GpuView>(setup.view);
-    float2 uv = (float2(id.xy) + 0.5) / float2(size);
+    float2 uv = (float2(pixel) + 0.5) / float2(size);
     float3 world = view.position_ndc_to_world(float3(uv_to_ndc(uv), depth));
     float view_z = view.position_world_to_view(world).z;
     float3 light = mul(float4(world, 1.0), transpose(orthonormalize(-setup.direction_to_light))).xyz;

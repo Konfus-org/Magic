@@ -1,6 +1,6 @@
 # Third-party notices
 
-The C# ports in `Clusters.cs`, `Lights.cs` and `Views.cs`, and the shaders in `Resources/Shaders/ForwardRendering/` (`View`, `Scene`, `Lights`, `PbrLighting`, `PbrFunctions`, `MaterialSurface`, `Transmission`, `Mesh`, `Prepass`, `Forward`, `Output` and the seams that other gems fill), are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1: `crates/bevy_pbr` (`render/pbr*.wesl`, `render/mesh*.wesl`, `render/clustered_forward.wesl`, `prepass/`, `transmission/`, `cluster/assign.rs`, `pbr_material.rs` and `material.rs`), `crates/bevy_core_pipeline/src/fullscreen_vertex_shader.wesl` and `crates/bevy_render/src/maths.wesl`. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
+The C# ports in `Clusters.cs`, `Lights.cs` and `Views.cs`, and the shaders in `Resources/Shaders/ForwardRendering/` (`View`, `Scene`, `Lights`, `PbrLighting`, `PbrFunctions`, `MaterialSurface`, `Transmission`, `Mesh`, `Prepass`, `Forward`, `Output` and the seams that other gems fill), are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1: `crates/bevy_pbr` (`render/pbr*.wesl`, `deferred/deferred_lighting.wesl`, `deferred/functions.wesl`, `render/mesh*.wesl`, `render/clustered_forward.wesl`, `prepass/`, `transmission/`, `cluster/assign.rs`, `pbr_material.rs` and `material.rs`), `crates/bevy_core_pipeline/src/fullscreen_vertex_shader.wesl` and `crates/bevy_render/src/maths.wesl`. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
 
 ```
 MIT License
@@ -39,6 +39,14 @@ The point effects of volumes (`Effect/IPointEffect.slang` of the shader library,
 Core's `Volume` component) take their design from Unity's High Definition Render Pipeline local Volume (a box with a
 blend distance and a priority, as its documentation describes it) and from Unreal Engine's lighting volumes, which
 apply at each point. No code of either is copied, so no licence of theirs applies.
+
+## XeGTAO
+
+The normal of a surface from the depths around its pixel, in `Resources/Shaders/ForwardRendering/DepthNormal.slang`,
+is a port of `XeGTAO_CalculateEdges`, `XeGTAO_CalculateNormal` and `XeGTAO_ComputeViewspaceNormal` of Intel XeGTAO
+(https://github.com/GameTechDev/XeGTAO), `Source/Rendering/Shaders/XeGTAO.hlsli`, commit
+e7698f874e90f2516fca26c696ec3cd2c70e505a, Copyright (C) 2016-2021 Intel Corporation, under the MIT licence, whose text
+is above.
 
 ## Filament
 

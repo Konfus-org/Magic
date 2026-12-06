@@ -29,6 +29,13 @@ namespace Magic.GpuCulling;
 public sealed class Renderer : IRender<CullInputs, DrawLists>
 {
     /// <summary>
+    /// How much the camera may magnify a mesh's impostor before the mesh draws itself: a mesh draws as its impostor
+    /// while its bounding sphere covers fewer pixels than this many times the texels of a view of its impostor's
+    /// atlas. The shadow maps never magnify an impostor.
+    /// </summary>
+    private const float CameraImpostorMagnification = 2;
+
+    /// <summary>
     /// Threads in a group of the culling passes, as the shaders' <c>numthreads</c>.
     /// </summary>
     private const int CullGroupSize = 64;
@@ -221,7 +228,8 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             return null;
         }
 
-        ReceiverMasks? masks = GetReceiverMasks(frame, graph, input, shadowViews);
+        int maskedCount = Math.Min(input.Shadows?.MaskedCount ?? 0, shadowViews.Length);
+        ReceiverMasks? masks = GetReceiverMasks(frame, graph, input, shadowViews[..maskedCount]);
         CullConstants row = new()
         {
             View = view.View.Id,
@@ -246,8 +254,8 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             ShadowViewCount = (uint)shadowViews.Length,
             DepthPyramidLevels = (uint)pyramidLevels,
             LodPixelError = _settings.LodPixelError,
-            ShadowLodBias = Math.Max(_settings.ShadowLodBias, 1),
-            ImpostorMagnification = Math.Max(_settings.ImpostorMagnification, 1),
+            ImpostorMagnification = CameraImpostorMagnification,
+            PicturePixelScale = (float)view.Size.Height / Math.Max(view.OutputSize.Height, 1),
             ListCount = (uint)listCount,
             LightViewCount = (uint)lightViewCount,
             ImpostorArguments = impostorArguments.Value.Id,
@@ -257,6 +265,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             FittedCascadeCount = (uint)(input.Shadows?.FittedCascadeCount ?? 0),
             ReceiverMasks = masks?.Masks.Id ?? 0,
             LightClipFromWorld = masks?.ClipFromWorld.Id ?? 0,
+            MaskedViewCount = (uint)maskedCount,
         };
 
         // Bevy's reset_indirect_batch_sets: the instances counted into each draw, and the draws of each batch of each
@@ -654,15 +663,19 @@ internal record struct CullConstants
     public uint LightClipFromWorld;
 
     /// <summary>
-    /// How much coarser a caster may be in a shadow view than on screen (<see cref="GpuCullingSettings.ShadowLodBias"/>).
-    /// </summary>
-    public float ShadowLodBias;
-
-    /// <summary>
-    /// How much an impostor may be magnified before its mesh draws itself
-    /// (<see cref="GpuCullingSettings.ImpostorMagnification"/>).
+    /// How much an impostor may be magnified before its mesh draws itself.
     /// </summary>
     public float ImpostorMagnification;
+
+    /// <summary>
+    /// How many of the first shadow views have a receiver mask (<see cref="ShadowViews.MaskedCount"/>).
+    /// </summary>
+    public uint MaskedViewCount;
+
+    /// <summary>
+    /// The height of the view that the camera draws over the height of the picture: under 1 when a gem upscales.
+    /// </summary>
+    public float PicturePixelScale;
 }
 
 /// <summary>

@@ -10,7 +10,10 @@ GPU use. Other branches build only at idle priority ([Profiling.ps1](../../TOOLS
 - Measure only during a profiling turn. Take it with `tools/Scripts/Profiling.ps1 -Minutes <n>`, at most 20. In a
   swarm, end with `STATE: needs-profiling` to get a turn ([parallelize skill](../parallelize/SKILL.md)).
 - Release the turn when you finish, also when you fail: `tools/Scripts/Profiling.ps1 -Release`.
-- Build and run `Optimize`. Do not compare Debug numbers: Debug has the validation layer and overflow checks.
+- Build and run `Optimize`. Do not compare Debug numbers: Debug has overflow checks and no optimisation.
+- For the frame budget, use `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>`. It measures the 99th
+  percentile frame at three held views of the cabin, and lists the passes that take the most GPU time
+  ([Tools](../../TOOLS.md#framebudgetps1)).
 - Attach a tool to the process of the app by its id. Do not let a tool start the app. The process id is
   `(Get-Process Magic | Where-Object Path -like '<worktree>*').Id`.
 - For GPU and VRAM, do not use `-Headless`. A headless run can use a software device.

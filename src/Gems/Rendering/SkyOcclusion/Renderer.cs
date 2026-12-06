@@ -33,7 +33,7 @@ public readonly record struct SkyOcclusionInputs(
 /// <remarks>
 /// The talk renders the depth from above offline, for a static world. Here it is drawn around the camera, through the
 /// culling, as the sun's cascades are, and drawn again when the camera moves <see cref="SkyOcclusionSettings.RedrawDistance"/>
-/// from where it was drawn, when the scene's instances are replaced or change in count, or when the map was not drawn
+/// from where it was drawn, when the scene's instances are replaced or change in count, when an instance moves within the map, or when the map was not drawn
 /// in the frame before. Between redraws the map keeps its heights, and the views step gives the culling no view. The
 /// talk gives no numbers: the size of the map, the offset along the normal, the fade and the redraw distance are
 /// Magic's settings.
@@ -57,6 +57,8 @@ public sealed class Renderer
     private readonly ShaderEntry _blurY;
 
     private readonly ShaderEntry _bakeHorizons;
+
+    private readonly ShaderEntry _screenVisibility;
 
     private readonly Dictionary<(ShaderTypeArgument, bool), DrawShaders> _shaders = [];
 
@@ -82,6 +84,7 @@ public sealed class Renderer
         _blurX = PassShaders.GetEntry(assets, "SkyOcclusion/BlurHeights", "cs_blur_heights_x");
         _blurY = PassShaders.GetEntry(assets, "SkyOcclusion/BlurHeights", "cs_blur_heights_y");
         _bakeHorizons = PassShaders.GetEntry(assets, "SkyOcclusion/BakeHorizons", "cs_bake_horizons");
+        _screenVisibility = PassShaders.GetEntry(assets, "SkyOcclusion/ScreenVisibility", "cs_screen_visibility");
     }
 
     /// <summary>
@@ -95,6 +98,20 @@ public sealed class Renderer
         float texel = extent / _settings.Size;
         Vector3 camera = input.View.Matrices.Position;
         GpuScene scene = input.Scene;
+        // An instance that moved outside the map leaves its heights as they are.
+        if (scene.MovedVersion != state.MovedVersion)
+        {
+            state.MovedVersion = scene.MovedVersion;
+            Vector2 mapMax = state.WorldMin + new Vector2(state.Drawn.Extent);
+            bool isInMap =
+                scene.MovedMax.X >= state.WorldMin.X
+                && scene.MovedMin.X <= mapMax.X
+                && scene.MovedMax.Z >= state.WorldMin.Y
+                && scene.MovedMin.Z <= mapMax.Y;
+            if (isInMap)
+                state.MovesInMap++;
+        }
+
         DrawnMap map = new(
             _settings.Size,
             extent,
@@ -102,7 +119,7 @@ public sealed class Renderer
             _settings.Depth,
             scene.InstanceCount,
             scene.InstancesVersion,
-            scene.MovedVersion,
+            state.MovesInMap,
             _settings.IsHorizonOn,
             _settings.HorizonReach,
             _settings.HorizonSteps
@@ -165,7 +182,7 @@ public sealed class Renderer
     /// </summary>
     public ForwardRendering.SkyOcclusion? Render(in RenderFrame frame, RenderGraph graph, in SkyOcclusionInputs input)
     {
-        GpuState shaderState = _gpu.GetState(_vertex, _depthPixel, _blurX, _blurY, _bakeHorizons);
+        GpuState shaderState = _gpu.GetState(_vertex, _depthPixel, _blurX, _blurY, _bakeHorizons, _screenVisibility);
         if (shaderState == GpuState.Failed)
             frame.Fail(RenderFailure.Shader, "The sky's occlusion is not drawn", "a shader of the gem was not built.");
 
@@ -225,6 +242,17 @@ public sealed class Renderer
             new TextureDescription("Sky occlusion horizons last", size, size, GpuFormat.R16G16B16A16Sfloat),
             view.Index
         );
+        // A texel of the half-size map stands for 2 by 2 pixels of the view.
+        int screenWidth = (view.Size.Width + 1) / 2;
+        int screenHeight = (view.Size.Height + 1) / 2;
+        Result<GpuTexture> screenVisibility = _gpu.GetTransientTexture(
+            new TextureDescription("Sky visibility", screenWidth, screenHeight, GpuFormat.R16G16Sfloat),
+            view.Index
+        );
+        Result<GpuBuffer> screenConstants = _gpu.GetBuffer(
+            new BufferDescription("Sky visibility constants", Marshal.SizeOf<ScreenVisibilityConstants>()),
+            view.Index
+        );
         Result<GpuBuffer> viewRow = _gpu.GetBuffer(
             new BufferDescription("Sky occlusion view", Marshal.SizeOf<GpuView>()),
             view.Index
@@ -262,6 +290,8 @@ public sealed class Renderer
             rawHeights,
             horizonsFirst,
             horizonsLast,
+            screenVisibility,
+            screenConstants,
             viewRow,
             drawConstants,
             blurConstants,
@@ -295,6 +325,17 @@ public sealed class Renderer
             HorizonSteps = (uint)Math.Max(_settings.HorizonSteps, 1),
             HorizonsFirst = horizonsFirst.Value.Id,
             HorizonsLast = horizonsLast.Value.Id,
+            ScreenVisibility = _settings.IsHorizonOn ? screenVisibility.Value.Id : 0,
+        };
+        ScreenVisibilityConstants screen = new()
+        {
+            View = view.View.Id,
+            Depth = view.Depth.Id,
+            Properties = view.DeferredProperties.Id,
+            Occlusion = occlusionConstants.Value.Id,
+            Target = screenVisibility.Value.Id,
+            Width = (uint)view.Size.Width,
+            Height = (uint)view.Size.Height,
         };
         state.Reads[0] = occlusionConstants.Value;
         state.Reads[1] = heights.Value;
@@ -302,14 +343,19 @@ public sealed class Renderer
         state.Reads[3] = rawHeights.Value;
         state.Reads[4] = horizonsFirst.Value;
         state.Reads[5] = horizonsLast.Value;
+        state.Reads[6] = screenVisibility.Value;
         ForwardRendering.SkyOcclusion kept = new(occlusionConstants.Value, state.Reads);
 
         // The map keeps the heights it drew: only the constants that the shading reads are sent again.
         if (!state.IsRedrawn)
         {
             state.DrawnFrame = view.FrameCount;
-            if (graph.Upload(occlusionConstants.Value, [occlusion]))
+            if (graph.Upload(occlusionConstants.Value, [occlusion]) && graph.Upload(screenConstants.Value, [screen]))
+            {
+                DrawScreenVisibility(graph, view, state, screenConstants.Value, screenWidth, screenHeight);
+
                 return kept;
+            }
 
             state.Drawn = default;
             frame.Fail(RenderFailure.Resource, "The sky's occlusion is not drawn", "the upload ring has no room.");
@@ -340,7 +386,8 @@ public sealed class Renderer
             && graph.Upload(drawConstants.Value, [constants])
             && graph.Upload(blurConstants.Value, [blur])
             && graph.Upload(solidBlurConstants.Value, [solidBlur])
-            && graph.Upload(occlusionConstants.Value, [occlusion]);
+            && graph.Upload(occlusionConstants.Value, [occlusion])
+            && graph.Upload(screenConstants.Value, [screen]);
         if (!isSent)
         {
             state.Drawn = default;
@@ -384,13 +431,14 @@ public sealed class Renderer
             _settings.Depth,
             scene.InstanceCount,
             scene.InstancesVersion,
-            scene.MovedVersion,
+            state.MovesInMap,
             _settings.IsHorizonOn,
             _settings.HorizonReach,
             _settings.HorizonSteps
         );
         state.DrawnCamera = state.Camera;
         state.DrawnFrame = view.FrameCount;
+        DrawScreenVisibility(graph, view, state, screenConstants.Value, screenWidth, screenHeight);
 
         return kept;
     }
@@ -423,6 +471,32 @@ public sealed class Renderer
             Viewport = new Vector4(0, 0, state.Size, state.Size),
             FrameCount = view.FrameCount,
         };
+    }
+
+    /// <summary>
+    /// Makes the half-size map of the part of the sky that each solid surface of the view sees, from the depths of
+    /// the prepass and the maps in <paramref name="state"/>. The forward shading reads it in place of a march for
+    /// each pixel. Without the horizons, the shading does not read it, so the pass does not run.
+    /// </summary>
+    private void DrawScreenVisibility(
+        RenderGraph graph,
+        in ForwardView view,
+        ViewState state,
+        GpuBuffer screenConstants,
+        int width,
+        int height
+    )
+    {
+        if (!_settings.IsHorizonOn)
+            return;
+
+        ReadOnlySpan<GpuResource> reads = state.Reads;
+        graph
+            .Compute("Sky visibility", _screenVisibility, new GpuConstants(screenConstants.Id), ForwardStages.Lighting)
+            .Reads(screenConstants, view.View, view.Depth, view.DeferredProperties)
+            .Reads(reads[..6])
+            .Writes(reads[6])
+            .DispatchOver(width, height);
     }
 
     /// <summary>
@@ -562,8 +636,8 @@ public sealed class Renderer
     }
 
     /// <summary>
-    /// The settings and the instances that a map was drawn with: a change to any of them, or an instance that moved,
-    /// draws it again.
+    /// The settings and the instances that a map was drawn with: a change to any of them, or an instance that moved
+    /// within the map, draws it again.
     /// </summary>
     private readonly record struct DrawnMap(
         int Size,
@@ -572,7 +646,7 @@ public sealed class Renderer
         float Depth,
         int InstanceCount,
         uint InstancesVersion,
-        uint MovedVersion,
+        uint MovesInMap,
         bool IsHorizonOn,
         float HorizonReach,
         int HorizonSteps
@@ -589,7 +663,7 @@ public sealed class Renderer
 
         public readonly float[] TexelSizes = new float[1];
 
-        public readonly GpuResource[] Reads = new GpuResource[6];
+        public readonly GpuResource[] Reads = new GpuResource[7];
 
         public Matrix4x4 ViewFromWorld;
 
@@ -617,6 +691,16 @@ public sealed class Renderer
         public DrawnMap Drawn;
 
         public Vector3 DrawnCamera;
+
+        /// <summary>
+        /// The scene's count of the frames in which an instance moved, as of the last frame.
+        /// </summary>
+        public uint MovedVersion;
+
+        /// <summary>
+        /// Counts the frames in which an instance moved within the map.
+        /// </summary>
+        public uint MovesInMap;
 
         /// <summary>
         /// The frame count of the last frame that drew the map or kept it.
@@ -663,4 +747,20 @@ internal record struct SkyOcclusionConstants
     public uint HorizonSteps;
     public uint HorizonsFirst;
     public uint HorizonsLast;
+    public uint ScreenVisibility;
+}
+
+/// <summary>
+/// The twin of <c>ScreenVisibilityConstants</c> in <c>SkyOcclusion/ScreenVisibility.slang</c>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+internal record struct ScreenVisibilityConstants
+{
+    public uint View;
+    public uint Depth;
+    public uint Properties;
+    public uint Occlusion;
+    public uint Target;
+    public uint Width;
+    public uint Height;
 }

@@ -144,6 +144,11 @@ public struct IndirectParametersNonIndexed
 // The vertices of the quad that an impostor draws as: two triangles.
 static const uint IMPOSTOR_VERTEX_COUNT = 6u;
 
+// How much coarser a caster is in a shadow view than on screen: a factor on the texels or pixels that its level and
+// its impostor switch follow, as Unreal Engine's r.Shadow.FarShadowStaticMeshLODBias. A shadow is softened by its
+// filter and seen only as an outline, so a caster 2 levels coarser draws the same shadow.
+static const float SHADOW_LOD_BIAS = 4.0;
+
 // The parameters for the indirect compute dispatch for the late mesh preprocessing phase.
 public struct LatePreprocessWorkItemIndirectParameters
 {
@@ -217,12 +222,16 @@ public struct CullConstants
     public ArrayRef<uint> receiver_masks;
     // The world to clip matrix of each shadow view, which the receiver mask was made with.
     public ArrayRef<float4x4> light_clip_from_world;
-    // How much coarser a caster may be in a shadow view than on screen: a factor on the texels or pixels that its level
-    // and its impostor switch follow, as Unreal Engine's r.Shadow.FarShadowStaticMeshLODBias. At least 1.
-    public float shadow_lod_bias;
     // How much an impostor may be magnified before its mesh draws itself: the impostor switch takes this many times the
     // texels of its atlas's view. At least 1.
     public float impostor_magnification;
+    // How many of the first shadow views have a receiver mask. A view after them keeps each caster in its frustum,
+    // as a map that is kept across frames needs.
+    public uint masked_view_count;
+    // The pixels of the picture for each pixel that the camera's view draws, along one axis: under 1 when an upscaling
+    // gem makes the picture larger than the view. The levels of detail and the impostor switch follow the pixels of
+    // the picture, so they are the same at each draw size.
+    public float picture_pixel_scale;
 }
 
 // The keys of a list: one for each draw, then one impostor key for each batch.
@@ -338,11 +347,29 @@ bool IsOccluded(GpuView view, GpuInstance instance, GpuMesh mesh, TextureRef dep
     return max_depth_ndc < occluder_depth_ndc;
 }
 
-// The indices that an instance draws into a map whose texels are texel metres across: the coarsest level whose error,
-// times the instance's largest scale, is under the texel times the pixel error.
-InstanceIndices GetInstanceIndicesForTexel(GpuView view, CullConstants constants, GpuInstance instance, GpuMesh mesh, float texel)
+// The pixels of the disc of an instance's bounding sphere that each triangle of a level must have at least. The disc
+// holds about 3 times the pixels that a tree covers, and about half of a mesh's triangles face away or are hidden, so
+// 8 is about 2 pixels for each triangle that shows.
+static const float MIN_DISC_PIXELS_PER_TRIANGLE = 8.0;
+
+// The most indices that a level of an instance may have in a view whose pixels are pixel_metres across at the
+// instance: a finer level has triangles smaller than the pixels can show (Nanite aims at about one triangle for each
+// pixel). A level's error does not say this for foliage: its leaves are many small parts, and a level with half of
+// their triangles is far off from the mesh, so its error allows it only when the tree is as small as its impostor.
+float GetMaxIndices(float bounding_radius, float scale, float pixel_metres)
 {
-    InstanceIndices indices = GetInstanceIndices(view, constants, instance, mesh, false, 1.0, 1.0);
+    float radius = bounding_radius * scale / max(pixel_metres, 1e-9);
+    return 3.0 * 3.14159265 * radius * radius / MIN_DISC_PIXELS_PER_TRIANGLE;
+}
+
+// The indices that an instance draws into a map whose texels are texel metres across: the coarsest level whose error,
+// times the instance's largest scale, is under the texel times the pixel error. With follows_camera, the level is
+// never finer than the camera's. A map that is kept across frames outlasts the camera's place, so it does not follow
+// the camera.
+InstanceIndices GetInstanceIndicesForTexel(GpuView view, CullConstants constants, GpuInstance instance, GpuMesh mesh, float texel, bool follows_camera)
+{
+    // A bias of 0 gives the finest level.
+    InstanceIndices indices = GetInstanceIndices(view, constants, instance, mesh, false, follows_camera ? 1.0 : 0.0, 1.0);
     indices.isImpostor = IsImpostor(constants, instance, mesh, texel, 1.0);
     if (constants.lods.id == 0u || !indices.isDrawn || indices.isImpostor)
         return indices;
@@ -353,10 +380,12 @@ InstanceIndices GetInstanceIndicesForTexel(GpuView view, CullConstants constants
 
     float4x3 m = instance.world_from_local;
     float scale = max(max(length(m[0]), length(m[1])), length(m[2]));
+    float max_indices = GetMaxIndices(mesh.bounding_radius, scale, texel);
     for (uint level = level_count - 1u; level > indices.level; level--)
     {
         GpuMeshLod lod = LoadLod(constants.lods, instance.mesh, level);
-        if (texel * constants.lod_pixel_error >= lod.error * scale)
+        if (texel * constants.lod_pixel_error >= lod.error * scale
+            || float(LoadLod(constants.lods, instance.mesh, level - 1u).index_count) > max_indices)
         {
             indices.first_index = lod.first_index;
             indices.index_count = lod.index_count;
@@ -399,7 +428,7 @@ float GetPixelMetres(GpuView view, GpuInstance instance, GpuMesh mesh)
 InstanceIndices GetInstanceIndices(GpuView view, CullConstants constants, GpuInstance instance, GpuMesh mesh, bool has_impostor, float bias, float magnification)
 {
     InstanceIndices indices = { mesh.first_index, mesh.index_count, 0u, true, false };
-    float e = GetPixelMetres(view, instance, mesh) * bias;
+    float e = GetPixelMetres(view, instance, mesh) * constants.picture_pixel_scale * bias;
     if (has_impostor && IsImpostor(constants, instance, mesh, e, magnification))
     {
         indices.isImpostor = true;
@@ -416,10 +445,12 @@ InstanceIndices GetInstanceIndices(GpuView view, CullConstants constants, GpuIns
 
     float4x3 m = instance.world_from_local;
     float scale = max(max(length(m[0]), length(m[1])), length(m[2]));
+    float max_indices = e > 0.0 ? GetMaxIndices(mesh.bounding_radius, scale, e) : 1e30;
     for (uint level = level_count - 1u; level > 0u; level--)
     {
         GpuMeshLod lod = LoadLod(constants.lods, instance.mesh, level);
-        if (e * constants.lod_pixel_error >= lod.error * scale)
+        if (e * constants.lod_pixel_error >= lod.error * scale
+            || float(LoadLod(constants.lods, instance.mesh, level - 1u).index_count) > max_indices)
         {
             indices.first_index = lod.first_index;
             indices.index_count = lod.index_count;
@@ -593,7 +624,7 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     }
 
     // A shadow view keeps only the casters whose shadow can fall on a surface that the camera sees.
-    bool is_masked = light_view < constants.shadow_view_count && constants.receiver_masks.id != 0u
+    bool is_masked = light_view < constants.masked_view_count && constants.receiver_masks.id != 0u
         && (instance.flags & MESH_FLAGS_NO_FRUSTUM_CULLING_BIT) == 0u;
     if (is_masked && !CastsOnVisibleReceiver(constants, light_view, instance, mesh))
     {
@@ -603,14 +634,15 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
 
     // The levels of detail of an orthographic view of the sun follow its texels: a level whose error is under a texel
     // of the map draws the same map, as meshoptimizer's README picks a level by the pixel of the view that it draws
-    // into. Other views follow the main view's camera, so they draw what the camera sees. A shadow view takes its
-    // casters shadow_lod_bias times coarser, and switches to their impostors that much sooner. It never magnifies an
+    // into. A view of a point or spot light has the finest texel, so it draws each caster at its finest level: its map
+    // is kept across frames. A view with a texel of 0 follows the main view's camera. A shadow view takes its
+    // casters SHADOW_LOD_BIAS times coarser, and switches to their impostors that much sooner. It never magnifies an
     // impostor: the camera's impostor_magnification does not reach the shadow maps.
     GpuView view = LoadConstants<GpuView>(constants.view);
     bool has_impostor = light_view < constants.shadow_view_count;
-    float bias = has_impostor ? constants.shadow_lod_bias : 1.0;
+    float bias = has_impostor ? SHADOW_LOD_BIAS : 1.0;
     InstanceIndices indices = texel > 0.0
-        ? GetInstanceIndicesForTexel(view, constants, instance, mesh, texel * bias)
+        ? GetInstanceIndicesForTexel(view, constants, instance, mesh, texel * bias, light_view < constants.masked_view_count || light_view >= constants.shadow_view_count)
         : GetInstanceIndices(view, constants, instance, mesh, has_impostor, bias, 1.0);
     indices.isImpostor = indices.isImpostor && has_impostor;
     if (!indices.isDrawn)

@@ -93,6 +93,17 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
     public uint MovedVersion { get; private set; }
 
     /// <summary>
+    /// The least corner of the world box around the instances that moved in the frame that <see cref="MovedVersion"/>
+    /// last counted, where they were and where they are.
+    /// </summary>
+    public Vector3 MovedMin { get; private set; }
+
+    /// <summary>
+    /// The greatest corner of that box.
+    /// </summary>
+    public Vector3 MovedMax { get; private set; }
+
+    /// <summary>
     /// Takes in the renderers that came, changed or went.
     /// </summary>
     public void Apply(RendererChanges changes)
@@ -111,8 +122,11 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
                 {
                     tracked.Previous = tracked.Item.WorldFromLocal;
                     tracked.Item = item;
-                    if (tracked.RowCount > 0)
+                    if (tracked.RowCount > 0 && !tracked.IsMoved)
+                    {
+                        tracked.IsMoved = true;
                         _moved.Add(item.Entity);
+                    }
                 }
 
                 continue;
@@ -167,7 +181,8 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
         foreach (Entity entity in _movedBefore)
         {
             ref Tracked tracked = ref CollectionsMarshal.GetValueRefOrNullRef(_tracked, entity);
-            if (!Unsafe.IsNullRef(ref tracked))
+            // What moved again keeps the transform of the last frame, and its rows are written one time, below.
+            if (!Unsafe.IsNullRef(ref tracked) && !tracked.IsMoved)
             {
                 tracked.Previous = tracked.Item.WorldFromLocal;
                 Write(tracked);
@@ -175,11 +190,21 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
         }
 
         if (_moved.Count > 0)
+        {
             MovedVersion++;
+            MovedMin = new Vector3(float.PositiveInfinity);
+            MovedMax = new Vector3(float.NegativeInfinity);
+        }
 
         foreach (Entity entity in _moved)
         {
-            Write(_tracked[entity]);
+            ref Tracked tracked = ref CollectionsMarshal.GetValueRefOrNullRef(_tracked, entity);
+            if (Unsafe.IsNullRef(ref tracked))
+                continue;
+
+            tracked.IsMoved = false;
+            Write(tracked);
+            AddMovedBounds(tracked);
         }
 
         _movedBefore.Clear();
@@ -223,6 +248,7 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
             ref Tracked tracked = ref CollectionsMarshal.GetValueRefOrNullRef(_tracked, entity);
             tracked.FirstRow = Rows.Count;
             tracked.RowCount = 0;
+            tracked.IsMoved = false;
             Ecs.Components.Renderer renderer = tracked.Item.Renderer;
             if (renderer.Model == Handle<Model>.None)
                 continue;
@@ -368,6 +394,34 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
     }
 
     /// <summary>
+    /// Grows the box of what moved by the meshes of an instance, at its last place and at its place now.
+    /// </summary>
+    private void AddMovedBounds(in Tracked tracked)
+    {
+        ReadOnlySpan<GpuInstance> rows = CollectionsMarshal.AsSpan(Rows).Slice(tracked.FirstRow, tracked.RowCount);
+        foreach (ref readonly GpuInstance row in rows)
+        {
+            (Vector3 center, Vector3 halfExtents) = models.GetBounds(row.Mesh);
+            AddMovedBox(center, halfExtents, tracked.Previous);
+            AddMovedBox(center, halfExtents, tracked.Item.WorldFromLocal);
+        }
+    }
+
+    /// <summary>
+    /// Grows the box of what moved by a box of a mesh under a transform: the box around the turned box.
+    /// </summary>
+    private void AddMovedBox(Vector3 center, Vector3 halfExtents, in Matrix4x4 world)
+    {
+        Vector3 worldCenter = Vector3.Transform(center, world);
+        Vector3 reach =
+            (Vector3.Abs(new Vector3(world.M11, world.M12, world.M13)) * halfExtents.X)
+            + (Vector3.Abs(new Vector3(world.M21, world.M22, world.M23)) * halfExtents.Y)
+            + (Vector3.Abs(new Vector3(world.M31, world.M32, world.M33)) * halfExtents.Z);
+        MovedMin = Vector3.Min(MovedMin, worldCenter - reach);
+        MovedMax = Vector3.Max(MovedMax, worldCenter + reach);
+    }
+
+    /// <summary>
     /// The draw group of <paramref name="mesh"/> in <paramref name="batch"/>, numbered as they come until
     /// <see cref="PlaceGroups"/> puts each batch's groups in a row.
     /// </summary>
@@ -467,7 +521,13 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
     /// <summary>
     /// A renderer that the game thread sent: what it is, its last transform, and its rows.
     /// </summary>
-    private record struct Tracked(RendererItem Item, Matrix4x4 Previous, int FirstRow, int RowCount);
+    private record struct Tracked(RendererItem Item, Matrix4x4 Previous, int FirstRow, int RowCount)
+    {
+        /// <summary>
+        /// Whether the renderer is in the list of what moved since the last frame.
+        /// </summary>
+        public bool IsMoved { get; set; }
+    }
 
     /// <summary>
     /// What a batch is: its material shader, its phase, its alpha mode, its sides, and whether it casts shadows.

@@ -13,14 +13,17 @@ public sealed class ShadowMapsSettings : ISettings
 {
     /// <summary>
     /// Texels along an edge of each cascade of the sun and of each spot light's map, as Bevy's
-    /// <c>DirectionalLightShadowMap</c>. A power of two keeps the cascades stable as the camera moves.
+    /// <c>DirectionalLightShadowMap</c>. A power of two keeps the cascades stable as the camera moves. Bevy's default
+    /// is 2048: 1024 draws the cascades in half the time, and the penumbra filter hides the larger texels.
     /// </summary>
-    public int DirectionalShadowMapSize { get; set; } = 2048;
+    public int DirectionalShadowMapSize { get; set; } = 1024;
 
     /// <summary>
     /// Texels along an edge of each of the six faces of a point light's cube, as Bevy's <c>PointLightShadowMap</c>.
+    /// Bevy's default is 1024: the taps of a soft shadow read a map of 512 faster, and the penumbra filter hides the
+    /// larger texels.
     /// </summary>
-    public int PointShadowMapSize { get; set; } = 1024;
+    public int PointShadowMapSize { get; set; } = 512;
 
     /// <summary>
     /// The cascades of the sun's shadow, 1 to 4. More cascades keep more texels near the camera.

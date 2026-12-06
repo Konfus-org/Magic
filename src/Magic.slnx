@@ -40,7 +40,6 @@
     <Project Path="Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.csproj" />
     <Project Path="Gems/Rendering/MeshTiles/MeshTiles.csproj" />
     <Project Path="Gems/Rendering/PostEffects/PostEffects.csproj" />
-    <Project Path="Gems/Rendering/Upscaling/Upscaling.csproj" />
   </Folder>
   <Folder Name="/Docs/">
     <File Path="../AGENTS.md" />

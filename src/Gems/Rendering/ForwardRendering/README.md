@@ -1,8 +1,10 @@
 # ForwardRendering
 
-The renderer. It keeps the world on the GPU and draws each view with Bevy's clustered forward renderer: a depth,
-normal and motion prepass, then the forward passes that light each surface with the clustered lights, the shadows, the
-ambient occlusion, the sky's light and the light that bounces. It shows each view in the window or in a render
+The renderer. It keeps the world on the GPU and draws each view with Bevy's clustered renderer. A prepass writes the
+depth, the normal, the motion and the surface of each opaque and masked mesh. One full-screen pass, Bevy's deferred
+lighting, then lights each pixel with the clustered lights, the shadows, the ambient occlusion, the sky's light and
+the light that bounces. The transmissive and transparent meshes draw after it in forward passes, with the same
+lighting. It shows each view in the window or in a render
 texture. The other rendering gems add to it through records ([Rendering](../../../../docs/RENDERING.md)).
 
 ## Steps
@@ -21,6 +23,7 @@ The renderer needs a culling gem for its `DrawLists`.
 | Part | Source |
 | --- | --- |
 | Clustered lights, PBR lighting, prepass, transmission, alpha modes | Bevy v0.20.1 `bevy_pbr`, MIT or Apache-2.0 |
+| Deferred lighting of the opaque and masked surfaces | Bevy v0.20.1 `deferred/deferred_lighting.wesl` and `deferred/functions.wesl` |
 | Light clusters on the CPU | Bevy's `assign.rs` |
 | Full-screen triangle | Bevy's `fullscreen_vertex_shader` |
 | Failure banner and failure table | Magic's own deferred renderer, on dev |
@@ -42,7 +45,10 @@ mask: Bevy's contact shadows. The forward shading multiplies the light's shadow 
 two surfaces meet that the shadow map is too coarse to hold, such as the seam of a roof and a wall.
 `Rendering.ContactShadowSteps` (8, 0 for none), `ContactShadowLength` (0.3 m) and `ContactShadowThickness` (0.1 m)
 are Bevy's `linear_steps`, `length` and `thickness`. The debug view `ForwardRendering.ContactShadows` shows the mask.
-The pass costs about 0.2 to 0.3 ms at 1600 x 900 in Optimize. A seam whose occluder lies along the light, so that the
+The mask has half the view's size: the pass marches from each second pixel, and writes the depth of that pixel
+beside the light. The forward shading brings the light to its pixel with the depth weights of Filament's
+`evaluateSSAO` (`HalfSize.slang`), so that a shadow does not cross an edge. The pass costs about 0.07 ms at
+1920 x 1080 in Optimize, where the full size cost 0.24 ms. A seam whose occluder lies along the light, so that the
 camera sees it edge on, keeps a little of the leak: the march finds no depth in front of it.
 A surface that the prepass does not draw, such as glass, takes no contact shadow: the mask at its pixel is that of
 the surface behind it.
@@ -90,3 +96,26 @@ logs a warning one time, and the volumes of the highest priority are left out.
 
 - The transmissive and transparent instances are sorted on the CPU and draw the full mesh, not culled.
 - A screenshot is taken before the failure banner.
+
+## Deferred lighting
+
+The prepass is the one pass that draws the geometry of the opaque and masked meshes. It writes these targets:
+
+| Target | Holds |
+| --- | --- |
+| Depth | The depth |
+| Normals | The normal that lights the surface. The alpha is 1 for an instance that is porous to the sky |
+| Motion | The motion of the pixel since the last frame |
+| Deferred base | The base colour in sRGB and the perceptual roughness |
+| Deferred properties | The reflectance, the metallic and the occlusion. The alpha is 1 for a pixel that does not read the half-size map of the sky's occlusion |
+| Color | The emissive light, which the lighting adds to |
+
+The pass `Light surfaces` draws one triangle over the view and lights each pixel from these targets
+(`DrawDeferredLightingPixel` in `Forward.slang`).
+
+Differences from the forward shading of a sorted mesh, which are Bevy's:
+
+- The targets hold no normal of the mesh itself. The shadow bias and the sky's occlusion take the normal of the
+  surface from the depths around the pixel (`DepthNormal.slang`, Intel XeGTAO), which is flat on each triangle.
+- The targets hold no diffuse transmission, so an opaque or masked material has none.
+- The base colour, the roughness, the metallic and the occlusion have 8 bits each.

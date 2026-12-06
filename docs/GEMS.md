@@ -358,7 +358,7 @@ settings of the gem are in `VulkanGraphicsSettings`. `query Window` and `query R
 
 #### Debug and measurements
 
-- In a Debug build, or with the setting `Debug.IsSyncValidationOn`, the gem turns on the Khronos validation layer if
+- With the setting `Debug.IsValidationOn` or `Debug.IsSyncValidationOn`, the gem turns on the Khronos validation layer if
   the Vulkan loader finds it. It logs what the layer reports ([Vulkan validation](DEBUGGING.md#vulkan-validation)).
 - The gem publishes the GPU time of each pass and each frame, and the memory, on its `Magic.Gems.VulkanGraphics` meter.
   The tags of the meter name the Vulkan version, the GPU, its kind and its driver.

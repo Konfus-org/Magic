@@ -33,7 +33,9 @@ flowchart LR
 2. In `ForwardStages.ShadowSetup`, after the whole prepass, the GPU fits the sun's cascades to that frame's depth
    (Sample Distribution Shadow Maps, as MJP's `SetupShadows.hlsl`): `DepthBounds.slang` finds the nearest and farthest
    depth, and `SetupCascades.slang` writes each cascade's row and its map's view row. Then each cascade's box shrinks to
-   the light-space bounds of the samples that it holds (the tight partition bounds of SDSM). The last cascade holds each
+   the light-space bounds of the samples that it holds (the tight partition bounds of SDSM). Both passes that read
+   the depth for the fit read each second pixel in each direction. A surface one pixel thin that no sample reads,
+   such as a twig before a far slope, can then be outside the box of its cascade. The last cascade holds each
    surface past its near bound, so that the farthest surface in view is never past each cascade. Each near plane moves
    towards the sun by the sun's depth bias, its normal bias and one texel, so that a receiver that its biases move
    never gets in front of a caster that clamps to the near plane, and by `SunCasterReach`, so that a caster within
@@ -52,12 +54,15 @@ clamp in each sample. The shading finds each texture by its heap id.
 
 ## Settings
 
-The category is `ShadowMaps`. The defaults are Bevy's.
+The category is `ShadowMaps`. The defaults are Bevy's, but the sizes of the maps. Bevy's `DirectionalShadowMapSize`
+is 2048, and 1024 draws the cascades in half the time with the same picture. Bevy's `PointShadowMapSize` is 1024:
+the 16 taps of a soft shadow read a map of 512 faster, which takes 0.3 ms from the lighting of a room with 2
+lights at 1920 x 1080, and the penumbra filter hides the larger texels.
 
 | Setting | Default | What it sets |
 | --- | --- | --- |
-| `DirectionalShadowMapSize` | 2048 | Texels along an edge of a cascade and of a spot light's map |
-| `PointShadowMapSize` | 1024 | Texels along an edge of a face of a point light's cube |
+| `DirectionalShadowMapSize` | 1024 | Texels along an edge of a cascade and of a spot light's map |
+| `PointShadowMapSize` | 512 | Texels along an edge of a face of a point light's cube |
 | `CascadeCount` | 4 | The cascades of the sun, 1 to 4 |
 | `MinimumDistance` | 0.1 | Metres to the near bound of the first cascade |
 | `MaximumDistance` | 150 | Metres to the far bound of the last cascade |
@@ -66,6 +71,18 @@ The category is `ShadowMaps`. The defaults are Bevy's.
 | `SunCasterReach` | 20 | Metres towards the sun within which a caster keeps its own depth, as Godot's pancake size |
 | `MaxPointLightShadowMaps` | 4 | The point lights that get a cube, in the order of the scene's lights |
 | `MaxSpotLightShadowMaps` | 8 | The spot lights that get a map, in the order of the scene's lights |
+
+The map of a point or spot light is kept from frame to frame. It is drawn again only when one of these changes:
+
+- The light's place, direction, range or angle, or the size of its map.
+- The scene's instances, or an instance that moved within the light's range.
+- The world, or whether there are impostors to draw.
+- The map was not asked for in the frame before, or a shader of one of its passes was not built yet.
+
+A kept map holds each caster in the light's range at its finest level of detail, and the culling gives it no
+receiver mask: it outlasts the camera's place. So its shadows are those of the meshes themselves.
+Measured in Optimize at 1920 x 1080 with 4 point lights, a kept frame has 94 passes in place of 142 and takes about
+0.9 ms less GPU time.
 
 A light beyond the counts casts no shadow. The overlap of the cascades is Bevy's 0.2, which the forward renderer also
 holds.

@@ -12,7 +12,7 @@ progress shows as it happens, which the terminal logger holds back until each pr
 here: tools/Scripts/Format.ps1 formats a change before it is validated, and the build fails on every rule it applies that a
 build can see.
 The tests run against that build, so running them alone (-Only Test) needs one. The Headless step runs every project at
-once without a window under --fail-on-error, each waiting for its world before it types exit, and
+once without a window under --fail-on-error and with the Vulkan validation layer on (Debug.IsValidationOn), each waiting for its world before it types exit, and
 passes when each ends with 0; an error logged during a run exits 2, a run still going after -Seconds is killed and
 fails, and a failed run's last output is printed. The Screenshot step runs
 tools/Scripts/Screenshot.ps1 on each project and prints the images' paths last: open each and look at what it shows
@@ -72,6 +72,8 @@ $screenshots = @()
 # for each to end. Each run's output goes to a file, which is printed only when that run fails. A run still going after
 # -Seconds is killed.
 function Invoke-Headless {
+    # The runs validate their Vulkan calls: the loader must find the layer.
+    Set-ValidationLayerPath
     & (Join-Path $PSScriptRoot 'Profiling.ps1') -Wait
     # The projects run together, as one run: hold one run slot for them all.
     $slot = & (Join-Path $PSScriptRoot 'Profiling.ps1') -Slot
@@ -80,7 +82,7 @@ function Invoke-Headless {
     $runs = foreach ($one in $Project) {
         $projectPath = if ([System.IO.Path]::IsPathRooted($one)) { $one } else { Join-Path $root $one }
         $log = Join-Path ([System.IO.Path]::GetTempPath()) ('Validate-' + [guid]::NewGuid() + '.log')
-        $process = Start-Process -FilePath $magic -ArgumentList "open `"$projectPath`" --headless true --fail-on-error" `
+        $process = Start-Process -FilePath $magic -ArgumentList "open `"$projectPath`" --headless true --fail-on-error --configure `"Debug.IsValidationOn=true`"" `
             -NoNewWindow -PassThru -RedirectStandardInput $commands -RedirectStandardOutput $log
         # Reading the handle keeps the exit code readable after the process ends.
         $null = $process.Handle

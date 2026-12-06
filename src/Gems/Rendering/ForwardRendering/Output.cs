@@ -73,11 +73,13 @@ internal sealed class Fullscreen(AssetManager assets, IGraphicsApi gpu)
         };
 
     public DrawShaders GetShaders(string pixel, BlendMode blend) =>
-        new(_vertex, PassShaders.GetEntry(_assets, "ForwardRendering/Output", pixel, ShaderStage.Pixel))
-        {
-            Blend = blend,
-            Cull = CullMode.None,
-        };
+        GetShaders(PassShaders.GetEntry(_assets, "ForwardRendering/Output", pixel, ShaderStage.Pixel), blend);
+
+    /// <summary>
+    /// The shaders of the triangle with a pixel shader of another module.
+    /// </summary>
+    public DrawShaders GetShaders(ShaderEntry pixel, BlendMode blend) =>
+        new(_vertex, pixel) { Blend = blend, Cull = CullMode.None };
 
     /// <summary>
     /// Asks for the three indices of the triangle, and copies them, which costs 16 bytes a frame.

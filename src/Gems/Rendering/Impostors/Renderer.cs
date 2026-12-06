@@ -43,8 +43,6 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
 
     private readonly ShaderEntry _prepassPixel;
 
-    private readonly ShaderEntry _forwardPixel;
-
     private readonly ShaderEntry _depthPixel;
 
     private readonly ShaderEntry _mip;
@@ -77,7 +75,6 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
         _bakePixel = PassShaders.GetEntry(assets, "Impostors/Bake", "BakeImpostorPixel", ShaderStage.Pixel);
         _drawVertex = PassShaders.GetEntry(assets, "Impostors/Draw", "DrawImpostorVertex", ShaderStage.Vertex);
         _prepassPixel = PassShaders.GetEntry(assets, "Impostors/Draw", "DrawImpostorPrepassPixel", ShaderStage.Pixel);
-        _forwardPixel = PassShaders.GetEntry(assets, "Impostors/Draw", "DrawImpostorForwardPixel", ShaderStage.Pixel);
         _depthPixel = PassShaders.GetEntry(assets, "Impostors/Draw", "DrawImpostorDepthPixel", ShaderStage.Pixel);
         _mip = PassShaders.GetEntry(assets, "Impostors/Mips", "cs_impostor_mip");
     }
@@ -88,7 +85,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
     public ForwardRendering.Impostors? Render(in RenderFrame frame, RenderGraph graph, in ImpostorInputs input)
     {
         GpuScene scene = input.Scene;
-        GpuState state = _gpu.GetState(_drawVertex, _prepassPixel, _forwardPixel, _depthPixel, _bakeVertex, _mip);
+        GpuState state = _gpu.GetState(_drawVertex, _prepassPixel, _depthPixel, _bakeVertex, _mip);
         if (state == GpuState.Failed)
             frame.Fail(RenderFailure.Shader, "The impostors are not drawn", "a shader of the gem was not built.");
 
@@ -187,7 +184,6 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
             table.Value,
             _drawVertex,
             _prepassPixel,
-            _forwardPixel,
             _depthPixel,
             _readArray.AsMemory(0, _reads.Count)
         );

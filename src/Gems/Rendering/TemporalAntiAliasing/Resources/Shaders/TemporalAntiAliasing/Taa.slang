@@ -26,6 +26,11 @@
 //   pass (Source/RenderPasses/SVGFPass/SVGFReproject.ps.slang, commit 95b516307065216b67aa6700c27e3777b3ad3811,
 //   BSD 3-Clause). The source adds 10 for each still frame, so a pixel that came into view keeps about 0.8 of its
 //   first frame after 5 more. Magic's lit picture holds noise that turns each frame, which that first frame shows.
+// - The pass upscales, as Filament's TAA does with its upscaling option (filament/src/materials/antiAliasing/taa/
+//   taa.mat, branch main, Apache-2.0). The history and the targets have the output's size, and view_target is
+//   smaller. From Filament: the pixel of view_target that an output pixel reads, the Lanczos-2 weights of its 3 by 3
+//   neighbours for the jitter, the clamp of the result to the neighbours, the confidence that scales the blend, and
+//   the variance box made wider by the scale. With a scale of 1 the resolve is the source's.
 module "TemporalAntiAliasing/Taa";
 
 import Core.Heap;
@@ -60,6 +65,10 @@ public struct TaaConstants
     public uint reset;
     // 1 when the confidence counts the history's frames (TemporalAntiAliasing.IsHistoryCounted), 0 for the source's.
     public uint counts_history;
+    // The offset of this frame's projection, in pixels of view_target: Filament's jitter.
+    public float2 jitter;
+    // The size of the targets over the size of view_target, 1 or more: Filament's scale.
+    public float scale;
 }
 
 struct Output
@@ -117,6 +126,21 @@ float3 clip_towards_aabb_center(float3 history_color, float3 current_color, floa
     }
 }
 
+// Filament's lanczos2 (filament/src/materials/antiAliasing/taa/taa.mat, Apache-2.0): an approximation of the
+// Lanczos-2 kernel as a polynomial, for x from -2 to 2.
+static const float LANCZOS_T = -0.354377;
+float lanczos2(float x)
+{
+    let x2 = x * x;
+    let a = x2 - 4.0;
+    return -(a * a) * (x2 - 1.0) * (LANCZOS_T * x2 + 1.0) / 16.0;
+}
+
+float3 lanczos2(float3 x)
+{
+    return float3(lanczos2(x.x), lanczos2(x.y), lanczos2(x.z));
+}
+
 float3 sample_history(TaaConstants bindings, float u, float v)
 {
     return bindings.history.SampleLevel(bindings.linear_sampler, float2(u, v), 0.0).rgb;
@@ -131,13 +155,66 @@ float3 sample_view_target(TaaConstants bindings, float2 uv)
 
 Output resolve(TaaConstants bindings, float2 uv)
 {
-    let texture_size = float2(bindings.view_target.GetSize(0u));
-    let texel_size = 1.0 / texture_size;
+    // Magic: the history and the targets have the output's size. view_target, the depth and the motion vectors have
+    // the size that the world draws at, which is smaller when the pass upscales.
+    let input_size = float2(bindings.view_target.GetSize(0u));
+    let texel_size = 1.0 / input_size;
+    let texture_size = float2(bindings.history.GetSize(0u));
+    let is_upscaling = bindings.scale > 1.0;
+
+    // Filament's upscaling: the pixel of view_target that holds this pixel of the output. It does not change with
+    // the jitter, so the 3 by 3 neighbours do not jump from frame to frame.
+    let input_position = uv * input_size;
+    let closest_position = floor(input_position) + 0.5;
+    let input_uv = is_upscaling ? closest_position * texel_size : uv;
 
     // Fetch the current sample
-    let original_color = bindings.view_target.SampleLevel(bindings.nearest_sampler, uv, 0.0);
+    let original_color = bindings.view_target.SampleLevel(bindings.nearest_sampler, input_uv, 0.0);
     var current_color = original_color.rgb;
     current_color = tonemap(current_color);
+
+    // The 3 by 3 neighbours, for the variance clipping and for the upscale.
+    let s_tl = sample_view_target(bindings, input_uv + float2(-texel_size.x, texel_size.y));
+    let s_tm = sample_view_target(bindings, input_uv + float2(0.0, texel_size.y));
+    let s_tr = sample_view_target(bindings, input_uv + float2(texel_size.x, texel_size.y));
+    let s_ml = sample_view_target(bindings, input_uv + float2(-texel_size.x, 0.0));
+    let s_mm = RGB_to_YCoCg(current_color);
+    let s_mr = sample_view_target(bindings, input_uv + float2(texel_size.x, 0.0));
+    let s_bl = sample_view_target(bindings, input_uv + float2(-texel_size.x, -texel_size.y));
+    let s_bm = sample_view_target(bindings, input_uv + float2(0.0, -texel_size.y));
+    let s_br = sample_view_target(bindings, input_uv + float2(texel_size.x, -texel_size.y));
+
+    // Filament's reconstruction of the current sample when it upscales: the 3 by 3 neighbours, each with the
+    // Lanczos-2 weight of its distance from this pixel of the output, in pixels of the output. The jitter moved the
+    // picture, so the centre of a pixel of view_target shows the point that is the jitter before it. The sum of the
+    // weights is the confidence in the sample: it is small when no neighbour is near the pixel.
+    var confidence = 1.0;
+    [branch]
+    if (is_upscaling)
+    {
+        let d = closest_position - bindings.jitter - input_position;
+        let wx = lanczos2(clamp((d.x + float3(-1.0, 0.0, 1.0)) * bindings.scale, -2.0, 2.0));
+        let wy = lanczos2(clamp((d.y + float3(-1.0, 0.0, 1.0)) * bindings.scale, -2.0, 2.0));
+        let sum = (wx.x + wx.y + wx.z) * (wy.x + wy.y + wy.z);
+        var filtered = (s_bl * wx.x + s_bm * wx.y + s_br * wx.z) * wy.x;
+        filtered += (s_ml * wx.x + s_mm * wx.y + s_mr * wx.z) * wy.y;
+        filtered += (s_tl * wx.x + s_tm * wx.y + s_tr * wx.z) * wy.z;
+        filtered = abs(sum) > 0.1 ? filtered / sum : s_mm;
+
+        // Clamp to the neighbours in RGB, against the ringing of the kernel.
+        let c_tl = YCoCg_to_RGB(s_tl);
+        let c_tm = YCoCg_to_RGB(s_tm);
+        let c_tr = YCoCg_to_RGB(s_tr);
+        let c_ml = YCoCg_to_RGB(s_ml);
+        let c_mr = YCoCg_to_RGB(s_mr);
+        let c_bl = YCoCg_to_RGB(s_bl);
+        let c_bm = YCoCg_to_RGB(s_bm);
+        let c_br = YCoCg_to_RGB(s_br);
+        let box_min = min(min(min(c_tl, c_tm), min(c_tr, c_ml)), min(min(current_color, c_mr), min(c_bl, min(c_bm, c_br))));
+        let box_max = max(max(max(c_tl, c_tm), max(c_tr, c_ml)), max(max(current_color, c_mr), max(c_bl, max(c_bm, c_br))));
+        current_color = clamp(YCoCg_to_RGB(filtered), box_min, box_max);
+        confidence = saturate(sum);
+    }
 
     var history_confidence: float;
     [branch]
@@ -191,9 +268,10 @@ Output resolve(TaaConstants bindings, float2 uv)
         let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
         let w3 = f * f * (-0.5 + 0.5 * f);
         let w12 = w1 + w2;
-        let texel_position_0 = (texel_center - 1.0) * texel_size;
-        let texel_position_3 = (texel_center + 2.0) * texel_size;
-        let texel_position_12 = (texel_center + (w2 / w12)) * texel_size;
+        let history_texel_size = 1.0 / texture_size;
+        let texel_position_0 = (texel_center - 1.0) * history_texel_size;
+        let texel_position_3 = (texel_center + 2.0) * history_texel_size;
+        let texel_position_12 = (texel_center + (w2 / w12)) * history_texel_size;
         var history_color = sample_history(bindings, texel_position_12.x, texel_position_0.y) * w12.x * w0.y;
         history_color += sample_history(bindings, texel_position_0.x, texel_position_12.y) * w0.x * w12.y;
         history_color += sample_history(bindings, texel_position_12.x, texel_position_12.y) * w12.x * w12.y;
@@ -203,20 +281,12 @@ Output resolve(TaaConstants bindings, float2 uv)
         // Constrain past sample with 3x3 YCoCg variance clipping (reduces ghosting)
         // YCoCg: https://advances.realtimerendering.com/s2014/index.html#_HIGH-QUALITY_TEMPORAL_SUPERSAMPLING, slide 33
         // Variance clipping: https://developer.download.nvidia.com/gameworks/events/GDC2016/msalvi_temporal_supersampling.pdf
-        let s_tl = sample_view_target(bindings, uv + float2(-texel_size.x, texel_size.y));
-        let s_tm = sample_view_target(bindings, uv + float2(0.0, texel_size.y));
-        let s_tr = sample_view_target(bindings, uv + float2(texel_size.x, texel_size.y));
-        let s_ml = sample_view_target(bindings, uv + float2(-texel_size.x, 0.0));
-        let s_mm = RGB_to_YCoCg(current_color);
-        let s_mr = sample_view_target(bindings, uv + float2(texel_size.x, 0.0));
-        let s_bl = sample_view_target(bindings, uv + float2(-texel_size.x, -texel_size.y));
-        let s_bm = sample_view_target(bindings, uv + float2(0.0, -texel_size.y));
-        let s_br = sample_view_target(bindings, uv + float2(texel_size.x, -texel_size.y));
         let moment_1 = s_tl + s_tm + s_tr + s_ml + s_mm + s_mr + s_bl + s_bm + s_br;
         let moment_2 = (s_tl * s_tl) + (s_tm * s_tm) + (s_tr * s_tr) + (s_ml * s_ml) + (s_mm * s_mm) + (s_mr * s_mr) + (s_bl * s_bl) + (s_bm * s_bm) + (s_br * s_br);
         let mean = moment_1 / 9.0;
         let variance = (moment_2 / 9.0) - (mean * mean);
-        let std_deviation = sqrt(max(variance, float3(0.0)));
+        // Filament makes the box wider by the scale when it upscales, as it makes the kernel wider.
+        let std_deviation = sqrt(max(variance, float3(0.0))) * bindings.scale;
         history_color = RGB_to_YCoCg(history_color);
         history_color = clip_towards_aabb_center(history_color, s_mm, mean - std_deviation, mean + std_deviation);
         history_color = YCoCg_to_RGB(history_color);
@@ -259,6 +329,9 @@ Output resolve(TaaConstants bindings, float2 uv)
             current_color_factor = clamp(1.0 / history_confidence, MIN_HISTORY_BLEND_RATE, DEFAULT_HISTORY_BLEND_RATE);
         }
 
+        // Filament's alpha: less of a current sample that is far from the pixel.
+        current_color_factor *= confidence;
+
         // Reject history when motion vectors point off screen
         if (any(saturate(history_uv) != history_uv))
         {
@@ -288,7 +361,7 @@ Output resolve(TaaConstants bindings, float2 uv)
 void taa(uint3 thread : SV_DispatchThreadID)
 {
     TaaConstants bindings = LoadConstants<TaaConstants>();
-    uint2 size = bindings.view_target.GetSize(0u);
+    uint2 size = bindings.history.GetSize(0u);
     if (any(thread.xy >= size))
         return;
 

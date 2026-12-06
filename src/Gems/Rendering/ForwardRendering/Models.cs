@@ -67,6 +67,12 @@ internal sealed class Models(AssetManager assets, IGraphicsApi gpu)
     public ReadOnlyMemory<SceneMesh> MeshList => _meshArray;
 
     /// <summary>
+    /// The box of a mesh in the pools, in the mesh's own space.
+    /// </summary>
+    public (Vector3 Center, Vector3 HalfExtents) GetBounds(uint mesh) =>
+        (_meshes[(int)mesh].AabbCenter, _meshes[(int)mesh].AabbHalfExtents);
+
+    /// <summary>
     /// The model on the GPU, or whether it loads or failed; the first ask starts to load it.
     /// </summary>
     public ModelEntry Get(Handle<Model> model)

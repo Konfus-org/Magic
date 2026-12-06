@@ -28,6 +28,17 @@ public sealed class Renderer
     : IRender<ShadowInputs, ShadowViews>,
         IRender<ShadowDrawInputs, ForwardRendering.ShadowMaps>
 {
+    /// <summary>
+    /// A size of a map's texel in metres that is under the error of each level of detail but a mesh itself.
+    /// </summary>
+    private const float FinestTexel = 1e-6f;
+
+    /// <summary>
+    /// The passes that fit the cascades read each pixel of the depth at this step, in each direction: the twin of
+    /// <c>PIXEL_STEP</c> in DepthBounds.slang and of <c>PARTITION_PIXEL_STEP</c> in SetupCascades.slang.
+    /// </summary>
+    private const int DepthPixelStep = 2;
+
     private readonly ShadowMapsSettings _settings;
 
     private readonly IGraphicsApi _gpu;
@@ -59,9 +70,13 @@ public sealed class Renderer
 
     // The names of the resources, made once each, so that a frame formats no text.
     private readonly List<string> _cascadeNames = [];
+
     private readonly List<string> _pointNames = [];
+
     private readonly List<string> _spotNames = [];
+
     private readonly List<string> _viewRowNames = [];
+
     private readonly List<string> _drawConstantNames = [];
 
     internal Renderer(ShadowMapsSettings settings, AssetManager assets, IGraphicsApi gpu)
@@ -96,6 +111,9 @@ public sealed class Renderer
         shadows.Views.Clear();
         shadows.Cascades.Clear();
         shadows.LightViews.Clear();
+        shadows.Faces.Clear();
+        if (input.Scene.IsWorldNew)
+            shadows.Generation++;
         shadows.Fitted = default;
         shadows.FittedCount = 0;
         if (input.Scene.Sun is { CastsShadows: true } sun)
@@ -113,17 +131,24 @@ public sealed class Renderer
             int first = -1;
             if (light.CastsShadows && light.IsSpot && spots < _settings.MaxSpotLightShadowMaps)
             {
-                first = shadows.Views.Count;
-                AddSpot(shadows, light, spots++);
+                first = shadows.Faces.Count;
+                int slot = _settings.MaxPointLightShadowMaps + spots;
+                bool isDrawn = IsDrawn(shadows, slot, light, _settings.DirectionalShadowMapSize, input);
+                AddSpot(shadows, light, spots++, isDrawn);
             }
             else if (light.CastsShadows && !light.IsSpot && points < _settings.MaxPointLightShadowMaps)
             {
-                first = shadows.Views.Count;
-                AddPoint(shadows, light, points++);
+                first = shadows.Faces.Count;
+                bool isDrawn = IsDrawn(shadows, points, light, _settings.PointShadowMapSize, input);
+                AddPoint(shadows, light, points++, isDrawn);
             }
 
             shadows.LightViews.Add(first);
         }
+
+        // A map that is kept is drawn for more than this frame, so it holds each caster in its light's reach, not
+        // only those whose shadow the camera sees now.
+        int maskedCount = shadows.Cascades.Count;
 
         if (shadows.ClipFromWorld.Length < shadows.Views.Count)
         {
@@ -148,7 +173,8 @@ public sealed class Renderer
             shadows.TexelSizes.AsMemory(0, shadows.Views.Count),
             shadows.MinCasterRadii.AsMemory(0, shadows.Views.Count),
             shadows.Fitted,
-            shadows.FittedCount
+            shadows.FittedCount,
+            maskedCount
         );
     }
 
@@ -189,10 +215,14 @@ public sealed class Renderer
             return null;
         }
 
+        // The maps of the sun's cascades, the first views, then the map of each face of the lights.
         shadows.Maps.Clear();
-        for (int i = 0; i < input.Views.ClipFromWorld.Length; i++)
+        int mapCount = shadows.Cascades.Count + shadows.Faces.Count;
+        for (int i = 0; i < mapCount; i++)
         {
-            Result<GpuTexture> map = DrawShadowView(graph, input, shadows.Views[i], i);
+            bool isCascade = i < shadows.Cascades.Count;
+            LightFace face = isCascade ? new LightFace(shadows.Views[i], i) : shadows.Faces[i - shadows.Cascades.Count];
+            Result<GpuTexture> map = DrawShadowView(graph, input, face.View, face.DrawIndex, !isCascade);
             if (!map.Ok)
             {
                 frame.Fail(RenderFailure.Pass, "A shadow map is not drawn", map.Error);
@@ -201,6 +231,27 @@ public sealed class Renderer
             }
 
             shadows.Maps.Add(map.Value);
+        }
+
+        // The kept maps now hold what the views step asked for, when each of their passes ran: a pass whose shaders
+        // are not built yet is left out, so its map is drawn again in the next frame. A map that was drawn without
+        // the impostors, or with them, is drawn again when that changes.
+        bool isWhole = AreShadersReady(input);
+        foreach (ref KeptLight kept in CollectionsMarshal.AsSpan(shadows.Kept))
+        {
+            if (kept.IsAsked && isWhole)
+            {
+                kept.Key = kept.Asked;
+                kept.Frame = view.FrameCount;
+            }
+
+            kept.IsAsked = false;
+        }
+
+        if (shadows.HadImpostors != input.Impostors.HasValue)
+        {
+            shadows.HadImpostors = input.Impostors.HasValue;
+            shadows.Generation++;
         }
 
         // The row of each clustered light: its cube faces or its spot map, or none.
@@ -235,7 +286,7 @@ public sealed class Renderer
             int faces = lights[i].IsSpot ? 1 : LightViews.CubeFaceCount;
             for (int face = 0; face < faces; face++)
             {
-                rows[i].Faces[face] = shadows.Maps[first + face];
+                rows[i].Faces[face] = shadows.Maps[shadows.Cascades.Count + first + face];
             }
         }
 
@@ -325,6 +376,73 @@ public sealed class Renderer
             Viewport = new Vector4(0, 0, shadowView.Size, shadowView.Size),
             FrameCount = view.FrameCount,
         };
+    }
+
+    /// <summary>
+    /// Adds a face of a light, and its view for the culling when its map is drawn in this frame.
+    /// </summary>
+    private static void AddFace(ViewShadows shadows, in ShadowView view, bool isDrawn)
+    {
+        shadows.Faces.Add(new LightFace(view, isDrawn ? shadows.Views.Count : -1));
+        if (isDrawn)
+            shadows.Views.Add(view);
+    }
+
+    /// <summary>
+    /// Whether the map of the light in <paramref name="slot"/> is drawn in this frame: when the light, the map's
+    /// size or the instances changed, an instance moved within the light's range, or the map was not asked for in the
+    /// frame before.
+    /// </summary>
+    private static bool IsDrawn(ViewShadows shadows, int slot, in SceneLight light, int size, in ShadowInputs input)
+    {
+        while (shadows.Kept.Count <= slot)
+        {
+            shadows.Kept.Add(default);
+        }
+
+        ref KeptLight kept = ref CollectionsMarshal.AsSpan(shadows.Kept)[slot];
+        GpuScene scene = input.Scene;
+        if (kept.MovedVersion != scene.MovedVersion)
+        {
+            kept.MovedVersion = scene.MovedVersion;
+            Vector3 nearest = Vector3.Clamp(light.Position, scene.MovedMin, scene.MovedMax);
+            if (Vector3.DistanceSquared(nearest, light.Position) <= light.Range * light.Range)
+                kept.Moves++;
+        }
+
+        kept.Asked = new LightKey(
+            light.Position,
+            light.Direction,
+            light.Range,
+            light.OuterAngle,
+            size,
+            scene.InstanceCount,
+            scene.InstancesVersion,
+            kept.Moves,
+            shadows.Generation
+        );
+        kept.IsAsked = true;
+
+        return kept.Asked != kept.Key || kept.Frame + 1 != input.View.FrameCount;
+    }
+
+    /// <summary>
+    /// Whether the shaders of each pass that draws a light's map are built, so that no pass of a map is left out.
+    /// </summary>
+    private bool AreShadersReady(in ShadowDrawInputs input)
+    {
+        foreach (SceneBatch batch in input.Scene.Batches.Span)
+        {
+            if (!batch.CastsShadows)
+                continue;
+
+            DrawShaders shaders = GetShaders(batch, false);
+            if (_gpu.GetState(shaders.Vertex, shaders.Pixel) != GpuState.Ready)
+                return false;
+        }
+
+        return input.Impostors is not { } impostors
+            || _gpu.GetState(impostors.Vertex, impostors.DepthPixel) == GpuState.Ready;
     }
 
     /// <summary>
@@ -495,6 +613,8 @@ public sealed class Renderer
             return;
         }
 
+        int steppedWidth = (view.Size.Width + DepthPixelStep - 1) / DepthPixelStep;
+        int steppedHeight = (view.Size.Height + DepthPixelStep - 1) / DepthPixelStep;
         graph
             .Compute(
                 "Shadow depth bounds",
@@ -504,7 +624,7 @@ public sealed class Renderer
             )
             .Reads(view.Depth)
             .Writes(bounds.Value)
-            .DispatchOver(view.Size.Width, view.Size.Height);
+            .DispatchOver(steppedWidth, steppedHeight);
         graph
             .Compute("Fit cascades", _setupCascades, new GpuConstants(setup.Value.Id), ForwardStages.ShadowSetup)
             .Reads(setup.Value, bounds.Value)
@@ -519,7 +639,7 @@ public sealed class Renderer
             )
             .Reads(setup.Value, fitted.Value, view.View, view.Depth)
             .Writes(partitions.Value)
-            .DispatchOver(view.Size.Width, view.Size.Height);
+            .DispatchOver(steppedWidth, steppedHeight);
         graph
             .Compute("Tighten cascades", _tightenCascades, new GpuConstants(setup.Value.Id), ForwardStages.ShadowSetup)
             .Reads(setup.Value, partitions.Value)
@@ -532,23 +652,25 @@ public sealed class Renderer
     /// <summary>
     /// The six cube faces of a point light, in Bevy's order.
     /// </summary>
-    private void AddPoint(ViewShadows shadows, in SceneLight light, int index)
+    private void AddPoint(ViewShadows shadows, in SceneLight light, int index, bool isDrawn)
     {
         for (int face = 0; face < LightViews.CubeFaceCount; face++)
         {
             (Matrix4x4 viewFromWorld, Matrix4x4 clipFromView) = LightViews.CreateCubeFaceView(light.Position, face);
-            shadows.Views.Add(
+            AddFace(
+                shadows,
                 new ShadowView(
                     viewFromWorld,
                     clipFromView,
                     viewFromWorld * clipFromView,
                     FrustumPlanes.FromClipFromWorld(viewFromWorld * clipFromView).WithFar(viewFromWorld, light.Range),
-                    0,
+                    FinestTexel,
                     0,
                     _settings.PointShadowMapSize,
                     false,
                     GetName(_pointNames, "Point shadow map", (index * LightViews.CubeFaceCount) + face)
-                )
+                ),
+                isDrawn
             );
         }
     }
@@ -556,48 +678,55 @@ public sealed class Renderer
     /// <summary>
     /// The view of a spot light, at the size of the sun's cascades, as Bevy's.
     /// </summary>
-    private void AddSpot(ViewShadows shadows, in SceneLight light, int index)
+    private void AddSpot(ViewShadows shadows, in SceneLight light, int index, bool isDrawn)
     {
         (Matrix4x4 viewFromWorld, Matrix4x4 clipFromView) = LightViews.CreateSpotView(light);
-        shadows.Views.Add(
+        AddFace(
+            shadows,
             new ShadowView(
                 viewFromWorld,
                 clipFromView,
                 viewFromWorld * clipFromView,
                 FrustumPlanes.FromClipFromWorld(viewFromWorld * clipFromView).WithFar(viewFromWorld, light.Range),
-                0,
+                FinestTexel,
                 0,
                 _settings.DirectionalShadowMapSize,
                 false,
                 GetName(_spotNames, "Spot shadow map", index)
-            )
+            ),
+            isDrawn
         );
     }
 
     /// <summary>
     /// Draws the casters that the culling kept for the <paramref name="index"/>th shadow view into its map: each batch
-    /// that casts shadows with its material's depth, the first clearing the map.
+    /// that casts shadows with its material's depth, the first clearing the map. A kept map carries from frame to
+    /// frame, and with an <paramref name="index"/> of -1 it is not drawn.
     /// </summary>
     private Result<GpuTexture> DrawShadowView(
         RenderGraph graph,
         in ShadowDrawInputs input,
         in ShadowView shadowView,
-        int index
+        int index,
+        bool isKept
     )
     {
         ForwardView view = input.View;
         GpuScene scene = input.Scene;
         DrawLists draws = input.Draws;
-        Result<GpuTexture> map = _gpu.GetTransientTexture(
-            new TextureDescription(
-                shadowView.Name,
-                shadowView.Size,
-                shadowView.Size,
-                GpuFormat.D32Sfloat,
-                TextureUsages.DepthTarget | TextureUsages.Sampled
-            ),
-            view.Index
+        TextureDescription description = new(
+            shadowView.Name,
+            shadowView.Size,
+            shadowView.Size,
+            GpuFormat.D32Sfloat,
+            TextureUsages.DepthTarget | TextureUsages.Sampled
         );
+        Result<GpuTexture> map = isKept
+            ? _gpu.GetTexture(description, view.Index)
+            : _gpu.GetTransientTexture(description, view.Index);
+        if (index < 0)
+            return map;
+
         Result<GpuBuffer> viewRow = _gpu.GetBuffer(
             new BufferDescription(GetName(_viewRowNames, "Shadow view", index), Marshal.SizeOf<GpuView>()),
             view.Index
@@ -772,6 +901,63 @@ public sealed class Renderer
     );
 
     /// <summary>
+    /// A face of a point light or the view of a spot light, and its index in the views that the culling gets; -1 when
+    /// its kept map is not drawn in this frame.
+    /// </summary>
+    private readonly record struct LightFace(ShadowView View, int DrawIndex);
+
+    /// <summary>
+    /// What a kept map of a light was drawn with: a change to any of it draws the map again.
+    /// </summary>
+    private readonly record struct LightKey(
+        Vector3 Position,
+        Vector3 Direction,
+        float Range,
+        float OuterAngle,
+        int Size,
+        int InstanceCount,
+        uint InstancesVersion,
+        uint Moves,
+        uint Generation
+    );
+
+    /// <summary>
+    /// The kept map of one light.
+    /// </summary>
+    private struct KeptLight
+    {
+        /// <summary>
+        /// What the map holds; the default before the first draw.
+        /// </summary>
+        public LightKey Key;
+
+        /// <summary>
+        /// What the views step asked the map to hold in this frame.
+        /// </summary>
+        public LightKey Asked;
+
+        /// <summary>
+        /// Whether the views step asked for the map in this frame.
+        /// </summary>
+        public bool IsAsked;
+
+        /// <summary>
+        /// The frame count of the last frame whose draw step asked for the map.
+        /// </summary>
+        public uint Frame;
+
+        /// <summary>
+        /// The scene's count of the frames in which an instance moved, as of the last frame.
+        /// </summary>
+        public uint MovedVersion;
+
+        /// <summary>
+        /// Counts the frames in which an instance moved within the light's range.
+        /// </summary>
+        public uint Moves;
+    }
+
+    /// <summary>
     /// What a view holds of its shadows this frame, kept across frames so that a frame allocates nothing.
     /// </summary>
     private sealed class ViewShadows
@@ -799,7 +985,17 @@ public sealed class Renderer
         public int FittedCount;
 
         /// <summary>
-        /// The views of the lights, in the order of <see cref="ShadowViews"/>.
+        /// Counts what makes each kept map out of date at once: a new world, and impostors that came or went.
+        /// </summary>
+        public uint Generation;
+
+        /// <summary>
+        /// Whether the last draw step had impostors to draw.
+        /// </summary>
+        public bool HadImpostors;
+
+        /// <summary>
+        /// The views that are drawn in this frame, in the order of <see cref="ShadowViews"/>.
         /// </summary>
         public List<ShadowView> Views { get; } = [];
 
@@ -809,13 +1005,23 @@ public sealed class Renderer
         public List<DirectionalCascade> Cascades { get; } = [];
 
         /// <summary>
-        /// The index in <see cref="Views"/> of the first view of each light of the scene, by its index; -1 for a light
+        /// The index in <see cref="Faces"/> of the first face of each light of the scene, by its index; -1 for a light
         /// with no map.
         /// </summary>
         public List<int> LightViews { get; } = [];
 
         /// <summary>
-        /// The map of each of <see cref="Views"/>.
+        /// Each face of the lights that have a map.
+        /// </summary>
+        public List<LightFace> Faces { get; } = [];
+
+        /// <summary>
+        /// The kept map of each light: the point lights by their order, then the spot lights.
+        /// </summary>
+        public List<KeptLight> Kept { get; } = [];
+
+        /// <summary>
+        /// The map of each cascade, then of each of <see cref="Faces"/>.
         /// </summary>
         public List<GpuTexture> Maps { get; } = [];
 

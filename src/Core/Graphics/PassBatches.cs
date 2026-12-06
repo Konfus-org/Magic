@@ -25,7 +25,20 @@ namespace Magic.Graphics;
 /// </remarks>
 internal sealed class PassBatches
 {
-    private readonly Dictionary<GpuResource, Timeline> _timelines = [];
+    /// <summary>
+    /// The timeline of each resource, by <see cref="GetKey"/>.
+    /// </summary>
+    private readonly Dictionary<ulong, Timeline> _timelines = [];
+
+    /// <summary>
+    /// The access of each resource of the pass that <see cref="AddUses"/> works on, by <see cref="GetKey"/>.
+    /// </summary>
+    private readonly Dictionary<ulong, GpuAccess> _passAccess = [];
+
+    /// <summary>
+    /// The keys of <see cref="_passAccess"/>, in the order of the pass's uses.
+    /// </summary>
+    private readonly List<ulong> _passKeys = [];
 
     private readonly List<int> _batchOfPass = [];
 
@@ -50,7 +63,7 @@ internal sealed class PassBatches
             int batch = fence + 1;
             foreach (GpuUse use in uses)
             {
-                if (_timelines.TryGetValue(new(use.Id, use.IsTexture), out Timeline timeline))
+                if (_timelines.TryGetValue(GetKey(use), out Timeline timeline))
                     batch = Math.Max(batch, timeline.GetLastBatchBefore(use.Access) + 1);
             }
 
@@ -107,16 +120,10 @@ internal sealed class PassBatches
         return false;
     }
 
-    private static bool IsNamedBefore(ReadOnlySpan<GpuUse> uses, GpuResource resource)
-    {
-        foreach (GpuUse use in uses)
-        {
-            if (new GpuResource(use.Id, use.IsTexture) == resource)
-                return true;
-        }
-
-        return false;
-    }
+    /// <summary>
+    /// One number for the resource of a use: an integer key hashes faster than a record does.
+    /// </summary>
+    private static ulong GetKey(in GpuUse use) => ((ulong)use.Id << 1) | (use.IsTexture ? 1UL : 0UL);
 
     /// <summary>
     /// Adds a pass's uses, in <paramref name="batch"/>, to the timelines of their resources.
@@ -127,24 +134,28 @@ internal sealed class PassBatches
     /// </remarks>
     private void AddUses(ReadOnlySpan<GpuUse> uses, int batch)
     {
-        for (int i = 0; i < uses.Length; i++)
+        // The one access of each resource of the pass, or none when the pass uses it in more than one way.
+        _passAccess.Clear();
+        _passKeys.Clear();
+        foreach (GpuUse use in uses)
         {
-            GpuResource resource = new(uses[i].Id, uses[i].IsTexture);
-            if (IsNamedBefore(uses[..i], resource))
-                continue;
-
-            GpuAccess access = uses[i].Access;
-            foreach (GpuUse other in uses[(i + 1)..])
+            ulong key = GetKey(use);
+            ref GpuAccess access = ref CollectionsMarshal.GetValueRefOrAddDefault(_passAccess, key, out bool isNamed);
+            if (!isNamed)
             {
-                if (new GpuResource(other.Id, other.IsTexture) == resource && other.Access != access)
-                    access = GpuAccess.None;
+                access = use.Access;
+                _passKeys.Add(key);
             }
+            else if (access != use.Access)
+            {
+                access = GpuAccess.None;
+            }
+        }
 
-            ref Timeline timeline = ref CollectionsMarshal.GetValueRefOrAddDefault(
-                _timelines,
-                resource,
-                out bool exists
-            );
+        foreach (ulong key in _passKeys)
+        {
+            GpuAccess access = _passAccess[key];
+            ref Timeline timeline = ref CollectionsMarshal.GetValueRefOrAddDefault(_timelines, key, out bool exists);
             timeline = exists ? timeline.Add(access, batch) : Timeline.Start(access, -1, batch);
         }
     }

@@ -671,6 +671,8 @@ public sealed class Renderer
             MeshUses = ToMemory(_instances.MeshUses, ref _meshUseArray),
             InstancesVersion = _instances.Version,
             MovedVersion = _instances.MovedVersion,
+            MovedMin = _instances.MovedMin,
+            MovedMax = _instances.MovedMax,
         };
 
         return true;

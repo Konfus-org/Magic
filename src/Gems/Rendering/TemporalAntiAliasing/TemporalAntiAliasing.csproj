@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/TemporalAntiAliasing/TemporalAntiAliasing.dll when a project lists TemporalAntiAliasing. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>Temporal anti-aliasing ported from Bevy: it jitters each frame's projection along a Halton sequence and blends each view's lit picture with its history, reprojected with the motion vectors and clipped to the variance of the pixel's neighbours.</Description>
+    <Description>Temporal anti-aliasing ported from Bevy: it jitters each frame's projection along a Halton sequence and draws each view 1.5 times smaller, and blends each view's lit picture into its history at the output's size, as Filament's TAA upscaling does, reprojected with the motion vectors and clipped to the variance of the pixel's neighbours.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->

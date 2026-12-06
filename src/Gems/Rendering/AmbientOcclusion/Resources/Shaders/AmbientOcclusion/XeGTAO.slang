@@ -20,6 +20,9 @@
 //   compute the same numbers. The denoise gathers each channel on its own, where the source gathers the packed word.
 // - GTAOConstants keeps only the members that the shaders read: ViewportSize, CameraTanHalfFOV and Padding0 are not
 //   in it. Its layout is scalar, so it needs no padding.
+// - XeGTAO_PrefilterDepths16x16 loads each second pixel of the source depth, where the source gathers 2x2 pixels:
+//   the passes run at half the size of the depth, and a pixel of a pass is the pixel of the depth at 2 times its
+//   place.
 // - XE_GTAO_USE_DEFAULT_CONSTANTS is 0: the heuristics come from the constants, so one shader serves all settings.
 //   With the default settings, it computes the same numbers as the shader that the source builds for them.
 // - Magic's depth is reversed with no far plane, so XeGTAO_ScreenSpaceToViewSpaceDepth is near / depth. The sky, at
@@ -443,7 +446,11 @@ public void XeGTAO_PrefilterDepths16x16(uint2 dispatchThreadID /*: SV_DispatchTh
     // MIP 0
     const uint2 baseCoord = dispatchThreadID;
     const uint2 pixCoord = baseCoord * 2;
-    float4 depths4 = sourceNDCDepth.Get().GatherRed(depthSampler.Get(), float2(float2(pixCoord) * consts.ViewportPixelSize), int2(1, 1));
+    float4 depths4 = float4(
+        sourceNDCDepth.Load(int2(pixCoord + uint2(0, 1)) * 2, 0).x,
+        sourceNDCDepth.Load(int2(pixCoord + uint2(1, 1)) * 2, 0).x,
+        sourceNDCDepth.Load(int2(pixCoord + uint2(1, 0)) * 2, 0).x,
+        sourceNDCDepth.Load(int2(pixCoord + uint2(0, 0)) * 2, 0).x);
     lpfloat depth0 = XeGTAO_ClampDepth(XeGTAO_ScreenSpaceToViewSpaceDepth(depths4.w, consts));
     lpfloat depth1 = XeGTAO_ClampDepth(XeGTAO_ScreenSpaceToViewSpaceDepth(depths4.z, consts));
     lpfloat depth2 = XeGTAO_ClampDepth(XeGTAO_ScreenSpaceToViewSpaceDepth(depths4.x, consts));

@@ -17,6 +17,7 @@ Do not run a command without a time limit.
    | `tools/Scripts/Screenshot.ps1` | Two times its `-Seconds`, or 20 minutes |
    | `tools/Scripts/AgentTaskComplete.ps1` or `tools/Scripts/Validate.ps1` | 60 minutes |
    | `tools/Scripts/Profiling.ps1 -Minutes <n>`, which waits for the turn. The turn itself is `<n>` minutes, at most 20 | 11 minutes |
+   | `tools/Scripts/FrameBudget.ps1` | 6 minutes |
    | `tools/Scripts/JudgeVisualTests.ps1` on the folder of a run | 2 minutes |
    | `tools/Scripts/VisualTests.ps1 -Tier Quick` for one view and hour | 10 minutes |
    | `tools/Scripts/VisualTests.ps1 -Tier Quick -Repeat 3` for a control of one view and hour | 20 minutes |

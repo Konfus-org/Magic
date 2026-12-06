@@ -53,7 +53,7 @@ function Assert-BuildCurrent([string] $Configuration = 'Debug') {
 
 # Points the Vulkan loader at the validation layer of the newest SDK under C:\VulkanSDK when the loader would find
 # none: no VK_ADD_LAYER_PATH is set, and no SDK registered its layer in the registry, as an SDK unpacked by hand
-# does not. Without the layer a Debug run, or a run with Debug.IsSyncValidationOn, validates nothing. Windows only.
+# does not. Without the layer a run with Debug.IsValidationOn or Debug.IsSyncValidationOn validates nothing. Windows only.
 function Set-ValidationLayerPath {
     if ([System.Environment]::OSVersion.Platform -ne 'Win32NT' -or $env:VK_ADD_LAYER_PATH) { return }
     $manifest = 'VkLayer_khronos_validation.json'

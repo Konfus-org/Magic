@@ -7,8 +7,11 @@
 // AmbientOcclusion gem).
 //
 // Changes from the source:
-// - The visibility comes from the gem's texture through the heap, at the fragment's pixel, in place of Bevy's
-//   screen_space_ambient_occlusion_texture. The view's viewport starts at 0, so the pixel is the fragment's own.
+// - The visibility comes from the gem's texture through the heap, in place of Bevy's
+//   screen_space_ambient_occlusion_texture. The texture has half the view's size, as Filament's default
+//   AmbientOcclusionOptions::resolution of 0.5, so LoadOcclusion brings it to the fragment's pixel with the depth
+//   weights of Filament's evaluateSSAO (ForwardRendering/HalfSize.slang). The depth of a tap comes from XeGTAO's
+//   view-space depths, and the bent normal is weighted with the visibility.
 // - get_surface_occlusion returns the diffuse and the specular occlusion of the ambient occlusion alone. Forward.slang
 //   combines them with the occlusion of the material's texture.
 // - With no constants (id 0), it returns no occlusion, as Bevy does without SCREEN_SPACE_AMBIENT_OCCLUSION.
@@ -23,6 +26,7 @@ module "ForwardRendering/AmbientOcclusion";
 import Core.Heap;
 import Core.Pass;
 import ForwardRendering.PbrLighting;
+import ForwardRendering.HalfSize;
 import ForwardRendering.View;
 
 // The heap id of the constants of the ambient occlusion; 0 when no gem makes it.
@@ -34,9 +38,29 @@ public struct AmbientOcclusionRef
 // The twin of AmbientOcclusionConstants in the AmbientOcclusion gem's Renderer.cs.
 public struct AmbientOcclusionConstants
 {
-    // Each pixel of the view: rgb its bent normal in view space * 0.5 + 0.5, a its visibility, 1 where nothing
+    // Each second pixel of the view: rgb its bent normal in view space * 0.5 + 0.5, a its visibility, 1 where nothing
     // occludes it.
     public TextureRef occlusion;
+    // The view-space depth of each pixel of occlusion: the first level of XeGTAO's working depths.
+    public TextureRef depth;
+    // The size of occlusion and depth in pixels: half the view's, rounded up.
+    public uint2 size;
+}
+
+// The bent normal * 0.5 + 0.5 and the visibility at a pixel of the view, from the half-size texture.
+float4 LoadOcclusion(AmbientOcclusionConstants constants, int2 pixel, float view_depth)
+{
+    HalfSizeTaps taps = GetHalfSizeTaps(pixel, int2(constants.size));
+    float4 term = float4(0.0);
+    float total = 0.0;
+    for (uint i = 0u; i < 4u; i++)
+    {
+        float w = GetHalfSizeWeight(taps.bilinear[i], view_depth, constants.depth.Load(taps.pixels[i], 0).x);
+        term += constants.occlusion.Load(taps.pixels[i], 0) * w;
+        total += w;
+    }
+
+    return term / total;
 }
 
 // How much of the light that is not direct reaches a surface: for its diffuse light, per channel, and for its
@@ -140,7 +164,7 @@ float3 ssao_multibounce(float visibility, float3 base_color)
     return max(x, ((x * a + b) * x + c) * x);
 }
 
-public SurfaceOcclusion get_surface_occlusion(AmbientOcclusionRef occlusion, GpuView view, float2 frag_coord, float3 base_color, float3 N, float3 R, float perceptual_roughness)
+public SurfaceOcclusion get_surface_occlusion(AmbientOcclusionRef occlusion, GpuView view, float2 frag_coord, float3 world_position, float3 base_color, float3 N, float3 R, float perceptual_roughness)
 {
     SurfaceOcclusion surface;
     surface.diffuse = float3(1.0);
@@ -150,7 +174,7 @@ public SurfaceOcclusion get_surface_occlusion(AmbientOcclusionRef occlusion, Gpu
         return surface;
 
     AmbientOcclusionConstants constants = LoadConstants<AmbientOcclusionConstants>(occlusion.id);
-    float4 term = constants.occlusion.Load(int2(frag_coord), 0);
+    float4 term = LoadOcclusion(constants, int2(frag_coord), view.position_world_to_view(world_position).z);
     let ssao = term.a;
     surface.bent_normal = normalize(view.direction_view_to_world(term.rgb * 2.0 - 1.0));
     surface.diffuse = ssao_multibounce(ssao, base_color);

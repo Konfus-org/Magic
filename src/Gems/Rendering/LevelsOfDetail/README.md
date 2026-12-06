@@ -40,17 +40,16 @@ flowchart LR
 1. The gem registers `LevelsPreprocessor` with `AssetManager`. It runs on each model that loads, on a worker, and the
    asset cache keeps its result under the version of the model.
 2. For each mesh, the preprocessor calls `meshopt_simplify` on the level before, with a target of half its indices
-   and no error limit. It keeps the border of the mesh (`meshopt_SimplifyLockBorder`), so that the meshes of a model
-   do not crack apart. It removes the small parts that the level would make too small (`meshopt_SimplifyPrune`). It
+   and no error limit. The border of the mesh is free, so each leaf of a tree is made from fewer triangles. It
    optimises each level for the vertex cache (`meshopt_optimizeVertexCache`).
-3. A step that keeps more than 80% of the level before stalled, as foliage does: its leaves are many small parts,
-   each with a border. The preprocessor makes that step again with `meshopt_simplifySloppy`, which ignores the
-   topology, as meshoptimizer's README advises.
+3. A level must keep 90% of the area of the mesh's triangles. A level with less has lost or shrunk its leaves, and
+   the tree looks thin, so the chain stops before it (Cook et al., "Stochastic Simplification of Aggregate Detail",
+   SIGGRAPH 2007: a level of many small parts must keep the area that they cover).
 4. A mesh that shares a vertex position with another mesh of its model is joined to it, as the tiles of the MeshTiles
-   gem are. The pruning and `meshopt_simplifySloppy` without a lock move or remove the border, so a joined mesh uses
-   neither: it keeps a stalled step as it is. Each level of a joined mesh must keep each edge of its border. A level
-   that does not stops the chain, and the log gives an error.
-5. The chain stops at 8 levels, or when the simplifier can remove no more triangles.
+   gem are. A free border lets joined meshes crack apart, so a joined mesh keeps its border
+   (`meshopt_SimplifyLockBorder`). Each level of a joined mesh must keep each edge of its border. A level that does
+   not stops the chain, and the log gives an error.
+5. The chain stops at 8 levels, or when a step keeps more than 80% of the level before.
 6. The error of a level is the sum of the errors of the steps to it, because each level is made from the level
    before. `meshopt_simplifyScale` turns it into the metres of the mesh.
 7. When a mesh comes into the scene, the compute pass `CopyIndices` copies its indices from the scene's index pool

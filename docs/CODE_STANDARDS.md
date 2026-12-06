@@ -138,7 +138,7 @@ things:
 - Nothing blocks the game or render thread: no `.Result`, `.Wait()` or `.GetAwaiter().GetResult()`, and no wait on
   the other engine thread. Two waits are permitted, each with a comment that says so:
   - A wait at a boundary where every thread that it can hold up has ended.
-  - Core's game thread waits at the end of a frame until the render thread has drawn the frame before.
+  - Core's game thread waits at the end of a frame until the render thread has taken that frame to draw it.
 
   The render thread never waits for the game thread. The platform thread waits on the OS for its next event.
 - A worker gives an engine thread data: a message, a `Channel<T>` or a value written whole. No locks on collections

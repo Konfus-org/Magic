@@ -102,7 +102,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
         _device = new VulkanDevice(
             drawn,
             settings.Gpu,
-            wantsValidation: IsDebugBuild || settings.IsSyncValidationOn,
+            wantsValidation: settings.IsValidationOn || settings.IsSyncValidationOn,
             wantsSyncValidation: settings.IsSyncValidationOn
         );
 
@@ -160,16 +160,6 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
     public GpuFeatures Features => _device.Features;
 
     public GpuTexture WindowTarget { get; private set; }
-
-    /// <summary>
-    /// Whether this is a Debug build, which turns the validation layer on when the Vulkan SDK provides it.
-    /// </summary>
-    private static bool IsDebugBuild =>
-#if DEBUG
-        true;
-#else
-        false;
-#endif
 
     /// <summary>
     /// Keeps the pipelines built so far for the next run, in the background, when a world arrived: the first draws of

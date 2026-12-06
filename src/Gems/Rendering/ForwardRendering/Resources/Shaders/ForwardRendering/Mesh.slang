@@ -29,6 +29,11 @@ public struct ForwardConstants
     public float time_sec;
     // The slots of the view's lists of draws: the index of the instance that each instance id of a draw draws.
     public ArrayRef<uint> instance_slots;
+    // What the prepass wrote of the view, which the deferred lighting reads: Bevy's deferred_prepass_texture.
+    public TextureRef depth;
+    public TextureRef normals;
+    public TextureRef deferred_base;
+    public TextureRef deferred_properties;
 }
 
 public struct MeshVaryings

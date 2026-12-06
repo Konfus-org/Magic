@@ -82,7 +82,7 @@ public static class ForwardStages
     public static readonly RenderStage Transparent = new(130);
 
     /// <summary>
-    /// The temporal anti-aliasing or the upscaling of the lit picture.
+    /// The temporal anti-aliasing of the lit picture, which also upscales it.
     /// </summary>
     public static readonly RenderStage Resolve = new(150);
 

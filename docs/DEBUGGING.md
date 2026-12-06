@@ -70,15 +70,17 @@ Core reports two failures itself, each as a line of the banner:
 The Khronos validation layer checks each Vulkan call of the VulkanGraphics gem. The log gets one `Log.Error` for each
 error that the layer finds. The message ID is in brackets, as `[SYNC-HAZARD-WRITE-AFTER-READ]`.
 
-- A Debug build turns on the layer.
+- The layer is off by default in each build, a Debug build too: it takes about a third of the render thread's frame.
+- The setting `Debug.IsValidationOn` turns on the layer in each build. The headless step of `Validate.ps1` sets it,
+  so each validation of a change runs with the layer.
 - The setting `Debug.IsSyncValidationOn` turns on the layer in each build, and also sync validation. Sync validation
-  finds hazards between GPU commands, such as a missing barrier. The setting takes effect at the next start.
+  finds hazards between GPU commands, such as a missing barrier.
+- Each of the two settings takes effect at the next start.
 - The log line `GPU:` ends with `validating`, or with `validating with sync validation`.
 - `query gpu` gives `isValidating` and `isSyncValidating`.
 
 The layer comes with the Vulkan SDK. If the Vulkan loader does not find the layer, the gem does not validate. It logs
-a warning when the setting `Debug.IsSyncValidationOn` is on, because the setting then does nothing. Otherwise a Debug
-build logs an info line. `Run.ps1` and `Screenshot.ps1` set `VK_ADD_LAYER_PATH` to the `Bin` folder of the newest SDK
+a warning, because the setting that asked for the layer then does nothing. `Run.ps1` and `Screenshot.ps1` set `VK_ADD_LAYER_PATH` to the `Bin` folder of the newest SDK
 under `C:\VulkanSDK` when no SDK registered its layer and the variable is not set. The messages of the Vulkan loader
 itself, of the `General` type alone, log at Info: they say nothing about what Magic does.
 
@@ -458,6 +460,6 @@ Where a measurement shows in the stats window:
   it. The line shows after the first collection.
 
 The console command `query stats [category] --every <seconds>` of Core logs the instruments as text, each so many seconds. It works
-with or without the debug tools gem. For example, `query stats gpu --every 30` logs the instruments with `gpu` in their name.
+with or without the debug tools gem. The line of a histogram gives its mean, its count each second, its 99th percentile and its maximum. For example, `query stats gpu --every 30` logs the instruments with `gpu` in their name.
 `query stats load` prints the load instruments, such as the time of each phase of an asset load and of a world load, summed since
 the process started.

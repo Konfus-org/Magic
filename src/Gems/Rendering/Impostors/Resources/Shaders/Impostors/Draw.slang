@@ -28,10 +28,8 @@ import Core.Pass;
 import ForwardRendering.MaterialSurface;
 import ForwardRendering.View;
 import ForwardRendering.Scene;
-import ForwardRendering.Lights;
 import ForwardRendering.Mesh;
 import ForwardRendering.Prepass;
-import ForwardRendering.Forward;
 import ForwardRendering.ImpostorRow;
 import Impostors.Octahedral;
 
@@ -258,12 +256,7 @@ public struct ImpostorPrepassTargets
     public float2 motion_vector : SV_Target1;
     public float4 deferred_base : SV_Target2;
     public float4 deferred_properties : SV_Target3;
-    public float depth : SV_DepthLessEqual;
-}
-
-public struct ImpostorForwardTargets
-{
-    public float4 color : SV_Target0;
+    public float4 emissive : SV_Target4;
     public float depth : SV_DepthLessEqual;
 }
 
@@ -277,31 +270,16 @@ public ImpostorPrepassTargets DrawImpostorPrepassPixel(ImpostorVaryings in)
     MeshVaryings mesh;
     float3 local;
     MaterialSurface surface = impostor_surface(in, instance, scene.meshes[instance.mesh], mesh, local);
-    PrepassTargets prepass = WritePrepass(view, mesh, surface);
+    PrepassTargets prepass = WritePrepass(constants, view, scene, instance, mesh, surface);
 
     ImpostorPrepassTargets out;
     out.normal = prepass.normal;
     out.motion_vector = prepass.motion_vector;
     out.deferred_base = prepass.deferred_base;
     out.deferred_properties = prepass.deferred_properties;
-    out.depth = write_depth(view, instance, local);
-    return out;
-}
-
-[shader("pixel")]
-public ImpostorForwardTargets DrawImpostorForwardPixel(ImpostorVaryings in)
-{
-    ForwardConstants constants = LoadForwardConstants();
-    GpuView view = LoadView(constants);
-    SceneConstants scene = LoadScene(constants);
-    Lights lights = LoadLights(constants);
-    GpuInstance instance = scene.instances[in.instance_index];
-    MeshVaryings mesh;
-    float3 local;
-    MaterialSurface surface = impostor_surface(in, instance, scene.meshes[instance.mesh], mesh, local);
-
-    ImpostorForwardTargets out;
-    out.color = ShadeSurface(constants, view, scene, lights, instance, mesh, true, surface);
+    // An impostor has no surface of its own in the depths, so the half-size map of the sky's occlusion leaves it.
+    out.deferred_properties.a = 1.0;
+    out.emissive = prepass.emissive;
     out.depth = write_depth(view, instance, local);
     return out;
 }

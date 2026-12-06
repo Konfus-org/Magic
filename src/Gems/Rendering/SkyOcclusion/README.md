@@ -44,7 +44,24 @@ sky that it sees, from 0 to 1:
 - A point under a cover, by the cover test above, takes the cover as a thin sheet and marches for itself, to find
   the edge of the sheet. It sees the sky between the far horizon and the edge of the sheet. So the ground under an eave, and the wall below it, see the sky past the eave.
 - A cover that does not end within `HorizonReach` hides the sky.
+- A surface that faces up and slopes, such as a roof or a hill, is not a cover of its own points: the cover test
+  holds each texel against the height of the surface's plane at the texel. Such a point reads the baked horizons
+  and does not march.
+- A direction that the surface faces away from gives no sky, so it does not march. For a wall, that is 3 to 5 of
+  the 8 directions.
+- The slice integral takes the cosines and the sines of its angles from the normal and the tangents with algebra.
+  Measured in Optimize at 1920 x 1080, these three changes take 1.4 ms from the forward pass at the cabin outside
+  (9.5 to 8.2 ms), 0.7 ms among the trees and 0.3 ms in the room. The march of the wall under the eaves is what is
+  left: about 0.3 ms for each step of `HorizonSteps`.
 - The directions are fixed, so the result has no noise and needs no history.
+- The march runs at half the size of the view, in a compute pass after the prepass (`ScreenVisibility.slang`): one
+  texel for each 2 by 2 pixels, with the normal of the surface made from the depths, as XeGTAO makes it. The forward
+  shading reads the four texels around its pixel and weighs each by how near its depth is to the pixel's, as
+  Filament upsamples its ambient occlusion. A pixel with no texel of its own surface, such as glass or a thin edge,
+  marches for itself as before. A porous surface, an impostor and a point where the sky volumes leave no sky light
+  do not read the map, so the pass leaves their texels. The prepass marks the first two in the alpha of its
+  properties target. Measured in Optimize at 1920 x 1080 at the cabin outside, the forward pass falls from 8.0 to
+  4.1 ms and the new pass takes 0.5 ms.
 
 The thin sheet is Magic's own and has no source. A porous point keeps Far Cry 4's fade.
 
@@ -74,7 +91,8 @@ flowchart LR
 The talk draws the map one time, offline. The gem draws it again only when one of these is true:
 
 - The camera moved `RedrawDistance` metres or more from where the map was drawn.
-- The scene's instances were replaced, their count changed, or one of them moved.
+- The scene's instances were replaced, their count changed, or one of them moved within the map. An instance that
+  moves outside the map, however often, draws nothing again.
 - `Size`, `Extent`, `Above`, `Depth`, `IsHorizonOn`, `HorizonReach` or `HorizonSteps` changed.
 - The map was not drawn or kept in the frame before.
 

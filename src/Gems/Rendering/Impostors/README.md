@@ -12,15 +12,15 @@ record of ForwardRendering:
 
 - `Table` holds a `GpuImpostor` row for each mesh (`ForwardRendering/ImpostorRow.slang`): its three atlases, its
   sampler, its 16 views a side and the texels of a view. A mesh with no impostor has 0 texels.
-- The entries draw the quads that the culling keeps: `DrawImpostorVertex` and a pixel entry each for the prepass, the
-  forward pass and a shadow map (`Impostors/Draw.slang`).
+- The entries draw the quads that the culling keeps: `DrawImpostorVertex` and a pixel entry each for the prepass and a
+  shadow map (`Impostors/Draw.slang`).
 
 ```mermaid
 flowchart LR
     S[GpuScene: the instances of each mesh] --> B[Bake: one mesh a frame]
     B --> T[Table and atlases]
     T --> C[Culling: an instance small on screen goes to its batch's impostor draw]
-    C --> P[Prepass, forward pass, shadow maps]
+    C --> P[Prepass, shadow maps]
 ```
 
 1. The step bakes a mesh when at least `MinInstances` opaque or masked instances draw it. It bakes one mesh a frame,

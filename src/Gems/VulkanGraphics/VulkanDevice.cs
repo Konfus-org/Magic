@@ -89,11 +89,8 @@ internal sealed unsafe class VulkanDevice : Disposable
                 string message =
                     $"Vulkan does not validate: the loader finds no {ValidationLayer}. Install the Vulkan SDK, "
                     + "or set VK_ADD_LAYER_PATH to the Bin folder of an SDK that the loader does not know.";
-                // A warning only when a setting that the user turned on does nothing.
-                if (wantsSyncValidation)
-                    Log.Warn(message);
-                else
-                    Log.Info(message);
+                // A setting that the user turned on does nothing.
+                Log.Warn(message);
             }
 
             HasSyncValidation = wantsSyncValidation && HasValidation;

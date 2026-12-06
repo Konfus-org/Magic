@@ -28,7 +28,7 @@ internal readonly record struct ViewTextures(
 /// </summary>
 /// <remarks>
 /// Each batch is one pass of indirect draws, with the draws that the culling kept. The opaque and masked batches draw
-/// in the prepass, early and late, and in the opaque pass. The transmissive batches draw over a copy of the opaque
+/// in the prepass, early and late, and one full-screen pass lights their pixels. The transmissive batches draw over a copy of the opaque
 /// picture, which they refract, and the transparent batches blend over the picture. Render thread.
 /// </remarks>
 internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
@@ -64,11 +64,20 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
 
     private readonly List<uint> _sortedWords = [];
 
-    private readonly IndirectRange[] _ranges = new IndirectRange[2];
+    private readonly IndirectRange[] _ranges = new IndirectRange[1];
 
     private readonly List<IndirectRange> _impostorRanges = [];
 
     private readonly Clears _clears = new(assets, gpu);
+
+    private readonly Fullscreen _fullscreen = new(assets, gpu);
+
+    private readonly ShaderEntry _deferredLighting = PassShaders.GetEntry(
+        assets,
+        "ForwardRendering/Forward",
+        "DrawDeferredLightingPixel",
+        ShaderStage.Pixel
+    );
 
     public Result<ViewTextures> GetTargets(int view, Size size)
     {
@@ -250,7 +259,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
 
     /// <summary>
     /// Records Bevy's contact shadows of the view's directional light into a mask, between the prepass and the forward
-    /// pass: from each pixel a short ray marches the prepass depth towards the light. None when they are off, there
+    /// pass: from each second pixel a short ray marches the prepass depth towards the light. None when they are off, there
     /// is no directional light, or the shader is not built yet.
     /// </summary>
     public Result<GpuTexture> DrawContactShadows(
@@ -270,8 +279,11 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
         if (state != GpuState.Ready)
             return Result.Success(GpuTexture.None);
 
+        // The mask has half the view's size: the light and the depth of each second pixel.
+        int width = (view.Size.Width + 1) / 2;
+        int height = (view.Size.Height + 1) / 2;
         Result<GpuTexture> mask = gpu.GetTransientTexture(
-            new TextureDescription("Contact shadows", view.Size.Width, view.Size.Height, GpuFormat.R8Unorm),
+            new TextureDescription("Contact shadows", width, height, GpuFormat.R16G16Sfloat),
             view.Index
         );
         Result<GpuBuffer> constants = gpu.GetBuffer(
@@ -319,7 +331,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
             .Compute("Contact shadows", _contactShadows, new GpuConstants(constants.Value.Id), ForwardStages.Lighting)
             .Reads(constants.Value, view.View, targets.Value.Depth)
             .Writes(mask.Value)
-            .DispatchOver(view.Size.Width, view.Size.Height);
+            .DispatchOver(width, height);
 
         return Result.Success(mask.Value);
     }
@@ -352,6 +364,10 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
         constants.TransmissionBackground = textures.Background.Id;
         constants.TransmissionDepth = textures.BackgroundDepth.Id;
         constants.TransmissionSampler = sampler.Value.Id;
+        constants.Depth = textures.Depth.Id;
+        constants.Normals = textures.Normals.Id;
+        constants.DeferredBase = textures.DeferredBase.Id;
+        constants.DeferredProperties = textures.DeferredProperties.Id;
         if (!graph.Upload(buffer.Value, [constants]))
             return Result.Failure("the upload ring has no room for the view's constants.");
 
@@ -407,6 +423,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                                 new GpuTarget { Texture = textures.Motion, Load = load },
                                 new GpuTarget { Texture = textures.DeferredBase, Load = load },
                                 new GpuTarget { Texture = textures.DeferredProperties, Load = load },
+                                new GpuTarget { Texture = textures.Color, Load = load },
                             ],
                             Depth = new GpuTarget { Texture = textures.Depth, Load = load },
                         },
@@ -438,6 +455,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                                 new GpuTarget { Texture = textures.Motion, Load = load },
                                 new GpuTarget { Texture = textures.DeferredBase, Load = load },
                                 new GpuTarget { Texture = textures.DeferredProperties, Load = load },
+                                new GpuTarget { Texture = textures.Color, Load = load },
                             ],
                             Depth = new GpuTarget { Texture = textures.Depth, Load = load },
                         },
@@ -456,74 +474,32 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
             }
         }
 
-        // A view with nothing that occludes still clears its prepass targets, which the passes after it read.
+        // A view with nothing that occludes still clears its prepass targets and its picture, which the passes after it
+        // read.
         if (!isCleared)
             ClearPrepass(graph, textures);
 
-        bool isColorCleared = false;
-        for (int i = 0; i < batches.Length; i++)
-        {
-            SceneBatch batch = batches[i];
-            if (batch.Phase is not (BatchPhase.Opaque or BatchPhase.Masked))
-                continue;
+        // Bevy's deferred lighting: one triangle lights each surface that the prepass drew, and adds that light to the
+        // emissive light that the prepass wrote into the picture.
+        if (!_fullscreen.Prepare(graph))
+            return Result.Failure("the upload ring has no room for the indices of the lighting's triangle.");
 
-            // The batches that draw in the prepass have draws in both lists.
-            _ranges[0] = draws.GetRange(DrawLists.EarlyList, i, batch);
-            _ranges[1] = draws.GetRange(DrawLists.LateList, i, batch);
-            TargetLoad load = isColorCleared ? TargetLoad.Keep : TargetLoad.Clear;
-            isColorCleared = true;
-            DrawForward(
-                graph,
-                batch,
-                textures,
+        graph
+            .Draw(
+                "Light surfaces",
+                _fullscreen.GetShaders(_deferredLighting, BlendMode.Additive),
+                new GpuRenderTargets { Colors = [new GpuTarget { Texture = textures.Color }] },
                 header,
-                ForwardStages.Opaque,
-                load,
-                forwardReads,
-                input,
-                new IndirectDraws(draws.Indices, draws.Arguments, draws.Counts, 2)
-            );
-        }
-
-        if (input.Impostors is { } drawn && SetImpostorRanges(draws, batches, DrawLists.EarlyList, DrawLists.LateList))
-        {
-            TargetLoad load = isColorCleared ? TargetLoad.Keep : TargetLoad.Clear;
-            isColorCleared = true;
-            graph
-                .Draw(
-                    "Forward impostors",
-                    new DrawShaders(drawn.Vertex, drawn.ForwardPixel)
-                    {
-                        Depth = DepthMode.TestAndWrite,
-                        Cull = CullMode.None,
-                    },
-                    new GpuRenderTargets
-                    {
-                        Colors = [new GpuTarget { Texture = textures.Color, Load = load }],
-                        Depth = new GpuTarget { Texture = textures.Depth },
-                    },
-                    new GpuConstants(buffer.Value.Id, drawn.Table.Id),
-                    ForwardStages.Opaque
-                )
-                .Reads(forwardReads)
-                .Reads(drawn.Table)
-                .Reads(drawn.Reads.Span)
-                .Reads(ReadsOf(input.Shadows?.Reads))
-                .Reads(ReadsOf(input.Occlusion?.Reads))
-                .Reads(ReadsOf(input.SkyLight?.Reads))
-                .Reads(ReadsOf(input.SkyOcclusion?.Reads))
-                .Reads(ReadsOf(input.Reflections?.Reads))
-                .Indirect(draws.ImpostorArguments, draws.ImpostorCounts)
-                .DrawIndirectCount(
-                    draws.ImpostorArguments,
-                    draws.ImpostorCounts,
-                    CollectionsMarshal.AsSpan(_impostorRanges)
-                );
-        }
-
-        // A view with nothing opaque still starts from black, which the sky draws over.
-        if (!isColorCleared)
-            ClearColor(graph, textures.Color);
+                ForwardStages.Opaque
+            )
+            .Reads(forwardReads)
+            .Reads(textures.Depth, textures.Normals, textures.DeferredBase, textures.DeferredProperties)
+            .Reads(ReadsOf(input.Shadows?.Reads))
+            .Reads(ReadsOf(input.Occlusion?.Reads))
+            .Reads(ReadsOf(input.SkyLight?.Reads))
+            .Reads(ReadsOf(input.SkyOcclusion?.Reads))
+            .Reads(ReadsOf(input.Reflections?.Reads))
+            .DrawIndexed(_fullscreen.Indices, [Fullscreen.GetDraw(new Rectangle(Point.Empty, view.Size), header)]);
 
         // The sorted draws draw the mesh itself, from the scene's indices: a level of detail gem's indices have their own
         // places.
@@ -580,7 +556,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
     }
 
     /// <summary>
-    /// Records one forward pass of a batch into the view's colour, which draws the first ranges of <c>_ranges</c>.
+    /// Records one forward pass of a batch into the view's colour, which draws the range in <c>_ranges</c>.
     /// </summary>
     private void DrawForward(
         RenderGraph graph,
@@ -588,7 +564,6 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
         in ViewTextures textures,
         GpuConstants header,
         RenderStage stage,
-        TargetLoad load,
         ReadOnlySpan<GpuResource> reads,
         in DrawInputs input,
         IndirectDraws draws
@@ -599,7 +574,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                 GetShaders(batch).Forward,
                 new GpuRenderTargets
                 {
-                    Colors = [new GpuTarget { Texture = textures.Color, Load = load }],
+                    Colors = [new GpuTarget { Texture = textures.Color }],
                     Depth = new GpuTarget { Texture = textures.Depth },
                 },
                 header,
@@ -613,7 +588,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
             .Reads(ReadsOf(input.SkyOcclusion?.Reads))
             .Reads(ReadsOf(input.Reflections?.Reads))
             .Indirect(draws.Arguments, draws.Counts)
-            .DrawIndexedIndirectCount(draws.Indices, draws.Arguments, draws.Counts, _ranges.AsSpan(0, draws.Ranges));
+            .DrawIndexedIndirectCount(draws.Indices, draws.Arguments, draws.Counts, _ranges.AsSpan(0, 1));
 
     /// <summary>
     /// Bevy's Transmissive3d and Transparent3d phases: each instance of the transmissive and transparent batches on its
@@ -731,10 +706,9 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                 textures,
                 header,
                 stage,
-                TargetLoad.Keep,
                 reads,
                 input,
-                new IndirectDraws(indices, arguments, arguments, 1)
+                new IndirectDraws(indices, arguments, arguments)
             );
             first = last + 1;
             run++;
@@ -754,17 +728,11 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                     new GpuTarget { Texture = textures.Motion, Load = TargetLoad.Clear },
                     new GpuTarget { Texture = textures.DeferredBase, Load = TargetLoad.Clear },
                     new GpuTarget { Texture = textures.DeferredProperties, Load = TargetLoad.Clear },
+                    new GpuTarget { Texture = textures.Color, Load = TargetLoad.Clear },
                 ],
                 Depth = new GpuTarget { Texture = textures.Depth, Load = TargetLoad.Clear },
             },
             ForwardStages.PrepassEarly
-        );
-
-    private void ClearColor(RenderGraph graph, GpuTexture color) =>
-        _clears.Clear(
-            graph,
-            new GpuRenderTargets { Colors = [new GpuTarget { Texture = color, Load = TargetLoad.Clear }] },
-            ForwardStages.Opaque
         );
 
     /// <summary>
@@ -793,7 +761,7 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
         ShaderEntry forwardPixel = new()
         {
             Module = _forward,
-            Name = batch.Phase == BatchPhase.Masked ? "DrawMaskedForwardPixel" : "DrawForwardPixel",
+            Name = "DrawForwardPixel",
             Stage = ShaderStage.Pixel,
             TypeArguments = [batch.Material],
         };
@@ -829,9 +797,9 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
 internal readonly record struct SortedItem(BatchPhase Phase, float Distance, int Row, int Batch);
 
 /// <summary>
-/// The indirect draws of a forward pass: the index buffer, the arguments and counts, and how many ranges it draws.
+/// The indirect draws of a forward pass: the index buffer, the arguments and the counts.
 /// </summary>
-internal readonly record struct IndirectDraws(GpuBuffer Indices, GpuBuffer Arguments, GpuBuffer Counts, int Ranges);
+internal readonly record struct IndirectDraws(GpuBuffer Indices, GpuBuffer Arguments, GpuBuffer Counts);
 
 /// <summary>
 /// The prepass and forward shaders of a batch, and the names of its passes.

@@ -45,11 +45,20 @@ levels' index buffer. It picks the coarsest level whose error on screen is less 
 meshoptimizer README picks a level: one pixel at the distance `d` is `d * tan(fov / 2) * 2 / height` metres, where `d`
 is the distance from the camera to the near side of the mesh's bounding sphere.
 
-The views of the lights pick their levels in another way. A view of the sun picks the coarsest level whose error is
-less than its texels times `LodPixelError`; a view of another light follows the main camera. A shadow view takes each
-caster `ShadowLodBias` times coarser, as Unreal Engine's `r.Shadow.FarShadowStaticMeshLODBias` coarsens far casters.
+The gem also picks a coarser level while the level before it has more triangles than the pixels can show: fewer than
+8 pixels of the disc of the instance's bounding sphere for each triangle, which is about 2 pixels for each triangle
+that shows (Nanite aims at about one triangle for each pixel). The error does not say this for foliage: a level with
+half of the triangles of its leaves is far off from the mesh, so its error allows it only when the tree is as small
+as its impostor. The views of the lights use the same rule with their texels. The rule applies to each mesh, not
+only to foliage. So a mesh with many small triangles, such as a prop with fine trim, can draw a level whose error is
+more than `LodPixelError` pixels.
 
-An instance draws as its impostor when its bounding sphere covers fewer pixels than `ImpostorMagnification` times the
+The views of the lights pick their levels in another way. A view of the sun picks the coarsest level whose error is
+less than its texels times `LodPixelError`. A view of a point or spot light, whose map is kept across frames, draws
+each caster at its finest level. A shadow view takes each caster 4 times coarser, about 2 levels, as Unreal Engine's
+`r.Shadow.FarShadowStaticMeshLODBias` coarsens far casters.
+
+An instance draws as its impostor when its bounding sphere covers fewer pixels than 2 times the
 texels of a view of its impostor's atlas. The culling counts it
 into its batch's impostor key, after the keys of all the draw groups. Then the build writes one draw of six vertices
 for each batch that kept an impostor, with all of the batch's impostor instances, into `DrawLists.ImpostorArguments`,
@@ -62,5 +71,3 @@ with a count of 0 or 1 in `DrawLists.ImpostorCounts`. An impostor gem gives the 
 | `GpuCulling.LodPixelError` | 1 | The most pixels on screen that a level of detail may be off from its mesh. A larger value picks coarser levels. |
 | `GpuCulling.CullsCastersByReceivers` | true | Keeps in each shadow view only the casters whose shadow can fall on a surface that the camera sees. |
 | `GpuCulling.ReceiverPixelStep` | 2 | The pixels from one pixel of the camera's depth that marks the receivers to the next, along each axis. 2 does a quarter of the work of 1. A larger step can miss a receiver that is thinner than the step. |
-| `GpuCulling.ShadowLodBias` | 2 | How much coarser a caster may be in a shadow view than on screen. It moves the switch to the caster's impostor by the same factor. |
-| `GpuCulling.ImpostorMagnification` | 1 | How much the camera may magnify an impostor before its mesh draws. The shadow maps never magnify one. |

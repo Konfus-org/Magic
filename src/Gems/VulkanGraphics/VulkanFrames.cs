@@ -122,7 +122,10 @@ internal sealed unsafe class VulkanFrames : Disposable
         frame.StagingOffset = 0;
         VkCommandBufferBeginInfo beginInfo = new() { flags = VkCommandBufferUsageFlags.OneTimeSubmit };
         _device.Api.vkBeginCommandBuffer(frame.CommandBuffer, &beginInfo);
-        _device.Api.vkCmdResetQueryPool(frame.CommandBuffer, frame.Queries, 0, TimestampCapacity);
+        // The frame writes its timestamps only while something listens to the meter.
+        frame.IsTimed = _passDuration.Enabled || _frameDuration.Enabled;
+        if (frame.IsTimed)
+            _device.Api.vkCmdResetQueryPool(frame.CommandBuffer, frame.Queries, 0, TimestampCapacity);
     }
 
     /// <summary>
@@ -259,8 +262,9 @@ internal sealed unsafe class VulkanFrames : Disposable
 
         frame.Trash.Clear();
 
-        // Read back only while something listens to the meter.
-        if (_passDuration.Enabled)
+        // Read back only while something listens to the meter. A frame that was not timed has no timestamps, and
+        // RecordTimings then does nothing.
+        if (_passDuration.Enabled || _frameDuration.Enabled)
             frame.RecordTimings(_frameDuration, _passDuration);
 
         frame.Timestamps.Clear();
@@ -416,6 +420,11 @@ internal sealed unsafe class VulkanFrames : Disposable
         public List<(string Name, int Pass)> Timestamps { get; } = [];
 
         /// <summary>
+        /// Whether the frame writes timestamps: something listened to the meter when it began.
+        /// </summary>
+        public bool IsTimed { get; set; }
+
+        /// <summary>
         /// Makes a new staging ring of <paramref name="bytes"/> in the heap. The caller frees the old ring, if any.
         /// </summary>
         /// <remarks>
@@ -438,11 +447,11 @@ internal sealed unsafe class VulkanFrames : Disposable
         }
 
         /// <summary>
-        /// Writes the next timestamp, named; nothing when the frame has no room for more.
+        /// Writes the next timestamp, named; nothing when the frame is not timed or has no room for more.
         /// </summary>
         public void WriteTimestamp(string name, int pass)
         {
-            if (Timestamps.Count >= TimestampCapacity)
+            if (!IsTimed || Timestamps.Count >= TimestampCapacity)
                 return;
 
             uint query = (uint)Timestamps.Count;

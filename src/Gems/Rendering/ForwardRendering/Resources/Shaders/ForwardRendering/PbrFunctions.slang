@@ -314,7 +314,7 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
         // behind it.
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && (in.flags & MESH_FLAGS_IN_PREPASS_BIT) != 0u && shadow > 0.0
             && dot(face_normal, light.direction_to_light) > 0.0)
-            shadow *= get_contact_shadow(features.contact_shadows, in.frag_coord.xy);
+            shadow *= get_contact_shadow(features.contact_shadows, view, in.frag_coord.xy, in.world_position.xyz);
 
         direct_light += light_contrib * shadow;
     }
@@ -335,8 +335,8 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     float sky_visibility = 0.0;
     if (volumes.diffuse > 0.0 || volumes.specular > 0.0 || specular_transmission > 0.0)
     {
-        sky_visibility = get_sky_occlusion(features.sky_occlusion, in.world_position.xyz, in.world_normal,
-            (in.flags & MESH_FLAGS_POROUS_TO_SKY_BIT) != 0u);
+        sky_visibility = get_sky_occlusion_at_pixel(features.sky_occlusion, in.world_position.xyz, in.world_normal,
+            (in.flags & MESH_FLAGS_POROUS_TO_SKY_BIT) != 0u, in.frag_coord.xy, view_z);
     }
 
     indirect_diffuse += environment_light.diffuse * diffuse_occlusion * sky_visibility * volumes.diffuse;

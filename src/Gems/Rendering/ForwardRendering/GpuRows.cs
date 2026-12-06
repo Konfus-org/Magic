@@ -513,4 +513,24 @@ public record struct ForwardConstants
     /// draw draws.
     /// </summary>
     public uint InstanceSlots;
+
+    /// <summary>
+    /// The depth of the view's prepass, which the deferred lighting reads.
+    /// </summary>
+    public uint Depth;
+
+    /// <summary>
+    /// The normals of the view's prepass, with the instance's porous flag in the alpha.
+    /// </summary>
+    public uint Normals;
+
+    /// <summary>
+    /// The base colour and roughness of the view's prepass.
+    /// </summary>
+    public uint DeferredBase;
+
+    /// <summary>
+    /// The reflectance, metallic and occlusion of the view's prepass.
+    /// </summary>
+    public uint DeferredProperties;
 }

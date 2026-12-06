@@ -58,6 +58,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### Kept maps of point and spot lights (design only)
+
+The renderer draws the map of a point or spot light again only when the light or a caster in it changed. The
+design is Godot's: `RendererSceneCull::_instance_pair` in `servers/rendering/renderer_scene_cull.cpp`, commit
+dbd0f4c2f2a1b7d4ec873b7f4284b3dcbf26a449, calls `light->make_shadow_dirty()` for a geometry instance that casts
+shadows, and a light that is not dirty keeps its shadow. No code is copied: the test here is the scene's box of what
+moved against the light's range.
+
 ## MJP's Shadows
 
 The depth reduction in `Resources/Shaders/ShadowMaps/DepthBounds.slang`, and the fit of the cascades on the GPU with its

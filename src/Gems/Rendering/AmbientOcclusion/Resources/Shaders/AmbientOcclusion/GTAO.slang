@@ -12,6 +12,8 @@
 //   view space with the view matrix, as the source's disabled branch for world-space normals does. Magic's view space
 //   is XeGTAO's: +X right, +Y up and +Z forward.
 // - The main pass has the Medium preset alone, CSGTAOMedium: 2 slices of 2 steps.
+// - The passes run at half the view's size (Renderer.cs). A pixel of a pass is the pixel of the view at 2 times its
+//   place, so the main pass loads the normal there.
 // - The finalApply of a denoise pass is a plain bool, as each entry passes a literal.
 module "AmbientOcclusion/GTAO";
 import Core.Heap;
@@ -84,7 +86,7 @@ public void CSGTAOMedium(const uint2 pixCoord : SV_DispatchThreadID)
     StorageRef outWorkingAOTerm = { constants.workingAOTerm.id, 0 };
     StorageRef outWorkingEdges = { constants.workingEdges.id, 0 };
     // g_samplerPointClamp is a sampler with D3D12_FILTER_MIN_MAG_MIP_POINT filter and D3D12_TEXTURE_ADDRESS_MODE_CLAMP addressing mode
-    XeGTAO_MainPass(pixCoord, 2, 2, SpatioTemporalNoise(pixCoord, uint(constants.consts.NoiseIndex)), LoadNormal(constants, int2(pixCoord)), constants.consts,
+    XeGTAO_MainPass(pixCoord, 2, 2, SpatioTemporalNoise(pixCoord, uint(constants.consts.NoiseIndex)), LoadNormal(constants, int2(pixCoord) * 2), constants.consts,
         constants.workingDepth, constants.samplerPointClamp, outWorkingAOTerm, outWorkingEdges);
 }
 

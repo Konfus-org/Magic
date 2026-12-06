@@ -73,7 +73,9 @@ The specular occlusion of the bent normal in `ForwardRendering/AmbientOcclusion.
 `normalize(N + bent normal)`, are ports of XeGTAO's sample, commit a5b1686c:
 `Source/Rendering/Shaders/Filament/ambient_occlusion.va.fs`, `Source/Rendering/Shaders/Filament/light_indirect.va.fs`
 and `Source/Rendering/Shaders/vaShared.hlsl`. XeGTAO's `Filament/info.txt` says that these use parts of Google's
-Filament (https://github.com/google/filament), which is under the Apache License 2.0:
+Filament (https://github.com/google/filament), which is under the Apache License 2.0. `LoadOcclusion` in the same
+file is a port of the high quality branch of `evaluateSSAO` in Filament's own
+`shaders/src/surface_ambient_occlusion.fs`, branch main, under the same licence:
 
 ```
                                  Apache License

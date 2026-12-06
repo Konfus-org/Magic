@@ -249,6 +249,16 @@ and the test and headless steps of `Validate.ps1` hold a slot while they run. A 
 its holder keeps open. The system frees the slot when the holder stops, and thus a run that is killed does not keep
 its slot. The wait for a slot ends after the time in the script, with a message that names the holder.
 
+## FrameBudget.ps1
+
+Measures the frame time of the cabin sample against the frame budget. One run of Magic at 1920x1080 holds the camera
+and the hour, goes to each view of `-Views`, and measures it with `query stats all`. For each view the script prints
+the mean, the 99th percentile and the worst frame, the GPU time of a frame, and the passes that take the most GPU time.
+It exits `1` when the 99th percentile frame of a view is over the budget of its `-Configuration`.
+
+Take a profiling turn first, so that no other run shares the GPU. `-Configure` gives settings to the run, to measure
+with one stage off.
+
 ## Templates
 
 `tools/VS Templates/` holds the `dotnet new` templates for a gem and a sample project. Each template is a project in

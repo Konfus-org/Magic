@@ -315,7 +315,7 @@ public void cs_ssr(uint3 id : SV_DispatchThreadID)
     // Unpack the PBR input. Magic: the specular occlusion of the bent normals and the sky's occlusion, as the
     // forward shading takes them.
     SurfaceOcclusion surface_occlusion = get_surface_occlusion(
-        constants.ambient_occlusion, view, position.xy, base_color, N, reflect(-V, N), perceptual_roughness);
+        constants.ambient_occlusion, view, position.xy, world_position, base_color, N, reflect(-V, N), perceptual_roughness);
     // The gbuffer has no material flags, so a reflected pixel is taken as solid; foliage is too rough to reflect.
     // Where the volumes leave none of the sky's reflection, its occlusion has nothing to scale.
     float sky_occlusion = get_sky_volumes(view, world_position).specular;

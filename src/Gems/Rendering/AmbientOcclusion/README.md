@@ -66,7 +66,11 @@ does (Filament, Apache-2.0):
 - The specular occlusion is the sample's `SpecularAO_Cones`: the part of the cone of the reflection, as wide as the
   roughness, inside the cone of the visibility around the bent normal (Jimenez et al. 2016). It replaces Bevy's
   Lagarde term.
-- XeGTAO has no half-resolution option. The gem runs at the view's full size, as XeGTAO does.
+- XeGTAO has no half-resolution option. The gem runs its passes at half the view's size, as Filament's default
+  `AmbientOcclusionOptions::resolution` of 0.5: the prefilter takes each second pixel of the depth, and the main
+  pass the normal of the same pixel. The shading brings the result to its pixel with the depth weights of
+  Filament's `evaluateSSAO`: a pixel of the texture that is 0.05 m or more from the surface in depth has no
+  weight. At 1920 x 1080 the passes take 0.14 ms in place of 0.53 ms.
 
 ## Cost
 

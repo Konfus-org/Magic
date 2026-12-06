@@ -25,7 +25,9 @@ public readonly record struct OcclusionInputs(ForwardView View, TemporalJitter? 
 /// 5 levels, the main pass with the Medium preset, and the passes of the blur that keeps to the edges. Changes from
 /// the source: the main pass has the Medium preset alone; the working AO terms are R8G8B8A8_UNORM with the bent
 /// normals of XE_GTAO_COMPUTE_BENT_NORMALS, not R32_UINT; the depths
-/// are 32-bit; there are no normals from the depth and no ray traced reference.
+/// are 32-bit; there are no normals from the depth and no ray traced reference. The passes run at half the view's
+/// size, as Filament's default <c>AmbientOcclusionOptions::resolution</c> of 0.5, and the forward shading brings the
+/// result to its pixel with the depth of each pixel of the passes.
 /// </remarks>
 public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.AmbientOcclusion>
 {
@@ -47,7 +49,7 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
     private readonly ShaderEntry _denoiseLastPass;
 
     /// <summary>
-    /// What the forward shading reads for each view, by its index: the constants and the ambient occlusion.
+    /// What the forward shading reads for each view, by its index: the constants, the ambient occlusion and its depths.
     /// </summary>
     private readonly List<GpuResource[]> _reads = [];
 
@@ -77,8 +79,8 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
             return null;
 
         ForwardView view = input.View;
-        int width = view.Size.Width;
-        int height = view.Size.Height;
+        int width = (view.Size.Width + 1) / 2;
+        int height = (view.Size.Height + 1) / 2;
 
         // vaGTAO::UpdateTexturesAndShaders: the working textures, with the 32-bit depths.
         Result<GpuTexture> workingDepths = _gpu.GetTransientTexture(
@@ -138,7 +140,7 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
         uint frameCounter = input.Jitter is null ? 0 : view.FrameCount % 256;
         GtaoPassConstants row = new()
         {
-            Consts = CreateGtaoConstants(view.Size, _settings, view.Matrices.ClipFromView, frameCounter),
+            Consts = CreateGtaoConstants(new Size(width, height), _settings, view.Matrices.ClipFromView, frameCounter),
             View = view.View.Id,
             SrcRawDepth = view.Depth.Id,
             SrcNormalmap = view.Normals.Id,
@@ -147,7 +149,13 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
             WorkingEdges = workingEdges.Value.Id,
             SamplerPointClamp = samplerPointClamp.Value.Id,
         };
-        AmbientOcclusionConstants occlusion = new() { Occlusion = outputAO.Value.Id };
+        AmbientOcclusionConstants occlusion = new()
+        {
+            Occlusion = outputAO.Value.Id,
+            Depth = workingDepths.Value.Id,
+            Width = (uint)width,
+            Height = (uint)height,
+        };
         if (!graph.Upload(passConstants.Value, [row]) || !graph.Upload(occlusionConstants.Value, [occlusion]))
         {
             frame.Fail(RenderFailure.Resource, "Ambient occlusion is not drawn", "no room to upload.");
@@ -194,6 +202,7 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
         GpuResource[] reads = GetReads(view.Index);
         reads[0] = occlusionConstants.Value;
         reads[1] = outputAO.Value;
+        reads[2] = workingDepths.Value;
 
         return new ForwardRendering.AmbientOcclusion(occlusionConstants.Value, reads);
     }
@@ -258,7 +267,7 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
     {
         while (_reads.Count <= view)
         {
-            _reads.Add(new GpuResource[2]);
+            _reads.Add(new GpuResource[3]);
         }
 
         return _reads[view];
@@ -341,4 +350,10 @@ internal record struct GtaoPassConstants
 internal record struct AmbientOcclusionConstants
 {
     public uint Occlusion;
+
+    public uint Depth;
+
+    public uint Width;
+
+    public uint Height;
 }

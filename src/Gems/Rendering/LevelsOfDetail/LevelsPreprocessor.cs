@@ -17,31 +17,34 @@ namespace Magic.LevelsOfDetail;
 /// <remarks>
 /// <see cref="AssetManager"/> caches the levels under the model's version, so a model is simplified once for each change
 /// to its file. The chain follows meshoptimizer's README, "Simplification": each level is made from the level before,
-/// with about half its indices, and the chain stops when the simplifier can remove no more triangles. Foliage, whose
-/// leaves are many small parts each with its own border, keeps most of its triangles under a locked border: as the
-/// README advises, the simplifier prunes the parts that it would make too small (meshopt_SimplifyPrune), and a step
-/// that still keeps more than <see cref="StallRatio"/> of the level before is made again with
-/// meshopt_simplifySloppy, which ignores the topology.
+/// with about half its indices, and the chain stops when a step keeps more than <see cref="StallRatio"/> of the level
+/// before. The border of a mesh is free, so the simplifier makes each leaf of a tree from fewer triangles. The chain
+/// also stops before a level whose triangles have less than <see cref="MinAreaRatio"/> of the area of the mesh's:
+/// such a level has lost or shrunk its leaves, and the tree looks thin (Cook et al., "Stochastic Simplification of
+/// Aggregate Detail", SIGGRAPH 2007: a level of many small parts must keep the area that they cover).
 /// <para>
 /// A mesh that shares a vertex position with another mesh of its model, as the tiles of a cut mesh do, is joined to it
-/// along its border. Both meshoptimizer's pruning and meshopt_simplifySloppy without a lock move or remove the border
-/// (meshoptimizer.h: the pruning works "regardless of the topological restrictions"), and then the meshes crack apart.
-/// So a joined mesh is simplified with its border locked and nothing more, and each of its levels must keep each edge of
-/// its border: a level that does not stops the chain, and the log says so.
+/// along its border, and a free border lets the meshes crack apart. So a joined mesh is simplified with its border
+/// locked (meshopt_SimplifyLockBorder), and each of its levels must keep each edge of its border: a level that does
+/// not stops the chain, and the log says so.
 /// </para>
 /// </remarks>
 internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels>
 {
     /// <summary>
-    /// The part of the level before that a step of meshopt_simplify keeps, above which it stalled and the step is made
-    /// with meshopt_simplifySloppy.
+    /// The least part of the area of a mesh's triangles that a level keeps.
+    /// </summary>
+    private const float MinAreaRatio = 0.9f;
+
+    /// <summary>
+    /// The part of the level before that a step of meshopt_simplify keeps, above which it stalled and the chain stops.
     /// </summary>
     private const float StallRatio = 0.8f;
 
     /// <summary>
     /// Raised when the bytes written change shape, or the levels are made in a different way.
     /// </summary>
-    public int Version => 3;
+    public int Version => 9;
 
     public ModelLevels Preprocess(Model asset)
     {
@@ -132,6 +135,23 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
     }
 
     /// <summary>
+    /// The sum of the areas of the triangles of <paramref name="indices"/>.
+    /// </summary>
+    private static double GetArea(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
+    {
+        double area = 0;
+        for (int i = 0; i + 2 < indices.Length; i += 3)
+        {
+            Vector3 a = vertices[(int)indices[i]].Position;
+            Vector3 b = vertices[(int)indices[i + 1]].Position;
+            Vector3 c = vertices[(int)indices[i + 2]].Position;
+            area += Vector3.Cross(b - a, c - a).Length() * 0.5;
+        }
+
+        return area;
+    }
+
+    /// <summary>
     /// The edges of the triangles of <paramref name="indices"/> by the positions of their ends, each once; with
     /// <paramref name="isBorderOnly"/>, only the edges of one triangle, which are the border.
     /// </summary>
@@ -177,9 +197,8 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
         uint[] next = new uint[previous.Length];
         int count = previous.Length;
         float error = 0;
-        uint options = (uint)(
-            isJoined ? meshopt_SimplifyLockBorder : meshopt_SimplifyLockBorder | meshopt_SimplifyPrune
-        );
+        uint options = isJoined ? meshopt_SimplifyLockBorder : 0u;
+        double minArea = GetArea(vertices, previous) * MinAreaRatio;
 
         // A joined mesh compares its levels with its border by positions, the same for vertices at one position, as
         // meshoptimizer joins them.
@@ -216,8 +235,8 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
                 fixed (uint* to = next)
                 {
                     // Half the indices of the level before, in whole triangles, at any error: the error that results
-                    // picks the distance of the level. The border stays, so that the meshes of a model do not crack
-                    // apart at the edges that they share.
+                    // picks the distance of the level. The border of a joined mesh stays (options), so that the
+                    // meshes of a model do not crack apart at the edges that they share.
                     made = (int)meshopt_simplify(
                         to,
                         from,
@@ -231,29 +250,14 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
                         &levelError
                     );
 
-                    // A step that stalled on many small parts, as leaves are, is made again without the topology. A
-                    // joined mesh keeps the step: without the topology, its border would move.
-                    if (!isJoined && made > count * StallRatio)
-                    {
-                        made = (int)meshopt_simplifySloppy(
-                            to,
-                            from,
-                            (nuint)count,
-                            positions,
-                            (nuint)vertices.Length,
-                            Vertex.Size,
-                            null,
-                            (nuint)(count / 6 * 3),
-                            float.MaxValue,
-                            &levelError
-                        );
-                    }
-
-                    if (made == 0 || made >= count)
+                    if (made == 0 || made > count * StallRatio)
                         return;
 
                     meshopt_optimizeVertexCache(to, to, (nuint)made, (nuint)vertices.Length);
                 }
+
+                if (GetArea(vertices, next.AsSpan(0, made)) < minArea)
+                    return;
 
                 if (isJoined && !GetEdges(next.AsSpan(0, made), positionIds, isBorderOnly: false).IsSupersetOf(border))
                 {
