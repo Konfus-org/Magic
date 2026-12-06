@@ -20,14 +20,13 @@ The colour tells the kind of thing that failed. The pattern tells how much of it
 | Param of a material | Magenta | Stripes | The mesh of the entity, over its real surface |
 | Texture | Amber | Stripes | The mesh of the entity, over its real surface |
 | Sky | Coral | Solid | The pixels of the sky |
-| Weather | Green | Solid | A band of the sky above the horizon |
 | Post effect | Blue | Solid | A frame round the window, with a line along the bottom |
 | Render pass, resource or shader of a pass | Red | Solid | A line of the banner at the top of the window |
 
 - The text names the kind and what failed, as `Model failed Trees/Oak.fbx`. A line of the banner names what the
   frame lacks, as `Shadows are not traced`.
 - A failed param takes the default of its shader field. A failed texture reads as no texture.
-- The sky and the weather also show as lines of the banner.
+- The sky also shows as a line of the banner.
 - The doc of the renderer tells more about each one, and how a project replaces the shader of the banner
   ([Failures](RENDERING.md#failures)).
 

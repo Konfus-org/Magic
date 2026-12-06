@@ -200,7 +200,7 @@ to the console ([CLI](CLI.md#the-run)).
 Cuts each large mesh of an entity tagged `static` into tiles on its domain's grid as the domain loads, so the culling
 and the shadow maps keep only the tiles that a view sees ([README](../src/Gems/Rendering/MeshTiles/README.md)).
 
-- A tile is the chunk size over `MeshTiles.TilesPerChunk` (32 m), and the tiles join into a quadtree of nodes of at
+- A tile is the chunk size over the constant `TilesPerChunk` of `Tiler` (32 m), and the tiles join into a quadtree of nodes of at
   most 8192 triangles. A mesh in one tile stays whole.
 - The tiled model is registered in memory, and each static entity gets it when the domain arrived.
 

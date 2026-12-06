@@ -5,6 +5,8 @@
 // Changes from the source: the view, the background and the prepass depth are passed in; the background is always
 // HDR, as Magic tonemaps after the frame; and the blur always takes Bevy's fallback of 8 taps.
 module "ForwardRendering/Transmission";
+import Core.Noise;
+import Core.Math;
 import Core.Heap;
 import ForwardRendering.View;
 import ForwardRendering.PbrLighting;
@@ -16,12 +18,6 @@ public struct TransmissionInputs
     public TextureRef depth;
     public SamplerRef sampler;
     public uint frame_count;
-}
-
-public float interleaved_gradient_noise(float2 pixel_coordinates, uint frame)
-{
-    float2 xy = pixel_coordinates + 5.588238 * float(frame % 64u);
-    return frac(52.9829189 * frac(0.06711056 * xy.x + 0.00583715 * xy.y));
 }
 
 static const float2 SPIRAL_OFFSETS[8] = {
@@ -143,7 +139,7 @@ public float4 fetch_transmissive_background(GpuView view, TransmissionInputs inp
 
     int num_taps = 8; // Fallback to 8 taps, if not specified
     int num_spirals = int(ceil(float(num_taps) / 8.0));
-    float random_angle = interleaved_gradient_noise(frag_coord.xy, inputs.frame_count);
+    float random_angle = GetInterleavedGradientNoise(frag_coord.xy, inputs.frame_count);
     // Pixel checkerboard pattern (helps make the interleaved gradient noise pattern less visible)
     int pixel_checkboard = (int(frag_coord.x) + int(frag_coord.y) + int(inputs.frame_count)) % 2;
 
@@ -151,7 +147,7 @@ public float4 fetch_transmissive_background(GpuView view, TransmissionInputs inp
     for (int i = 0; i < num_taps; i = i + 1)
     {
         int current_spiral = (i >> 3u);
-        float angle = (random_angle + float(current_spiral) / float(num_spirals)) * 2.0 * PI;
+        float angle = (random_angle + float(current_spiral) / float(num_spirals)) * 2.0 * Pi;
         float2 m = float2(sin(angle), cos(angle));
         float2x2 rotation_matrix = float2x2(m.y, -m.x, m.x, m.y);
 

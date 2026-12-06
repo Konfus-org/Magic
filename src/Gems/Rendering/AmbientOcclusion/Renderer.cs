@@ -36,15 +36,43 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
     /// </summary>
     private const int DepthMipLevels = 5;
 
-    private readonly AmbientOcclusionSettings _settings;
+    /// <summary>
+    /// XeGTAO's <c>GTAOSettings</c> defaults: the metres of the sphere around a point in which a surface occludes its
+    /// ambient light, in view space.
+    /// </summary>
+    private const float Radius = 0.5f;
+
+    /// <summary>
+    /// What <see cref="Radius"/> is multiplied by, against the biases of the screen. XeGTAO tuned it against a ray
+    /// traced reference.
+    /// </summary>
+    private const float RadiusMultiplier = 1.457f;
+
+    /// <summary>
+    /// The part of the radius, at its outer edge, over which a sample counts less and less.
+    /// </summary>
+    private const float FalloffRange = 0.615f;
+
+    /// <summary>
+    /// How the samples along a slice spread: more puts more of them near the centre, where small crevices are.
+    /// </summary>
+    private const float SampleDistributionPower = 2;
+
+    /// <summary>
+    /// The power that the visibility is raised to.
+    /// </summary>
+    private const float FinalValuePower = 2.2f;
+
+    /// <summary>
+    /// How soon the samples read smaller levels of the depth: more is faster, but less stable.
+    /// </summary>
+    private const float DepthMipSamplingOffset = 3.3f;
 
     private readonly IGraphicsApi _gpu;
 
     private readonly ShaderEntry _prefilterDepths;
 
     private readonly ShaderEntry _mainPass;
-
-    private readonly ShaderEntry _denoisePass;
 
     private readonly ShaderEntry _denoiseLastPass;
 
@@ -53,13 +81,11 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
     /// </summary>
     private readonly List<GpuResource[]> _reads = [];
 
-    internal Renderer(AmbientOcclusionSettings settings, AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(AssetManager assets, IGraphicsApi gpu)
     {
-        _settings = settings;
         _gpu = gpu;
         _prefilterDepths = PassShaders.GetEntry(assets, "AmbientOcclusion/GTAO", "CSPrefilterDepths16x16");
         _mainPass = PassShaders.GetEntry(assets, "AmbientOcclusion/GTAO", "CSGTAOMedium");
-        _denoisePass = PassShaders.GetEntry(assets, "AmbientOcclusion/GTAO", "CSDenoisePass");
         _denoiseLastPass = PassShaders.GetEntry(assets, "AmbientOcclusion/GTAO", "CSDenoiseLastPass");
     }
 
@@ -71,7 +97,7 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
     /// </returns>
     public ForwardRendering.AmbientOcclusion? Render(in RenderFrame frame, RenderGraph graph, in OcclusionInputs input)
     {
-        GpuState state = _gpu.GetState(_prefilterDepths, _mainPass, _denoisePass, _denoiseLastPass);
+        GpuState state = _gpu.GetState(_prefilterDepths, _mainPass, _denoiseLastPass);
         if (state == GpuState.Failed)
             frame.Fail(RenderFailure.Shader, "Ambient occlusion is not drawn", "a shader of XeGTAO was not built.");
 
@@ -95,10 +121,6 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
             new TextureDescription("XeGTAO working AO term", width, height, GpuFormat.R8G8B8A8Unorm),
             view.Index
         );
-        Result<GpuTexture> workingAOTermPong = _gpu.GetTransientTexture(
-            new TextureDescription("XeGTAO working AO term pong", width, height, GpuFormat.R8G8B8A8Unorm),
-            view.Index
-        );
         Result<GpuTexture> outputAO = _gpu.GetTransientTexture(
             new TextureDescription("Ambient occlusion", width, height, GpuFormat.R8G8B8A8Unorm),
             view.Index
@@ -111,19 +133,11 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
             new BufferDescription("Ambient occlusion constants", Marshal.SizeOf<AmbientOcclusionConstants>()),
             view.Index
         );
-        Result<GpuSampler> samplerPointClamp = _gpu.GetSampler(
-            new SamplerDescription
-            {
-                Filter = TextureFilter.Nearest,
-                MipFilter = TextureFilter.Nearest,
-                Wrap = TextureWrap.Clamp,
-            }
-        );
+        Result<GpuSampler> samplerPointClamp = _gpu.GetSampler(Samplers.NearestClamp);
         Result asked = Result.FindFailure(
             workingDepths,
             workingEdges,
             workingAOTerm,
-            workingAOTermPong,
             outputAO,
             passConstants,
             occlusionConstants,
@@ -140,7 +154,7 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
         uint frameCounter = input.Jitter is null ? 0 : view.FrameCount % 256;
         GtaoPassConstants row = new()
         {
-            Consts = CreateGtaoConstants(new Size(width, height), _settings, view.Matrices.ClipFromView, frameCounter),
+            Consts = CreateGtaoConstants(new Size(width, height), view.Matrices.ClipFromView, frameCounter),
             View = view.View.Id,
             SrcRawDepth = view.Depth.Id,
             SrcNormalmap = view.Normals.Id,
@@ -158,7 +172,7 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
         };
         if (!graph.Upload(passConstants.Value, [row]) || !graph.Upload(occlusionConstants.Value, [occlusion]))
         {
-            frame.Fail(RenderFailure.Resource, "Ambient occlusion is not drawn", "no room to upload.");
+            frame.FailUpload("Ambient occlusion is not drawn");
 
             return null;
         }
@@ -177,27 +191,18 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
             .Writes(workingAOTerm.Value, workingEdges.Value)
             .DispatchOver(width, height);
 
-        // Even without denoising, a single last pass writes the term into the output. Each thread writes 2 pixels side
-        // by side. Ping becomes pong, pong becomes ping.
-        int passCount = Math.Max(1, _settings.DenoisePasses);
-        GpuTexture ping = workingAOTerm.Value;
-        GpuTexture pong = workingAOTermPong.Value;
-        for (int i = 0; i < passCount; i++)
-        {
-            bool isLastPass = i == passCount - 1;
-            GpuTexture destination = isLastPass ? outputAO.Value : pong;
-            graph
-                .Compute(
-                    isLastPass ? "XeGTAO denoise last pass" : "XeGTAO denoise pass",
-                    isLastPass ? _denoiseLastPass : _denoisePass,
-                    new GpuConstants(passConstants.Value.Id, ping.Id, destination.Id),
-                    ForwardStages.Lighting
-                )
-                .Reads(passConstants.Value, ping, workingEdges.Value)
-                .Writes(destination)
-                .DispatchOver((width + 1) / 2, height);
-            (ping, pong) = (pong, ping);
-        }
+        // XeGTAO's one denoise pass, the last, blurs the term, keeps to the edges and writes the output. Each thread
+        // writes 2 pixels side by side.
+        graph
+            .Compute(
+                "XeGTAO denoise last pass",
+                _denoiseLastPass,
+                new GpuConstants(passConstants.Value.Id, workingAOTerm.Value.Id, outputAO.Value.Id),
+                ForwardStages.Lighting
+            )
+            .Reads(passConstants.Value, workingAOTerm.Value, workingEdges.Value)
+            .Writes(outputAO.Value)
+            .DispatchOver((width + 1) / 2, height);
 
         GpuResource[] reads = GetReads(view.Index);
         reads[0] = occlusionConstants.Value;
@@ -216,12 +221,7 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
     /// Magic's projection is reversed with no far plane, so the depth unpacks to <c>near / depth</c>: the first
     /// constant is <c>-near</c> and the second 0. Its view space is XeGTAO's, so the rest applies as it is.
     /// </remarks>
-    private static GtaoConstants CreateGtaoConstants(
-        Size viewport,
-        AmbientOcclusionSettings settings,
-        in Matrix4x4 projMatrix,
-        uint frameCounter
-    )
+    private static GtaoConstants CreateGtaoConstants(Size viewport, in Matrix4x4 projMatrix, uint frameCounter)
     {
         Vector2 viewportPixelSize = new(1f / viewport.Width, 1f / viewport.Height);
 
@@ -246,17 +246,14 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
             NdcToViewMul = ndcToViewMul,
             NdcToViewAdd = new Vector2(tanHalfFovX * -1, tanHalfFovY * 1),
             NdcToViewMulXPixelSize = ndcToViewMul * viewportPixelSize,
-            EffectRadius = settings.Radius,
-            EffectFalloffRange = settings.FalloffRange,
-
-            // A high value disables the denoise.
-            DenoiseBlurBeta = settings.DenoisePasses == 0 ? 1e4f : 1.2f,
-            RadiusMultiplier = settings.RadiusMultiplier,
-            SampleDistributionPower = settings.SampleDistributionPower,
-            ThinOccluderCompensation = settings.ThinOccluderCompensation,
-            FinalValuePower = settings.FinalValuePower,
-            DepthMipSamplingOffset = settings.DepthMipSamplingOffset,
-            NoiseIndex = settings.DenoisePasses > 0 ? (int)(frameCounter % 64) : 0,
+            EffectRadius = Radius,
+            EffectFalloffRange = FalloffRange,
+            DenoiseBlurBeta = 1.2f,
+            RadiusMultiplier = RadiusMultiplier,
+            SampleDistributionPower = SampleDistributionPower,
+            FinalValuePower = FinalValuePower,
+            DepthMipSamplingOffset = DepthMipSamplingOffset,
+            NoiseIndex = (int)(frameCounter % 64),
         };
     }
 

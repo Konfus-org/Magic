@@ -43,13 +43,12 @@ public struct BloomConstants
 }
 
 // What each pass reads from the header: the constants, the level that it writes, and for an upsample the blend
-// constant and the destination factor, as float bits.
+// constant, as float bits.
 struct BloomPass
 {
     BloomConstants constants;
     uint level;
     float blend_constant;
-    float destination_factor;
 }
 
 BloomPass LoadBloomPass()
@@ -59,7 +58,6 @@ BloomPass LoadBloomPass()
     pass.constants = LoadConstants<BloomConstants>();
     pass.level = header.y;
     pass.blend_constant = asfloat(header.z);
-    pass.destination_factor = asfloat(header.w);
     return pass;
 }
 
@@ -225,6 +223,6 @@ public void Upsample(uint3 id : SV_DispatchThreadID)
     float2 uv = (float2(id.xy) + 0.5) / float2(size);
     float3 sample = sample_input_3x3_tent(pass.constants.bloom, pass.constants.sampler, pass.level + 1u, uv);
     float4 destination = output.Load(id.xy);
-    float3 blended = sample * pass.blend_constant + destination.rgb * pass.destination_factor;
+    float3 blended = sample * pass.blend_constant + destination.rgb;
     output.Store(id.xy, float4(blended, destination.a));
 }

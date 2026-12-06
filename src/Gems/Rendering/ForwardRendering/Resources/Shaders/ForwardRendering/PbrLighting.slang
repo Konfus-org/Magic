@@ -7,9 +7,9 @@
 //   without DFG_LUT.
 // - The light rows are passed in, as Magic reads them from the heap, where Bevy reads its view bindings.
 module "ForwardRendering/PbrLighting";
+import Core.Math;
 import ForwardRendering.Lights;
 
-public static const float PI = 3.141592653589793;
 
 public static const uint LAYER_BASE = 0u;
 
@@ -84,7 +84,7 @@ public float D_GGX(float roughness, float NdotH)
     float oneMinusNdotHSquared = 1.0 - NdotH * NdotH;
     float a = NdotH * roughness;
     float k = roughness / (oneMinusNdotHSquared + a * a);
-    float d = k * k * (1.0 / PI);
+    float d = k * k * (1.0 / Pi);
     return d;
 }
 
@@ -221,7 +221,7 @@ public float Fd_Burley(LightingInput input, DerivedLightingInput derived_input)
     float f90 = 0.5 + 2.0 * roughness * LdotH * LdotH;
     float lightScatter = F_Schlick(1.0, f90, NdotL);
     float viewScatter = F_Schlick(1.0, f90, NdotV);
-    return lightScatter * viewScatter * (1.0 / PI);
+    return lightScatter * viewScatter * (1.0 / Pi);
 }
 
 // Scale/bias approximation. Polynomial approximation, see
@@ -354,4 +354,55 @@ public float3 directional_light(DirectionalLight light, LightingInput input, boo
 
     float3 color = (diffuse + specular_light) * derived_input.NdotL;
     return color * light.color.rgb;
+}
+
+// Bevy's sample_visible_ggx of crates/bevy_pbr/src/render/pbr_lighting.wesl, which the reflections and the sky's light
+// filter share.
+// https://gpuopen.com/download/Bounded_VNDF_Sampling_for_Smith-GGX_Reflections.pdf (Listing 1)
+public float3 sample_visible_ggx(float2 xi, float roughness, float3 normal, float3 view)
+{
+    float3 n = normal;
+    float alpha = roughness;
+
+    // Decompose view into components parallel/perpendicular to the normal
+    float wi_n = dot(view, n);
+    float3 wi_z = -n * wi_n;
+    float3 wi_xy = view + wi_z;
+
+    // Warp view vector to the unit-roughness configuration
+    float3 wi_std = -normalize(alpha * wi_xy + wi_z);
+
+    // Compute wi_std.z once for reuse
+    float wi_std_z = dot(wi_std, n);
+
+    // Bounded VNDF sampling
+    // Compute the bound parameter k (Eq. 5) and the scaled z–limit b (Eq. 6)
+    float s = 1.0 + length(wi_xy);
+    float a = clamp(alpha, 0.0, 1.0);
+    float a2 = a * a;
+    float s2 = s * s;
+    float k = (1.0 - a2) * s2 / (s2 + a2 * wi_n * wi_n);
+    float b = wi_n > 0.0 ? k * wi_std_z : wi_std_z;
+
+    // Sample a spherical cap in (-b, 1]
+    float z = 1.0 - xi.y * (1.0 + b);
+    float sin_theta = sqrt(max(0.0, 1.0 - z * z));
+    float phi = 2.0 * Pi * xi.x - Pi;
+    float x = sin_theta * cos(phi);
+    float y = sin_theta * sin(phi);
+    float3 c_std = float3(x, y, z);
+
+    // Rotate the sample so that the normal aligns with +Z
+    float3 c = mul(c_std, GetOrthonormalBasis(n));
+
+    // Half-vector in the standard frame
+    float3 wm_std = c + wi_std;
+    float3 wm_std_z = n * dot(n, wm_std);
+    float3 wm_std_xy = wm_std_z - wm_std;
+
+    // Unwarp back to original roughness and compute microfacet normal
+    float3 H = normalize(alpha * wm_std_xy + wm_std_z);
+
+    // Reflect view to obtain the outgoing (light) direction
+    return reflect(-view, H);
 }

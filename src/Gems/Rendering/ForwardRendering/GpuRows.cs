@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Ecs.Components;
 
@@ -42,6 +41,42 @@ public record struct GpuView
     /// The rows of the volumes that set the ambient light; a count of 0 for a view that reads none.
     /// </summary>
     public GpuPointEffects AmbientEffects;
+
+    /// <summary>
+    /// The row of a view that does not move, such as a light's view: it has no motion, no jitter and no frustum.
+    /// </summary>
+    public static GpuView CreateStill(
+        Matrix4x4 viewFromWorld,
+        Matrix4x4 clipFromView,
+        Matrix4x4 clipFromWorld,
+        float size,
+        float exposure,
+        uint frameCount
+    )
+    {
+        Matrix4x4.Invert(clipFromWorld, out Matrix4x4 worldFromClip);
+        Matrix4x4.Invert(viewFromWorld, out Matrix4x4 worldFromView);
+        Matrix4x4.Invert(clipFromView, out Matrix4x4 viewFromClip);
+
+        return new GpuView
+        {
+            ClipFromWorld = clipFromWorld,
+            UnjitteredClipFromWorld = clipFromWorld,
+            WorldFromClip = worldFromClip,
+            WorldFromView = worldFromView,
+            ViewFromWorld = viewFromWorld,
+            ClipFromView = clipFromView,
+            ViewFromClip = viewFromClip,
+            PreviousViewFromWorld = viewFromWorld,
+            PreviousClipFromWorld = clipFromWorld,
+            PreviousUnjitteredClipFromWorld = clipFromWorld,
+            PreviousClipFromView = clipFromView,
+            WorldPosition = worldFromView.Translation,
+            Exposure = exposure,
+            Viewport = new Vector4(0, 0, size, size),
+            FrameCount = frameCount,
+        };
+    }
 }
 
 /// <summary>
@@ -396,39 +431,17 @@ internal record struct GpuClusteredLight
 }
 
 /// <summary>
-/// The twin of <c>DirectionalCascade</c> in <c>ForwardRendering/Lights.slang</c>.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct GpuDirectionalCascade
-{
-    public Matrix4x4 ClipFromWorld;
-    public float TexelSize;
-    public float FarBound;
-}
-
-/// <summary>
-/// The cascades of a directional light, as many as <c>MAX_CASCADES_PER_LIGHT</c>.
-/// </summary>
-[InlineArray(4)]
-internal struct GpuDirectionalCascades
-{
-    private GpuDirectionalCascade _first;
-}
-
-/// <summary>
 /// The twin of <c>DirectionalLight</c> in <c>ForwardRendering/Lights.slang</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct GpuDirectionalLight
 {
-    public GpuDirectionalCascades Cascades;
     public Vector4 Color;
     public Vector3 DirectionToLight;
     public uint Flags;
     public float SoftShadowSize;
     public float ShadowDepthBias;
     public float ShadowNormalBias;
-    public uint NumCascades;
     public float CascadesOverlapProportion;
     public uint DepthTextureBaseIndex;
     public uint DecalIndex;

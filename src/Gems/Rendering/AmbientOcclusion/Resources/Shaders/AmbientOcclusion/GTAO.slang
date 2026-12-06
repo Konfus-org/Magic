@@ -4,8 +4,7 @@
 //
 // Changes from the source:
 // - The resources and the constant buffer come through the heap: the pass header's x is the heap id of
-//   GTAOPassConstants, and a denoise pass gets its source and its output in the header's y and z, which vaGTAO.cpp
-//   swaps between the passes.
+//   GTAOPassConstants, and the denoise pass gets its source and its output in the header's y and z.
 // - XE_GTAO_HILBERT_LUT_AVAILABLE is not set: SpatioTemporalNoise computes HilbertIndex in place, the source's other
 //   path. Magic has no 16-bit integer texture for the source's R16_UINT look-up texture.
 // - LoadNormal decodes Magic's prepass normal: a world normal as n * 0.5 + 0.5 in A2B10G10R10. It turns the normal into
@@ -14,7 +13,7 @@
 // - The main pass has the Medium preset alone, CSGTAOMedium: 2 slices of 2 steps.
 // - The passes run at half the view's size (Renderer.cs). A pixel of a pass is the pixel of the view at 2 times its
 //   place, so the main pass loads the normal there.
-// - The finalApply of a denoise pass is a plain bool, as each entry passes a literal.
+// - Only the source's last denoise pass, CSDenoiseLastPass, is kept: XeGTAO's default of one denoise pass.
 module "AmbientOcclusion/GTAO";
 import Core.Heap;
 import Core.Pass;
@@ -90,7 +89,9 @@ public void CSGTAOMedium(const uint2 pixCoord : SV_DispatchThreadID)
         constants.workingDepth, constants.samplerPointClamp, outWorkingAOTerm, outWorkingEdges);
 }
 
-void Denoise(const uint2 dispatchThreadID, const bool finalApply)
+[shader("compute")]
+[numthreads(XE_GTAO_NUMTHREADS_X, XE_GTAO_NUMTHREADS_Y, 1)]
+public void CSDenoiseLastPass(const uint2 dispatchThreadID : SV_DispatchThreadID)
 {
     GTAOPassConstants constants = LoadConstants<GTAOPassConstants>();
     PassHeader header = GetPassHeader();
@@ -98,19 +99,5 @@ void Denoise(const uint2 dispatchThreadID, const bool finalApply)
     StorageRef outAOTerm = { header.z, 0 };
     const uint2 pixCoordBase = dispatchThreadID * uint2(2, 1); // we're computing 2 horizontal pixels at a time (performance optimization)
     // g_samplerPointClamp is a sampler with D3D12_FILTER_MIN_MAG_MIP_POINT filter and D3D12_TEXTURE_ADDRESS_MODE_CLAMP addressing mode
-    XeGTAO_Denoise(pixCoordBase, constants.consts, srcWorkingAOTerm, constants.workingEdges, constants.samplerPointClamp, outAOTerm, finalApply);
-}
-
-[shader("compute")]
-[numthreads(XE_GTAO_NUMTHREADS_X, XE_GTAO_NUMTHREADS_Y, 1)]
-public void CSDenoisePass(const uint2 dispatchThreadID : SV_DispatchThreadID)
-{
-    Denoise(dispatchThreadID, false);
-}
-
-[shader("compute")]
-[numthreads(XE_GTAO_NUMTHREADS_X, XE_GTAO_NUMTHREADS_Y, 1)]
-public void CSDenoiseLastPass(const uint2 dispatchThreadID : SV_DispatchThreadID)
-{
-    Denoise(dispatchThreadID, true);
+    XeGTAO_Denoise(pixCoordBase, constants.consts, srcWorkingAOTerm, constants.workingEdges, constants.samplerPointClamp, outAOTerm, true);
 }

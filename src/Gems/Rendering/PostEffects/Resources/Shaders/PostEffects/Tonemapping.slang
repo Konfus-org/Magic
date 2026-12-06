@@ -37,9 +37,8 @@ public struct TonemappingConstants
     public VolumeRef lut;
     // The display picture, which the pass writes.
     public uint display;
-    // The blend constant and the destination factor of the bloom's last upsample.
+    // The blend constant of the bloom's last upsample, by which the bloom adds to the picture.
     public float bloom_constant;
-    public float bloom_destination_factor;
     // The darkest colour of the display, in the encoding of this pass (a power of 1 / 2.2). 0 has no black level.
     public float black_r;
     public float black_g;
@@ -151,7 +150,7 @@ public void Tonemap(uint3 id : SV_DispatchThreadID)
     if (constants.bloom_constant > 0.0)
     {
         float3 bloom = sample_input_3x3_tent(constants.bloom, constants.sampler, 0u, uv);
-        hdr_color.rgb = bloom * constants.bloom_constant + hdr_color.rgb * constants.bloom_destination_factor;
+        hdr_color.rgb += bloom * constants.bloom_constant;
     }
 
     float exposure = constants.exposure.Load<float>(0u);

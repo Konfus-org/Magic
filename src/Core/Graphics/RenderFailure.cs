@@ -26,11 +26,6 @@ public enum RenderFailure : byte
     Sky,
 
     /// <summary>
-    /// The weather, which is not drawn.
-    /// </summary>
-    Weather,
-
-    /// <summary>
     /// A post effect, which the frame skips.
     /// </summary>
     PostEffect,

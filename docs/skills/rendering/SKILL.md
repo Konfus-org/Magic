@@ -1,6 +1,6 @@
 # Rendering
 
-The views, files, commands, debug views and switches are in [VALUES.md](VALUES.md). Each fault, its test and its
+The views, files, commands, debug views and stage settings are in [VALUES.md](VALUES.md). Each fault, its test and its
 reject rule are in [FAULTS.md](FAULTS.md). How the tools measure is in
 [Reference views](../../DEBUGGING.md#reference-views).
 
@@ -81,7 +81,7 @@ and Nanite.
 ### Let the code decide
 
 - A working implementation and a measured run decide between two ideas. When two proven techniques can do one job,
-  build both behind a switch, run them in the same run and compare the numbers and the pictures. Keep the winner and
+  build both, run each against the same control and compare the numbers and the pictures. Keep the winner and
   delete the other.
 - Get a working version first, then measure it, then refine it. Make small steps, and run and look at each one.
 - Read the source: the shipped implementation that you port, the full validation message, the compiler's output and
@@ -113,7 +113,7 @@ Run these four commands in this order, each with a time limit ([timeouts skill](
 #    own (The tools). Keep the folder that it prints, Screenshots/Reference/<date>-<time>-<commit>, until the merge
 #    target moves.
 tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Tier Quick -Repeat 3 -Configuration Optimize
-# 2. After one change, behind a switch: the same run against the control.
+# 2. After one change: the same run against the control.
 tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Tier Quick -Repeat 3 -Configuration Optimize -Against <the control's folder>
 # 3. The view in Magic itself.
 tools/Scripts/Run.ps1 -Commands 'wait loaded', 'view cabin-room', 'wait 120', 'screenshot', 'wait 5s', 'exit'
@@ -137,7 +137,7 @@ Read these files of each view and hour of a run, in this order:
      fault go.
    - Measure each stage alone against the reference where you can: the term rows and the `terms/` crops do this for
      the albedo, the normals and the indirect diffuse light.
-3. Change one thing, behind a switch ("Ported techniques only", "No hacks"). One fix changes one thing. Commit it
+3. Change one thing ("Ported techniques only", "No hacks"). One fix changes one thing. Commit it
    alone.
 4. Do the [Verification loop](#verification-loop).
 5. Run the Quick tier against the control for each view and hour that the fix can change, and look at the crops and
@@ -181,14 +181,12 @@ Do these for each change to rendering code, shaders included.
   that measures, in the same change as a fix. A change to the tools is a slice of its own.
 - **Each claim names a file of a run folder**, a row or a picture. Open a picture before you say anything about it.
 - **Look at a stage only through a debug view, and only through the CLI.** Pick a view of
-  [Debug views and switches](VALUES.md#debug-views-and-switches) and read it with `set` and `query`, in
+  [Debug views and stage settings](VALUES.md#debug-views-and-stage-settings) and read it with `set` and `query`, in
   `tools/Scripts/Run.ps1 -Commands`, a script or the console. Do not edit a shader, a pass or a gem to show a value
   for a time, and do not write a value into the picture in place of the light.
 - **A missing debug view is a slice of its own.** Add it as a view of the gem that owns the data, with a name, a
   summary and a line in [Rendering](../../RENDERING.md). Commit it before the fix that uses it: it is a change to the
   tools.
-- **Keep a switch for each stage that a fix changes**, so that a comparison of before and after is a `set`, not a
-  rebuild. The switches are in [Debug views and switches](VALUES.md#debug-views-and-switches).
 - **Validate the run that you show.** Add `-Validate`: the run then has Vulkan validation and sync validation on, and
   it stops when Magic does not validate. Each validation error is a count in the log row.
 

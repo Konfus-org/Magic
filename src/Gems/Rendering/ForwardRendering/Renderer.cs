@@ -112,6 +112,11 @@ public sealed class Renderer
 
     private readonly List<Clusters> _clusters = [];
 
+    /// <summary>
+    /// The targets of each view in this frame, which the view step makes for the draw step.
+    /// </summary>
+    private readonly List<ViewTextures> _targets = [];
+
     private readonly List<GpuClusteredLight> _lightRows = [];
 
     private readonly List<SceneLight> _lights = [];
@@ -176,7 +181,7 @@ public sealed class Renderer
     /// </summary>
     public void Publish(in Frame frame, World world)
     {
-        _frames.Back.Fill(frame, world, _hulls);
+        _frames.Back.Fill(world, _hulls);
         _frames.Publish();
         _publisher.Publish(world);
         _output.Ask(frame);
@@ -268,6 +273,7 @@ public sealed class Renderer
         {
             _histories.Add(default);
             _clusters.Add(new Clusters());
+            _targets.Add(default);
         }
 
         float scale = input.Jitter?.RenderScale ?? GetRenderScale(target.Size);
@@ -285,6 +291,7 @@ public sealed class Renderer
             return null;
         }
 
+        _targets[frame.View] = textures.Value;
         ViewHistory history = _histories[frame.View];
         bool isReset = history.Size != size || input.Scene.IsWorldNew || history.FrameCount + 1 != _frameCount;
         ViewMatrices matrices = target.GetMatrices(size, jitter);
@@ -411,7 +418,7 @@ public sealed class Renderer
             return null;
         }
 
-        Result<GpuTexture> contactShadows = _passes.DrawContactShadows(graph, view, Sun, _settings);
+        Result<GpuTexture> contactShadows = _passes.DrawContactShadows(graph, view, Sun, _targets[view.Index]);
         if (!contactShadows.Ok)
             frame.Fail(RenderFailure.Pass, "Contact shadows are not drawn", contactShadows.Error);
 
@@ -440,7 +447,8 @@ public sealed class Renderer
             constants,
             lights.Value,
             _instances,
-            contactMask
+            contactMask,
+            _targets[view.Index]
         );
         if (!drawn.Ok)
         {
@@ -554,20 +562,21 @@ public sealed class Renderer
                     continue;
 
                 Rectangle section = Views.GetSection(camera.Target.Section, window);
-                Camera drawn = _settings.FieldOfView > 0 ? camera with { FieldOfView = _settings.FieldOfView } : camera;
-                _views.Add(new ViewTarget(transform, drawn, section.Size, GpuTexture.None, section));
+                _views.Add(new ViewTarget(transform, camera, section.Size, GpuTexture.None, section));
                 windowViews++;
             }
         }
 
         if (windowViews == 0)
         {
-            Camera origin = new();
-            if (_settings.FieldOfView > 0)
-                origin.FieldOfView = _settings.FieldOfView;
-
             _views.Add(
-                new ViewTarget(new Transform(), origin, window, GpuTexture.None, new Rectangle(Point.Empty, window))
+                new ViewTarget(
+                    new Transform(),
+                    new Camera(),
+                    window,
+                    GpuTexture.None,
+                    new Rectangle(Point.Empty, window)
+                )
             );
         }
     }
@@ -658,7 +667,6 @@ public sealed class Renderer
             Materials = _materials.Rows,
             Failures = _failures.Table,
             Groups = groups.Value,
-            GroupCount = _instances.GroupMeshes.Count,
             BatchRows = batches.Value,
             Batches = ToMemory(_instances.Batches, ref _batchArray),
             DrawCount = draws,

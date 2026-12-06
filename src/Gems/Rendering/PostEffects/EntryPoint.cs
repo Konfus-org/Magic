@@ -17,10 +17,9 @@ public sealed class EntryPoint : Disposable, IGem
 {
     private readonly Meter _meter = new("Magic.Gems.PostEffects");
 
-    public EntryPoint(PostEffectsSettings settings, IGraphicsApi gpu, AssetManager assets)
+    public EntryPoint(IGraphicsApi gpu, AssetManager assets)
     {
-        Settings = settings;
-        Renderer = new Renderer(settings, gpu, assets);
+        Renderer = new Renderer(gpu, assets);
         _meter.CreateObservableGauge(
             "magic.gems.post_effects.middle_grey",
             () => Renderer.MiddleGrey,
@@ -29,11 +28,6 @@ public sealed class EntryPoint : Disposable, IGem
         );
         Track(_meter);
     }
-
-    /// <summary>
-    /// The eye's adaptation and the bloom. Game thread.
-    /// </summary>
-    public PostEffectsSettings Settings { get; }
 
     public Renderer Renderer { get; }
 

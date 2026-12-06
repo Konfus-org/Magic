@@ -18,6 +18,7 @@
 // - A surface that the prepass does not draw, such as glass, takes no contact shadow. Bevy marches from each such
 //   surface in its own shading; the mask here holds only the march from the surface in the prepass depth.
 module "ForwardRendering/ContactShadows";
+import Core.Noise;
 import Core.Heap;
 import Core.Pass;
 import ForwardRendering.HalfSize;
@@ -73,7 +74,7 @@ public void cs_contact_shadows(uint3 id : SV_DispatchThreadID)
     rm.linear_steps = constants.linear_steps;
     rm.depth_thickness_linear_z = constants.thickness;
     rm.march_behind_surfaces = true;
-    rm.jitter = interleaved_gradient_noise(frag_coord, constants.frame_count);
+    rm.jitter = GetInterleavedGradientNoise(frag_coord, constants.frame_count);
 
     float light = 1.0;
     DepthRayMarchResult result = depth_ray_march_march(constants.depth, view, rm);

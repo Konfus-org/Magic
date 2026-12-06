@@ -23,14 +23,10 @@ public struct ScreenSpaceReflectionsSettings
     public float min_perceptual_roughness_fully_active;
     public float max_perceptual_roughness_starts_to_fade;
     public float max_perceptual_roughness;
-    public float edge_fadeout_fully_active;
-    public float edge_fadeout_no_longer_active;
     public float thickness;
     public uint linear_steps;
     public float linear_march_exponent;
     public uint bisection_steps;
-    // A boolean converted to a `u32`.
-    public uint use_secant;
 }
 
 // Bevy's use_ssr: whether the reflections add this surface's specular light from the environment map.

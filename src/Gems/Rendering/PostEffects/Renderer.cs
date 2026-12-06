@@ -53,13 +53,34 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
         EncodeForTonemap(0x1D)
     );
 
-    private readonly PostEffectsSettings _settings;
+    /// <summary>
+    /// The bloom's values where no volume sets them: the defaults of <c>PostEffects/BloomEffect.slang</c>, Bevy's
+    /// <c>Bloom::OLD_SCHOOL</c>.
+    /// </summary>
+    private static readonly GpuBloomEffect _bloom = new()
+    {
+        Intensity = 0.05f,
+        LowFrequencyBoost = 0.7f,
+        LowFrequencyBoostCurvature = 0.95f,
+        HighPassFrequency = 1,
+        Threshold = 0.6f,
+        ThresholdSoftness = 0.2f,
+    };
 
     /// <summary>
-    /// The settings of the view in work: <see cref="_settings"/>, with the values of the bloom and of the eye's
-    /// adaptation moved towards those of the volumes at the view's camera.
+    /// The eye's values where no volume sets them: the defaults of <c>PostEffects/AutoExposureEffect.slang</c>, Bevy's
+    /// <c>AutoExposure::default()</c>.
     /// </summary>
-    private readonly PostEffectsSettings _viewSettings = new();
+    private static readonly GpuAutoExposureEffect _eye = new()
+    {
+        MinEv = -8,
+        MaxEv = 8,
+        FilterLow = 0.1f,
+        FilterHigh = 0.9f,
+        SpeedBrighten = 3,
+        SpeedDarken = 1,
+        TransitionDistance = 1.5f,
+    };
 
     /// <summary>
     /// The modules of the camera effects that set the bloom and the eye's adaptation.
@@ -105,7 +126,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
     private readonly ConcurrentQueue<Result<TonemappingLut>> _loadedLut = new();
 
     /// <summary>
-    /// The compensation curve's table, written each frame from the settings.
+    /// The compensation curve's table, written each frame.
     /// </summary>
     private readonly byte[] _compensation = new byte[AutoExposure.LutSize];
 
@@ -133,9 +154,8 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
 
     private bool _isReadingMiddleGrey;
 
-    internal Renderer(PostEffectsSettings settings, IGraphicsApi gpu, AssetManager assets)
+    internal Renderer(IGraphicsApi gpu, AssetManager assets)
     {
-        _settings = settings;
         _gpu = gpu;
         _histogram = PassShaders.GetEntry(assets, "PostEffects/AutoExposure", "ComputeHistogram");
         _average = PassShaders.GetEntry(assets, "PostEffects/AutoExposure", "ComputeAverage");
@@ -170,9 +190,9 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             return null;
         }
 
-        if (!HasHistory(view) && !graph.Upload(exposure.Value, [AutoExposure.GetInitialState(GetViewSettings(view))]))
+        if (!HasHistory(view) && !graph.Upload(exposure.Value, [AutoExposure.GetInitialState(GetViewValues(view).Eye)]))
         {
-            frame.Fail(RenderFailure.Resource, "The eye's adaptation is not read", "the upload ring has no room.");
+            frame.FailUpload("The eye's adaptation is not read");
 
             return null;
         }
@@ -267,7 +287,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
         RenderStage stage = ForwardStages.PostEffects;
         ForwardView view = input.View;
         int index = view.Index;
-        PostEffectsSettings settings = GetViewSettings(view);
+        (GpuBloomEffect bloomValues, GpuAutoExposureEffect eye) = GetViewValues(view);
 
         // The source: the temporal gem's picture at the output size, else the lit picture at the view's size.
         GpuTexture source = input.Resolved?.Color ?? input.Lit.Color;
@@ -277,7 +297,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             return afterEffects;
 
         source = afterEffects.Value;
-        (Size bloomSize, int bloomLevels) = Bloom.GetTextureSize(settings, sourceSize);
+        (Size bloomSize, int bloomLevels) = Bloom.GetTextureSize(sourceSize);
 
         // The resources: the LUT and the sampler are the frame's, the rest each view's own.
         Result<GpuTexture> lut = _gpu.GetTexture(
@@ -293,14 +313,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
                 Depth = asset.Size,
             }
         );
-        Result<GpuSampler> sampler = _gpu.GetSampler(
-            new SamplerDescription
-            {
-                Filter = TextureFilter.Linear,
-                Wrap = TextureWrap.Clamp,
-                MipFilter = TextureFilter.Linear,
-            }
-        );
+        Result<GpuSampler> sampler = _gpu.GetSampler(Samplers.TrilinearClamp);
         Result<GpuTexture> compensation = _gpu.GetTexture(
             new TextureDescription(
                 "Exposure compensation",
@@ -363,7 +376,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             return Result.Failure(found.Error);
 
         // The constants and the data that each frame sends.
-        AutoExposureConstants exposureRow = AutoExposure.CreateConstants(settings, _compensation) with
+        AutoExposureConstants exposureRow = AutoExposure.CreateConstants(eye, _compensation) with
         {
             Color = source.Id,
             Compensation = compensation.Value.Id,
@@ -376,12 +389,10 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             Source = source.Id,
             Bloom = bloom.Value.Id,
             Sampler = sampler.Value.Id,
-            ThresholdPrecomputations = Bloom.GetThresholdPrecomputations(settings),
+            ThresholdPrecomputations = Bloom.GetThresholdPrecomputations(bloomValues),
             Exposure = exposure.Value.Id,
         };
-        (float bloomConstant, float bloomDestination) = hasBloom
-            ? Bloom.GetBlend(settings, 0, bloomLevels - 1)
-            : (0, 1);
+        float bloomConstant = hasBloom ? Bloom.ComputeBlendFactor(bloomValues, 0, bloomLevels - 1) : 0;
         TonemappingConstants tonemapRow = new()
         {
             Source = source.Id,
@@ -391,8 +402,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             Lut = lut.Value.Id,
             Display = display.Value.Id,
             BloomConstant = bloomConstant,
-            BloomDestinationFactor = bloomDestination,
-            Black = _settings.HasBlackLevel ? _eigengrau : Vector3.Zero,
+            Black = _eigengrau,
         };
         bool isSent =
             graph.Upload(exposureConstants.Value, [exposureRow])
@@ -418,7 +428,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
 
         if (!HasHistory(view) || !hasExposure)
         {
-            if (!graph.Upload(exposure.Value, [AutoExposure.GetInitialState(settings)]))
+            if (!graph.Upload(exposure.Value, [AutoExposure.GetInitialState(eye)]))
                 return Result.Failure("the upload ring has no room for the exposure.");
 
             graph.Clear(histogram.Value);
@@ -455,7 +465,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
                 bloomSize,
                 bloomLevels,
                 bloomConstants.Value,
-                settings
+                bloomValues
             );
 
         // The tonemap, with the bloom's last upsample.
@@ -470,59 +480,45 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
     }
 
     /// <summary>
-    /// Gets the settings for <paramref name="view"/>: the gem's, with each value that a camera effect sets moved
-    /// towards the effect's by its weight at the view's camera. They hold until the next call.
+    /// Gets the bloom's and the eye's values for <paramref name="view"/>: the defaults, each moved towards the value
+    /// of a camera effect by its weight at the view's camera.
     /// </summary>
-    private PostEffectsSettings GetViewSettings(ForwardView view)
+    private (GpuBloomEffect Bloom, GpuAutoExposureEffect Eye) GetViewValues(ForwardView view)
     {
-        PostEffectsSettings from = _settings;
-        PostEffectsSettings to = _viewSettings;
-        to.AutoExposureMinEv = from.AutoExposureMinEv;
-        to.AutoExposureMaxEv = from.AutoExposureMaxEv;
-        to.AutoExposureFilterLow = from.AutoExposureFilterLow;
-        to.AutoExposureFilterHigh = from.AutoExposureFilterHigh;
-        to.AutoExposureSpeedBrighten = from.AutoExposureSpeedBrighten;
-        to.AutoExposureSpeedDarken = from.AutoExposureSpeedDarken;
-        to.AutoExposureTransitionDistance = from.AutoExposureTransitionDistance;
-        to.AutoExposureCompensation = from.AutoExposureCompensation;
-        to.BloomIntensity = from.BloomIntensity;
-        to.BloomLowFrequencyBoost = from.BloomLowFrequencyBoost;
-        to.BloomLowFrequencyBoostCurvature = from.BloomLowFrequencyBoostCurvature;
-        to.BloomHighPassFrequency = from.BloomHighPassFrequency;
-        to.BloomThreshold = from.BloomThreshold;
-        to.BloomThresholdSoftness = from.BloomThresholdSoftness;
-        to.BloomCompositeMode = from.BloomCompositeMode;
-        to.BloomMaxMipDimension = from.BloomMaxMipDimension;
+        GpuBloomEffect bloomValues = _bloom;
         if (view.CameraEffects.TryGet(_bloomEffect, out GpuBloomEffect bloom, out float weight))
         {
-            to.BloomIntensity = float.Lerp(to.BloomIntensity, bloom.Intensity, weight);
-            to.BloomLowFrequencyBoost = float.Lerp(to.BloomLowFrequencyBoost, bloom.LowFrequencyBoost, weight);
-            to.BloomLowFrequencyBoostCurvature = float.Lerp(
-                to.BloomLowFrequencyBoostCurvature,
-                bloom.LowFrequencyBoostCurvature,
-                weight
-            );
-            to.BloomHighPassFrequency = float.Lerp(to.BloomHighPassFrequency, bloom.HighPassFrequency, weight);
-            to.BloomThreshold = float.Lerp(to.BloomThreshold, bloom.Threshold, weight);
-            to.BloomThresholdSoftness = float.Lerp(to.BloomThresholdSoftness, bloom.ThresholdSoftness, weight);
+            bloomValues = new GpuBloomEffect
+            {
+                Intensity = float.Lerp(bloomValues.Intensity, bloom.Intensity, weight),
+                LowFrequencyBoost = float.Lerp(bloomValues.LowFrequencyBoost, bloom.LowFrequencyBoost, weight),
+                LowFrequencyBoostCurvature = float.Lerp(
+                    bloomValues.LowFrequencyBoostCurvature,
+                    bloom.LowFrequencyBoostCurvature,
+                    weight
+                ),
+                HighPassFrequency = float.Lerp(bloomValues.HighPassFrequency, bloom.HighPassFrequency, weight),
+                Threshold = float.Lerp(bloomValues.Threshold, bloom.Threshold, weight),
+                ThresholdSoftness = float.Lerp(bloomValues.ThresholdSoftness, bloom.ThresholdSoftness, weight),
+            };
         }
 
+        GpuAutoExposureEffect eyeValues = _eye;
         if (view.CameraEffects.TryGet(_autoExposureEffect, out GpuAutoExposureEffect eye, out weight))
         {
-            to.AutoExposureMinEv = float.Lerp(to.AutoExposureMinEv, eye.MinEv, weight);
-            to.AutoExposureMaxEv = float.Lerp(to.AutoExposureMaxEv, eye.MaxEv, weight);
-            to.AutoExposureFilterLow = float.Lerp(to.AutoExposureFilterLow, eye.FilterLow, weight);
-            to.AutoExposureFilterHigh = float.Lerp(to.AutoExposureFilterHigh, eye.FilterHigh, weight);
-            to.AutoExposureSpeedBrighten = float.Lerp(to.AutoExposureSpeedBrighten, eye.SpeedBrighten, weight);
-            to.AutoExposureSpeedDarken = float.Lerp(to.AutoExposureSpeedDarken, eye.SpeedDarken, weight);
-            to.AutoExposureTransitionDistance = float.Lerp(
-                to.AutoExposureTransitionDistance,
-                eye.TransitionDistance,
-                weight
-            );
+            eyeValues = new GpuAutoExposureEffect
+            {
+                MinEv = float.Lerp(eyeValues.MinEv, eye.MinEv, weight),
+                MaxEv = float.Lerp(eyeValues.MaxEv, eye.MaxEv, weight),
+                FilterLow = float.Lerp(eyeValues.FilterLow, eye.FilterLow, weight),
+                FilterHigh = float.Lerp(eyeValues.FilterHigh, eye.FilterHigh, weight),
+                SpeedBrighten = float.Lerp(eyeValues.SpeedBrighten, eye.SpeedBrighten, weight),
+                SpeedDarken = float.Lerp(eyeValues.SpeedDarken, eye.SpeedDarken, weight),
+                TransitionDistance = float.Lerp(eyeValues.TransitionDistance, eye.TransitionDistance, weight),
+            };
         }
 
-        return to;
+        return (bloomValues, eyeValues);
     }
 
     /// <summary>
@@ -588,19 +584,12 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             GetPixelEffectPicture("Pixel effects A", sourceSize, view.Index),
             GetPixelEffectPicture("Pixel effects B", sourceSize, view.Index),
         ];
-        Result<GpuSampler> sampler = _gpu.GetSampler(
-            new SamplerDescription
-            {
-                Filter = TextureFilter.Linear,
-                Wrap = TextureWrap.Clamp,
-                MipFilter = TextureFilter.Linear,
-            }
-        );
+        Result<GpuSampler> sampler = _gpu.GetSampler(Samplers.TrilinearClamp);
         Result<GpuBuffer> constants = _gpu.GetBuffer(
             new BufferDescription(
                 "Pixel effect constants",
                 (long)
-                    System.Numerics.BitOperations.RoundUpToPowerOf2(
+                    BitOperations.RoundUpToPowerOf2(
                         (ulong)Math.Max(_pixelEffectRows.Count * Marshal.SizeOf<PixelEffectConstants>(), 256)
                     )
             ),
@@ -688,7 +677,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
         Size bloomSize,
         int bloomLevels,
         GpuBuffer bloomConstants,
-        PostEffectsSettings settings
+        in GpuBloomEffect bloomValues
     )
     {
         Size levelSize = bloomSize;
@@ -709,14 +698,9 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
 
         for (int mip = bloomLevels - 1; mip >= 1; mip--)
         {
-            (float constant, float destination) = Bloom.GetBlend(settings, mip, bloomLevels - 1);
+            float constant = Bloom.ComputeBlendFactor(bloomValues, mip, bloomLevels - 1);
             levelSize = GetLevelSize(bloomSize, mip - 1);
-            GpuConstants header = new(
-                bloomConstants.Id,
-                (uint)(mip - 1),
-                BitConverter.SingleToUInt32Bits(constant),
-                BitConverter.SingleToUInt32Bits(destination)
-            );
+            GpuConstants header = new(bloomConstants.Id, (uint)(mip - 1), BitConverter.SingleToUInt32Bits(constant));
             graph
                 .Compute("Bloom upsample", _upsample, header, stage)
                 .Reads(bloom, mip)

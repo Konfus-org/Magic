@@ -1,6 +1,7 @@
 // The screen-space reflections: a port of Bevy's crates/bevy_pbr/src/ssr.wesl, with rand_f and rand_vec2f of
-// crates/bevy_pbr/src/render/utils.wesl, sample_visible_ggx of crates/bevy_pbr/src/render/pbr_lighting.wesl and
-// orthonormalize of crates/bevy_render/src/maths.wesl, and with pbr_input_from_deferred_gbuffer of
+// crates/bevy_pbr/src/render/utils.wesl (in Core/Noise.slang), sample_visible_ggx of
+// crates/bevy_pbr/src/render/pbr_lighting.wesl (in ForwardRendering/PbrLighting.slang), orthonormalize of
+// crates/bevy_render/src/maths.wesl (GetOrthonormalBasis in Core/Math.slang), and pbr_input_from_deferred_gbuffer of
 // crates/bevy_pbr/src/deferred/functions.wesl for what it reads of the G-buffer. Bevy v0.20.1, MIT or Apache-2.0,
 // used under MIT (THIRD-PARTY-NOTICES.md).
 //
@@ -18,6 +19,8 @@
 // - The environment map has no reflection probes, so no cluster is looked up for one.
 // - A pixel outside the roughness that the reflections cover is left as the forward shading lit it.
 module "ScreenSpaceReflections/Ssr";
+import Core.Noise;
+import Core.Math;
 import Core.Heap;
 import Core.Pass;
 import ForwardRendering.View;
@@ -52,102 +55,6 @@ public struct SsrConstants
     // 1 while the ScreenSpaceReflections.Raw debug view shows: the pass writes the reflected light alone.
     public uint is_raw;
     public uint pad1;
-}
-
-// utils.wesl's PCG: https://www.pcg-random.org, https://www.reedbeta.com/blog/hash-functions-for-gpu-rendering
-float rand_f(inout uint state)
-{
-    state = state * 747796405u + 2891336453u;
-    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return float((word >> 22u) ^ word) * asfloat(0x2f800004u);
-}
-
-float2 rand_vec2f(inout uint state)
-{
-    float x = rand_f(state);
-    float y = rand_f(state);
-    return float2(x, y);
-}
-
-float copysign(float a, float b)
-{
-    return asfloat((asuint(a) & 0x7FFFFFFFu) | (asuint(b) & 0x80000000u));
-}
-
-/// Constructs a right-handed orthonormal basis from a given unit Z vector. Its columns are the x, y and z bases.
-struct Basis
-{
-    float3 x_basis;
-    float3 y_basis;
-    float3 z_basis;
-
-    // The basis times a vector: Bevy's mat3x3 * vec3.
-    float3 mul(float3 v) { return x_basis * v.x + y_basis * v.y + z_basis * v.z; }
-
-    // A vector times the basis: Bevy's vec3 * mat3x3.
-    float3 transposed_mul(float3 v) { return float3(dot(v, x_basis), dot(v, y_basis), dot(v, z_basis)); }
-}
-
-Basis orthonormalize(float3 z_basis)
-{
-    float sign = copysign(1.0, z_basis.z);
-    float a = -1.0 / (sign + z_basis.z);
-    float b = z_basis.x * z_basis.y * a;
-    Basis basis;
-    basis.x_basis = float3(1.0 + sign * z_basis.x * z_basis.x * a, sign * b, -sign * z_basis.x);
-    basis.y_basis = float3(b, sign + z_basis.y * z_basis.y * a, -z_basis.y);
-    basis.z_basis = z_basis;
-    return basis;
-}
-
-/// https://gpuopen.com/download/Bounded_VNDF_Sampling_for_Smith-GGX_Reflections.pdf (Listing 1)
-float3 sample_visible_ggx(float2 xi, float roughness, float3 normal, float3 view)
-{
-    float3 n = normal;
-    float alpha = roughness;
-
-    // Decompose view into components parallel/perpendicular to the normal
-    float wi_n = dot(view, n);
-    float3 wi_z = -n * wi_n;
-    float3 wi_xy = view + wi_z;
-
-    // Warp view vector to the unit-roughness configuration
-    float3 wi_std = -normalize(alpha * wi_xy + wi_z);
-
-    // Compute wi_std.z once for reuse
-    float wi_std_z = dot(wi_std, n);
-
-    // Bounded VNDF sampling
-    // Compute the bound parameter k (Eq. 5) and the scaled z–limit b (Eq. 6)
-    float s = 1.0 + length(wi_xy);
-    float a = clamp(alpha, 0.0, 1.0);
-    float a2 = a * a;
-    float s2 = s * s;
-    float k = (1.0 - a2) * s2 / (s2 + a2 * wi_n * wi_n);
-    float b = wi_n > 0.0 ? k * wi_std_z : wi_std_z;
-
-    // Sample a spherical cap in (-b, 1]
-    float z = 1.0 - xi.y * (1.0 + b);
-    float sin_theta = sqrt(max(0.0, 1.0 - z * z));
-    float phi = 2.0 * PI * xi.x - PI;
-    float x = sin_theta * cos(phi);
-    float y = sin_theta * sin(phi);
-    float3 c_std = float3(x, y, z);
-
-    // Rotate the sample so that the normal aligns with +Z
-    Basis TBN = orthonormalize(n);
-    float3 c = TBN.mul(c_std);
-
-    // Half-vector in the standard frame
-    float3 wm_std = c + wi_std;
-    float3 wm_std_z = n * dot(n, wm_std);
-    float3 wm_std_xy = wm_std_z - wm_std;
-
-    // Unwarp back to original roughness and compute microfacet normal
-    float3 H = normalize(alpha * wm_std_xy + wm_std_z);
-
-    // Reflect view to obtain the outgoing (light) direction
-    return reflect(-view, H);
 }
 
 struct BrdfSample
@@ -197,7 +104,7 @@ float4 evaluate_ssr(SsrConstants constants, GpuView view, float3 R_world, float3
     depth_ray_march_to_ws_dir(raymarch, view, normalize(R_world));
     raymarch.linear_steps = constants.ssr_settings.linear_steps;
     raymarch.bisection_steps = constants.ssr_settings.bisection_steps;
-    raymarch.use_secant = constants.ssr_settings.use_secant != 0u;
+    raymarch.use_secant = true;
     raymarch.depth_thickness_linear_z = constants.ssr_settings.thickness;
     raymarch.jitter = jitter;
     raymarch.march_behind_surfaces = false;
@@ -294,24 +201,6 @@ public void cs_ssr(uint3 id : SV_DispatchThreadID)
 
     float fade = saturate(min_fade) * saturate(max_fade);
 
-    float3 ndc_position = view.frag_coord_to_ndc(float4(position.xy, frag_coord.z, 1.0));
-    float2 uv = ndc_to_uv(ndc_position.xy);
-    float2 dist = min(uv, float2(1.0) - uv);
-    float2 fade_xy;
-    if (ssr_settings.edge_fadeout_no_longer_active >= ssr_settings.edge_fadeout_fully_active)
-    {
-        fade_xy = step(float2(ssr_settings.edge_fadeout_no_longer_active), dist);
-    }
-    else
-    {
-        fade_xy = smoothstep(
-            float2(ssr_settings.edge_fadeout_no_longer_active),
-            float2(ssr_settings.edge_fadeout_fully_active),
-            dist
-        );
-    }
-    fade *= fade_xy.x * fade_xy.y;
-
     // Unpack the PBR input. Magic: the specular occlusion of the bent normals and the sky's occlusion, as the
     // forward shading takes them.
     SurfaceOcclusion surface_occlusion = get_surface_occlusion(
@@ -324,7 +213,7 @@ public void cs_ssr(uint3 id : SV_DispatchThreadID)
     float specular_occlusion = surface_occlusion.specular * sky_occlusion;
 
     // Build a basis for sampling the BRDF.
-    Basis tangent_to_world = orthonormalize(N);
+    float3x3 tangent_to_world = GetOrthonormalBasis(N);
 
     float roughness = perceptualRoughnessToRoughness(perceptual_roughness);
     float3 F0 = calculate_F0(base_color, metallic, reflectance);
@@ -334,15 +223,15 @@ public void cs_ssr(uint3 id : SV_DispatchThreadID)
     // seed from the screen-space coordinates and frame count, avoiding
     // visible "crawling" artifacts.
     uint state = (uint(position.x) * 2131358057u) ^ (uint(position.y) * 3416869721u) ^ (constants.frame_count * 1199786941u);
-    float2 urand = rand_vec2f(state);
-    float raymarch_jitter = rand_f(state);
+    float2 urand = GetRandomFloat2(state);
+    float raymarch_jitter = GetRandomFloat(state);
 
     // Sample the BRDF.
     float3 N_tangent = float3(0.0, 0.0, 1.0);
-    float3 V_tangent = tangent_to_world.transposed_mul(V);
+    float3 V_tangent = mul(tangent_to_world, V);
 
     BrdfSample brdf_sample = sample_specular_brdf(V_tangent, roughness, F0, urand, N_tangent);
-    float3 R_stochastic = tangent_to_world.mul(brdf_sample.wi);
+    float3 R_stochastic = mul(brdf_sample.wi, tangent_to_world);
     float3 brdf_sample_value_over_pdf = brdf_sample.value_over_pdf;
 
     // Do the raymarching.

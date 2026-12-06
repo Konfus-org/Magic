@@ -57,3 +57,18 @@ public bool IsOnScreen(float2 uv) { return all(saturate(uv) == uv); }
 
 // Clip-space xy in [-1, 1], y up, as texture coordinates in [0, 1].
 public float2 ToUv(float2 clip) { return float2(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5); }
+
+// Bevy's orthonormalize of crates/bevy_render/src/maths.wesl (v0.20.1, MIT or Apache-2.0, used under MIT): a rotation
+// whose rows are an orthonormal basis with z as its third row (Bevy's third column), from Duff et al., "Building an
+// Orthonormal Basis, Revisited", JCGT 2017. mul(v, basis) takes a vector of the basis to the space that z is in, and
+// mul(basis, v) takes it back.
+public float3x3 GetOrthonormalBasis(float3 z)
+{
+    // copysign(1.0, z.z)
+    float sign = asfloat((asuint(z.z) & 0x80000000u) | asuint(1.0));
+    float a = -1.0 / (sign + z.z);
+    float b = z.x * z.y * a;
+    float3 x = float3(1.0 + sign * z.x * z.x * a, sign * b, -sign * z.x);
+    float3 y = float3(b, sign + z.y * z.y * a, -z.y);
+    return float3x3(x, y, z);
+}

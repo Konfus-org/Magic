@@ -71,7 +71,8 @@ directions as they are.
 
 ## Settings
 
-`Sky.CubeFaceSize` is the texels along an edge of a face of the cube: a power of two from 64 to 4096, 256 by default.
+The gem has no settings. `Renderer` keeps `CubeFaceSize`, the texels along an edge of a face of the cube, as a constant
+of 256.
 
 ## Failures
 

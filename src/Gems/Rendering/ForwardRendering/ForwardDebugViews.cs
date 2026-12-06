@@ -21,98 +21,104 @@ internal sealed class ForwardDebugViews : Disposable
     public const string Owner = "ForwardRendering";
 
     /// <summary>
-    /// The views of the gems that fill the forward pass's seams, by their keys. Those gems register them, and the
-    /// forward pass draws them, as their values are made in its shading.
+    /// The views that the forward pass draws. A view with a summary is its own, which it registers; a view without one
+    /// is of a gem that fills a seam of the forward pass, which that gem registers, as its value is made in the shading.
     /// </summary>
-    private static readonly Dictionary<string, ForwardDebugView> _seamViews = new()
-    {
-        ["SkyOcclusion.Visibility"] = new ForwardDebugView(10, ForwardDebugKind.SurfaceValue),
-        ["ShadowMaps.Cascades"] = new ForwardDebugView(11, ForwardDebugKind.Surface),
-        ["AmbientOcclusion.Raw"] = new ForwardDebugView(12, ForwardDebugKind.SurfaceValue),
-        ["AmbientOcclusion.BentNormal"] = new ForwardDebugView(13, ForwardDebugKind.SurfaceValue),
-    };
-
-    private readonly Dictionary<string, ForwardDebugView> _views = [];
-
-    public ForwardDebugViews(DebugViews views)
-    {
-        Add(views, "Albedo", DebugViewStage.Data, 1, ForwardDebugKind.Surface, "The base colour of each surface.");
-        Add(
-            views,
+    private static readonly ViewRow[] _rows =
+    [
+        new(Owner, "Albedo", DebugViewStage.Data, 1, ForwardDebugKind.Surface, "The base colour of each surface."),
+        new(
+            Owner,
             "Normal",
             DebugViewStage.Data,
             2,
             ForwardDebugKind.SurfaceValue,
             "The normal that lights each surface, each axis from -1 to 1 as 0 to 1."
-        );
-        Add(views, "Roughness", DebugViewStage.Data, 3, ForwardDebugKind.SurfaceValue, "The perceptual roughness.");
-        Add(views, "Metalness", DebugViewStage.Data, 4, ForwardDebugKind.SurfaceValue, "The metalness.");
-        Add(
-            views,
+        ),
+        new(Owner, "Roughness", DebugViewStage.Data, 3, ForwardDebugKind.SurfaceValue, "The perceptual roughness."),
+        new(Owner, "Metalness", DebugViewStage.Data, 4, ForwardDebugKind.SurfaceValue, "The metalness."),
+        new(
+            Owner,
             "Occlusion",
             DebugViewStage.Data,
             5,
             ForwardDebugKind.SurfaceValue,
             "The occlusion of the light that does not come straight from a light: the least of the ambient occlusion and the material's."
-        );
-        Add(
-            views,
+        ),
+        new(
+            Owner,
             "IndirectDiffuse",
             DebugViewStage.Light,
             6,
             ForwardDebugKind.Light,
             "What a white diffuse surface reflects of the light that reaches it indirectly, in nits."
-        );
-        Add(
-            views,
+        ),
+        new(
+            Owner,
             "Emissive",
             DebugViewStage.Data,
             7,
             ForwardDebugKind.Surface,
             "The light that each surface gives off."
-        );
-        Add(
-            views,
+        ),
+        new(
+            Owner,
             "Unlit",
             DebugViewStage.Data,
             8,
             ForwardDebugKind.Surface,
             "The base colour with the light that each surface gives off, with no other light."
-        );
-        Add(
-            views,
+        ),
+        new(
+            Owner,
             "LightingOnly",
             DebugViewStage.Light,
             9,
             ForwardDebugKind.Light,
             "All the light that a white, rough, non-metal surface reflects, in nits."
-        );
-        Add(
-            views,
+        ),
+        new("SkyOcclusion", "Visibility", default, 10, ForwardDebugKind.SurfaceValue, null),
+        new("ShadowMaps", "Cascades", default, 11, ForwardDebugKind.Surface, null),
+        new("AmbientOcclusion", "Raw", default, 12, ForwardDebugKind.SurfaceValue, null),
+        new("AmbientOcclusion", "BentNormal", default, 13, ForwardDebugKind.SurfaceValue, null),
+        new(
+            Owner,
             "SkyVolumeWeight",
             DebugViewStage.Data,
             14,
             ForwardDebugKind.SurfaceValue,
             "How much of the sky occlusion effect of the volumes holds at each surface, from 0 to 1."
-        );
-        Add(
-            views,
+        ),
+        new(
+            Owner,
             "ContactShadows",
             DebugViewStage.Data,
             15,
             ForwardDebugKind.SurfaceValue,
             "The part of the sun's or the moon's light that the contact shadows leave at each surface, from 0 to 1."
-        );
-        Add(views, "Depth", DebugViewStage.Data, 0, ForwardDebugKind.Depth, "The distance to the nearest surface.");
-        Add(views, "Velocity", DebugViewStage.Data, 0, ForwardDebugKind.Velocity, "The motion of each pixel.");
-        Add(
-            views,
+        ),
+        new(Owner, "Depth", DebugViewStage.Data, 0, ForwardDebugKind.Depth, "The distance to the nearest surface."),
+        new(Owner, "Velocity", DebugViewStage.Data, 0, ForwardDebugKind.Velocity, "The motion of each pixel."),
+        new(
+            Owner,
             "BannerFont",
             DebugViewStage.Light,
             0,
             ForwardDebugKind.BannerFont,
             "The picture, with a line of the failure banner that shows every printable ASCII character of its font."
-        );
+        ),
+    ];
+
+    private readonly Dictionary<string, ForwardDebugView> _views = [];
+
+    public ForwardDebugViews(DebugViews views)
+    {
+        foreach (ViewRow row in _rows)
+        {
+            _views[$"{row.Owner}.{row.Name}"] = new ForwardDebugView(row.ShaderView, row.Kind);
+            if (row.Summary is { } summary)
+                Track(views.Register(new DebugView(row.Owner, row.Name, row.Stage, summary)));
+        }
     }
 
     /// <summary>
@@ -120,25 +126,20 @@ internal sealed class ForwardDebugViews : Disposable
     /// fills its seams. Null for the finished picture or a view that another gem draws.
     /// </summary>
     public ForwardDebugView? Get(DebugView? shown) =>
-        shown switch
-        {
-            { Owner: Owner } view when _views.TryGetValue(view.Name, out ForwardDebugView own) => own,
-            { } view when _seamViews.TryGetValue(view.Key, out ForwardDebugView seam) => seam,
-            _ => null,
-        };
+        shown is { } key && _views.TryGetValue(key.Key, out ForwardDebugView view) ? view : null;
 
-    private void Add(
-        DebugViews views,
-        string name,
-        DebugViewStage stage,
-        uint shaderView,
-        ForwardDebugKind kind,
-        string summary
-    )
-    {
-        Track(views.Register(new DebugView(Owner, name, stage, summary)));
-        _views[name] = new ForwardDebugView(shaderView, kind);
-    }
+    /// <summary>
+    /// A row of the table: the view's gem and name, its stage, its number in the shaders' <c>DebugView</c>, what the output
+    /// shows, and its summary, or null for a view that another gem registers.
+    /// </summary>
+    private readonly record struct ViewRow(
+        string Owner,
+        string Name,
+        DebugViewStage Stage,
+        uint ShaderView,
+        ForwardDebugKind Kind,
+        string? Summary
+    );
 }
 
 /// <summary>

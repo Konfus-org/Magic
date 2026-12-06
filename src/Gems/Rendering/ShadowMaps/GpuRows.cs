@@ -30,14 +30,10 @@ internal record struct ShadowConstants
     public GpuBuffer FittedCascades;
 
     /// <summary>
-    /// How many rows <see cref="FittedCascades"/> holds; 0 when the light's own cascades hold.
+    /// How many rows <see cref="FittedCascades"/> holds; 0 before the passes that fit them are ready, when the sun
+    /// casts no shadow.
     /// </summary>
     public uint FittedCount;
-
-    /// <summary>
-    /// 1 when the sun's penumbra grows with the caster's distance (<see cref="ShadowMapsSettings.IsSunPenumbraOn"/>).
-    /// </summary>
-    public uint IsSunPenumbraOn;
 }
 
 /// <summary>
@@ -77,7 +73,6 @@ internal record struct CascadeSetup
     public float OverlapProportion;
     public float Exposure;
     public uint FrameCount;
-    public uint FitsToDepth;
     public GpuBuffer View;
     public GpuTexture Depth;
 
@@ -95,7 +90,7 @@ internal record struct CascadeSetup
     public float ShadowNormalBias;
 
     /// <summary>
-    /// Metres that each near plane moves towards the sun (<see cref="ShadowMapsSettings.SunCasterReach"/>).
+    /// Metres that each near plane moves towards the sun (the constant <c>SunCasterReach</c> of <see cref="Renderer"/>).
     /// </summary>
     public float CasterReach;
 }
@@ -103,7 +98,7 @@ internal record struct CascadeSetup
 /// <summary>
 /// The texels along an edge of each cascade's map.
 /// </summary>
-[InlineArray(Cascades.MaxCascades)]
+[InlineArray(Renderer.CascadeCount)]
 internal struct CascadeSizes
 {
     private float _first;
@@ -112,7 +107,7 @@ internal struct CascadeSizes
 /// <summary>
 /// The view row of each cascade's map, which the GPU writes.
 /// </summary>
-[InlineArray(Cascades.MaxCascades)]
+[InlineArray(Renderer.CascadeCount)]
 internal struct CascadeViewRows
 {
     private GpuBuffer _first;
@@ -134,7 +129,7 @@ internal record struct GpuShadowLight
 /// <summary>
 /// The map of each cascade, as many as <c>MAX_CASCADES_PER_LIGHT</c>.
 /// </summary>
-[InlineArray(Cascades.MaxCascades)]
+[InlineArray(Renderer.CascadeCount)]
 internal struct CascadeMaps
 {
     private GpuTexture _first;

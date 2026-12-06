@@ -20,7 +20,7 @@ public readonly record struct ImpostorInputs(GpuScene Scene);
 /// </summary>
 /// <remarks>
 /// The plugin bakes in Godot's editor and saves the atlases. Here the step bakes a mesh's atlases on the GPU when its
-/// count of instances first reaches <see cref="ImpostorsSettings.MinInstances"/>, one mesh a frame, and keeps them while
+/// count of instances first reaches <see cref="MinInstances"/>, one mesh a frame, and keeps them while
 /// the mesh is drawn. The culling then sends an instance to its impostor when its bounding sphere is fewer pixels
 /// across than a view of the atlas has texels.
 /// </remarks>
@@ -31,7 +31,17 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
     /// </summary>
     private const int Frames = 16;
 
-    private readonly ImpostorsSettings _settings;
+    /// <summary>
+    /// The texels along each side of one view of an atlas. An instance draws as its impostor once its bounding sphere
+    /// is fewer pixels across than this, so the impostor is never magnified. Godot-Octahedral-Impostors' default is
+    /// 256: an atlas of 4096 texels over 16 views.
+    /// </summary>
+    private const int FrameTexels = 128;
+
+    /// <summary>
+    /// The instances that must draw a mesh before it gets an impostor, which costs three atlases of 16 views a side.
+    /// </summary>
+    private const int MinInstances = 64;
 
     private readonly IGraphicsApi _gpu;
 
@@ -67,9 +77,8 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
 
     private uint _instancesVersion = uint.MaxValue;
 
-    internal Renderer(ImpostorsSettings settings, AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(AssetManager assets, IGraphicsApi gpu)
     {
-        _settings = settings;
         _gpu = gpu;
         _bakeVertex = PassShaders.GetEntry(assets, "Impostors/Bake", "BakeImpostorVertex", ShaderStage.Vertex);
         _bakePixel = PassShaders.GetEntry(assets, "Impostors/Bake", "BakeImpostorPixel", ShaderStage.Pixel);
@@ -102,14 +111,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
                 BitOperations.RoundUpToPowerOf2((uint)Math.Max(meshCount, 64)) * Marshal.SizeOf<GpuImpostor>()
             )
         );
-        Result<GpuSampler> sampler = _gpu.GetSampler(
-            new SamplerDescription
-            {
-                Filter = TextureFilter.Linear,
-                MipFilter = TextureFilter.Linear,
-                Wrap = TextureWrap.Clamp,
-            }
-        );
+        Result<GpuSampler> sampler = _gpu.GetSampler(Samplers.TrilinearClamp);
         Result found = Result.FindFailure(table, sampler);
         if (!found.Ok)
         {
@@ -167,7 +169,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
         {
             if (!graph.Upload(table.Value, CollectionsMarshal.AsSpan(_rows)))
             {
-                frame.Fail(RenderFailure.Resource, "The impostors are not drawn", "the upload ring has no room.");
+                frame.FailUpload("The impostors are not drawn");
 
                 return null;
             }
@@ -190,8 +192,13 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
     }
 
     /// <summary>
+    /// The levels of the atlases: down to 4 texels on a view's side, as <c>Impostors/Mips.slang</c> says.
+    /// </summary>
+    private static int GetLevels() => Math.Max(BitOperations.Log2(FrameTexels) - 1, 1);
+
+    /// <summary>
     /// Bakes the first mesh that needs an impostor and has none: one that at least
-    /// <see cref="ImpostorsSettings.MinInstances"/> opaque or masked instances draw.
+    /// <see cref="MinInstances"/> opaque or masked instances draw.
     /// </summary>
     private Result BakeNext(RenderGraph graph, GpuScene scene, GpuSampler sampler)
     {
@@ -206,7 +213,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
         for (int mesh = 0; mesh < uses.Length && mesh < _rows.Count; mesh++)
         {
             SceneMeshUse use = uses[mesh];
-            if (use.InstanceCount < _settings.MinInstances || _atlases.ContainsKey(mesh))
+            if (use.InstanceCount < MinInstances || _atlases.ContainsKey(mesh))
                 continue;
 
             SceneBatch batch = batches[use.Batch];
@@ -233,7 +240,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
                 Orm = atlases.Value.Orm.Id,
                 Sampler = sampler.Id,
                 Frames = Frames,
-                FrameTexels = _settings.FrameTexels,
+                FrameTexels = FrameTexels,
             };
             _isTableUnsent = true;
 
@@ -256,7 +263,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
         in Atlases atlases
     )
     {
-        int size = Frames * _settings.FrameTexels;
+        int size = Frames * FrameTexels;
         Result<GpuTexture> depth = _gpu.GetTexture(
             new TextureDescription(
                 "Impostor bake depth",
@@ -277,22 +284,14 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
             return found;
 
         // The material reads the mesh's own space as the world, with the camera at its origin.
-        GpuView view = new()
-        {
-            ClipFromWorld = Matrix4x4.Identity,
-            UnjitteredClipFromWorld = Matrix4x4.Identity,
-            WorldFromClip = Matrix4x4.Identity,
-            WorldFromView = Matrix4x4.Identity,
-            ViewFromWorld = Matrix4x4.Identity,
-            ClipFromView = Matrix4x4.Identity,
-            ViewFromClip = Matrix4x4.Identity,
-            PreviousViewFromWorld = Matrix4x4.Identity,
-            PreviousClipFromWorld = Matrix4x4.Identity,
-            PreviousUnjitteredClipFromWorld = Matrix4x4.Identity,
-            PreviousClipFromView = Matrix4x4.Identity,
-            Exposure = 1,
-            Viewport = new Vector4(0, 0, size, size),
-        };
+        GpuView view = GpuView.CreateStill(
+            Matrix4x4.Identity,
+            Matrix4x4.Identity,
+            Matrix4x4.Identity,
+            size,
+            exposure: 1,
+            frameCount: 0
+        );
         BakeConstants row = new()
         {
             View = viewRow.Value.Id,
@@ -303,13 +302,17 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
         if (!graph.Upload(viewRow.Value, [view]) || !graph.Upload(constants.Value, [row]))
             return Result.Failure("the upload ring has no room.");
 
-        int tile = _settings.FrameTexels;
         Span<IndexedDraw> draws = new IndexedDraw[Frames * Frames];
         for (int frame = 0; frame < draws.Length; frame++)
         {
             draws[frame] = new IndexedDraw
             {
-                Scissor = new Rectangle(frame % Frames * tile, frame / Frames * tile, tile, tile),
+                Scissor = new Rectangle(
+                    frame % Frames * FrameTexels,
+                    frame / Frames * FrameTexels,
+                    FrameTexels,
+                    FrameTexels
+                ),
                 Constants = new GpuConstants(constants.Value.Id, (uint)frame),
                 IndexCount = (uint)mesh.IndexCount,
                 FirstIndex = (uint)mesh.FirstIndex,
@@ -359,7 +362,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
     /// </summary>
     private Result<Atlases> GetAtlases(int mesh)
     {
-        int size = Frames * _settings.FrameTexels;
+        int size = Frames * FrameTexels;
         int levels = GetLevels();
 
         // Linear, as the mips are averaged in a compute pass, which cannot write an sRGB texture.
@@ -379,11 +382,6 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
             ? Result.Success(new Atlases(albedo.Value, normalDepth.Value, orm.Value))
             : Result.Failure(found.Error);
     }
-
-    /// <summary>
-    /// The levels of the atlases: down to 4 texels on a view's side, as <c>Impostors/Mips.slang</c> says.
-    /// </summary>
-    private int GetLevels() => Math.Max(BitOperations.Log2((uint)_settings.FrameTexels) - 1, 1);
 
     /// <summary>
     /// Forgets every impostor, for a new world.

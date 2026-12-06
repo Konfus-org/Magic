@@ -46,15 +46,15 @@ The auto exposure, the bloom and the tonemap are the gem's own chain of passes, 
 values of the bloom and of the auto exposure with a camera effect: a material whose shader implements `ICameraEffect`
 (`Effect/ICameraEffect.slang`), which has params and no code.
 
-| Effect | Settings that its params take the place of |
+| Effect | What its params set |
 | --- | --- |
-| `PostEffects/BloomEffect.slang` | `PostEffects.Bloom...` of the same names |
-| `PostEffects/AutoExposureEffect.slang` | `PostEffects.AutoExposure...` of the same names |
+| `PostEffects/BloomEffect.slang` | The bloom's intensity, boost, high pass and threshold |
+| `PostEffects/AutoExposureEffect.slang` | The eye's range, filter, speeds and transition distance |
 
-Outside each volume that has the effect, the settings hold. At the camera of a view, each value moves from its
-setting towards the volumes' value by the weight of the effect there, so the bloom and the adaptation change
-smoothly as the camera goes in. A param that the `.mat` does not set has the default of the setting. The composite
-mode, the largest mip and the compensation curve are settings only.
+Outside each volume that has the effect, the defaults of the effect's shader hold. `Renderer` keeps a copy of them.
+At the camera of a view, each value moves from its default towards the volumes' value by the weight of the effect
+there, so the bloom and the adaptation change smoothly as the camera goes in. A param that the `.mat` does not set
+has its default. The composite mode, the largest mip and the compensation curve are constants of `Renderer`.
 
 ## Passes
 
@@ -76,18 +76,18 @@ flowchart LR
     T --> O[Display picture]
 ```
 
-1. `ComputeHistogram` sorts the luminance of each pixel into 64 bins, in log2 steps from `AutoExposureMinEv` to
-   `AutoExposureMaxEv`.
+1. `ComputeHistogram` sorts the luminance of each pixel into 64 bins, in log2 steps from the effect's `MinEv` to
+   its `MaxEv`.
 2. `ComputeAverage` averages the bins between the two filter parts. It moves the view's exposure towards the
    negative of the average, plus the compensation curve, at the adaptation speeds.
-3. `DownsampleFirst` reads the source into level 0 of the bloom texture, `BloomMaxMipDimension` texels high, with
+3. `DownsampleFirst` reads the source into level 0 of the bloom texture, `Bloom.MaxMipDimension` (512) texels high, with
    Jimenez's 13 taps (Call of Duty, 2014) and Karis's average. The Karis average stops single bright pixels from
    making a halo around bright emissive surfaces.
 4. `Downsample` reads each level into the next with the 13 taps.
 5. `Upsample` reads each level with a 3 by 3 tent and blends it into the level above, with the blend factor of
    Bevy's `compute_blend_factor`.
 6. `Tonemap` blends level 0 of the bloom into the source, multiplies by 2 to the power of the exposure, and applies
-   AgX: Bevy's `applyAgXLog`, then the 32 by 32 by 32 LUT. It adds Bevy's deband dither. With `HasBlackLevel`, the
+   AgX: Bevy's `applyAgXLog`, then the 32 by 32 by 32 LUT. It adds Bevy's deband dither. The
    encoded colour then goes from eigengrau (#16161D) to 1, in place of from 0 to 1, so no pixel is pure black. This
    step is Magic's. It adds no light to the scene.
 
@@ -97,30 +97,31 @@ the exposure of its own first frames.
 
 ## Settings
 
-`PostEffectsSettings` holds Bevy's defaults, `AutoExposure::default()` and `Bloom::OLD_SCHOOL`. Bevy's default
-`Bloom::NATURAL` blooms all light, so a bright doorway seen from a dark room veiled the whole room. `BloomThreshold`
-is of the light after the auto exposure, where middle grey is 0.18, as Bevy's is of a picture that its camera exposure
-has scaled: the first downsample divides it by the adapted exposure.
+The gem has no settings. The bloom and the eye's adaptation take the values of `BloomEffect` and
+`AutoExposureEffect` where a volume sets them, and else those effects' defaults: Bevy's `AutoExposure::default()` and
+`Bloom::OLD_SCHOOL`. Bevy's default `Bloom::NATURAL` blooms all light, so a bright doorway seen from a dark room veiled
+the whole room. The threshold is of the light after the auto exposure, where middle grey is 0.18, as Bevy's is of a
+picture that its camera exposure has scaled: the first downsample divides it by the adapted exposure.
 
-| Setting | Default | Bevy |
+| Value | Default | Bevy |
 | --- | --- | --- |
-| `AutoExposureMinEv`, `AutoExposureMaxEv` | -8, 8 | `range` |
-| `AutoExposureFilterLow`, `AutoExposureFilterHigh` | 0.1, 0.9 | `filter` |
-| `AutoExposureSpeedBrighten`, `AutoExposureSpeedDarken` | 3, 1 | `speed_brighten`, `speed_darken` |
-| `AutoExposureTransitionDistance` | 1.5 | `exponential_transition_distance` |
-| `AutoExposureCompensation` | -2.5 stops at each light (Bevy: empty) | `compensation_curve` |
-| `BloomIntensity` | 0.05 | `intensity` |
-| `BloomLowFrequencyBoost` | 0.7 | `low_frequency_boost` |
-| `BloomLowFrequencyBoostCurvature` | 0.95 | `low_frequency_boost_curvature` |
-| `BloomHighPassFrequency` | 1 | `high_pass_frequency` |
-| `BloomThreshold`, `BloomThresholdSoftness` | 0.6, 0.2 | `prefilter` |
-| `BloomCompositeMode` | `Additive` | `composite_mode` |
-| `BloomMaxMipDimension` | 512 | `max_mip_dimension` |
-| `HasBlackLevel` | true | none |
+| `minEv`, `maxEv` | -8, 8 | `range` |
+| `filterLow`, `filterHigh` | 0.1, 0.9 | `filter` |
+| `speedBrighten`, `speedDarken` | 3, 1 | `speed_brighten`, `speed_darken` |
+| `transitionDistance` | 1.5 | `exponential_transition_distance` |
+| `intensity` | 0.05 | `intensity` |
+| `lowFrequencyBoost` | 0.7 | `low_frequency_boost` |
+| `lowFrequencyBoostCurvature` | 0.95 | `low_frequency_boost_curvature` |
+| `highPassFrequency` | 1 | `high_pass_frequency` |
+| `threshold`, `thresholdSoftness` | 0.6, 0.2 | `prefilter` |
+
+The renderer keeps these as constants: a compensation of -2.5 stops at each light (Bevy's is empty), the additive
+composite mode, a largest bloom level of 512 texels, and the black level of eigengrau.
 
 The metered range is in stops of the exposed light. With the camera at EV100 9.7, -8 to 8 holds most of a sunlit
 scene. A scene darker than -8, about 3.9 nits, meters as -8, so the eye opens by 8 stops at most: a room that only a
-fire lights stays dark until a gem makes bounce light (`AutoExposureMinEv`'s remarks).
+fire lights stays dark until a gem makes bounce light. A limit of -12 lifted such a room, but it failed many visual
+tests: the brighter dark rooms showed far more grain and contrast than Blender Cycles, day and night.
 
 ## The LUT
 

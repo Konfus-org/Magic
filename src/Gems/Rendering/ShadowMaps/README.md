@@ -41,7 +41,8 @@ flowchart LR
    never gets in front of a caster that clamps to the near plane, and by `SunCasterReach`, so that a caster within
    that distance keeps its own depth for the soft shadow. Each far plane moves away from the sun by its normal
    bias and one texel, so that each receiver's depth stays above 0. The culling, the maps and the shading read them in
-   the same frame, so a sudden move of the camera finds every surface in a cascade.
+   the same frame, so a sudden move of the camera finds every surface in a cascade. These are the only cascades: the
+   CPU makes none, so until these passes are built the sun casts no shadow.
 3. The culling gem keeps the casters that each shadow view sees, in draw list 2 and after, in the same stage.
 4. The draw step draws each batch that casts shadows into the map of each view, in `ForwardStages.Shadows`. It uses
    the material's `DrawDepthPixel`, so a masked material cuts out its shadow. A blended material and a material that light goes through cast no shadow,
@@ -59,16 +60,14 @@ is 2048, and 1024 draws the cascades in half the time with the same picture. Bev
 the 16 taps of a soft shadow read a map of 512 faster, which takes 0.3 ms from the lighting of a room with 2
 lights at 1920 x 1080, and the penumbra filter hides the larger texels.
 
+`Renderer` keeps the rest as constants: 4 cascades, the first from 0.1 m to 10 m, maps of 512 texels from the third
+cascade on, a caster reach of 20 m towards the sun, and Unreal Engine's radius threshold of 0.01.
+
 | Setting | Default | What it sets |
 | --- | --- | --- |
 | `DirectionalShadowMapSize` | 1024 | Texels along an edge of a cascade and of a spot light's map |
 | `PointShadowMapSize` | 512 | Texels along an edge of a face of a point light's cube |
-| `CascadeCount` | 4 | The cascades of the sun, 1 to 4 |
-| `MinimumDistance` | 0.1 | Metres to the near bound of the first cascade |
-| `MaximumDistance` | 150 | Metres to the far bound of the last cascade |
-| `FirstCascadeFarBound` | 10 | Metres to the far bound of the first cascade |
-| `IsSunPenumbraOn` | true | The sun's penumbra grows with the caster's distance. Off, it keeps Bevy's least blur |
-| `SunCasterReach` | 20 | Metres towards the sun within which a caster keeps its own depth, as Godot's pancake size |
+| `MaximumDistance` | 1000 | Metres to the far bound of the last cascade |
 | `MaxPointLightShadowMaps` | 4 | The point lights that get a cube, in the order of the scene's lights |
 | `MaxSpotLightShadowMaps` | 8 | The spot lights that get a map, in the order of the scene's lights |
 

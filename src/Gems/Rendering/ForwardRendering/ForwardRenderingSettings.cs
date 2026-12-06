@@ -22,12 +22,6 @@ public sealed class ForwardRenderingSettings : ISettings
     public float RenderScale { get; set; } = 1;
 
     /// <summary>
-    /// The vertical field of view in degrees of a camera that draws into the window, when more than 0. At 0 each
-    /// camera keeps its own.
-    /// </summary>
-    public float FieldOfView { get; set; }
-
-    /// <summary>
     /// The camera's exposure value at ISO 100, as Bevy's <c>Exposure</c>. 9.7 matches Blender's default exposure.
     /// </summary>
     public float Ev100 { get; set; } = 9.7f;
@@ -59,24 +53,6 @@ public sealed class ForwardRenderingSettings : ISettings
     /// eye adapts. Off, the floor is the fixed <see cref="AmbientFloor"/>, which the visual tests measure against.
     /// </summary>
     public bool IsAmbientFloorAdapted { get; set; } = true;
-
-    /// <summary>
-    /// Bevy's contact shadows of the sun or the moon: the steps that a ray from each pixel takes through the depth
-    /// towards the light, to find the shadows where two surfaces meet that the shadow map is too coarse to hold, such
-    /// as a seam of a roof. 0 has none.
-    /// </summary>
-    public int ContactShadowSteps { get; set; } = 8;
-
-    /// <summary>
-    /// The metres that a contact shadow's ray reaches towards the light.
-    /// </summary>
-    public float ContactShadowLength { get; set; } = 0.3f;
-
-    /// <summary>
-    /// The metres that each depth of the picture counts as thick for the contact shadows: a ray that passes further
-    /// behind a surface than this passes it.
-    /// </summary>
-    public float ContactShadowThickness { get; set; } = 0.1f;
 
     /// <summary>
     /// The colour of <see cref="AmbientFloor"/>.

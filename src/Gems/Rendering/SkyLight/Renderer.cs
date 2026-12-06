@@ -150,7 +150,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
         Result<GpuBuffer> rows = _gpu.GetBuffer(
             new BufferDescription("Sky light filter constants", _rows.Length * Unsafe.SizeOf<FilteringConstants>())
         );
-        Result<GpuSampler> sampler = _gpu.GetSampler(new SamplerDescription { Wrap = TextureWrap.Clamp });
+        Result<GpuSampler> sampler = _gpu.GetSampler(Samplers.TrilinearClamp);
         Result asked = Result.FindFailure(environment, diffuse, constants, rows, sampler);
         for (int level = 0; level < levels && asked.Ok; level++)
         {
@@ -186,7 +186,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
 
         if (!graph.Upload(constants.Value, [row]))
         {
-            frame.Fail(RenderFailure.Resource, "The sky's light is not filtered", "no room to upload.");
+            frame.FailUpload("The sky's light is not filtered");
 
             return null;
         }
@@ -202,7 +202,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
         {
             if (!Filter(graph, cube, environment.Value, diffuse.Value, rows.Value, sampler.Value, levels))
             {
-                frame.Fail(RenderFailure.Resource, "The sky's light is not filtered", "no room to upload.");
+                frame.FailUpload("The sky's light is not filtered");
 
                 return null;
             }

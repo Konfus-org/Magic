@@ -148,7 +148,6 @@ internal static class Lights
             illuminance,
             SunAngularSize * t.Scale.X,
             l.Mode,
-            true,
             DirectionalShadowDepthBias,
             DirectionalShadowNormalBias
         );

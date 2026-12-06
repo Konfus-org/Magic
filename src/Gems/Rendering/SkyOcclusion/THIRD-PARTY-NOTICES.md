@@ -1,8 +1,9 @@
 # Third-party notices
 
-The shader `Resources/Shaders/SkyOcclusion/DrawHeights.slang` is a port of the vertex stage of Bevy
-(https://github.com/bevyengine/bevy), v0.20.1: `crates/bevy_pbr/src/prepass/prepass.wesl`, with its
-`UNCLIPPED_DEPTH_ORTHO_EMULATION` depth clamp. Bevy is under the MIT licence or the Apache License 2.0, at your
+The shader `Resources/Shaders/SkyOcclusion/DrawHeights.slang` draws with the forward renderer's `GetMeshVaryings`,
+a port of the vertex stage of Bevy (https://github.com/bevyengine/bevy), v0.20.1:
+`crates/bevy_pbr/src/prepass/prepass.wesl`. It replaces that stage's `UNCLIPPED_DEPTH_ORTHO_EMULATION` with the
+pipeline's depth clamp. Bevy is under the MIT licence or the Apache License 2.0, at your
 choice. This gem uses it under the MIT licence:
 
 ```

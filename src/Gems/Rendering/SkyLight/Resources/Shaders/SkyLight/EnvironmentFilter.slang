@@ -1,9 +1,10 @@
 // The specular and diffuse filters of the sky's light: a port of crates/bevy_pbr/src/light_probe/environment_filter.wesl,
-// with the helpers that it imports: rand_u, rand_f, rand_vec2f, hammersley_2d and sample_cosine_hemisphere of
-// crates/bevy_pbr/src/render/utils.wesl, ggx_vndf_pdf and sample_visible_ggx of crates/bevy_pbr/src/render/pbr_lighting.wesl,
-// and copysign and orthonormalize of crates/bevy_render/src/maths.wesl. Bevy v0.20.1, MIT or Apache-2.0, used under
-// MIT (THIRD-PARTY-NOTICES.md). The cube helpers, D_GGX, G_Smith and perceptualRoughnessToRoughness are the ports in
-// ForwardRendering/EnvironmentMap.slang and ForwardRendering/PbrLighting.slang.
+// with the helpers that it imports: hammersley_2d and sample_cosine_hemisphere of
+// crates/bevy_pbr/src/render/utils.wesl, and ggx_vndf_pdf of crates/bevy_pbr/src/render/pbr_lighting.wesl. Bevy
+// v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md). The cube helpers, D_GGX, G_Smith,
+// perceptualRoughnessToRoughness and sample_visible_ggx are the ports in ForwardRendering/EnvironmentMap.slang and
+// ForwardRendering/PbrLighting.slang, Bevy's orthonormalize with its copysign is GetOrthonormalBasis of Core/Math.slang,
+// and rand_f and rand_vec2f are those of Core/Noise.slang.
 //
 // Changes from the source:
 // - Magic has no cube textures and no texture arrays. The input is the environment's six faces side by side in a 2D
@@ -18,12 +19,13 @@
 // - The constants are rows of a buffer from the heap: the pass header holds the buffer in x and the row in y. A row
 //   adds the heap ids of the input and the output and the sizes of their faces to Bevy's FilteringConstants.
 module "SkyLight/EnvironmentFilter";
+import Core.Noise;
+import Core.Math;
 import Core.Heap;
 import Core.Pass;
 import ForwardRendering.PbrLighting;
 import ForwardRendering.EnvironmentMap;
 
-static const float PI_2 = 6.283185307179586;
 
 // The twin of FilteringConstants in the SkyLight gem's Renderer.cs.
 struct FilteringConstants
@@ -68,38 +70,6 @@ float4 sample_environment(FilteringConstants constants, float3 dir, float level)
     return lerp(sample_face(constants, cube_uv, level0), sample_face(constants, cube_uv, level1), clamped - float(level0));
 }
 
-/// Generates a random u32 in range [0, u32::MAX].
-///
-/// `state` is a mutable reference to a u32 used as the seed.
-///
-/// Values are generated via "white noise", with no correlation between values.
-/// In shaders, you often want spatial and/or temporal correlation. Use a different RNG method for these use cases.
-///
-/// https://www.pcg-random.org
-/// https://www.reedbeta.com/blog/hash-functions-for-gpu-rendering
-uint rand_u(inout uint state)
-{
-    state = state * 747796405u + 2891336453u;
-    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-
-/// Generates a random f32 in range [0, 1.0].
-float rand_f(inout uint state)
-{
-    state = state * 747796405u + 2891336453u;
-    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return float((word >> 22u) ^ word) * asfloat(0x2f800004u);
-}
-
-/// Generates a random vec2<f32> where each value is in range [0, 1.0].
-float2 rand_vec2f(inout uint state)
-{
-    float x = rand_f(state);
-    float y = rand_f(state);
-    return float2(x, y);
-}
-
 /// Hammersley sequence for quasi-random points
 float2 hammersley_2d(uint i, uint n)
 {
@@ -111,40 +81,14 @@ float2 hammersley_2d(uint i, uint n)
 /// https://www.realtimerendering.com/raytracinggems/unofficial_RayTracingGems_v1.9.pdf#0004286901.INDD%3ASec28%3A303
 float3 sample_cosine_hemisphere(float3 normal, inout uint rng)
 {
-    float cos_theta = 1.0 - 2.0 * rand_f(rng);
-    float phi = PI_2 * rand_f(rng);
+    float cos_theta = 1.0 - 2.0 * GetRandomFloat(rng);
+    float phi = TwoPi * GetRandomFloat(rng);
     float sin_theta = sqrt(max(1.0 - cos_theta * cos_theta, 0.0));
     float3 direction = normal + float3(sin_theta * cos(phi), sin_theta * sin(phi), cos_theta);
     float len_sq = dot(direction, direction);
     if (len_sq < 1e-8)
         return normal;
     return direction * rsqrt(len_sq);
-}
-
-float copysign(float a, float b)
-{
-    return asfloat((asuint(a) & 0x7FFFFFFFu) | (asuint(b) & 0x80000000u));
-}
-
-/// Constructs a right-handed orthonormal basis from a given unit Z vector. Its columns are the x, y and z bases; a
-/// struct of three columns keeps WGSL's mat3x3 * vec3 plain.
-struct Basis
-{
-    float3 x_basis;
-    float3 y_basis;
-    float3 z_basis;
-}
-
-Basis orthonormalize(float3 z_basis)
-{
-    float sign = copysign(1.0, z_basis.z);
-    float a = -1.0 / (sign + z_basis.z);
-    float b = z_basis.x * z_basis.y * a;
-    Basis basis;
-    basis.x_basis = float3(1.0 + sign * z_basis.x * z_basis.x * a, sign * b, -sign * z_basis.x);
-    basis.y_basis = float3(b, sign + z_basis.y * z_basis.y * a, -z_basis.y);
-    basis.z_basis = z_basis;
-    return basis;
 }
 
 float ggx_vndf_pdf(float3 i, float NdotH, float roughness)
@@ -169,61 +113,11 @@ float ggx_vndf_pdf(float3 i, float NdotH, float roughness)
     return ndf * (t - i.z) / (2.0 * len2);
 }
 
-/// https://gpuopen.com/download/Bounded_VNDF_Sampling_for_Smith-GGX_Reflections.pdf (Listing 1)
-float3 sample_visible_ggx(float2 xi, float roughness, float3 normal, float3 view)
-{
-    float3 n = normal;
-    float alpha = roughness;
-
-    // Decompose view into components parallel/perpendicular to the normal
-    float wi_n = dot(view, n);
-    float3 wi_z = -n * wi_n;
-    float3 wi_xy = view + wi_z;
-
-    // Warp view vector to the unit-roughness configuration
-    float3 wi_std = -normalize(alpha * wi_xy + wi_z);
-
-    // Compute wi_std.z once for reuse
-    float wi_std_z = dot(wi_std, n);
-
-    // Bounded VNDF sampling
-    // Compute the bound parameter k (Eq. 5) and the scaled z–limit b (Eq. 6)
-    float s = 1.0 + length(wi_xy);
-    float a = clamp(alpha, 0.0, 1.0);
-    float a2 = a * a;
-    float s2 = s * s;
-    float k = (1.0 - a2) * s2 / (s2 + a2 * wi_n * wi_n);
-    float b = wi_n > 0.0 ? k * wi_std_z : wi_std_z;
-
-    // Sample a spherical cap in (-b, 1]
-    float z = 1.0 - xi.y * (1.0 + b);
-    float sin_theta = sqrt(max(0.0, 1.0 - z * z));
-    float phi = 2.0 * PI * xi.x - PI;
-    float x = sin_theta * cos(phi);
-    float y = sin_theta * sin(phi);
-    float3 c_std = float3(x, y, z);
-
-    // Rotate the sample so that the normal aligns with +Z
-    Basis TBN = orthonormalize(n);
-    float3 c = TBN.x_basis * c_std.x + TBN.y_basis * c_std.y + TBN.z_basis * c_std.z;
-
-    // Half-vector in the standard frame
-    float3 wm_std = c + wi_std;
-    float3 wm_std_z = n * dot(n, wm_std);
-    float3 wm_std_xy = wm_std_z - wm_std;
-
-    // Unwarp back to original roughness and compute microfacet normal
-    float3 H = normalize(alpha * wm_std_xy + wm_std_z);
-
-    // Reflect view to obtain the outgoing (light) direction
-    return reflect(-view, H);
-}
-
 /// pseudo-random numbers using RNG
 float4 sample_noise(uint2 pixel_coords)
 {
     uint rng_state = (pixel_coords.x * 3966231743u) ^ (pixel_coords.y * 3928936651u);
-    float2 rnd = rand_vec2f(rng_state);
+    float2 rnd = GetRandomFloat2(rng_state);
     return float4(rnd, 0.0, 0.0);
 }
 
@@ -234,7 +128,7 @@ float calculate_environment_map_lod(float pdf, float width, float samples)
     float omega_s = 1.0 / (samples * pdf);
 
     // Solid angle of a texel in the environment map
-    float omega_p = 4.0 * PI / (6.0 * width * width);
+    float omega_p = 4.0 * Pi / (6.0 * width * width);
 
     // Filtered importance sampling: compute the correct LOD
     return 0.5 * log2(omega_s / omega_p);

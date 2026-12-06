@@ -15,6 +15,7 @@
 // Row 0 is never read: a failure index of 0 means no failure.
 module "ForwardRendering/Failures";
 import Core.Heap;
+import Core.Math;
 import ForwardRendering.View;
 import ForwardRendering.Scene;
 import ForwardRendering.MaterialSurface;
@@ -42,7 +43,6 @@ static const float3 Amber = float3(0.863, 0.347, 0.020);
 static const float3 KindColors[5] = { Teal, Magenta, Purple, Magenta, Amber };
 
 // How often a failure's colour flashes, in pulses a second, and how bright its colour and its text glow.
-static const float TwoPi = 6.28318530717959;
 static const float PulsesPerSecond = 1.5;
 public static const float FailureColorGlow = 2.0;
 public static const float FailureTextGlow = 3.0;

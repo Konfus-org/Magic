@@ -64,7 +64,11 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
     /// </summary>
     private const int TargetsPerView = 2;
 
-    private readonly SkySettings _settings;
+    /// <summary>
+    /// Texels along an edge of a face of the sky cube. The sky's light is filtered from it, so a larger cube costs more
+    /// each time the sky changes.
+    /// </summary>
+    private const int CubeFaceSize = 256;
 
     private readonly IGraphicsApi _gpu;
 
@@ -117,9 +121,8 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
 
     private uint _version;
 
-    internal Renderer(SkySettings settings, AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(AssetManager assets, IGraphicsApi gpu)
     {
-        _settings = settings;
         _gpu = gpu;
         _assets = assets;
         _shader = assets.Find<Shader>("Shaders/Sky/ProceduralSky.slang");
@@ -159,9 +162,8 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
         if (state != GpuState.Ready || !TryCreateConstants(frame, input.Scene, out SkyConstants constants))
             return null;
 
-        int faceSize = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(_settings.CubeFaceSize, 64, 4096));
         Result<GpuTexture> cube = _gpu.GetTexture(
-            new TextureDescription("Sky cube", 6 * faceSize, faceSize, GpuFormat.R16G16B16A16Sfloat)
+            new TextureDescription("Sky cube", 6 * CubeFaceSize, CubeFaceSize, GpuFormat.R16G16B16A16Sfloat)
         );
         Result<GpuBuffer> buffer = _gpu.GetBuffer(
             new BufferDescription("Sky cube constants", Marshal.SizeOf<SkyConstants>())
@@ -178,16 +180,16 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
         constants = constants with
         {
             Cube = cube.Value.Id,
-            FaceSize = (uint)faceSize,
+            FaceSize = CubeFaceSize,
         };
         bool isKept = constants == _cubeConstants && input.Scene.FrameCount == _cubeFrame + 1;
         _cubeFrame = input.Scene.FrameCount;
         if (isKept)
-            return new SkyCube(cube.Value, faceSize, _version);
+            return new SkyCube(cube.Value, CubeFaceSize, _version);
 
         if (!graph.Upload(buffer.Value, [constants]))
         {
-            frame.Fail(RenderFailure.Resource, "The sky is not drawn", "no room to upload.");
+            frame.FailUpload("The sky is not drawn");
 
             return null;
         }
@@ -196,11 +198,11 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
             .Compute("Render sky cube", _renderCube, new GpuConstants(buffer.Value.Id), ForwardStages.Lighting)
             .Reads(buffer.Value)
             .Writes(cube.Value)
-            .DispatchOver(6 * faceSize, faceSize);
+            .DispatchOver(6 * CubeFaceSize, CubeFaceSize);
         _cubeConstants = constants;
         _version++;
 
-        return new SkyCube(cube.Value, faceSize, _version);
+        return new SkyCube(cube.Value, CubeFaceSize, _version);
     }
 
     /// <summary>
@@ -237,7 +239,7 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
         // Bevy's full-screen triangle: three vertices, whose indices are their own.
         if (!graph.Upload(buffer.Value, [constants]) || !graph.Upload<uint>(indices.Value, [0, 1, 2, 0]))
         {
-            frame.Fail(RenderFailure.Resource, "The sky is not drawn", "no room to upload.");
+            frame.FailUpload("The sky is not drawn");
 
             return;
         }

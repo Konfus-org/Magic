@@ -37,7 +37,22 @@ public readonly record struct SsrInputs(
 /// </remarks>
 public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpaceReflections>, IRenderFrom<SsrInputs>
 {
-    private readonly ScreenSpaceReflectionsSettings _settings;
+    /// <summary>
+    /// Bevy's <c>ScreenSpaceReflections</c> defaults: the reflections appear from a perceptual roughness of 0.08, are
+    /// whole from 0.12, fade from 0.55 and end at 0.6. The march takes each fragment of the depth as 0.25 m thick,
+    /// takes 10 even linear steps to a first hit, then 5 steps of bisection and the secant method.
+    /// </summary>
+    private static readonly ScreenSpaceReflectionsUniform _uniform = new()
+    {
+        MinPerceptualRoughness = 0.08f,
+        MinPerceptualRoughnessFullyActive = 0.12f,
+        MaxPerceptualRoughnessStartsToFade = 0.55f,
+        MaxPerceptualRoughness = 0.6f,
+        Thickness = 0.25f,
+        LinearSteps = 10,
+        LinearMarchExponent = 1,
+        BisectionSteps = 5,
+    };
 
     private readonly IGraphicsApi _gpu;
 
@@ -48,9 +63,8 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
     /// </summary>
     private readonly List<GpuResource[]> _reads = [];
 
-    internal Renderer(ScreenSpaceReflectionsSettings settings, AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(AssetManager assets, IGraphicsApi gpu)
     {
-        _settings = settings;
         _gpu = gpu;
         _ssr = PassShaders.GetEntry(assets, "ScreenSpaceReflections/Ssr", "cs_ssr");
     }
@@ -68,7 +82,7 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
             new BufferDescription("SSR settings", Marshal.SizeOf<ScreenSpaceReflectionsUniform>()),
             input.View.Index
         );
-        if (!constants.Ok || !graph.Upload(constants.Value, [CreateUniform(_settings)]))
+        if (!constants.Ok || !graph.Upload(constants.Value, [_uniform]))
         {
             frame.Fail(
                 RenderFailure.Resource,
@@ -117,22 +131,8 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
             new BufferDescription("SSR constants", Marshal.SizeOf<SsrConstants>()),
             view.Index
         );
-        Result<GpuSampler> linear = _gpu.GetSampler(
-            new SamplerDescription
-            {
-                Filter = TextureFilter.Linear,
-                MipFilter = TextureFilter.Nearest,
-                Wrap = TextureWrap.Clamp,
-            }
-        );
-        Result<GpuSampler> nearest = _gpu.GetSampler(
-            new SamplerDescription
-            {
-                Filter = TextureFilter.Nearest,
-                MipFilter = TextureFilter.Nearest,
-                Wrap = TextureWrap.Clamp,
-            }
-        );
+        Result<GpuSampler> linear = _gpu.GetSampler(Samplers.LinearClamp);
+        Result<GpuSampler> nearest = _gpu.GetSampler(Samplers.NearestClamp);
         Result found = Result.FindFailure(source, constants, linear, nearest);
         if (!found.Ok)
         {
@@ -143,7 +143,7 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
 
         SsrConstants row = new()
         {
-            Settings = CreateUniform(_settings),
+            Settings = _uniform,
             View = view.View.Id,
             ColorTexture = source.Value.Id,
             ColorTarget = lit.Id,
@@ -162,7 +162,7 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
         };
         if (!graph.Upload(constants.Value, [row]))
         {
-            frame.Fail(RenderFailure.Resource, "No screen-space reflections", "no room to upload.");
+            frame.FailUpload("No screen-space reflections");
 
             return;
         }
@@ -183,25 +183,6 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
 
     private static ReadOnlySpan<GpuResource> ReadsOf(ReadOnlyMemory<GpuResource>? reads) =>
         reads is { } held ? held.Span : [];
-
-    /// <summary>
-    /// Bevy's <c>From&lt;ScreenSpaceReflections&gt; for ScreenSpaceReflectionsUniform</c>.
-    /// </summary>
-    private static ScreenSpaceReflectionsUniform CreateUniform(ScreenSpaceReflectionsSettings settings) =>
-        new()
-        {
-            MinPerceptualRoughness = settings.MinPerceptualRoughness,
-            MinPerceptualRoughnessFullyActive = settings.MinPerceptualRoughnessFullyActive,
-            MaxPerceptualRoughnessStartsToFade = settings.MaxPerceptualRoughnessStartsToFade,
-            MaxPerceptualRoughness = settings.MaxPerceptualRoughness,
-            EdgeFadeoutNoLongerActive = settings.EdgeFadeoutNoLongerActive,
-            EdgeFadeoutFullyActive = settings.EdgeFadeoutFullyActive,
-            Thickness = settings.Thickness,
-            LinearSteps = (uint)Math.Max(settings.LinearSteps, 1),
-            LinearMarchExponent = settings.LinearMarchExponent,
-            BisectionSteps = (uint)Math.Max(settings.BisectionSteps, 0),
-            UseSecant = settings.UseSecant ? 1u : 0u,
-        };
 
     private GpuResource[] GetReads(int view)
     {
@@ -225,13 +206,10 @@ internal record struct ScreenSpaceReflectionsUniform
     public float MinPerceptualRoughnessFullyActive;
     public float MaxPerceptualRoughnessStartsToFade;
     public float MaxPerceptualRoughness;
-    public float EdgeFadeoutFullyActive;
-    public float EdgeFadeoutNoLongerActive;
     public float Thickness;
     public uint LinearSteps;
     public float LinearMarchExponent;
     public uint BisectionSteps;
-    public uint UseSecant;
 }
 
 /// <summary>

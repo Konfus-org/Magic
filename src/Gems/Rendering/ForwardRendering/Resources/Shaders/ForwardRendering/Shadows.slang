@@ -1,8 +1,8 @@
 // The shadows that the forward shading reads, through the constants of the ShadowMaps gem: a port of Bevy's
-// crates/bevy_pbr/src/render/shadows.wesl and shadow_sampling.wesl, with orthonormalize of
-// crates/bevy_render/src/maths.wesl and interleaved_gradient_noise and the spiral of crates/bevy_pbr/src/render/utils.wesl,
-// Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md of the ShadowMaps gem). Without that gem,
-// every light is unshadowed.
+// crates/bevy_pbr/src/render/shadows.wesl and shadow_sampling.wesl, and the spiral of
+// crates/bevy_pbr/src/render/utils.wesl, Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md of the ShadowMaps gem). Without that gem,
+// every light is unshadowed. Bevy's orthonormalize (crates/bevy_render/src/maths.wesl) is GetOrthonormalBasis of
+// Core/Math.slang, and its interleaved_gradient_noise is in Core/Noise.slang.
 //
 // The sun's soft shadow is a port of sample_directional_soft_shadow and its call in the directional light loop, of
 // servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl and forward_clustered/scene_forward_clustered.glsl,
@@ -44,6 +44,8 @@
 //   (get_receiver_plane_depth), not with the receiver's one depth: the receiver plane depth bias of Isidoro 2006, as
 //   MJP's Shadows sample does it for cascades.
 module "ForwardRendering/Shadows";
+import Core.Noise;
+import Core.Math;
 import Core.Heap;
 import ForwardRendering.Lights;
 
@@ -73,12 +75,8 @@ public struct ShadowConstants
     // none when fitted_count is 0.
     public ArrayRef<FittedCascade> fitted;
     public uint fitted_count;
-    // Whether the sun's penumbra grows with the caster's distance (sample_directional_soft_shadow), or keeps Bevy's
-    // PCSS: the ShadowMaps.IsSunPenumbraOn setting.
-    public uint is_sun_penumbra_on;
 }
 
-static const float PI = 3.141592653589793;
 static const float SQRT_2 = 1.4142135623730951;
 
 // Numbers determined by trial and error that gave nice results.
@@ -177,19 +175,6 @@ TextureRef get_cascade_map(ShadowConstants constants, uint index)
     return map;
 }
 
-// A cascade of a directional light, as the light's own row holds it.
-DirectionalCascade get_light_cascade(DirectionalLight light, uint index)
-{
-    DirectionalCascade cascade = light.cascades[0];
-    [unroll]
-    for (uint i = 1u; i < MAX_CASCADES_PER_LIGHT; i++)
-    {
-        if (index == i)
-            cascade = light.cascades[i];
-    }
-    return cascade;
-}
-
 // The depth map of a face of a point light's cube.
 TextureRef get_face_map(GpuShadowLight maps, uint face)
 {
@@ -201,24 +186,6 @@ TextureRef get_face_map(GpuShadowLight maps, uint face)
             map = maps.faces[i];
     }
     return map;
-}
-
-// An orthonormal basis with z_basis as its third row (Bevy's third column).
-float3x3 orthonormalize(float3 z_basis)
-{
-    // copysign(1.0, z_basis.z)
-    float sign = asfloat((asuint(z_basis.z) & 0x80000000u) | asuint(1.0));
-    float a = -1.0 / (sign + z_basis.z);
-    float b = z_basis.x * z_basis.y * a;
-    float3 x_basis = float3(1.0 + sign * z_basis.x * z_basis.x * a, sign * b, -sign * z_basis.x);
-    float3 y_basis = float3(b, sign + z_basis.y * z_basis.y * a, -z_basis.y);
-    return float3x3(x_basis, y_basis, z_basis);
-}
-
-float interleaved_gradient_noise(float2 pixel_coordinates, uint frame)
-{
-    float2 xy = pixel_coordinates + 5.588238 * float(frame % 64u);
-    return frac(52.9829189 * frac(0.06711056 * xy.x + 0.00583715 * xy.y));
 }
 
 // The cube face that a direction from the light points at, and the place on it: the face selection of cubemap_uv, and
@@ -329,7 +296,7 @@ float map(float min1, float max1, float min2, float max2, float value)
 /// See: https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/
 float2x2 random_rotation_matrix(float2 scale, uint frame)
 {
-    float random_angle = 2.0 * PI * interleaved_gradient_noise(scale, frame);
+    float random_angle = 2.0 * Pi * GetInterleavedGradientNoise(scale, frame);
     float2 m = float2(sin(random_angle), cos(random_angle));
     // Bevy's columns as rows: mul(v, matrix) is Bevy's matrix * v.
     return float2x2(m.y, -m.x, m.x, m.y);
@@ -503,7 +470,7 @@ float sample_shadow_cubemap_gaussian(GpuShadowLight maps, SamplerRef shadow_samp
 {
     // Create an orthonormal basis so we can apply a 2D sampling pattern to a
     // cubemap.
-    float3x3 basis = orthonormalize(normalize(light_local)) * scale * distance_to_light;
+    float3x3 basis = GetOrthonormalBasis(normalize(light_local)) * scale * distance_to_light;
 
     float sum = 0.0;
     [unroll]
@@ -568,7 +535,7 @@ float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler,
     float2x2 rotation_matrix = random_rotation_matrix(frag_coord_xy, frame);
     // Create an orthonormal basis so we can apply a 2D sampling pattern to a
     // cubemap.
-    float3x3 basis = orthonormalize(normalize(light_local));
+    float3x3 basis = GetOrthonormalBasis(normalize(light_local));
     float3x3 search_basis = basis * light_size * distance_to_light;
     float2 blockers = float2(0.0);
     [unroll]
@@ -688,7 +655,7 @@ public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, ClusteredLight
     float distance_to_light = dot(-fwd, surface_to_light);
     float3 offset_position = -surface_to_light + (light.shadow_depth_bias * normalize(surface_to_light)) + (surface_normal.xyz * shadow_normal_bias) * distance_to_light;
 
-    float3x3 light_inv_rot = orthonormalize(fwd);
+    float3x3 light_inv_rot = GetOrthonormalBasis(fwd);
 
     // because the matrix is a pure rotation matrix, the inverse is just the transpose, and to calculate
     // the product of the transpose with a vector we can just post-multiply instead of pre-multiplying.
@@ -712,31 +679,21 @@ public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, ClusteredLight
     return sample_shadow_map(shadow_map, constants.sampler, shadow_uv, depth);
 }
 
-public uint get_cascade_index(DirectionalLight light, float view_z)
-{
-    for (uint i = 0u; i < light.num_cascades; i = i + 1u)
-    {
-        if (view_z < get_light_cascade(light, i).far_bound)
-            return i;
-    }
-    return light.num_cascades;
-}
-
 // Bevy's hsv_to_rgb of crates/bevy_render/src/color_operations.wgsl.
 float3 hsv_to_rgb(float3 hsv)
 {
     float3 n = float3(5.0, 3.0, 1.0);
-    float3 k = fmod(n + hsv.x / (PI / 3.0), 6.0);
+    float3 k = fmod(n + hsv.x / (Pi / 3.0), 6.0);
     return hsv.z - hsv.z * hsv.y * max(float3(0.0), min(k, min(4.0 - k, float3(1.0))));
 }
 
 // Bevy's cascade_debug_visualization of crates/bevy_pbr/src/render/shadows.wgsl: a hue for each cascade over the
 // colour, the ShadowMaps.Cascades debug view.
-public float3 cascade_debug_visualization(float3 output_color, DirectionalLight light, float view_z)
+public float3 cascade_debug_visualization(float3 output_color, ShadowsRef shadows, float view_z)
 {
     float overlay_alpha = 0.95;
-    uint cascade_index = get_cascade_index(light, view_z);
-    float3 cascade_color_hsv = float3(float(cascade_index) / float(MAX_CASCADES_PER_LIGHT + 1u) * PI * 2.0, 1.0, 0.5);
+    uint cascade_index = shadows.id == 0u ? 0u : get_cascade_index(load_shadow_constants(shadows), view_z);
+    float3 cascade_color_hsv = float3(float(cascade_index) / float(MAX_CASCADES_PER_LIGHT + 1u) * Pi * 2.0, 1.0, 0.5);
     float3 cascade_color = hsv_to_rgb(cascade_color_hsv);
     return (1.0 - overlay_alpha) * output_color + overlay_alpha * cascade_color;
 }
@@ -745,7 +702,7 @@ public float3 cascade_debug_visualization(float3 output_color, DirectionalLight 
 ///
 /// The depth is stored in the return value's z coordinate. If the return value's
 /// w coordinate is 0.0, then we landed outside the shadow map entirely.
-float4 world_to_directional_light_local(DirectionalCascade cascade, float4 offset_position)
+float4 world_to_directional_light_local(FittedCascade cascade, float4 offset_position)
 {
     float4 offset_position_clip = mul(offset_position, cascade.clip_from_world);
     if (offset_position_clip.w <= 0.0)
@@ -766,7 +723,7 @@ float4 world_to_directional_light_local(DirectionalCascade cascade, float4 offse
     return float4(light_local, depth, 1.0);
 }
 
-float sample_directional_cascade(ShadowConstants constants, DirectionalLight light, DirectionalCascade cascade, uint cascade_index, float4 frag_position, float3 surface_normal, float2 frag_coord_xy, uint frame)
+float sample_directional_cascade(ShadowConstants constants, DirectionalLight light, FittedCascade cascade, uint cascade_index, float4 frag_position, float3 surface_normal, float2 frag_coord_xy, uint frame)
 {
     // The normal bias is scaled to the texel size. Bevy's extraction scales it by sqrt(2) for the worst-case diagonal
     // offset.
@@ -781,8 +738,8 @@ float sample_directional_cascade(ShadowConstants constants, DirectionalLight lig
     TextureRef shadow_map = get_cascade_map(constants, cascade_index);
     float texel_size = cascade.texel_size;
 
-    // If soft shadows are enabled, use the PCSS path.
-    if (light.soft_shadow_size > 0.0 && constants.is_sun_penumbra_on != 0u)
+    // A sun with a size gets a penumbra that grows with the caster's distance, as Godot's directional soft shadow.
+    if (light.soft_shadow_size > 0.0)
     {
         // Godot's test_radius: the receiver's distance from the near plane (its range_pos - range_begin) times the
         // tangent of the light's angle. The depth is 1 - distance / range, and the z column of the cascade's
@@ -794,70 +751,36 @@ float sample_directional_cascade(ShadowConstants constants, DirectionalLight lig
         return sample_directional_soft_shadow(shadow_map, constants.sampler, light_local.xyz, tex_scale, min_tex_scale, frag_coord_xy, frame);
     }
 
-    if (light.soft_shadow_size > 0.0)
-        return sample_shadow_map_pcss(shadow_map, constants.sampler, light_local.xy, light_local.z, frag_coord_xy, frame, texel_size, light.soft_shadow_size);
-
     return sample_shadow_map(shadow_map, constants.sampler, light_local.xy, light_local.z);
 }
 
-// The cascades of the sun that the shadow gem fitted on the GPU in this frame, when it fitted them, or the light's
-// own: the depth range that the fitted ones split is this frame's, so a sudden move of the camera finds no surface past
-// the last cascade. The rows are read from the buffer one at a time, so the light's array stays as it is.
-uint get_cascade_count(ShadowConstants constants, DirectionalLight light)
+// The cascades of the sun that the shadow gem fitted on the GPU in this frame: the depth range that they split is this
+// frame's, so a sudden move of the camera finds no surface past the last cascade. None before its passes are ready.
+uint get_cascade_count(ShadowConstants constants)
 {
-    return constants.fitted_count > 0u ? min(constants.fitted_count, MAX_CASCADES_PER_LIGHT) : light.num_cascades;
+    return min(constants.fitted_count, MAX_CASCADES_PER_LIGHT);
 }
 
-DirectionalCascade get_cascade(ShadowConstants constants, DirectionalLight light, uint index)
+uint get_cascade_index(ShadowConstants constants, float view_z)
 {
-    if (constants.fitted_count == 0u)
-        return get_light_cascade(light, index);
-
-    FittedCascade fitted = constants.fitted[index];
-    DirectionalCascade cascade;
-    cascade.clip_from_world = fitted.clip_from_world;
-    cascade.texel_size = fitted.texel_size;
-    cascade.far_bound = fitted.far_bound;
-    return cascade;
-}
-
-uint get_fitted_cascade_index(ShadowConstants constants, DirectionalLight light, float view_z)
-{
-    uint count = get_cascade_count(constants, light);
+    uint count = get_cascade_count(constants);
     for (uint i = 0u; i < count; i = i + 1u)
     {
-        if (view_z < get_cascade(constants, light, i).far_bound)
+        if (view_z < constants.fitted[i].far_bound)
             return i;
     }
     return count;
 }
 
-// The light with the cascades that the shadow gem fitted in this frame, for the ShadowMaps.Cascades debug view.
-public DirectionalLight with_fitted_cascades(ShadowsRef shadows, DirectionalLight light)
-{
-    if (shadows.id == 0u)
-        return light;
-
-    ShadowConstants constants = load_shadow_constants(shadows);
-    light.num_cascades = get_cascade_count(constants, light);
-    [unroll]
-    for (uint i = 0u; i < MAX_CASCADES_PER_LIGHT; i++)
-    {
-        if (i < light.num_cascades)
-            light.cascades[i] = get_cascade(constants, light, i);
-    }
-    return light;
-}
-
 public float fetch_directional_shadow(ShadowsRef shadows, uint light_id, DirectionalLight light, float4 frag_position, float3 surface_normal, float view_z, float2 frag_coord_xy, uint frame)
 {
     ShadowConstants constants = load_shadow_constants(shadows);
-    uint count = get_cascade_count(constants, light);
-    uint cascade_index = get_fitted_cascade_index(constants, light, view_z);
+    uint count = get_cascade_count(constants);
+    uint cascade_index = get_cascade_index(constants, view_z);
     if (cascade_index >= count)
         return 1.0;
 
-    DirectionalCascade cascade = get_cascade(constants, light, cascade_index);
+    FittedCascade cascade = constants.fitted[cascade_index];
     float shadow = sample_directional_cascade(constants, light, cascade, cascade_index, frag_position, surface_normal, frag_coord_xy, frame);
 
     // Blend with the next cascade, if there is one.
@@ -868,7 +791,7 @@ public float fetch_directional_shadow(ShadowsRef shadows, uint light_id, Directi
         float next_near_bound = (1.0 - light.cascades_overlap_proportion) * this_far_bound;
         if (view_z >= next_near_bound)
         {
-            DirectionalCascade next = get_cascade(constants, light, next_cascade_index);
+            FittedCascade next = constants.fitted[next_cascade_index];
             float next_shadow = sample_directional_cascade(constants, light, next, next_cascade_index, frag_position, surface_normal, frag_coord_xy, frame);
             shadow = lerp(shadow, next_shadow, (view_z - next_near_bound) / (this_far_bound - next_near_bound));
         }

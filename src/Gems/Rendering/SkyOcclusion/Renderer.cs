@@ -32,16 +32,31 @@ public readonly record struct SkyOcclusionInputs(
 /// </summary>
 /// <remarks>
 /// The talk renders the depth from above offline, for a static world. Here it is drawn around the camera, through the
-/// culling, as the sun's cascades are, and drawn again when the camera moves <see cref="SkyOcclusionSettings.RedrawDistance"/>
+/// culling, as the sun's cascades are, and drawn again when the camera moves <see cref="RedrawDistance"/>
 /// from where it was drawn, when the scene's instances are replaced or change in count, when an instance moves within the map, or when the map was not drawn
 /// in the frame before. Between redraws the map keeps its heights, and the views step gives the culling no view. The
-/// talk gives no numbers: the size of the map, the offset along the normal, the fade and the redraw distance are
-/// Magic's settings.
+/// talk gives no numbers, so they are Magic's: the size of the map is a setting, the redraw distance a constant here,
+/// and the offset along the normal and the fade constants of <c>ForwardRendering/SkyOcclusion.slang</c>.
 /// </remarks>
 public sealed class Renderer
     : IRender<SkyOcclusionViewInputs, SkyOcclusionViews>,
         IRender<SkyOcclusionInputs, ForwardRendering.SkyOcclusion>
 {
+    /// <summary>
+    /// The metres over the camera at which the view from above starts. What is higher is drawn at that height.
+    /// </summary>
+    private const float Above = 100;
+
+    /// <summary>
+    /// The metres from the top of the view to its bottom.
+    /// </summary>
+    private const float Depth = 400;
+
+    /// <summary>
+    /// The metres that the camera moves from where the map was last drawn before the map is drawn again.
+    /// </summary>
+    private const float RedrawDistance = 16;
+
     private readonly SkyOcclusionSettings _settings;
 
     private readonly IGraphicsApi _gpu;
@@ -112,23 +127,12 @@ public sealed class Renderer
                 state.MovesInMap++;
         }
 
-        DrawnMap map = new(
-            _settings.Size,
-            extent,
-            _settings.Above,
-            _settings.Depth,
-            scene.InstanceCount,
-            scene.InstancesVersion,
-            state.MovesInMap,
-            _settings.IsHorizonOn,
-            _settings.HorizonReach,
-            _settings.HorizonSteps
-        );
+        DrawnMap map = new(_settings.Size, extent, scene.InstanceCount, scene.InstancesVersion, state.MovesInMap);
         state.IsRedrawn =
             state.Drawn != map
             || scene.IsWorldNew
             || input.View.FrameCount != state.DrawnFrame + 1
-            || Vector3.Distance(camera, state.DrawnCamera) >= _settings.RedrawDistance;
+            || Vector3.Distance(camera, state.DrawnCamera) >= RedrawDistance;
         state.Camera = camera;
         if (!state.IsRedrawn)
             return new SkyOcclusionViews(
@@ -138,31 +142,14 @@ public sealed class Renderer
             );
 
         Vector2 center = new(MathF.Floor(camera.X / texel) * texel, MathF.Floor(camera.Z / texel) * texel);
-        float top = camera.Y + _settings.Above;
+        float top = camera.Y + Above;
 
         // The view looks down: its x is the world's x, its y the world's z and its z down. Row vectors, so the rows of
         // the view's rotation are the world's axes in it.
         Matrix4x4 viewFromWorld = new(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, -center.X, -center.Y, top, 1);
 
         // Orthographic and reversed, as the sun's cascades: 1 at the top, 0 at the bottom.
-        Matrix4x4 clipFromView = new(
-            2 / extent,
-            0,
-            0,
-            0,
-            0,
-            2 / extent,
-            0,
-            0,
-            0,
-            0,
-            -1 / _settings.Depth,
-            0,
-            0,
-            0,
-            1,
-            1
-        );
+        Matrix4x4 clipFromView = new(2 / extent, 0, 0, 0, 0, 2 / extent, 0, 0, 0, 0, -1 / Depth, 0, 0, 0, 1, 1);
         Matrix4x4 clipFromWorld = viewFromWorld * clipFromView;
         state.ViewFromWorld = viewFromWorld;
         state.ClipFromView = clipFromView;
@@ -273,14 +260,7 @@ public sealed class Renderer
             new BufferDescription("Sky occlusion constants", Marshal.SizeOf<SkyOcclusionConstants>()),
             view.Index
         );
-        Result<GpuSampler> linearClamp = _gpu.GetSampler(
-            new SamplerDescription
-            {
-                Filter = TextureFilter.Linear,
-                MipFilter = TextureFilter.Nearest,
-                Wrap = TextureWrap.Clamp,
-            }
-        );
+        Result<GpuSampler> linearClamp = _gpu.GetSampler(Samplers.LinearClamp);
         Result found = Result.FindFailure(
             depth,
             across,
@@ -314,18 +294,11 @@ public sealed class Renderer
             HeightFilter = linearClamp.Value.Id,
             WorldMin = state.WorldMin,
             InverseExtent = 1 / _settings.Extent,
-            NormalOffset = _settings.NormalOffset,
-            Falloff = _settings.Falloff,
             RawHeights = rawHeights.Value.Id,
             Size = (uint)size,
-            UnderBias = _settings.UnderBias,
-            IsHorizonOn = _settings.IsHorizonOn ? 1u : 0u,
-            // A march of no length divides by 0, so its reach is one texel or more.
-            HorizonReach = Math.Max(_settings.HorizonReach, _settings.Extent / size),
-            HorizonSteps = (uint)Math.Max(_settings.HorizonSteps, 1),
             HorizonsFirst = horizonsFirst.Value.Id,
             HorizonsLast = horizonsLast.Value.Id,
-            ScreenVisibility = _settings.IsHorizonOn ? screenVisibility.Value.Id : 0,
+            ScreenVisibility = screenVisibility.Value.Id,
         };
         ScreenVisibilityConstants screen = new()
         {
@@ -358,7 +331,7 @@ public sealed class Renderer
             }
 
             state.Drawn = default;
-            frame.Fail(RenderFailure.Resource, "The sky's occlusion is not drawn", "the upload ring has no room.");
+            frame.FailUpload("The sky's occlusion is not drawn");
 
             return null;
         }
@@ -378,11 +351,23 @@ public sealed class Renderer
             Raw = rawHeights.Value.Id,
             Size = (uint)size,
             Top = state.Top,
-            DepthRange = _settings.Depth,
+            DepthRange = Depth,
         };
         BlurConstants solidBlur = blur with { Depth = solidDepth.Value.Id, Heights = solidHeights.Value.Id, Raw = 0 };
         bool isSent =
-            graph.Upload(viewRow.Value, [CreateViewRow(state, view)])
+            graph.Upload(
+                viewRow.Value,
+                [
+                    GpuView.CreateStill(
+                        state.ViewFromWorld,
+                        state.ClipFromView,
+                        state.ClipFromWorld[0],
+                        state.Size,
+                        view.Exposure,
+                        view.FrameCount
+                    ),
+                ]
+            )
             && graph.Upload(drawConstants.Value, [constants])
             && graph.Upload(blurConstants.Value, [blur])
             && graph.Upload(solidBlurConstants.Value, [solidBlur])
@@ -391,7 +376,7 @@ public sealed class Renderer
         if (!isSent)
         {
             state.Drawn = default;
-            frame.Fail(RenderFailure.Resource, "The sky's occlusion is not drawn", "the upload ring has no room.");
+            frame.FailUpload("The sky's occlusion is not drawn");
 
             return null;
         }
@@ -410,31 +395,23 @@ public sealed class Renderer
             size
         );
         // The horizons of each texel in the open, which the shading reads in place of a march for each pixel.
-        if (_settings.IsHorizonOn)
-        {
-            graph
-                .Compute(
-                    "Sky occlusion horizons",
-                    _bakeHorizons,
-                    new GpuConstants(occlusionConstants.Value.Id),
-                    ForwardStages.Lighting
-                )
-                .Reads(occlusionConstants.Value, rawHeights.Value)
-                .Writes(horizonsFirst.Value, horizonsLast.Value)
-                .DispatchOver(size, size);
-        }
+        graph
+            .Compute(
+                "Sky occlusion horizons",
+                _bakeHorizons,
+                new GpuConstants(occlusionConstants.Value.Id),
+                ForwardStages.Lighting
+            )
+            .Reads(occlusionConstants.Value, rawHeights.Value)
+            .Writes(horizonsFirst.Value, horizonsLast.Value)
+            .DispatchOver(size, size);
 
         state.Drawn = new DrawnMap(
             size,
             _settings.Extent,
-            _settings.Above,
-            _settings.Depth,
             scene.InstanceCount,
             scene.InstancesVersion,
-            state.MovesInMap,
-            _settings.IsHorizonOn,
-            _settings.HorizonReach,
-            _settings.HorizonSteps
+            state.MovesInMap
         );
         state.DrawnCamera = state.Camera;
         state.DrawnFrame = view.FrameCount;
@@ -444,39 +421,9 @@ public sealed class Renderer
     }
 
     /// <summary>
-    /// The row of the view from above, as the draws of its depth read it. It has no motion and no jitter.
-    /// </summary>
-    private static GpuView CreateViewRow(ViewState state, in ForwardView view)
-    {
-        Matrix4x4 clipFromWorld = state.ClipFromWorld[0];
-        Matrix4x4.Invert(clipFromWorld, out Matrix4x4 worldFromClip);
-        Matrix4x4.Invert(state.ViewFromWorld, out Matrix4x4 worldFromView);
-        Matrix4x4.Invert(state.ClipFromView, out Matrix4x4 viewFromClip);
-
-        return new GpuView
-        {
-            ClipFromWorld = clipFromWorld,
-            UnjitteredClipFromWorld = clipFromWorld,
-            WorldFromClip = worldFromClip,
-            WorldFromView = worldFromView,
-            ViewFromWorld = state.ViewFromWorld,
-            ClipFromView = state.ClipFromView,
-            ViewFromClip = viewFromClip,
-            PreviousViewFromWorld = state.ViewFromWorld,
-            PreviousClipFromWorld = clipFromWorld,
-            PreviousUnjitteredClipFromWorld = clipFromWorld,
-            PreviousClipFromView = state.ClipFromView,
-            WorldPosition = worldFromView.Translation,
-            Exposure = view.Exposure,
-            Viewport = new Vector4(0, 0, state.Size, state.Size),
-            FrameCount = view.FrameCount,
-        };
-    }
-
-    /// <summary>
     /// Makes the half-size map of the part of the sky that each solid surface of the view sees, from the depths of
     /// the prepass and the maps in <paramref name="state"/>. The forward shading reads it in place of a march for
-    /// each pixel. Without the horizons, the shading does not read it, so the pass does not run.
+    /// each pixel.
     /// </summary>
     private void DrawScreenVisibility(
         RenderGraph graph,
@@ -487,9 +434,6 @@ public sealed class Renderer
         int height
     )
     {
-        if (!_settings.IsHorizonOn)
-            return;
-
         ReadOnlySpan<GpuResource> reads = state.Reads;
         graph
             .Compute("Sky visibility", _screenVisibility, new GpuConstants(screenConstants.Id), ForwardStages.Lighting)
@@ -642,14 +586,9 @@ public sealed class Renderer
     private readonly record struct DrawnMap(
         int Size,
         float Extent,
-        float Above,
-        float Depth,
         int InstanceCount,
         uint InstancesVersion,
-        uint MovesInMap,
-        bool IsHorizonOn,
-        float HorizonReach,
-        int HorizonSteps
+        uint MovesInMap
     );
 
     /// <summary>
@@ -736,15 +675,9 @@ internal record struct SkyOcclusionConstants
     public uint HeightFilter;
     public Vector2 WorldMin;
     public float InverseExtent;
-    public float NormalOffset;
-    public float Falloff;
     public uint SolidHeights;
     public uint RawHeights;
     public uint Size;
-    public float UnderBias;
-    public uint IsHorizonOn;
-    public float HorizonReach;
-    public uint HorizonSteps;
     public uint HorizonsFirst;
     public uint HorizonsLast;
     public uint ScreenVisibility;

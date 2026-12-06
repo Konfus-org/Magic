@@ -29,15 +29,12 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
     /// </summary>
     private const float Upscaling = 1.5f;
 
-    private readonly TemporalAntiAliasingSettings _settings;
-
     private readonly IGraphicsApi _gpu;
 
     private readonly ShaderEntry _resolve;
 
-    internal Renderer(TemporalAntiAliasingSettings settings, IGraphicsApi gpu, AssetManager assets)
+    internal Renderer(IGraphicsApi gpu, AssetManager assets)
     {
-        _settings = settings;
         _gpu = gpu;
         _resolve = PassShaders.GetEntry(assets, "TemporalAntiAliasing/Taa", "taa");
     }
@@ -70,17 +67,8 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
             },
             view.Index
         );
-        Result<GpuSampler> nearest = _gpu.GetSampler(
-            new SamplerDescription
-            {
-                Filter = TextureFilter.Nearest,
-                Wrap = TextureWrap.Clamp,
-                MipFilter = TextureFilter.Nearest,
-            }
-        );
-        Result<GpuSampler> linear = _gpu.GetSampler(
-            new SamplerDescription { Wrap = TextureWrap.Clamp, MipFilter = TextureFilter.Nearest }
-        );
+        Result<GpuSampler> nearest = _gpu.GetSampler(Samplers.NearestClamp);
+        Result<GpuSampler> linear = _gpu.GetSampler(Samplers.LinearClamp);
         Result<GpuBuffer> buffer = _gpu.GetBuffer(
             new BufferDescription("TAA constants", Marshal.SizeOf<TaaConstants>()),
             view.Index
@@ -107,13 +95,12 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
             OutViewTarget = output.Value,
             OutHistory = write,
             Reset = view.IsReset ? 1u : 0u,
-            CountsHistory = _settings.IsHistoryCounted ? 1u : 0u,
             Jitter = view.Matrices.Jitter,
             Scale = size.Width / (float)view.Size.Width,
         };
         if (!graph.Upload(buffer.Value, [constants]))
         {
-            frame.Fail(RenderFailure.Resource, "Temporal anti-aliasing has no constants", "no room to upload.");
+            frame.FailUpload("Temporal anti-aliasing has no constants");
 
             return null;
         }
@@ -177,7 +164,6 @@ internal record struct TaaConstants
     public GpuTexture OutViewTarget;
     public GpuTexture OutHistory;
     public uint Reset;
-    public uint CountsHistory;
     public Vector2 Jitter;
     public float Scale;
 }

@@ -43,7 +43,11 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
     /// </summary>
     private const int CutVersion = 1;
 
-    private readonly MeshTilesSettings _settings;
+    /// <summary>
+    /// The tiles along each side of a domain's chunk, so a tile is the chunk's size over this: 4 makes tiles of 32 m.
+    /// A mesh that fits in one tile is not cut.
+    /// </summary>
+    private const int TilesPerChunk = 4;
 
     private readonly AssetManager _assets;
 
@@ -62,9 +66,8 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
     /// </summary>
     private readonly CancellationTokenSource _stop = new();
 
-    internal Tiler(MeshTilesSettings settings, AssetManager assets, World world, Threads threads)
+    internal Tiler(AssetManager assets, World world, Threads threads)
     {
-        _settings = settings;
         _assets = assets;
         _world = world;
         _threads = threads;
@@ -85,8 +88,6 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
 
     public Task OnDomainReadAsync(ImmutableArray<ImmutableArray<IComponent>> entities, CancellationToken cancel)
     {
-        int tilesPerChunk = Math.Max(_settings.TilesPerChunk, 1);
-
         // An entity of a save draws its tiled model already, which only a cut in this run registers: the load waits
         // for its cut before the renderer prepares the models.
         List<Task<Tiled>> drawnAlready = [];
@@ -99,7 +100,7 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
             // A cut that failed in an earlier load is made again; its fault was logged when its domain arrived.
             if (!_tiled.TryGetValue(key, out Task<Tiled>? tiling) || tiling.IsFaulted)
             {
-                tiling = Task.Run(() => TileAsync(key, tilesPerChunk, _stop.Token), _stop.Token);
+                tiling = Task.Run(() => TileAsync(key, _stop.Token), _stop.Token);
                 _tiled[key] = tiling;
             }
 
@@ -228,7 +229,7 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
     /// centre along the world's x and z, and each tile with the vertices that its triangles use. A mesh in one tile
     /// goes in whole.
     /// </summary>
-    private static void Cut(Mesh mesh, in Matrix4x4 worldFromModel, float tile, int tilesPerChunk, List<Mesh> tiles)
+    private static void Cut(Mesh mesh, in Matrix4x4 worldFromModel, float tile, List<Mesh> tiles)
     {
         ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
         ReadOnlySpan<uint> indices = mesh.Indices.Span;
@@ -275,8 +276,8 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
 
         // The root starts on a chunk's corner, so that each node as large as a chunk or larger lies on the chunk grid,
         // and its side is the power of two of tiles that holds the mesh.
-        int rootX = AlignDown(lowX, tilesPerChunk);
-        int rootZ = AlignDown(lowZ, tilesPerChunk);
+        int rootX = AlignDown(lowX, TilesPerChunk);
+        int rootZ = AlignDown(lowZ, TilesPerChunk);
         int side = (int)BitOperations.RoundUpToPowerOf2((uint)(Math.Max(highX - rootX, highZ - rootZ) + 1));
         List<List<int>> nodes = [];
         Join([.. triangles.Keys.Order()], triangles, rootX, rootZ, side, nodes);
@@ -396,9 +397,9 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
     /// The tiled model of <paramref name="key"/>'s model where it stands, registered in memory, with its registration;
     /// none when no mesh of it spans more than one tile or the model does not load, which the log says.
     /// </summary>
-    private async Task<Tiled> TileAsync(TileKey key, int tilesPerChunk, CancellationToken cancel)
+    private async Task<Tiled> TileAsync(TileKey key, CancellationToken cancel)
     {
-        float tile = Domain.ChunkSize / tilesPerChunk;
+        float tile = Domain.ChunkSize / TilesPerChunk;
         Result<Model> loaded = await _assets.LoadAsync(key.Model, null, cancel).ConfigureAwait(false);
         if (!loaded.Ok)
         {
@@ -413,7 +414,7 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
         foreach (Mesh mesh in loaded.Value.Meshes)
         {
             int before = meshes.Count;
-            Cut(mesh, worldFromModel, tile, tilesPerChunk, meshes);
+            Cut(mesh, worldFromModel, tile, meshes);
             isCut |= meshes.Count - before > 1;
         }
 

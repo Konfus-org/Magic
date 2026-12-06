@@ -97,8 +97,10 @@ internal sealed class Cli
                     value => Log.Verbosity = value,
                     "-v"
                 ),
-                CreateOption<bool>("--fail-on-error", "Exit with code 2 as soon as an error is logged", value =>
-                    app.ShouldExitOnError = value
+                CreateOption<bool>(
+                    "--fail-on-error",
+                    "Exit with code 2 as soon as an error is logged",
+                    value => app.ShouldExitOnError = value
                 ),
                 CreateOption<string>(
                     "--name",

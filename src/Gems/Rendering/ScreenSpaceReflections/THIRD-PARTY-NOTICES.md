@@ -13,7 +13,7 @@ The ScreenSpaceReflections gem contains ports of the code below.
   `orthonormalize` of crates/bevy_render/src/maths.wesl.
 - Ported into: `Resources/Shaders/ScreenSpaceReflections/Ssr.slang`, the forward renderer's
   `ForwardRendering/Raymarch.slang`, which the contact shadows share, `Renderer.cs`,
-  `ScreenSpaceReflectionsSettings.cs`, and the forward renderer's `ForwardRendering/ScreenSpaceReflections.slang`,
+  and the forward renderer's `ForwardRendering/ScreenSpaceReflections.slang`,
   `ForwardRendering/Prepass.slang` (the G-buffer fields) and `ForwardRendering/PbrFunctions.slang` (`use_ssr`).
 - Licence: MIT or Apache-2.0, used under MIT.
 

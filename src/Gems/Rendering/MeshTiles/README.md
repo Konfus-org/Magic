@@ -32,9 +32,8 @@ so a change to either makes new levels.
 
 ## Settings
 
-| Setting | Default | What it does |
-| --- | --- | --- |
-| `MeshTiles.TilesPerChunk` | 4 | The tiles along each side of a domain's chunk: 4 makes tiles of 32 m. |
+The gem has no settings. `Tiler` keeps `TilesPerChunk`, the tiles along each side of a domain's chunk, as a constant
+of 4: tiles of 32 m.
 
 ## Limits
 

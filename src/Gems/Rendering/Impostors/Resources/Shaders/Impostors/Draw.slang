@@ -64,13 +64,6 @@ GpuImpostor LoadImpostor(uint mesh)
     return table[mesh];
 }
 
-// The local position of a point of the world: the inverse of world_from_local, from the inverse transpose of its 3x3.
-float3 to_local(GpuInstance instance, float3 world)
-{
-    float3 offset = world - instance.world_from_local[3];
-    return mul(instance.local_from_world_transpose, offset);
-}
-
 float3 to_local_direction(GpuInstance instance, float3 world)
 {
     return mul(instance.local_from_world_transpose, world);

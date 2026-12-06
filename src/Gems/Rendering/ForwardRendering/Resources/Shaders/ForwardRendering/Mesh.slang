@@ -68,9 +68,16 @@ public uint GetInstanceIndex(ForwardConstants constants, uint instance_id)
 public Lights LoadLights(ForwardConstants constants) { return LoadConstants<Lights>(constants.lights); }
 
 // The vertex is SV_VulkanVertexID, Vulkan's VertexIndex: the index plus the draw's vertex offset, which is the mesh's
-// place in the scene's vertices. Slang's SV_VertexID subtracts the offset, as D3D's does.
+// place in the scene's vertices. Slang's SV_VertexID subtracts the offset, as D3D's does. The shadow maps draw with
+// this entry too.
 [shader("vertex")]
 public MeshVaryings DrawMeshVertex(uint vertex_index : SV_VulkanVertexID, uint instance_id : SV_VulkanInstanceID)
+{
+    return GetMeshVaryings(vertex_index, instance_id);
+}
+
+// The body of DrawMeshVertex, for the vertex entries of other passes: Slang cannot call one entry from another.
+public MeshVaryings GetMeshVaryings(uint vertex_index, uint instance_id)
 {
     ForwardConstants constants = LoadForwardConstants();
     uint instance_index = GetInstanceIndex(constants, instance_id);

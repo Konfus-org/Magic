@@ -25,9 +25,7 @@ flowchart LR
     D[Prepass depth] --> P[CSPrefilterDepths16x16]
     P -->|view depth, 5 levels| M[CSGTAOMedium]
     N[Prepass normals] --> M
-    M -->|AO term, edges| X[CSDenoisePass, DenoisePasses - 1 times]
-    X --> L[CSDenoiseLastPass]
-    M -->|with 0 or 1 passes| L
+    M -->|AO term, edges| L[CSDenoiseLastPass]
     L --> O[Ambient occlusion and bent normal, R8G8B8A8_UNORM]
 ```
 
@@ -36,15 +34,15 @@ flowchart LR
    pixel. It also writes the edges for the blur. It reads the prepass normal and turns it into view space. With
    `XE_GTAO_COMPUTE_BENT_NORMALS` it also finds the bent normal, the direction along which the unoccluded light comes
    in (GTAO's "Algorithm 2").
-3. `CSDenoisePass` and `CSDenoiseLastPass` blur the term and keep to the edges. The last pass writes the output.
+3. `CSDenoiseLastPass` blurs the term one time, keeps to the edges and writes the output.
 
 The noise turns each frame only when a temporal gem gives a jitter, as XeGTAO does with TAA.
 
 ## Settings
 
-`AmbientOcclusionSettings` holds XeGTAO's `GTAOSettings`, with its defaults: `Radius` 0.5 m, `RadiusMultiplier`
-1.457, `FalloffRange` 0.615, `SampleDistributionPower` 2, `ThinOccluderCompensation` 0, `FinalValuePower` 2.2,
-`DepthMipSamplingOffset` 3.3 and `DenoisePasses` 1.
+The gem has no settings. `Renderer` keeps XeGTAO's `GTAOSettings` defaults as constants: `Radius` 0.5 m,
+`RadiusMultiplier` 1.457, `FalloffRange` 0.615, `SampleDistributionPower` 2, `ThinOccluderCompensation` 0,
+`FinalValuePower` 2.2, `DepthMipSamplingOffset` 3.3, and one denoise pass.
 
 ## Differences from XeGTAO
 

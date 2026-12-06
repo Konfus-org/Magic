@@ -1,6 +1,6 @@
 # Third-party notices
 
-The C# ports in `Cascades.cs` and `LightViews.cs`, the shader `Resources/Shaders/ShadowMaps/DrawShadows.slang`, and the module `ForwardRendering/Shadows.slang` that this gem fills in the forward renderer, are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97: `crates/bevy_light/src/cascade.rs`, `crates/bevy_light/src/spot_light.rs`, `crates/bevy_camera/src/primitives.rs`, `crates/bevy_camera/src/projection.rs`, `crates/bevy_pbr/src/render/light.rs`, `crates/bevy_pbr/src/render/shadows.wesl`, `crates/bevy_pbr/src/render/shadow_sampling.wesl`, `crates/bevy_pbr/src/render/pbr_lighting.wesl`, `crates/bevy_pbr/src/render/utils.wesl`, `crates/bevy_pbr/src/prepass/prepass.wesl` and `crates/bevy_render/src/maths.wesl`. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
+The C# port in `LightViews.cs`, the shader `Resources/Shaders/ShadowMaps/SetupCascades.slang`, and the module `ForwardRendering/Shadows.slang` that this gem fills in the forward renderer, are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97: `crates/bevy_light/src/cascade.rs`, `crates/bevy_light/src/spot_light.rs`, `crates/bevy_camera/src/primitives.rs`, `crates/bevy_camera/src/projection.rs`, `crates/bevy_pbr/src/render/light.rs`, `crates/bevy_pbr/src/render/shadows.wesl`, `crates/bevy_pbr/src/render/shadow_sampling.wesl`, `crates/bevy_pbr/src/render/pbr_lighting.wesl`, `crates/bevy_pbr/src/render/utils.wesl` and `crates/bevy_render/src/maths.wesl`. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
 
 ```
 MIT License
@@ -27,7 +27,7 @@ SOFTWARE.
 ## Godot
 
 The sun's soft shadow in `ForwardRendering/Shadows.slang` (`sample_directional_soft_shadow`, its call and its sample
-disc), and the caster reach of the cascades' near planes in `Cascades.cs` and
+disc), and the caster reach of the cascades' near planes in
 `Resources/Shaders/ShadowMaps/SetupCascades.slang`, are ports of parts of Godot Engine
 (https://github.com/godotengine/godot), 4.5-stable, commit 876b290332ec6f2e6d173d08162a02aa7e6ca46d:
 `servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl`,

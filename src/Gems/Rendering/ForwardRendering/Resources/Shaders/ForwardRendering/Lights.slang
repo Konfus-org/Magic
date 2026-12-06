@@ -35,16 +35,8 @@ public static const uint POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT = 1u << 0u;
 public static const uint POINT_LIGHT_FLAGS_SPOT_LIGHT_Y_NEGATIVE = 1u << 1u;
 public static const uint POINT_LIGHT_FLAGS_SPOT_LIGHT_BIT = 1u << 5u;
 
-// The twin of GpuDirectionalCascade in Lights.cs.
-public struct DirectionalCascade
-{
-    public float4x4 clip_from_world;
-    public float texel_size;
-    public float far_bound;
-}
-
 // A cascade of the sun that a shadow gem fits on the GPU in the frame whose depth it fits, which the shading and the
-// culling read in place of the cascades that the CPU made: the twin of FittedCascade in ShadowMaps/GpuRows.cs.
+// culling read: the twin of FittedCascade in ShadowMaps/GpuRows.cs.
 public struct FittedCascade
 {
     public float4x4 clip_from_world;
@@ -61,14 +53,12 @@ public struct FittedCascade
 // The twin of GpuDirectionalLight in Lights.cs.
 public struct DirectionalLight
 {
-    public DirectionalCascade cascades[MAX_CASCADES_PER_LIGHT];
     public float4 color;
     public float3 direction_to_light;
     public uint flags;
     public float soft_shadow_size;
     public float shadow_depth_bias;
     public float shadow_normal_bias;
-    public uint num_cascades;
     public float cascades_overlap_proportion;
     public uint depth_texture_base_index;
     public uint decal_index;

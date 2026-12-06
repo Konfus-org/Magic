@@ -34,8 +34,8 @@ The renderer needs a culling gem for its `DrawLists`.
 
 ## Settings
 
-`ForwardRenderingSettings` (category `Rendering`): `Resolution`, `RenderScale`, `FieldOfView`, `Ev100`,
-`AmbientLuminance`, and in the category `ForwardRendering`, `DepthViewFar`. Its debug views are registered with Core's `DebugViews` ([Rendering](../../../../docs/RENDERING.md#debug-views)).
+`ForwardRenderingSettings` (category `Rendering`): `Resolution`, `RenderScale`, `Ev100`,
+`AmbientLuminance`, `AmbientFloor`, `IsAmbientFloorAdapted`, `AmbientFloorColor`, and in the category `ForwardRendering`, `DepthViewFar`. Its debug views are registered with Core's `DebugViews` ([Rendering](../../../../docs/RENDERING.md#debug-views)).
 
 ## Contact shadows
 
@@ -43,7 +43,7 @@ Between the prepass and the forward pass, a compute pass marches a short ray fro
 depth towards the view's directional light, the sun or the moon, and writes the part of the light that passes into a
 mask: Bevy's contact shadows. The forward shading multiplies the light's shadow by it. They catch the shadows where
 two surfaces meet that the shadow map is too coarse to hold, such as the seam of a roof and a wall.
-`Rendering.ContactShadowSteps` (8, 0 for none), `ContactShadowLength` (0.3 m) and `ContactShadowThickness` (0.1 m)
+The constants `ContactShadowSteps` (8), `ContactShadowLength` (0.3 m) and `ContactShadowThickness` (0.1 m) of `Passes`
 are Bevy's `linear_steps`, `length` and `thickness`. The debug view `ForwardRendering.ContactShadows` shows the mask.
 The mask has half the view's size: the pass marches from each second pixel, and writes the depth of that pixel
 beside the light. The forward shading brings the light to its pixel with the depth weights of Filament's

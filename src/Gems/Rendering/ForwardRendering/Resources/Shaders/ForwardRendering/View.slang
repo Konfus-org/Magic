@@ -53,8 +53,6 @@ public extension GpuView
 {
     public float3 position_world_to_view(float3 world_pos) { return mul(float4(world_pos, 1.0), view_from_world).xyz; }
 
-    public float3 position_view_to_world(float3 view_pos) { return mul(float4(view_pos, 1.0), world_from_view).xyz; }
-
     public float3 position_ndc_to_world(float3 ndc_pos)
     {
         float4 world_pos = mul(float4(ndc_pos, 1.0), world_from_clip);
@@ -92,13 +90,9 @@ public extension GpuView
     // The view z of a depth: positive in front of the camera, where Bevy's is negative.
     public float depth_ndc_to_view_z(float ndc_depth) { return perspective_camera_near() / ndc_depth; }
 
-    public float view_z_to_depth_ndc(float view_z) { return perspective_camera_near() / view_z; }
-
     public float2 frag_coord_to_uv(float2 frag_coord) { return (frag_coord - viewport.xy) / viewport.zw; }
 
     public float3 frag_coord_to_ndc(float4 frag_coord) { return float3(uv_to_ndc(frag_coord_to_uv(frag_coord.xy)), frag_coord.z); }
-
-    public float2 ndc_to_frag_coord(float2 ndc) { return ndc_to_uv(ndc) * viewport.zw; }
 
     // Whether the projection is orthographic: Bevy's view.clip_from_view[3].w == 1.0.
     public bool is_orthographic() { return clip_from_view[3][3] == 1.0; }

@@ -1,6 +1,5 @@
-// The camera effect that sets the bloom inside a volume. Each param takes the place of the setting of the same name
-// in the post effects' settings (PostEffects.Bloom...), by the weight of the effect at the camera. The defaults are
-// those of the settings.
+// The camera effect that sets the bloom inside a volume, by the weight of the effect at the camera. The defaults hold
+// outside the volumes. PostEffects/Renderer.cs keeps a copy of them in _bloom: change both.
 module "PostEffects/BloomEffect";
 import Effect.ICameraEffect;
 

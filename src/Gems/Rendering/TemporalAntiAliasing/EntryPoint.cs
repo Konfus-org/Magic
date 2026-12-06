@@ -11,14 +11,7 @@ namespace Magic.TemporalAntiAliasing;
 /// <remarks>
 /// <see cref="Renderer"/> jitters the views and resolves each view's lit picture with its history.
 /// </remarks>
-public sealed class EntryPoint(TemporalAntiAliasingSettings settings, IGraphicsApi gpu, AssetManager assets)
-    : Disposable,
-        IGem
+public sealed class EntryPoint(IGraphicsApi gpu, AssetManager assets) : Disposable, IGem
 {
-    /// <summary>
-    /// How the resolve blends the lit picture with its history, which the renderer reads each frame.
-    /// </summary>
-    public TemporalAntiAliasingSettings Settings { get; } = settings;
-
-    public Renderer Renderer { get; } = new Renderer(settings, gpu, assets);
+    public Renderer Renderer { get; } = new Renderer(gpu, assets);
 }

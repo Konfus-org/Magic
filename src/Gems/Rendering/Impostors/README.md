@@ -50,4 +50,4 @@ flowchart LR
 
 ## Settings
 
-`ImpostorsSettings`, category `Impostors`: `FrameTexels` (128) and `MinInstances` (64).
+The gem has no settings. `Renderer` keeps `FrameTexels` (128) and `MinInstances` (64) as constants.

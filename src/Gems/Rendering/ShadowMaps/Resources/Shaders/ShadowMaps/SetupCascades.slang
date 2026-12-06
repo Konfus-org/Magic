@@ -3,19 +3,25 @@
 // Shadows/SetupShadows.hlsl (github.com/TheRealMJP/Shadows, MIT), with the logarithmic split of that file, and each
 // cascade as Bevy's calculate_cascade, build_directional_light_cascades and get_frustum_corners make it
 // (crates/bevy_light/src/cascade.rs and crates/bevy_camera/src/projection.rs, Bevy v0.20.1, MIT or Apache-2.0, used
-// under MIT), which ShadowMaps/Cascades.cs ports on the CPU (THIRD-PARTY-NOTICES.md).
+// under MIT) (THIRD-PARTY-NOTICES.md). These are the only cascades of the sun: the CPU makes none.
 //
 // Changes from the sources:
-// - The math is Cascades.cs's, line for line, in Magic's left-handed space with row vectors. A thread makes one cascade.
+// - Magic is left-handed with +Z forward, and its vectors are rows. So the frustum corners take positive view depths,
+//   the light looks along its +Z, the near plane of a cascade is its smallest light-space z (Bevy's largest), and the
+//   projection turns z around to keep the depth reversed. The matrices are the transposes of Bevy's. A thread makes
+//   one cascade.
+// - The light's rotation is the orthonormal basis of the direction that it shines in, as Magic's sun is a direction
+//   alone. It is orthogonal and has no translation, as Bevy asks of it.
 // - The near plane moves towards the sun by as far as the receivers' biases can move a receiver, and one texel more
-//   (write_cascade), as Cascades.cs's does, and by the caster reach, as Godot's pancake_size does
-//   (_light_instance_setup_directional_shadow of servers/rendering/renderer_scene_cull.cpp, Godot 4.5-stable, MIT).
+//   (write_cascade), so that a receiver on it never gets in front of a caster that clamps to it, and by the caster
+//   reach, as Godot's pancake_size does (_light_instance_setup_directional_shadow of
+//   servers/rendering/renderer_scene_cull.cpp, Godot 4.5-stable, MIT).
 // - It writes three things: the row of each cascade that the shading and the culling read (FittedCascade), and the view
 //   row that each cascade's map draws with (GpuView), whose inverses are those of an orthographic cascade.
-// - Before the first depth that has a surface (the sky alone), it splits the static bounds of CalculateCascadeBounds,
-//   as the CPU does when it does not fit the cascades.
+// - When the depth has no surface (the sky alone), it splits the static bounds of Bevy's calculate_cascade_bounds.
 // - The far bound of the last fitted cascade is the maximum distance, so that the cascade holds the farthest surface.
 module "ShadowMaps/SetupCascades";
+import Core.Math;
 import Core.Heap;
 import Core.Pass;
 import ForwardRendering.View;
@@ -45,8 +51,6 @@ struct CascadeSetup
     float overlap_proportion;
     float exposure;
     uint frame_count;
-    // Whether the cascades split the depth that the view sees, or the static bounds.
-    uint fits_to_depth;
     // The camera's GpuView row and depth, and the light-space box of each cascade's samples.
     uint view;
     TextureRef depth;
@@ -59,15 +63,11 @@ struct CascadeSetup
     float caster_reach;
 }
 
-// Bevy's orthonormalize: a rotation whose rows are an orthonormal basis with z_basis as its z (LightViews.Orthonormalize).
+// Core.Math's GetOrthonormalBasis as a 4x4 rotation (LightViews.Orthonormalize).
 float4x4 orthonormalize(float3 z_basis)
 {
-    float sign = z_basis.z >= 0.0 ? 1.0 : -1.0;
-    float a = -1.0 / (sign + z_basis.z);
-    float b = z_basis.x * z_basis.y * a;
-    float3 x_basis = float3(1.0 + sign * z_basis.x * z_basis.x * a, sign * b, -sign * z_basis.x);
-    float3 y_basis = float3(b, sign + z_basis.y * z_basis.y * a, -z_basis.y);
-    return float4x4(float4(x_basis, 0.0), float4(y_basis, 0.0), float4(z_basis, 0.0), float4(0.0, 0.0, 0.0, 1.0));
+    float3x3 basis = GetOrthonormalBasis(z_basis);
+    return float4x4(float4(basis[0], 0.0), float4(basis[1], 0.0), float4(basis[2], 0.0), float4(0.0, 0.0, 0.0, 1.0));
 }
 
 // The far bound of the cascade at index: the logarithmic split of the depth that the view sees, or the static bounds.
@@ -156,7 +156,7 @@ void write_cascade(CascadeSetup setup, uint index, float far, float4x4 world_fro
     row.pad = 0.0;
     setup.fitted[index] = row;
 
-    // The row that the cascade's map draws with: a light's view has no motion and no jitter (Renderer.CreateViewRow).
+    // The row that the cascade's map draws with: a light's view has no motion and no jitter (GpuView.CreateStill).
     GpuView view;
     view.clip_from_world = clip_from_world;
     view.unjittered_clip_from_world = clip_from_world;
@@ -193,7 +193,7 @@ public void cs_setup_cascades(uint3 id : SV_DispatchThreadID)
     // step under the farthest, so that the split has a range to split.
     float depth_min = asfloat(setup.bounds.Load<uint>(0u));
     float depth_max = asfloat(setup.bounds.Load<uint>(4u));
-    bool is_fitted = setup.fits_to_depth != 0u && depth_max > 0.0 && depth_max >= depth_min;
+    bool is_fitted = depth_max > 0.0 && depth_max >= depth_min;
     float nearest = setup.minimum_distance;
     float farthest = setup.maximum_distance;
     if (is_fitted)
@@ -312,7 +312,7 @@ public void cs_tighten_cascades(uint3 id : SV_DispatchThreadID)
 {
     CascadeSetup setup = LoadConstants<CascadeSetup>();
     uint index = id.x;
-    if (index >= setup.cascade_count || setup.fits_to_depth == 0u)
+    if (index >= setup.cascade_count)
         return;
 
     // A box that no sample widened is empty: its min is still the largest order-keeping uint and its max the least.

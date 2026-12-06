@@ -41,15 +41,14 @@ static const int FramePixels = 10;
 static const float TwoPi = 6.28318530717959;
 static const float PulsesPerSecond = 1.5;
 
-// The colours of the kinds, linear, from the failure mockup's sRGB colours: red #E24B4A, coral #D85A30, green #639922,
-// blue #378ADD. Coral and green are the colours of the sky's and the weather's failures on dev.
+// The colours of the kinds, linear, from the failure mockup's sRGB colours: red #E24B4A, coral #D85A30 and blue
+// #378ADD. Coral is the colour of the sky's failure.
 static const float3 Red = float3(0.761, 0.070, 0.068);
 static const float3 Coral = float3(0.687, 0.102, 0.030);
-static const float3 Green = float3(0.125, 0.319, 0.016);
 static const float3 Blue = float3(0.038, 0.254, 0.723);
 
-// The colour of each kind, in RenderFailure's order: Pass, Resource, Shader, Sky, Weather, PostEffect.
-static const float3 KindColors[6] = { Red, Red, Red, Coral, Green, Blue };
+// The colour of each kind, in RenderFailure's order: Pass, Resource, Shader, Sky, PostEffect.
+static const float3 KindColors[5] = { Red, Red, Red, Coral, Blue };
 
 // The font: printable ASCII from code 32, each character 5 by 7 dots, bit = row * 5 + column from the top left,
 // bits 0 to 31 in x and 32 to 34 in y. This module imports nothing, so that it can be built from the gem's assembly
@@ -156,7 +155,7 @@ float4 DrawFailureBannerPixel(float4 position : SV_Position) : SV_Target0
     if (IsTextPixel(line, inLine - 1))
         return float4(0.0, 0.0, 0.0, 1.0);
 
-    uint kind = min(LoadLine(line) & 0xFFu, 5u);
+    uint kind = min(LoadLine(line) & 0xFFu, 4u);
     float pulse = 0.55 + 0.45 * sin(TwoPi * PulsesPerSecond * asfloat(banner.timeBits));
     return float4(KindColors[kind] * pulse, 1.0);
 }

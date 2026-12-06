@@ -56,6 +56,13 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
     /// </summary>
     private const int ReceiverMaskTexels = 1365;
 
+    /// <summary>
+    /// The pixels from one pixel of the camera's depth that marks the receivers of the caster culling to the next,
+    /// along each axis: 2 marks every second one, a quarter of the work. A larger step can miss a receiver that is
+    /// thinner than the step, which then takes no shadow from a caster that only it sees.
+    /// </summary>
+    private const int ReceiverPixelStep = 2;
+
     private readonly GpuCullingSettings _settings;
 
     private readonly IGraphicsApi _gpu;
@@ -287,7 +294,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             && graph.Upload(lateDispatch.Value, [new LatePreprocessWorkItemIndirectParameters(0, 1, 1)]);
         if (!isSent)
         {
-            frame.Fail(RenderFailure.Resource, "The culling's rows were not sent", "the upload ring has no room.");
+            frame.FailUpload("The culling's rows were not sent");
 
             return null;
         }
@@ -348,7 +355,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         if (masks is { } receivers)
         {
             GpuConstants receiverHeader = new(receivers.Constants.Id);
-            int step = Math.Max(_settings.ReceiverPixelStep, 1);
+            int step = ReceiverPixelStep;
             graph
                 .Compute("Mark receivers", _markReceivers, receiverHeader, ForwardStages.ShadowSetup)
                 .Reads(receivers.Constants, receivers.ClipFromWorld, view.View, view.Depth, fitted)
@@ -476,8 +483,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
     )
     {
         if (
-            !_settings.CullsCastersByReceivers
-            || shadowViews.IsEmpty
+            shadowViews.IsEmpty
             || _gpu.GetState(_markReceivers) != GpuState.Ready
             || _gpu.GetState(_reduceReceivers) != GpuState.Ready
         )
@@ -519,13 +525,13 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             FittedCount = (uint)(input.Shadows?.FittedCascadeCount ?? 0),
             Masks = masks.Value.Id,
             ViewCount = (uint)shadowViews.Length,
-            PixelStep = (uint)Math.Max(_settings.ReceiverPixelStep, 1),
+            PixelStep = ReceiverPixelStep,
         };
         // The masks start with no receiver; the matrices of the cascades that the GPU fits are replaced by theirs.
         graph.Clear(masks.Value);
         if (!graph.Upload(matrices.Value, shadowViews) || !graph.Upload(constants.Value, [row]))
         {
-            frame.Fail(RenderFailure.Resource, "The receiver masks were not made", "the upload ring has no room.");
+            frame.FailUpload("The receiver masks were not made");
 
             return null;
         }

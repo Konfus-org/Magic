@@ -55,6 +55,7 @@
 //   frame's transform.
 module "GpuCulling/Cull";
 import Core.Heap;
+import Core.Math;
 import Core.Pass;
 import ForwardRendering.View;
 import ForwardRendering.Scene;
@@ -359,7 +360,7 @@ static const float MIN_DISC_PIXELS_PER_TRIANGLE = 8.0;
 float GetMaxIndices(float bounding_radius, float scale, float pixel_metres)
 {
     float radius = bounding_radius * scale / max(pixel_metres, 1e-9);
-    return 3.0 * 3.14159265 * radius * radius / MIN_DISC_PIXELS_PER_TRIANGLE;
+    return 3.0 * Pi * radius * radius / MIN_DISC_PIXELS_PER_TRIANGLE;
 }
 
 // The indices that an instance draws into a map whose texels are texel metres across: the coarsest level whose error,

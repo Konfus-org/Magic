@@ -21,7 +21,7 @@
 //   The largest channel of a mix of two hues is smaller than that of either, so the inverse made the edge between a
 //   blue sky and a yellow-green slope darker than both. A mix of luma-weighted colours keeps its luminance between
 //   theirs. YCoCg_to_RGB therefore keeps channels above 1, which a saturated colour can have after the weight.
-// - With TaaConstants.counts_history, the confidence is the count of the frames in the history, and the lit picture
+// - The confidence is the count of the frames in the history, and the lit picture
 //   blends in as one part of that count: historyLength and alpha = max(gAlpha, 1.0 / historyLength) of Falcor's SVGF
 //   pass (Source/RenderPasses/SVGFPass/SVGFReproject.ps.slang, commit 95b516307065216b67aa6700c27e3777b3ad3811,
 //   BSD 3-Clause). The source adds 10 for each still frame, so a pixel that came into view keeps about 0.8 of its
@@ -63,8 +63,6 @@ public struct TaaConstants
     public uint out_history;
     // 1 when the view has no history: the source's RESET.
     public uint reset;
-    // 1 when the confidence counts the history's frames (TemporalAntiAliasing.IsHistoryCounted), 0 for the source's.
-    public uint counts_history;
     // The offset of this frame's projection, in pixels of view_target: Filament's jitter.
     public float2 jitter;
     // The size of the targets over the size of view_target, 1 or more: Filament's scale.
@@ -294,40 +292,16 @@ Output resolve(TaaConstants bindings, float2 uv)
         // How confident we are that the history is representative of the current frame
         let pixel_motion_vector = abs(closest_motion_vector) * texture_size;
         let is_still = pixel_motion_vector.x < 0.01 && pixel_motion_vector.y < 0.01;
-        var current_color_factor: float;
-        [branch]
-        if (bindings.counts_history != 0u)
+        // The confidence is the count of the frames in the history, read where the surface was. A moving pixel
+        // counts no further than the frames that the default rate holds, so it blends at that rate at least.
+        history_confidence = bindings.history.SampleLevel(bindings.nearest_sampler, history_uv, 0.0).a + 1.0;
+        if (!is_still)
         {
-            // The confidence is the count of the frames in the history, read where the surface was. A moving pixel
-            // counts no further than the frames that the default rate holds, so it blends at that rate at least.
-            history_confidence = bindings.history.SampleLevel(bindings.nearest_sampler, history_uv, 0.0).a + 1.0;
-            if (!is_still)
-            {
-                history_confidence = min(history_confidence, 1.0 / DEFAULT_HISTORY_BLEND_RATE);
-            }
-
-            // The mean of the frames so far: https://hhoppe.com/supersample.pdf, section 4.1
-            current_color_factor = max(1.0 / history_confidence, MIN_HISTORY_BLEND_RATE);
+            history_confidence = min(history_confidence, 1.0 / DEFAULT_HISTORY_BLEND_RATE);
         }
-        else
-        {
-            history_confidence = bindings.history.SampleLevel(bindings.nearest_sampler, uv, 0.0).a;
-            if (is_still)
-            {
-                // Increment when pixels are not moving
-                history_confidence += 10.0;
-            }
-            else
-            {
-                // Else reset
-                history_confidence = 1.0;
-            }
 
-            // Blend current and past sample
-            // Use more of the history if we're confident in it (reduces noise when there is no motion)
-            // https://hhoppe.com/supersample.pdf, section 4.1
-            current_color_factor = clamp(1.0 / history_confidence, MIN_HISTORY_BLEND_RATE, DEFAULT_HISTORY_BLEND_RATE);
-        }
+        // The mean of the frames so far: https://hhoppe.com/supersample.pdf, section 4.1
+        var current_color_factor = max(1.0 / history_confidence, MIN_HISTORY_BLEND_RATE);
 
         // Filament's alpha: less of a current sample that is far from the pixel.
         current_color_factor *= confidence;
@@ -344,7 +318,7 @@ Output resolve(TaaConstants bindings, float2 uv)
     else
     {
         // A counted history starts at the one frame that it holds.
-        history_confidence = bindings.counts_history != 0u ? 1.0 : 1.0 / MIN_HISTORY_BLEND_RATE;
+        history_confidence = 1.0;
     }
 
     // Write output to history and view target

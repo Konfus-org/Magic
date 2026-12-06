@@ -45,7 +45,7 @@ internal sealed class FailureBanner : Disposable
     /// <summary>
     /// The words of each kind, by its value.
     /// </summary>
-    private static readonly string[] _kinds = ["Pass", "Resource", "Shader", "Sky", "Weather", "Post effect"];
+    private static readonly string[] _kinds = ["Pass", "Resource", "Shader", "Sky", "Post effect"];
 
     /// <summary>
     /// Each printable ASCII character, 32 to 126: the line that the <c>ForwardRendering.BannerFont</c> debug view shows.

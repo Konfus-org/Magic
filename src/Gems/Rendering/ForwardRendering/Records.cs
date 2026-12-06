@@ -68,11 +68,6 @@ public readonly record struct GpuScene
     /// </summary>
     public required GpuBuffer Groups { get; init; }
 
-    /// <summary>
-    /// The draw groups: <see cref="DrawCount"/> is <see cref="MeshLods.MaxLevels"/> draws for each.
-    /// </summary>
-    public required int GroupCount { get; init; }
-
     public required ReadOnlyMemory<SceneBatch> Batches { get; init; }
 
     /// <summary>
@@ -227,7 +222,6 @@ public readonly record struct SceneLight(
 /// <param name="Illuminance">Its colour times its lux, as it reaches the world.</param>
 /// <param name="AngularSize">Radians across its disc.</param>
 /// <param name="Mode">Whether it is the sun, the moon or a light alone.</param>
-/// <param name="CastsShadows">Whether it casts shadows.</param>
 /// <param name="ShadowDepthBias">The metres that a receiver moves towards the light before its shadow test.</param>
 /// <param name="ShadowNormalBias">
 /// The texels that a receiver moves along its normal before its shadow test, before the shading's sqrt(2) for a
@@ -238,7 +232,6 @@ public readonly record struct SceneSun(
     Vector3 Illuminance,
     float AngularSize,
     Ecs.Components.DirectionalLightMode Mode,
-    bool CastsShadows,
     float ShadowDepthBias,
     float ShadowNormalBias
 );
@@ -438,13 +431,14 @@ public readonly record struct DrawLists
 /// <param name="ClipFromWorld">The matrix of each view.</param>
 /// <param name="Frustums">The frustum of each view, which the culling keeps the casters in: Bevy's frustum of each
 /// light view, which a point or spot light ends at its range.</param>
-/// <param name="TexelSizes">The metres across a texel of each view's map, for a view of the sun's cascades, which the
-/// levels of detail of its casters follow; 0 for a view whose casters follow the camera's levels.</param>
+/// <param name="TexelSizes">The metres across a texel of each view's map, which the levels of detail of its casters
+/// follow; 0 for a view whose casters follow the camera's levels, and for a fitted cascade, whose own row holds it.</param>
 /// <param name="MinCasterRadii">The least radius in metres of a caster's bounding sphere that casts in each view; 0
 /// for every caster.</param>
 /// <param name="FittedCascades">The cascades of the sun that the shadow gem fits on the GPU in
 /// <see cref="ForwardStages.ShadowSetup"/>, a <c>FittedCascade</c> each (<c>ForwardRendering/Lights.slang</c>), whose
-/// frustums, texel sizes and least caster radii replace those of the first views; none when it fits none.</param>
+/// frustums, texel sizes and least caster radii replace those of the first views, which hold only their maps; none when
+/// it fits none.</param>
 /// <param name="FittedCascadeCount">How many of the first views the fitted cascades replace.</param>
 /// <param name="MaskedCount">How many of the first views keep only the casters whose shadow can fall on what the
 /// camera sees. The views after them keep each caster in their frustum, as a map that outlasts the frame needs.</param>
@@ -516,18 +510,9 @@ public readonly record struct ScreenSpaceReflections(GpuBuffer Constants, ReadOn
 
 /// <summary>
 /// The shadow maps of a view, which a shadow gem makes: the constants that <c>ForwardRendering/Shadows.slang</c> reads,
-/// what the shading reads, and the cascades of the directional light.
+/// with the cascades of the directional light, and what the shading reads.
 /// </summary>
-public readonly record struct ShadowMaps(
-    GpuBuffer Constants,
-    ReadOnlyMemory<GpuResource> Reads,
-    ReadOnlyMemory<DirectionalCascade> Cascades
-);
-
-/// <summary>
-/// One cascade of the directional light's shadow: Bevy's <c>DirectionalCascade</c>.
-/// </summary>
-public readonly record struct DirectionalCascade(Matrix4x4 ClipFromWorld, float TexelSize, float FarBound);
+public readonly record struct ShadowMaps(GpuBuffer Constants, ReadOnlyMemory<GpuResource> Reads);
 
 /// <summary>
 /// The ambient occlusion of a view, which an ambient occlusion gem makes: the constants that

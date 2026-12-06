@@ -245,8 +245,7 @@ public float4 ShadePoint(
     {
         float view_z = view.position_world_to_view(world_position).z;
         color = float4(lights.n_directional_lights > 0u
-            ? cascade_debug_visualization(surface.material.base_color.rgb,
-                with_fitted_cascades(constants.features.shadows, lights.directional_lights[0]), view_z)
+            ? cascade_debug_visualization(surface.material.base_color.rgb, constants.features.shadows, view_z)
             : surface.material.base_color.rgb, 1.0);
         break;
     }

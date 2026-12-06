@@ -1,6 +1,6 @@
-// The camera effect that sets the eye's adaptation inside a volume. Each param takes the place of the setting of the
-// same name in the post effects' settings (PostEffects.AutoExposure...), by the weight of the effect at the camera.
-// The defaults are those of the settings. A volume with minEv equal to maxEv holds the exposure at one value.
+// The camera effect that sets the eye's adaptation inside a volume, by the weight of the effect at the camera. The
+// defaults hold outside the volumes. PostEffects/Renderer.cs keeps a copy of them in _eye: change both. A volume
+// with minEv equal to maxEv holds the exposure at one value.
 module "PostEffects/AutoExposureEffect";
 import Effect.ICameraEffect;
 

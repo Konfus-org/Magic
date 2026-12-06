@@ -69,5 +69,3 @@ with a count of 0 or 1 in `DrawLists.ImpostorCounts`. An impostor gem gives the 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `GpuCulling.LodPixelError` | 1 | The most pixels on screen that a level of detail may be off from its mesh. A larger value picks coarser levels. |
-| `GpuCulling.CullsCastersByReceivers` | true | Keeps in each shadow view only the casters whose shadow can fall on a surface that the camera sees. |
-| `GpuCulling.ReceiverPixelStep` | 2 | The pixels from one pixel of the camera's depth that marks the receivers to the next, along each axis. 2 does a quarter of the work of 1. A larger step can miss a receiver that is thinner than the step. |

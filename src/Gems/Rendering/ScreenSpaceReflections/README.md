@@ -7,10 +7,10 @@ The ScreenSpaceReflections gem adds Bevy's screen-space reflections to each view
 
 `Renderer` has two steps. Each runs one time for each view.
 
-- `IRender<SsrViewInputs, ScreenSpaceReflections>` uploads the settings. The forward shading reads them through
+- `IRender<SsrViewInputs, ScreenSpaceReflections>` uploads the constants. The forward shading reads them through
   `ForwardRendering/ScreenSpaceReflections.slang`: a surface whose perceptual roughness the reflections cover leaves
   the sky's specular light to them, as Bevy's `use_ssr` does.
-- `IRenderFrom<SsrInputs>` takes the view, its `LitPicture`, the settings, and the `SkyLight`, `SkyOcclusion` and
+- `IRenderFrom<SsrInputs>` takes the view, its `LitPicture`, the constants, and the `SkyLight`, `SkyOcclusion` and
   `AmbientOcclusion` records. In `ForwardStages.Reflections`, after the opaque surfaces and the sky and before the
   surfaces that light goes through, it copies the lit picture and adds the reflections to it.
 
@@ -37,7 +37,7 @@ The other pixels keep what the forward shading lit.
 
 ## Settings
 
-`ScreenSpaceReflectionsSettings`, category `ScreenSpaceReflections`, with Bevy's defaults: `MinPerceptualRoughness`
+The gem has no settings. `Renderer` keeps Bevy's defaults as constants: `MinPerceptualRoughness`
 0.08, `MinPerceptualRoughnessFullyActive` 0.12, `MaxPerceptualRoughnessStartsToFade` 0.55, `MaxPerceptualRoughness`
-0.6, `Thickness` 0.25 m, `LinearSteps` 10, `LinearMarchExponent` 1, `BisectionSteps` 5, `UseSecant` true, and no edge
-fade.
+0.6, `Thickness` 0.25 m, `LinearSteps` 10, `LinearMarchExponent` 1, `BisectionSteps` 5, and the
+secant method. The reflections do not fade at the edges of the screen.

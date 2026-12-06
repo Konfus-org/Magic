@@ -37,7 +37,7 @@ More settings that the run starts with, as `Category.Member=value`.
 tools/Scripts/FrameBudget.ps1 -Configuration Optimize
 
 .EXAMPLE
-tools/Scripts/FrameBudget.ps1 -Configuration Debug -Views cabin-trees -Configure 'SkyOcclusion.IsHorizonOn=false'
+tools/Scripts/FrameBudget.ps1 -Configuration Debug -Views cabin-trees -Configure 'ShadowMaps.MaxSpotLightShadowMaps=0'
 #>
 [CmdletBinding()]
 param(

@@ -1,14 +1,8 @@
 using System.Drawing;
 using System.Numerics;
-using Magic.Assets;
 using Magic.Ecs.Components;
 
 namespace Magic.ForwardRendering;
-
-/// <summary>
-/// A camera of the frame: where it is, how it projects, and what it draws into.
-/// </summary>
-internal readonly record struct ViewCamera(Transform Transform, Camera Camera);
 
 /// <summary>
 /// The matrices and the frustum of the views.
@@ -94,9 +88,4 @@ internal static class Views
     /// Bevy's <c>Exposure::exposure</c>: what the light is multiplied by at <paramref name="ev100"/>.
     /// </summary>
     public static float GetExposure(float ev100) => MathF.Pow(2, -ev100) / 1.2f;
-
-    /// <summary>
-    /// Whether <paramref name="target"/> is a render texture, rather than the window.
-    /// </summary>
-    public static bool IsRenderTexture(in CameraTarget target) => target.Texture != Handle<RenderTexture>.None;
 }

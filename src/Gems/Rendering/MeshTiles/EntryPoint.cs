@@ -12,17 +12,11 @@ namespace Magic.MeshTiles;
 /// </summary>
 public sealed class EntryPoint : Disposable, IGem
 {
-    public EntryPoint(MeshTilesSettings settings, AssetManager assets, World world, Threads threads)
+    public EntryPoint(AssetManager assets, World world, Threads threads)
     {
-        Settings = settings;
-        Tiler = new Tiler(settings, assets, world, threads);
+        Tiler = new Tiler(assets, world, threads);
         Track(Tiler);
     }
-
-    /// <summary>
-    /// The size of the tiles. Game thread.
-    /// </summary>
-    public MeshTilesSettings Settings { get; }
 
     /// <summary>
     /// Cuts the meshes and gives their entities the tiled models.

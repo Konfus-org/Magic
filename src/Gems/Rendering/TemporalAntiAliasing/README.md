@@ -28,8 +28,7 @@ The resolved picture goes to the post effects, at the view's output size.
 
 ## How to use it
 
-Add `TemporalAntiAliasing` to the `gems` of the project, after `ForwardRendering`. Its settings are in
-`TemporalAntiAliasingSettings`, and `query TemporalAntiAliasing` lists them.
+Add `TemporalAntiAliasing` to the `gems` of the project, after `ForwardRendering`. The gem has no settings.
 
 ## Limits
 

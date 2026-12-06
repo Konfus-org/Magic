@@ -3,7 +3,6 @@ using System.Numerics;
 using Magic.Assets;
 using Magic.Ecs;
 using Magic.Ecs.Components;
-using Magic.Projects;
 
 namespace Magic.ForwardRendering;
 
@@ -36,14 +35,11 @@ internal sealed class SceneFrame
 
     public ImmutableArray<Handle<Domain>> Domains { get; private set; } = [];
 
-    public uint FrameIndex { get; private set; }
-
     /// <summary>
     /// Fills the frame from the world, whole. <paramref name="hulls"/> gives the shapes of the convex volumes.
     /// </summary>
-    public void Fill(in Frame frame, Worlds.World world, ConvexHulls hulls)
+    public void Fill(Worlds.World world, ConvexHulls hulls)
     {
-        FrameIndex = frame.Index;
         CoverOpacity = world.CoverOpacity;
         Domains = world.Domains;
         Cameras.Clear();

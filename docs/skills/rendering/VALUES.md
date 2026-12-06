@@ -131,9 +131,9 @@ tools/Scripts/Run.ps1 -Headless -Project samples/MountainCabin/MountainCabin.mag
 
 `query` and `set` reach one entity by its tag or by its id, never by its name, and a tag is case sensitive.
 
-## Debug views and switches
+## Debug views and stage settings
 
-The rules for a debug view and a switch are in [Agent rules](SKILL.md#agent-rules) of the skill.
+The rules for a debug view are in [Agent rules](SKILL.md#agent-rules) of the skill.
 
 Each rendering gem registers its own debug views with Core's `DebugViews`. `query DebugViews.All` lists them, and
 `set DebugViews.Shown <Owner.Name>` shows one in place of the finished picture; `set DebugViews.Shown Final` shows the
@@ -142,16 +142,12 @@ picture again. The forward renderer's views are `ForwardRendering.Albedo`, `Norm
 `ForwardRendering.DepthViewFar` sets the distance at which the `Depth` view turns black. A setting's key starts with
 the category of its own member, or with the category of its settings class when the member names none.
 
-These values turn off one stage, to measure each one alone. Set each with `set <value> <off>`, or at the launch with
+These settings turn off one stage, to measure each one alone. Set each with `set <value> <off>`, or at the launch with
 `-Configure <value>=<off>`:
 
 | Value | Off | What it turns off |
 | --- | --- | --- |
-| `ShadowMaps.IsSunPenumbraOn` | `false` | The penumbra of the sun's shadow that grows with the caster's distance |
-| `SkyOcclusion.IsHorizonOn` | `false` | The part of the sky that a solid point sees. Off, a point under a cover sees no sky |
 | `ShadowMaps.MaxPointLightShadowMaps` | `0` | The shadows of the point lights |
 | `ShadowMaps.MaxSpotLightShadowMaps` | `0` | The shadows of the spot lights |
-| `Rendering.ContactShadowSteps` | `0` | The sun's contact shadow |
 | `Rendering.IsAmbientFloorAdapted` | `false` | The ambient floor that follows the eye's adaptation |
 | `Rendering.AmbientFloor` | `0` | The fixed ambient floor, when the one that follows the eye is off |
-| `GpuCulling.CullsCastersByReceivers` | `false` | The culling of shadow casters by the receivers in view |

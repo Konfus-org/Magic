@@ -6,8 +6,7 @@ using Magic.Utils;
 namespace Magic.ScreenSpaceReflections;
 
 /// <summary>
-/// The gem: its <see cref="Renderer"/> adds the screen-space reflections to each view's lit picture, as its
-/// <see cref="Settings"/> say.
+/// The gem: its <see cref="Renderer"/> adds the screen-space reflections to each view's lit picture.
 /// </summary>
 public sealed class EntryPoint : Disposable, IGem
 {
@@ -15,15 +14,9 @@ public sealed class EntryPoint : Disposable, IGem
     /// Makes the gem's parts, and registers its debug view, <c>ScreenSpaceReflections.Raw</c>: the reflected light
     /// alone, which its pass writes in place of the lit picture.
     /// </summary>
-    public EntryPoint(
-        ScreenSpaceReflectionsSettings settings,
-        AssetManager assets,
-        IGraphicsApi gpu,
-        DebugViews debugViews
-    )
+    public EntryPoint(AssetManager assets, IGraphicsApi gpu, DebugViews debugViews)
     {
-        Settings = settings;
-        Renderer = new Renderer(settings, assets, gpu);
+        Renderer = new Renderer(assets, gpu);
         Track(
             debugViews.Register(
                 new DebugView(
@@ -35,11 +28,6 @@ public sealed class EntryPoint : Disposable, IGem
             )
         );
     }
-
-    /// <summary>
-    /// The roughness range and the march, which the renderer reads each frame. Game thread.
-    /// </summary>
-    public ScreenSpaceReflectionsSettings Settings { get; }
 
     public Renderer Renderer { get; }
 }

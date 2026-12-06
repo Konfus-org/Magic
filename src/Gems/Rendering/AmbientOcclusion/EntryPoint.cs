@@ -6,8 +6,8 @@ using Magic.Utils;
 namespace Magic.AmbientOcclusion;
 
 /// <summary>
-/// The gem: its <see cref="Renderer"/> finds the ambient occlusion of each view with XeGTAO, as its
-/// <see cref="Settings"/> say, and the forward renderer reads it.
+/// The gem: its <see cref="Renderer"/> finds the ambient occlusion of each view with XeGTAO, and the forward renderer
+/// reads it.
 /// </summary>
 public sealed class EntryPoint : Disposable, IGem
 {
@@ -15,10 +15,9 @@ public sealed class EntryPoint : Disposable, IGem
     /// Makes the gem's parts, and registers its debug views, <c>AmbientOcclusion.Raw</c> and <c>AmbientOcclusion.BentNormal</c>, which the forward pass draws from the
     /// gem's seam.
     /// </summary>
-    public EntryPoint(AmbientOcclusionSettings settings, AssetManager assets, IGraphicsApi gpu, DebugViews debugViews)
+    public EntryPoint(AssetManager assets, IGraphicsApi gpu, DebugViews debugViews)
     {
-        Settings = settings;
-        Renderer = new Renderer(settings, assets, gpu);
+        Renderer = new Renderer(assets, gpu);
         Track(
             debugViews.Register(
                 new DebugView(
@@ -40,11 +39,6 @@ public sealed class EntryPoint : Disposable, IGem
             )
         );
     }
-
-    /// <summary>
-    /// How XeGTAO finds the ambient occlusion, which the renderer reads each frame. Game thread.
-    /// </summary>
-    public AmbientOcclusionSettings Settings { get; }
 
     public Renderer Renderer { get; }
 }

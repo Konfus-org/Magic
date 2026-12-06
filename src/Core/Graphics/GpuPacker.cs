@@ -7,7 +7,7 @@ using Magic.Assets;
 namespace Magic.Graphics;
 
 /// <summary>
-/// Packs values into the words that shaders read, as <c>Core/Pack.slang</c> unpacks them, packs a shader struct's row
+/// Packs values into the words that shaders read, packs a shader struct's row
 /// from its params, and reads values back from a cache's bytes.
 /// </summary>
 /// <remarks>
@@ -124,7 +124,7 @@ public static class GpuPacker
     }
 
     /// <summary>
-    /// Decodes the unit vector at a point of the folded octahedron, as <c>Core/Pack.slang</c>'s DecodeOctahedral does.
+    /// Decodes the unit vector at a point of the folded octahedron.
     /// </summary>
     public static Vector3 DecodeOctahedral(Vector2 flat)
     {

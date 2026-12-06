@@ -2,8 +2,8 @@
 // Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
-// - The settings are PostEffectsSettings, read each frame, in place of the AutoExposure component. Its range and
-//   filter are two numbers each.
+// - The values are those of AutoExposureEffect, Bevy's defaults where no volume sets them, read each frame, in place
+//   of the AutoExposure component. Its range and filter are two numbers each.
 // - The compensation curve is built from Magic's curve keys, straight lines between them, as Bevy's LinearSpline. A
 //   straight segment gives the same entries for any count of samples, so each segment is sampled at its two ends in
 //   place of SAMPLES_PER_SEGMENT points. The curve is not checked for order: entries that a segment out of order
@@ -42,7 +42,7 @@ internal record struct AutoExposureConstants
 }
 
 /// <summary>
-/// Bevy's auto exposure on the CPU: the uniform from the settings, and the compensation curve's table.
+/// Bevy's auto exposure on the CPU: the uniform from the eye's values, and the compensation curve's table.
 /// </summary>
 internal static class AutoExposure
 {
@@ -57,20 +57,26 @@ internal static class AutoExposure
     public const int HistogramBinCount = 64;
 
     /// <summary>
+    /// The compensation curve: x is the average log luminance, y the compensation in stops. It adds -2.5 stops at each
+    /// light: the mean light becomes 0.18, the middle grey that a camera's light meter is set to and that AgX keeps
+    /// in the middle of the display.
+    /// </summary>
+    private static readonly CurveKey[] _compensation = [new(-8, -2.5f), new(8, -2.5f)];
+
+    /// <summary>
     /// The exposure in stops that a view starts at, as Bevy's <c>prepare_buffers</c> sets it.
     /// </summary>
-    public static float GetInitialState(PostEffectsSettings settings) =>
-        Math.Clamp(0f, settings.AutoExposureMinEv, settings.AutoExposureMaxEv);
+    public static float GetInitialState(in GpuAutoExposureEffect eye) => Math.Clamp(0f, eye.MinEv, eye.MaxEv);
 
     /// <summary>
     /// The constants of the two passes, as Bevy's <c>prepare_buffers</c> and <c>prepare_asset</c> make them, with the
     /// curve's table written into <paramref name="lut"/>.
     /// </summary>
-    public static AutoExposureConstants CreateConstants(PostEffectsSettings settings, Span<byte> lut)
+    public static AutoExposureConstants CreateConstants(in GpuAutoExposureEffect eye, Span<byte> lut)
     {
-        float minLogLum = settings.AutoExposureMinEv;
-        float maxLogLum = settings.AutoExposureMaxEv;
-        Curve curve = CreateCompensationCurve(settings.AutoExposureCompensation.AsSpan(), lut);
+        float minLogLum = eye.MinEv;
+        float maxLogLum = eye.MaxEv;
+        Curve curve = CreateCompensationCurve(_compensation, lut);
         float curveRange = curve.MaxLogLum - curve.MinLogLum;
 
         return new AutoExposureConstants
@@ -78,11 +84,11 @@ internal static class AutoExposure
             MinLogLum = minLogLum,
             InvLogLumRange = 1 / (maxLogLum - minLogLum),
             LogLumRange = maxLogLum - minLogLum,
-            LowPercent = settings.AutoExposureFilterLow,
-            HighPercent = settings.AutoExposureFilterHigh,
-            SpeedUp = settings.AutoExposureSpeedBrighten,
-            SpeedDown = settings.AutoExposureSpeedDarken,
-            ExponentialTransitionDistance = settings.AutoExposureTransitionDistance,
+            LowPercent = eye.FilterLow,
+            HighPercent = eye.FilterHigh,
+            SpeedUp = eye.SpeedBrighten,
+            SpeedDown = eye.SpeedDarken,
+            ExponentialTransitionDistance = eye.TransitionDistance,
             CurveMinLogLum = curve.MinLogLum,
             CurveInvLogLumRange = curveRange > 0 ? 1 / curveRange : 0,
             MinCompensation = curve.MinCompensation,

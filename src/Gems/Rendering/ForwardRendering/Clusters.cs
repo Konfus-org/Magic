@@ -61,10 +61,6 @@ internal sealed class Clusters
 
     public Vector2 TileSize { get; private set; }
 
-    public float Near { get; private set; }
-
-    public float Far { get; private set; }
-
     /// <summary>
     /// The cluster factors that the shader reads: xy the clusters per pixel, zw Bevy's <c>calculate_cluster_factors</c>.
     /// </summary>
@@ -119,8 +115,6 @@ internal sealed class Clusters
         farZ = MathF.Max(farZ, firstSliceDepth);
         Vector2 clusterFactors = CalculateClusterFactors(firstSliceDepth, farZ, requested.Z);
         Update(screenSize, requested);
-        Near = firstSliceDepth;
-        Far = farZ;
         Factors = new Vector4(
             Dimensions.X / screenSize.X,
             Dimensions.Y / screenSize.Y,
@@ -361,8 +355,7 @@ internal sealed class Clusters
     /// Writes the offset and the counts of each cluster, two <c>uint4</c> each, and the light indices of all of them,
     /// as Bevy's <c>prepare_clusters</c> does.
     /// </summary>
-    /// <returns>How many indices it wrote.</returns>
-    public int Write(Span<UInt4> offsetsAndCounts, Span<uint> indices)
+    public void Write(Span<UInt4> offsetsAndCounts, Span<uint> indices)
     {
         int written = 0;
         for (int cluster = 0; cluster < ClusterCount; cluster++)
@@ -376,8 +369,6 @@ internal sealed class Clusters
                 indices[written++] = (uint)index;
             }
         }
-
-        return written;
     }
 
     // Bevy's ClusterConfig::dimensions_for_screen_size for FixedZ.
