@@ -240,7 +240,7 @@ internal sealed class Gems : Disposable
                 loaded.Ends.Add(assets.Register(part));
 
                 // The part is an IWindow in any mode, but a headless run has no window.
-                if (part is IWindow window && !_app.IsHeadlessRequested)
+                if (part is IWindow window && !_app.IsHeadless)
                 {
                     _app.Window = window;
 

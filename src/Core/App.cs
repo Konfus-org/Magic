@@ -30,6 +30,20 @@ public sealed class App : Disposable, IRunOptions
     }
 
     /// <summary>
+    /// The name that the window shows from the moment it opens: what <c>--name</c> on the command line gave, else the
+    /// name of the project that runs.
+    /// </summary>
+    /// <remarks>
+    /// The gem that provides the window reads it as it makes the window, and shows nothing else.
+    /// <c>set Window.Title</c> in the console renames a window that is already open.
+    /// </remarks>
+    public string Name
+    {
+        get => field.Length > 0 ? field : Project?.Name ?? string.Empty;
+        internal set;
+    } = string.Empty;
+
+    /// <summary>
     /// The project to run, as read from its <c>.magic</c> file, or null until a project is opened.
     /// </summary>
     /// <remarks>
@@ -60,20 +74,6 @@ public sealed class App : Disposable, IRunOptions
     public IWindow? Window { get; internal set; }
 
     /// <summary>
-    /// The name that the window shows from the moment it opens: what <c>--name</c> on the command line gave, else the
-    /// name of the project that runs.
-    /// </summary>
-    /// <remarks>
-    /// The gem that provides the window reads it as it makes the window, and shows nothing else.
-    /// <c>set Window.Title</c> in the console renames a window that is already open.
-    /// </remarks>
-    public string WindowName
-    {
-        get => field.Length > 0 ? field : Project?.Name ?? string.Empty;
-        internal set;
-    } = string.Empty;
-
-    /// <summary>
     /// The app that started Magic and keeps it running, or null when Magic runs alone. <c>--owner</c> on the command
     /// line sets it.
     /// </summary>
@@ -91,7 +91,7 @@ public sealed class App : Disposable, IRunOptions
     /// <see cref="Window"/>, which is null when the run has no window. If you change it, the run ends and Magic runs it
     /// again in the new mode.
     /// </remarks>
-    public bool IsHeadlessRequested
+    public bool IsHeadless
     {
         get;
         set

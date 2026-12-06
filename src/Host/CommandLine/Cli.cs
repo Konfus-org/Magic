@@ -90,26 +90,20 @@ internal sealed class Cli
                     "Run for an app on this computer, as --owner Wizard 1234, and exit when it stops sending",
                     values => app.Owner = ParseOwner(values)
                 ),
-                CreateOption<bool>(
-                    "--headless",
-                    "Run without a GUI (headless mode)",
-                    value => app.IsHeadlessRequested = value
-                ),
+                CreateOption<bool>("--headless", "Run without a GUI (headless mode)", value => app.IsHeadless = value),
                 CreateOption<Log.VerbosityLevel>(
                     "--verbosity",
                     "How much the log prints",
                     value => Log.Verbosity = value,
                     "-v"
                 ),
-                CreateOption<bool>(
-                    "--fail-on-error",
-                    "Exit with code 2 as soon as an error is logged",
-                    value => app.ShouldExitOnError = value
+                CreateOption<bool>("--fail-on-error", "Exit with code 2 as soon as an error is logged", value =>
+                    app.ShouldExitOnError = value
                 ),
                 CreateOption<string>(
                     "--name",
                     "Name the window from the moment it opens, as --name \"my run\"",
-                    value => app.WindowName = value
+                    value => app.Name = value
                 ),
                 CreateOption<string[]>(
                     "--configure",

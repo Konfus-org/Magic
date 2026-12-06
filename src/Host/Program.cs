@@ -173,7 +173,7 @@ internal static class Program
         services.AddSingleton(world);
         services.AddSingleton(cli.Commands);
 
-        Log.Info($"Running {project.Name} in {(app.IsHeadlessRequested ? "headless" : "GUI")} mode.");
+        Log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
 
         app.StartRun();
         Task.Run(caches.Sweep).FireAndForget();
@@ -204,7 +204,7 @@ internal static class Program
         world.StartAsync(worldRestorePoint?.WaitAsync(app.Lifetime), Terminal.Progress, app.Lifetime).FireAndForget();
 
         // A run with a window needs a gem that provides the window.
-        if (!app.IsHeadlessRequested && app.Window is null)
+        if (!app.IsHeadless && app.Window is null)
         {
             Log.Warn(
                 $"{project.Name} has no gem that provides a window, so the run is exiting. List one, or use --headless."

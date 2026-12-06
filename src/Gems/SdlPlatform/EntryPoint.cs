@@ -27,9 +27,9 @@ public sealed class EntryPoint : Disposable, IGem
     {
         Settings = settings;
         // Tracked in creation order, so SDL ends last, after the input and platform.
-        SdlWindow sdl = new(settings, app.WindowName, app.IsHeadlessRequested);
+        SdlWindow sdl = new(settings, app.Name, app.IsHeadless);
         Track(sdl);
-        Window = new Window(sdl, settings, app.WindowName, app, threads, assets);
+        Window = new Window(sdl, settings, app.Name, app, threads, assets);
         Clipboard = new Clipboard(sdl, threads);
         Input = new Input(sdl, settings, app, world);
         Track(Input);
