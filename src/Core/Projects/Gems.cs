@@ -1,7 +1,5 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json.Nodes;
@@ -10,11 +8,9 @@ using Magic.CommandLine;
 using Magic.Configuration;
 using Magic.Debugging;
 using Magic.Ecs;
-using Magic.Events;
 using Magic.Files;
 using Magic.Graphics;
 using Magic.Platform;
-using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,60 +18,23 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Magic.Projects;
 
 /// <summary>
-/// The run's gems: makes the ones registered, in their order, as it is made, drives them through the frame, and ends
-/// them as it is disposed. A gem that can't be made is logged, and the
-/// others go on without it; one that throws in an update hook is logged and leaves those hooks, one that throws in
+/// The run's gems: makes the ones registered, in their order, as it is made, runs their hooks when the frame loop of
+/// <c>Program</c> calls them, and ends them as it is disposed. A gem that can't be made is logged, and the others go on
+/// without it; one that throws in an update hook is logged and leaves those hooks, one that throws in
 /// <c>Render</c> is a failure of the frame and is run again after a pause, and the frame goes on.
 /// </summary>
 internal sealed class Gems : Disposable
 {
     /// <summary>
-    /// How long a fixed step is.
-    /// </summary>
-    private const double FixedStepSec = 1.0 / 60;
-
-    /// <summary>
-    /// The most fixed steps a frame runs; what the simulation owes past them is dropped.
-    /// </summary>
-    private const int MaxFixedSteps = 4;
-
-    /// <summary>
     /// Each <see cref="Hook"/>'s name, made once, as its metric's tag.
     /// </summary>
     private static readonly string[] _hookNames = Enum.GetNames<Hook>();
-
-    private static readonly Histogram<double> _frameDuration = Metrics.Meter.CreateHistogram<double>(
-        Metrics.FrameDuration,
-        "s",
-        "From one frame to the next."
-    );
-
-    private static readonly Histogram<double> _frameWorkDuration = Metrics.Meter.CreateHistogram<double>(
-        Metrics.FrameWorkDuration,
-        "s",
-        "The game thread's work on a frame."
-    );
-
-    private static readonly Histogram<double> _renderFrameDuration = Metrics.Meter.CreateHistogram<double>(
-        Metrics.RenderFrameDuration,
-        "s",
-        "From one frame the render thread draws to the next, the waits for the GPU and the display among it."
-    );
 
     private readonly App _app;
 
     private readonly World _world;
 
     private readonly RuntimeStates _states;
-
-    private readonly EventCoordinator _events;
-
-    private readonly Threads _threads;
-
-    /// <summary>
-    /// The game thread's real time, from its first frame.
-    /// </summary>
-    private readonly Stopwatch _clock = new();
 
     private readonly List<LoadedGem> _loaded = [];
 
@@ -97,56 +56,15 @@ internal sealed class Gems : Disposable
     private readonly RenderGraph _graph = new();
 
     /// <summary>
-    /// The render thread's own real time, from the first frame it draws.
-    /// </summary>
-    private readonly Stopwatch _renderClock = new();
-
-    /// <summary>
-    /// Set by the render thread each time it starts a frame, for the game thread waiting to stay one frame ahead.
-    /// </summary>
-    private readonly AutoResetEvent _taken = new(initialState: false);
-
-    /// <summary>
-    /// The published frame that the render thread took for the frame it draws now. The render thread writes it, and
-    /// the game thread reads it.
-    /// </summary>
-    private uint _takenFrame;
-
-    /// <summary>
     /// The gem whose part is the GPU provider, which presents the frame; null when no gem provides one.
     /// </summary>
     private readonly LoadedGem? _gpuProvider;
 
     /// <summary>
-    /// When the last wait for the render thread ended, 0 before the first frame's: where a frame's work starts.
-    /// </summary>
-    private long _frameStart;
-
-    /// <summary>
-    /// The game thread's last frame, whose clocks the next one goes on from.
-    /// </summary>
-    private Frame _frame;
-
-    /// <summary>
-    /// The simulation time the fixed steps have reached.
-    /// </summary>
-    private double _fixedSec;
-
-    /// <summary>
-    /// The simulation time the fixed steps still owe; dropped when it is more than <see cref="MaxFixedSteps"/> can run.
-    /// </summary>
-    private double _owedSec;
-
-    /// <summary>
-    /// The last frame the render thread drew, whose clocks the next one goes on from.
-    /// </summary>
-    private Frame _renderFrame;
-
-    /// <summary>
     /// Registers the gems <paramref name="listed"/> with <paramref name="services"/>, their code with
-    /// <paramref name="assemblies"/>, makes the gems through the provider built from those, and starts the render
-    /// thread. What a gem brings is registered before it is made, so its constructor can find it: its folder of assets, its asset
-    /// types and its code, which goes when it does. Then the gem is set up: the app's window for as long as it lasts
+    /// <paramref name="assemblies"/>, and makes the gems through the provider built from those. What a gem brings is
+    /// registered before it is made, so its constructor can find it: its folder of assets, its asset types and its code,
+    /// which goes when it does. Then the gem is set up: the app's window for as long as it lasts
     /// when it provides one, the world's ECS, its settings, its runtime state, its place on the log when it is a sink, the asset types it
     /// reads and writes, and its part of the frame; and, once every gem is made, its hooks into domain loading, unless
     /// it can never render.
@@ -165,16 +83,12 @@ internal sealed class Gems : Disposable
         RuntimeStates states,
         IFileSystem files,
         AssetManager assets,
-        World world,
-        EventCoordinator events,
-        Threads threads
+        World world
     )
     {
         _app = app;
         _states = states;
         _world = world;
-        _events = events;
-        _threads = threads;
         _rendering = new Rendering(_debugViews);
         services.AddSingleton(_debugViews);
         services.AddSingleton<IRuntimeStateReader>(states);
@@ -340,72 +254,35 @@ internal sealed class Gems : Disposable
         _gpuProvider = _loaded.Find(static gem => gem.Parts.OfType<IGraphicsApi>().Any());
         _graph.Gpu = _gpuProvider?.Parts.OfType<IGraphicsApi>().First();
         _graph.Rendering = _rendering;
-        _threads.Start(EngineThread.Render, Render);
     }
 
     /// <summary>
-    /// One frame: works out the clocks, runs every gem's hooks but
-    /// Render in order with the fixed steps the simulation owes, and tells the world the frame is published. Then it waits
-    /// until the render thread has taken this frame to draw it, so the next frame is worked out while this one draws, and
-    /// the frames run at the render thread's pace. Time begins with the first frame, not with what was loaded before it.
+    /// Runs <see cref="IGem.Update"/> on each gem still in the frame, in the order they were made. Game thread.
     /// </summary>
-    public void Pump()
+    public void Update(in Frame frame) => RunHook(Hook.Update, frame);
+
+    /// <summary>
+    /// Runs <see cref="IGem.FixedUpdate"/> on each gem still in the frame, in the order they were made. Game thread.
+    /// </summary>
+    public void FixedUpdate(in Frame frame) => RunHook(Hook.FixedUpdate, frame);
+
+    /// <summary>
+    /// Runs <see cref="IGem.LateUpdate"/> on each gem still in the frame, in the order they were made. Game thread.
+    /// </summary>
+    public void LateUpdate(in Frame frame) => RunHook(Hook.LateUpdate, frame);
+
+    /// <summary>
+    /// Records every gem's Render into the frame's graph, then has the GPU provider present it. A render frame has no
+    /// messages. Render thread.
+    /// </summary>
+    public void Render(in Frame frame)
     {
-        // While the loading screen shows, no domain is open, and time runs as it is, so it moves however the world it
-        // replaces was paused. Behind the full cover, the loading screen and the world that arrives stand still until
-        // the cover starts to fade into them.
-        bool isLoadingScreen = _world.IsLoading && _world.Domains.IsEmpty;
-        bool isPaused = _world.CoverOpacity >= 1 || (_world.IsPaused && !isLoadingScreen);
-        float timeScale = isLoadingScreen ? 1 : _world.TimeScale;
-        Frame frame = CreateFrame(_clock, _frame, isPaused ? 0 : timeScale) with
-        {
-            IsPaused = isPaused,
-            Events = _events.Take(),
-        };
-        _frame = frame;
+        _rendering.Pump(frame, _graph);
+        if (_gpuProvider is not null)
+            RunHook(Hook.Present, frame, _gpuProvider);
 
-        // The first frame's time is the load's before it, not a frame's.
-        if (_frameStart != 0)
-            _frameDuration.Record(frame.AppDeltaSec);
-
-        long hooksStart = Stopwatch.GetTimestamp();
-        RunHook(Hook.Update, frame);
-
-        // The fixed steps catch the simulation up with the frame, at most MaxFixedSteps of them, and what is owed past
-        // those is dropped. A fixed step sees its own time and no messages.
-        _owedSec += frame.SimDeltaSec;
-        for (int step = 0; step < MaxFixedSteps && _owedSec >= FixedStepSec; step++)
-        {
-            _owedSec -= FixedStepSec;
-            _fixedSec += FixedStepSec;
-            RunHook(
-                Hook.FixedUpdate,
-                frame with
-                {
-                    SimSec = _fixedSec,
-                    SimDeltaSec = FixedStepSec,
-                    Events = FrameEvents.None,
-                }
-            );
-        }
-
-        if (_owedSec >= FixedStepSec)
-            _owedSec = 0;
-
-        RunHook(Hook.LateUpdate, frame);
-        _world.PublishedFrame = frame.Index;
-        _frameWorkDuration.RecordSince(_frameStart == 0 ? hooksStart : _frameStart);
-
-        // The one wait on the render thread in a frame, so the game thread never runs more than a frame ahead of it; the
-        // render thread never waits for this one. The wait ends when a render frame starts with this frame, not when one
-        // ends: the game thread then has the whole render frame for its next frame. A wait for the end of a render frame
-        // publishes the next frame after the render thread took the old one again, so each frame draws two times.
-        while (Volatile.Read(ref _takenFrame) < frame.Index)
-        {
-            _taken.WaitOne();
-        }
-
-        _frameStart = Stopwatch.GetTimestamp();
+        // Without a GPU provider, nothing presents what the gems recorded, so it goes.
+        _graph.Finish();
     }
 
     /// <summary>
@@ -415,16 +292,14 @@ internal sealed class Gems : Disposable
     public JsonObject DescribeGems() => new() { ["gems"] = _started.DeepClone() };
 
     /// <summary>
-    /// Stops the render thread, then ends the gems on this one, which is the render thread from then on, last made first,
-    /// so no gem outlives one it was made after.
+    /// Ends the gems, last made first, so no gem outlives one it was made after. Stop the render thread first, so the
+    /// gems end on the thread that is the render thread from then on.
     /// </summary>
     protected override void Dispose(bool disposing)
     {
         if (IsDisposed)
             return;
 
-        _threads.Stop(EngineThread.Render);
-        _taken.Dispose();
         for (int i = _loaded.Count - 1; i >= 0; i--)
         {
             Log.Info($"Unloading {_loaded[i].Name}.");
@@ -433,27 +308,6 @@ internal sealed class Gems : Disposable
 
         _loaded.Clear();
         base.Dispose(disposing);
-    }
-
-    /// <summary>
-    /// The frame after <paramref name="last"/> on <paramref name="clock"/>, which starts with the first one. The simulation
-    /// moves by the real time since <paramref name="last"/>, times <paramref name="timeScale"/>.
-    /// </summary>
-    private static Frame CreateFrame(Stopwatch clock, in Frame last, float timeScale)
-    {
-        bool isFirst = !clock.IsRunning;
-        clock.Start();
-        double nowSec = clock.Elapsed.TotalSeconds;
-        double simDeltaSec = (nowSec - last.AppSec) * timeScale;
-
-        return new()
-        {
-            Index = isFirst ? 0 : last.Index + 1,
-            AppSec = nowSec,
-            AppDeltaSec = nowSec - last.AppSec,
-            SimSec = last.SimSec + simDeltaSec,
-            SimDeltaSec = simDeltaSec,
-        };
     }
 
     /// <summary>
@@ -502,31 +356,6 @@ internal sealed class Gems : Disposable
             new KeyValuePair<string, object?>(Metrics.GemNameTag, gem.Name),
             new KeyValuePair<string, object?>(Metrics.HookTag, _hookNames[(int)hook])
         );
-    }
-
-    /// <summary>
-    /// One frame of the render thread, which runs them as fast as the GPU and the display let it, never waiting for the
-    /// game thread: every gem's Render into the frame's graph, then the GPU provider's Present of it. It tells the world
-    /// which published frame it drew at least, the gems taking what was published when it began or newer. It wakes the
-    /// game thread at its start, if that waits for this frame to be taken. A render frame has no messages.
-    /// </summary>
-    private void Render()
-    {
-        uint published = _world.PublishedFrame;
-        Volatile.Write(ref _takenFrame, published);
-        _taken.Set();
-        Frame frame = CreateFrame(_renderClock, _renderFrame, timeScale: 1);
-        _renderFrame = frame;
-        if (frame.Index > 0)
-            _renderFrameDuration.Record(frame.AppDeltaSec);
-
-        _rendering.Pump(frame, _graph);
-        if (_gpuProvider is not null)
-            RunHook(Hook.Present, frame, _gpuProvider);
-
-        // Without a GPU provider, nothing presents what the gems recorded, so it goes.
-        _graph.Finish();
-        _world.DrawnFrame = published;
     }
 
     /// <summary>

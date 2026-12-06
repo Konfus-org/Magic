@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Threading.Channels;
 using Magic.Debugging;
+using Magic.Utils;
 
 namespace Magic.Threading;
 
@@ -22,8 +23,8 @@ public sealed class Threads
     private readonly Channel<Action>[] _posted;
 
     /// <summary>
-    /// By <see cref="EngineThread"/>: the thread <see cref="Start"/> made for it, until <see cref="Stop"/> takes it
-    /// away.
+    /// By <see cref="EngineThread"/>: the thread <see cref="Start"/> made for it, until the end of its subscription
+    /// takes it away.
     /// </summary>
     private readonly Thread?[] _running;
 
@@ -60,11 +61,16 @@ public sealed class Threads
 
     /// <summary>
     /// Makes <paramref name="thread"/> a thread of its own, which runs what was posted to it, then
-    /// <paramref name="frame"/>, again and again until <see cref="Stop"/>. It is that thread from now on.
+    /// <paramref name="frame"/>, again and again until the subscription ends. It is that thread from now on.
     /// </summary>
-    internal void Start(EngineThread thread, Action frame)
+    /// <remarks>
+    /// The end of the subscription stops the thread once its frame is done, and waits for it. From then on, the
+    /// thread that ended the subscription is <paramref name="thread"/>, for what ends after it.
+    /// </remarks>
+    internal Subscription Start(EngineThread thread, Action frame)
     {
-        // The thread's loop, for as long as it is still the one running `thread`: Stop takes that away.
+        // The thread's loop, for as long as it is still the one running `thread`: the end of the subscription takes
+        // that away.
         Thread made = new(() =>
         {
             while (Volatile.Read(ref _running[(int)thread]) == Thread.CurrentThread)
@@ -80,24 +86,8 @@ public sealed class Threads
         Volatile.Write(ref _threadIds[(int)thread], made.ManagedThreadId);
         Volatile.Write(ref _running[(int)thread], made);
         made.Start();
-    }
 
-    /// <summary>
-    /// Ends the thread that <see cref="Start"/> made for <paramref name="thread"/> once its frame is done, and waits
-    /// for it.
-    /// </summary>
-    /// <remarks>
-    /// From then on, the calling thread is <paramref name="thread"/>, for what ends after it.
-    /// </remarks>
-    internal void Stop(EngineThread thread)
-    {
-        Thread running =
-            Interlocked.Exchange(ref _running[(int)thread], null)
-            ?? throw new InvalidOperationException($"The {thread} thread was never started.");
-
-        // A wait at a boundary: once joined, the thread has ended and holds nothing up.
-        running.Join();
-        Volatile.Write(ref _threadIds[(int)thread], Environment.CurrentManagedThreadId);
+        return new Subscription(() => Stop(thread));
     }
 
     /// <summary>
@@ -122,5 +112,20 @@ public sealed class Threads
                 Log.Error($"What was posted to the {thread} thread threw: {ex}");
             }
         }
+    }
+
+    /// <summary>
+    /// Ends the thread that <see cref="Start"/> made for <paramref name="thread"/> once its frame is done, and waits
+    /// for it. The calling thread is <paramref name="thread"/> from then on.
+    /// </summary>
+    private void Stop(EngineThread thread)
+    {
+        Thread running =
+            Interlocked.Exchange(ref _running[(int)thread], null)
+            ?? throw new InvalidOperationException($"The {thread} thread was already stopped.");
+
+        // A wait at a boundary: once joined, the thread has ended and holds nothing up.
+        running.Join();
+        Volatile.Write(ref _threadIds[(int)thread], Environment.CurrentManagedThreadId);
     }
 }
