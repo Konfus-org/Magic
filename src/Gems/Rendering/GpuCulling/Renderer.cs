@@ -110,7 +110,6 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         ReadOnlySpan<Matrix4x4> shadowViews = input.Shadows is { } shadows ? shadows.ClipFromWorld.Span : [];
         ReadOnlySpan<FrustumPlanes> shadowFrustums = input.Shadows is { } held ? held.Frustums.Span : [];
         ReadOnlySpan<float> shadowTexels = input.Shadows is { } sizes ? sizes.TexelSizes.Span : [];
-        ReadOnlySpan<float> shadowMinRadii = input.Shadows is { } radii ? radii.MinCasterRadii.Span : [];
         ReadOnlySpan<Matrix4x4> skyViews = input.Sky is { } sky ? sky.ClipFromWorld.Span : [];
         ReadOnlySpan<FrustumPlanes> skyFrustums = input.Sky is { } skyHeld ? skyHeld.Frustums.Span : [];
         ReadOnlySpan<float> skyTexels = input.Sky is { } skySizes ? skySizes.TexelSizes.Span : [];
@@ -190,7 +189,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             view.Index
         );
         Result<GpuBuffer> lightTexels = _gpu.GetBuffer(
-            new BufferDescription("Light texels", RoundUp((long)Math.Max(lightViewCount, 1) * 2 * sizeof(float))),
+            new BufferDescription("Light texels", RoundUp((long)Math.Max(lightViewCount, 1) * sizeof(float))),
             view.Index
         );
         Result<GpuBuffer> constants = _gpu.GetBuffer(
@@ -281,12 +280,10 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         graph.Clear(counts.Value);
 
         Span<FrustumPlanes> frustums = graph.Upload<FrustumPlanes>(lightFrustums.Value, lightViewCount);
-        // Each light view's texel size, then each one's least caster radius.
-        Span<float> texels = graph.Upload<float>(lightTexels.Value, lightViewCount * 2);
+        Span<float> texels = graph.Upload<float>(lightTexels.Value, lightViewCount);
         texels.Clear();
         shadowTexels.CopyTo(texels);
         skyTexels.CopyTo(texels[shadowViews.Length..]);
-        shadowMinRadii.CopyTo(texels[lightViewCount..]);
         bool isSent =
             frustums.Length == lightViewCount
             && graph.Upload(constants.Value, [row])

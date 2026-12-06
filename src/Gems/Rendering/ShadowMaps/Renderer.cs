@@ -200,7 +200,6 @@ public sealed class Renderer
             shadows.ClipFromWorld = new Matrix4x4[capacity];
             shadows.Frustums = new FrustumPlanes[capacity];
             shadows.TexelSizes = new float[capacity];
-            shadows.MinCasterRadii = new float[capacity];
         }
 
         for (int i = 0; i < shadows.Views.Count; i++)
@@ -208,14 +207,12 @@ public sealed class Renderer
             shadows.ClipFromWorld[i] = shadows.Views[i].ClipFromWorld;
             shadows.Frustums[i] = shadows.Views[i].Frustum;
             shadows.TexelSizes[i] = shadows.Views[i].TexelSize;
-            shadows.MinCasterRadii[i] = shadows.Views[i].MinCasterRadius;
         }
 
         return new ShadowViews(
             shadows.ClipFromWorld.AsMemory(0, shadows.Views.Count),
             shadows.Frustums.AsMemory(0, shadows.Views.Count),
             shadows.TexelSizes.AsMemory(0, shadows.Views.Count),
-            shadows.MinCasterRadii.AsMemory(0, shadows.Views.Count),
             shadows.Fitted,
             shadows.FittedCount,
             maskedCount
@@ -611,7 +608,6 @@ public sealed class Renderer
                     default,
                     default,
                     0,
-                    0,
                     size,
                     true,
                     GetName(_cascadeNames, "Cascade shadow map", i)
@@ -642,7 +638,6 @@ public sealed class Renderer
                     viewFromWorld * clipFromView,
                     FrustumPlanes.FromClipFromWorld(viewFromWorld * clipFromView).WithFar(viewFromWorld, light.Range),
                     FinestTexel,
-                    0,
                     _settings.PointShadowMapSize,
                     false,
                     GetName(_pointNames, "Point shadow map", (index * LightViews.CubeFaceCount) + face)
@@ -666,7 +661,6 @@ public sealed class Renderer
                 viewFromWorld * clipFromView,
                 FrustumPlanes.FromClipFromWorld(viewFromWorld * clipFromView).WithFar(viewFromWorld, light.Range),
                 FinestTexel,
-                0,
                 _settings.DirectionalShadowMapSize,
                 false,
                 GetName(_spotNames, "Spot shadow map", index)
@@ -889,7 +883,6 @@ public sealed class Renderer
         Matrix4x4 ClipFromWorld,
         FrustumPlanes Frustum,
         float TexelSize,
-        float MinCasterRadius,
         int Size,
         bool IsUnclippedDepth,
         string Name
@@ -962,8 +955,6 @@ public sealed class Renderer
         public FrustumPlanes[] Frustums = [];
 
         public float[] TexelSizes = [];
-
-        public float[] MinCasterRadii = [];
 
         public GpuResource[] ReadArray = [];
 

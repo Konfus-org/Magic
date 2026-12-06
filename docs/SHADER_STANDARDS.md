@@ -10,7 +10,7 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
 - Names follow [Naming](CODE_STANDARDS.md#naming):
   - A function that returns a value starts with `Get` (`GetLuminance`), or `Load`/`Sample` for memory reads, `To` for
     conversions, `Encode`/`Decode` for packing and `Create` for a struct it builds. A contract's work is `Evaluate`,
-    `Shade` or `Apply`. `Pow2`, `Max3` and the like read as the intrinsics beside them.
+    `Shade` or `Apply`.
   - A bool starts with `Is`, `Has` or `Can` (`IsHidden`, a field's in camel case: `isMirrored`).
   - A contract is `I` plus a noun (`IMaterial`), and what it gets is the noun plus `Inputs` (`SurfaceInputs`). A
     struct shared with C# ends in `Constants`, or starts with `Gpu` for a table's row. A heap reference ends in `Ref`,

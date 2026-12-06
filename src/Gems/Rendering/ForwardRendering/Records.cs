@@ -433,12 +433,10 @@ public readonly record struct DrawLists
 /// light view, which a point or spot light ends at its range.</param>
 /// <param name="TexelSizes">The metres across a texel of each view's map, which the levels of detail of its casters
 /// follow; 0 for a view whose casters follow the camera's levels, and for a fitted cascade, whose own row holds it.</param>
-/// <param name="MinCasterRadii">The least radius in metres of a caster's bounding sphere that casts in each view; 0
-/// for every caster.</param>
 /// <param name="FittedCascades">The cascades of the sun that the shadow gem fits on the GPU in
 /// <see cref="ForwardStages.ShadowSetup"/>, a <c>FittedCascade</c> each (<c>ForwardRendering/Lights.slang</c>), whose
-/// frustums, texel sizes and least caster radii replace those of the first views, which hold only their maps; none when
-/// it fits none.</param>
+/// frustums and texel sizes replace those of the first views, which hold only their maps. Each also holds the least
+/// radius of a caster that casts in it. None when it fits none.</param>
 /// <param name="FittedCascadeCount">How many of the first views the fitted cascades replace.</param>
 /// <param name="MaskedCount">How many of the first views keep only the casters whose shadow can fall on what the
 /// camera sees. The views after them keep each caster in their frustum, as a map that outlasts the frame needs.</param>
@@ -446,7 +444,6 @@ public readonly record struct ShadowViews(
     ReadOnlyMemory<Matrix4x4> ClipFromWorld,
     ReadOnlyMemory<FrustumPlanes> Frustums,
     ReadOnlyMemory<float> TexelSizes,
-    ReadOnlyMemory<float> MinCasterRadii,
     GpuBuffer FittedCascades = default,
     int FittedCascadeCount = 0,
     int MaskedCount = int.MaxValue

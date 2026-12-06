@@ -150,6 +150,10 @@ static const uint IMPOSTOR_VERTEX_COUNT = 6u;
 // filter and seen only as an outline, so a caster 2 levels coarser draws the same shadow.
 static const float SHADOW_LOD_BIAS = 4.0;
 
+// The least radius in metres of a caster's bounding sphere that casts in the view of a point or spot light: each
+// caster casts. A fitted cascade of the sun takes its own, as Unreal Engine's r.Shadow.RadiusThreshold.
+static const float LIGHT_VIEW_MIN_CASTER_RADIUS = 0.0;
+
 // The parameters for the indirect compute dispatch for the late mesh preprocessing phase.
 public struct LatePreprocessWorkItemIndirectParameters
 {
@@ -197,8 +201,7 @@ public struct CullConstants
     public BufferRef late_preprocess_work_item_indirect_parameters;
     public ArrayRef<GpuFrustum> light_views;
     // The metres across a texel of each light view's map, for an orthographic view of the sun; 0 for a view whose
-    // instances take the camera's levels of detail. Then the least radius in metres of a caster that casts in each
-    // view, as Unreal Engine's r.Shadow.RadiusThreshold of the view's radius; 0 for every caster.
+    // instances take the camera's levels of detail.
     public ArrayRef<float> light_texels;
     public uint instance_count;
     public uint draw_count;
@@ -607,7 +610,7 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     GpuMesh mesh = constants.meshes[instance.mesh];
     float4 planes[6] = constants.light_views[light_view].planes;
     float texel = constants.light_texels[light_view];
-    float min_radius = constants.light_texels[constants.light_view_count + light_view];
+    float min_radius = LIGHT_VIEW_MIN_CASTER_RADIUS;
     if (light_view < constants.fitted_cascade_count)
     {
         FittedCascade fitted = constants.fitted_cascades[light_view];
