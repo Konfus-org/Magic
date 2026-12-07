@@ -205,11 +205,11 @@ does not name.
    scope to `git diff <main checkout's branch>...<root>`.
 2. When it merged, run the `qa` subagent on the root's worktree, with the root, the main
    checkout's branch and the brief of each slice. Do not use a `claude -p` worker for QA: it records no verdict.
-3. Add each `REJECT:` line and each `critical` and `high` issue as a fix slice, without a question. Its brief is the fix
-   of the cause. When those fixes merged, run QA again, until it gives `VERDICT: PASS`.
-4. Put the `medium` and `low` issues in the queue for the user as multiple-select questions, the most severe first.
-   Give the rank, the place and the suggested fix of each issue. Add each issue that the user selects as a fix
-   slice. Put the others in the notes.
+3. Add each `REJECT:` and `ISSUE:` line as a fix slice, without a question. Its brief is the fix of the cause.
+4. Put the `ASK:` lines in the queue for the user as one multiple-select question. Give the place, the doubt and the
+   suggested fix of each one. Add each one that the user selects as a fix slice.
+5. When those fixes merged, run QA again, with the `ASK:` lines that the user declined, until it gives
+   `VERDICT: PASS`.
 
 ## Finish the root
 

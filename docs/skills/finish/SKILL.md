@@ -13,11 +13,10 @@ in the slices.
    of each of its slices yourself, and fix what fails.
    1. Start the `qa` subagent. Give it the worktree, the main checkout's branch and the brief of
       the slice, or the briefs of the slices of a root branch.
-   2. Fix each `REJECT:` line and each `critical` and `high` issue at its cause, and commit. Then get QA again, until
-      it gives `VERDICT: PASS`.
-   3. Fix the `medium` and `low` issues that are in the branch's scope. Give the others to the user in the summary,
-      with the evidence for each one that you do not fix. These fixes need no new QA, unless they add more than about
-      100 lines.
+   2. Ask the user about the `ASK:` lines together, with the multiple-select prompt. Each one that the user selects
+      is an issue.
+   3. Fix each `REJECT:` line and each issue at its cause, and commit. Then get QA again, and give it the `ASK:` lines
+      that the user declined. Do this until QA gives `VERDICT: PASS`.
 
    In a swarm, the coordinator does not write code: the cleanup branch pass and each fix are fix slices.
 4. **Validate.** Run `tools/Scripts/AgentTaskComplete.ps1`. It picks the level from the diff (Validation).

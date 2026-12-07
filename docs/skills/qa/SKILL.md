@@ -1,7 +1,7 @@
 # QA
 
-You check one branch in its worktree, in a context that did not write it. You find bugs and rank them, reject hacks,
-and give a verdict. Do not fix, edit, commit or merge. Do not run `tools/Scripts/AgentTaskComplete.ps1`, the tests or
+You check one branch in its worktree, in a context that did not write it. You find bugs, reject hacks and give a
+verdict. Do not fix, edit, commit or merge. Do not run `tools/Scripts/AgentTaskComplete.ps1`, the tests or
 a full validation. The sections that this skill names are in [PROJECT.md](../PROJECT.md).
 
 1. Get the worktree path, the merge target and the brief of each slice from the request. If one is missing, find it:
@@ -48,26 +48,19 @@ a full validation. The sections that this skill names are in [PROJECT.md](../PRO
    - **Simpler:** the same result with clearly less code or a clearly more elegant design. Before you write it, ask:
      "Is there a more elegant solution?", and think of the version that an expert of this code would write. Use
      "The changes" of the [cleanup skill](../cleanup/SKILL.md). Show the better version in a few lines. Report it
-     only when it is smaller or clearly cleaner and does the same job. A cleanup in the lines that the branch wrote
-     is `medium`. Elsewhere it is `low`.
+     only when it is smaller or clearly cleaner and does the same job.
 
    Do not report style, taste, names outside Simplest First, or ideas to make the code stronger or more general. A
    good branch gets no findings.
 7. Confirm each issue and each rejection with a command that fails, a log line, a screenshot, or a code path that
-   you can name. Mark an issue that you cannot confirm as `unconfirmed`.
-8. Rank each issue:
-
-   | Rank | Issue |
-   | --- | --- |
-   | `critical` | A crash, lost data, wrong output in the main path, or a failed build or check |
-   | `high` | Wrong in a usual case, a leak, a large loss of performance, a broken rule, or a missed goal |
-   | `medium` | Wrong in an edge case, a doc that is not correct, a scope fault, or a cleanup in the branch's lines |
-   | `low` | Polish |
-
-9. Write the `REJECT:` lines first. Then write one line for each issue, the most severe first:
-   `ISSUE: <rank> | <slice> | <file:line> | <what goes wrong> | <how to see it> | <the fix you suggest>`
+   you can name. Do not rank issues: each issue must be fixed before the merge. If you cannot confirm an issue, or it
+   is not clear that it is an issue, write an `ASK:` line for it. The user decides.
+8. Do not report again a finding that the request says the user declined.
+9. Write the `REJECT:` lines first, then one line for each issue, then one line for each finding that is not clear:
+   `ISSUE: <slice> | <file:line> | <what goes wrong> | <how to see it> | <the fix you suggest>`
+   `ASK: <slice> | <file:line> | <what can go wrong> | <why it is not clear that it is an issue> | <the fix you suggest>`
 10. End your report with these lines exactly. An agent hook reads them from your last message, or from the report
-    that you hand back, to record the verdict. `PASS` means no `REJECT:` line and no `critical` or `high` issue.
+    that you hand back, to record the verdict. `PASS` means no `REJECT:`, `ISSUE:` or `ASK:` line.
 
     ```text
     WORKTREE: <the worktree's absolute path>

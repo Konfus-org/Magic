@@ -87,7 +87,7 @@ Use the words in the glossary only with their meanings there.
 | merge target | The branch that a branch merges into: its root branch for a slice of an effort, otherwise the branch of the main checkout. |
 | stamp | The record that `tools/Scripts/AgentTaskComplete.ps1` validated an exact state. |
 | the user's review | The check of a slice by the user, in plannotator or in the chat. |
-| QA | The check of a branch before it merges: it ranks bugs, rejects hacks and fixes nothing (the qa skill). |
+| QA | The check of a branch before it merges: it finds bugs, rejects hacks and fixes nothing (the qa skill). |
 | human QA | The user's test of a Big branch, from the test sheet that the agent writes (the finish skill). |
 | QA size | Small, Medium or Big: which QA a branch gets (PROJECT.md, QA size). |
 | root branch | The one branch of an effort. Its slices go into it, and it merges into the main checkout's branch one time, at the end. |

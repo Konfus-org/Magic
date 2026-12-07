@@ -28,7 +28,7 @@ try {
         exit 2
     }
     if ((Get-Verdict ($lines -join "`n")) -ne 'PASS') {
-        [Console]::Error.WriteLine("QA of $branch did not pass: fix each REJECT and each critical and high issue at its cause, then run the qa subagent again (the finish skill, 'Get agent QA').")
+        [Console]::Error.WriteLine("QA of $branch did not pass: fix each REJECT and each issue at its cause, then run the qa subagent again (the finish skill, 'Get agent QA').")
         exit 2
     }
     exit 0
