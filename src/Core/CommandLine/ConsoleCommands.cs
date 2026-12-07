@@ -12,21 +12,11 @@ namespace Magic.CommandLine;
 /// </remarks>
 internal sealed class ConsoleCommands
 {
-    /// <summary>
-    /// The objects added and not yet given to the console, whose methods can have a
-    /// <see cref="ConsoleCommandAttribute"/> or a <see cref="ConsoleQueryAttribute"/>.
-    /// </summary>
+    // The objects added and not yet given to the console.
     private readonly ConcurrentQueue<object> _added = new();
 
-    /// <summary>
-    /// Gives the console the commands and the subjects of <c>query</c> that the methods of <paramref name="target"/>
-    /// declare: an object's own methods and its type's static ones, or a <see cref="Type"/>'s static methods. Any
-    /// thread.
-    /// </summary>
+    // Any thread. An object gives its own methods and its type's static ones. A Type gives its static methods.
     public void Add(object target) => _added.Enqueue(target);
 
-    /// <summary>
-    /// Takes the next object that was added and that the console does not hold yet; false when there is none.
-    /// </summary>
     public bool TryTake([NotNullWhen(true)] out object? target) => _added.TryDequeue(out target);
 }

@@ -12,7 +12,7 @@ public delegate void EcsChunkRun<TState, TChunk>(in TState state, TChunk chunk)
     where TChunk : allows ref struct;
 
 /// <summary>
-/// Entities that the ECS stores together, as an <see cref="EcsQuery"/> gives them out, over the storage of the ECS.
+/// Entities that the ECS stores together, as <see cref="IEcs.Query()"/> gives them out, over the storage of the ECS.
 /// </summary>
 /// <remarks>
 /// Use it only until the loop of that query ends.
@@ -28,7 +28,7 @@ public readonly ref struct EcsChunk(ReadOnlySpan<Entity> entities)
 /// </summary>
 /// <remarks>
 /// <see cref="Written"/> is the version at which the chunk was last written. It is above the
-/// <see cref="EcsQuery{T1}.Version"/> of a query when the chunk was written after that query.
+/// <see cref="EcsQuery{TChunk}.Version"/> of a query when the chunk was written after that query.
 /// </remarks>
 public readonly ref struct EcsChunk<T1>(ReadOnlySpan<Entity> entities, ReadOnlySpan<T1> first, long written)
     where T1 : unmanaged, IComponent
@@ -62,7 +62,7 @@ public readonly ref struct EcsChunk<T1, T2>(
 }
 
 /// <summary>
-/// <see cref="EcsChunk{T1}"/> to write, as an <see cref="EcsMutation{T1}"/> gives it out.
+/// <see cref="EcsChunk{T1}"/> to write, as <see cref="IEcs.Mutate{T1}()"/> gives it out.
 /// </summary>
 /// <remarks>
 /// A write through <see cref="First"/> changes the components. The chunk is marked written when it is given out, also

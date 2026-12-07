@@ -32,11 +32,6 @@ public enum BufferUsages : byte
     /// Copied into and read by the CPU through <see cref="IGraphicsApi.ReadBackAsync"/>: host memory the GPU writes.
     /// </summary>
     Readback = 1 << 4,
-
-    /// <summary>
-    /// Holds an acceleration structure.
-    /// </summary>
-    Acceleration = 1 << 5,
 }
 
 /// <summary>

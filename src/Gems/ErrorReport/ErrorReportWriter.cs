@@ -8,13 +8,13 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Platform;
 using Magic.Projects;
 using Magic.Utils;
@@ -50,9 +50,9 @@ public sealed class ErrorReportWriter
 
     private readonly World _world;
 
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
-    private readonly SettingsManager _settingsManager;
+    private readonly Settings _allSettings;
 
     private readonly IFileSystem _files;
 
@@ -71,8 +71,8 @@ public sealed class ErrorReportWriter
         ErrorReportSettings settings,
         App app,
         World world,
-        AssetManager assets,
-        SettingsManager settingsManager,
+        Assets assets,
+        Settings allSettings,
         IFileSystem files,
         EventCoordinator events,
         DebugViews debugViews,
@@ -83,7 +83,7 @@ public sealed class ErrorReportWriter
         _app = app;
         _world = world;
         _assets = assets;
-        _settingsManager = settingsManager;
+        _allSettings = allSettings;
         _files = files;
         _events = events;
         _debugViews = debugViews;
@@ -104,7 +104,7 @@ public sealed class ErrorReportWriter
         string folder =
             _settings.Folder.Length > 0
                 ? _settings.Folder
-                : _files.Combine(UserFolders.GetAppFolder(_files), "Bug Reports");
+                : IFileSystem.Combine(UserFolders.GetAppFolder(), "Bug Reports");
         (Vector3 Position, Quaternion Rotation)? player = FindPlayer();
         Vector3 position = player?.Position ?? Vector3.Zero;
         string[] domains =
@@ -153,10 +153,10 @@ public sealed class ErrorReportWriter
         details["shownView"] = shown;
         List<(string View, Screenshot Screenshot)> asked =
         [
-            (shown, new Screenshot(_files.Combine(folder, $"{name}.png"), "screenshot.png")),
+            (shown, new Screenshot(IFileSystem.Combine(folder, $"{name}.png"), "screenshot.png")),
         ];
         if (_settings.IncludesHdrScreenshot)
-            asked.Add((shown, new Screenshot(_files.Combine(folder, $"{name}.pfm"), "screenshot.pfm")));
+            asked.Add((shown, new Screenshot(IFileSystem.Combine(folder, $"{name}.pfm"), "screenshot.pfm")));
 
         if (_settings.IncludesDebugViews)
         {
@@ -164,7 +164,7 @@ public sealed class ErrorReportWriter
             {
                 if (view != shown)
                     asked.Add(
-                        (view, new Screenshot(_files.Combine(folder, $"{name}_{view}.png"), $"views/{view}.png"))
+                        (view, new Screenshot(IFileSystem.Combine(folder, $"{name}_{view}.png"), $"views/{view}.png"))
                     );
             }
         }
@@ -208,7 +208,7 @@ public sealed class ErrorReportWriter
     /// </summary>
     public async Task WriteAsync(ReportContents contents, string note, CancellationToken cancel)
     {
-        string path = _files.Combine(contents.Folder, $"{contents.Name}.zip");
+        string path = IFileSystem.Combine(contents.Folder, $"{contents.Name}.zip");
         Result<byte[]> zip = await MakeZipAsync(contents, note, cancel).ConfigureAwait(false);
         Result written = zip.Ok
             ? await _files.WriteAsync(path, zip.Value, cancel).ConfigureAwait(false)
@@ -409,7 +409,7 @@ public sealed class ErrorReportWriter
     private JsonObject ReadSettings()
     {
         JsonObject all = [];
-        foreach (SettingProperty property in _settingsManager.All)
+        foreach (SettingProperty property in _allSettings.All)
             all[property.Key] = Json.WriteNode(property.Value, property.Type) is { Ok: true } json ? json.Value : null;
 
         return all;

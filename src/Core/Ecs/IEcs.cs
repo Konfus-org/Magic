@@ -18,8 +18,8 @@ namespace Magic.Ecs;
 /// A call reads or writes. <see cref="Query{T1}()"/> and <see cref="Get{T}"/> read, through read-only spans and
 /// references. <see cref="Mutate{T1}()"/>, <see cref="Mutate{T}(Entity)"/>, <see cref="Set{T}"/> and the calls that
 /// change which components an entity has write. They mark each chunk that they give out or change as written, also
-/// when nothing is written. A reader that keeps the <see cref="EcsQuery{T1}.Version"/> of its query knows that a chunk
-/// whose <see cref="EcsChunk{T1}.Written"/> is not higher did not change since.
+/// when nothing is written. A reader that keeps the <see cref="EcsQuery{TChunk}.Version"/> of its query knows that a
+/// chunk whose <see cref="EcsChunk{T1}.Written"/> is not higher did not change since.
 /// </para>
 /// <para>
 /// Make each call on the thread that made the gem that gives the world, or the call throws. Work on another thread
@@ -114,19 +114,19 @@ public interface IEcs
     /// <summary>
     /// Every entity, chunk by chunk, on this thread. It allocates nothing.
     /// </summary>
-    EcsQuery Query();
+    EcsQuery<EcsChunk> Query();
 
     /// <summary>
     /// The entities that have a <typeparamref name="T1"/>, chunk by chunk, on this thread, with read-only spans
     /// straight over storage.
     /// </summary>
-    EcsQuery<T1> Query<T1>()
+    EcsQuery<EcsChunk<T1>> Query<T1>()
         where T1 : unmanaged, IComponent;
 
     /// <summary>
     /// <see cref="Query{T1}"/> over the entities that have both components.
     /// </summary>
-    EcsQuery<T1, T2> Query<T1, T2>()
+    EcsQuery<EcsChunk<T1, T2>> Query<T1, T2>()
         where T1 : unmanaged, IComponent
         where T2 : unmanaged, IComponent;
 
@@ -134,13 +134,13 @@ public interface IEcs
     /// <see cref="Query{T1}()"/> to write: writing through the spans changes the components, and every chunk the loop
     /// walks is marked written.
     /// </summary>
-    EcsMutation<T1> Mutate<T1>()
+    EcsQuery<EcsMutableChunk<T1>> Mutate<T1>()
         where T1 : unmanaged, IComponent;
 
     /// <summary>
     /// <see cref="Mutate{T1}()"/> over the entities that have both components.
     /// </summary>
-    EcsMutation<T1, T2> Mutate<T1, T2>()
+    EcsQuery<EcsMutableChunk<T1, T2>> Mutate<T1, T2>()
         where T1 : unmanaged, IComponent
         where T2 : unmanaged, IComponent;
 

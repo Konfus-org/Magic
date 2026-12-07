@@ -2,10 +2,10 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -49,7 +49,7 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
     /// </summary>
     private const int TilesPerChunk = 4;
 
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
     private readonly World _world;
 
@@ -66,7 +66,7 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
     /// </summary>
     private readonly CancellationTokenSource _stop = new();
 
-    internal Tiler(AssetManager assets, World world, Threads threads)
+    internal Tiler(Assets assets, World world, Threads threads)
     {
         _assets = assets;
         _world = world;

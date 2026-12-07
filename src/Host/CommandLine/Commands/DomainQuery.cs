@@ -3,12 +3,12 @@ using System.Linq;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
@@ -27,7 +27,7 @@ namespace Magic.CommandLine.Commands;
 /// components of its prefab part at its place in the world, and only the entities that the files placed. A gem that
 /// changes an entity as it runs, as MeshTiles gives a static entity its tiles, then changes nothing that it prints.
 /// </remarks>
-internal sealed class DomainQuery(App app, IFileSystem files, AssetManager assets, World world)
+internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, World world)
 {
     [ConsoleQuery(
         "domain",
@@ -70,7 +70,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
     /// </summary>
     internal static async Task<ImmutableDictionary<ulong, ImmutableArray<PlacedPart>>> ReadPrefabsAsync(
         App app,
-        AssetManager assets,
+        Assets assets,
         World world,
         ImmutableArray<Spawned> spawned
     )
@@ -250,7 +250,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, AssetManager asset
         {
             ["name"] = project.Name,
             ["path"] = project.Path,
-            ["screenshots"] = ScreenshotCommand.GetFolder(files),
+            ["screenshots"] = ScreenshotCommand.GetFolder(),
             ["entryPoint"] = DescribeHandle(project.EntryPoint.Id),
             ["domains"] = new JsonArray([.. world.Domains.Select(open => DescribeHandle(open.Id))]),
         };

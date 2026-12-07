@@ -32,8 +32,7 @@ public enum ContactPhase : byte
 /// <remarks>
 /// <para>
 /// An entity with a <see cref="Physics"/> and this component gets, after each step, one entry for each body that
-/// touches it. The entries are inline, so the component stays plain unmanaged data. It holds up to
-/// <see cref="Capacity"/> entries and drops the rest.
+/// touches it. It holds up to <see cref="Capacity"/> entries and drops the rest.
 /// </para>
 /// <para>
 /// An entry is <see cref="ContactPhase.Enter"/> in the step that the two begin to touch, and
@@ -79,8 +78,7 @@ public struct Contacts : IComponent, IEquatable<Contacts>
 /// One body that touches another: the other entity, the point, the normal, the impulse and the phase of the touch.
 /// </summary>
 /// <remarks>
-/// The point and the normal are in the world, and the normal points away from the other body. The impulse is the one
-/// that the step applied along the normal, in newton-seconds.
+/// The point and the normal are in the world, and the normal points away from the other body.
 /// </remarks>
 public record struct Contact
 {

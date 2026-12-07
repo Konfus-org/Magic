@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Numerics;
-using Magic.Assets;
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Media;
 
 namespace Magic.ForwardRendering;
 

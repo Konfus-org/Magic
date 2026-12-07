@@ -1,11 +1,11 @@
 using System.ComponentModel;
 using System.Numerics;
-using Magic.Assets;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
@@ -19,40 +19,38 @@ namespace Magic.ForwardRendering;
 /// <see cref="Renderer"/> keeps the world on the GPU and draws each view. <see cref="State"/> tells a tool what lights
 /// the world.
 /// </remarks>
-public sealed class EntryPoint(
-    ForwardRenderingSettings settings,
-    IShaderCompiler compiler,
-    IGraphicsApi gpu,
-    AssetManager assets,
-    IFileSystem files,
-    EventCoordinator events,
-    World world,
-    DebugViews debugViews
-) : Disposable, IGem
+public sealed class EntryPoint : Disposable, IGem
 {
-    private readonly World _world = world;
+    private readonly World _world;
+
+    public EntryPoint(
+        ForwardRenderingSettings settings,
+        IShaderCompiler compiler,
+        IGraphicsApi gpu,
+        Assets assets,
+        IFileSystem files,
+        EventCoordinator events,
+        World world,
+        DebugViews debugViews
+    )
+    {
+        _world = world;
+        Settings = settings;
+        Renderer = new Renderer(settings, compiler, gpu, assets, files, events, debugViews);
+        Track(Renderer);
+        State = new RendererState(world);
+    }
 
     /// <summary>
     /// The size of the picture, the exposure and the debug views. Game thread.
     /// </summary>
-    public ForwardRenderingSettings Settings { get; } = settings;
+    public ForwardRenderingSettings Settings { get; }
 
-    public Renderer Renderer { get; } = new Renderer(settings, compiler, gpu, assets, files, events, debugViews);
+    public Renderer Renderer { get; }
 
-    public RendererState State { get; } = new RendererState(world);
+    public RendererState State { get; }
 
     public void LateUpdate(in Frame frame) => Renderer.Publish(frame, _world);
-
-    protected override void Dispose(bool disposing)
-    {
-        if (IsDisposed)
-            return;
-
-        if (disposing)
-            Renderer.Dispose();
-
-        base.Dispose(disposing);
-    }
 }
 
 /// <summary>

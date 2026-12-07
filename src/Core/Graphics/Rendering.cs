@@ -23,28 +23,14 @@ internal sealed class Rendering(DebugViews debugViews)
 {
     private const string Hook = "Render";
 
-    /// <summary>
-    /// The seconds a step that threw waits before it is tried again.
-    /// </summary>
     private const double RetryPauseSec = 3;
 
     private readonly List<Step> _steps = [];
 
-    /// <summary>
-    /// The step that makes each type, as the steps were last ordered.
-    /// </summary>
-    private Dictionary<Type, Maker> _makers = [];
-
-    /// <summary>
-    /// Where in <see cref="_steps"/> the steps that run once for each view are: after every step that runs once
-    /// before the views, and before every step that takes and makes nothing.
-    /// </summary>
+    // The steps that run once for each view, after the steps that run once before the views.
     private Range _viewSteps;
 
-    /// <summary>
-    /// Reads the views that the frame draws from the last run of the step that makes <see cref="RenderViews"/>; null
-    /// when no step makes them or it made nothing.
-    /// </summary>
+    // Reads the views from the step that makes RenderViews. Null when no step made them.
     private Func<RenderViews?> _getViews = static () => null;
 
     private List<(RenderFailure Kind, string What)> _failures = [];
@@ -55,14 +41,6 @@ internal sealed class Rendering(DebugViews debugViews)
     /// What failed in this frame, each one time, in the order first told to <see cref="Fail"/>.
     /// </summary>
     public ReadOnlySpan<(RenderFailure Kind, string What)> Failures => CollectionsMarshal.AsSpan(_failures);
-
-    /// <summary>
-    /// How many times <see cref="Fail"/> was told in this frame, repeats included.
-    /// </summary>
-    /// <remarks>
-    /// It shows that a step failed when its failure repeats an earlier step's.
-    /// </remarks>
-    public int ToldCount { get; private set; }
 
     /// <summary>
     /// Adds a step of the frame for each render form that <paramref name="part"/> implements, until the subscription
@@ -100,17 +78,10 @@ internal sealed class Rendering(DebugViews debugViews)
     public bool HasMissingInput(object part) => _steps.Exists(step => step.Part == part && step.Missing is not null);
 
     /// <summary>
-    /// Whether no gem makes <paramref name="type"/>, or its step is out this frame. See
-    /// <see cref="RenderFrame.IsUnavailable{T}"/>.
-    /// </summary>
-    public bool IsUnavailable(Type type) => !_makers.TryGetValue(type, out Maker maker) || maker.Step.IsOut;
-
-    /// <summary>
     /// Tells that <paramref name="what"/> failed in this frame. See <see cref="RenderFrame.Fail"/>.
     /// </summary>
     public void Fail(RenderFailure kind, string what, string reason)
     {
-        ToldCount++;
         (RenderFailure, string) failure = (kind, what);
         if (_failures.Contains(failure))
             return;
@@ -139,7 +110,6 @@ internal sealed class Rendering(DebugViews debugViews)
         // The last frame's failures are kept, to find which of this frame's are new.
         (_failedBefore, _failures) = (_failures, _failedBefore);
         _failures.Clear();
-        ToldCount = 0;
 
         // The debug view is read once, so each step of the frame draws the same one.
         DebugView? debugView = debugViews.ShownView;
@@ -147,7 +117,7 @@ internal sealed class Rendering(DebugViews debugViews)
         (int first, int count) = _viewSteps.GetOffsetAndLength(_steps.Count);
         for (int i = 0; i < first; i++)
         {
-            Run(_steps[i], _steps[i].Next, once, graph);
+            Run(_steps[i], once, graph);
         }
 
         // One view unless the step that makes the views, which ran before them, tells of more.
@@ -158,24 +128,33 @@ internal sealed class Rendering(DebugViews debugViews)
                 graph.OrderPasses();
 
             RenderFrame ofView = new(frame, view, debugView, this);
-            // A gem whose last step is one of a view is timed after the last view, for all of them.
             for (int i = first; i < first + count; i++)
             {
-                Step step = _steps[i];
-                Run(step, step.Next ?? (view < views - 1 ? step : null), ofView, graph);
+                Run(_steps[i], ofView, graph);
             }
         }
 
         for (int i = first + count; i < _steps.Count; i++)
         {
-            Run(_steps[i], _steps[i].Next, once, graph);
+            Run(_steps[i], once, graph);
+        }
+
+        // Each gem is timed one time a frame, for the time of all its steps in each view.
+        foreach (Step step in _steps)
+        {
+            if (step.Ticks == 0)
+                continue;
+
+            Metrics.HookDurations.Record(
+                (double)step.Ticks / Stopwatch.Frequency,
+                new KeyValuePair<string, object?>(Metrics.GemNameTag, step.Gem),
+                new KeyValuePair<string, object?>(Metrics.HookTag, Hook)
+            );
+            step.Ticks = 0;
         }
     }
 
-    /// <summary>
-    /// Gets what each render form of <paramref name="part"/> takes and makes, with <see cref="None"/> for a side it
-    /// lacks.
-    /// </summary>
+    // What each render form of the part takes and makes, with None for a side that it lacks.
     private static IEnumerable<(Type Input, Type Output)> GetForms(object part)
     {
         if (part is IRender)
@@ -199,23 +178,15 @@ internal sealed class Rendering(DebugViews debugViews)
         }
     }
 
-    /// <summary>
-    /// Runs <paramref name="step"/>, unless it lacks an input or waits for its retry, and tells the frame when it is
-    /// out.
-    /// </summary>
-    /// <remarks>
-    /// Its time goes on to <paramref name="timedBy"/>, the step of its gem that runs after it. With none, the time is
-    /// recorded for the gem.
-    /// </remarks>
+    // Its time goes to the gem's last step, which holds the time of all the gem's steps in the frame.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a gem throws, it is a failure of the frame and the gem leaves it; the others go on."
     )]
-    private void Run(Step step, Step? timedBy, in RenderFrame frame, RenderGraph graph)
+    private static void Run(Step step, in RenderFrame frame, RenderGraph graph)
     {
         long start = Metrics.HookDurations.Start();
-        int told = ToldCount;
         if (step.Missing is null && (step.RetrySec is not { } retry || frame.AppSec >= retry))
         {
             try
@@ -235,38 +206,25 @@ internal sealed class Rendering(DebugViews debugViews)
         }
 
         // Tell the failure in each frame that the step is out. Fail logs it only when it is new.
-        bool isSkipped = step.Missing is not null || step.RetrySec is not null;
-        if (isSkipped)
+        if (step.Missing is not null || step.RetrySec is not null)
             frame.Fail(RenderFailure.Pass, step.Failure.What, step.Failure.Reason);
 
-        step.IsOut = isSkipped || (!step.HasMade && ToldCount > told);
-
-        // A gem with several steps is timed once a frame, by the last run of its last step, for the time of all of
-        // them in every view.
-        long since = start == 0 ? 0 : start - step.Earlier;
-        step.Earlier = 0;
-        if (since != 0 && timedBy is { } next)
-        {
-            next.Earlier += Stopwatch.GetTimestamp() - since;
-            return;
-        }
-
-        Metrics.HookDurations.RecordSince(
-            since,
-            new KeyValuePair<string, object?>(Metrics.GemNameTag, step.Gem),
-            new KeyValuePair<string, object?>(Metrics.HookTag, Hook)
-        );
+        if (start != 0)
+            step.Last.Ticks += Stopwatch.GetTimestamp() - start;
     }
 
-    /// <summary>
-    /// Replaces the steps with <paramref name="steps"/>, each after the steps that make what it takes, and binds each
-    /// to its makers.
-    /// </summary>
-    /// <remarks>
-    /// A step that takes and makes nothing goes last, so it sees all of the frame's failures. Other steps keep their
-    /// order where they can. It throws before it changes anything when two steps make one type, or the inputs make a
-    /// cycle.
-    /// </remarks>
+    // Reads what the maker's step made at its last run: whether it made anything, and the value or tuple item.
+    private static (Expression HasValue, Expression Value) ReadMade(Maker maker)
+    {
+        Expression made = Expression.Property(Expression.Constant(maker.Step), nameof(Step<,>.Made));
+        Expression value = Expression.Property(made, nameof(Nullable<>.Value));
+        if (maker.Item is { } item)
+            value = Expression.Field(value, item);
+
+        return (Expression.Property(made, nameof(Nullable<>.HasValue)), value);
+    }
+
+    // Orders each step after its makers. It throws, with nothing changed, when two make one type or there is a cycle.
     private void Order(List<Step> steps)
     {
         Dictionary<Type, Maker> makers = [];
@@ -285,9 +243,21 @@ internal sealed class Rendering(DebugViews debugViews)
 
         // Each step that takes the views, and each that takes what such a step makes, runs once for each view.
         HashSet<Step> viewSteps = [.. steps.Where(static step => step.Inputs.Contains(typeof(RenderViews)))];
-        Func<RenderViews?> getViews = makers.TryGetValue(typeof(RenderViews), out Maker views)
-            ? views.Step.CreateViewsReader(views.Item)
-            : static () => null;
+        Func<RenderViews?> getViews = static () => null;
+        if (makers.TryGetValue(typeof(RenderViews), out Maker views))
+        {
+            (Expression hasViews, Expression made) = ReadMade(views);
+            getViews = Expression
+                .Lambda<Func<RenderViews?>>(
+                    Expression.Condition(
+                        hasViews,
+                        Expression.Convert(made, typeof(RenderViews?)),
+                        Expression.Default(typeof(RenderViews?))
+                    )
+                )
+                .Compile();
+        }
+
         while (
             steps.Find(step =>
                 !viewSteps.Contains(step)
@@ -328,11 +298,10 @@ internal sealed class Rendering(DebugViews debugViews)
             steps.RemoveAt(next);
         }
 
-        for (int i = 0; i < ordered.Count; i++)
+        foreach (Step step in ordered)
         {
-            Step step = ordered[i];
             step.Bind(makers);
-            step.Next = ordered.Skip(i + 1).FirstOrDefault(other => other.Part == step.Part);
+            step.Last = ordered.Last(other => other.Part == step.Part);
         }
 
         int firstViewStep = ordered.FindIndex(viewSteps.Contains);
@@ -340,7 +309,6 @@ internal sealed class Rendering(DebugViews debugViews)
         _getViews = getViews;
         _steps.Clear();
         _steps.AddRange(ordered);
-        _makers = makers;
     }
 
     /// <summary>
@@ -367,9 +335,6 @@ internal sealed class Rendering(DebugViews debugViews)
         /// </summary>
         public abstract ImmutableArray<Maker> Outputs { get; }
 
-        /// <summary>
-        /// Each type it takes.
-        /// </summary>
         public abstract ImmutableArray<Type> Inputs { get; }
 
         /// <summary>
@@ -388,24 +353,19 @@ internal sealed class Rendering(DebugViews debugViews)
         public (string What, string Reason) Failure { get; set; }
 
         /// <summary>
-        /// Whether it made nothing this frame and told why: it was skipped, or it told a failure itself.
+        /// The gem's last step in the order, which holds the time of all the gem's steps. The step itself until it is
+        /// ordered.
         /// </summary>
-        public bool IsOut { get; set; }
+        public Step Last
+        {
+            get => field ?? this;
+            set;
+        }
 
         /// <summary>
-        /// Whether its last run made what it makes.
+        /// The <see cref="Stopwatch"/> ticks that the gem's steps took this frame, on the gem's last step.
         /// </summary>
-        public abstract bool HasMade { get; }
-
-        /// <summary>
-        /// The gem's next step in the order, which is timed for both; null for the gem's last step.
-        /// </summary>
-        public Step? Next { get; set; }
-
-        /// <summary>
-        /// The ticks the gem's steps before it took this frame.
-        /// </summary>
-        public long Earlier { get; set; }
+        public long Ticks { get; set; }
 
         /// <summary>
         /// Records the gem's passes when each input it must take was made this frame, and keeps what it made.
@@ -416,12 +376,6 @@ internal sealed class Rendering(DebugViews debugViews)
         /// Builds, one time, how each frame takes its input from the outputs of <paramref name="makers"/>.
         /// </summary>
         public abstract void Bind(IReadOnlyDictionary<Type, Maker> makers);
-
-        /// <summary>
-        /// Builds, once, how the <see cref="RenderViews"/> it made at its last run is read: the item of a tuple, or the
-        /// whole when <paramref name="item"/> is null.
-        /// </summary>
-        public abstract Func<RenderViews?> CreateViewsReader(string? item);
     }
 
     /// <summary>
@@ -431,60 +385,52 @@ internal sealed class Rendering(DebugViews debugViews)
     /// A compiled constructor call builds the input, so a frame does not box or reflect. Each render form is called as
     /// <see cref="IRender{TInput, TOutput}"/>, with <see cref="None"/> for what it lacks.
     /// </remarks>
-    private sealed class Step<TInput, TOutput>(object part) : Step(part)
+    private sealed class Step<TInput, TOutput> : Step
         where TInput : struct
         where TOutput : struct
     {
-        /// <summary>
-        /// The input record's constructor with the most parameters, one for each input; none for <see cref="None"/>.
-        /// </summary>
+        // The input record's constructor with the most parameters, one for each input. Null for None.
         private static readonly ConstructorInfo? _constructor = typeof(TInput)
             .GetConstructors()
             .MaxBy(static constructor => constructor.GetParameters().Length);
 
-        private readonly Renders _render = part switch
-        {
-            IRender<TInput, TOutput> both => both.Render,
-            IRenderFrom<TInput> from => (in RenderFrame frame, RenderGraph graph, in TInput input) =>
-            {
-                from.Render(frame, graph, input);
-
-                return null;
-            },
-            IRenderInto<TOutput> into => (in RenderFrame frame, RenderGraph graph, in TInput _) =>
-                into.Render(frame, graph),
-            IRender plain => (in RenderFrame frame, RenderGraph graph, in TInput _) =>
-            {
-                plain.Render(frame, graph);
-
-                return null;
-            },
-            _ => throw new InvalidOperationException(
-                $"{GemRegistry.GetGemName(part.GetType())}'s {part.GetType().Name} has no render form."
-            ),
-        };
+        private readonly Renders _render;
 
         private Func<TInput?> _take = static () => default(TInput);
 
-        /// <summary>
-        /// What it made at its last run; null when it made nothing, wasn't run or threw.
-        /// </summary>
-        public TOutput? Made { get; private set; }
+        public Step(object part)
+            : base(part)
+        {
+            _render = part switch
+            {
+                IRender<TInput, TOutput> both => both.Render,
+                IRenderFrom<TInput> from => (in RenderFrame frame, RenderGraph graph, in TInput input) =>
+                {
+                    from.Render(frame, graph, input);
 
-        public override bool HasMade => Made.HasValue;
+                    return null;
+                },
+                IRenderInto<TOutput> into => (in RenderFrame frame, RenderGraph graph, in TInput _) =>
+                    into.Render(frame, graph),
+                IRender plain => (in RenderFrame frame, RenderGraph graph, in TInput _) =>
+                {
+                    plain.Render(frame, graph);
 
-        public override ImmutableArray<Maker> Outputs =>
-            typeof(TOutput) == typeof(None) ? []
-            : typeof(ITuple).IsAssignableFrom(typeof(TOutput))
-                ?
-                [
-                    .. typeof(TOutput).GenericTypeArguments.Select(
-                        (type, item) => new Maker(type, this, $"Item{item + 1}")
-                    ),
-                ]
-            : [new Maker(typeof(TOutput), this, null)];
-
-        public override ImmutableArray<Type> Inputs =>
+                    return null;
+                },
+                _ => throw new UnreachableException(),
+            };
+            Outputs =
+                typeof(TOutput) == typeof(None) ? []
+                : typeof(ITuple).IsAssignableFrom(typeof(TOutput))
+                    ?
+                    [
+                        .. typeof(TOutput).GenericTypeArguments.Select(
+                            (type, item) => new Maker(type, this, $"Item{item + 1}")
+                        ),
+                    ]
+                : [new Maker(typeof(TOutput), this, null)];
+            Inputs =
             [
                 .. _constructor
                     ?.GetParameters()
@@ -493,6 +439,16 @@ internal sealed class Rendering(DebugViews debugViews)
                     )
                     ?? [],
             ];
+        }
+
+        /// <summary>
+        /// What it made at its last run; null when it made nothing, wasn't run or threw.
+        /// </summary>
+        public TOutput? Made { get; private set; }
+
+        public override ImmutableArray<Maker> Outputs { get; }
+
+        public override ImmutableArray<Type> Inputs { get; }
 
         public override void Run(in RenderFrame frame, RenderGraph graph)
         {
@@ -531,12 +487,7 @@ internal sealed class Rendering(DebugViews debugViews)
                     continue;
                 }
 
-                Expression output = Expression.Property(Expression.Constant(maker.Step), nameof(Made));
-                Expression hasValue = Expression.Property(output, nameof(Nullable<>.HasValue));
-                Expression value = Expression.Property(output, nameof(Nullable<>.Value));
-                if (maker.Item is { } item)
-                    value = Expression.Field(value, item);
-
+                (Expression hasValue, Expression value) = ReadMade(maker);
                 if (parameter.ParameterType == type)
                 {
                     made.Add(hasValue);
@@ -566,27 +517,6 @@ internal sealed class Rendering(DebugViews debugViews)
             _take = Expression.Lambda<Func<TInput?>>(body).Compile();
         }
 
-        public override Func<RenderViews?> CreateViewsReader(string? item)
-        {
-            Expression made = Expression.Property(Expression.Constant(this), nameof(Made));
-            Expression value = Expression.Property(made, nameof(Nullable<>.Value));
-            if (item is not null)
-                value = Expression.Field(value, item);
-
-            return Expression
-                .Lambda<Func<RenderViews?>>(
-                    Expression.Condition(
-                        Expression.Property(made, nameof(Nullable<>.HasValue)),
-                        Expression.Convert(value, typeof(RenderViews?)),
-                        Expression.Default(typeof(RenderViews?))
-                    )
-                )
-                .Compile();
-        }
-
-        /// <summary>
-        /// The gem's render form, called as <c>Render</c> of <see cref="IRender{TInput, TOutput}"/>.
-        /// </summary>
         private delegate TOutput? Renders(in RenderFrame frame, RenderGraph graph, in TInput input);
     }
 }

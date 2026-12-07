@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
-using Magic.Assets;
 using Magic.Files;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.Projects;
@@ -31,23 +31,20 @@ public readonly record struct Project
     public Handle<Prefab> Player { get; init; }
 
     /// <summary>
-    /// The <c>.magic</c> file it was read from, set by the open command. It is not stored in the file.
+    /// The <c>.magic</c> file that the project was read from.
     /// </summary>
     [JsonIgnore]
     public string Path { get; init; }
 
-    /// <summary>
-    /// Gets the path of the build of the project's own code, or null when it has none: <c>Projects/&lt;name&gt;/&lt;name&gt;.dll</c>
-    /// beside Magic, with the name of the one csproj next to the <c>.magic</c> file.
-    /// </summary>
+    // Projects/<name>/<name>.dll beside Magic, named for the one csproj beside the .magic file, or null.
     internal string? FindCodePath(IFileSystem files)
     {
-        Result<string[]> csprojs = files.EnumerateFiles(files.GetParent(Path), "*.csproj", recursive: false);
+        Result<string[]> csprojs = files.EnumerateFiles(IFileSystem.GetParent(Path), "*.csproj", recursive: false);
         if (csprojs is not { Ok: true, Value: [string csproj] })
             return null;
 
         string name = System.IO.Path.GetFileNameWithoutExtension(csproj);
-        string code = files.Combine(AppContext.BaseDirectory, "Projects", name, name + ".dll");
+        string code = IFileSystem.Combine(AppContext.BaseDirectory, "Projects", name, name + ".dll");
 
         return files.FileExists(code) ? code : null;
     }

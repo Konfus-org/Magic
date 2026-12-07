@@ -17,8 +17,6 @@ public sealed class Captures
 {
     private readonly RenderDocApi? _api = RenderDocApi.Find();
 
-    private readonly IFileSystem _files;
-
     private readonly bool _hasWindow;
 
     /// <summary>
@@ -26,9 +24,8 @@ public sealed class Captures
     /// </summary>
     private int _logged;
 
-    internal Captures(IFileSystem files, bool hasWindow)
+    internal Captures(bool hasWindow)
     {
-        _files = files;
         _hasWindow = hasWindow;
     }
 
@@ -67,7 +64,7 @@ public sealed class Captures
 
         // RenderDoc makes the folder when it writes the capture.
         string name = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
-        _api.Capture(_files.Combine(AppContext.BaseDirectory, "Captures", name), frames);
+        _api.Capture(IFileSystem.Combine(AppContext.BaseDirectory, "Captures", name), frames);
     }
 
     /// <summary>

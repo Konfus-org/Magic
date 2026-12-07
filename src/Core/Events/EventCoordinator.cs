@@ -17,27 +17,16 @@ public sealed class EventCoordinator
     private readonly ConcurrentDictionary<Type, IEventQueue> _queues = new();
     private readonly Lock _adding = new();
 
-    /// <summary>
-    /// The queues of <see cref="_queues"/> as an array, replaced when a queue is added, so that a take does not
-    /// allocate.
-    /// </summary>
+    // The queues as an array, replaced when a queue is added, so that a take does not allocate.
     private IEventQueue[] _all = [];
 
     /// <summary>
     /// Gives <paramref name="message"/> to every gem in the next frame.
     /// </summary>
-    /// <remarks>
-    /// You can call it from any thread.
-    /// </remarks>
     public void Publish<T>(in T message)
         where T : struct, IEvent => GetQueue<T>().Published.Enqueue(message);
 
-    /// <summary>
-    /// Takes the messages published since the last take, for the frame that is about to start.
-    /// </summary>
-    /// <remarks>
-    /// Call it only from the frame loop, once each frame.
-    /// </remarks>
+    // Call it only from the frame loop, one time each frame, before the frame starts.
     internal FrameEvents Take()
     {
         foreach (IEventQueue queue in Volatile.Read(ref _all))
@@ -48,12 +37,7 @@ public sealed class EventCoordinator
         return new FrameEvents(this);
     }
 
-    /// <summary>
-    /// Gets the messages of type <typeparamref name="T"/> from the last take that no gem has handled.
-    /// </summary>
-    /// <remarks>
-    /// Call it only on the game thread.
-    /// </remarks>
+    // Call it only on the game thread.
     internal Span<T> GetTaken<T>()
         where T : struct, IEvent =>
         _queues.TryGetValue(typeof(T), out IEventQueue? queue) ? ((EventQueue<T>)queue).GetUnhandled() : [];
@@ -77,33 +61,22 @@ public sealed class EventCoordinator
         }
     }
 
-    /// <summary>
-    /// A queue of one message type with its type erased (<see cref="EventQueue{T}"/>), so that a take can go through
-    /// all queues.
-    /// </summary>
+    // Erases the message type of a queue, so that a take can go through all queues.
     private interface IEventQueue
     {
         void Take();
     }
 
-    /// <summary>
-    /// The messages of one type.
-    /// </summary>
     private sealed class EventQueue<T> : IEventQueue
         where T : struct, IEvent
     {
-        /// <summary>
-        /// The messages of the last take, at the start of an array that each take reuses and grows when needed.
-        /// </summary>
+        // Each take reuses this array and grows it when needed.
         private T[] _taken = [];
         private int _takenCount;
 
         public ConcurrentQueue<T> Published { get; } = new();
 
-        /// <summary>
-        /// Removes the handled messages from the last take and returns the rest, so that a reader does not get a
-        /// message that an earlier reader handled.
-        /// </summary>
+        // Removes the handled messages, so that a reader does not get a message that an earlier reader handled.
         public Span<T> GetUnhandled()
         {
             int kept = 0;

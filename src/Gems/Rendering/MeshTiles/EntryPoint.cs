@@ -1,4 +1,4 @@
-using Magic.Assets;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
@@ -12,7 +12,7 @@ namespace Magic.MeshTiles;
 /// </summary>
 public sealed class EntryPoint : Disposable, IGem
 {
-    public EntryPoint(AssetManager assets, World world, Threads threads)
+    public EntryPoint(Assets assets, World world, Threads threads)
     {
         Tiler = new Tiler(assets, world, threads);
         Track(Tiler);

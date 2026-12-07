@@ -2,11 +2,11 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 
 namespace Magic.PrefabImporter;
@@ -21,9 +21,9 @@ namespace Magic.PrefabImporter;
 /// </remarks>
 public sealed class Exporter : IAssetExporter<Prefab>
 {
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
-    internal Exporter(AssetManager assets) => _assets = assets;
+    internal Exporter(Assets assets) => _assets = assets;
 
     public string Extension => ".prefab";
 

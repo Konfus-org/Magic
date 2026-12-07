@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Magic.Assets;
 using Magic.Debugging;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -14,7 +14,7 @@ namespace Magic.CommandLine.Commands;
 /// It holds the lines after it until the bake ends, so an <c>exit</c> after it leaves with full caches. It opens no
 /// domain, so what only drawing makes, such as a compiled shader, is cached when a domain first draws.
 /// </remarks>
-internal sealed class BakeCommand(App app, AssetManager assets, CommandQueue queue)
+internal sealed class BakeCommand(App app, Assets assets, CommandQueue queue)
 {
     [ConsoleCommand(
         "bake",

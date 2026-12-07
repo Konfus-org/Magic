@@ -27,27 +27,18 @@ namespace Magic.Ecs.Components;
 /// </remarks>
 public readonly struct ScriptValues : IEquatable<ScriptValues>
 {
-    /// <summary>
-    /// The sets by their number, which any thread reads; 0, no values, is none of them.
-    /// </summary>
+    // The sets by their number, which any thread reads. 0, no values, is none of them.
     private static readonly ConcurrentDictionary<int, ImmutableArray<KeyValuePair<string, JsonElement>>> _byId = [];
 
-    /// <summary>
-    /// The number of each set that a file gave, by the JSON of its values, so one set serves every file of equal
-    /// values.
-    /// </summary>
+    // The number of each set that a file gave, by its JSON, so that one set serves each file of equal values.
     private static readonly ConcurrentDictionary<string, int> _ofFiles = [];
 
-    /// <summary>
-    /// The number of each set that a save kept, as the keys: the sets that <see cref="FreeUnheld"/> frees.
-    /// </summary>
+    // The numbers of the sets that a save kept, as the keys: the sets that FreeUnheld frees.
     private static readonly ConcurrentDictionary<int, byte> _ofSaves = [];
 
     private static int _lastId;
 
-    /// <summary>
-    /// The set's number in the process, which a file never holds.
-    /// </summary>
+    // The number of the set in the process, which a file never holds.
     private readonly int _id;
 
     private ScriptValues(int id) => _id = id;
@@ -126,9 +117,7 @@ public readonly struct ScriptValues : IEquatable<ScriptValues>
         }
     }
 
-    /// <summary>
-    /// The JSON object of <paramref name="values"/>, which tells one set of values from every other set.
-    /// </summary>
+    // The JSON object of the values, which tells one set of values from each other set.
     private static string GetJson(ReadOnlySpan<KeyValuePair<string, JsonElement>> values)
     {
         ArrayBufferWriter<byte> json = new();
@@ -146,9 +135,6 @@ public readonly struct ScriptValues : IEquatable<ScriptValues>
         return Encoding.UTF8.GetString(json.WrittenSpan);
     }
 
-    /// <summary>
-    /// Holds <paramref name="values"/> as a new set and gives its number.
-    /// </summary>
     private static int Add(ReadOnlySpan<KeyValuePair<string, JsonElement>> values)
     {
         ImmutableArray<KeyValuePair<string, JsonElement>>.Builder set = ImmutableArray.CreateBuilder<

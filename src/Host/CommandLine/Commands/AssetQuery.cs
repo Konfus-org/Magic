@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 
 namespace Magic.CommandLine.Commands;
@@ -12,7 +12,7 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// A tool that holds an id or a path reads the other from here, so that no tool reads a <c>.meta</c> itself.
 /// </remarks>
-internal sealed class AssetQuery(App app, AssetManager assets)
+internal sealed class AssetQuery(App app, Assets assets)
 {
     [ConsoleQuery("asset", "Prints the id, the path and the type of an asset, by its path or its id")]
     public JsonObject? Describe(

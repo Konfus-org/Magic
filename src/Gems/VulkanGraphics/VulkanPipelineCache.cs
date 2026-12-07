@@ -60,7 +60,7 @@ internal sealed class VulkanPipelineCache : Disposable
         _buildDuration = meter.CreateHistogram<double>(
             "magic.gems.vulkan_graphics.pipeline.load.duration",
             "s",
-            "One pipeline's build, tagged with its kind: compute, bound or graphics."
+            "One pipeline's build, tagged with its kind: compute or graphics."
         );
         device.InstanceApi.vkGetPhysicalDeviceProperties(device.PhysicalDevice, out VkPhysicalDeviceProperties gpu);
         _record = string.Create(CultureInfo.InvariantCulture, $"PipelineCache/{gpu.vendorID:x}-{gpu.deviceID:x}");
@@ -77,6 +77,16 @@ internal sealed class VulkanPipelineCache : Disposable
                 .ThrowIfFailed("a pipeline cache");
             Handle = cache;
         }
+
+        // It takes the save lock, so a save and the destroy take turns.
+        Track(() =>
+        {
+            lock (_saving)
+            {
+                _device.Api.vkDestroyPipelineCache(Handle);
+                Handle = VkPipelineCache.Null;
+            }
+        });
     }
 
     public VkPipelineCache Handle { get; private set; }
@@ -114,21 +124,6 @@ internal sealed class VulkanPipelineCache : Disposable
                 $"Pipelines: {Interlocked.Read(ref _builtCount)} built in {builtMs:0} ms so far; {data.Length / 1024} KB kept as {_record}."
             )
         );
-    }
-
-    // Not tracked: it takes the save lock, so a save and the dispose take turns.
-    protected override void Dispose(bool disposing)
-    {
-        if (IsDisposed)
-            return;
-
-        lock (_saving)
-        {
-            _device.Api.vkDestroyPipelineCache(Handle);
-            Handle = VkPipelineCache.Null;
-        }
-
-        base.Dispose(disposing);
     }
 
     /// <summary>

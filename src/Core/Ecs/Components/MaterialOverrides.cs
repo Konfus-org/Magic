@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Ecs.Components;
 
@@ -31,9 +31,7 @@ public struct MaterialOverrides : IEquatable<MaterialOverrides>
     /// <summary>
     /// The most params that one sets: a tint and a texture.
     /// </summary>
-    /// <remarks>
-    /// // PROTO: every slot of every renderer carries them, so more waits for a slot that needs them.
-    /// </remarks>
+    // PROTO: every slot of every renderer carries them, so more waits for a slot that needs them.
     public const int Capacity = 2;
 
     private MaterialOverrideSlots _set;
@@ -84,21 +82,20 @@ public struct MaterialOverrides : IEquatable<MaterialOverrides>
     /// </summary>
     public readonly bool TryGet(string name, [MaybeNullWhen(false)] out MaterialParam param)
     {
-        Span<byte> encoded = stackalloc byte[MaterialOverride.NameBytes];
-        if (MaterialOverride.TryEncodeName(name, encoded))
-        {
-            foreach (MaterialOverride candidate in _set)
-            {
-                if (candidate.IsNamed(encoded))
-                {
-                    param = candidate.Param;
-
-                    return true;
-                }
-            }
-        }
-
         param = null;
+        Span<byte> encoded = stackalloc byte[MaterialOverride.NameBytes];
+        if (!MaterialOverride.TryEncodeName(name, encoded))
+            return false;
+
+        foreach (MaterialOverride candidate in _set)
+        {
+            if (!candidate.IsNamed(encoded))
+                continue;
+
+            param = candidate.Param;
+
+            return true;
+        }
 
         return false;
     }

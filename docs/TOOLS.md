@@ -80,10 +80,6 @@ Runs the checks that a change must pass. It runs these steps in order, and stops
    fails. A run that fails prints its last output.
 4. **Screenshot:** runs `Screenshot.ps1` on each sample project. This step needs a display and a GPU.
 
-The cabin sample builds its acceleration structure over all its entities in the first frame after a cold cache, and
-Windows can stop the device for it. Run the first `Headless` or `Screenshot` step after a cold cache one more time
-before you report it as a failure.
-
 `-Only` runs only the steps that you name. `-Project` runs other projects.
 
 ## AgentTaskComplete.ps1

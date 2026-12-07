@@ -81,7 +81,7 @@ public sealed class EntryPoint(App app, World world, IFileSystem files) : IGem
             return false;
         }
 
-        path = files.Combine(UserFolders.GetProjectFolder(files, project), "Saves", name + ".save");
+        path = IFileSystem.Combine(UserFolders.GetProjectFolder(project), "Saves", name + ".save");
 
         return true;
     }

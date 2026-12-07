@@ -20,15 +20,10 @@ internal sealed unsafe class VulkanFrames : Disposable
 
     private const int TimestampCapacity = 512;
 
-    /// <summary>
-    /// A staging ring's size while frames upload only what a normal frame does.
-    /// </summary>
+    // A staging ring's size while frames upload only what a normal frame does.
     private const long StagingBytes = 8L * 1024 * 1024;
 
-    /// <summary>
-    /// How long a grown staging ring is kept after the last frame that needed more than <see cref="StagingBytes"/>,
-    /// so a load that uploads every few frames doesn't make it again each time.
-    /// </summary>
+    // A grown staging ring stays this long, so a load that uploads every few frames does not grow it each time.
     private const double StagingKeptSec = 2;
 
     private const string PassTag = "magic.gems.vulkan_graphics.gpu.pass";
@@ -51,9 +46,7 @@ internal sealed unsafe class VulkanFrames : Disposable
 
     private ulong _completedSerial;
 
-    /// <summary>
-    /// When a frame last needed more than <see cref="StagingBytes"/> (<see cref="Stopwatch.GetTimestamp"/>).
-    /// </summary>
+    // When a frame last needed more than StagingBytes, in Stopwatch ticks.
     private long _stagingNeededTimestamp;
 
     public VulkanFrames(VulkanDevice device, VulkanResources resources, Meter meter)
@@ -77,12 +70,6 @@ internal sealed unsafe class VulkanFrames : Disposable
     }
 
     public Frame Current => _frames[_current];
-
-    /// <summary>
-    /// The bottom-level structures built in frames the GPU has finished, each with the size it compacts to, for the
-    /// next frame to compact.
-    /// </summary>
-    public List<(VulkanAcceleration Built, ulong Bytes)> Compactable { get; } = [];
 
     /// <summary>
     /// Moves to the next frame and makes it ready to record.
@@ -117,7 +104,6 @@ internal sealed unsafe class VulkanFrames : Disposable
 
         _device.Api.vkResetFences(frame.Fence);
         _device.Api.vkResetCommandPool(frame.Pool, VkCommandPoolResetFlags.None);
-        _device.Api.vkResetDescriptorPool(frame.Descriptors, VkDescriptorPoolResetFlags.None);
         frame.Serial = ++_serial;
         frame.StagingOffset = 0;
         VkCommandBufferBeginInfo beginInfo = new() { flags = VkCommandBufferUsageFlags.OneTimeSubmit };
@@ -211,11 +197,8 @@ internal sealed unsafe class VulkanFrames : Disposable
     }
 
     // Not tracked: wait idle first, then each frame, then the readbacks.
-    protected override void Dispose(bool disposing)
+    protected override void OnDispose()
     {
-        if (IsDisposed)
-            return;
-
         _device.Api.vkDeviceWaitIdle();
         foreach (Frame frame in _frames)
         {
@@ -227,17 +210,9 @@ internal sealed unsafe class VulkanFrames : Disposable
         {
             readback.Promise.TrySetResult(Result.Failure("the GPU was shut down first."));
         }
-
-        base.Dispose(disposing);
     }
 
-    /// <summary>
-    /// Finishes what the GPU is done with: the readbacks up to its serial, then the frame's trash and timestamps.
-    /// </summary>
-    /// <remarks>
-    /// The readbacks come before the trash, so a buffer destroyed after its readback was promised is read before it is
-    /// freed.
-    /// </remarks>
+    // Readbacks come before the trash, so a buffer destroyed after its readback was promised is read first.
     private void Complete(Frame frame)
     {
         _completedSerial = Math.Max(_completedSerial, frame.Serial);
@@ -254,7 +229,6 @@ internal sealed unsafe class VulkanFrames : Disposable
             _readbacks.RemoveAt(i);
         }
 
-        frame.ReadCompactedSizes(Compactable);
         foreach (Trash trash in frame.Trash)
         {
             _resources.Free(trash);
@@ -272,8 +246,7 @@ internal sealed unsafe class VulkanFrames : Disposable
 
     /// <summary>
     /// A resource freed by a frame, to die once the frame has run: a <see cref="VulkanBuffer"/>,
-    /// <see cref="VulkanTexture"/>, <see cref="VkSampler"/>, <see cref="VulkanPipeline"/> or
-    /// <see cref="VulkanAcceleration"/>, with the id it held.
+    /// <see cref="VulkanTexture"/>, <see cref="VkSampler"/> or <see cref="VulkanPipeline"/>, with the id it held.
     /// </summary>
     public readonly record struct Trash(uint Id, object Resource);
 
@@ -306,6 +279,7 @@ internal sealed unsafe class VulkanFrames : Disposable
                 .Api.vkCreateCommandPool(VkCommandPoolCreateFlags.Transient, device.QueueFamily, out VkCommandPool pool)
                 .ThrowIfFailed("a frame's command pool");
             Pool = pool;
+            Track(() => _device.Api.vkDestroyCommandPool(Pool));
             VkCommandBufferAllocateInfo allocateInfo = new()
             {
                 commandPool = pool,
@@ -319,8 +293,10 @@ internal sealed unsafe class VulkanFrames : Disposable
             CommandBuffer = commandBuffer;
             device.Api.vkCreateFence(VkFenceCreateFlags.Signaled, out VkFence fence).ThrowIfFailed("a frame's fence");
             Fence = fence;
+            Track(() => _device.Api.vkDestroyFence(Fence));
             device.Api.vkCreateSemaphore(out VkSemaphore acquired).ThrowIfFailed("a frame's semaphore");
             Acquired = acquired;
+            Track(() => _device.Api.vkDestroySemaphore(Acquired));
             VkQueryPoolCreateInfo queryInfo = new()
             {
                 queryType = VkQueryType.Timestamp,
@@ -328,39 +304,7 @@ internal sealed unsafe class VulkanFrames : Disposable
             };
             device.Api.vkCreateQueryPool(&queryInfo, out VkQueryPool queries).ThrowIfFailed("a frame's query pool");
             Queries = queries;
-            if (device.Features.HasRayQuery)
-            {
-                VkQueryPoolCreateInfo sizesInfo = new()
-                {
-                    queryType = VkQueryType.AccelerationStructureCompactedSizeKHR,
-                    queryCount = VulkanHeap.Accelerations,
-                };
-                device
-                    .Api.vkCreateQueryPool(&sizesInfo, out VkQueryPool sizes)
-                    .ThrowIfFailed("a frame's compacted size queries");
-                CompactedSizes = sizes;
-            }
-
-            Span<VkDescriptorPoolSize> poolSizes =
-            [
-                new(VkDescriptorType.Sampler, 256),
-                new(VkDescriptorType.UniformBuffer, 128),
-                new(VkDescriptorType.SampledImage, 1024),
-                new(VkDescriptorType.StorageImage, 512),
-            ];
-            fixed (VkDescriptorPoolSize* sizesPointer = poolSizes)
-            {
-                VkDescriptorPoolCreateInfo poolInfo = new()
-                {
-                    maxSets = 256,
-                    poolSizeCount = (uint)poolSizes.Length,
-                    pPoolSizes = sizesPointer,
-                };
-                device
-                    .Api.vkCreateDescriptorPool(&poolInfo, out VkDescriptorPool descriptors)
-                    .ThrowIfFailed("a frame's descriptor pool");
-                Descriptors = descriptors;
-            }
+            Track(() => _device.Api.vkDestroyQueryPool(Queries));
 
             Result staged = Restage(StagingBytes);
             if (Staging is null)
@@ -376,27 +320,11 @@ internal sealed unsafe class VulkanFrames : Disposable
         public VkFence Fence { get; }
 
         /// <summary>
-        /// The sets of the frame's bound shaders, emptied as the frame begins again.
-        /// </summary>
-        public VkDescriptorPool Descriptors { get; }
-
-        /// <summary>
         /// Signalled when the window's image is the frame's to draw into.
         /// </summary>
         public VkSemaphore Acquired { get; }
 
         public VkQueryPool Queries { get; }
-
-        /// <summary>
-        /// The size each bottom-level structure the frame built compacts to, by its index in <see cref="Built"/>; none
-        /// on a GPU that traces no rays.
-        /// </summary>
-        public VkQueryPool CompactedSizes { get; }
-
-        /// <summary>
-        /// The bottom-level structures built in the frame, whose compacted sizes it queries.
-        /// </summary>
-        public List<VulkanAcceleration> Built { get; } = [];
 
         public VulkanBuffer Staging { get; private set; }
 
@@ -460,68 +388,6 @@ internal sealed unsafe class VulkanFrames : Disposable
         }
 
         /// <summary>
-        /// Queries the compacted size of a bottom-level structure that was just built, after its build's barrier.
-        /// </summary>
-        /// <remarks>
-        /// When the frame has no room for more queries, it does nothing, and the structure keeps its build's size.
-        /// </remarks>
-        public void WriteCompactedSize(VulkanAcceleration built)
-        {
-            if (Built.Count >= VulkanHeap.Accelerations)
-                return;
-
-            uint query = (uint)Built.Count;
-            Built.Add(built);
-            VkAccelerationStructureKHR handle = built.Handle;
-            _device.Api.vkCmdResetQueryPool(CommandBuffer, CompactedSizes, query, 1);
-            _device.Api.vkCmdWriteAccelerationStructuresPropertiesKHR(
-                CommandBuffer,
-                1,
-                &handle,
-                VkQueryType.AccelerationStructureCompactedSizeKHR,
-                CompactedSizes,
-                query
-            );
-        }
-
-        /// <summary>
-        /// Adds each bottom-level structure the frame built, with the size it compacts to, to
-        /// <paramref name="compactable"/>, once the frame has run.
-        /// </summary>
-        public void ReadCompactedSizes(List<(VulkanAcceleration Built, ulong Bytes)> compactable)
-        {
-            int count = Built.Count;
-            if (count == 0)
-                return;
-
-            ulong* sizes = stackalloc ulong[count];
-            VkResult read = _device.Api.vkGetQueryPoolResults(
-                CompactedSizes,
-                0,
-                (uint)count,
-                (nuint)(count * sizeof(ulong)),
-                sizes,
-                sizeof(ulong),
-                VkQueryResultFlags.Bit64 | VkQueryResultFlags.Wait
-            );
-            if (read == VkResult.Success)
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    compactable.Add((Built[i], sizes[i]));
-                }
-            }
-            else
-            {
-                Log.Warn(
-                    $"{count} acceleration structures keep their build's size: their sizes were not read, {read}."
-                );
-            }
-
-            Built.Clear();
-        }
-
-        /// <summary>
         /// Records the frame's GPU time and the GPU time of each pass and named stamp.
         /// </summary>
         /// <remarks>
@@ -568,21 +434,6 @@ internal sealed unsafe class VulkanFrames : Disposable
                     );
                 }
             }
-        }
-
-        // Not tracked: the handles go in the order the frame's pools need.
-        protected override void Dispose(bool disposing)
-        {
-            if (IsDisposed)
-                return;
-
-            _device.Api.vkDestroyDescriptorPool(Descriptors);
-            _device.Api.vkDestroyQueryPool(Queries);
-            _device.Api.vkDestroyQueryPool(CompactedSizes);
-            _device.Api.vkDestroySemaphore(Acquired);
-            _device.Api.vkDestroyFence(Fence);
-            _device.Api.vkDestroyCommandPool(Pool);
-            base.Dispose(disposing);
         }
     }
 }

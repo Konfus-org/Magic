@@ -31,7 +31,7 @@ internal static class QueryCommand
 
     public static Command Create(
         App app,
-        SettingsManager settings,
+        Settings settings,
         SettingsQuery settingsQuery,
         IFileSystem files,
         World world,

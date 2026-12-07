@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Projects;
 using Magic.Utils;
 
@@ -29,9 +29,9 @@ public sealed class Importer : IAssetImporter<Prefab>
 
     private const int ProgressSteps = 20;
 
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
-    internal Importer(AssetManager assets) => _assets = assets;
+    internal Importer(Assets assets) => _assets = assets;
 
     public ImmutableArray<string> Extensions { get; } = [".prefab"];
 

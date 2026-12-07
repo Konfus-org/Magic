@@ -2,12 +2,12 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
 using Magic.Graphics;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 using Magic.Worlds;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,14 +23,7 @@ namespace Magic.Projects;
 /// </remarks>
 internal static class GemRegistry
 {
-    /// <summary>
-    /// The contracts that the host collects from gems, so no gem provides them. A generic contract is held by its
-    /// definition.
-    /// </summary>
-    /// <remarks>
-    /// Any number of gems can be sinks or hook into domain loading, and the assets say which gem reads or writes a
-    /// type.
-    /// </remarks>
+    // Any number of gems can implement these, so no gem provides them. A generic contract is held by its definition.
     private static readonly HashSet<Type> _hostContracts =
     [
         typeof(IGem),
@@ -47,21 +40,7 @@ internal static class GemRegistry
         typeof(IRenderInto<>),
     ];
 
-    /// <summary>
-    /// Finds the gems <paramref name="listed"/> beside Magic, registers each with <paramref name="services"/>, and
-    /// gives them in the order to make them.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <paramref name="services"/> already holds what the host provides. Each gem comes after the gems that its code
-    /// references and whose parts its constructor takes.
-    /// </para>
-    /// <para>
-    /// It refuses a name listed two times, the wrong version, a referenced gem that is not listed, an interface already
-    /// provided, and a cycle. The provider built from <paramref name="services"/> makes each gem one time; an ask after
-    /// a failure throws.
-    /// </para>
-    /// </remarks>
+    // Returns the gems in the order to make them. The services must already hold what the host provides.
     public static List<RegisteredGem> Register(
         Assemblies assemblies,
         IFileSystem files,
@@ -86,7 +65,7 @@ internal static class GemRegistry
                 continue;
             }
 
-            string path = GetPath(files, name);
+            string path = GetPath(name);
             if (!files.FileExists(path))
             {
                 Log.Error($"Gem {name} was not found: there is no {path}.");
@@ -142,9 +121,9 @@ internal static class GemRegistry
             {
                 Type type = part.PropertyType;
                 providers[type] = gem;
-                if (type.IsAssignableTo(typeof(ISettings)) && SettingsManager.CanMake(type))
+                if (type.IsAssignableTo(typeof(ISettings)) && Settings.CanMake(type))
                 {
-                    services.AddTransient(type, provider => provider.GetRequiredService<SettingsManager>().Get(type));
+                    services.AddTransient(type, provider => provider.GetRequiredService<Settings>().Get(type));
                     continue;
                 }
 
@@ -225,29 +204,15 @@ internal static class GemRegistry
         }
     }
 
-    /// <summary>
-    /// Gets the path of the gem <paramref name="name"/>: <c>Gems/&lt;name&gt;/&lt;name&gt;.dll</c> beside Magic.
-    /// </summary>
-    internal static string GetPath(IFileSystem files, string name) =>
-        files.Combine(AppContext.BaseDirectory, "Gems", name, name + ".dll");
+    internal static string GetPath(string name) =>
+        IFileSystem.Combine(AppContext.BaseDirectory, "Gems", name, name + ".dll");
 
-    /// <summary>
-    /// Gets the name of the gem that declares <paramref name="type"/>: its assembly's name, or the type's name when the
-    /// assembly has none.
-    /// </summary>
     internal static string GetGemName(Type type) => type.Assembly.GetName().Name ?? type.Name;
 
-    /// <summary>
-    /// Loads the listed gem <paramref name="name"/> from <paramref name="assemblies"/>, or gives why it cannot be made.
-    /// </summary>
-    /// <remarks>
-    /// A gem must hold one <see cref="IGem"/> class with one public constructor, and the project must list each gem
-    /// that it references. The class's public instance properties are its parts, and the gem provides what they
-    /// implement.
-    /// </remarks>
+    // A gem holds one IGem class with one public constructor. Its public instance properties are its parts.
     private static Result<RegisteredGem> Find(Assemblies assemblies, IFileSystem files, string name)
     {
-        string path = GetPath(files, name);
+        string path = GetPath(name);
         Result<Assembly> loaded = assemblies.Load(name);
         if (!loaded.Ok)
             return Result.Failure($"Gem {name} could not be loaded from {path}: {loaded.Error}");
@@ -255,17 +220,17 @@ internal static class GemRegistry
         // A referenced assembly named like a listed gem is that gem. One named like a gem beside Magic, and not in this
         // gem's folder, is a gem the project must list.
         Assembly assembly = loaded.Value;
-        string folder = files.GetParent(path);
+        string folder = IFileSystem.GetParent(path);
         List<string> references = [];
         foreach (AssemblyName reference in assembly.GetReferencedAssemblies())
         {
             if (reference.Name is not { } referenced)
                 continue;
 
-            bool isCarried = files.FileExists(files.Combine(folder, referenced + ".dll"));
+            bool isCarried = files.FileExists(IFileSystem.Combine(folder, referenced + ".dll"));
             if (assemblies.Has(referenced))
                 references.Add(referenced);
-            else if (!isCarried && files.FileExists(GetPath(files, referenced)))
+            else if (!isCarried && files.FileExists(GetPath(referenced)))
                 return Result.Failure(
                     $"Gem {name} was not made: it needs {referenced}, which the project doesn't list."
                 );
@@ -298,7 +263,7 @@ internal static class GemRegistry
         string description = assembly.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description ?? string.Empty;
         Version version = assembly.GetName().Version ?? new Version(1, 0, 0);
 
-        string resources = AssetManager.GetResources(files, assembly, folder);
+        string resources = Assets.GetResources(assembly, folder);
         bool hasResources = files.DirectoryExists(resources);
 
         return Result.Success(
@@ -317,10 +282,7 @@ internal static class GemRegistry
         );
     }
 
-    /// <summary>
-    /// Whether <paramref name="version"/> matches each part that <paramref name="wanted"/> gives, as <c>1</c>,
-    /// <c>1.2</c> or <c>1.2.3</c>. Text other than one to four numbers matches nothing.
-    /// </summary>
+    // The version must match each part that the wanted text gives, as 1, 1.2 or 1.2.3.
     private static bool IsVersion(Version version, string wanted)
     {
         ReadOnlySpan<int> parts = [version.Major, version.Minor, version.Build, version.Revision];
@@ -338,13 +300,7 @@ internal static class GemRegistry
         return true;
     }
 
-    /// <summary>
-    /// Gets why <paramref name="gem"/> is refused when <paramref name="services"/> already provides one of its
-    /// interfaces; null when none does.
-    /// </summary>
-    /// <remarks>
-    /// The reason names the providing gem of <paramref name="providers"/>, or the host's class.
-    /// </remarks>
+    // Why the gem is refused when a service already provides one of its interfaces, or null.
     private static string? FindClash(
         ServiceCollection services,
         Dictionary<Type, RegisteredGem> providers,
@@ -374,10 +330,7 @@ internal static class GemRegistry
         return null;
     }
 
-    /// <summary>
-    /// Gets the name of <paramref name="type"/> as C# writes it: <c>IAssetImporter&lt;Texture&gt;</c>, not
-    /// <c>IAssetImporter`1</c>.
-    /// </summary>
+    // As C# writes it: IAssetImporter<Texture>, not IAssetImporter`1.
     private static string GetName(Type type)
     {
         if (!type.IsGenericType)

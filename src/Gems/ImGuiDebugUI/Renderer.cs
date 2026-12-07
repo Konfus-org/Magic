@@ -3,9 +3,9 @@ using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 using static Magic.ImGuiDebugUI.ImGui;
@@ -47,7 +47,7 @@ public sealed class Renderer : IRender
     /// </summary>
     private ulong _lastTextureId;
 
-    internal Renderer(AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(Assets assets, IGraphicsApi gpu)
     {
         _gpu = gpu;
         _shaders = new DrawShaders(

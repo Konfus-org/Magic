@@ -150,10 +150,6 @@ public enum Control
     KeyRightCtrl,
     KeyRightShift,
     KeyRightAlt,
-
-    /// <summary>
-    /// The Windows key, or Command on a Mac.
-    /// </summary>
     KeyRightSuper,
 
     // Mouse.

@@ -107,6 +107,7 @@ $scripts = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scripts 'ReferenceLib.ps1')
 . (Join-Path $scripts 'CaptureLib.ps1')
 . (Join-Path $scripts 'RunLib.ps1')
+$script:RunConfiguration = $Configuration
 
 # This script does not build, so a run of a build older than its C# would draw what no commit draws.
 Assert-BuildCurrent $Configuration

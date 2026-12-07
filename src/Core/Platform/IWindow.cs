@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Magic.Assets;
+using Magic.Media;
 using Magic.Projects;
 
 namespace Magic.Platform;

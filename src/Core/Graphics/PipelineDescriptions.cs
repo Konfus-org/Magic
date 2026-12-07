@@ -1,7 +1,7 @@
 namespace Magic.Graphics;
 
 /// <summary>
-/// Which faces of a triangle a draw skips. Triangles are clockwise from outside (<see cref="Assets.Model"/>).
+/// Which faces of a triangle a draw skips. Triangles are clockwise from outside (<see cref="Media.Model"/>).
 /// </summary>
 public enum CullMode : byte
 {

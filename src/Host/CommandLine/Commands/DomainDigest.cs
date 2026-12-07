@@ -5,12 +5,12 @@ using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -35,7 +35,7 @@ namespace Magic.CommandLine.Commands;
 /// The <c>files</c> list holds each file that a digest read, so a tool can tell the files that no entity names.
 /// </para>
 /// </remarks>
-internal sealed class DomainDigest(App app, IFileSystem files, AssetManager assets, World world)
+internal sealed class DomainDigest(App app, IFileSystem files, Assets assets, World world)
 {
     /// <summary>
     /// The digest of each asset's files that a row read, by the asset's id.
@@ -185,7 +185,7 @@ internal sealed class DomainDigest(App app, IFileSystem files, AssetManager asse
             return known;
 
         StringBuilder text = new();
-        foreach (ulong each in (ulong[])[id, .. assets.Database.GetDependencies(id, AssetManager.AllLevels).Order()])
+        foreach (ulong each in (ulong[])[id, .. assets.Database.GetDependencies(id).Order()])
         {
             if (!assets.Database.Index.ById.TryGetValue(each, out IndexedFile? found))
                 continue;

@@ -7,14 +7,7 @@ namespace Magic.Utils;
 /// </summary>
 internal static class TypeExtensions
 {
-    /// <summary>
-    /// The default of <paramref name="type"/>: a new instance, as its constructor without arguments and its
-    /// initializers make it, or why it cannot be made without values.
-    /// </summary>
-    /// <remarks>
-    /// It makes the instance on each call and keeps nothing, so the load context of a gem or of the project unloads
-    /// with its types.
-    /// </remarks>
+    // Makes a new instance on each call and keeps nothing, so the load context of a gem unloads with its types.
     public static Result<object> CreateDefault(this Type type)
     {
         try

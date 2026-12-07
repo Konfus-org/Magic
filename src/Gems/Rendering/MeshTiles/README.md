@@ -20,7 +20,7 @@ terrain that is one mesh of 2 million triangles becomes a few hundred meshes.
    one tile. The root starts on a chunk's corner, so a node as large as a chunk or larger lies on the chunk grid. A
    sparse part of the mesh becomes a few large tiles, and a dense part becomes many small ones.
 4. Each node becomes a mesh with the vertices that its triangles use, and the material slot of its mesh.
-5. The tiled model is registered in memory (`AssetManager.Register`), by its model and its transform. When the domain
+5. The tiled model is registered in memory (`Assets.Register`), by its model and its transform. When the domain
    arrived, under the cover, each static entity gets it in place of its model.
 
 A cut that loses a triangle keeps the mesh whole and logs an error.

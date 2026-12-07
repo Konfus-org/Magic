@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Numerics;
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 
 namespace Magic.ForwardRendering;
 
@@ -349,8 +349,7 @@ public readonly record struct ViewMatrices(
 /// <remarks>
 /// List 0 holds the draws that the early culling kept, list 1 those that the late culling kept, then one list for each
 /// of <see cref="ShadowViews"/> and one for each of <see cref="SkyOcclusionViews"/>. Each argument is five 32-bit
-/// integers, as <see cref="DrawPass.DrawIndexedIndirectCount(GpuBuffer, GpuBuffer, GpuBuffer,
-/// ReadOnlySpan{IndirectRange}, uint)"/> reads them, and draws with <see cref="Indices"/>.
+/// integers, as <see cref="DrawPass.DrawIndexedIndirectCount"/> reads them, and draws with <see cref="Indices"/>.
 /// </remarks>
 public readonly record struct DrawLists
 {
@@ -364,7 +363,7 @@ public readonly record struct DrawLists
 
     /// <summary>
     /// The bytes of one impostor draw's arguments: four 32-bit integers, as
-    /// <see cref="DrawPass.DrawIndirectCount(GpuBuffer, ulong, GpuBuffer, ulong, uint, uint)"/> reads them.
+    /// <see cref="DrawPass.DrawIndirectCount"/> reads them.
     /// </summary>
     public const uint ImpostorArgumentBytes = 16;
 

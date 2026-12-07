@@ -1,4 +1,4 @@
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Graphics;
 
@@ -8,7 +8,7 @@ namespace Magic.Graphics;
 public static class PassShaders
 {
     public static ShaderEntry GetEntry(
-        AssetManager assets,
+        Assets assets,
         string module,
         string name,
         ShaderStage stage = ShaderStage.Compute

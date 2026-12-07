@@ -1,5 +1,5 @@
 using System.Numerics;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Debugging;
 
@@ -13,11 +13,11 @@ namespace Magic.Debugging;
 /// words at a place in the world, or a line on screen. Report it from any thread; it shows with the next frame drawn.
 /// </para>
 /// <para>
-/// The widgets, <see cref="BeginWindow"/> to <see cref="Tooltip"/>, draw windows in immediate mode: the calls in a frame's
-/// Update are that frame's windows, so draw a window in each frame that it is open. Call them only on the game thread,
-/// in Update of a gem made after the provider. A widget's label is drawn on its left, and the widget stretches to the
-/// width of its window. The part of a label from <c>##</c> on is not shown, and tells apart widgets with the same
-/// label. A widget answers from the input of the frame it is called in.
+/// The widgets, <see cref="BeginWindow"/> to <see cref="Tooltip"/>, draw windows in immediate mode: the calls in a
+/// frame's Update are that frame's windows, so draw a window in each frame that it is open. Call them only on the game
+/// thread, in Update of a gem made after the provider. A widget's label is drawn on its left, and the widget stretches
+/// to the width of its window. The part of a label from <c>##</c> on is not shown, and tells apart widgets with the
+/// same label. A widget answers from the input of the frame it is called in.
 /// </para>
 /// </remarks>
 public interface IDebugUI
@@ -56,8 +56,8 @@ public interface IDebugUI
     /// </summary>
     /// <remarks>
     /// <para>
-    /// End a window before the next <see cref="BeginWindow"/>. After a click on the close button, stop drawing the window from the next
-    /// frame, but still call this frame's <see cref="EndWindow"/>.
+    /// End a window before the next <see cref="BeginWindow"/>. After a click on the close button, stop drawing the
+    /// window from the next frame, but still call this frame's <see cref="EndWindow"/>.
     /// </para>
     /// <para>
     /// With <paramref name="scrollable"/>, the user sizes the window and it scrolls; otherwise it fits its contents.
@@ -65,9 +65,6 @@ public interface IDebugUI
     /// </remarks>
     void BeginWindow(string title, ref bool isOpen, bool scrollable = false);
 
-    /// <summary>
-    /// Closes the window that <see cref="BeginWindow"/> opened.
-    /// </summary>
     void EndWindow();
 
     /// <summary>
@@ -132,9 +129,6 @@ public interface IDebugUI
     /// </remarks>
     void Row(ReadOnlySpan<string> cells);
 
-    /// <summary>
-    /// Closes the table that <see cref="BeginTable"/> opened.
-    /// </summary>
     void EndTable();
 
     /// <summary>

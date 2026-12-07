@@ -12,8 +12,8 @@ namespace Magic.Worlds;
 public sealed record EntityChange(IReadOnlyDictionary<string, IComponent> Set, ImmutableArray<string> Removed);
 
 /// <summary>
-/// How a world differs from the <see cref="WorldState"/> that the files of its domains make, in memory: no JSON is
-/// made to find it or to apply it.
+/// How a world differs from the entities that the files of its domains make, in memory: no JSON is made to find it or
+/// to apply it.
 /// </summary>
 /// <remarks>
 /// The entities that a domain placed are by their key. A component is the same when its type says it is equal, so a
@@ -38,24 +38,24 @@ public sealed record WorldChanges(
         new Dictionary<string, IComponent>();
 
     /// <summary>
-    /// How <paramref name="now"/> differs from <paramref name="was"/>. Safe from any thread; it compares the entities
-    /// in parallel.
+    /// How the placed entities <paramref name="now"/> differ from <paramref name="was"/>, by key, with nothing made, no
+    /// pause and a time scale of 1. Call it from any thread. It compares the entities in parallel.
     /// </summary>
-    internal static WorldChanges Between(WorldState was, WorldState now)
+    internal static WorldChanges Between(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> was,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> now
+    )
     {
-        KeyValuePair<string, IReadOnlyDictionary<string, IComponent>>[] entities = [.. now.Placed];
+        KeyValuePair<string, IReadOnlyDictionary<string, IComponent>>[] entities = [.. now];
         EntityChange?[] changes = new EntityChange?[entities.Length];
-        bool[] isAdded = new bool[entities.Length];
         Parallel.ForEach(
             Partitioner.Create(0, entities.Length),
             range =>
             {
                 for (int i = range.Item1; i < range.Item2; i++)
                 {
-                    if (was.Placed.TryGetValue(entities[i].Key, out IReadOnlyDictionary<string, IComponent>? before))
+                    if (was.TryGetValue(entities[i].Key, out IReadOnlyDictionary<string, IComponent>? before))
                         changes[i] = Compare(before, entities[i].Value);
-                    else
-                        isAdded[i] = true;
                 }
             }
         );
@@ -64,44 +64,39 @@ public sealed record WorldChanges(
         Dictionary<string, IReadOnlyDictionary<string, IComponent>> added = [];
         for (int i = 0; i < entities.Length; i++)
         {
-            if (isAdded[i])
-                added.Add(entities[i].Key, entities[i].Value);
-            else if (changes[i] is { } change)
+            if (changes[i] is { } change)
                 changed.Add(entities[i].Key, change);
+            else if (!was.ContainsKey(entities[i].Key))
+                added.Add(entities[i].Key, entities[i].Value);
         }
 
         ImmutableArray<string>.Builder gone = ImmutableArray.CreateBuilder<string>();
-        foreach (string key in was.Placed.Keys)
+        foreach (string key in was.Keys)
         {
-            if (!now.Placed.ContainsKey(key))
+            if (!now.ContainsKey(key))
                 gone.Add(key);
         }
 
-        return new WorldChanges(changed, added, gone.ToImmutable(), now.Made, now.IsPaused, now.TimeScale);
+        return new WorldChanges(changed, added, gone.ToImmutable(), [], IsPaused: false, TimeScale: 1);
     }
 
     /// <summary>
-    /// The entities that <paramref name="state"/> makes with these changes made on it: the placed first, then the
-    /// added, then the made.
+    /// The entities that the <paramref name="placed"/> entities make with these changes made on them: the placed first,
+    /// then the added, then the made.
     /// </summary>
     /// <remarks>
-    /// A change to an entity or a component that <paramref name="state"/> does not hold, because its files no longer
+    /// A change to an entity or a component that <paramref name="placed"/> does not hold, because its files no longer
     /// make it, is skipped. Safe from any thread.
     /// </remarks>
-    internal ImmutableArray<ImmutableArray<IComponent>> ApplyTo(WorldState state)
+    internal ImmutableArray<ImmutableArray<IComponent>> ApplyTo(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> placed
+    )
     {
         HashSet<string> gone = [.. Gone];
-        int destroyed = 0;
-        foreach (string key in gone)
-        {
-            if (state.Placed.ContainsKey(key))
-                destroyed++;
-        }
-
         ImmutableArray<ImmutableArray<IComponent>>.Builder entities = ImmutableArray.CreateBuilder<
             ImmutableArray<IComponent>
-        >(state.Placed.Count - destroyed + Added.Count + Made.Length);
-        foreach ((string key, IReadOnlyDictionary<string, IComponent> components) in state.Placed)
+        >();
+        foreach ((string key, IReadOnlyDictionary<string, IComponent> components) in placed)
         {
             if (gone.Contains(key))
                 continue;
@@ -121,7 +116,7 @@ public sealed record WorldChanges(
             entities.Add([.. components.Values]);
         }
 
-        return entities.MoveToImmutable();
+        return entities.ToImmutable();
     }
 
     private static EntityChange? Compare(

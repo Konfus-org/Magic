@@ -29,8 +29,5 @@ internal sealed record RegisteredGem(
     string Folder
 )
 {
-    /// <summary>
-    /// Each part's class.
-    /// </summary>
     public IEnumerable<Type> PartTypes => Parts.Select(part => part.PropertyType);
 }

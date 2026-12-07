@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.ForwardRendering;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.Impostors;
@@ -77,7 +77,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
 
     private uint _instancesVersion = uint.MaxValue;
 
-    internal Renderer(AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(Assets assets, IGraphicsApi gpu)
     {
         _gpu = gpu;
         _bakeVertex = PassShaders.GetEntry(assets, "Impostors/Bake", "BakeImpostorVertex", ShaderStage.Vertex);

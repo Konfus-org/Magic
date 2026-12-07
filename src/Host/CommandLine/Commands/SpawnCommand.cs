@@ -2,11 +2,11 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
 using System.Text.Json.Nodes;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Media;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -18,7 +18,7 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// It holds <c>wait loaded</c> while the prefab comes, and prints the ids of the entities that it made as JSON.
 /// </remarks>
-internal sealed class SpawnCommand(App app, World world, AssetManager assets)
+internal sealed class SpawnCommand(App app, World world, Assets assets)
 {
     /// <summary>
     /// How far in front of the player a prefab spawned without a place goes.

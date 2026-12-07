@@ -8,7 +8,7 @@
 module "ForwardRendering/Scene";
 import Core.Heap;
 
-// The twin of Magic.Assets.Vertex: 48 bytes.
+// The twin of Magic.Media.Vertex: 48 bytes.
 public struct Vertex
 {
     public float3 position;

@@ -3,11 +3,11 @@ using System.Drawing;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
@@ -59,7 +59,7 @@ public sealed class Renderer
 
     private readonly IGraphicsApi _gpu;
 
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
     private readonly Mailbox<SceneFrame> _frames = new();
 
@@ -143,7 +143,7 @@ public sealed class Renderer
         ForwardRenderingSettings settings,
         IShaderCompiler compiler,
         IGraphicsApi gpu,
-        AssetManager assets,
+        Assets assets,
         Files.IFileSystem files,
         EventCoordinator events,
         DebugViews debugViews

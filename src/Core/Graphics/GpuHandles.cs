@@ -28,21 +28,6 @@ public readonly record struct GpuTexture(uint Id)
 }
 
 /// <summary>
-/// An acceleration structure in the heap: a model's triangles, or instances of them, on GPUs that trace rays.
-/// </summary>
-/// <remarks>
-/// Shaders reach it by the id. An instance of a bottom-level one refers to it by its device
-/// <paramref name="Address"/>. A bottom-level one can move after it is built, as the GPU provider compacts it: use the
-/// handle that the latest ask gave.
-/// </remarks>
-public readonly record struct GpuAcceleration(uint Id, ulong Address)
-{
-    public static GpuAcceleration None => default;
-
-    public bool IsNone => Id == 0;
-}
-
-/// <summary>
 /// A sampler by its place in the bindless heap. <see cref="None"/> is no sampler.
 /// </summary>
 public readonly record struct GpuSampler(uint Id)

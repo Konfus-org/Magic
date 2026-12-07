@@ -2,10 +2,10 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 

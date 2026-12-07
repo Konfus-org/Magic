@@ -57,7 +57,7 @@ public sealed class ForwardRenderingSettings : ISettings
     /// <summary>
     /// The colour of <see cref="AmbientFloor"/>.
     /// </summary>
-    public Assets.Color AmbientFloorColor { get; set; } = new(1, 1, 1);
+    public Media.Color AmbientFloorColor { get; set; } = new(1, 1, 1);
 
     /// <summary>
     /// Metres at which the <c>ForwardRendering.Depth</c> debug view turns black.

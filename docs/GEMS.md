@@ -323,9 +323,8 @@ settings of the gem are in `VulkanGraphicsSettings`. `query Window` and `query R
 #### Resources
 
 - A shader reads each resource by the id in its handle.
-- The gem makes a texture, buffer, top-level acceleration structure or sampler at the first frame that asks for it by
-  name. It keeps the resource while frames ask for that name with the same description. A different description makes
-  the resource again.
+- The gem makes a texture, buffer or sampler at the first frame that asks for it by name. It keeps the resource
+  while frames ask for that name with the same description. A different description makes the resource again.
 - A buffer that a frame asks for at a different size keeps its contents, as much as fits.
 - The gem destroys a resource that no frame asked for in a few frames. A gem must ask each frame for all the resources
   that it reads.
@@ -341,13 +340,10 @@ settings of the gem are in `VulkanGraphicsSettings`. `query Window` and `query R
 - A pass is not in the frame until its shaders compile. If a shader fails, the gem logs the error and the pass stays
   out.
 
-#### GPU and ray queries
+#### GPU
 
 - The gem uses the fastest GPU that has Vulkan 1.3, bindless descriptors and dynamic rendering, and can show the
   window. The log names the GPU when the run starts.
-- If the GPU has ray queries, `GpuFeatures` says so. Then a frame can build a bottom-level acceleration structure over
-  triangles and a top-level one over instances.
-- After a bottom-level structure is built, the next frame compacts it. Its name then gives a new id and address.
 
 #### Window
 

@@ -300,16 +300,16 @@ public sealed class Ecs : Disposable, IEcs
         Stamp(alive);
     }
 
-    public EcsQuery Query() => new(GetWalk(All.Description, static (chunk, _) => All.Cut(chunk)));
+    public EcsQuery<EcsChunk> Query() => new(GetWalk(All.Description, static (chunk, _) => All.Cut(chunk)), 0);
 
-    public EcsQuery<T1> Query<T1>()
+    public EcsQuery<EcsChunk<T1>> Query<T1>()
         where T1 : unmanaged, IComponent => new(GetWalk(All<T1>.Description, All<T1>.Cut), _version++);
 
-    public EcsQuery<T1, T2> Query<T1, T2>()
+    public EcsQuery<EcsChunk<T1, T2>> Query<T1, T2>()
         where T1 : unmanaged, IComponent
         where T2 : unmanaged, IComponent => new(GetWalk(All<T1, T2>.Description, All<T1, T2>.Cut), _version++);
 
-    public EcsMutation<T1> Mutate<T1>()
+    public EcsQuery<EcsMutableChunk<T1>> Mutate<T1>()
         where T1 : unmanaged, IComponent
     {
         IEnumerable<EcsMutableChunk<T1>> walk = GetWalk(
@@ -318,10 +318,10 @@ public sealed class Ecs : Disposable, IEcs
         );
         Stamp(All<T1>.Description);
 
-        return new(walk);
+        return new(walk, 0);
     }
 
-    public EcsMutation<T1, T2> Mutate<T1, T2>()
+    public EcsQuery<EcsMutableChunk<T1, T2>> Mutate<T1, T2>()
         where T1 : unmanaged, IComponent
         where T2 : unmanaged, IComponent
     {
@@ -331,7 +331,7 @@ public sealed class Ecs : Disposable, IEcs
         );
         Stamp(All<T1, T2>.Description);
 
-        return new(walk);
+        return new(walk, 0);
     }
 
     public void MutateParallel<TState, T1>(in TState state, EcsChunkRun<TState, EcsMutableChunk<T1>> run)

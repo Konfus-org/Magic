@@ -2,8 +2,8 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.Debugging;
+using Magic.Media;
 
 namespace Magic.Graphics;
 
@@ -13,7 +13,7 @@ namespace Magic.Graphics;
 /// <remarks>
 /// <para>
 /// Core holds one graph. Each gem's step records into it, and Core gives the result of <see cref="Finish"/> to
-/// <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears, blits, readbacks and builds.
+/// <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears, blits and readbacks.
 /// </para>
 /// <para>
 /// Each method's parameters show which fields of a <see cref="GpuCommand"/> its kind reads. A gem that cannot record a
@@ -22,38 +22,24 @@ namespace Magic.Graphics;
 /// </remarks>
 public sealed class RenderGraph
 {
+    // This view's passes in stage order, and in the order recorded inside a stage.
     private readonly List<GpuPass> _passes = [];
 
-    /// <summary>
-    /// The uses of the frame's passes. The open pass's uses are those from <see cref="_openUses"/>.
-    /// </summary>
+    // The uses of the frame's passes. The open pass's uses start at _openUses.
     private readonly FrameList<GpuUse> _uses = new();
 
-    /// <summary>
-    /// The commands of the frame's passes. The open pass's commands are those from <see cref="_openCommands"/>.
-    /// </summary>
+    // The commands of the frame's passes. The open pass's commands start at _openCommands.
     private readonly FrameList<GpuCommand> _commands = new();
 
-    /// <summary>
-    /// The passes of the views before this one, in the order they run.
-    /// </summary>
+    // The passes of the views before this one, in the order they run.
     private readonly FrameList<GpuPass> _ordered = new();
 
-    /// <summary>
-    /// The index in <see cref="_ordered"/> of the first pass of each batch.
-    /// </summary>
+    // The index in _ordered of the first pass of each batch.
     private readonly FrameList<int> _batchStarts = new();
-
-    /// <summary>
-    /// The passes of this view, stage by stage, before they are put into batches.
-    /// </summary>
-    private readonly List<GpuPass> _byStage = [];
 
     private readonly PassBatches _batches = new();
 
-    /// <summary>
-    /// The names of the passes that <see cref="WarnIfWritesNothing"/> warned about, so each warns one time.
-    /// </summary>
+    // The names of the passes that WarnIfWritesNothing warned about, so each warns one time.
     private readonly HashSet<string> _warnedWritesNothing = [];
 
     private GpuPass? _pass;
@@ -62,15 +48,10 @@ public sealed class RenderGraph
 
     private int _openCommands;
 
-    /// <summary>
-    /// The GPU provider whose upload ring the graph stages into. Core sets it after the gems load; null while no gem
-    /// provides the GPU.
-    /// </summary>
+    // The GPU provider whose upload ring the graph uses. Null while no gem provides the GPU.
     internal IGraphicsApi? Gpu { get; set; }
 
-    /// <summary>
-    /// The gems' steps, which keep what failed in the frame. Core sets it after the gems load.
-    /// </summary>
+    // The gems' steps, which keep what failed in the frame.
     internal Rendering? Rendering { get; set; }
 
     /// <summary>
@@ -91,31 +72,6 @@ public sealed class RenderGraph
             }
         );
         PushConstants(constants);
-
-        return new ComputePass(this);
-    }
-
-    /// <summary>
-    /// Begins a compute pass that runs <paramref name="shader"/> with its bindings, which it reads and writes as their
-    /// kinds say. A dispatch ends it.
-    /// </summary>
-    public ComputePass Compute(string name, in BoundShader shader, RenderStage stage)
-    {
-        Begin(
-            new()
-            {
-                Name = name,
-                Stage = stage,
-                BoundShader = shader,
-            }
-        );
-        foreach (GpuBinding binding in shader.Bindings)
-        {
-            if (binding.Kind == GpuBindingKind.Texture)
-                Use(new GpuTexture(binding.Id), GpuAccess.ShaderRead);
-            else if (binding.Kind == GpuBindingKind.StorageTexture)
-                Use(new GpuTexture(binding.Id), GpuAccess.ShaderWrite);
-        }
 
         return new ComputePass(this);
     }
@@ -334,32 +290,7 @@ public sealed class RenderGraph
         EndPass();
     }
 
-    /// <summary>
-    /// Builds an acceleration structure: a bottom-level one over its triangles, a top-level one over the first
-    /// <paramref name="instanceCount"/> instances of its instance buffer.
-    /// </summary>
-    /// <remarks>
-    /// The build waits for each command before it, and each command after it waits for the build.
-    /// </remarks>
-    public void BuildAcceleration(GpuAcceleration acceleration, uint instanceCount = 0)
-    {
-        BeginTransfer(RenderStage.Prepare);
-        Add(
-            new()
-            {
-                Kind = GpuCommandKind.BuildAcceleration,
-                Id = acceleration.Id,
-                X = instanceCount,
-            }
-        );
-    }
-
-    /// <summary>
-    /// Takes the frame's passes, view by view and batch by batch, and empties the graph for the next frame.
-    /// </summary>
-    /// <remarks>
-    /// An open transfer pass ends. A compute or draw pass that was never ended is left out.
-    /// </remarks>
+    // Takes the frame's passes and empties the graph. A compute or draw pass that was never ended is left out.
     internal GpuCommands Finish()
     {
         OrderPasses();
@@ -376,48 +307,28 @@ public sealed class RenderGraph
         return commands;
     }
 
-    /// <summary>
-    /// Puts the passes recorded since the last call in the order they run, after those of every call before. Core
-    /// calls it between two views, so a view's passes all run before the next view's.
-    /// </summary>
-    /// <remarks>
-    /// The passes go stage by stage, in the order they were recorded within one. That order sets what each pass
-    /// depends on, and <see cref="PassBatches"/> then moves each pass as early as its uses let it.
-    /// </remarks>
+    // Puts this view's passes into batches after those of the views before. Core calls it between two views.
     internal void OrderPasses()
     {
         EndOpenPass();
-
-        // Each turn takes the lowest stage not yet taken, then its passes in the order they were recorded.
-        int taken = -1;
-        while (_byStage.Count < _passes.Count)
-        {
-            int stage = byte.MaxValue;
-            foreach (GpuPass pass in _passes)
-            {
-                if (pass.Stage.Order > taken && pass.Stage.Order < stage)
-                    stage = pass.Stage.Order;
-            }
-
-            foreach (GpuPass pass in _passes)
-            {
-                if (pass.Stage.Order == stage)
-                    _byStage.Add(pass);
-            }
-
-            taken = stage;
-        }
-
-        _batches.Order(CollectionsMarshal.AsSpan(_byStage), _ordered, _batchStarts);
-        _byStage.Clear();
+        _batches.Order(CollectionsMarshal.AsSpan(_passes), _ordered, _batchStarts);
         _passes.Clear();
     }
 
     internal void EndPass()
     {
-        GpuPass pass = _pass ?? throw new InvalidOperationException("No pass has begun.");
+        ThrowIfNotInPass();
+        GpuPass pass = _pass.GetValueOrDefault();
         WarnIfWritesNothing(pass);
-        _passes.Add(pass with { Uses = _uses.GetFrom(_openUses), Commands = _commands.GetFrom(_openCommands) });
+
+        // The pass goes after the last pass of its stage or of an earlier stage, so the passes stay in stage order.
+        int at = _passes.Count;
+        while (at > 0 && _passes[at - 1].Stage.Order > pass.Stage.Order)
+        {
+            at--;
+        }
+
+        _passes.Insert(at, pass with { Uses = _uses.GetFrom(_openUses), Commands = _commands.GetFrom(_openCommands) });
         _openUses = _uses.Count;
         _openCommands = _commands.Count;
         _pass = null;
@@ -432,17 +343,9 @@ public sealed class RenderGraph
     internal void PushConstants(in GpuConstants constants) =>
         Add(new() { Kind = GpuCommandKind.PushConstants, Constants = constants });
 
-    /// <summary>
-    /// Declares that the open pass touches <paramref name="resource"/> as <paramref name="access"/>: all levels of a
-    /// texture, or <paramref name="level"/> only.
-    /// </summary>
     internal void Use(GpuResource resource, GpuAccess access, int level = -1) =>
         AddUse(GetUse(resource, access, level));
 
-    /// <summary>
-    /// Declares that the open pass touches each of <paramref name="resources"/> as <paramref name="access"/>, all
-    /// levels of a texture.
-    /// </summary>
     internal void Use(scoped ReadOnlySpan<GpuResource> resources, GpuAccess access)
     {
         foreach (GpuResource resource in resources)
@@ -451,9 +354,7 @@ public sealed class RenderGraph
         }
     }
 
-    /// <summary>
-    /// Silently leaves out the open compute or draw pass of a gem that threw, as its failure is already told.
-    /// </summary>
+    // Leaves out the open compute or draw pass of a gem that threw. Its failure is already told.
     internal void LeaveOutOpenPass()
     {
         if (_pass is not { Kind: not GpuPassKind.Transfer })
@@ -485,10 +386,7 @@ public sealed class RenderGraph
             Level = level,
         };
 
-    /// <summary>
-    /// Gets room for <paramref name="bytes"/> in the frame's upload ring. Without room or a provider, it gives none and
-    /// tells the upload as failed.
-    /// </summary>
+    // With no room or no GPU provider, it gives none and tells the upload as failed.
     private GpuUpload BeginUpload(int bytes)
     {
         GpuUpload upload = Gpu is { } gpu ? gpu.BeginUpload(bytes) : default;
@@ -508,9 +406,7 @@ public sealed class RenderGraph
         _pass = pass;
     }
 
-    /// <summary>
-    /// Ends the open transfer pass, or leaves out a compute or draw pass that a gem began and never ended.
-    /// </summary>
+    // Ends the open transfer pass, or leaves out a compute or draw pass that a gem never ended.
     private void EndOpenPass()
     {
         if (_pass is not { } open)
@@ -527,22 +423,13 @@ public sealed class RenderGraph
         LeaveOutOpenPass();
     }
 
-    /// <summary>
-    /// Makes sure that a transfer pass of <paramref name="stage"/> is open: the one open, or a new one.
-    /// </summary>
     private void BeginTransfer(RenderStage stage)
     {
         if (_pass is not { Kind: GpuPassKind.Transfer } open || open.Stage != stage)
             Begin(new() { Name = "Transfers", Stage = stage });
     }
 
-    /// <summary>
-    /// Adds <paramref name="use"/> to a transfer pass of <paramref name="stage"/>: the open one, or a new one.
-    /// </summary>
-    /// <remarks>
-    /// A pass's barriers all come before its commands. So a new pass starts when the open one uses the same resource in
-    /// another way or wrote the same texture level. Uploads into one buffer share a pass, as each writes its own range.
-    /// </remarks>
+    // A pass's barriers come before all its commands, so a use that conflicts with the open pass starts a new one.
     private void UseInTransfer(in GpuUse use, RenderStage stage)
     {
         if (_pass is { Kind: GpuPassKind.Transfer } && IsUsedOtherwise(use))
@@ -568,9 +455,7 @@ public sealed class RenderGraph
         return false;
     }
 
-    /// <summary>
-    /// Adds the use to the open pass, unless its resource is <c>None</c> or the pass already holds the same use.
-    /// </summary>
+    // Leaves out a use of None, and a use that the pass holds already.
     private void AddUse(in GpuUse use)
     {
         ThrowIfNotInPass();
@@ -578,11 +463,7 @@ public sealed class RenderGraph
             _uses.Add(use);
     }
 
-    /// <summary>
-    /// Warns, one time for each pass name, about a compute or draw pass that dispatches or draws but declares no write
-    /// and no target: a write that its shader does through a heap id and that it does not declare is the likeliest
-    /// cause, and the graph cannot order the readers of what it writes. Debug builds only.
-    /// </summary>
+    // A pass with no declared write most likely writes through a heap id, and the graph cannot order its readers.
     [Conditional("DEBUG")]
     private void WarnIfWritesNothing(in GpuPass pass)
     {

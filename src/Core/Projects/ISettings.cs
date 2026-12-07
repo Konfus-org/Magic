@@ -9,7 +9,7 @@ namespace Magic.Projects;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Write each doc comment in plain text, because <see cref="SettingsManager"/> lists the property with it. A property can
+/// Write each doc comment in plain text, because <see cref="Settings"/> lists the property with it. A property can
 /// have a category of its own, and a <see cref="RequireRestartAttribute"/> when the gem reads it only when the gem is
 /// made.
 /// </para>

@@ -37,7 +37,7 @@ flowchart LR
     F --> G
 ```
 
-1. The gem registers `LevelsPreprocessor` with `AssetManager`. It runs on each model that loads, on a worker, and the
+1. The gem registers `LevelsPreprocessor` with `Assets`. It runs on each model that loads, on a worker, and the
    asset cache keeps its result under the version of the model.
 2. For each mesh, the preprocessor calls `meshopt_simplify` on the level before, with a target of half its indices
    and no error limit. The border of the mesh is free, so each leaf of a tree is made from fewer triangles. It

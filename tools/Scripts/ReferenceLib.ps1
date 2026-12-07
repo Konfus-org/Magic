@@ -21,6 +21,9 @@ $script:ProjectHashes = @{}
 # The poses that Get-TaggedPoses has asked Magic for, by project: one headless run of Magic a project a run.
 $script:TaggedPoses = @{}
 
+# The build that the headless runs of Magic use. VisualTests.ps1 sets it to its -Configuration.
+$script:RunConfiguration = 'Debug'
+
 # The scenes that Get-PlacedScene has asked Magic for, by project: one headless run of Magic a project a run.
 $script:PlacedScenes = @{}
 
@@ -139,7 +142,8 @@ function Get-TaggedPoses([string] $Project) {
     if ($script:TaggedPoses.ContainsKey($Project)) { return $script:TaggedPoses[$Project] }
     $out = Join-Path ([IO.Path]::GetTempPath()) "TaggedPoses-$([guid]::NewGuid()).json"
     try {
-        & (Join-Path $PSScriptRoot 'Run.ps1') -Headless -Project $Project -Seconds 420 -Commands @(
+        & (Join-Path $PSScriptRoot 'Run.ps1') -Headless -Configuration $script:RunConfiguration -Project $Project `
+            -Seconds 420 -Commands @(
             'wait loaded', "query domain --tags $script:ViewTag --out $out", 'exit') | Out-Null
         if (-not (Test-Path $out)) {
             throw "Magic printed no entity tagged '$script:ViewTag' of ${Project}: see the run's log above."
@@ -399,7 +403,8 @@ function Get-PlacedScene([string] $Project) {
     if ($script:PlacedScenes.ContainsKey($Project)) { return $script:PlacedScenes[$Project] }
     $out = Join-Path ([IO.Path]::GetTempPath()) "PlacedScene-$([guid]::NewGuid()).json"
     try {
-        & (Join-Path $PSScriptRoot 'Run.ps1') -Headless -Project $Project -Seconds 420 -Commands @(
+        & (Join-Path $PSScriptRoot 'Run.ps1') -Headless -Configuration $script:RunConfiguration -Project $Project `
+            -Seconds 420 -Commands @(
             'wait loaded', "query domain --digest --out $out", 'exit') | Out-Null
         if (-not (Test-Path $out)) { throw "Magic printed no digest of the domain of ${Project}: see the run's log above." }
         $digest = Read-Json $out

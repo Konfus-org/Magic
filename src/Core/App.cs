@@ -14,10 +14,7 @@ namespace Magic;
 /// </remarks>
 public sealed class App : Disposable, IRunOptions
 {
-    /// <summary>
-    /// Cancelled by <see cref="Exit"/> when the process must end, which also cancels the <see cref="Lifetime"/> of
-    /// each run.
-    /// </summary>
+    // Exit cancels it. That also cancels the Lifetime of each run.
     private readonly CancellationTokenSource _exiting;
 
     private CancellationTokenSource _lifetime;
@@ -30,8 +27,7 @@ public sealed class App : Disposable, IRunOptions
     }
 
     /// <summary>
-    /// The name that the window shows from the moment it opens: what <c>--name</c> on the command line gave, else the
-    /// name of the project that runs.
+    /// The name that the window shows: the value of <c>--name</c> on the command line, else the name of the project.
     /// </summary>
     /// <remarks>
     /// The gem that provides the window reads it as it makes the window, and shows nothing else.
@@ -44,7 +40,7 @@ public sealed class App : Disposable, IRunOptions
     } = string.Empty;
 
     /// <summary>
-    /// The project to run, as read from its <c>.magic</c> file, or null until a project is opened.
+    /// The project to run, as read from its <c>.magic</c> file, or null until a project opens.
     /// </summary>
     /// <remarks>
     /// If you set a different project, the run ends and Magic runs the new project next. If you set the same file
@@ -74,13 +70,8 @@ public sealed class App : Disposable, IRunOptions
     public IWindow? Window { get; internal set; }
 
     /// <summary>
-    /// The app that started Magic and keeps it running, or null when Magic runs alone. <c>--owner</c> on the command
-    /// line sets it.
+    /// The app that started Magic, or null when Magic runs alone. <c>--owner</c> on the command line sets it.
     /// </summary>
-    /// <remarks>
-    /// Magic exits when the owner stops sending. A gem can connect to <see cref="AppOwner.Port"/> to send data to the
-    /// owner.
-    /// </remarks>
     public AppOwner? Owner { get; internal set; }
 
     /// <summary>
@@ -105,7 +96,7 @@ public sealed class App : Disposable, IRunOptions
     }
 
     /// <summary>
-    /// Whether the process exits with 2 once an error is logged.
+    /// Whether the run exits with code 2 once an error is logged.
     /// </summary>
     public bool ShouldExitOnError { get; set; }
 
@@ -118,22 +109,14 @@ public sealed class App : Disposable, IRunOptions
     /// </remarks>
     public CancellationToken Lifetime => _lifetime.Token;
 
-    /// <summary>
-    /// Whether the process ends once the run does.
-    /// </summary>
+    // True after Exit: the process ends when the run ends.
     internal bool IsExiting => _exiting.IsCancellationRequested;
 
-    /// <summary>
-    /// Pumps the OS events on the platform thread while the run lasts. The gem that provides it owns it.
-    /// </summary>
+    // Pumps the OS events on the platform thread while the run lasts. The gem that provides it owns it.
     internal IPlatform? Platform { get; set; }
 
-    /// <summary>
-    /// Whether an error was logged while <see cref="ShouldExitOnError"/> is set.
-    /// </summary>
     internal bool HasFailed => ShouldExitOnError && Log.ErrorCount > 0;
 
-    /// <inheritdoc/>
     Log.Level IRunOptions.Verbosity
     {
         get => Log.MinLevel;
@@ -142,14 +125,10 @@ public sealed class App : Disposable, IRunOptions
 
     public void Exit() => _exiting.Cancel();
 
-    /// <summary>
-    /// Ends the run, and Magic then runs the project again from the start.
-    /// </summary>
+    // Ends the run. Magic then runs the project again from the start.
     internal void Restart() => _lifetime.Cancel();
 
-    /// <summary>
-    /// Starts a run with a new <see cref="Lifetime"/>, already cancelled if the process is exiting.
-    /// </summary>
+    // Gives the next run a new Lifetime. It is already cancelled if the process exits.
     internal void Start()
     {
         _lifetime.Dispose();
@@ -161,7 +140,5 @@ public sealed class App : Disposable, IRunOptions
 /// The app that started Magic and keeps it running, for example an editor. Magic exits when the owner stops sending.
 /// </summary>
 /// <param name="Name">The name of the owner, which the log shows.</param>
-/// <param name="Port">
-/// The port on this computer that the owner listens on. Core and the gems connect to it to talk to the owner.
-/// </param>
+/// <param name="Port">The port on this computer that the owner listens on. A gem can connect to it.</param>
 public sealed record AppOwner(string Name, int Port);

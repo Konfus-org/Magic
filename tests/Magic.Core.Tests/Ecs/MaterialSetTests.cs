@@ -1,5 +1,5 @@
-using Magic.Assets;
 using Magic.Ecs.Components;
+using Magic.Media;
 using Xunit;
 
 namespace Magic.Tests.Ecs;

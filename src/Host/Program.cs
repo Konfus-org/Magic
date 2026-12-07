@@ -2,11 +2,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime;
-using Magic.Assets;
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
@@ -85,12 +85,7 @@ internal static class Program
     /// it with the code and the assets until the subscription is disposed. Null when it has no code, or the code does not
     /// load.
     /// </summary>
-    private static Subscription? LoadProjectCode(
-        Project project,
-        string? path,
-        AssetManager assets,
-        Assemblies assemblies
-    )
+    private static Subscription? LoadProjectCode(Project project, string? path, Assets assets, Assemblies assemblies)
     {
         if (path is null)
             return null;
@@ -103,7 +98,7 @@ internal static class Program
             return null;
         }
 
-        assets.Register(code.Value);
+        assets.AddTypes(code.Value);
         Log.Info($"Loaded the code of {project.Name} from {path}.");
 
         return Assemblies.Register(code.Value);
@@ -124,7 +119,7 @@ internal static class Program
         // What outlasts a run: the app, which the commands set, the gems' settings, and the world as the last run saved
         // it. The app's own settings, which the console reads and sets, last as the app does.
         using App app = new();
-        SettingsManager settings = new(app, new FileSystem());
+        Settings settings = new(app, new FileSystem());
         using Subscription appSettings = settings.Register(app);
         Task<Result<byte[]>>? worldRestorePoint = null;
         string[]? launchCommands = commandLine;
@@ -152,7 +147,7 @@ internal static class Program
     /// </remarks>
     private static (int? ExitCode, Task<Result<byte[]>>? WorldRestorePoint) Run(
         App app,
-        SettingsManager settings,
+        Settings settings,
         string[]? launchCommands,
         Task<Result<byte[]>>? worldRestorePoint
     )
@@ -161,7 +156,7 @@ internal static class Program
         EventCoordinator events = new();
         Threads threads = new();
         Caches caches = new(files, app);
-        using AssetManager assets = new(files, caches, events, app);
+        using Assets assets = new(files, caches, events, app);
         using World world = new(assets, events, threads, app);
         Cli cli = new(app, settings, files, events, assets, world);
 
@@ -191,7 +186,7 @@ internal static class Program
         using Subscription worldSettings = settings.Register(world);
 
         // The project's folder comes first, as the first winning a path two directories have.
-        assets.Register(files.GetParent(project.Path));
+        assets.AddDirectory(IFileSystem.GetParent(project.Path));
 
         // The services, which the gems the project lists join as they are made.
         ServiceCollection services = [];
@@ -260,7 +255,7 @@ internal static class Program
 
         // The world is saved while the gems are still whole, for a restart of this same project; they end as this run
         // does, last made first.
-        Task<Result<byte[]>>? saved = app.IsExiting || app.Project != project ? null : world.SaveAsync();
+        Task<Result<byte[]>>? saved = app.IsExiting || app.Project != project ? null : world.StartSaveAsync();
         Log.Info($"Closing {project.Name} and {(app.IsExiting ? "exiting" : "restarting")}.");
 
         return (app.IsExiting ? 0 : null, saved);

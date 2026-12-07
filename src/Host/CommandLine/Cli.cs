@@ -3,11 +3,11 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
-using Magic.Assets;
 using Magic.CommandLine.Commands;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
@@ -39,14 +39,7 @@ internal sealed class Cli
 
     private readonly IFileSystem _files;
 
-    public Cli(
-        App app,
-        SettingsManager settings,
-        IFileSystem files,
-        EventCoordinator events,
-        AssetManager assets,
-        World world
-    )
+    public Cli(App app, Settings settings, IFileSystem files, EventCoordinator events, Assets assets, World world)
     {
         _files = files;
         _queue = new CommandQueue(events);
@@ -58,7 +51,7 @@ internal sealed class Cli
         // the gems' do, before the first line is parsed.
         Commands.Add(new OpenCommand(app, files, assets, world));
         Commands.Add(new AssetCommand(app, files, assets, _queue));
-        Commands.Add(new ScreenshotCommand(app, files, events));
+        Commands.Add(new ScreenshotCommand(app, events));
         Commands.Add(new SaveSettingsCommand(settings));
         Commands.Add(new BakeCommand(app, assets, _queue));
         Commands.Add(new ImportCommand(app, files, assets, _queue));

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using Magic.Utils;
 
 namespace Magic.Files;
@@ -8,16 +10,21 @@ namespace Magic.Files;
 /// </summary>
 public interface IFileSystem
 {
-    /// <summary>The path <paramref name="parts"/> name, joined with this OS's separator.</summary>
-    string Combine(params ReadOnlySpan<string> parts);
+    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "The one way to build a path.")]
+    static string Combine(params ReadOnlySpan<string> parts) => Path.Combine(parts);
 
-    /// <summary>The folder that holds <paramref name="path"/>; empty for a root.</summary>
-    string GetParent(string path);
+    /// <summary>
+    /// The folder that holds <paramref name="path"/>, or empty for a root.
+    /// </summary>
+    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "The one way to take a path apart.")]
+    static string GetParent(string path) => Path.GetDirectoryName(path) ?? string.Empty;
 
     bool FileExists(string path);
     bool DirectoryExists(string path);
 
-    /// <summary>When the file at <paramref name="path"/> was last written, in UTC.</summary>
+    /// <summary>
+    /// When the file at <paramref name="path"/> was last written, in UTC.
+    /// </summary>
     Result<DateTime> GetLastWriteTime(string path);
 
     /// <summary>
@@ -26,7 +33,6 @@ public interface IFileSystem
     /// </summary>
     Result<(long Length, long Ticks)> GetStamp(string path);
 
-    /// <summary>Sets when the file at <paramref name="path"/> was last written to now, and leaves what it holds.</summary>
     Result Touch(string path);
 
     Result CreateDirectory(string path);
@@ -34,17 +40,20 @@ public interface IFileSystem
     Result<string[]> EnumerateDirectories(string path);
     Result<string[]> ReadLines(string path);
 
-    /// <summary><see cref="ReadLines"/> without holding a thread while the disk works.</summary>
     Task<Result<string[]>> ReadLinesAsync(string path, CancellationToken cancel);
 
     Result<string> ReadText(string path);
 
-    /// <summary><see cref="ReadText"/> without holding a thread while the disk works.</summary>
     Task<Result<string>> ReadTextAsync(string path, CancellationToken cancel);
 
     Result<byte[]> ReadBytes(string path);
 
-    /// <summary><see cref="ReadBytes"/> without holding a thread while the disk works.</summary>
+    /// <summary>
+    /// The first <paramref name="count"/> bytes of the file at <paramref name="path"/>, or all of them when the file
+    /// is shorter.
+    /// </summary>
+    Result<byte[]> ReadBytes(string path, int count);
+
     Task<Result<byte[]>> ReadBytesAsync(string path, CancellationToken cancel);
 
     Result Write(string path, string contents);

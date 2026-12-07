@@ -2,10 +2,10 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Text;
 using System.Text.Json.Nodes;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -19,7 +19,7 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// It holds the lines after it until the asset is loaded, so what its importer makes is cached when the next line runs.
 /// </remarks>
-internal sealed class ImportCommand(App app, IFileSystem files, AssetManager assets, CommandQueue queue)
+internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, CommandQueue queue)
 {
     [ConsoleCommand(
         "import",
@@ -54,7 +54,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, AssetManager ass
 
         Load(
             file,
-            InProject(file) is { } held ? assets.MakeHandle(held, settings.Value)
+            InProject(file) is { } held ? assets.CreateSidecar(held, settings.Value)
                 : replace ? Replace(file, folder, settings.Value)
                 : Add(file, folder, settings.Value)
         );
@@ -95,12 +95,12 @@ internal sealed class ImportCommand(App app, IFileSystem files, AssetManager ass
         if (app.Project is not { } project)
             return null;
 
-        string directory = files.GetParent(project.Path);
+        string directory = IFileSystem.GetParent(project.Path);
         string under = Path.GetRelativePath(directory, file);
 
         return Path.IsPathRooted(under) || under.StartsWith("..", StringComparison.Ordinal)
             ? null
-            : files.Combine(directory, under);
+            : IFileSystem.Combine(directory, under);
     }
 
     // The folder under the project that takes the copy.
@@ -109,9 +109,9 @@ internal sealed class ImportCommand(App app, IFileSystem files, AssetManager ass
         if (app.Project is not { } project)
             return Result.Failure("no project is running to import a file into.");
 
-        string directory = files.GetParent(project.Path);
+        string directory = IFileSystem.GetParent(project.Path);
 
-        return Result.Success(folder is null ? directory : files.Combine(directory, folder));
+        return Result.Success(folder is null ? directory : IFileSystem.Combine(directory, folder));
     }
 
     // Copies the file in as an asset of its own and writes its .meta. A copy that gets no .meta is deleted again,
@@ -122,7 +122,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, AssetManager ass
         if (!directory.Ok)
             return Result.Failure(directory.Error);
 
-        string copy = files.Combine(directory.Value, Path.GetFileName(file));
+        string copy = IFileSystem.Combine(directory.Value, Path.GetFileName(file));
         if (files.FileExists(copy))
             return Result.Failure($"{copy} exists already, and --replace writes over it.");
 
@@ -130,7 +130,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, AssetManager ass
         if (!copied.Ok)
             return Result.Failure(copied.Error);
 
-        Result<IndexedFile> made = assets.MakeHandle(copy, settings);
+        Result<IndexedFile> made = assets.CreateSidecar(copy, settings);
         if (!made.Ok)
             files.Delete(copy);
 
@@ -138,14 +138,14 @@ internal sealed class ImportCommand(App app, IFileSystem files, AssetManager ass
     }
 
     // Writes the file over the asset of that name. The .meta beside it stays, so the asset keeps the id that every
-    // file which names it holds, and MakeHandle reads that .meta back.
+    // file which names it holds, and CreateSidecar reads that .meta back.
     private Result<IndexedFile> Replace(string file, string? folder, JsonObject settings)
     {
         Result<string> directory = Destination(folder);
         if (!directory.Ok)
             return Result.Failure(directory.Error);
 
-        string copy = files.Combine(directory.Value, Path.GetFileName(file));
+        string copy = IFileSystem.Combine(directory.Value, Path.GetFileName(file));
         if (!files.FileExists(copy + AssetIndex.Sidecar))
             return Result.Failure($"there is no asset at {copy} to replace, so import it without --replace.");
 
@@ -160,7 +160,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, AssetManager ass
 
         Result copied = Copy(file, copy);
 
-        return copied.Ok ? assets.MakeHandle(copy, settings) : Result.Failure(copied.Error);
+        return copied.Ok ? assets.CreateSidecar(copy, settings) : Result.Failure(copied.Error);
     }
 
     private Result Copy(string file, string copy)
@@ -168,7 +168,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, AssetManager ass
         if (!files.FileExists(file))
             return Result.Failure($"there is no file at {file}.");
 
-        Result copied = Result.FindFailure(files.CreateDirectory(files.GetParent(copy)), files.Copy(file, copy));
+        Result copied = Result.FindFailure(files.CreateDirectory(IFileSystem.GetParent(copy)), files.Copy(file, copy));
 
         return copied.Ok ? Result.Success() : Result.Failure($"{copy} was not written: {copied.Error}");
     }

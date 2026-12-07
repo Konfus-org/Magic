@@ -1,5 +1,5 @@
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 
@@ -15,7 +15,7 @@ public sealed class EntryPoint : Disposable, IGem
     /// Makes the gem's parts, and registers its debug views, <c>AmbientOcclusion.Raw</c> and <c>AmbientOcclusion.BentNormal</c>, which the forward pass draws from the
     /// gem's seam.
     /// </summary>
-    public EntryPoint(AssetManager assets, IGraphicsApi gpu, DebugViews debugViews)
+    public EntryPoint(Assets assets, IGraphicsApi gpu, DebugViews debugViews)
     {
         Renderer = new Renderer(assets, gpu);
         Track(

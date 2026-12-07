@@ -1,8 +1,8 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.ForwardRendering;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.ShadowMaps;
@@ -127,7 +127,7 @@ public sealed class Renderer
 
     private readonly List<string> _drawConstantNames = [];
 
-    internal Renderer(ShadowMapsSettings settings, AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(ShadowMapsSettings settings, Assets assets, IGraphicsApi gpu)
     {
         _settings = settings;
         _gpu = gpu;
@@ -777,7 +777,6 @@ public sealed class Renderer
                     ForwardStages.Shadows
                 )
                 .Reads(reads)
-                .Indirect(draws.Arguments, draws.Counts)
                 .DrawIndexedIndirectCount(draws.Indices, draws.Arguments, draws.Counts, _ranges);
         }
 
@@ -835,7 +834,6 @@ public sealed class Renderer
             .Reads(reads)
             .Reads(impostors.Table)
             .Reads(impostors.Reads.Span)
-            .Indirect(draws.ImpostorArguments, draws.ImpostorCounts)
             .DrawIndirectCount(
                 draws.ImpostorArguments,
                 draws.ImpostorCounts,

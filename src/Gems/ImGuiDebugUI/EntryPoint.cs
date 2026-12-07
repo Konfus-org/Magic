@@ -1,7 +1,7 @@
-using Magic.Assets;
 using Magic.Ecs;
 using Magic.Graphics;
 using Magic.Input;
+using Magic.Media;
 using Magic.Platform;
 using Magic.Projects;
 using Magic.Utils;
@@ -21,7 +21,7 @@ public sealed class EntryPoint : Disposable, IGem
     public EntryPoint(
         ImGuiDebugUISettings settings,
         App app,
-        AssetManager assets,
+        Assets assets,
         IEcs ecs,
         IGraphicsApi gpu,
         IInput? input = null,

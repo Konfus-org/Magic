@@ -2,10 +2,10 @@ using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics;
+using Magic.Media;
 
 namespace Magic.ForwardRendering;
 
@@ -18,8 +18,13 @@ namespace Magic.ForwardRendering;
 /// after rewrites them again so its previous transform catches up. When the renderers or what draws them change, all
 /// the rows are made again. Render thread.
 /// </remarks>
-internal sealed class Instances(AssetManager assets, Models models, Materials materials, Failures failures)
+internal sealed class Instances(Assets assets, Models models, Materials materials, Failures failures)
 {
+    // Read one time: a default that is missing logs an error on each read.
+    private readonly Handle<Material> _defaultMaterial = assets.GetDefault<Material>();
+
+    private readonly Handle<Model> _defaultModel = assets.GetDefault<Model>();
+
     private readonly Dictionary<Entity, Tracked> _tracked = [];
 
     private readonly List<Entity> _moved = [];
@@ -241,8 +246,6 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
         GroupMeshes.Clear();
         _groupIds.Clear();
         _batchIndices.Clear();
-        Handle<Material> defaultMaterial = assets.GetDefault<Material>();
-        Handle<Model> defaultModel = assets.GetDefault<Model>();
         foreach (Entity entity in _tracked.Keys)
         {
             ref Tracked tracked = ref CollectionsMarshal.GetValueRefOrNullRef(_tracked, entity);
@@ -257,7 +260,7 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
             bool isFailed = model.State == GpuState.Failed;
             string? modelError = model.Error;
             if (isFailed)
-                model = models.Get(defaultModel);
+                model = models.Get(_defaultModel);
 
             if (model.State != GpuState.Ready)
                 continue;
@@ -284,7 +287,7 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
                 {
                     MaterialInstance instance =
                         set.Count == 0
-                            ? new MaterialInstance { Handle = defaultMaterial }
+                            ? new MaterialInstance { Handle = _defaultMaterial }
                             : set[model.MaterialSlots[mesh]];
 
                     // A mesh whose slot is empty, when the renderer has materials, does not draw.

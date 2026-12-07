@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
-using Magic.Assets.Pipeline;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 
 namespace Magic.PostEffects;

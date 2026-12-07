@@ -2,10 +2,10 @@ using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
 using Magic.ForwardRendering;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 using static Magic.LevelsOfDetail.meshoptimizer;
 
@@ -15,7 +15,7 @@ namespace Magic.LevelsOfDetail;
 /// Makes the levels of detail of each mesh of a model with meshoptimizer's <c>meshopt_simplify</c>, as the model loads.
 /// </summary>
 /// <remarks>
-/// <see cref="AssetManager"/> caches the levels under the model's version, so a model is simplified once for each change
+/// <see cref="Assets"/> caches the levels under the model's version, so a model is simplified once for each change
 /// to its file. The chain follows meshoptimizer's README, "Simplification": each level is made from the level before,
 /// with about half its indices, and the chain stops when a step keeps more than <see cref="StallRatio"/> of the level
 /// before. The border of a mesh is free, so the simplifier makes each leaf of a tree from fewer triangles. The chain

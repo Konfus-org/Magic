@@ -58,7 +58,7 @@ internal sealed class DebugWindows : Disposable
     public DebugWindows(
         DebugToolsSettings settings,
         OpenWindows open,
-        SettingsManager settingsManager,
+        Settings allSettings,
         IDebugUI ui,
         IInput? input,
         World world
@@ -71,7 +71,7 @@ internal sealed class DebugWindows : Disposable
         _world = world;
         Track(() => _metrics?.Dispose());
         _stats = new StatsWindow(ui);
-        _settingsWindow = new SettingsWindow(ui, settingsManager);
+        _settingsWindow = new SettingsWindow(ui, allSettings);
     }
 
     /// <summary>

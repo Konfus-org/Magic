@@ -4,10 +4,10 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
@@ -25,7 +25,7 @@ namespace Magic.CSharpScripting;
 /// made or started, or a hook throws, the error is logged and the handle is taken off the entity. A behaviour far from
 /// the player's cameras updates less often (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
-public sealed class Runner(World world, AssetManager assets, IServiceProvider services) : Disposable, IHookIntoWorldSave
+public sealed class Runner(World world, Assets assets, IServiceProvider services) : Disposable, IHookIntoWorldSave
 {
     /// <summary>
     /// The state of a copy as JSON, which a save keeps and a copy from a save takes up.
@@ -82,18 +82,14 @@ public sealed class Runner(World world, AssetManager assets, IServiceProvider se
     internal void LateUpdate(in Frame frame) => Run(Hook.LateUpdate, frame);
 
     /// <inheritdoc/>
-    protected override void Dispose(bool disposing)
+    protected override void OnDispose()
     {
-        if (IsDisposed)
-            return;
-
         foreach (((Entity entity, _), Copy copy) in _attached)
         {
             End(entity, copy.Script);
         }
 
         _attached.Clear();
-        base.Dispose(disposing);
     }
 
     [SuppressMessage(

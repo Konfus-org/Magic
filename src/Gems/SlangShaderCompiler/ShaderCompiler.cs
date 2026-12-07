@@ -8,10 +8,10 @@ using System.IO.Hashing;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
@@ -72,7 +72,7 @@ public sealed partial class ShaderCompiler : Disposable, IShaderCompiler, ICache
     // PROTO: the cap of 4 is a guess, to tune from a measured cold load.
     private static readonly int _workerCount = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
 
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
     private readonly Caches _caches;
 
@@ -107,7 +107,7 @@ public sealed partial class ShaderCompiler : Disposable, IShaderCompiler, ICache
     /// </summary>
     private readonly Timer _idle;
 
-    internal ShaderCompiler(App app, AssetManager assets, Caches caches, SlangShaderCompilerSettings settings)
+    internal ShaderCompiler(App app, Assets assets, Caches caches, SlangShaderCompilerSettings settings)
     {
         // Tracked in creation order, so on disposal the stop below runs first, then the slots, then the meter.
         Track(_meter);

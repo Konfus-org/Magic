@@ -1,9 +1,9 @@
 using System.Numerics;
-using Magic.Assets;
 using Magic.CSharpScripting;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Input;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Worlds;
 
@@ -16,7 +16,7 @@ namespace Magic.SamplesShared.Resources.Scripts;
 /// <remarks>
 /// W, A, S and D move the camera, and Left Shift moves it faster. Mouse motion with the right button down turns it.
 /// </remarks>
-public sealed class CameraController(Entity owner, World world, IInput input, AssetManager assets) : IBehavior
+public sealed class CameraController(Entity owner, World world, IInput input, Assets assets) : IBehavior
 {
     private Handle<Script> _spin;
 

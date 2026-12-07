@@ -3,8 +3,8 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.ForwardRendering;
@@ -66,7 +66,7 @@ internal sealed class FailureBanner : Disposable
     private readonly Subscription _shader;
     private readonly DrawShaders _shaders;
 
-    internal FailureBanner(AssetManager assets, IGraphicsApi gpu)
+    internal FailureBanner(Assets assets, IGraphicsApi gpu)
     {
         _gpu = gpu;
 

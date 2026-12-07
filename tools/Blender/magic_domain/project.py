@@ -213,7 +213,7 @@ def program_state(program):
 
 def settings_state(project_path):
     """What an answer of Magic depends on in the settings of the project: the file that the engine keeps for this
-    user under the project's name, Settings.json (Projects/SettingsManager.cs). A setting saved in a run before this one
+    user under the project's name, Settings.json (Projects/Settings.cs). A setting saved in a run before this one
     stands there, and a query answers by it."""
     name = json.load(open(project_path, encoding='utf-8-sig')).get('name', '')
     folder = os.path.join(user_folder(), name)

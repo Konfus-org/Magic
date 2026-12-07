@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Ecs.Components;
 
@@ -106,9 +106,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
         return true;
     }
 
-    /// <summary>
-    /// The slot that holds <paramref name="script"/>, or -1 when none does.
-    /// </summary>
+    // The slot that holds the script, or -1 when none does.
     private readonly int Slot(Handle<Script> script)
     {
         ReadOnlySpan<ScriptSlot> held = this;

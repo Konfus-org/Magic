@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text.Json.Serialization;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Ecs.Components;
 
@@ -27,36 +27,24 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
 {
     public const int Capacity = MaterialSlots.Capacity;
 
-    /// <summary>
-    /// How long at least passes between two frees of the sets no renderer holds.
-    /// </summary>
+    // The shortest time between two sweeps.
     private static readonly TimeSpan _sweepInterval = TimeSpan.FromSeconds(0.25);
 
-    /// <summary>
-    /// The sets by id, which any thread reads; 0, the empty set, is none of them.
-    /// </summary>
+    // The sets by id, which any thread reads. 0, the empty set, is none of them.
     private static readonly ConcurrentDictionary<int, Stored> _byId = [];
 
-    /// <summary>
-    /// The ids of the sets read from files, by their slots: kept for the process.
-    /// </summary>
+    // The ids of the sets read from files, by their slots: kept for the process.
     private static readonly ConcurrentDictionary<Slots, int> _read = [];
 
-    /// <summary>
-    /// The ids of the sets made in code, by their slots: freed by <see cref="Sweep(IReadOnlySet{int})"/>.
-    /// </summary>
+    // The ids of the sets made in code, by their slots: freed by Sweep.
     private static readonly ConcurrentDictionary<Slots, int> _made = [];
 
-    /// <summary>
-    /// The ids live renderers hold, gathered for a sweep. Game thread.
-    /// </summary>
+    // The ids that live renderers hold, gathered for a sweep. Game thread.
     private static readonly HashSet<int> _held = [];
 
     private static int _lastId;
 
-    /// <summary>
-    /// How many sweeps have run. Game thread.
-    /// </summary>
+    // How many sweeps ran. Game thread.
     private static int _sweeps;
 
     private static long _sweptAt = Stopwatch.GetTimestamp();
@@ -215,9 +203,6 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
         }
     }
 
-    /// <summary>
-    /// The instances up to the last filled one, at most <see cref="Capacity"/>.
-    /// </summary>
     private static Slots ToSlots(ReadOnlySpan<MaterialInstance> instances)
     {
         int count = instances.Length;
@@ -243,9 +228,7 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
         return id;
     }
 
-    /// <summary>
-    /// A set's slots, compared by what they hold.
-    /// </summary>
+    // The slots of a set, compared by what they hold.
     private readonly struct Slots(ImmutableArray<MaterialInstance> all) : IEquatable<Slots>
     {
         private readonly int _hash = GetHash(all);
@@ -270,13 +253,7 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
         }
     }
 
-    /// <summary>
-    /// A held set, and the last sweep at which a renderer held it.
-    /// </summary>
-    /// <remarks>
-    /// When something asked for the set after that sweep, the sweep is the one before that ask. Use it on the game
-    /// thread; any thread can read the slots.
-    /// </remarks>
+    // A set, and the last sweep at which a renderer held it or something asked for it. Any thread reads the slots.
     private sealed class Stored(Slots slots)
     {
         public Slots Slots { get; } = slots;

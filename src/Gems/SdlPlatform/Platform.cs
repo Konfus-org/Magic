@@ -98,5 +98,5 @@ public sealed class Platform : Disposable, IPlatform
         } while (SDL_PollEvent(&sdlEvent));
     }
 
-    public void RevealFile(string file) => FileManager.Show(file, _files.GetParent(file));
+    public void RevealFile(string file) => FileManager.Show(file, IFileSystem.GetParent(file));
 }

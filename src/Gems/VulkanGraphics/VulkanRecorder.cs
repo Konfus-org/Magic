@@ -1,7 +1,7 @@
 using System.Text;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Graphics;
+using Magic.Media;
 using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics;
@@ -26,9 +26,7 @@ internal sealed unsafe class VulkanRecorder(
     private readonly List<VkBufferMemoryBarrier2> _bufferBarriers = [];
     private readonly List<VkImageMemoryBarrier2> _imageBarriers = [];
 
-    /// <summary>
-    /// The pipeline and group size of each pass of the frame, and how the pass is recorded.
-    /// </summary>
+    // The pipeline and group size of each pass of the frame, and how the pass is recorded.
     private readonly List<(GpuPipeline Pipeline, (uint X, uint Y, uint Z) GroupSize, Recording Recording)> _bound = [];
 
     /// <summary>
@@ -46,9 +44,8 @@ internal sealed unsafe class VulkanRecorder(
         foreach (GpuPass pass in commands.Passes.Span)
         {
             VulkanShader? shader = pass.Shader is { } entry ? shaders.Get(entry) : null;
-            GpuPipeline pipeline =
-                pass.DrawShaders is { } drawn ? shaders.Get(drawn, pass.Targets)
-                : pass.BoundShader is { } bound ? shaders.Get(bound)
+            GpuPipeline pipeline = pass.DrawShaders is { } drawn
+                ? shaders.Get(drawn, pass.Targets)
                 : shader?.Pipeline ?? GpuPipeline.None;
             Recording recording =
                 pass.Kind == GpuPassKind.Transfer || !pipeline.IsNone ? Recording.Recorded
@@ -159,10 +156,7 @@ internal sealed unsafe class VulkanRecorder(
         device.Api.vkCmdCopyBuffer(cmd, from.Buffer, to.Buffer, 1, &region);
     }
 
-    /// <summary>
-    /// Whether a draw into <paramref name="targets"/> clears any of them. A discard writes nothing, so it does not
-    /// count.
-    /// </summary>
+    // A discard writes nothing, so it does not count as a clear.
     private static bool IsClearing(in GpuRenderTargets targets)
     {
         foreach (GpuTarget color in targets.Colors)
@@ -179,9 +173,7 @@ internal sealed unsafe class VulkanRecorder(
     private static VkImageSubresourceRange GetRange(VulkanTexture texture) =>
         new(texture.Description.Format.ToAspect(), 0, (uint)texture.Description.Levels, 0, 1);
 
-    /// <summary>
-    /// Logs that a copy was not recorded because a resource it names has left the heap, so its data is lost.
-    /// </summary>
+    // The copy is lost, as a resource that it names has left the heap.
     private static void LogMissing(string kind, in GpuCommand command) =>
         Log.Error(
             $"A {kind} of {command.Size} bytes from {command.Id} to {command.Id2} names a resource that has left the heap."
@@ -197,9 +189,7 @@ internal sealed unsafe class VulkanRecorder(
             Math.Max(1u, (uint)texture.Description.Depth >> (int)level)
         );
 
-    /// <summary>
-    /// Records one pass whose barriers are in: a debug group with a timestamp at each end, and its commands.
-    /// </summary>
+    // Records a pass whose barriers are in, inside a debug group with a timestamp at each end.
     private void RecordPass(
         VulkanFrames.Frame frame,
         in GpuPass pass,
@@ -217,15 +207,9 @@ internal sealed unsafe class VulkanRecorder(
         if (made is not null)
             api.vkCmdBindPipeline(cmd, made.BindPoint, made.Pipeline);
 
-        if (pass.BoundShader is not { } boundShader)
-            RunAll(frame, pass, groupSize);
-        else
+        foreach (GpuCommand command in pass.Commands.Span)
         {
-            if (made is not null && Bind(frame, boundShader, made))
-                RunAll(frame, pass, groupSize);
-
-            // The heap's set again, which the bound shader's sets replaced.
-            api.vkCmdBindDescriptorSets(cmd, VkPipelineBindPoint.Compute, heap.PipelineLayout, 0, heap.Set);
+            Run(cmd, command, groupSize);
         }
 
         if (isDrawing)
@@ -235,10 +219,7 @@ internal sealed unsafe class VulkanRecorder(
         EndGroup(cmd);
     }
 
-    /// <summary>
-    /// Records only the clears of a draw pass whose shaders are not built yet: its rendering begins, with the loads of
-    /// its targets, and ends with no draw.
-    /// </summary>
+    // For a draw pass whose shaders are not built yet: it begins and ends its rendering, so its targets clear.
     private void RecordClears(VkCommandBuffer cmd, in GpuPass pass)
     {
         BeginGroup(cmd, $"{pass.Name} (clear only)");
@@ -267,9 +248,6 @@ internal sealed unsafe class VulkanRecorder(
             device.InstanceApi.vkCmdEndDebugUtilsLabelEXT(cmd);
     }
 
-    /// <summary>
-    /// Adds the barriers that <paramref name="uses"/> need, from what each resource was last used as.
-    /// </summary>
     private void AddBarriers(ReadOnlySpan<GpuUse> uses)
     {
         foreach (GpuUse use in uses)
@@ -292,10 +270,7 @@ internal sealed unsafe class VulkanRecorder(
         }
     }
 
-    /// <summary>
-    /// Adds the barriers that the target uses among <paramref name="uses"/> need: those of a pass that records only its
-    /// clears.
-    /// </summary>
+    // For a pass that records only its clears.
     private void AddTargetBarriers(ReadOnlySpan<GpuUse> uses)
     {
         foreach (GpuUse use in uses)
@@ -319,12 +294,7 @@ internal sealed unsafe class VulkanRecorder(
         );
     }
 
-    /// <summary>
-    /// Adds a barrier for one level, or for each run of levels last used alike, from their last use and its layout.
-    /// </summary>
-    /// <remarks>
-    /// A read after the same read needs no barrier.
-    /// </remarks>
+    // One barrier for each run of levels last used alike. A read after the same read needs none.
     private void AddImageBarrier(VulkanTexture texture, int level, GpuAccess access)
     {
         bool isDepth = texture.Description.Format.IsDepth;
@@ -370,9 +340,7 @@ internal sealed unsafe class VulkanRecorder(
         }
     }
 
-    /// <summary>
-    /// Puts in the barriers added, as one call; false when there are none.
-    /// </summary>
+    // Puts in the barriers added, as one call. False when there are none.
     private bool Flush(VkCommandBuffer cmd)
     {
         if (_bufferBarriers.Count == 0 && _imageBarriers.Count == 0)
@@ -398,10 +366,7 @@ internal sealed unsafe class VulkanRecorder(
         return true;
     }
 
-    /// <summary>
-    /// Begins drawing into the pass's targets, with a viewport and scissor that cover them; false when a target is
-    /// gone, which skips the pass's draws.
-    /// </summary>
+    // False when a target is gone, which skips the pass's draws.
     private bool BeginRendering(VkCommandBuffer cmd, in GpuPass pass)
     {
         GpuRenderTargets targets = pass.Targets;
@@ -478,120 +443,13 @@ internal sealed unsafe class VulkanRecorder(
         }
     }
 
-    /// <summary>
-    /// Sets a viewport with +Y up.
-    /// </summary>
-    /// <remarks>
-    /// Vulkan's viewport grows downward, so it is flipped. This keeps clockwise triangles clockwise.
-    /// </remarks>
+    // Vulkan's viewport grows down, so it is flipped to +Y up. Clockwise triangles stay clockwise.
     private void SetViewport(VkCommandBuffer cmd, uint x, uint y, uint width, uint height) =>
         device.Api.vkCmdSetViewport(cmd, x, y + height, width, -(float)height, 0, 1);
 
-    private void RunAll(VulkanFrames.Frame frame, in GpuPass pass, (uint X, uint Y, uint Z) groupSize)
+    // The group size is that of the pass's shader, or one for a pass without a shader.
+    private void Run(VkCommandBuffer cmd, in GpuCommand command, (uint X, uint Y, uint Z) groupSize)
     {
-        foreach (GpuCommand command in pass.Commands.Span)
-        {
-            Run(frame, command, groupSize);
-        }
-    }
-
-    /// <summary>
-    /// Writes a bound shader's resources into new sets of the frame's pool and binds them; false, and nothing bound,
-    /// when a resource or the pool's room is missing.
-    /// </summary>
-    private bool Bind(VulkanFrames.Frame frame, in BoundShader shader, VulkanPipeline pipeline)
-    {
-        VkDeviceApi api = device.Api;
-        int sets = pipeline.SetLayouts.Length;
-        VkDescriptorSet* allocated = stackalloc VkDescriptorSet[sets];
-        fixed (VkDescriptorSetLayout* layouts = pipeline.SetLayouts)
-        {
-            VkDescriptorSetAllocateInfo allocateInfo = new()
-            {
-                descriptorPool = frame.Descriptors,
-                descriptorSetCount = (uint)sets,
-                pSetLayouts = layouts,
-            };
-            VkResult result = api.vkAllocateDescriptorSets(&allocateInfo, allocated);
-            if (result != VkResult.Success)
-            {
-                Log.Error($"The frame has no room for the sets of {shader.EntryPoint}: {result}.");
-
-                return false;
-            }
-        }
-
-        int count = shader.Bindings.Length;
-        VkWriteDescriptorSet* writes = stackalloc VkWriteDescriptorSet[count];
-        VkDescriptorImageInfo* images = stackalloc VkDescriptorImageInfo[count];
-        VkDescriptorBufferInfo* buffers = stackalloc VkDescriptorBufferInfo[count];
-        for (int i = 0; i < count; i++)
-        {
-            GpuBinding binding = shader.Bindings[i];
-            writes[i] = new VkWriteDescriptorSet
-            {
-                dstSet = allocated[binding.Set],
-                dstBinding = binding.Slot,
-                descriptorCount = 1,
-                descriptorType = binding.Kind.ToVulkan(),
-                pImageInfo = &images[i],
-                pBufferInfo = &buffers[i],
-            };
-            VulkanTexture? texture = binding.Kind is GpuBindingKind.Texture or GpuBindingKind.StorageTexture
-                ? resources.Textures[binding.Id]
-                : null;
-            if (binding.Kind == GpuBindingKind.Sampler && resources.Samplers[binding.Id] is { } sampler)
-            {
-                images[i] = new VkDescriptorImageInfo { sampler = sampler };
-            }
-            else if (binding.Kind == GpuBindingKind.Constants && resources.Buffers[binding.Id] is { } buffer)
-            {
-                buffers[i] = new VkDescriptorBufferInfo
-                {
-                    buffer = buffer.Buffer,
-                    offset = binding.Offset,
-                    range = binding.Size,
-                };
-            }
-            else if (texture is not null)
-            {
-                bool isRead = binding.Kind == GpuBindingKind.Texture;
-                images[i] = new VkDescriptorImageInfo
-                {
-                    imageView = texture.View,
-                    imageLayout = isRead ? VkImageLayout.ShaderReadOnlyOptimal : VkImageLayout.General,
-                };
-            }
-            else
-            {
-                Log.Error($"{shader.EntryPoint} is left out: its {binding.Kind} {binding.Id} is not in the heap.");
-
-                return false;
-            }
-        }
-
-        api.vkUpdateDescriptorSets((uint)count, writes, 0, null);
-        api.vkCmdBindDescriptorSets(
-            frame.CommandBuffer,
-            VkPipelineBindPoint.Compute,
-            pipeline.Layout,
-            0,
-            (uint)sets,
-            allocated,
-            0,
-            null
-        );
-
-        return true;
-    }
-
-    /// <summary>
-    /// Records <paramref name="command"/>, a dispatch of threads in groups of <paramref name="groupSize"/>: the group
-    /// size of the pass's shader, or one for a pass without a shader.
-    /// </summary>
-    private void Run(VulkanFrames.Frame frame, in GpuCommand command, (uint X, uint Y, uint Z) groupSize)
-    {
-        VkCommandBuffer cmd = frame.CommandBuffer;
         VkDeviceApi api = device.Api;
         switch (command.Kind)
         {
@@ -790,84 +648,9 @@ internal sealed unsafe class VulkanRecorder(
                     api.vkCmdFillBuffer(cmd, filled.Buffer, 0, ulong.MaxValue, 0);
 
                 break;
-            case GpuCommandKind.BuildAcceleration:
-                if (resources.Accelerations[command.Id] is { } acceleration)
-                    Build(frame, acceleration, command.X);
-                else
-                    Log.Warn($"Acceleration structure {command.Id} is gone and is not built.");
-
-                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(command), command.Kind, "There is no such command.");
         }
-    }
-
-    /// <summary>
-    /// Builds an acceleration structure between two barriers over all work.
-    /// </summary>
-    /// <remarks>
-    /// The copies that filled its inputs land first, and what traces through it later waits for it. For a bottom-level
-    /// structure, it then queries the compacted size, so that a later frame can compact it.
-    /// </remarks>
-    private void Build(VulkanFrames.Frame frame, VulkanAcceleration acceleration, uint instanceCount)
-    {
-        // A compacted copy is built already, over the same triangles, and has no scratch to build again with.
-        if (acceleration.Scratch is not { } scratch)
-            return;
-
-        VkCommandBuffer cmd = frame.CommandBuffer;
-        VkMemoryBarrier2 before = new()
-        {
-            srcStageMask = VkPipelineStageFlags2.AllCommands,
-            srcAccessMask = VkAccessFlags2.MemoryWrite | VkAccessFlags2.MemoryRead,
-            dstStageMask = VkPipelineStageFlags2.AccelerationStructureBuildKHR,
-            dstAccessMask =
-                VkAccessFlags2.AccelerationStructureReadKHR
-                | VkAccessFlags2.AccelerationStructureWriteKHR
-                | VkAccessFlags2.ShaderRead,
-        };
-        VkDependencyInfo beforeInfo = new() { memoryBarrierCount = 1, pMemoryBarriers = &before };
-        device.Api.vkCmdPipelineBarrier2(cmd, &beforeInfo);
-
-        int count = acceleration.Geometries.Length;
-        VkAccelerationStructureBuildRangeInfoKHR[] ranges = new VkAccelerationStructureBuildRangeInfoKHR[count];
-        for (int i = 0; i < count; i++)
-        {
-            uint primitives =
-                acceleration.Type == VkAccelerationStructureTypeKHR.TopLevel
-                    ? Math.Min(instanceCount, acceleration.PrimitiveCounts[i])
-                    : acceleration.PrimitiveCounts[i];
-            ranges[i] = new VkAccelerationStructureBuildRangeInfoKHR { primitiveCount = primitives };
-        }
-
-        fixed (VkAccelerationStructureGeometryKHR* geometries = acceleration.Geometries)
-        fixed (VkAccelerationStructureBuildRangeInfoKHR* rangesPointer = ranges)
-        {
-            VkAccelerationStructureBuildGeometryInfoKHR info = new()
-            {
-                type = acceleration.Type,
-                flags = VulkanAcceleration.GetBuildFlags(acceleration.Type),
-                mode = VkBuildAccelerationStructureModeKHR.Build,
-                dstAccelerationStructure = acceleration.Handle,
-                geometryCount = (uint)count,
-                pGeometries = geometries,
-                scratchData = new VkDeviceOrHostAddressKHR { deviceAddress = scratch.Address },
-            };
-            VkAccelerationStructureBuildRangeInfoKHR* rangesList = rangesPointer;
-            device.Api.vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &rangesList);
-        }
-
-        VkMemoryBarrier2 after = new()
-        {
-            srcStageMask = VkPipelineStageFlags2.AccelerationStructureBuildKHR,
-            srcAccessMask = VkAccessFlags2.AccelerationStructureWriteKHR,
-            dstStageMask = VkPipelineStageFlags2.AllCommands,
-            dstAccessMask = VkAccessFlags2.AccelerationStructureReadKHR | VkAccessFlags2.ShaderRead,
-        };
-        VkDependencyInfo afterInfo = new() { memoryBarrierCount = 1, pMemoryBarriers = &after };
-        device.Api.vkCmdPipelineBarrier2(cmd, &afterInfo);
-        if (acceleration.Type == VkAccelerationStructureTypeKHR.BottomLevel)
-            frame.WriteCompactedSize(acceleration);
     }
 
     /// <summary>
@@ -875,20 +658,11 @@ internal sealed unsafe class VulkanRecorder(
     /// </summary>
     private enum Recording : byte
     {
-        /// <summary>
-        /// In full.
-        /// </summary>
         Recorded,
 
-        /// <summary>
-        /// Only the clears of its targets: a draw pass whose shaders are not built yet, so that what it clears is
-        /// still cleared.
-        /// </summary>
+        // Only the clears of a draw pass whose shaders are not built yet, so that what it clears is still cleared.
         ClearsOnly,
 
-        /// <summary>
-        /// Not at all.
-        /// </summary>
         LeftOut,
     }
 }

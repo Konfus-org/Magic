@@ -2,10 +2,10 @@ using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.ForwardRendering;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -35,7 +35,7 @@ public sealed class Renderer : Disposable, IRender<LodInputs, MeshLods>
 
     private static readonly int _rowBytes = Unsafe.SizeOf<GpuMeshLods>();
 
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
     private readonly IGraphicsApi _gpu;
 
@@ -70,7 +70,7 @@ public sealed class Renderer : Disposable, IRender<LodInputs, MeshLods>
     /// </summary>
     private int _indexCount;
 
-    internal Renderer(AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(Assets assets, IGraphicsApi gpu)
     {
         _assets = assets;
         _gpu = gpu;

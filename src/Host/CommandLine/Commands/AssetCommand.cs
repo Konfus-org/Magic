@@ -1,7 +1,7 @@
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -15,7 +15,7 @@ namespace Magic.CommandLine.Commands;
 /// A tool that makes an asset of its own, as the Blender add-on makes a material, makes it here, then writes its
 /// values with <c>set</c> and <c>export</c>: the type and the format stay Magic's.
 /// </remarks>
-internal sealed class AssetCommand(App app, IFileSystem files, AssetManager assets, CommandQueue queue)
+internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, CommandQueue queue)
 {
     [ConsoleCommand(
         "new asset",
@@ -31,7 +31,7 @@ internal sealed class AssetCommand(App app, IFileSystem files, AssetManager asse
         if (!CommandLookups.IsProjectOpen(app, "make an asset of"))
             return;
 
-        // The export writes over a file, and MakeHandle keeps the .meta beside one, so a new asset over an asset
+        // The export writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
         // that exists would take every value of it away.
         if (files.FileExists(file))
         {
@@ -72,7 +72,7 @@ internal sealed class AssetCommand(App app, IFileSystem files, AssetManager asse
                 return;
             }
 
-            Result<IndexedFile> made = assets.MakeHandle(file, []);
+            Result<IndexedFile> made = assets.CreateSidecar(file, []);
             if (made.Ok)
                 CommandLookups.PrintAsset(made.Value);
             else

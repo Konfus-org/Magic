@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
-using Magic.Assets;
 using Magic.Debugging;
+using Magic.Media;
 
 namespace Magic.ImGuiDebugUI;
 

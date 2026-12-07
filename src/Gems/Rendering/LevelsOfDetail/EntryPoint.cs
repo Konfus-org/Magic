@@ -1,5 +1,5 @@
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 
@@ -11,7 +11,7 @@ namespace Magic.LevelsOfDetail;
 /// </summary>
 public sealed class EntryPoint : Disposable, IGem
 {
-    public EntryPoint(AssetManager assets, IGraphicsApi gpu)
+    public EntryPoint(Assets assets, IGraphicsApi gpu)
     {
         Renderer = new Renderer(assets, gpu);
         Track(Renderer);

@@ -39,7 +39,7 @@ public static class Metrics
     public const string HookTag = "magic.core.gem.hook";
 
     /// <summary>
-    /// One of Core's own steps in the run's loop.
+    /// The name of the step, such as <c>World</c>.
     /// </summary>
     public const string StepTag = "magic.core.step";
 
@@ -99,8 +99,8 @@ public static class Metrics
         Meter.CreateHistogram<double>(WorldLoadDuration, "s", "One phase of a world's load, save or restore.");
 
     /// <summary>
-    /// <paramref name="value"/> in <paramref name="unit"/> as text: seconds as milliseconds, because most of what a frame
-    /// times takes far less than one; bytes as megabytes; and a count, whose unit is in braces, with no unit.
+    /// Writes <paramref name="value"/> in <paramref name="unit"/> as text: seconds as milliseconds and bytes as
+    /// megabytes. A count, whose unit is in braces, has no unit in the text.
     /// </summary>
     public static string Format(double value, string unit) =>
         unit switch

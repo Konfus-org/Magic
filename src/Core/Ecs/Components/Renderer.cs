@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Ecs.Components;
 

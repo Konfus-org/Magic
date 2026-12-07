@@ -1,6 +1,6 @@
 using System.Diagnostics.Metrics;
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 
@@ -17,7 +17,7 @@ public sealed class EntryPoint : Disposable, IGem
 {
     private readonly Meter _meter = new("Magic.Gems.PostEffects");
 
-    public EntryPoint(IGraphicsApi gpu, AssetManager assets)
+    public EntryPoint(IGraphicsApi gpu, Assets assets)
     {
         Renderer = new Renderer(gpu, assets);
         _meter.CreateObservableGauge(

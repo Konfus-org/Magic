@@ -1,9 +1,9 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.ForwardRendering;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.SkyLight;
@@ -94,7 +94,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
     /// </summary>
     private uint _frame;
 
-    internal Renderer(AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(Assets assets, IGraphicsApi gpu)
     {
         _gpu = gpu;
         _copy = PassShaders.GetEntry(assets, "SkyLight/Copy", "copy");

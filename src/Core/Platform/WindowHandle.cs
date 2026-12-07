@@ -5,9 +5,6 @@ namespace Magic.Platform;
 /// </summary>
 public enum WindowSystem : byte
 {
-    /// <summary>
-    /// There is no window.
-    /// </summary>
     None,
     Windows,
     X11,

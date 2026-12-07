@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.ForwardRendering;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.TemporalAntiAliasing;
@@ -33,7 +33,7 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
 
     private readonly ShaderEntry _resolve;
 
-    internal Renderer(IGraphicsApi gpu, AssetManager assets)
+    internal Renderer(IGraphicsApi gpu, Assets assets)
     {
         _gpu = gpu;
         _resolve = PassShaders.GetEntry(assets, "TemporalAntiAliasing/Taa", "taa");

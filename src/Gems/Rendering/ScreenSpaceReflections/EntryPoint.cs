@@ -1,5 +1,5 @@
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 
@@ -14,7 +14,7 @@ public sealed class EntryPoint : Disposable, IGem
     /// Makes the gem's parts, and registers its debug view, <c>ScreenSpaceReflections.Raw</c>: the reflected light
     /// alone, which its pass writes in place of the lit picture.
     /// </summary>
-    public EntryPoint(AssetManager assets, IGraphicsApi gpu, DebugViews debugViews)
+    public EntryPoint(Assets assets, IGraphicsApi gpu, DebugViews debugViews)
     {
         Renderer = new Renderer(assets, gpu);
         Track(debugViews.Register(Renderer.RawView));

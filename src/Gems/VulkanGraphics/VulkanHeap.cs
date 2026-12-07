@@ -25,11 +25,6 @@ internal sealed unsafe class VulkanHeap : Disposable
     public const uint Samplers = 256;
 
     /// <summary>
-    /// The most acceleration structures the heap holds, on a GPU that traces rays.
-    /// </summary>
-    public const uint Accelerations = 256;
-
-    /// <summary>
     /// Mip levels each texture has room for in the storage arrays: level n of texture t is at t * this + n.
     /// </summary>
     public const uint LevelsPerTexture = 16;
@@ -58,19 +53,16 @@ internal sealed unsafe class VulkanHeap : Disposable
 
     private const uint SamplerBinding = 10;
 
-    private const uint AccelerationBinding = 11;
-
     private readonly VkDeviceApi _api;
 
     private readonly VkDescriptorSetLayout _layout;
 
     private readonly VkDescriptorPool _pool;
 
-    public VulkanHeap(VkDeviceApi api, bool hasAcceleration)
+    public VulkanHeap(VkDeviceApi api)
     {
         _api = api;
         uint levels = Textures * LevelsPerTexture;
-        // The acceleration structures join only when the GPU traces rays, as their descriptor type needs its extension.
         Span<VkDescriptorSetLayoutBinding> bindings =
         [
             Binding(BufferBinding, VkDescriptorType.StorageBuffer, Buffers),
@@ -80,10 +72,7 @@ internal sealed unsafe class VulkanHeap : Disposable
             Binding(Storage2DBinding, VkDescriptorType.StorageImage, levels),
             Binding(Storage3DBinding, VkDescriptorType.StorageImage, levels),
             Binding(SamplerBinding, VkDescriptorType.Sampler, Samplers),
-            Binding(AccelerationBinding, VkDescriptorType.AccelerationStructureKHR, Accelerations),
         ];
-        if (!hasAcceleration)
-            bindings = bindings[..^1];
 
         Span<VkDescriptorBindingFlags> flags = stackalloc VkDescriptorBindingFlags[bindings.Length];
         flags.Fill(
@@ -109,16 +98,15 @@ internal sealed unsafe class VulkanHeap : Disposable
             _api.vkCreateDescriptorSetLayout(&layoutInfo, out _layout).ThrowIfFailed("the heap's layout");
         }
 
+        Track(() => _api.vkDestroyDescriptorSetLayout(_layout));
+
         Span<VkDescriptorPoolSize> sizes =
         [
             new(VkDescriptorType.StorageBuffer, Buffers),
             new(VkDescriptorType.SampledImage, Textures * 3),
             new(VkDescriptorType.StorageImage, levels * 2),
             new(VkDescriptorType.Sampler, Samplers),
-            new(VkDescriptorType.AccelerationStructureKHR, Accelerations),
         ];
-        if (!hasAcceleration)
-            sizes = sizes[..^1];
 
         fixed (VkDescriptorPoolSize* sizesPointer = sizes)
         {
@@ -131,6 +119,8 @@ internal sealed unsafe class VulkanHeap : Disposable
             };
             _api.vkCreateDescriptorPool(&poolInfo, out _pool).ThrowIfFailed("the heap's pool");
         }
+
+        Track(() => _api.vkDestroyDescriptorPool(_pool));
 
         VkDescriptorSetLayout layout = _layout;
         VkDescriptorSetAllocateInfo setInfo = new()
@@ -159,6 +149,7 @@ internal sealed unsafe class VulkanHeap : Disposable
         _api.vkCreatePipelineLayout(&pipelineLayoutInfo, out VkPipelineLayout pipelineLayout)
             .ThrowIfFailed("the pipeline layout");
         PipelineLayout = pipelineLayout;
+        Track(() => _api.vkDestroyPipelineLayout(PipelineLayout));
     }
 
     public VkDescriptorSet Set { get; }
@@ -167,28 +158,6 @@ internal sealed unsafe class VulkanHeap : Disposable
     /// The one layout every pipeline is built with: the heap's set and the push constants.
     /// </summary>
     public VkPipelineLayout PipelineLayout { get; }
-
-    /// <summary>
-    /// Puts an acceleration structure where shaders trace through it.
-    /// </summary>
-    public void WriteAcceleration(uint id, VkAccelerationStructureKHR acceleration)
-    {
-        VkWriteDescriptorSetAccelerationStructureKHR info = new()
-        {
-            accelerationStructureCount = 1,
-            pAccelerationStructures = &acceleration,
-        };
-        VkWriteDescriptorSet write = new()
-        {
-            pNext = &info,
-            dstSet = Set,
-            dstBinding = AccelerationBinding,
-            dstArrayElement = id,
-            descriptorCount = 1,
-            descriptorType = VkDescriptorType.AccelerationStructureKHR,
-        };
-        _api.vkUpdateDescriptorSets(1, &write, 0, null);
-    }
 
     public void WriteBuffer(uint id, VkBuffer buffer, ulong bytes)
     {
@@ -290,18 +259,6 @@ internal sealed unsafe class VulkanHeap : Disposable
             pImageInfo = &info,
         };
         _api.vkUpdateDescriptorSets(1, &write, 0, null);
-    }
-
-    // Not tracked: the layout, then the pool, then the set layout.
-    protected override void Dispose(bool disposing)
-    {
-        if (IsDisposed)
-            return;
-
-        _api.vkDestroyPipelineLayout(PipelineLayout);
-        _api.vkDestroyDescriptorPool(_pool);
-        _api.vkDestroyDescriptorSetLayout(_layout);
-        base.Dispose(disposing);
     }
 
     private static VkDescriptorSetLayoutBinding Binding(uint binding, VkDescriptorType type, uint count) =>

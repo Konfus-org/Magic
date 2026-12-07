@@ -14,8 +14,7 @@ namespace Magic.Graphics;
 /// <para>
 /// A pass depends on the passes before it that use one of its resources in another way. Passes that read a resource
 /// in the same way form a read group, and run in any order: a write waits for the whole group, and a read of the group
-/// waits only for what came before the group. A pass that builds an acceleration structure waits for each pass before
-/// it, and each pass after it waits for it, as its build puts in barriers over all work.
+/// waits only for what came before the group.
 /// </para>
 /// <para>
 /// The order follows the declared uses alone. A pass that reads or writes a resource it does not declare can run
@@ -25,19 +24,13 @@ namespace Magic.Graphics;
 /// </remarks>
 internal sealed class PassBatches
 {
-    /// <summary>
-    /// The timeline of each resource, by <see cref="GetKey"/>.
-    /// </summary>
+    // The timeline of each resource, by GetKey.
     private readonly Dictionary<ulong, Timeline> _timelines = [];
 
-    /// <summary>
-    /// The access of each resource of the pass that <see cref="AddUses"/> works on, by <see cref="GetKey"/>.
-    /// </summary>
+    // The access of each resource of the pass that AddUses works on, by GetKey.
     private readonly Dictionary<ulong, GpuAccess> _passAccess = [];
 
-    /// <summary>
-    /// The keys of <see cref="_passAccess"/>, in the order of the pass's uses.
-    /// </summary>
+    // The keys of _passAccess, in the order of the pass's uses.
     private readonly List<ulong> _passKeys = [];
 
     private readonly List<int> _batchOfPass = [];
@@ -54,23 +47,14 @@ internal sealed class PassBatches
         _timelines.Clear();
         _batchOfPass.Clear();
         int batches = 0;
-
-        // The batch of the last pass that builds an acceleration structure: each pass after it goes in a later batch.
-        int fence = -1;
         foreach (GpuPass pass in passes)
         {
             ReadOnlySpan<GpuUse> uses = pass.Uses.Span;
-            int batch = fence + 1;
+            int batch = 0;
             foreach (GpuUse use in uses)
             {
                 if (_timelines.TryGetValue(GetKey(use), out Timeline timeline))
                     batch = Math.Max(batch, timeline.GetLastBatchBefore(use.Access) + 1);
-            }
-
-            if (IsFence(pass))
-            {
-                batch = Math.Max(batch, batches);
-                fence = batch;
             }
 
             AddUses(uses, batch);
@@ -106,32 +90,10 @@ internal sealed class PassBatches
         }
     }
 
-    private static bool IsFence(in GpuPass pass)
-    {
-        if (pass.Kind != GpuPassKind.Transfer)
-            return false;
-
-        foreach (GpuCommand command in pass.Commands.Span)
-        {
-            if (command.Kind == GpuCommandKind.BuildAcceleration)
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// One number for the resource of a use: an integer key hashes faster than a record does.
-    /// </summary>
+    // An integer key hashes faster than a record does.
     private static ulong GetKey(in GpuUse use) => ((ulong)use.Id << 1) | (use.IsTexture ? 1UL : 0UL);
 
-    /// <summary>
-    /// Adds a pass's uses, in <paramref name="batch"/>, to the timelines of their resources.
-    /// </summary>
-    /// <remarks>
-    /// A pass that uses one resource in more than one way, such as one level read and another written, starts a group
-    /// that no read joins.
-    /// </remarks>
+    // A pass that uses one resource in more than one way starts a group that no read joins.
     private void AddUses(ReadOnlySpan<GpuUse> uses, int batch)
     {
         // The one access of each resource of the pass, or none when the pass uses it in more than one way.

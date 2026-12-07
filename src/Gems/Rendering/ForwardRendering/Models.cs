@@ -3,8 +3,8 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -17,7 +17,7 @@ namespace Magic.ForwardRendering;
 /// A model loads on a worker at the first ask, and its meshes go into the pools on the render thread when it has
 /// loaded. The pools only grow. Render thread.
 /// </remarks>
-internal sealed class Models(AssetManager assets, IGraphicsApi gpu)
+internal sealed class Models(Assets assets, IGraphicsApi gpu)
 {
     private const int MinPoolBytes = 1 << 20;
 

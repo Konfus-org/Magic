@@ -1,5 +1,5 @@
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 
 namespace Magic.ForwardRendering;
 

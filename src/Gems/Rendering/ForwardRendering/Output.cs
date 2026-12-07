@@ -2,10 +2,10 @@ using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -48,7 +48,7 @@ internal record struct OutputConstants
 /// A draw of one triangle over the whole target, Bevy's full-screen triangle, with a pixel shader of
 /// <c>ForwardRendering/Output.slang</c>.
 /// </summary>
-internal sealed class Fullscreen(AssetManager assets, IGraphicsApi gpu)
+internal sealed class Fullscreen(Assets assets, IGraphicsApi gpu)
 {
     private readonly ShaderEntry _vertex = PassShaders.GetEntry(
         assets,
@@ -57,7 +57,7 @@ internal sealed class Fullscreen(AssetManager assets, IGraphicsApi gpu)
         ShaderStage.Vertex
     );
 
-    private readonly AssetManager _assets = assets;
+    private readonly Assets _assets = assets;
 
     public GpuBuffer Indices { get; private set; }
 
@@ -101,7 +101,7 @@ internal sealed class Fullscreen(AssetManager assets, IGraphicsApi gpu)
 /// <summary>
 /// Clears targets with no draw: a pass whose targets clear as it begins, and that draws nothing.
 /// </summary>
-internal sealed class Clears(AssetManager assets, IGraphicsApi gpu)
+internal sealed class Clears(Assets assets, IGraphicsApi gpu)
 {
     private readonly Fullscreen _fullscreen = new(assets, gpu);
 
@@ -125,7 +125,7 @@ internal sealed class Clears(AssetManager assets, IGraphicsApi gpu)
 /// <remarks>
 /// The window is filled with black before the views, so a part that no view draws is black. Render thread.
 /// </remarks>
-internal sealed class Output(AssetManager assets, IGraphicsApi gpu, Textures textures, IFileSystem files)
+internal sealed class Output(Assets assets, IGraphicsApi gpu, Textures textures, IFileSystem files)
 {
     private readonly Fullscreen _fullscreen = new(assets, gpu);
 

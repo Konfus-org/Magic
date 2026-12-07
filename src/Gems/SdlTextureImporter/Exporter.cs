@@ -1,5 +1,5 @@
-using Magic.Assets;
-using Magic.Assets.Pipeline;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.SdlBindings;
 using Magic.Utils;
 using static Magic.SdlBindings.SDL_IOWhence;

@@ -16,9 +16,6 @@ public sealed class Subscriptions : Disposable, IEnumerable<Subscription>
 {
     private readonly List<Subscription> _all = [];
 
-    /// <summary>
-    /// Makes an empty list of subscriptions. Dispose it to end each one held, last added first, and hold none after.
-    /// </summary>
     public Subscriptions() => Track(End);
 
     public IEnumerator<Subscription> GetEnumerator() => _all.GetEnumerator();

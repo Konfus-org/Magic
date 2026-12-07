@@ -328,7 +328,7 @@ internal enum InstanceFlags : uint
     AlphaModeShift = 21,
 
     /// <summary>
-    /// The three bits of the material's <see cref="Assets.AlphaMode"/>, from bit <see cref="AlphaModeShift"/>, as
+    /// The three bits of the material's <see cref="Media.AlphaMode"/>, from bit <see cref="AlphaModeShift"/>, as
     /// <c>MESH_FLAGS_ALPHA_MODE_BITS</c>.
     /// </summary>
     AlphaModeBits = 7u << 21,

@@ -3,12 +3,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json.Nodes;
-using Magic.Assets;
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Platform;
 using Magic.Utils;
 using Magic.Worlds;
@@ -17,46 +17,29 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Magic.Projects;
 
 /// <summary>
-/// The run's gems: makes the ones registered, in their order, as it is made, runs their hooks when the frame loop of
-/// <c>Program</c> calls them, and ends them as it is disposed. A gem that can't be made is logged, and the others go on
-/// without it; one that throws in an update hook is logged and leaves those hooks, one that throws in
-/// <c>Render</c> is a failure of the frame and is run again after a pause, and the frame goes on.
+/// The gems of a run: it makes them in their order, runs their hooks each frame, and ends them when it is disposed.
 /// </summary>
+/// <remarks>
+/// A gem that cannot be made is logged, and the others go on without it. A gem that throws in a hook leaves the frame.
+/// </remarks>
 internal sealed class Gems : Disposable
 {
-    /// <summary>
-    /// Each <see cref="Hook"/>'s name, made once, as its metric's tag.
-    /// </summary>
+    // Made one time, as the tags of the metric.
     private static readonly string[] _hookNames = Enum.GetNames<Hook>();
 
     private readonly List<LoadedGem> _loaded = [];
 
-    /// <summary>
-    /// Each gem that started, in the order of the project's list, as <c>query gems</c> prints it.
-    /// </summary>
+    // In the order of the project's list, as query gems prints it.
     private readonly JsonArray _started = [];
 
     private readonly Rendering _rendering;
 
-    /// <summary>
-    /// The frame every gem's Render records into, which the GPU provider presents. Render thread.
-    /// </summary>
+    // Each Render records into it, and the GPU provider presents it. Use it only on the render thread.
     private readonly RenderGraph _graph = new();
 
-    /// <summary>
-    /// The gem whose part is the GPU provider, which presents the frame; null when no gem provides one.
-    /// </summary>
     private readonly LoadedGem? _gpuProvider;
 
-    /// <summary>
-    /// Registers the gems <paramref name="listed"/> with <paramref name="services"/>, their code with
-    /// <paramref name="assemblies"/>, and makes the gems through the provider built from those. What a gem brings is
-    /// registered before it is made, so its constructor can find it: its folder of assets, its asset types and its
-    /// code, which goes when it does. Then the gem is set up: the app's window for as long as it lasts when it provides
-    /// one, the world's ECS, its settings, its place on the log when it is a sink, the asset types it reads and writes,
-    /// and its part of the frame; and, once every gem is made, its hooks into domain loading, unless it can never
-    /// render.
-    /// </summary>
+    // The assets, asset types and code of a gem register before it is made, so that its constructor finds them.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
@@ -67,9 +50,9 @@ internal sealed class Gems : Disposable
         Assemblies assemblies,
         ServiceCollection services,
         App app,
-        SettingsManager settings,
+        Settings settings,
         IFileSystem files,
-        AssetManager assets,
+        Assets assets,
         World world
     )
     {
@@ -89,16 +72,16 @@ internal sealed class Gems : Disposable
         ConsoleCommands commands = provider.GetRequiredService<ConsoleCommands>();
 
         // A constructor may load an asset of a type a gem made after it reads.
-        assets.Expect(registered.SelectMany(gem => gem.PartTypes));
+        Subscription[] expected = [.. registered.Select(gem => assets.ExpectParts(gem.PartTypes))];
 
         // The console gets query gems, and the commands of each gem as it starts.
         commands.Add(this);
-        foreach (RegisteredGem gem in registered)
+        foreach ((RegisteredGem gem, Subscription waits) in registered.Zip(expected))
         {
             if (gem.Resources is not null)
-                assets.Register(gem.Resources);
+                assets.AddDirectory(gem.Resources);
 
-            assets.Register(gem.Type.Assembly);
+            assets.AddTypes(gem.Type.Assembly);
             Subscription code = Assemblies.Register(gem.Type.Assembly);
             IGem made;
             try
@@ -111,7 +94,7 @@ internal sealed class Gems : Disposable
                 // anything else is a bug in the gem, and its stack says where.
                 string why = ex is InvalidOperationException ? ex.Message : ex.ToString();
                 Log.Error($"Gem {gem.Name} was not made: {why}");
-                assets.Drop(gem.PartTypes);
+                waits.Dispose();
                 code.Dispose();
                 continue;
             }
@@ -135,7 +118,7 @@ internal sealed class Gems : Disposable
                 loaded.Parts.Add(part);
 
                 // Set the part up, until the gem ends, as each thing it is.
-                loaded.Ends.Add(assets.Register(part));
+                loaded.Ends.Add(assets.RegisterPart(part));
 
                 // The part is an IWindow in any mode, but a headless run has no window.
                 if (part is IWindow window && !app.IsHeadless)
@@ -181,7 +164,7 @@ internal sealed class Gems : Disposable
             }
 
             // What a part reads was expected by its property's type, which can be a base of the part's class.
-            assets.Drop(gem.PartTypes);
+            waits.Dispose();
 
             string what = gem.Description.Length > 0 ? $": {gem.Description}" : string.Empty;
             Log.Info($"Gem {gem.Name} {gem.Version.ToString(3)} by {gem.Author} started{what}");
@@ -214,25 +197,14 @@ internal sealed class Gems : Disposable
         _graph.Rendering = _rendering;
     }
 
-    /// <summary>
-    /// Runs <see cref="IGem.Update"/> on each gem still in the frame, in the order they were made. Game thread.
-    /// </summary>
+    // The update hooks run on the game thread, on each gem still in the frame, in the order that they were made.
     public void Update(in Frame frame) => RunHook(Hook.Update, frame);
 
-    /// <summary>
-    /// Runs <see cref="IGem.FixedUpdate"/> on each gem still in the frame, in the order they were made. Game thread.
-    /// </summary>
     public void FixedUpdate(in Frame frame) => RunHook(Hook.FixedUpdate, frame);
 
-    /// <summary>
-    /// Runs <see cref="IGem.LateUpdate"/> on each gem still in the frame, in the order they were made. Game thread.
-    /// </summary>
     public void LateUpdate(in Frame frame) => RunHook(Hook.LateUpdate, frame);
 
-    /// <summary>
-    /// Records every gem's Render into the frame's graph, then has the GPU provider present it. A render frame has no
-    /// messages. Render thread.
-    /// </summary>
+    // Call it on the render thread. A render frame has no messages.
     public void Render(in Frame frame)
     {
         _rendering.Pump(frame, _graph);
@@ -243,21 +215,12 @@ internal sealed class Gems : Disposable
         _graph.Finish();
     }
 
-    /// <summary>
-    /// Each gem that started, in the order of the project's list, as <c>query gems</c> prints it.
-    /// </summary>
     [ConsoleQuery("gems", "Prints each gem that the run started, with its version, its author and what it provides")]
     public JsonObject DescribeGems() => new() { ["gems"] = _started.DeepClone() };
 
-    /// <summary>
-    /// Ends the gems, last made first, so no gem outlives one it was made after. Stop the render thread first, so the
-    /// gems end on the thread that is the render thread from then on.
-    /// </summary>
-    protected override void Dispose(bool disposing)
+    // Stop the render thread first, so that the gems end on the thread that is the render thread from then on.
+    protected override void OnDispose()
     {
-        if (IsDisposed)
-            return;
-
         for (int i = _loaded.Count - 1; i >= 0; i--)
         {
             Log.Info($"Unloading {_loaded[i].Name}.");
@@ -265,13 +228,9 @@ internal sealed class Gems : Disposable
         }
 
         _loaded.Clear();
-        base.Dispose(disposing);
     }
 
-    /// <summary>
-    /// Calls <paramref name="hook"/> on <paramref name="gem"/>, timed, unless it left the frame; it leaves the frame if it
-    /// throws. Present is the GPU provider's alone.
-    /// </summary>
+    // A gem that throws leaves the frame.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
@@ -316,9 +275,6 @@ internal sealed class Gems : Disposable
         );
     }
 
-    /// <summary>
-    /// Calls <paramref name="hook"/> on every gem still in the frame, in the order they were made.
-    /// </summary>
     private void RunHook(Hook hook, in Frame frame)
     {
         foreach (LoadedGem gem in _loaded)
@@ -327,9 +283,7 @@ internal sealed class Gems : Disposable
         }
     }
 
-    /// <summary>
-    /// A hook of the frame's: <see cref="IGem"/>'s, and Present, which is the GPU provider's alone.
-    /// </summary>
+    // The hooks of IGem, and Present, which is the GPU provider's alone.
     private enum Hook : byte
     {
         Update,
@@ -338,17 +292,10 @@ internal sealed class Gems : Disposable
         Present,
     }
 
-    /// <summary>
-    /// A gem as made, and what ends with it, last added first: its subscriptions (its place on the log when it is a
-    /// sink, the asset types it reads, the hooks it joined), then the gem itself, then its load context, which frees its
-    /// assemblies once nothing refers to the gem. Its parts are what it exports, which Core sets up; the gem itself has
-    /// only its hooks.
-    /// </summary>
+    // Ends holds what ends with the gem, last added first: the subscriptions of its parts, then its code, then the gem.
     private sealed record LoadedGem(IGem Instance, List<object> Parts, string Name, Subscriptions Ends)
     {
-        /// <summary>
-        /// Whether the gem threw in a hook, so it no longer runs: it is still ended with the others.
-        /// </summary>
+        // The gem threw in a hook and no longer runs, but it still ends with the others.
         public bool HasFailed { get; set; }
     }
 }

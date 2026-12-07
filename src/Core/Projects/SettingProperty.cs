@@ -6,7 +6,7 @@ using Magic.Debugging;
 namespace Magic.Projects;
 
 /// <summary>
-/// One property of the settings of a gem that runs, as <see cref="SettingsManager.All"/> lists it.
+/// One property of the settings of a gem that runs, as <see cref="Settings.All"/> lists it.
 /// </summary>
 public sealed class SettingProperty
 {
@@ -40,7 +40,8 @@ public sealed class SettingProperty
     public string Key { get; }
 
     /// <summary>
-    /// The <see cref="System.ComponentModel.CategoryAttribute"/> of the property, or else of its class or of the interface of it that has one.
+    /// The <see cref="System.ComponentModel.CategoryAttribute"/> of the property, else of its class or the interface of
+    /// it that has one.
     /// </summary>
     public string Category { get; }
 
@@ -73,8 +74,8 @@ public sealed class SettingProperty
     /// The value that the gem runs with. A new value that differs restarts the run when
     /// <see cref="RequiresRestart"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">The value is not a <see cref="Type"/>.</exception>
-    /// <exception cref="InvalidOperationException">The property <see cref="IsReadOnly"/>.</exception>
+    /// <exception cref="ArgumentException">If the value is not a <see cref="Type"/>.</exception>
+    /// <exception cref="InvalidOperationException">If the property <see cref="IsReadOnly"/>.</exception>
     public object? Value
     {
         get => Property.GetValue(_owner);
@@ -95,8 +96,6 @@ public sealed class SettingProperty
 
     internal PropertyInfo Property { get; }
 
-    /// <summary>
-    /// Sets the value as the gem starts, with no restart.
-    /// </summary>
+    // For the start of a gem: it does not restart the run.
     internal void Load(object? value) => Property.SetValue(_owner, value);
 }

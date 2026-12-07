@@ -3,9 +3,9 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.Ecs.Components;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -47,7 +47,7 @@ internal sealed class Materials
     /// </summary>
     private const int PropertiesBytes = 48;
 
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
     private readonly IGraphicsApi _gpu;
 
@@ -84,13 +84,7 @@ internal sealed class Materials
 
     private readonly Handle<Shader> _defaultsModule;
 
-    public Materials(
-        AssetManager assets,
-        IGraphicsApi gpu,
-        IShaderCompiler compiler,
-        Textures textures,
-        Failures failures
-    )
+    public Materials(Assets assets, IGraphicsApi gpu, IShaderCompiler compiler, Textures textures, Failures failures)
     {
         _assets = assets;
         _failures = failures;

@@ -1,5 +1,5 @@
-using Magic.Assets;
 using Magic.Ecs;
+using Magic.Media;
 
 namespace Magic.MeshTiles;
 

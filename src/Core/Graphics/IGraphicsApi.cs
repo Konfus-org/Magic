@@ -12,8 +12,6 @@ namespace Magic.Graphics;
 /// </remarks>
 public interface IGraphicsApi
 {
-    GpuFeatures Features { get; }
-
     /// <summary>
     /// The window's image for this frame, to draw into until <see cref="Present"/> shows it.
     /// </summary>
@@ -79,36 +77,6 @@ public interface IGraphicsApi
     /// </summary>
     Result<GpuBuffer> GetBuffer(in BufferDescription description, int view) =>
         GetBuffer(description with { Name = ViewNames.Get(description.Name, view) });
-
-    /// <summary>
-    /// Gets the bottom-level acceleration structure under the description's name, kept as
-    /// <see cref="GetTexture(in TextureDescription)"/> keeps a texture.
-    /// </summary>
-    /// <remarks>
-    /// Call it only when <see cref="GpuFeatures.HasRayQuery"/> is true. The handle holds the device address.
-    /// </remarks>
-    Result<GpuAcceleration> GetAcceleration(in BottomLevelDescription description);
-
-    /// <summary>
-    /// Gets the bottom-level acceleration structure of <paramref name="view"/> under the description's name.
-    /// </summary>
-    Result<GpuAcceleration> GetAcceleration(in BottomLevelDescription description, int view) =>
-        GetAcceleration(description with { Name = ViewNames.Get(description.Name, view) });
-
-    /// <summary>
-    /// Gets the top-level acceleration structure under the description's name, kept as <see cref="GetTexture(in TextureDescription)"/> keeps a
-    /// texture.
-    /// </summary>
-    /// <remarks>
-    /// Call it only when <see cref="GpuFeatures.HasRayQuery"/> is true.
-    /// </remarks>
-    Result<GpuAcceleration> GetAcceleration(in TopLevelDescription description);
-
-    /// <summary>
-    /// Gets the top-level acceleration structure of <paramref name="view"/> under the description's name.
-    /// </summary>
-    Result<GpuAcceleration> GetAcceleration(in TopLevelDescription description, int view) =>
-        GetAcceleration(description with { Name = ViewNames.Get(description.Name, view) });
 
     /// <summary>
     /// Gets the sampler for <paramref name="description"/>: the same one for each ask with the same description.

@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.ForwardRendering;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.GpuCulling;
@@ -85,7 +85,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
 
     private readonly ShaderEntry _reduceReceivers;
 
-    internal Renderer(GpuCullingSettings settings, IGraphicsApi gpu, AssetManager assets)
+    internal Renderer(GpuCullingSettings settings, IGraphicsApi gpu, Assets assets)
     {
         _settings = settings;
         _gpu = gpu;
@@ -411,7 +411,6 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             .Reads(reads)
             .Reads(pyramid.Value, workItems.Value)
             .Writes(keyCounts.Value, kept.Value)
-            .Indirect(lateDispatch.Value)
             .DispatchIndirect(lateDispatch.Value, 0);
         graph
             .Compute(
@@ -434,7 +433,6 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             .Reads(reads)
             .Reads(kept.Value, keyBases.Value, workItems.Value)
             .Writes(slots.Value)
-            .Indirect(lateDispatch.Value)
             .DispatchIndirect(lateDispatch.Value, 0);
 
         // Bevy's late_downsample_depth, from the whole prepass, for the next frame's early culling.

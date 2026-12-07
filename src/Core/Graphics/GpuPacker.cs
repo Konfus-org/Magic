@@ -1,16 +1,13 @@
 using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Graphics;
 
 /// <summary>
-/// Packs values into the words that shaders read, packs a shader struct's row
-/// from its params, and reads values back from a cache's bytes.
+/// Packs a shader struct's row from a material's params, into the words that shaders read.
 /// </summary>
 /// <remarks>
-/// It holds no state, and allocates only in <see cref="Read{T}"/>.
+/// It holds no state and does not allocate.
 /// </remarks>
 public static class GpuPacker
 {
@@ -27,8 +24,7 @@ public static class GpuPacker
     /// Loading while a texture loads, the first texture that failed, which packs as none, and the first field that no
     /// param fits.
     /// </returns>
-    public static GpuPacked Pack<TParams>(ImmutableArray<ShaderField> fields, TParams source, Span<uint> words)
-        where TParams : struct, IGpuParams
+    public static GpuPacked Pack(ImmutableArray<ShaderField> fields, in MaterialParams source, Span<uint> words)
     {
         GpuState state = GpuState.Ready;
         ulong failedTexture = 0;
@@ -55,8 +51,16 @@ public static class GpuPacker
                 if (texture == 0)
                     continue;
 
-                GpuState got = source.GetTexture(param, out uint id, out uint sampler);
-                PackTexture(fields, field.Name, id, sampler, words);
+                // The texture's heap id goes into its field, and its sampler's into the SamplerRef field named for it.
+                GpuState got = source.Textures(param, out uint id, out uint sampler);
+                foreach (ShaderField other in fields)
+                {
+                    if (other.Name == field.Name)
+                        words[(int)other.Offset / 4] = id;
+                    else if (other.Struct == "SamplerRef" && IsSamplerOf(other.Name, field.Name))
+                        words[(int)other.Offset / 4] = sampler;
+                }
+
                 if (got == GpuState.Failed && failedTexture == 0)
                     failedTexture = texture;
                 else if (got == GpuState.Loading)
@@ -65,7 +69,7 @@ public static class GpuPacker
                 continue;
             }
 
-            // PROTO: a param that sets a colour fills the field from it, and one that sets none from its vector.
+            // A param that sets a colour fills the field from its RGBA, and one that sets no colour from its XYZW.
             Span<uint> into = words.Slice((int)field.Offset / 4, (int)field.Size / 4);
             ReadOnlySpan<float> values = isColor
                 ? [param.R, param.G, param.B, param.A]
@@ -77,41 +81,6 @@ public static class GpuPacker
         }
 
         return new GpuPacked(state, failedTexture, misfit);
-    }
-
-    /// <summary>
-    /// Reads the first <paramref name="count"/> values of <paramref name="bytes"/>, in native byte order, and moves
-    /// <paramref name="bytes"/> past them.
-    /// </summary>
-    public static ImmutableArray<T> Read<T>(ref ReadOnlySpan<byte> bytes, int count)
-        where T : struct
-    {
-        int length = count * Unsafe.SizeOf<T>();
-        ImmutableArray<T> items = [.. MemoryMarshal.Cast<byte, T>(bytes[..length])];
-        bytes = bytes[length..];
-
-        return items;
-    }
-
-    /// <summary>
-    /// Writes a texture's heap id into the field <paramref name="name"/> of <paramref name="words"/>, and its sampler's
-    /// into the <c>SamplerRef</c> field named for it with "Sampler" after.
-    /// </summary>
-    private static void PackTexture(
-        ImmutableArray<ShaderField> fields,
-        string name,
-        uint texture,
-        uint sampler,
-        Span<uint> words
-    )
-    {
-        foreach (ShaderField field in fields)
-        {
-            if (field.Name == name)
-                words[(int)field.Offset / 4] = texture;
-            else if (field.Struct == "SamplerRef" && IsSamplerOf(field.Name, name))
-                words[(int)field.Offset / 4] = sampler;
-        }
 
         static bool IsSamplerOf(string field, string texture) =>
             field.Length == texture.Length + "Sampler".Length
@@ -121,7 +90,7 @@ public static class GpuPacker
 }
 
 /// <summary>
-/// What <see cref="GpuPacker.Pack{TParams}"/> packed: whether its textures are on the GPU, the id of the first texture
+/// What <see cref="GpuPacker.Pack"/> packed: whether its textures are on the GPU, the id of the first texture
 /// that failed, 0 for none, and the first field that no param fits, null for none.
 /// </summary>
 public readonly record struct GpuPacked(GpuState State, ulong FailedTexture, string? Misfit);

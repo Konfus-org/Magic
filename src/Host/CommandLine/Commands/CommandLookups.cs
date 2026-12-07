@@ -3,12 +3,12 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Text.Json.Nodes;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 
 namespace Magic.CommandLine.Commands;
@@ -76,7 +76,7 @@ internal static class CommandLookups
     /// The asset at the path <paramref name="asked"/>, or the one with that id, or else the first whose file has that
     /// name, as every command that names an asset takes one; or why there is none.
     /// </summary>
-    public static Result<IndexedFile> FindAsset(AssetManager assets, string asked)
+    public static Result<IndexedFile> FindAsset(Assets assets, string asked)
     {
         if (FindIndexed(assets, asked) is { } indexed)
             return Result.Success(indexed);
@@ -98,7 +98,7 @@ internal static class CommandLookups
     /// first parts that name an asset win, so that the dots of a path such as <c>Materials/Carpet.mat</c> stay with
     /// it. At least one member follows the asset: <c>set</c> writes a value of an asset, never the whole asset.
     /// </remarks>
-    public static (IndexedFile Asset, string[] Members)? FindAssetPath(AssetManager assets, string path)
+    public static (IndexedFile Asset, string[] Members)? FindAssetPath(Assets assets, string path)
     {
         string[] parts = path.Split('.');
         for (int taken = parts.Length - 1; taken > 0; taken--)
@@ -117,7 +117,7 @@ internal static class CommandLookups
     /// The name is in any case and without its extension (<c>Tree</c> for <c>Prefabs/Tree.prefab</c>). It is none
     /// when there is neither.
     /// </remarks>
-    public static Handle<T> FindAsset<T>(AssetManager assets, string pathOrName)
+    public static Handle<T> FindAsset<T>(Assets assets, string pathOrName)
         where T : IAsset<T>
     {
         Handle<T> atPath = assets.Find<T>(pathOrName);
@@ -172,7 +172,7 @@ internal static class CommandLookups
     /// <summary>
     /// The asset at the path <paramref name="named"/>, or the one with that id; null when there is neither.
     /// </summary>
-    private static IndexedFile? FindIndexed(AssetManager assets, string named)
+    private static IndexedFile? FindIndexed(Assets assets, string named)
     {
         if (assets.Database.Index.ByPath.TryGetValue(named, out IndexedFile? indexed))
             return indexed;
@@ -188,7 +188,7 @@ internal static class CommandLookups
     /// The assets whose file is named <paramref name="name"/>, without its extension and in any case, in the order of
     /// their paths.
     /// </summary>
-    private static IEnumerable<IndexedFile> FindNamed(AssetManager assets, string name) =>
+    private static IEnumerable<IndexedFile> FindNamed(Assets assets, string name) =>
         assets
             .Database.Index.ByPath.Values.Where(other =>
                 string.Equals(Path.GetFileNameWithoutExtension(other.Path), name, StringComparison.OrdinalIgnoreCase)

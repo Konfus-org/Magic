@@ -1,8 +1,6 @@
-using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
-using Magic.Assets;
 using Magic.Ecs.Components;
+using Magic.Media;
 
 namespace Magic.Graphics;
 
@@ -16,23 +14,11 @@ public delegate GpuState TextureLookup(MaterialParam param, out uint texture, ou
 /// The params of a slot over those of its material, with their textures got through <paramref name="Textures"/>.
 /// </summary>
 public readonly record struct MaterialParams(Material Material, MaterialOverrides Overrides, TextureLookup Textures)
-    : IGpuParams
 {
+    /// <summary>
+    /// Gets the param that sets the field <paramref name="name"/>: the slot's, else the material's; false when none sets
+    /// it.
+    /// </summary>
     public bool TryGetParam(string name, [MaybeNullWhen(false)] out MaterialParam param) =>
         Overrides.TryGet(name, out param) || Material.Params.TryGetValue(name, out param);
-
-    public GpuState GetTexture(MaterialParam param, out uint texture, out uint sampler) =>
-        Textures(param, out texture, out sampler);
-
-    /// <summary>
-    /// Finds the first param of the material or of the slot that names no field of <paramref name="fields"/>, null for
-    /// none.
-    /// </summary>
-    /// <remarks>
-    /// It allocates: keep its result until an asset is read again.
-    /// </remarks>
-    public string? FindUnusedParam(ImmutableArray<ShaderField> fields) =>
-        Material
-            .Params.Keys.Concat(Overrides.Params.Select(param => param.Key))
-            .FirstOrDefault(name => !fields.Any(field => field.Name == name));
 }

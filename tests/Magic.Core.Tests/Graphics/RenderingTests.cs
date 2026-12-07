@@ -108,28 +108,6 @@ public sealed class RenderingTests
         Assert.Equal(new ShadeInput(new View(3), new Light(4)), shade.Taken);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void IsUnavailableTellsOnlyWhenTheMakerFailedAndMadeNothing(bool fails)
-    {
-        Watch watch = new();
-        Rendering rendering = Register(new Broken(fails), new Lost([]), watch);
-        rendering.Pump(_frame, new RenderGraph());
-
-        Assert.Equal(fails, watch.IsViewOut);
-    }
-
-    [Fact]
-    public void IsUnavailableTellsWhenTheMakersOnlyFailureAnEarlierPartAlreadyTold()
-    {
-        Watch watch = new();
-        Rendering rendering = Register(new Dim(), new Echo(), watch);
-        rendering.Pump(_frame, new RenderGraph());
-
-        Assert.True(watch.IsViewOut);
-    }
-
     private static Rendering Register(params object[] parts)
     {
         Rendering rendering = new(new DebugViews());
@@ -196,44 +174,6 @@ public sealed class RenderingTests
     private sealed class Overlay(List<string> calls) : IRender
     {
         public void Render(in RenderFrame frame, RenderGraph graph) => calls.Add(nameof(Overlay));
-    }
-
-    private sealed class Broken(bool fails) : IRenderInto<View>
-    {
-        public View? Render(in RenderFrame frame, RenderGraph graph)
-        {
-            if (fails)
-                frame.Fail(RenderFailure.Pass, "View is not made", "it broke.");
-
-            return null;
-        }
-    }
-
-    private sealed class Dim : IRenderInto<Light>
-    {
-        public Light? Render(in RenderFrame frame, RenderGraph graph)
-        {
-            frame.Fail(RenderFailure.Pass, "View is not made", "it broke.");
-
-            return new Light(1);
-        }
-    }
-
-    private sealed class Echo : IRender<EggInput, View>
-    {
-        public View? Render(in RenderFrame frame, RenderGraph graph, in EggInput input)
-        {
-            frame.Fail(RenderFailure.Pass, "View is not made", "it broke again.");
-
-            return null;
-        }
-    }
-
-    private sealed class Watch : IRender
-    {
-        public bool IsViewOut { get; private set; }
-
-        public void Render(in RenderFrame frame, RenderGraph graph) => IsViewOut = frame.IsUnavailable<View>();
     }
 
     private sealed class Sun : IRenderInto<(View, Light)>

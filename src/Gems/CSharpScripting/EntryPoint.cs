@@ -1,4 +1,4 @@
-using Magic.Assets;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
@@ -10,7 +10,7 @@ namespace Magic.CSharpScripting;
 /// </summary>
 public sealed class EntryPoint : Disposable, IGem
 {
-    public EntryPoint(World world, AssetManager assets, IServiceProvider services)
+    public EntryPoint(World world, Assets assets, IServiceProvider services)
     {
         Scripts = new Runner(world, assets, services);
         Track(Scripts);

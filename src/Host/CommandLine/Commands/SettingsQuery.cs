@@ -12,7 +12,7 @@ namespace Magic.CommandLine.Commands;
 /// change restarts the run, whether only its gem changes it, and whether it is saved. <c>query</c> of a key or a
 /// category prints the same.
 /// </remarks>
-internal sealed class SettingsQuery(SettingsManager settings)
+internal sealed class SettingsQuery(Settings settings)
 {
     [ConsoleQuery("settings", "Prints the settings, a category's or one, each with its value and summary")]
     public JsonObject Describe(

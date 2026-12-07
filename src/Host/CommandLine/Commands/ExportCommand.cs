@@ -1,6 +1,6 @@
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -15,7 +15,7 @@ namespace Magic.CommandLine.Commands;
 /// after it until the file is written. The asset's own file keeps the <c>.meta</c> beside it, and so the asset keeps
 /// its id: that is how a value which <c>set</c> changed goes back into the project.
 /// </remarks>
-internal sealed class ExportCommand(App app, AssetManager assets, CommandQueue queue)
+internal sealed class ExportCommand(App app, Assets assets, CommandQueue queue)
 {
     [ConsoleCommand("export", "Writes an asset, by its path or its id, to a file, or to its own file")]
     public void Export(

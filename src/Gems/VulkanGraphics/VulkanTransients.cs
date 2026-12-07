@@ -200,15 +200,10 @@ internal sealed class VulkanTransients(VulkanDevice device, VulkanResources reso
     }
 
     // Not tracked: the textures are the heap's, and the device is idle by now.
-    protected override void Dispose(bool disposing)
+    protected override void OnDispose()
     {
-        if (IsDisposed)
-            return;
-
         if (_block is not null)
             resources.FreeBlock(_block);
-
-        base.Dispose(disposing);
     }
 
     private static bool IsOverlapping(Transient a, Transient b) => a.First <= b.Last && b.First <= a.Last;

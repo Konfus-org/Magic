@@ -66,16 +66,6 @@ public readonly record struct RenderFrame
     public bool IsPaused => _frame.IsPaused;
 
     /// <summary>
-    /// Whether no step makes <typeparamref name="T"/> this frame. Ask it late in the frame.
-    /// </summary>
-    /// <remarks>
-    /// The maker is out when no gem makes it, or when its step threw and waits for a retry, lacks an input, or told a
-    /// failure and made nothing.
-    /// </remarks>
-    public bool IsUnavailable<T>()
-        where T : struct => _rendering.IsUnavailable(typeof(T));
-
-    /// <summary>
     /// Tells that <paramref name="what"/> failed in this frame, so that it shows in the picture.
     /// </summary>
     /// <remarks>

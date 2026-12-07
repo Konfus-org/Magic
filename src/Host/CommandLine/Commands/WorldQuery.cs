@@ -1,8 +1,8 @@
 using System.Linq;
 using System.Text.Json.Nodes;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Ecs;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Worlds;
 
 namespace Magic.CommandLine.Commands;
@@ -14,7 +14,7 @@ namespace Magic.CommandLine.Commands;
 /// The console path <c>World</c> gives what a path can give, as <c>query World.IsPaused</c>, and <c>wait loaded</c>
 /// holds a line until the world is there.
 /// </remarks>
-internal sealed class WorldQuery(AssetManager assets, World world)
+internal sealed class WorldQuery(Assets assets, World world)
 {
     [ConsoleQuery("world", "Prints the world's domains and how many entities it holds")]
     public JsonObject Describe()

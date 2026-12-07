@@ -14,9 +14,7 @@ namespace Magic.Debugging;
 /// </remarks>
 public static class Log
 {
-    /// <summary>
-    /// Guards the sinks, so that a sink gets each line one time, in order, and never two at a time.
-    /// </summary>
+    // Guards the sinks, so that a sink gets each line one time, in order, and never two at a time.
     private static readonly Lock _lock = new();
 
     private static readonly List<ILogSink> _sinks = [];
@@ -68,7 +66,7 @@ public static class Log
     ) => Write(Level.Info, message, member, file, line, onScreen, showForSec);
 
     /// <summary>
-    /// Something works, only worse. Counted as a warning at any <see cref="MinLevel"/>.
+    /// Something works, only worse.
     /// </summary>
     public static void Warn(
         string message,
@@ -84,7 +82,7 @@ public static class Log
     }
 
     /// <summary>
-    /// Something failed, and is skipped or replaced, and the frame goes on. Counted as an error at any <see cref="MinLevel"/>.
+    /// Something failed, and is skipped or replaced, and the frame goes on.
     /// </summary>
     public static void Error(
         string message,
@@ -100,7 +98,7 @@ public static class Log
     }
 
     /// <summary>
-    /// Something failed that the run cannot recover from; the caller decides what happens next. Counted as an error.
+    /// Something failed that the run cannot recover from. The caller decides what happens next.
     /// </summary>
     public static void Critical(
         string message,

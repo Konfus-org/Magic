@@ -19,43 +19,23 @@ namespace Magic.Debugging;
 )]
 public static class Terminal
 {
-    /// <summary>
-    /// What stands before the line a person types.
-    /// </summary>
     private const string Prompt = "(∩^o^)⊃━☆ ";
 
-    /// <summary>
-    /// A progress bar at its full width. A load that is part way shows that part of it.
-    /// </summary>
+    // A load that is part way shows that part of the bar.
     private const string FullBar = "✩₊˚.⋆☾⋆⁺₊✧✩₊˚.⋆☾⋆⁺₊✧";
 
-    /// <summary>
-    /// Clears the line the cursor is on, which a bar or the prompt may hold, and returns to its start.
-    /// </summary>
+    // Clears the line of the cursor, which a bar or the prompt can hold, and goes back to its start.
     private const string ClearLine = "\e[2K\r";
 
-    /// <summary>
-    /// Guards what a person sees: the line being typed, and the writes to standard error that draw it again.
-    /// </summary>
+    // Guards what a person sees: the typed line, and the writes to standard error that draw it again.
     private static readonly Lock _screen = new();
 
-    /// <summary>
-    /// The line a person has typed so far, drawn again after the prompt under whatever is written meanwhile.
-    /// </summary>
+    // Drawn again after the prompt, below each line that is written meanwhile.
     private static readonly StringBuilder _typing = new();
 
-    /// <summary>
-    /// The lines typed into the terminal, from the reader that the first read starts.
-    /// </summary>
     private static readonly Lazy<ChannelReader<string>> _typed = new(StartReading);
 
-    /// <summary>
-    /// Sets the console to UTF-8, so the stars and the prompt show, not question marks.
-    /// </summary>
-    /// <remarks>
-    /// It is a static constructor, so the runtime runs it before the first line is written; a property initializer
-    /// alone does not promise that.
-    /// </remarks>
+    // UTF-8 shows the stars, not question marks. A static constructor runs before the first line is written.
     static Terminal() => Console.OutputEncoding = Encoding.UTF8;
 
     /// <summary>
@@ -64,10 +44,7 @@ public static class Terminal
     /// </summary>
     public static IProgress<LoadProgress> Progress { get; } = new Bar();
 
-    /// <summary>
-    /// The lines typed into the terminal, read by one thread for the whole process. The first use starts that thread
-    /// and greets a person at the keyboard, so a process that never reads the terminal, such as a test, does neither.
-    /// </summary>
+    // The first use starts the reader and greets a person. A process that never reads, such as a test, does neither.
     internal static ChannelReader<string> Typed => _typed.Value;
 
     /// <summary>
@@ -93,12 +70,6 @@ public static class Terminal
         }
     }
 
-    /// <summary>
-    /// Writes a logged line to standard error over any bar or prompt, coloured by its level when a person reads it.
-    /// </summary>
-    /// <remarks>
-    /// When a person is typing, the prompt and the typed line are drawn again below it.
-    /// </remarks>
     internal static void WriteLog(in Log.Entry line)
     {
         string text = line.ToString();
@@ -128,13 +99,7 @@ public static class Terminal
         return lines.Reader;
     }
 
-    /// <summary>
-    /// Writes each typed line to <paramref name="lines"/> until the input ends.
-    /// </summary>
-    /// <remarks>
-    /// Piped text is read a line at a time. A person's keys are read one by one and echoed here, so the typed line can
-    /// be drawn again.
-    /// </remarks>
+    // It reads and echoes the keys of a person one by one, so that it can draw the typed line again.
     private static void ReadTyped(ChannelWriter<string> lines)
     {
         if (Console.IsInputRedirected)
@@ -173,10 +138,6 @@ public static class Terminal
         }
     }
 
-    /// <summary>
-    /// Gets the prompt and the typed line, to draw below what was just written. Empty while nothing reads the terminal,
-    /// and when the input is piped.
-    /// </summary>
     private static string GetPromptLine() =>
         _typed.IsValueCreated && !Console.IsInputRedirected ? $"{Prompt}{_typing}" : string.Empty;
 
@@ -191,9 +152,7 @@ public static class Terminal
             _ => text,
         };
 
-    /// <summary>
-    /// A load's progress as <c>[✩₊˚.⋆☾⋆⁺₊✧        ] Loading Models 3 of 9</c>, with stars as far along as the load.
-    /// </summary>
+    // Draws, for example: [✩₊˚.⋆☾⋆⁺₊✧        ] Loading Models 3 of 9
     private sealed class Bar : IProgress<LoadProgress>
     {
         public void Report(LoadProgress value)

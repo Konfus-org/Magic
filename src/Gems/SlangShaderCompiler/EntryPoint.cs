@@ -1,5 +1,5 @@
-using Magic.Assets;
 using Magic.Files;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 
@@ -10,7 +10,7 @@ namespace Magic.SlangShaderCompiler;
 /// </summary>
 public sealed class EntryPoint : Disposable, IGem
 {
-    public EntryPoint(App app, AssetManager assets, Caches caches, SlangShaderCompilerSettings settings)
+    public EntryPoint(App app, Assets assets, Caches caches, SlangShaderCompilerSettings settings)
     {
         Settings = settings;
         ShaderCompiler = new ShaderCompiler(app, assets, caches, settings);

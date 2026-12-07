@@ -1,7 +1,7 @@
 namespace Magic.Projects;
 
 /// <summary>
-/// A plugin's entry point: the one public class in a gem's assembly, named <c>EntryPoint</c>.
+/// The entry point of a gem: the one class of its assembly that implements this interface, named <c>EntryPoint</c>.
 /// </summary>
 /// <remarks>
 /// <para>

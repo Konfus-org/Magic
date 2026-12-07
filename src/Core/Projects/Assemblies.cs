@@ -22,21 +22,15 @@ namespace Magic.Projects;
 /// </remarks>
 public sealed class Assemblies : Disposable
 {
-    /// <summary>
-    /// How long loaded code must have been left alone after a build wrote it.
-    /// </summary>
+    // A build writes a gem and its dependencies in turn, so the restart waits until the code is left alone this long.
     private static readonly TimeSpan _settleTime = TimeSpan.FromSeconds(1);
 
     private static ImmutableArray<Assembly> _assemblies = [typeof(Assemblies).Assembly];
 
-    /// <summary>
-    /// Replaced whole on the game thread, and read whole on any.
-    /// </summary>
+    // Replaced whole on the game thread, and read whole on any thread.
     private static FrozenDictionary<string, ImmutableArray<Type>> _byName = Index(_assemblies);
 
-    /// <summary>
-    /// What <see cref="Get{T}"/> found, for each index of the types.
-    /// </summary>
+    // What Get<T> found, for each index of the types.
     private static readonly ConditionalWeakTable<
         FrozenDictionary<string, ImmutableArray<Type>>,
         ConcurrentDictionary<(Type, string), Result<Type>>
@@ -44,14 +38,9 @@ public sealed class Assemblies : Disposable
 
     private readonly IFileSystem _files;
 
-    /// <summary>
-    /// The context of each assembly that the run can load, by assembly name.
-    /// </summary>
     private readonly Dictionary<string, CodeLoadContext> _contexts = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// When a watch last saw a build write code of the run, 0 when none has: written whole from the watches' threads.
-    /// </summary>
+    // When a watch last saw a build write code of the run, or 0. The watches write it from their threads.
     private long _buildTimestamp;
 
     internal Assemblies(IFileSystem files)
@@ -62,12 +51,7 @@ public sealed class Assemblies : Disposable
         Track(Unload);
     }
 
-    /// <summary>
-    /// Whether a build wrote code of the run and then left it alone a while, so the run must restart on the new code.
-    /// </summary>
-    /// <remarks>
-    /// A build writes a gem and its dependencies in turn, so one change waits for the build to finish.
-    /// </remarks>
+    // True when a build wrote code of the run and then left it alone, so the run must restart on the new code.
     internal bool IsBuilt
     {
         get
@@ -104,13 +88,7 @@ public sealed class Assemblies : Disposable
                 .OrderBy(type => type.Name, StringComparer.Ordinal),
         ];
 
-    /// <summary>
-    /// Adds a gem's or a project's <paramref name="assembly"/> to the types that <see cref="Get{T}"/> finds, until the
-    /// subscription is disposed. Game thread.
-    /// </summary>
-    /// <remarks>
-    /// Dispose the subscription, or the code cannot unload.
-    /// </remarks>
+    // Call it on the game thread. Dispose the subscription, or the code cannot unload.
     internal static Subscription Register(Assembly assembly)
     {
         _assemblies = _assemblies.Add(assembly);
@@ -123,19 +101,13 @@ public sealed class Assemblies : Disposable
         });
     }
 
-    /// <summary>
-    /// Makes the assembly at <paramref name="path"/> code that the run can load, and watches its folder for a build.
-    /// </summary>
-    /// <remarks>
-    /// Nothing loads until <see cref="Load"/> or a reference from other code of the run. Add all the code before any
-    /// loads, so each finds the code that it references in any order.
-    /// </remarks>
+    // Nothing loads until Load or a reference. Add all the code before any loads, so each finds what it references.
     internal void Add(string path)
     {
         string name = Path.GetFileNameWithoutExtension(path);
         _contexts[name] = new CodeLoadContext(path, _files, _contexts);
         Result<IDisposable> watched = _files.Watch(
-            _files.GetParent(path),
+            IFileSystem.GetParent(path),
             "*.dll",
             _ => Volatile.Write(ref _buildTimestamp, Stopwatch.GetTimestamp())
         );
@@ -145,14 +117,8 @@ public sealed class Assemblies : Disposable
             Log.Warn($"{name} is not watched, so a build of it won't restart the run: {watched.Error}");
     }
 
-    /// <summary>
-    /// Whether <paramref name="name"/> is the assembly name of code that the run can load.
-    /// </summary>
     internal bool Has(string name) => _contexts.ContainsKey(name);
 
-    /// <summary>
-    /// Loads the added assembly named <paramref name="name"/>, or gives why it could not be read.
-    /// </summary>
     internal Result<Assembly> Load(string name) => _contexts[name].LoadCode();
 
     private static Result<Type> Find(FrozenDictionary<string, ImmutableArray<Type>> index, Type wanted, string name)
@@ -171,9 +137,6 @@ public sealed class Assemblies : Disposable
         };
     }
 
-    /// <summary>
-    /// Indexes the top-level types of <paramref name="assemblies"/> by name.
-    /// </summary>
     private static FrozenDictionary<string, ImmutableArray<Type>> Index(ImmutableArray<Assembly> assemblies)
     {
         Dictionary<string, ImmutableArray<Type>> byName = new(StringComparer.Ordinal);
@@ -189,9 +152,7 @@ public sealed class Assemblies : Disposable
         return byName.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
-    /// <summary>
-    /// Unloads the code of the run, after the watches end. Dispose this object after the gems, which use the code.
-    /// </summary>
+    // Runs after the watches end. Dispose this object after the gems, which use the code.
     private void Unload()
     {
         foreach (CodeLoadContext context in _contexts.Values)
@@ -207,10 +168,7 @@ internal static class AssemblyExtensions
 {
     extension(Assembly assembly)
     {
-        /// <summary>
-        /// Gets what the assembly's build recorded as <paramref name="key"/>
-        /// (<c>&lt;AssemblyMetadata Include="key"&gt;</c>); null when it is missing or empty.
-        /// </summary>
+        // The value of <AssemblyMetadata Include="key">, or null when it is missing or empty.
         public string? GetMetadata(string key)
         {
             foreach (AssemblyMetadataAttribute metadata in assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
@@ -225,9 +183,6 @@ internal static class AssemblyExtensions
             return null;
         }
 
-        /// <summary>
-        /// Gets each type of the assembly that loads.
-        /// </summary>
         internal Type[] GetLoadableTypes()
         {
             try

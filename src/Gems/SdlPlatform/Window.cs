@@ -1,7 +1,7 @@
 using System.Buffers;
 using System.Diagnostics;
-using Magic.Assets;
 using Magic.Debugging;
+using Magic.Media;
 using Magic.Platform;
 using Magic.SdlBindings;
 using Magic.Threading;
@@ -33,7 +33,7 @@ public sealed class Window : IWindow
 
     private readonly Threads _threads;
 
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
     private string _title;
 
@@ -53,7 +53,7 @@ public sealed class Window : IWindow
         string title,
         App app,
         Threads threads,
-        AssetManager assets
+        Assets assets
     )
     {
         _sdl = sdl;

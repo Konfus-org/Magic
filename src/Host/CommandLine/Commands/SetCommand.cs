@@ -1,6 +1,6 @@
-using Magic.Assets;
-using Magic.Assets.Pipeline;
 using Magic.Debugging;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
@@ -17,13 +17,7 @@ namespace Magic.CommandLine.Commands;
 /// an entity, and <see cref="CommandLookups.FindAssetPath"/> the path of an asset. <c>export</c> writes a changed asset
 /// back to its own file.
 /// </remarks>
-internal sealed class SetCommand(
-    App app,
-    SettingsManager settings,
-    AssetManager assets,
-    World world,
-    CommandQueue queue
-)
+internal sealed class SetCommand(App app, Settings settings, Assets assets, World world, CommandQueue queue)
 {
     /// <summary>
     /// The assets that set changed, held so that the GC frees none of them before an export writes it: an asset stays

@@ -10,9 +10,6 @@ public static class ControlExtensions
 {
     extension(Control control)
     {
-        /// <summary>
-        /// The kind of device the control is on.
-        /// </summary>
         public DeviceKind DeviceKind => (DeviceKind)((int)control >> 8);
 
         /// <summary>

@@ -37,7 +37,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
         description: "A class disposes what it makes. A class that derives from Magic.Utils.Disposable tracks it."
     );
 
-    private const string TrackHint = "pass it to Track, or dispose it in a Track callback or in Dispose(bool)";
+    private const string TrackHint = "pass it to Track, or dispose it in a Track callback or in OnDispose";
 
     private const string DisposeHint = "dispose it in Dispose or DisposeAsync";
 
@@ -298,7 +298,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             member is IPropertySymbol property ? property.Type : ((IFieldSymbol)member).Type;
 
         private static bool IsDisposeMethod(IMethodSymbol method) =>
-            method.Name is "Dispose" or "DisposeAsync"
+            method.Name is "Dispose" or "DisposeAsync" or "OnDispose"
             || method.ExplicitInterfaceImplementations.Any(@interface =>
                 @interface.Name is "Dispose" or "DisposeAsync"
             );

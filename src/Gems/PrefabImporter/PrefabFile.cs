@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.PrefabImporter;
 

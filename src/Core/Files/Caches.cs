@@ -35,14 +35,9 @@ namespace Magic.Files;
 /// </remarks>
 public sealed class Caches
 {
-    /// <summary>
-    /// The bytes in front of what a type's cache wrote: the version it was made from, and the type's cache's version.
-    /// </summary>
+    // The version that the entry was made from, then the Version of the type's cache.
     private const int HeaderSize = sizeof(ulong) + sizeof(int);
 
-    /// <summary>
-    /// How long an entry that no run reads or writes is kept on this machine.
-    /// </summary>
     private static readonly TimeSpan _keptUnused = TimeSpan.FromDays(30);
 
     private readonly SemaphoreSlim[] _writeGates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
@@ -59,22 +54,15 @@ public sealed class Caches
         _app = app;
     }
 
-    /// <summary>
-    /// This user's cache folder for the project, a folder per type under it: read after the project's, and the one
-    /// written.
-    /// </summary>
-    private string UserCacheFolder => _files.Combine(UserCacheRoot, Project.Name);
+    private static string UserCacheRoot => IFileSystem.Combine(UserFolders.GetAppFolder(), "Cache");
 
-    /// <summary>
-    /// This user's cache folders of every project, one per project.
-    /// </summary>
-    private string UserCacheRoot =>
-        _files.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Magic", "Cache");
+    // Read first, and never written.
+    private string ProjectCacheFolder => IFileSystem.Combine(IFileSystem.GetParent(Project.Path), "Cache");
 
-    /// <summary>
-    /// The project this run's caches are for, as it was when first asked: another opened as the run ends is the next
-    /// run's.
-    /// </summary>
+    // Read after the cache folder of the project, and the only one written.
+    private string UserCacheFolder => IFileSystem.Combine(UserCacheRoot, Project.Name);
+
+    // Kept when first asked: a project that opens as the run ends belongs to the next run.
     private Project Project =>
         _project ??= _app.Project ?? throw new InvalidOperationException("Nothing is cached until a project is open.");
 
@@ -88,9 +76,7 @@ public sealed class Caches
     /// </remarks>
     public async Task<Result<T>> ReadAsync<T>(ulong key, ulong version, ICache<T> cache, CancellationToken cancel)
     {
-        // The cache folder the project brings with it is read first, and never written.
-        string projectCache = _files.Combine(_files.GetParent(Project.Path), "Cache");
-        Result<T> fromProject = await ReadEntryAsync(GetEntryFile<T>(projectCache, key), version, cache, cancel)
+        Result<T> fromProject = await ReadEntryAsync(GetEntryFile<T>(ProjectCacheFolder, key), version, cache, cancel)
             .ConfigureAwait(false);
 
         if (fromProject.Ok)
@@ -115,7 +101,7 @@ public sealed class Caches
     /// </remarks>
     public byte[]? ReadRecord(string name) =>
         _project is null && _app.Project is null ? null
-        : _files.ReadBytes(_files.Combine(UserCacheFolder, name)) is { Ok: true, Value: { } bytes } ? bytes
+        : _files.ReadBytes(IFileSystem.Combine(UserCacheFolder, name)) is { Ok: true, Value: { } bytes } ? bytes
         : null;
 
     /// <summary>
@@ -130,7 +116,7 @@ public sealed class Caches
         if (_project is null && _app.Project is null)
             return;
 
-        string file = _files.Combine(UserCacheFolder, name);
+        string file = IFileSystem.Combine(UserCacheFolder, name);
         Result written = await WriteFileAsync(file, bytes, CancellationToken.None).ConfigureAwait(false);
         if (!written.Ok)
             Log.Warn($"{file} could not be written: {written.Error}");
@@ -161,14 +147,28 @@ public sealed class Caches
     }
 
     /// <summary>
-    /// Deletes each entry in this user's cache folders that no run read or wrote for 30 days, for every project, then
-    /// each folder that holds no entry.
+    /// Whether <see cref="ReadAsync{T}"/> finds <paramref name="key"/> cached as a <typeparamref name="T"/>, made from
+    /// <paramref name="version"/>.
     /// </summary>
     /// <remarks>
-    /// A project that is gone, a type that nothing caches now and an asset that is deleted free their space this way.
-    /// The cache folder a project brings with it is never swept. An entry that another run reads as it goes is only
-    /// made again. Any thread.
+    /// It reads only the start of the entry, so it is also true for an entry whose bytes the read refuses.
     /// </remarks>
+    internal bool Has<T>(ulong key, ulong version, ICache<T> cache)
+    {
+        if (IsEntryOf(GetEntryFile<T>(ProjectCacheFolder, key), version, cache))
+            return true;
+
+        // A hit marks the entry as used, as a read does.
+        string file = GetEntryFile<T>(UserCacheFolder, key);
+        if (!IsEntryOf(file, version, cache))
+            return false;
+
+        _ = _files.Touch(file);
+
+        return true;
+    }
+
+    // Deletes the entries of every project that no run used for 30 days, then the empty folders. Any thread.
     internal void Sweep()
     {
         if (!_files.DirectoryExists(UserCacheRoot))
@@ -207,12 +207,16 @@ public sealed class Caches
         }
     }
 
-    /// <summary>
-    /// Writes <paramref name="bytes"/> to <paramref name="file"/>, one write of a file at a time in this process: two
-    /// replaces of one file at once are refused on Windows. A read does not take the gate: <see cref="IFileSystem"/>
-    /// reads share delete, so a replace does not collide with it. The later write wins. A file hashes to one of a fixed
-    /// set of gates, so unrelated files rarely wait for each other.
-    /// </summary>
+    private static string GetEntryFile<T>(string folder, ulong key) =>
+        IFileSystem.Combine(folder, typeof(T).Name, key.ToString(CultureInfo.InvariantCulture));
+
+    // Whether entry starts with the header of an entry made from version by cache.
+    private static bool IsMadeFrom<T>(ReadOnlySpan<byte> entry, ulong version, ICache<T> cache) =>
+        entry.Length >= HeaderSize
+        && BinaryPrimitives.ReadUInt64LittleEndian(entry) == version
+        && BinaryPrimitives.ReadInt32LittleEndian(entry[sizeof(ulong)..]) == cache.Version;
+
+    // Windows refuses two replaces of one file at the same time. A file hashes to one of a fixed set of gates.
     private async Task<Result> WriteFileAsync(string file, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
     {
         int hash = StringComparer.OrdinalIgnoreCase.GetHashCode(file) & int.MaxValue;
@@ -228,16 +232,12 @@ public sealed class Caches
         }
     }
 
-    /// <summary>
-    /// Where what is cached of <paramref name="key"/> as a <typeparamref name="T"/> is under <paramref name="folder"/>.
-    /// </summary>
-    private string GetEntryFile<T>(string folder, ulong key) =>
-        _files.Combine(folder, typeof(T).Name, key.ToString(CultureInfo.InvariantCulture));
+    // Whether file is an entry made from version by cache, by its header alone.
+    private bool IsEntryOf<T>(string file, ulong version, ICache<T> cache) =>
+        _files.FileExists(file)
+        && _files.ReadBytes(file, HeaderSize) is { Ok: true, Value: { } header }
+        && IsMadeFrom(header, version, cache);
 
-    /// <summary>
-    /// What the entry at <paramref name="file"/> holds, read by <paramref name="cache"/>, made from
-    /// <paramref name="version"/>; why not when there is none, or it was made from something else.
-    /// </summary>
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
@@ -262,14 +262,8 @@ public sealed class Caches
         // follows to replace: deleting it here would collide with another reader of the same entry, and it is never
         // read as valid anyway.
         byte[] entry = read.Value;
-        if (
-            entry.Length < HeaderSize
-            || BinaryPrimitives.ReadUInt64LittleEndian(entry) != version
-            || BinaryPrimitives.ReadInt32LittleEndian(entry.AsSpan(sizeof(ulong))) != cache.Version
-        )
-        {
+        if (!IsMadeFrom(entry, version, cache))
             return Result.Failure($"{file} is dirty: it was made from something else.");
-        }
 
         // Then the bytes the type's cache wrote.
         try

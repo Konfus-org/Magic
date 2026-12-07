@@ -25,23 +25,15 @@ public static class Json
     /// </summary>
     public static JsonSerializerOptions Options { get; } = CreateDialect();
 
-    /// <summary>
-    /// The dialect written indented, for a file a person reads and edits. It cannot be changed.
-    /// </summary>
+    // For a file that a person reads and edits.
     internal static JsonSerializerOptions Indented { get; } = CreateIndented();
 
-    /// <summary>
-    /// The dialect without each member that holds what a new instance of its type holds. It is made from
-    /// <see cref="Options"/>, so it stands after it.
-    /// </summary>
+    // Made from Options, so it must stay after Options.
     private static JsonSerializerOptions WithoutDefaults { get; } = CreateWithoutDefaults();
 
     /// <summary>
-    /// <paramref name="utf8"/> as a <typeparamref name="T"/>, or why it is not one.
+    /// Reads <paramref name="utf8"/> in the dialect. It skips a byte order mark, which some editors on Windows write.
     /// </summary>
-    /// <remarks>
-    /// It skips a byte order mark, which editors on Windows can put at the start of a file and JSON does not allow.
-    /// </remarks>
     public static Result<T> Read<T>(ReadOnlySpan<byte> utf8)
     {
         ReadOnlySpan<byte> byteOrderMark = Encoding.UTF8.Preamble;
@@ -58,9 +50,6 @@ public static class Json
         }
     }
 
-    /// <summary>
-    /// <paramref name="json"/> as a <paramref name="type"/> known only at run time, or why it is not one.
-    /// </summary>
     public static Result<object> Read(JsonElement json, Type type)
     {
         try
@@ -74,8 +63,8 @@ public static class Json
     }
 
     /// <summary>
-    /// <paramref name="value"/>, a <paramref name="type"/> known only at run time, as JSON in the dialect, or why JSON
-    /// cannot hold it: a type the serializer does not take, or one that refers to itself.
+    /// Writes <paramref name="value"/> in the dialect. It fails for a type that the serializer does not take, or one
+    /// that refers to itself.
     /// </summary>
     public static Result<JsonElement> Write(object? value, Type type) => Write(value, type, Options);
 
@@ -90,8 +79,7 @@ public static class Json
     }
 
     /// <summary>
-    /// <paramref name="value"/>, a <paramref name="type"/> known only at run time, as JSON in the dialect, with or
-    /// without the defaults of its type, or why JSON cannot hold it.
+    /// Writes <paramref name="value"/> in the dialect, with or without the defaults of its type.
     /// </summary>
     /// <remarks>
     /// Without <paramref name="includesDefaults"/>, it is what a person writes in a file: at each depth, a member that
@@ -154,14 +142,7 @@ public static class Json
         return options;
     }
 
-    /// <summary>
-    /// Has each member of the object type <paramref name="described"/> written only when it holds something else than
-    /// a new instance of the type holds.
-    /// </summary>
-    /// <remarks>
-    /// The new instance is made at each write and nothing keeps it, so the load context of a gem unloads with its
-    /// types.
-    /// </remarks>
+    // Makes a new instance at each write and keeps none, so the load context of a gem unloads with its types.
     private static void LeaveOutDefaults(JsonTypeInfo described)
     {
         if (described.Kind != JsonTypeInfoKind.Object)
@@ -182,10 +163,7 @@ public static class Json
         }
     }
 
-    /// <summary>
-    /// Whether two values of a member are the same: equal, or written the same for a type that does not compare its
-    /// own values, such as a list.
-    /// </summary>
+    // Also compares the JSON, for a type that does not compare its own values, such as a list.
     private static bool IsSame(object? held, object? other, Type type) =>
         Equals(held, other)
         || JsonNode.DeepEquals(
@@ -193,9 +171,7 @@ public static class Json
             JsonSerializer.SerializeToNode(other, type, Options)
         );
 
-    /// <summary>
-    /// <paramref name="value"/>, as JSON read it, or why it is not one: JSON's <c>null</c> is no value.
-    /// </summary>
+    // JSON's null is no value.
     private static Result<T> ToResult<T>(T? value) =>
         value is null ? Result.Failure("it is null.") : Result.Success(value);
 }

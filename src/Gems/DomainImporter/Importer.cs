@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
-using Magic.Assets;
-using Magic.Assets.Pipeline;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 
 namespace Magic.DomainImporter;
@@ -16,9 +16,9 @@ namespace Magic.DomainImporter;
 /// </remarks>
 public sealed class Importer : IAssetImporter<Domain>
 {
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
-    internal Importer(AssetManager assets) => _assets = assets;
+    internal Importer(Assets assets) => _assets = assets;
 
     public ImmutableArray<string> Extensions { get; } = [".domain"];
 

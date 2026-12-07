@@ -1,5 +1,5 @@
-using Magic.Assets;
 using Magic.Files;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
@@ -20,7 +20,7 @@ public sealed class EntryPoint : Disposable, IGem
         SdlPlatformSettings settings,
         App app,
         Threads threads,
-        AssetManager assets,
+        Assets assets,
         IFileSystem files,
         World world
     )

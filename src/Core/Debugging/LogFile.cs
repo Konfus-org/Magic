@@ -17,23 +17,15 @@ namespace Magic.Debugging;
 /// </remarks>
 internal sealed class LogFile : Disposable, ILogSink
 {
-    /// <summary>
-    /// The time at the start of a log or crash file's name, which sorts the files by age.
-    /// </summary>
+    // The time at the start of the name of a log or crash file, so that the names sort by age.
     internal const string TimeFormat = "yyyy-MM-dd_HH-mm-ss.fff";
 
-    /// <summary>
-    /// How many log files the folder keeps, this run's among them.
-    /// </summary>
     private const int KeptFiles = 20;
 
     private readonly StreamWriter _writer;
 
     private LogFile(StreamWriter writer) => _writer = Track(writer);
 
-    /// <summary>
-    /// The folder of the log and crash files.
-    /// </summary>
     [SuppressMessage(
         "ApiDesign",
         "RS0030:Do not use banned APIs",
@@ -41,10 +33,7 @@ internal sealed class LogFile : Disposable, ILogSink
     )]
     internal static string Folder => Path.Join(AppContext.BaseDirectory, "Logs");
 
-    /// <summary>
-    /// Starts the log file of this process and gives its path to <see cref="Log.FilePath"/>. The subscription closes
-    /// the file. Without a file that can be written, it logs a warning and the run goes on with no log file.
-    /// </summary>
+    // Without a file that it can write, it logs a warning, and the run goes on with no log file.
     [SuppressMessage(
         "ApiDesign",
         "RS0030:Do not use banned APIs",
@@ -62,7 +51,7 @@ internal sealed class LogFile : Disposable, ILogSink
             CultureInfo.InvariantCulture,
             $"{DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture)}_{Environment.ProcessId}.log"
         );
-        string path = files.Combine(Folder, name);
+        string path = IFileSystem.Combine(Folder, name);
         Result made = files.CreateDirectory(Folder);
         if (!made.Ok)
             return StartWithout(path, made.Error);

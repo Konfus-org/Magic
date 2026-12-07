@@ -1,5 +1,5 @@
 using System.Numerics;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Ecs.Components;
 

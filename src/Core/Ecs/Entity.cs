@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -21,11 +20,6 @@ public readonly record struct Entity(int Id, int EcsWorld, int Version);
 /// <summary>
 /// Writes an entity as its id, and reads it back as no entity, because an id has no meaning after its run.
 /// </summary>
-[SuppressMessage(
-    "Performance",
-    "CA1812:Avoid uninstantiated internal classes",
-    Justification = "The serializer makes it, as a [JsonConverter] names it."
-)]
 internal sealed class EntityJsonConverter : JsonConverter<Entity>
 {
     public override Entity Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>

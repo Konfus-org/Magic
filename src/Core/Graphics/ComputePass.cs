@@ -1,9 +1,8 @@
 namespace Magic.Graphics;
 
 /// <summary>
-/// A compute pass that <see cref="RenderGraph.Compute(string, in ShaderEntry, in GpuConstants, RenderStage)"/> or
-/// <see cref="RenderGraph.Compute(string, in BoundShader, RenderStage)"/> begins: declare what it reads and writes,
-/// then end it with a dispatch.
+/// A compute pass that <see cref="RenderGraph.Compute(string, in ShaderEntry, in GpuConstants, RenderStage)"/> begins:
+/// declare what it reads and writes, then end it with a dispatch.
 /// </summary>
 /// <remarks>
 /// The GPU provider puts in the barriers from these declarations. It ignores an access of <c>None</c>. An indirect
@@ -64,14 +63,6 @@ public readonly ref struct ComputePass
         );
         _graph.EndPass();
     }
-
-    /// <summary>
-    /// Declares that the pass reads <paramref name="resources"/> as the arguments of an indirect command.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="DispatchIndirect"/> declares its own arguments, so this is only needed for another indirect read.
-    /// </remarks>
-    public ComputePass Indirect(params ReadOnlySpan<GpuResource> resources) => Use(resources, GpuAccess.Indirect);
 
     /// <summary>
     /// Dispatches three unsigned group counts read from <paramref name="arguments"/> at <paramref name="offset"/>, and

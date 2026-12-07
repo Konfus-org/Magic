@@ -29,33 +29,18 @@ internal static class MetricsLog
 {
     public const string All = "all";
 
-    /// <summary>
-    /// The category of the load instruments, such as <c>magic.core.assets.load.duration</c>. Unlike others, it measures
-    /// from the start of the process, because a load is over before a command can ask for it.
-    /// </summary>
+    // Unlike other categories, it measures from the start of the process: a load ends before a command can ask.
     public const string Load = "load";
 
-    /// <summary>
-    /// The buckets of a histogram's values, from which its 99th percentile comes: <see cref="BucketsPerOctave"/> for
-    /// each doubling, from 2^-<see cref="BucketOctaves"/>/2 up. A percentile is thus within 2.2 % of the true value.
-    /// </summary>
+    // The buckets of a histogram for each doubling. A 99th percentile is thus within 2.2 % of the true value.
     private const int BucketsPerOctave = 32;
 
     private const int BucketOctaves = 48;
 
-    /// <summary>
-    /// Records the <see cref="Load"/> instruments from the start of the process; null before that.
-    /// </summary>
     private static Sampler? _loads;
 
-    /// <summary>
-    /// Stops the running log; null while none runs.
-    /// </summary>
     private static CancellationTokenSource? _stop;
 
-    /// <summary>
-    /// Starts to record the <see cref="Load"/> instruments until the result is disposed.
-    /// </summary>
     public static IDisposable RecordLoads()
     {
         _loads = new Sampler(Load);
@@ -63,10 +48,7 @@ internal static class MetricsLog
         return _loads;
     }
 
-    /// <summary>
-    /// Logs <paramref name="category"/> every <paramref name="everySec"/> seconds, in place of the log before. 0 stops
-    /// it.
-    /// </summary>
+    // Replaces the log that runs. An interval of 0 stops it.
     public static void Start(string category, double everySec)
     {
         _stop?.Cancel();
@@ -93,10 +75,7 @@ internal static class MetricsLog
         }
     }
 
-    /// <summary>
-    /// Measures <paramref name="category"/> over the next <paramref name="over"/>, and gives a line for each
-    /// instrument and set of tags, as a log prints it.
-    /// </summary>
+    // Gives one line for each instrument and set of tags, as a log prints it.
     public static async Task<List<string>> SampleAsync(string category, TimeSpan over, CancellationToken cancel)
     {
         // What the loads of the run so far measured, which a print does not clear.
@@ -124,10 +103,6 @@ internal static class MetricsLog
         };
     }
 
-    /// <summary>
-    /// The bucket of <paramref name="value"/>: its place on a scale of <see cref="BucketsPerOctave"/> steps for each
-    /// doubling. A value under or over the scale takes the first or the last bucket.
-    /// </summary>
     private static int GetBucket(double value)
     {
         if (!(value > 0))
@@ -138,10 +113,7 @@ internal static class MetricsLog
         return (int)Math.Clamp(place, 0, (BucketOctaves * BucketsPerOctave) - 1);
     }
 
-    /// <summary>
-    /// The value that <paramref name="part"/> of the measurements of a histogram are under: the top of the bucket that
-    /// holds it, and at most the maximum.
-    /// </summary>
+    // The top of the bucket that holds the part, and at most the maximum.
     private static double GetPercentile(in Sum sum, double part)
     {
         if (sum.Buckets is not { } buckets)
@@ -159,10 +131,7 @@ internal static class MetricsLog
         return sum.Max;
     }
 
-    /// <summary>
-    /// What one instrument measured under one set of tags since the last summary. <c>Buckets</c> counts the
-    /// measurements of a histogram in each bucket, and is null for other instruments.
-    /// </summary>
+    // Buckets counts the values of a histogram in each bucket, and is null for other instruments.
     private readonly record struct Sum(
         Instrument Instrument,
         int Count,
@@ -172,13 +141,7 @@ internal static class MetricsLog
         int[]? Buckets
     );
 
-    /// <summary>
-    /// Listens to one category's instruments until it is disposed, and sums up what came since the last summary.
-    /// </summary>
-    /// <remarks>
-    /// The threads that record add each measurement to its sum under a lock, so the memory stays flat however long it
-    /// listens. A histogram's sum also counts its values in buckets.
-    /// </remarks>
+    // Adds each measurement to its sum under a lock, so the memory stays flat however long it listens.
     private sealed class Sampler : Disposable
     {
         private readonly MeterListener _listener;
@@ -208,11 +171,7 @@ internal static class MetricsLog
             _listener.Start();
         }
 
-        /// <summary>
-        /// The seconds since the last clear or the start, and a line for each instrument and set of tags of what was
-        /// measured in them. When <paramref name="isCleared"/>, it then starts from nothing: a measurement is in this
-        /// read or in the next one, never lost.
-        /// </summary>
+        // When isCleared, it then starts from nothing: a measurement is in this read or in the next one, never lost.
         public (double Seconds, List<string> Lines) Read(bool isCleared)
         {
             _listener.RecordObservableInstruments();

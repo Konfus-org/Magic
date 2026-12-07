@@ -1,8 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Ecs.Components;
 
@@ -12,11 +11,6 @@ namespace Magic.Ecs.Components;
 /// <remarks>
 /// The serializer has no form for an inline array. The tags after <see cref="Tags.Capacity"/> are left out.
 /// </remarks>
-[SuppressMessage(
-    "Performance",
-    "CA1812:Avoid uninstantiated internal classes",
-    Justification = "The serializer makes it, as a [JsonConverter] names it."
-)]
 internal sealed class TagsJsonConverter : JsonConverter<Tags>
 {
     public override Tags Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -53,11 +47,6 @@ internal sealed class TagsJsonConverter : JsonConverter<Tags>
 /// A prefab lists the materials of a model in the order that its meshes name them. The empty slots after the last
 /// filled slot are left out.
 /// </remarks>
-[SuppressMessage(
-    "Performance",
-    "CA1812:Avoid uninstantiated internal classes",
-    Justification = "The serializer makes it, as a [JsonConverter] names it."
-)]
 internal sealed class MaterialSlotsJsonConverter : JsonConverter<MaterialSlots>
 {
     public override MaterialSlots Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -76,13 +65,7 @@ internal sealed class MaterialSlotsJsonConverter : JsonConverter<MaterialSlots>
 
             // A slot is its material's handle alone, or an object of its handle and overrides.
             JsonElement element = JsonSerializer.Deserialize<JsonElement>(ref reader, options);
-            if (!element.TryGetProperty("handle", out JsonElement handle))
-            {
-                slots[slot++] = new MaterialInstance { Handle = element.Deserialize<Handle<Material>>(options) };
-
-                continue;
-            }
-
+            JsonElement handle = element.TryGetProperty("handle", out JsonElement held) ? held : element;
             slots[slot++] = new MaterialInstance
             {
                 Handle = handle.Deserialize<Handle<Material>>(options),
@@ -133,11 +116,6 @@ internal sealed class MaterialSlotsJsonConverter : JsonConverter<MaterialSlots>
 /// <remarks>
 /// The process keeps each set that it reads.
 /// </remarks>
-[SuppressMessage(
-    "Performance",
-    "CA1812:Avoid uninstantiated internal classes",
-    Justification = "The serializer makes it, as a [JsonConverter] names it."
-)]
 internal sealed class MaterialSetJsonConverter : JsonConverter<MaterialSet>
 {
     public override MaterialSet Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -192,11 +170,6 @@ internal sealed class MaterialOverridesJsonConverter : JsonConverter<MaterialOve
 /// Reads and writes <see cref="ScriptContainer"/> as an array of scripts, each the handle of the script with its
 /// values beside it, with the free slots left out.
 /// </summary>
-[SuppressMessage(
-    "Performance",
-    "CA1812:Avoid uninstantiated internal classes",
-    Justification = "The serializer makes it, as a [JsonConverter] names it."
-)]
 internal sealed class ScriptContainerJsonConverter : JsonConverter<ScriptContainer>
 {
     public override ScriptContainer Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

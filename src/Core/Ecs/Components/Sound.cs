@@ -1,4 +1,4 @@
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Ecs.Components;
 
@@ -42,17 +42,13 @@ public enum SoundSpace : byte
 }
 
 /// <summary>
-/// Plays an <see cref="Assets.Audio"/>, in the world at the <see cref="Transform"/> of its entity, or everywhere alike.
+/// Plays an <see cref="Media.Audio"/>, in the world at the <see cref="Transform"/> of its entity, or everywhere alike.
 /// </summary>
 /// <remarks>
 /// <para>
-/// In the world, the camera of the player hears it. It fades with distance, and solid things around it muffle and
-/// echo it. Everywhere alike is for music and ambience.
-/// </para>
-/// <para>
-/// A new one, <c>{ "audio": { "id": 1234 } }</c> in a file, plays the sound once, at full volume, in the world. It is
-/// heard at full volume within a metre and not at all past 25 m. <c>"isLooping": true</c> plays it without end, and
-/// <c>"space": "everywhere"</c> plays it as music.
+/// In the world, the camera of the player hears it. A new one, <c>{ "audio": { "id": 1234 } }</c> in a file, plays the
+/// sound once, in the world. <c>"isLooping": true</c> plays it without end, and <c>"space": "everywhere"</c> plays it
+/// as music.
 /// </para>
 /// <para>
 /// The gem that plays sounds writes back how far in it is (<see cref="TimeSec"/>) and when a sound that does not loop

@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.Graphics;
 

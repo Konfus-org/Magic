@@ -2,9 +2,9 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Ecs.Components;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -20,7 +20,7 @@ namespace Magic.CommandLine.Commands;
 /// <c>cabin-wall</c>, which reads as <c>ReferenceView.</c> and the words in upper camel case. Only the camera moves:
 /// a script of the player that turns or moves it goes on doing so, and the field of view stays.
 /// </remarks>
-internal sealed class ViewCommand(App app, AssetManager assets, World world, CommandQueue queue)
+internal sealed class ViewCommand(App app, Assets assets, World world, CommandQueue queue)
 {
     private const string ViewTag = "render-reference";
 
@@ -54,7 +54,7 @@ internal sealed class ViewCommand(App app, AssetManager assets, World world, Com
     /// </summary>
     private static async Task<ImmutableDictionary<string, Transform>> ReadViewsAsync(
         App app,
-        AssetManager assets,
+        Assets assets,
         World world,
         ImmutableArray<DomainQuery.Spawned> spawned
     )

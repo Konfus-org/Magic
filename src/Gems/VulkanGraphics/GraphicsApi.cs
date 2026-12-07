@@ -26,14 +26,10 @@ namespace Magic.VulkanGraphics;
 /// </remarks>
 public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoading
 {
-    /// <summary>
-    /// How many frames in a row a named resource may go unasked for before it is destroyed.
-    /// </summary>
+    // The frames in a row that a named resource can go unasked for before it is destroyed.
     private const int UnusedFrames = 3;
 
-    /// <summary>
-    /// How frames reach the window, which the render thread reads as each frame begins.
-    /// </summary>
+    // How frames reach the window, read as each frame begins.
     private readonly VulkanGraphicsSettings _settings;
 
     private readonly Threads _threads;
@@ -72,17 +68,10 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
 
     private readonly Gauge<long> _memoryLimit;
 
-    /// <summary>
-    /// The textures, buffers and acceleration structures the graph names, by their name, and the samplers it
-    /// asks for, by their description, each with the description it was made to and the frame that last asked for it.
-    /// </summary>
+    // The named textures and buffers, and the samplers by description, each with the frame that last asked for it.
     private readonly Dictionary<string, Named<TextureDescription, GpuTexture>> _namedTextures = [];
 
     private readonly Dictionary<string, Named<BufferDescription, GpuBuffer>> _namedBuffers = [];
-
-    private readonly Dictionary<string, Named<BottomLevelDescription, GpuAcceleration>> _namedBottomLevels = [];
-
-    private readonly Dictionary<string, Named<TopLevelDescription, GpuAcceleration>> _namedTopLevels = [];
 
     private readonly Dictionary<SamplerDescription, Named<SamplerDescription, GpuSampler>> _samplers = [];
 
@@ -106,8 +95,11 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
             wantsSyncValidation: settings.IsSyncValidationOn
         );
 
-        // The gem's meter goes with it, so nothing holds the gem's code once it unloads.
+        // The gem's meter goes with it, so nothing holds the gem's code once it unloads. It is tracked before the
+        // device, so it is disposed after the device.
         _meter = new Meter(new MeterOptions("Magic.Gems.VulkanGraphics") { Tags = _device.Description });
+        Track(_meter);
+        Track(_device);
         // Only the VRAM gauge ends in memory.usage, so the stats window counts no other as the GPU's memory.
         _memoryUsage = _meter.CreateGauge<long>(
             "magic.gems.vulkan_graphics.gpu.memory.usage",
@@ -144,20 +136,30 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
             "By",
             "Device memory the GPU has for the resources."
         );
-        _heap = new VulkanHeap(_device.Api, _device.Features.HasRayQuery);
         _pipelineCache = new VulkanPipelineCache(_device, caches, _meter);
+        Track(_pipelineCache);
+        // The pipelines are saved after the parts that use the cache are disposed, and before the cache.
+        Track(SavePipelineCache);
+        _heap = new VulkanHeap(_device.Api);
+        Track(_heap);
         _resources = new VulkanResources(_device, _heap, _pipelineCache);
-        _frames = new VulkanFrames(_device, _resources, _meter);
-        _shaders = new VulkanShaders(compiler, _resources, _frames, threads);
-        _recorder = new VulkanRecorder(_device, _resources, _heap, _shaders);
+        Track(_resources);
         _transients = new VulkanTransients(_device, _resources, _heap);
+        Track(_transients);
+        _frames = new VulkanFrames(_device, _resources, _meter);
+        Track(_frames);
         if (drawn is not null && _device.Surface.IsNotNull)
+        {
             _swapchain = new VulkanSwapchain(_device, _resources, drawn);
+            Track(_swapchain);
+        }
+
+        _shaders = new VulkanShaders(compiler, _resources, _frames, threads);
+        Track(_shaders);
+        _recorder = new VulkanRecorder(_device, _resources, _heap, _shaders);
 
         BeginFrame();
     }
-
-    public GpuFeatures Features => _device.Features;
 
     public GpuTexture WindowTarget { get; private set; }
 
@@ -216,26 +218,6 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
             static (api, buffer) => api.Destroy(buffer)
         );
     }
-
-    public Result<GpuAcceleration> GetAcceleration(in BottomLevelDescription description) =>
-        GetNamed(
-            _namedBottomLevels,
-            description.Name,
-            description,
-            description.Name,
-            static (api, made) => api._resources.CreateAcceleration(made),
-            static (api, acceleration) => api.Destroy(acceleration)
-        );
-
-    public Result<GpuAcceleration> GetAcceleration(in TopLevelDescription description) =>
-        GetNamed(
-            _namedTopLevels,
-            description.Name,
-            description,
-            description.Name,
-            static (api, made) => api._resources.CreateAcceleration(made),
-            static (api, acceleration) => api.Destroy(acceleration)
-        );
 
     public Result<GpuSampler> GetSampler(in SamplerDescription description) =>
         GetNamed(
@@ -405,28 +387,6 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
         return described;
     }
 
-    // Not tracked: the parts go in an order that reverse creation would break, with a save between them.
-    protected override void Dispose(bool disposing)
-    {
-        if (IsDisposed)
-            return;
-
-        _shaders.Dispose();
-        _swapchain?.Dispose();
-        _frames.Dispose();
-        _transients.Dispose();
-        _resources.Dispose();
-        _heap.Dispose();
-        SavePipelineCache();
-        _pipelineCache.Dispose();
-        _device.Dispose();
-        _meter.Dispose();
-        base.Dispose(disposing);
-    }
-
-    /// <summary>
-    /// Keeps the pipelines this run built for the next one.
-    /// </summary>
     [SuppressMessage(
         "Usage",
         "VSTHRD002:Avoid problematic synchronous waits",
@@ -452,62 +412,14 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
             _frames.Current.Trash.Add(new(sampler.Id, removed));
     }
 
-    private void Destroy(GpuAcceleration acceleration)
-    {
-        if (_resources.Accelerations.Remove(acceleration.Id) is { } removed)
-            _frames.Current.Trash.Add(new(acceleration.Id, removed));
-    }
-
     private void BeginFrame()
     {
         _frames.Begin();
         _transients.BeginFrame();
-        Compact();
         WindowTarget = _swapchain?.Acquire(_frames.Current.Acquired, _settings.IsVSyncOn) ?? GpuTexture.None;
     }
 
-    /// <summary>
-    /// Copies each bottom-level structure that a finished frame built into a compacted one, at the start of this
-    /// frame's commands.
-    /// </summary>
-    /// <remarks>
-    /// The name takes the copy. The built structure and its scratch are destroyed after this frame runs. The gem that
-    /// asks for the structure gets the copy's address this frame, and builds the instances over it again before
-    /// anything traces the copy.
-    /// </remarks>
-    private void Compact()
-    {
-        foreach ((VulkanAcceleration built, ulong bytes) in _frames.Compactable)
-        {
-            // Destroyed, or made again, since it was built.
-            ref Named<BottomLevelDescription, GpuAcceleration> named = ref CollectionsMarshal.GetValueRefOrNullRef(
-                _namedBottomLevels,
-                built.Name
-            );
-            if (Unsafe.IsNullRef(ref named) || !ReferenceEquals(_resources.Accelerations[named.Made.Id], built))
-                continue;
-
-            Result<GpuAcceleration> compacted = _resources.Compact(_frames.Current.CommandBuffer, built, bytes);
-            if (!compacted.Ok)
-            {
-                Log.Warn($"{built.Name} keeps its build's size: {compacted.Error}");
-                continue;
-            }
-
-            Destroy(named.Made);
-            named.Made = compacted.Value;
-        }
-
-        _frames.Compactable.Clear();
-    }
-
-    /// <summary>
-    /// Moves the named buffer into a new buffer of the description's size, and copies as much of its contents as fits.
-    /// </summary>
-    /// <remarks>
-    /// The copy runs at the start of this frame's commands, before any pass. The name takes the new buffer. The old
-    /// buffer is destroyed after this frame runs.
-    /// </remarks>
+    // The copy runs before this frame's passes. The old buffer is destroyed after this frame runs.
     private Result<GpuBuffer> Resize(ref Named<BufferDescription, GpuBuffer> named, in BufferDescription description)
     {
         ThrowIfNotOnRender();
@@ -527,14 +439,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
         return created;
     }
 
-    /// <summary>
-    /// Gets the resource that <paramref name="description"/> makes under <paramref name="key"/> in
-    /// <paramref name="named"/>, and marks it as asked for in this frame.
-    /// </summary>
-    /// <remarks>
-    /// It makes the resource on the first ask, and gives the same one while the description stays the same. When the
-    /// description changes, it destroys the old resource and makes a new one.
-    /// </remarks>
+    // Makes the resource on the first ask or when its description changes, and marks it as asked for this frame.
     private Result<T> GetNamed<TKey, TDescription, T>(
         Dictionary<TKey, Named<TDescription, T>> named,
         TKey key,
@@ -571,15 +476,11 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
         return created;
     }
 
-    /// <summary>
-    /// Destroys every named resource no frame asked for in the last <see cref="UnusedFrames"/>, as this frame ends.
-    /// </summary>
+    // Destroys each named resource that no frame asked for in the last UnusedFrames frames.
     private void DestroyUnasked()
     {
         DestroyUnasked(_namedTextures, static (api, texture) => api.Destroy(texture));
         DestroyUnasked(_namedBuffers, static (api, buffer) => api.Destroy(buffer));
-        DestroyUnasked(_namedBottomLevels, static (api, acceleration) => api.Destroy(acceleration));
-        DestroyUnasked(_namedTopLevels, static (api, acceleration) => api.Destroy(acceleration));
         DestroyUnasked(_samplers, static (api, sampler) => api.Destroy(sampler));
         _transients.DestroyUnasked(_frames.Current.Serial, UnusedFrames, _frames.Current.Trash);
         _shaders.DestroyUnasked();

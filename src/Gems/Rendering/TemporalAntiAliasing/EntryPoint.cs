@@ -1,5 +1,5 @@
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 
@@ -11,7 +11,7 @@ namespace Magic.TemporalAntiAliasing;
 /// <remarks>
 /// <see cref="Renderer"/> jitters the views and resolves each view's lit picture with its history.
 /// </remarks>
-public sealed class EntryPoint(IGraphicsApi gpu, AssetManager assets) : Disposable, IGem
+public sealed class EntryPoint(IGraphicsApi gpu, Assets assets) : Disposable, IGem
 {
     public Renderer Renderer { get; } = new Renderer(gpu, assets);
 }

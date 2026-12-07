@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 namespace Magic.Files;
 
 /// <summary>
-/// The real file system: forwards to System.IO and wraps FileSystemWatcher.
+/// The <see cref="IFileSystem"/> that reaches the real disk.
 /// </summary>
 [SuppressMessage(
     "ApiDesign",
@@ -15,10 +15,6 @@ namespace Magic.Files;
 )]
 internal sealed class FileSystem : IFileSystem
 {
-    public string Combine(params ReadOnlySpan<string> parts) => Path.Combine(parts);
-
-    public string GetParent(string path) => Path.GetDirectoryName(path) ?? string.Empty;
-
     public bool FileExists(string path) => File.Exists(path);
 
     public bool DirectoryExists(string path) => Directory.Exists(path);
@@ -70,11 +66,13 @@ internal sealed class FileSystem : IFileSystem
     public Task<Result<string>> ReadTextAsync(string path, CancellationToken cancel) =>
         RunAsync(() => File.ReadAllTextAsync(path, cancel));
 
-    public Result<byte[]> ReadBytes(string path) =>
+    public Result<byte[]> ReadBytes(string path) => ReadBytes(path, Array.MaxLength);
+
+    public Result<byte[]> ReadBytes(string path, int count) =>
         Run(() =>
         {
             using SafeFileHandle handle = OpenForRead(path, FileOptions.None);
-            byte[] bytes = new byte[ReadableLength(handle)];
+            byte[] bytes = new byte[Math.Min(count, ReadableLength(handle))];
             int read = 0;
             while (read < bytes.Length)
             {
@@ -170,9 +168,7 @@ internal sealed class FileSystem : IFileSystem
             return watcher;
         });
 
-    /// <summary>
-    /// <paramref name="work"/>'s value, or the reason the disk refused it. Anything else thrown is a bug and goes on.
-    /// </summary>
+    // Returns the reason when the disk refuses the work. Anything else that it throws is a bug and goes on.
     private static Result<T> Run<T>(Func<T> work)
     {
         try
@@ -185,7 +181,6 @@ internal sealed class FileSystem : IFileSystem
         }
     }
 
-    /// <inheritdoc cref="Run{T}(Func{T})"/>
     private static Result Run(Action work)
     {
         try
@@ -199,7 +194,6 @@ internal sealed class FileSystem : IFileSystem
         }
     }
 
-    /// <inheritdoc cref="Run{T}(Func{T})"/>
     private static async Task<Result<T>> RunAsync<T>(Func<Task<T>> work)
     {
         try
@@ -212,17 +206,11 @@ internal sealed class FileSystem : IFileSystem
         }
     }
 
-    /// <summary>
-    /// What the disk throws for a path that is missing, locked, malformed or not allowed.
-    /// </summary>
+    // What the disk throws for a path that is missing, locked, malformed or not allowed.
     private static bool IsRefusal(Exception ex) =>
         ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 
-    /// <summary>
-    /// Opens <paramref name="path"/> to read, so that a replace of the file does not collide with the read: Windows
-    /// refuses a replace of a file that a handle holds open, unless the handle shares delete. It also shares write, so
-    /// it reads a file that another handle still writes, such as the log of this run.
-    /// </summary>
+    // Shares delete, so that Replace can work during the read, and write, to read a file that is still written.
     private static SafeFileHandle OpenForRead(string path, FileOptions options) =>
         File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, options);
 
@@ -239,14 +227,7 @@ internal sealed class FileSystem : IFileSystem
         return (int)length;
     }
 
-    /// <summary>
-    /// Puts <paramref name="from"/> in place of <paramref name="to"/>, in one step.
-    /// </summary>
-    /// <remarks>
-    /// A move over a file refuses on Windows when any handle holds the file, also one that shares delete. A replace
-    /// works when each reader shares delete (<see cref="OpenForRead"/>). It needs the file to exist, so a move makes
-    /// the first one.
-    /// </remarks>
+    // On Windows, a move fails while a reader holds the file, but File.Replace works. A move makes the first file.
     private static void Replace(string from, string to)
     {
         try

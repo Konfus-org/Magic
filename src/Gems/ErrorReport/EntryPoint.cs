@@ -1,10 +1,10 @@
-using Magic.Assets;
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
 using Magic.Graphics;
 using Magic.Input;
+using Magic.Media;
 using Magic.Platform;
 using Magic.Projects;
 using Magic.Utils;
@@ -29,8 +29,8 @@ public sealed class EntryPoint : Disposable, IGem
         ErrorReportSettings settings,
         App app,
         World world,
-        AssetManager assets,
-        SettingsManager settingsManager,
+        Assets assets,
+        Settings allSettings,
         IFileSystem files,
         EventCoordinator events,
         DebugViews debugViews,
@@ -45,7 +45,7 @@ public sealed class EntryPoint : Disposable, IGem
             app,
             world,
             assets,
-            settingsManager,
+            allSettings,
             files,
             events,
             debugViews,

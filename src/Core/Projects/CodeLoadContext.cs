@@ -28,12 +28,7 @@ namespace Magic.Projects;
 /// </remarks>
 internal sealed class CodeLoadContext : AssemblyLoadContext
 {
-    /// <summary>
-    /// Native libraries by name, loaded one time for all gems and never freed.
-    /// </summary>
-    /// <remarks>
-    /// Two copies would each keep their own state, so a window that one opened would mean nothing to the other.
-    /// </remarks>
+    // Loaded one time for all gems and never freed. Two copies would each keep their own state, such as a window.
     private static readonly Dictionary<string, nint> _natives = new(StringComparer.Ordinal);
     private static readonly Lock _loadingNative = new();
 
@@ -41,9 +36,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
     private readonly IFileSystem _files;
     private readonly AssemblyDependencyResolver _resolver;
 
-    /// <summary>
-    /// The contexts of all the code that the run can load, this one included, by assembly name.
-    /// </summary>
+    // The contexts of all the code of the run, this one included.
     private readonly IReadOnlyDictionary<string, CodeLoadContext> _code;
 
     internal CodeLoadContext(string path, IFileSystem files, IReadOnlyDictionary<string, CodeLoadContext> code)
@@ -58,9 +51,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         Unloading += LogUnloaded;
     }
 
-    /// <summary>
-    /// Gets its own assembly, loaded on the first ask, or why its file could not be read.
-    /// </summary>
+    // Loads its own assembly on the first call.
     internal Result<Assembly> LoadCode()
     {
         foreach (Assembly loaded in Assemblies)
@@ -101,10 +92,6 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
 
     private static void LogUnloaded(AssemblyLoadContext context) => Log.Info($"{context.Name} unloaded.");
 
-    /// <summary>
-    /// Gets the assembly of <paramref name="loaded"/>, or null when it failed. A failure is logged with
-    /// <paramref name="what"/>.
-    /// </summary>
     private static Assembly? Resolve(Result<Assembly> loaded, string what)
     {
         if (loaded.Ok)
@@ -115,15 +102,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         return null;
     }
 
-    /// <summary>
-    /// Reads the assembly at <paramref name="path"/> into memory, with its symbols when they are beside it, or gives
-    /// why not.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="AssemblyLoadContext.LoadFromAssemblyPath"/> locks the file on Windows while the gem runs, so a build
-    /// could not write it and the run could not restart on the new code. The symbols keep files and lines in stack
-    /// traces.
-    /// </remarks>
+    // LoadFromAssemblyPath locks the file on Windows while the gem runs, so a build could not write the new code.
     private Result<Assembly> LoadFromBytes(string path)
     {
         Result<byte[]> assembly = _files.ReadBytes(path);
@@ -145,14 +124,11 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         }
     }
 
-    /// <summary>
-    /// Finds the library's file under the gem's <c>runtimes/&lt;rid&gt;/native/</c>, with or without the Unix
-    /// <c>lib</c> prefix; null when there is none.
-    /// </summary>
+    // Looks in runtimes/<rid>/native/ beside the assembly, with or without the Unix lib prefix.
     private string? FindCarried(string name)
     {
-        string folder = _files.Combine(
-            _files.GetParent(_path),
+        string folder = IFileSystem.Combine(
+            IFileSystem.GetParent(_path),
             "runtimes",
             RuntimeInformation.RuntimeIdentifier,
             "native"

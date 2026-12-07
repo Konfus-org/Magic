@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
-using Magic.Graphics;
 using Magic.Platform;
 using Magic.Utils;
 using Vortice.Vulkan;
@@ -14,8 +13,8 @@ namespace Magic.VulkanGraphics;
 /// Holds the instance, the GPU that was picked, and its device and queue, from the start of the gem to its end.
 /// </summary>
 /// <remarks>
-/// It picks the fastest GPU that has every baseline feature of IGraphicsApi and can show the window, and records which
-/// optional features it has. If no GPU fits, the constructor throws, because the gem cannot run without one.
+/// It picks the fastest GPU that has every baseline feature of IGraphicsApi and can show the window. If no GPU fits, the
+/// constructor throws, because the gem cannot run without one.
 /// </remarks>
 internal sealed unsafe class VulkanDevice : Disposable
 {
@@ -28,12 +27,6 @@ internal sealed unsafe class VulkanDevice : Disposable
     private const string PortabilitySubsetExtension = "VK_KHR_portability_subset";
 
     private const string SwapchainExtension = "VK_KHR_swapchain";
-
-    private const string RayQueryExtension = "VK_KHR_ray_query";
-
-    private const string AccelerationStructureExtension = "VK_KHR_acceleration_structure";
-
-    private const string DeferredHostOperationsExtension = "VK_KHR_deferred_host_operations";
 
     private const string MemoryBudgetExtension = "VK_EXT_memory_budget";
 
@@ -54,13 +47,13 @@ internal sealed unsafe class VulkanDevice : Disposable
     /// </summary>
     private const string DozenDrivers = "*dzn*";
 
-    private readonly VkDebugUtilsMessengerEXT _messenger;
-
     public VulkanDevice(IWindow? window, string gpu, bool wantsValidation, bool wantsSyncValidation)
     {
         VkResult started = vkInitialize();
         if (started != VkResult.Success)
             throw new InvalidOperationException($"Vulkan is not installed on this machine: {started}.");
+
+        Track(vkShutdown);
 
         // Dozen, Vulkan over Direct3D 12, loads Direct3D 12 and each GPU's Direct3D driver, a few hundred MB, for GPUs a
         // native driver gives already: the loader leaves it out, unless the user picks the drivers or no other driver
@@ -119,8 +112,12 @@ internal sealed unsafe class VulkanDevice : Disposable
         }
 
         InstanceApi = new VkInstanceApi(Instance);
+        Track(() => InstanceApi.vkDestroyInstance());
         if (HasDebugUtils && HasValidation)
-            _messenger = CreateMessenger();
+        {
+            VkDebugUtilsMessengerEXT messenger = CreateMessenger();
+            Track(() => InstanceApi.vkDestroyDebugUtilsMessengerEXT(messenger));
+        }
 
         if (handle.System != WindowSystem.None)
         {
@@ -128,13 +125,15 @@ internal sealed unsafe class VulkanDevice : Disposable
             if (!surface.Ok)
                 Log.Warn($"The window gives no Vulkan surface, so nothing is drawn into it: {surface.Error}");
             else
+            {
                 Surface = surface.Value;
+                Track(() => InstanceApi.vkDestroySurfaceKHR(Surface));
+            }
         }
 
         Pick picked = PickPhysicalDevice(gpu);
         PhysicalDevice = picked.Device;
         QueueFamily = picked.QueueFamily;
-        Features = picked.Features;
         Limits = picked.Limits;
         TimestampPeriod = picked.TimestampPeriod;
         InstanceApi.vkGetPhysicalDeviceMemoryProperties(PhysicalDevice, out VkPhysicalDeviceMemoryProperties memory);
@@ -144,6 +143,9 @@ internal sealed unsafe class VulkanDevice : Disposable
             hasSurfaceCapabilities2 && Surface.IsNotNull && picked.Extensions.Contains(FullScreenExclusiveExtension);
         Device = CreateDevice(picked);
         Api = new VkDeviceApi(InstanceApi, Device);
+        Track(() => Api.vkDestroyDevice());
+        // Tracked last, so the GPU is idle before anything is destroyed.
+        Track(() => Api.vkDeviceWaitIdle());
         Api.vkGetDeviceQueue(QueueFamily, 0, out VkQueue queue);
         Queue = queue;
         string api = $"Vulkan {picked.ApiVersion.Major}.{picked.ApiVersion.Minor}.{picked.ApiVersion.Patch}";
@@ -180,8 +182,6 @@ internal sealed unsafe class VulkanDevice : Disposable
     /// </summary>
     public VkSurfaceKHR Surface { get; } = VkSurfaceKHR.Null;
 
-    public GpuFeatures Features { get; }
-
     public GpuLimits Limits { get; }
 
     public VkPhysicalDeviceMemoryProperties Memory { get; }
@@ -216,25 +216,6 @@ internal sealed unsafe class VulkanDevice : Disposable
     /// Whether a swapchain can say that it must never own the display, as a window that fills it otherwise can.
     /// </summary>
     public bool HasFullScreenExclusive { get; }
-
-    // Not tracked: wait idle first, then the device, the surface, the messenger and the instance, in that order.
-    protected override void Dispose(bool disposing)
-    {
-        if (IsDisposed)
-            return;
-
-        Api.vkDeviceWaitIdle();
-        Api.vkDestroyDevice();
-        if (Surface.IsNotNull)
-            InstanceApi.vkDestroySurfaceKHR(Surface);
-
-        if (_messenger.IsNotNull)
-            InstanceApi.vkDestroyDebugUtilsMessengerEXT(_messenger);
-
-        InstanceApi.vkDestroyInstance();
-        vkShutdown();
-        base.Dispose(disposing);
-    }
 
     [UnmanagedCallersOnly]
     private static uint OnMessage(
@@ -299,9 +280,7 @@ internal sealed unsafe class VulkanDevice : Disposable
             _ => "other",
         };
 
-    /// <summary>
-    /// Whether the drivers the loader takes now give a GPU, asked through an instance made for it and freed.
-    /// </summary>
+    // Asks through an instance that it makes for the question and frees.
     private static bool HasGpu()
     {
         VkApplicationInfo application = new() { apiVersion = VkVersion.Version_1_3 };
@@ -379,13 +358,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         return messenger;
     }
 
-    /// <summary>
-    /// Picks the GPU to use among those that have the baseline and can show the window.
-    /// </summary>
-    /// <remarks>
-    /// When <paramref name="named"/> is not empty, it picks the first GPU whose name contains it. Otherwise it picks a
-    /// discrete GPU, then an integrated GPU, then any GPU that draws, and a software device last.
-    /// </remarks>
+    // The first GPU whose name contains named. Else a discrete GPU, then an integrated one, then any other, software last.
     private Pick PickPhysicalDevice(string named)
     {
         InstanceApi.vkEnumeratePhysicalDevices(out uint count);
@@ -432,15 +405,12 @@ internal sealed unsafe class VulkanDevice : Disposable
     )]
     private Result<Pick> Examine(VkPhysicalDevice device)
     {
-        VkPhysicalDeviceRayQueryFeaturesKHR rayQuery = new();
-        VkPhysicalDeviceAccelerationStructureFeaturesKHR acceleration = new() { pNext = &rayQuery };
-        VkPhysicalDeviceVulkan13Features features13 = new() { pNext = &acceleration };
+        VkPhysicalDeviceVulkan13Features features13 = new();
         VkPhysicalDeviceVulkan12Features features12 = new() { pNext = &features13 };
         VkPhysicalDeviceVulkan11Features features11 = new() { pNext = &features12 };
         VkPhysicalDeviceFeatures2 features = new() { pNext = &features11 };
         InstanceApi.vkGetPhysicalDeviceFeatures2(device, &features);
-        VkPhysicalDeviceAccelerationStructurePropertiesKHR accelerationProperties = new();
-        VkPhysicalDeviceVulkan12Properties properties12 = new() { pNext = &accelerationProperties };
+        VkPhysicalDeviceVulkan12Properties properties12 = new();
         VkPhysicalDeviceProperties2 properties = new() { pNext = &properties12 };
         InstanceApi.vkGetPhysicalDeviceProperties2(device, &properties);
         string name = CString.Read(properties.properties.deviceName);
@@ -482,7 +452,6 @@ internal sealed unsafe class VulkanDevice : Disposable
             || !features12.descriptorBindingStorageBufferUpdateAfterBind
             || !features12.descriptorBindingPartiallyBound
             || !features12.descriptorBindingUpdateUnusedWhilePending
-            || !features12.bufferDeviceAddress
             || !features12.drawIndirectCount
             || !features12.timelineSemaphore
             || !features12.hostQueryReset
@@ -509,13 +478,6 @@ internal sealed unsafe class VulkanDevice : Disposable
 
         VkPhysicalDeviceLimits limits = properties.properties.limits;
         VkPhysicalDeviceType kind = properties.properties.deviceType;
-        bool hasRayQuery =
-            extensions.Contains(RayQueryExtension)
-            && extensions.Contains(AccelerationStructureExtension)
-            && extensions.Contains(DeferredHostOperationsExtension)
-            && rayQuery.rayQuery
-            && acceleration.accelerationStructure
-            && acceleration.descriptorBindingAccelerationStructureUpdateAfterBind;
 
         return Result.Success(
             new Pick
@@ -536,12 +498,10 @@ internal sealed unsafe class VulkanDevice : Disposable
                 Driver = $"{CString.Read(properties12.driverName)} {CString.Read(properties12.driverInfo)}",
                 TimestampPeriod = limits.timestampPeriod,
                 Extensions = extensions,
-                Features = new GpuFeatures { HasRayQuery = hasRayQuery },
                 Limits = new GpuLimits
                 {
                     DeviceName = name,
                     UploadAlignment = (int)Math.Max(limits.optimalBufferCopyOffsetAlignment, 16),
-                    ScratchAlignment = accelerationProperties.minAccelerationStructureScratchOffsetAlignment,
                     DeviceMemoryBytes = GetDeviceMemoryBytes(device),
                 },
             }
@@ -557,10 +517,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         return GetNames(extensions);
     }
 
-    /// <summary>
-    /// Finds a queue family that draws and computes, and shows the window when there is one;
-    /// <see cref="uint.MaxValue"/> when none.
-    /// </summary>
+    // uint.MaxValue when no queue family draws, computes and shows the window.
     private uint FindQueueFamily(VkPhysicalDevice device)
     {
         InstanceApi.vkGetPhysicalDeviceQueueFamilyProperties(device, out uint count);
@@ -605,9 +562,6 @@ internal sealed unsafe class VulkanDevice : Disposable
         if (pick.Extensions.Contains(PortabilitySubsetExtension))
             extensions.Add(PortabilitySubsetExtension);
 
-        if (pick.Features.HasRayQuery)
-            extensions.AddRange([RayQueryExtension, AccelerationStructureExtension, DeferredHostOperationsExtension]);
-
         if (HasMemoryBudget)
             extensions.Add(MemoryBudgetExtension);
 
@@ -615,12 +569,6 @@ internal sealed unsafe class VulkanDevice : Disposable
             extensions.Add(FullScreenExclusiveExtension);
 
         using NativeStrings extensionNames = new(extensions);
-        VkPhysicalDeviceRayQueryFeaturesKHR rayQuery = new() { rayQuery = true };
-        VkPhysicalDeviceAccelerationStructureFeaturesKHR acceleration = new()
-        {
-            accelerationStructure = true,
-            descriptorBindingAccelerationStructureUpdateAfterBind = true,
-        };
         VkPhysicalDeviceVulkan13Features features13 = new()
         {
             dynamicRendering = true,
@@ -641,7 +589,6 @@ internal sealed unsafe class VulkanDevice : Disposable
             descriptorBindingStorageBufferUpdateAfterBind = true,
             descriptorBindingPartiallyBound = true,
             descriptorBindingUpdateUnusedWhilePending = true,
-            bufferDeviceAddress = true,
             drawIndirectCount = true,
             timelineSemaphore = true,
             hostQueryReset = true,
@@ -671,15 +618,6 @@ internal sealed unsafe class VulkanDevice : Disposable
             },
         };
 
-        // The optional features chain in after the baseline, each only when the GPU has it.
-        void* chain = &features;
-        if (pick.Features.HasRayQuery)
-        {
-            rayQuery.pNext = chain;
-            acceleration.pNext = &rayQuery;
-            chain = &acceleration;
-        }
-
         float priority = 1;
         VkDeviceQueueCreateInfo queue = new()
         {
@@ -689,7 +627,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         };
         VkDeviceCreateInfo createInfo = new()
         {
-            pNext = chain,
+            pNext = &features,
             queueCreateInfoCount = 1,
             pQueueCreateInfos = &queue,
             enabledExtensionCount = extensionNames.Count,
@@ -726,15 +664,12 @@ internal sealed unsafe class VulkanDevice : Disposable
 
         public required HashSet<string> Extensions { get; init; }
 
-        public required GpuFeatures Features { get; init; }
-
         public required GpuLimits Limits { get; init; }
     }
 }
 
 /// <summary>
-/// What the GPU is and holds: its name, the alignments of an upload's offset and of a build's scratch, and its device
-/// memory.
+/// What the GPU is and holds: its name, the alignment of an upload's offset, and its device memory.
 /// </summary>
 internal readonly record struct GpuLimits
 {
@@ -744,11 +679,6 @@ internal readonly record struct GpuLimits
     /// Bytes an upload's offset is a multiple of.
     /// </summary>
     public required int UploadAlignment { get; init; }
-
-    /// <summary>
-    /// Bytes the address of an acceleration structure's build scratch is a multiple of; 0 without ray queries.
-    /// </summary>
-    public required uint ScratchAlignment { get; init; }
 
     /// <summary>
     /// Bytes of device memory the GPU has for the heap's resources.

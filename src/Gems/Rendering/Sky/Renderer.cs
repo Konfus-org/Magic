@@ -2,10 +2,10 @@ using System.Collections.Concurrent;
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.Ecs.Components;
 using Magic.ForwardRendering;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -72,7 +72,7 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
 
     private readonly IGraphicsApi _gpu;
 
-    private readonly AssetManager _assets;
+    private readonly Assets _assets;
 
     private readonly Handle<Shader> _shader;
 
@@ -121,7 +121,7 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
 
     private uint _version;
 
-    internal Renderer(AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(Assets assets, IGraphicsApi gpu)
     {
         _gpu = gpu;
         _assets = assets;

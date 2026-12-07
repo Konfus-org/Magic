@@ -15,9 +15,7 @@ namespace Magic.Utils;
 /// </remarks>
 internal static class ValueText
 {
-    /// <summary>
-    /// <paramref name="words"/> as a <paramref name="type"/>: one value, or one per part of a value that has several.
-    /// </summary>
+    // Reads the words as one value, or as one word for each part of a value that has several parts.
     public static Result<object> Parse(Type type, ReadOnlySpan<string> words)
     {
         if (words.IsEmpty)
@@ -53,10 +51,7 @@ internal static class ValueText
         return Result.Success(made);
     }
 
-    /// <summary>
-    /// <paramref name="text"/> as the words <see cref="Parse"/> takes: one JSON object, array or string whole, anything
-    /// else split at its spaces.
-    /// </summary>
+    // A JSON object, array or string stays one word. Other text splits at its spaces.
     public static string[] Split(string text)
     {
         string trimmed = text.Trim();
@@ -66,10 +61,7 @@ internal static class ValueText
         return trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
     }
 
-    /// <summary>
-    /// <paramref name="value"/> written the way <see cref="Parse"/> reads it: a word per part of a value with several,
-    /// otherwise JSON, with text or a choice bare when it is one word.
-    /// </summary>
+    // Writes the value as Parse reads it: one word for each part of a value that has several parts, else JSON.
     public static string Format(object value)
     {
         MemberInfo[] parts = GetParts(value.GetType());
@@ -93,10 +85,7 @@ internal static class ValueText
     public static object? GetValue(MemberInfo member, object owner) =>
         member is FieldInfo field ? field.GetValue(owner) : ((PropertyInfo)member).GetValue(owner);
 
-    /// <summary>
-    /// <paramref name="text"/> as a <paramref name="type"/>, read as JSON; a bare word is read as JSON's text, for a
-    /// string or a choice.
-    /// </summary>
+    // A bare word reads as a JSON string, for text or a choice.
     private static Result<object> ParseOne(Type type, string text)
     {
         string json = ToJson(text);
@@ -115,9 +104,6 @@ internal static class ValueText
         return read;
     }
 
-    /// <summary>
-    /// <paramref name="value"/> as JSON, or the bare word it is when that reads back as the same text.
-    /// </summary>
     private static string FormatOne(object? value)
     {
         Result<JsonElement> json = Json.Write(value, value?.GetType() ?? typeof(object));
@@ -138,29 +124,17 @@ internal static class ValueText
         return json.Value.GetRawText();
     }
 
-    /// <summary>
-    /// <paramref name="text"/> as it is when it is JSON, else as JSON's text.
-    /// </summary>
     private static string ToJson(string text) => IsJson(text) ? text : JsonSerializer.Serialize(text);
 
-    /// <summary>
-    /// Whether a <paramref name="type"/> is a list of values, which text is not.
-    /// </summary>
     private static bool IsList(Type type) =>
         type != typeof(string) && type.IsAssignableTo(typeof(System.Collections.IEnumerable));
 
-    /// <summary>
-    /// Whether <paramref name="text"/> is JSON, as a value typed bare is not: a number, a literal, a string, an object
-    /// or an array.
-    /// </summary>
+    // A bare word, such as the name of a choice, is not JSON.
     private static bool IsJson(string text) =>
         text is "true" or "false" or "null"
         || (text.Length > 0 && "-+.0123456789{[\"".Contains(text[0], StringComparison.Ordinal));
 
-    /// <summary>
-    /// What a value of <paramref name="type"/> is made of, in their order: its public fields, or its settable
-    /// properties when it has no fields.
-    /// </summary>
+    // The parts of a value, in the order that the console types them.
     private static MemberInfo[] GetParts(Type type)
     {
         FieldInfo[] fields = type.GetFields(BindingFlags.Public | BindingFlags.Instance);

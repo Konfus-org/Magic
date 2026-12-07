@@ -3,9 +3,9 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 using Vortice.Vulkan;
 using static Magic.VulkanGraphics.Vma;
@@ -36,11 +36,6 @@ internal sealed unsafe class VulkanBuffer
     public byte* Mapped { get; init; }
 
     /// <summary>
-    /// Its device address, for work that reads it by address; 0 when none.
-    /// </summary>
-    public ulong Address { get; init; }
-
-    /// <summary>
     /// What the last pass that used it used it as, which the next one's barrier moves from.
     /// </summary>
     public GpuAccess Access { get; set; }
@@ -67,48 +62,6 @@ internal readonly record struct GpuMemory(
     long? DriverUsageBytes,
     long? DriverBudgetBytes
 );
-
-/// <summary>
-/// An acceleration structure as Vulkan holds it: the structure in its buffer, the scratch its builds use, what it is
-/// built over, and its address.
-/// </summary>
-internal sealed unsafe class VulkanAcceleration
-{
-    public required VkAccelerationStructureKHR Handle { get; init; }
-
-    public required VulkanBuffer Buffer { get; init; }
-
-    /// <summary>
-    /// None for a compacted copy, which is built already and is not built again.
-    /// </summary>
-    public required VulkanBuffer? Scratch { get; init; }
-
-    public required VkAccelerationStructureTypeKHR Type { get; init; }
-
-    /// <summary>
-    /// The name it was asked for under, which its compacted copy takes.
-    /// </summary>
-    public required string Name { get; init; }
-
-    /// <summary>
-    /// The geometries built over: a bottom-level structure's triangles, or a top-level one's instances.
-    /// </summary>
-    public required VkAccelerationStructureGeometryKHR[] Geometries { get; init; }
-
-    public required uint[] PrimitiveCounts { get; init; }
-
-    public required ulong Address { get; init; }
-
-    /// <summary>
-    /// Gets the build flags for a structure of <paramref name="type"/>: fast tracing, and compaction for a bottom-level
-    /// structure.
-    /// </summary>
-    public static VkBuildAccelerationStructureFlagsKHR GetBuildFlags(VkAccelerationStructureTypeKHR type) =>
-        type == VkAccelerationStructureTypeKHR.BottomLevel
-            ? VkBuildAccelerationStructureFlagsKHR.PreferFastTrace
-                | VkBuildAccelerationStructureFlagsKHR.AllowCompaction
-            : VkBuildAccelerationStructureFlagsKHR.PreferFastTrace;
-}
 
 /// <summary>
 /// A texture as Vulkan holds it: the image, its views, and the access that each level was last used as.
@@ -168,13 +121,6 @@ internal sealed class VulkanPipeline
     public required VkPipeline Pipeline { get; init; }
 
     public required VkPipelineBindPoint BindPoint { get; init; }
-
-    /// <summary>
-    /// A bound shader's own layout and its sets' layouts; none for every other pipeline, which binds the heap's layout.
-    /// </summary>
-    public VkPipelineLayout Layout { get; init; }
-
-    public VkDescriptorSetLayout[] SetLayouts { get; init; } = [];
 }
 
 /// <summary>
@@ -251,9 +197,7 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
 
     private readonly VmaAllocator_T* _allocator = CreateAllocator(device);
 
-    /// <summary>
-    /// The count of <see cref="FetchBudget"/> calls, which the allocator takes as its frame index.
-    /// </summary>
+    // The count of FetchBudget calls, which the allocator takes as its frame index.
     private uint _budgetFetches;
 
     public Slots<VulkanBuffer> Buffers { get; } = new(VulkanHeap.Buffers);
@@ -263,8 +207,6 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
     public Slots<VkSampler?> Samplers { get; } = new(VulkanHeap.Samplers);
 
     public Slots<VulkanPipeline> Pipelines { get; } = new(uint.MaxValue);
-
-    public Slots<VulkanAcceleration> Accelerations { get; } = new(VulkanHeap.Accelerations);
 
     /// <summary>
     /// Gets the memory that the allocator holds now, by the kind of heap that it is in.
@@ -369,113 +311,58 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         }
     }
 
-    /// <summary>
-    /// Creates a bottom-level acceleration structure over triangles in the heap's buffers, and puts it in the heap for
-    /// the recorder to build.
-    /// </summary>
-    public Result<GpuAcceleration> CreateAcceleration(in BottomLevelDescription description)
-    {
-        if (description.Geometries.IsDefaultOrEmpty)
-            return Result.Failure("an acceleration structure over no geometry cannot be made.");
-
-        VkAccelerationStructureGeometryKHR[] geometries = new VkAccelerationStructureGeometryKHR[
-            description.Geometries.Length
-        ];
-        uint[] counts = new uint[description.Geometries.Length];
-        for (int i = 0; i < geometries.Length; i++)
-        {
-            TriangleGeometry triangles = description.Geometries[i];
-            if (Buffers[triangles.Vertices.Id] is not { } vertices || Buffers[triangles.Indices.Id] is not { } indices)
-                return Result.Failure("an acceleration structure's buffers are gone.");
-
-            geometries[i] = new VkAccelerationStructureGeometryKHR
-            {
-                geometryType = VkGeometryTypeKHR.Triangles,
-                flags = VkGeometryFlagsKHR.Opaque | VkGeometryFlagsKHR.NoDuplicateAnyHitInvocation,
-                geometry = new VkAccelerationStructureGeometryDataKHR
-                {
-                    triangles = new VkAccelerationStructureGeometryTrianglesDataKHR
-                    {
-                        vertexFormat = VkFormat.R32G32B32Sfloat,
-                        vertexData = new VkDeviceOrHostAddressConstKHR
-                        {
-                            deviceAddress = vertices.Address + triangles.VertexOffset,
-                        },
-                        vertexStride = triangles.VertexStride,
-                        maxVertex = triangles.VertexCount - 1,
-                        indexType = VkIndexType.Uint32,
-                        indexData = new VkDeviceOrHostAddressConstKHR
-                        {
-                            deviceAddress = indices.Address + triangles.IndexOffset,
-                        },
-                    },
-                },
-            };
-            counts[i] = triangles.TriangleCount;
-        }
-
-        return CreateAcceleration(VkAccelerationStructureTypeKHR.BottomLevel, geometries, counts, description.Name);
-    }
-
-    /// <summary>
-    /// Creates a top-level acceleration structure over the instances in a buffer, and puts it in the heap for the
-    /// recorder to build.
-    /// </summary>
-    /// <remarks>
-    /// It is sized for the most instances that it can hold.
-    /// </remarks>
-    public Result<GpuAcceleration> CreateAcceleration(in TopLevelDescription description)
-    {
-        if (description.MaxInstances <= 0)
-            return Result.Failure("an acceleration structure over no instances cannot be made.");
-
-        if (Buffers[description.Instances.Id] is not { } instances)
-            return Result.Failure("an acceleration structure's instance buffer is gone.");
-
-        VkAccelerationStructureGeometryKHR[] geometries =
-        [
-            new()
-            {
-                geometryType = VkGeometryTypeKHR.Instances,
-                geometry = new VkAccelerationStructureGeometryDataKHR
-                {
-                    instances = new VkAccelerationStructureGeometryInstancesDataKHR
-                    {
-                        arrayOfPointers = false,
-                        data = new VkDeviceOrHostAddressConstKHR { deviceAddress = instances.Address },
-                    },
-                },
-            },
-        ];
-
-        return CreateAcceleration(
-            VkAccelerationStructureTypeKHR.TopLevel,
-            geometries,
-            [(uint)description.MaxInstances],
-            description.Name
-        );
-    }
-
     public Result<GpuBuffer> CreateBuffer(in BufferDescription description)
     {
         if (description.Bytes <= 0)
             return Result.Failure($"a buffer of {description.Bytes} bytes cannot be made.");
 
-        Result<VulkanBuffer> made = CreateVulkanBuffer(description);
-        if (!made.Ok)
-            return Result.Failure(made.Error);
-
-        if (!Buffers.TryAdd(made.Value, out uint id))
+        VkBufferCreateInfo createInfo = new()
         {
-            Free(made.Value);
+            size = (ulong)description.Bytes,
+            usage = description.Usage.ToVulkan(),
+            sharingMode = VkSharingMode.Exclusive,
+        };
+        // Host memory stays coherent, so nothing is flushed or invalidated. A readback prefers memory the CPU caches,
+        // as the CPU reads it at random.
+        bool isReadback = description.Usage.HasFlag(BufferUsages.Readback);
+        bool isHost = isReadback || description.Usage.HasFlag(BufferUsages.Upload);
+        VmaAllocationCreateFlagBits flags =
+            isReadback ? VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
+            : isHost ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
+            : 0;
+        VmaAllocationCreateInfo allocationInfo = new()
+        {
+            flags = (uint)flags,
+            usage = VMA_MEMORY_USAGE_AUTO,
+            requiredFlags = (uint)(isHost ? VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent : 0),
+            preferredFlags = (uint)(isReadback ? VkMemoryPropertyFlags.HostCached : 0),
+        };
+        VkBuffer buffer;
+        VmaAllocation_T* allocation;
+        VmaAllocationInfo info;
+        VkResult result = vmaCreateBuffer(_allocator, &createInfo, &allocationInfo, &buffer, &allocation, &info);
+        if (result != VkResult.Success)
+            return Result.Failure($"Vulkan could not make a buffer of {description.Bytes} bytes: {result}.");
+
+        NameAllocation(allocation, description.Name);
+        VulkanBuffer made = new()
+        {
+            Buffer = buffer,
+            Allocation = allocation,
+            Description = description,
+            Mapped = (byte*)info.pMappedData,
+        };
+        if (!Buffers.TryAdd(made, out uint id))
+        {
+            Free(made);
 
             return Result.Failure($"the heap holds its {VulkanHeap.Buffers} buffers already.");
         }
 
         if (description.Usage.HasFlag(BufferUsages.Storage))
-            heap.WriteBuffer(id, made.Value.Buffer, (ulong)description.Bytes);
+            heap.WriteBuffer(id, buffer, (ulong)description.Bytes);
 
-        Name(VkObjectType.Buffer, made.Value.Buffer.Handle, description.Name);
+        Name(VkObjectType.Buffer, buffer.Handle, description.Name);
 
         return Result.Success(new GpuBuffer(id));
     }
@@ -598,88 +485,6 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         Name(VkObjectType.Pipeline, pipeline.Handle, description.Name);
 
         return AddPipeline(pipeline, VkPipelineBindPoint.Compute);
-    }
-
-    /// <summary>
-    /// Builds a bound shader's pipeline with a layout of its own: a set for each set its bindings name, up to the
-    /// highest.
-    /// </summary>
-    public Result<GpuPipeline> CreatePipeline(in BoundShader shader)
-    {
-        Result<VkShaderModule> module = CreateModule(shader.Spirv);
-        if (!module.Ok)
-            return Result.Failure(module.Error);
-
-        uint sets = shader.Bindings.Max(binding => binding.Set) + 1;
-        VkDescriptorSetLayout[] setLayouts = new VkDescriptorSetLayout[sets];
-        for (uint set = 0; set < sets; set++)
-        {
-            VkDescriptorSetLayoutBinding[] bindings =
-            [
-                .. shader
-                    .Bindings.Where(binding => binding.Set == set)
-                    .Select(binding => new VkDescriptorSetLayoutBinding
-                    {
-                        binding = binding.Slot,
-                        descriptorType = binding.Kind.ToVulkan(),
-                        descriptorCount = 1,
-                        stageFlags = VkShaderStageFlags.Compute,
-                    }),
-            ];
-            fixed (VkDescriptorSetLayoutBinding* bindingsPointer = bindings)
-            {
-                VkDescriptorSetLayoutCreateInfo layoutInfo = new()
-                {
-                    bindingCount = (uint)bindings.Length,
-                    pBindings = bindingsPointer,
-                };
-                device
-                    .Api.vkCreateDescriptorSetLayout(&layoutInfo, out setLayouts[set])
-                    .ThrowIfFailed("a bound shader's set layout");
-            }
-        }
-
-        VkPipelineLayout layout;
-        fixed (VkDescriptorSetLayout* setLayoutsPointer = setLayouts)
-        {
-            VkPipelineLayoutCreateInfo layoutInfo = new() { setLayoutCount = sets, pSetLayouts = setLayoutsPointer };
-            device.Api.vkCreatePipelineLayout(&layoutInfo, out layout).ThrowIfFailed("a bound shader's layout");
-        }
-
-        using NativeStrings entry = new([shader.EntryPoint]);
-        VkComputePipelineCreateInfo createInfo = new()
-        {
-            stage = new VkPipelineShaderStageCreateInfo
-            {
-                stage = VkShaderStageFlags.Compute,
-                module = module.Value,
-                pName = entry.Pointers[0],
-            },
-            layout = layout,
-        };
-        VkPipeline pipeline;
-        long buildStart = Stopwatch.GetTimestamp();
-        VkResult result = device.Api.vkCreateComputePipelines(pipelineCache.Handle, 1, &createInfo, &pipeline);
-        pipelineCache.RecordBuild(buildStart, "bound");
-        device.Api.vkDestroyShaderModule(module.Value);
-        VulkanPipeline made = new()
-        {
-            Pipeline = pipeline,
-            BindPoint = VkPipelineBindPoint.Compute,
-            Layout = layout,
-            SetLayouts = setLayouts,
-        };
-        if (result == VkResult.Success && Pipelines.TryAdd(made, out uint id))
-            return Result.Success(new GpuPipeline(id));
-
-        device.Api.vkDestroyPipeline(pipeline);
-        device.Api.vkDestroyPipelineLayout(layout);
-        foreach (VkDescriptorSetLayout setLayout in setLayouts)
-        {
-            device.Api.vkDestroyDescriptorSetLayout(setLayout);
-        }
-
-        return Result.Failure($"Vulkan could not build the bound pipeline {shader.EntryPoint}: {result}.");
     }
 
     public Result<GpuPipeline> CreatePipeline(in GraphicsPipelineDescription description)
@@ -810,51 +615,9 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
                 Free(pipeline);
                 Pipelines.Release(trash.Id);
                 break;
-            case VulkanAcceleration acceleration:
-                Free(acceleration);
-                Accelerations.Release(trash.Id);
-                break;
             default:
                 throw new ArgumentException($"{trash.Resource} is not a resource of the heap.", nameof(trash));
         }
-    }
-
-    /// <summary>
-    /// Records into <paramref name="cmd"/> a copy of a built bottom-level structure at its compacted size
-    /// <paramref name="bytes"/>, and puts the copy in the heap with no scratch.
-    /// </summary>
-    /// <remarks>
-    /// The build's barrier, in the frame that built it, made the build visible to the copy. The next build that reads
-    /// the copy waits for every command before it.
-    /// </remarks>
-    public Result<GpuAcceleration> Compact(VkCommandBuffer cmd, VulkanAcceleration built, ulong bytes)
-    {
-        Result<VulkanBuffer> buffer = CreateVulkanBuffer(
-            new BufferDescription(built.Name, (long)bytes, BufferUsages.Acceleration)
-        );
-        if (!buffer.Ok)
-            return Result.Failure($"{built.Name} was not compacted: {buffer.Error}");
-
-        Result<GpuAcceleration> compacted = AddAcceleration(
-            built.Type,
-            buffer.Value,
-            null,
-            built.Geometries,
-            built.PrimitiveCounts,
-            built.Name
-        );
-        if (!compacted.Ok || Accelerations[compacted.Value.Id] is not { } into)
-            return compacted;
-
-        VkCopyAccelerationStructureInfoKHR copy = new()
-        {
-            src = built.Handle,
-            dst = into.Handle,
-            mode = VkCopyAccelerationStructureModeKHR.Compact,
-        };
-        device.Api.vkCmdCopyAccelerationStructureKHR(cmd, &copy);
-
-        return compacted;
     }
 
     /// <summary>
@@ -935,12 +698,9 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
     /// </summary>
     public void FreeBlock(VulkanMemoryBlock block) => vmaFreeMemory(_allocator, block.Allocation);
 
-    // Not tracked: buffers, textures, samplers, acceleration structures, then pipelines.
-    protected override void Dispose(bool disposing)
+    // Not tracked: buffers, textures, samplers, then pipelines.
+    protected override void OnDispose()
     {
-        if (IsDisposed)
-            return;
-
         // Every resource still alive, whatever frame used it: the device is idle by now.
         foreach (VulkanBuffer buffer in Buffers.Items)
         {
@@ -957,23 +717,14 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
             device.Api.vkDestroySampler(sampler ?? VkSampler.Null);
         }
 
-        foreach (VulkanAcceleration acceleration in Accelerations.Items)
-        {
-            Free(acceleration);
-        }
-
         foreach (VulkanPipeline pipeline in Pipelines.Items)
         {
             Free(pipeline);
         }
 
         vmaDestroyAllocator(_allocator);
-        base.Dispose(disposing);
     }
 
-    /// <summary>
-    /// Creates the memory allocator over the device, which finds the Vulkan functions through the loader.
-    /// </summary>
     private static VmaAllocator_T* CreateAllocator(VulkanDevice device)
     {
         VmaVulkanFunctions functions = new()
@@ -981,11 +732,8 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
             vkGetInstanceProcAddr = vkGetInstanceProcAddr_ptr,
             vkGetDeviceProcAddr = vkGetInstanceProcAddr(device.Instance, "vkGetDeviceProcAddr"u8).Value,
         };
-        // Buffers are read by address, and the driver's budget is the one usage that counts the driver's own memory.
-        VmaAllocatorCreateFlagBits flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
-        if (device.HasMemoryBudget)
-            flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
-
+        // The driver's budget is the one usage that counts the driver's own memory.
+        VmaAllocatorCreateFlagBits flags = device.HasMemoryBudget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0;
         VmaAllocatorCreateInfo createInfo = new()
         {
             flags = (uint)flags,
@@ -1022,202 +770,9 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
             initialLayout = VkImageLayout.Undefined,
         };
 
-    /// <summary>
-    /// Creates a buffer in a block of the allocator, at an address that is a multiple of <paramref name="alignment"/>
-    /// too when it is not 0.
-    /// </summary>
-    private Result<VulkanBuffer> CreateVulkanBuffer(in BufferDescription description, ulong alignment = 0)
-    {
-        VkBufferCreateInfo createInfo = new()
-        {
-            size = (ulong)description.Bytes,
-            usage = description.Usage.ToVulkan(device.Features.HasRayQuery),
-            sharingMode = VkSharingMode.Exclusive,
-        };
-        // Host memory stays coherent, so nothing is flushed or invalidated. A readback prefers memory the CPU caches,
-        // as the CPU reads it at random.
-        bool isReadback = description.Usage.HasFlag(BufferUsages.Readback);
-        bool isHost = isReadback || description.Usage.HasFlag(BufferUsages.Upload);
-        VmaAllocationCreateFlagBits flags =
-            isReadback ? VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
-            : isHost ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
-            : 0;
-        VmaAllocationCreateInfo allocationInfo = new()
-        {
-            flags = (uint)flags,
-            usage = VMA_MEMORY_USAGE_AUTO,
-            requiredFlags = (uint)(isHost ? VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent : 0),
-            preferredFlags = (uint)(isReadback ? VkMemoryPropertyFlags.HostCached : 0),
-            minAlignment = alignment,
-        };
-        VkBuffer buffer;
-        VmaAllocation_T* allocation;
-        VmaAllocationInfo info;
-        VkResult result = vmaCreateBuffer(_allocator, &createInfo, &allocationInfo, &buffer, &allocation, &info);
-        if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not make a buffer of {description.Bytes} bytes: {result}.");
-
-        NameAllocation(allocation, description.Name);
-        ulong address = 0;
-        if (description.Usage.HasFlag(BufferUsages.Storage) || description.Usage.HasFlag(BufferUsages.Acceleration))
-        {
-            VkBufferDeviceAddressInfo addressInfo = new() { buffer = buffer };
-            address = device.Api.vkGetBufferDeviceAddress(&addressInfo);
-        }
-
-        return Result.Success(
-            new VulkanBuffer
-            {
-                Buffer = buffer,
-                Allocation = allocation,
-                Description = description,
-                Mapped = (byte*)info.pMappedData,
-                Address = address,
-            }
-        );
-    }
-
     private void Free(VulkanBuffer buffer) => vmaDestroyBuffer(_allocator, buffer.Buffer, buffer.Allocation);
 
-    /// <summary>
-    /// Creates an acceleration structure of a type over geometries, at the driver's size, with its buffer, its scratch
-    /// and its place in the heap.
-    /// </summary>
-    private Result<GpuAcceleration> CreateAcceleration(
-        VkAccelerationStructureTypeKHR type,
-        VkAccelerationStructureGeometryKHR[] geometries,
-        uint[] counts,
-        string name
-    )
-    {
-        if (!device.Features.HasRayQuery)
-            return Result.Failure("the GPU traces no rays.");
-
-        VkAccelerationStructureBuildSizesInfoKHR sizes;
-        fixed (VkAccelerationStructureGeometryKHR* geometriesPointer = geometries)
-        fixed (uint* countsPointer = counts)
-        {
-            VkAccelerationStructureBuildGeometryInfoKHR buildInfo = new()
-            {
-                type = type,
-                flags = VulkanAcceleration.GetBuildFlags(type),
-                mode = VkBuildAccelerationStructureModeKHR.Build,
-                geometryCount = (uint)geometries.Length,
-                pGeometries = geometriesPointer,
-            };
-            sizes = new VkAccelerationStructureBuildSizesInfoKHR();
-            device.Api.vkGetAccelerationStructureBuildSizesKHR(
-                VkAccelerationStructureBuildTypeKHR.Device,
-                &buildInfo,
-                countsPointer,
-                &sizes
-            );
-        }
-
-        Result<VulkanBuffer> buffer = CreateVulkanBuffer(
-            new BufferDescription(name, (long)sizes.accelerationStructureSize, BufferUsages.Acceleration)
-        );
-        // A block holds many buffers, so the scratch's address takes the driver's alignment for a build's scratch.
-        Result<VulkanBuffer> scratch = CreateVulkanBuffer(
-            new BufferDescription($"{name} scratch", (long)Math.Max(sizes.buildScratchSize, 256)),
-            device.Limits.ScratchAlignment
-        );
-        if (!buffer.Ok || !scratch.Ok)
-        {
-            if (buffer.Ok)
-                Free(buffer.Value);
-
-            if (scratch.Ok)
-                Free(scratch.Value);
-
-            return Result.Failure($"{name} was not made: {buffer.Error}{scratch.Error}");
-        }
-
-        return AddAcceleration(type, buffer.Value, scratch.Value, geometries, counts, name);
-    }
-
-    /// <summary>
-    /// Makes a structure of <paramref name="type"/> over its <paramref name="buffer"/> and puts it in the heap; if that
-    /// fails, it frees the buffers.
-    /// </summary>
-    private Result<GpuAcceleration> AddAcceleration(
-        VkAccelerationStructureTypeKHR type,
-        VulkanBuffer buffer,
-        VulkanBuffer? scratch,
-        VkAccelerationStructureGeometryKHR[] geometries,
-        uint[] counts,
-        string name
-    )
-    {
-        VkAccelerationStructureCreateInfoKHR createInfo = new()
-        {
-            buffer = buffer.Buffer,
-            offset = 0,
-            size = (ulong)buffer.Description.Bytes,
-            type = type,
-        };
-        VkAccelerationStructureKHR handle;
-        VkResult result = device.Api.vkCreateAccelerationStructureKHR(&createInfo, null, &handle);
-        if (result != VkResult.Success)
-        {
-            Free(buffer);
-            if (scratch is not null)
-                Free(scratch);
-
-            return Result.Failure($"Vulkan could not make {name}: {result}.");
-        }
-
-        VkAccelerationStructureDeviceAddressInfoKHR addressInfo = new() { accelerationStructure = handle };
-        VulkanAcceleration acceleration = new()
-        {
-            Handle = handle,
-            Buffer = buffer,
-            Scratch = scratch,
-            Type = type,
-            Name = name,
-            Geometries = geometries,
-            PrimitiveCounts = counts,
-            Address = device.Api.vkGetAccelerationStructureDeviceAddressKHR(&addressInfo),
-        };
-        if (!Accelerations.TryAdd(acceleration, out uint id))
-        {
-            Free(acceleration);
-
-            return Result.Failure($"the heap holds its {VulkanHeap.Accelerations} acceleration structures already.");
-        }
-
-        // Only a top-level structure is traced through; a bottom-level one is reached by its address.
-        if (type == VkAccelerationStructureTypeKHR.TopLevel)
-            heap.WriteAcceleration(id, handle);
-
-        Name(VkObjectType.AccelerationStructureKHR, handle.Handle, name);
-
-        return Result.Success(new GpuAcceleration(id, acceleration.Address));
-    }
-
-    /// <summary>
-    /// Destroys the pipeline, and a bound shader's own layout and its sets' layouts. The heap's layout is not its own.
-    /// </summary>
-    private void Free(VulkanPipeline pipeline)
-    {
-        device.Api.vkDestroyPipeline(pipeline.Pipeline);
-        if (pipeline.SetLayouts.Length == 0)
-            return;
-
-        device.Api.vkDestroyPipelineLayout(pipeline.Layout);
-        foreach (VkDescriptorSetLayout layout in pipeline.SetLayouts)
-        {
-            device.Api.vkDestroyDescriptorSetLayout(layout);
-        }
-    }
-
-    private void Free(VulkanAcceleration acceleration)
-    {
-        device.Api.vkDestroyAccelerationStructureKHR(acceleration.Handle, null);
-        Free(acceleration.Buffer);
-        if (acceleration.Scratch is { } scratch)
-            Free(scratch);
-    }
+    private void Free(VulkanPipeline pipeline) => device.Api.vkDestroyPipeline(pipeline.Pipeline);
 
     private void Free(VulkanTexture texture)
     {
@@ -1265,9 +820,7 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         return AddViews(image, allocation, description);
     }
 
-    /// <summary>
-    /// Makes the texture of an image and its memory, with its views. A view that fails frees the image.
-    /// </summary>
+    // A view that fails frees the image.
     private Result<VulkanTexture> AddViews(
         VkImage image,
         VmaAllocation_T* allocation,
@@ -1322,10 +875,7 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         return Result.Success(texture);
     }
 
-    /// <summary>
-    /// Creates a view of <paramref name="levels"/> levels from <paramref name="firstLevel"/>: the whole texture for
-    /// sampling, or one level for writing and drawing into.
-    /// </summary>
+    // The whole texture for sampling, or one level for writing and drawing into.
     private Result<VkImageView> CreateView(VkImage image, in TextureDescription description, int firstLevel, int levels)
     {
         VkImageViewCreateInfo createInfo = new()
@@ -1365,9 +915,7 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         }
     }
 
-    /// <summary>
-    /// Names an allocation by its resource, so the allocator's statistics tell what holds the memory.
-    /// </summary>
+    // The allocator's statistics then tell what holds the memory.
     private void NameAllocation(VmaAllocation_T* allocation, string name)
     {
         fixed (byte* pointer = Encoding.UTF8.GetBytes(name + "\0"))
@@ -1376,10 +924,7 @@ internal sealed unsafe class VulkanResources(VulkanDevice device, VulkanHeap hea
         }
     }
 
-    /// <summary>
-    /// Gives the object the name that a GPU debugger shows, when the debug extension is there and the name is not
-    /// empty.
-    /// </summary>
+    // Only when the debug extension is there and the name is not empty.
     private void Name(VkObjectType type, ulong handle, string name)
     {
         if (!device.HasDebugUtils || name.Length == 0)

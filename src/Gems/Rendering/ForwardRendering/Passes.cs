@@ -1,8 +1,8 @@
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.ForwardRendering;
@@ -31,7 +31,7 @@ internal readonly record struct ViewTextures(
 /// in the prepass, early and late, and one full-screen pass lights their pixels. The transmissive batches draw over a copy of the opaque
 /// picture, which they refract, and the transparent batches blend over the picture. Render thread.
 /// </remarks>
-internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
+internal sealed class Passes(Assets assets, IGraphicsApi gpu)
 {
     /// <summary>
     /// The bit of a draw's first instance that names an instance itself, <c>DIRECT_INSTANCE_BIT</c> in
@@ -401,7 +401,6 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                 graph
                     .Draw(shaders.PrepassName, shaders.Prepass, GetPrepassTargets(textures, load), header, stage)
                     .Reads(reads)
-                    .Indirect(draws.Arguments, draws.Counts)
                     .DrawIndexedIndirectCount(draws.Indices, draws.Arguments, draws.Counts, _ranges.AsSpan(0, 1));
                 load = TargetLoad.Keep;
             }
@@ -423,7 +422,6 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                     .Reads(reads)
                     .Reads(impostors.Table)
                     .Reads(impostors.Reads.Span)
-                    .Indirect(draws.ImpostorArguments, draws.ImpostorCounts)
                     .DrawIndirectCount(
                         draws.ImpostorArguments,
                         draws.ImpostorCounts,
@@ -569,7 +567,6 @@ internal sealed class Passes(AssetManager assets, IGraphicsApi gpu)
                 input
             )
             .Reads(batch.Phase == BatchPhase.Transmissive ? [textures.Background, textures.BackgroundDepth] : [])
-            .Indirect(draws.Arguments, draws.Counts)
             .DrawIndexedIndirectCount(draws.Indices, draws.Arguments, draws.Counts, _ranges.AsSpan(0, 1));
 
     /// <summary>

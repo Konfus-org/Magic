@@ -5,7 +5,7 @@ namespace Magic.Projects;
 /// </summary>
 /// <remarks>
 /// A change from the console or the settings window restarts the run, so the gem is made again with the new value.
-/// Code that writes the property itself restarts the run with <see cref="App.Restart"/>.
+/// Code that writes the property itself does not restart the run. To restart, set <see cref="SettingProperty.Value"/>.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class RequireRestartAttribute : Attribute;

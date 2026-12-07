@@ -15,7 +15,7 @@ namespace Magic.DebugTools;
 /// change is set at once, and the setting's summary shows while the mouse rests on the control. A setting that restarts
 /// the run says so, and is set only when its button is clicked. Save writes the settings for this user and project.
 /// </remarks>
-internal sealed class SettingsWindow(IDebugUI ui, SettingsManager settings)
+internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
 {
     /// <summary>
     /// The categories in the order their first setting is listed, gathered each frame drawn.

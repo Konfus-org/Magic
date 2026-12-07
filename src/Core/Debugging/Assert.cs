@@ -35,12 +35,8 @@ public static class Assert
     }
 
     /// <summary>
-    /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is true, a state that cannot be. Active in
-    /// each build.
+    /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is true, a state that cannot be.
     /// </summary>
-    /// <remarks>
-    /// The message is the condition's source, then <paramref name="message"/>.
-    /// </remarks>
     public static void False(
         [DoesNotReturnIf(true)] bool condition,
         string message = "",

@@ -13,7 +13,6 @@ public static const uint HeapBuffers = 16384u;
 public static const uint HeapTextures = 4096u;
 public static const uint HeapSamplers = 256u;
 public static const uint LevelsPerTexture = 16u;
-public static const uint HeapAccelerations = 256u;
 
 [[vk::binding(0, 0)]] RWByteAddressBuffer heapBuffers[];
 [[vk::binding(1, 0)]] Texture2D<float4> heapTextures2D[];
@@ -22,13 +21,10 @@ public static const uint HeapAccelerations = 256u;
 [[vk::binding(6, 0)]] [[vk::image_format("unknown")]] RWTexture2D<float4> heapStorage2D[];
 [[vk::binding(8, 0)]] [[vk::image_format("unknown")]] RWTexture3D<float4> heapStorage3D[];
 [[vk::binding(10, 0)]] SamplerState heapSamplers[];
-// Only on a GPU that traces rays. A shader that traces is built only there.
-[[vk::binding(11, 0)]] RaytracingAccelerationStructure heapAccelerations[];
 
 uint ClampBufferId(uint id) { return min(id, HeapBuffers - 1u); }
 uint ClampTextureId(uint id) { return min(id, HeapTextures - 1u); }
 uint ClampSamplerId(uint id) { return min(id, HeapSamplers - 1u); }
-uint ClampAccelerationId(uint id) { return min(id, HeapAccelerations - 1u); }
 uint ClampStorageSlot(uint id, uint level) { return (ClampTextureId(id) * LevelsPerTexture) + min(level, LevelsPerTexture - 1u); }
 
 // A buffer of bytes, read and written at byte offsets: what holds words of more than one kind, as counts and the
@@ -230,12 +226,4 @@ public struct StorageVolumeRef
         heapStorage3D[NonUniformResourceIndex(ClampStorageSlot(id, level))].GetDimensions(size.x, size.y, size.z);
         return size;
     }
-}
-
-// An acceleration structure of the heap, traced through by a ray query.
-public struct AccelerationRef
-{
-    public uint id;
-
-    public RaytracingAccelerationStructure Get() { return heapAccelerations[NonUniformResourceIndex(ClampAccelerationId(id))]; }
 }

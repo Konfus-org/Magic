@@ -1,8 +1,8 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.ForwardRendering;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.SkyOcclusion;
@@ -84,7 +84,7 @@ public sealed class Renderer
 
     private readonly IndirectRange[] _ranges = new IndirectRange[1];
 
-    internal Renderer(SkyOcclusionSettings settings, AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(SkyOcclusionSettings settings, Assets assets, IGraphicsApi gpu)
     {
         _settings = settings;
         _gpu = gpu;
@@ -522,7 +522,6 @@ public sealed class Renderer
                     ForwardStages.Shadows
                 )
                 .Reads(reads)
-                .Indirect(draws.Arguments, draws.Counts)
                 .DrawIndexedIndirectCount(draws.Indices, draws.Arguments, draws.Counts, _ranges);
         }
 

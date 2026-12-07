@@ -1,5 +1,5 @@
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 
@@ -18,7 +18,7 @@ public sealed class EntryPoint : Disposable, IGem
     /// Makes the gem's parts, and registers its debug views, <c>ShadowMaps.Cascades</c>, which the forward pass draws from the
     /// gem's seam.
     /// </summary>
-    public EntryPoint(ShadowMapsSettings settings, AssetManager assets, IGraphicsApi gpu, DebugViews debugViews)
+    public EntryPoint(ShadowMapsSettings settings, Assets assets, IGraphicsApi gpu, DebugViews debugViews)
     {
         Settings = settings;
         Renderer = new Renderer(settings, assets, gpu);

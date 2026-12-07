@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Magic.Threading;
 
@@ -18,9 +17,7 @@ public sealed class Mailbox<T>
 
     private T? _published;
 
-    /// <summary>
-    /// The value <see cref="TakeNewest"/> took last, the reader's until a newer one is.
-    /// </summary>
+    // What TakeNewest took last: the reader's until a newer one is taken.
     private T? _taken;
 
     /// <summary>
@@ -43,35 +40,17 @@ public sealed class Mailbox<T>
     /// reader's thread.
     /// </summary>
     /// <remarks>
-    /// The value that it replaces goes back to the writer to fill again. Use it in place of <see cref="TryTake"/> and
-    /// <see cref="Return"/> when the reader keeps using the newest value.
+    /// The value that it replaces goes back to the writer to fill again.
     /// </remarks>
     public T? TakeNewest()
     {
-        if (TryTake(out T? newest))
-        {
-            if (_taken is not null)
-                Return(_taken);
+        if (Interlocked.Exchange(ref _published, null) is not { } newest)
+            return _taken;
 
-            _taken = newest;
-        }
+        if (_taken is not null)
+            _returned.Enqueue(_taken);
 
+        _taken = newest;
         return _taken;
     }
-
-    /// <summary>
-    /// Whether a value was published since the last take, with the newest in <paramref name="value"/>, the reader's
-    /// until it is returned. The reader's thread.
-    /// </summary>
-    public bool TryTake([NotNullWhen(true)] out T? value)
-    {
-        value = Interlocked.Exchange(ref _published, null);
-
-        return value is not null;
-    }
-
-    /// <summary>
-    /// Gives a taken value back for the writer to fill again. The reader's thread.
-    /// </summary>
-    public void Return(T value) => _returned.Enqueue(value);
 }

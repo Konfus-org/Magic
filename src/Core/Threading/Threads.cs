@@ -15,23 +15,15 @@ namespace Magic.Threading;
 /// </remarks>
 public sealed class Threads
 {
-    /// <summary>
-    /// By <see cref="EngineThread"/>: which thread it is, and what was posted to it.
-    /// </summary>
+    // By EngineThread: the ID of each thread, and what was posted to it.
     private readonly int[] _threadIds;
 
     private readonly Channel<Action>[] _posted;
 
-    /// <summary>
-    /// By <see cref="EngineThread"/>: the thread <see cref="Start"/> made for it, until the end of its subscription
-    /// takes it away.
-    /// </summary>
+    // By EngineThread: the thread that Start made for it, until its subscription ends.
     private readonly Thread?[] _running;
 
-    /// <summary>
-    /// Made on the process's first thread, which it names and takes as the platform thread, and as every engine thread
-    /// until one is started.
-    /// </summary>
+    // Runs on the process's first thread. That thread is the platform thread, and each engine thread until one starts.
     internal Threads()
     {
         Thread.CurrentThread.Name ??= nameof(EngineThread.Platform);
@@ -54,19 +46,10 @@ public sealed class Threads
     /// </summary>
     public ThreadEntry Enter(EngineThread thread) => new(this, thread);
 
-    /// <summary>
-    /// Has <paramref name="work"/> run on <paramref name="thread"/> as it next pumps. Any thread.
-    /// </summary>
+    // Runs the work on the thread when it next pumps.
     internal void Post(EngineThread thread, Action work) => _posted[(int)thread].Writer.TryWrite(work);
 
-    /// <summary>
-    /// Makes <paramref name="thread"/> a thread of its own, which runs what was posted to it, then
-    /// <paramref name="frame"/>, again and again until the subscription ends. It is that thread from now on.
-    /// </summary>
-    /// <remarks>
-    /// The end of the subscription stops the thread once its frame is done, and waits for it. From then on, the
-    /// thread that ended the subscription is <paramref name="thread"/>, for what ends after it.
-    /// </remarks>
+    // Makes a new thread that pumps, then runs the frame, again and again until the subscription ends.
     internal Subscription Start(EngineThread thread, Action frame)
     {
         // The thread's loop, for as long as it is still the one running `thread`: the end of the subscription takes
@@ -90,10 +73,7 @@ public sealed class Threads
         return new Subscription(() => Stop(thread));
     }
 
-    /// <summary>
-    /// Runs what was posted to <paramref name="thread"/>, and the flows that stepped onto it, each until it next
-    /// leaves. One that throws is logged, and the rest still run. On that thread.
-    /// </summary>
+    // Call it on that thread. Work that throws is logged, and the rest still runs.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
@@ -114,10 +94,7 @@ public sealed class Threads
         }
     }
 
-    /// <summary>
-    /// Ends the thread that <see cref="Start"/> made for <paramref name="thread"/> once its frame is done, and waits
-    /// for it. The calling thread is <paramref name="thread"/> from then on.
-    /// </summary>
+    // Waits until the thread ends its frame and stops. Then the calling thread is that thread, for what ends after it.
     private void Stop(EngineThread thread)
     {
         Thread running =

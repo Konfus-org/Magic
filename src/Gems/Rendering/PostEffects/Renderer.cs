@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.ForwardRendering;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -154,7 +154,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
 
     private bool _isReadingMiddleGrey;
 
-    internal Renderer(IGraphicsApi gpu, AssetManager assets)
+    internal Renderer(IGraphicsApi gpu, Assets assets)
     {
         _gpu = gpu;
         _histogram = PassShaders.GetEntry(assets, "PostEffects/AutoExposure", "ComputeHistogram");
@@ -753,7 +753,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
     private bool HasHistory(in ForwardView view) =>
         !view.IsReset && view.Index < _recordedFrames.Count && _recordedFrames[view.Index] + 1 == view.FrameCount;
 
-    private async Task LoadLutAsync(AssetManager assets)
+    private async Task LoadLutAsync(Assets assets)
     {
         Result<TonemappingLut> loaded = await assets
             .LoadAsync(assets.Find<TonemappingLut>(LutPath), null, CancellationToken.None)

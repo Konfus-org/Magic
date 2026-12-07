@@ -55,7 +55,7 @@ internal sealed class RendererPublisher
         changes.Changed.Clear();
         changes.Removed.Clear();
         int count = 0;
-        EcsQuery<Transform, RendererComponent> query = ecs.Query<Transform, RendererComponent>();
+        EcsQuery<EcsChunk<Transform, RendererComponent>> query = ecs.Query<Transform, RendererComponent>();
         foreach (EcsChunk<Transform, RendererComponent> chunk in query)
         {
             count += chunk.Entities.Length;

@@ -19,7 +19,7 @@ internal static class SettingPaths
     /// The setting that <paramref name="path"/> starts with, and the members after its key; null when no gem that runs
     /// has the key.
     /// </summary>
-    public static (SettingProperty Property, string[] Members)? Find(SettingsManager settings, string path)
+    public static (SettingProperty Property, string[] Members)? Find(Settings settings, string path)
     {
         string[] words = path.Split('.');
         if (words.Length < 2 || settings.Find($"{words[0]}.{words[1]}") is not { } property)
@@ -51,7 +51,7 @@ internal static class SettingPaths
     /// <paramref name="members"/> name, or returns why not.
     /// </summary>
     public static Result Write(
-        SettingsManager settings,
+        Settings settings,
         SettingProperty property,
         string[] members,
         ReadOnlySpan<string> values

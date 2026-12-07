@@ -1,6 +1,6 @@
-using Magic.Assets;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
@@ -14,7 +14,7 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// For a domain, it holds <c>wait loaded</c> while the domain comes.
 /// </remarks>
-internal sealed class OpenCommand(App app, IFileSystem files, AssetManager assets, World world)
+internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, World world)
 {
     /// <summary>
     /// Opens the domain that the running project has at the path or by the name, and returns the open, which

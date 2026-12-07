@@ -11,7 +11,7 @@
 // - A curve with no range (Bevy's default, a flat line at 0) gets an inverse range of 0, in place of 1 / 0, so the
 //   shader reads entry 0. Each entry is the same, so the result is the same.
 using System.Runtime.InteropServices;
-using Magic.Assets;
+using Magic.Media;
 
 namespace Magic.PostEffects;
 

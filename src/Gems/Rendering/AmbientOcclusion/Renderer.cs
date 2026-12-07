@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.ForwardRendering;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.AmbientOcclusion;
@@ -81,7 +81,7 @@ public sealed class Renderer : IRender<OcclusionInputs, ForwardRendering.Ambient
     /// </summary>
     private readonly List<GpuResource[]> _reads = [];
 
-    internal Renderer(AssetManager assets, IGraphicsApi gpu)
+    internal Renderer(Assets assets, IGraphicsApi gpu)
     {
         _gpu = gpu;
         _prefilterDepths = PassShaders.GetEntry(assets, "AmbientOcclusion/GTAO", "CSPrefilterDepths16x16");

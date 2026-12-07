@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
-using Magic.Assets;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -14,7 +14,7 @@ namespace Magic.ForwardRendering;
 /// A texture loads on a worker at the first ask and is copied to the GPU on the render thread, level by level. Each
 /// frame asks for every texture it holds, so the GPU provider keeps them. Render thread.
 /// </remarks>
-internal sealed class Textures(AssetManager assets, IGraphicsApi gpu)
+internal sealed class Textures(Assets assets, IGraphicsApi gpu)
 {
     private readonly Dictionary<ulong, TextureEntry> _textures = [];
 

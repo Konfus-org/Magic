@@ -16,7 +16,7 @@ public sealed class EntryPoint : Disposable, IGem
     public EntryPoint(
         DebugToolsSettings settings,
         OpenWindows windows,
-        SettingsManager settingsManager,
+        Settings allSettings,
         IDebugUI ui,
         World world,
         IInput? input = null
@@ -24,7 +24,7 @@ public sealed class EntryPoint : Disposable, IGem
     {
         Settings = settings;
         Windows = windows;
-        _debugWindows = new DebugWindows(settings, windows, settingsManager, ui, input, world);
+        _debugWindows = new DebugWindows(settings, windows, allSettings, ui, input, world);
         Track(_debugWindows);
     }
 

@@ -7,24 +7,18 @@ using Magic.Utils;
 namespace Magic.Projects;
 
 /// <summary>
-/// The doc comments of the properties of a type, from the doc file that its build wrote, as <see cref="SettingsManager"/>
-/// lists them.
+/// Reads the doc comments of the properties of a type from the doc file that its build wrote, for
+/// <see cref="Settings"/>.
 /// </summary>
 internal static class DocComments
 {
-    /// <summary>
-    /// The summary of each of <paramref name="type"/>'s properties, by name, on one line; none when the doc file is
-    /// missing.
-    /// </summary>
-    /// <remarks>
-    /// The doc file of a gem's type is beside the gem's assembly. The doc file of a type of Core's is beside Magic.
-    /// </remarks>
+    // The summary of each property by name, on one line, or none when the doc file is missing.
     public static ImmutableDictionary<string, string> ReadSummaries(IFileSystem files, Type type)
     {
         string file =
             type.Assembly == typeof(App).Assembly
-                ? files.Combine(AppContext.BaseDirectory, $"{type.Assembly.GetName().Name}.xml")
-                : Path.ChangeExtension(GemRegistry.GetPath(files, GemRegistry.GetGemName(type)), ".xml");
+                ? IFileSystem.Combine(AppContext.BaseDirectory, $"{type.Assembly.GetName().Name}.xml")
+                : Path.ChangeExtension(GemRegistry.GetPath(GemRegistry.GetGemName(type)), ".xml");
         Result<string> docs = files.ReadText(file);
         if (!docs.Ok)
             return [];

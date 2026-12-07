@@ -111,7 +111,7 @@ things:
   `ISettings`, with settable properties, a `[Category]`, and a default and a doc comment for each property.
   `EntryPoint` takes the settings in its constructor, exports them as a public property, and gives them to the parts
   that read them. Core changes a member on that same object. Game code takes the settings class of the gem, or gets it
-  from `SettingsManager` by type, and sets its properties. The console and tools use the key, as `Rendering.Resolution`.
+  from `Settings` by type, and sets its properties. The console and tools use the key, as `Rendering.Resolution`.
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
   A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from
@@ -196,11 +196,11 @@ things:
 - A class that owns something to dispose derives from Core's `Disposable`. It calls `Track` on each disposable that it
   owns and on each cleanup callback, in the order it makes them. `Disposable` runs them last first.
 - A disposable class disposes each disposable field or property that it makes with `new` (MG0003). In a
-  `Disposable`, the class passes the member to `Track`, or disposes it in a `Track` callback or in `Dispose(bool)`.
+  `Disposable`, the class passes the member to `Track`, or disposes it in a `Track` callback or in `OnDispose`.
   Another class disposes it in `Dispose` or `DisposeAsync`, or in a method of its own that these call. MG0003
   replaces CA2213, which does not see `Track`.
-- Override `Dispose(bool disposing)` only for cleanup that `Track` cannot express, such as a wait or a teardown in a
-  fixed order. Start it with `if (IsDisposed) return;` and end it with `base.Dispose(disposing);`.
+- Override `OnDispose()` only for cleanup that `Track` cannot express, such as a wait or a teardown in a fixed
+  order. It runs one time, before the tracked members are disposed.
 - A struct that holds a disposable, such as `Subscription`, does not derive from `Disposable`.
 
 ### Folders and files
@@ -229,7 +229,7 @@ things:
 - To read a file format is the one job of its importer, and to write one is the one job of its exporter. Anything else
   known about an asset, also its sidecar, is Core's.
 - What a gem makes from an asset, such as a renderer's clusters of a model, is an `IAssetPreprocessor<T, TMade>` that
-  the gem registers with `AssetManager`. It runs when the asset loads. What it made is in `Caches`, under the asset's
+  the gem registers with `Assets`. It runs when the asset loads. What it made is in `Caches`, under the asset's
   id and version, for the gem to read. `bake` runs every one on every asset.
 - An import setting is a property of the asset type, declared as one, never a settings type beside it.
 - A key that the file must have is `required { get; init; }`. One with a default is `{ get; set; }`, with the default
@@ -339,7 +339,7 @@ All code runs on Windows, Linux and macOS.
 
 - **Paths.** Build them with `IFileSystem.Combine` and split them with `IFileSystem.GetParent`. Never touch
   separators. `Path.GetExtension`, `Path.GetFileName*` and `Path.ChangeExtension` are permitted. No drive letters,
-  absolute paths or checks for `..`. An asset path is relative to its root and uses `/`. Only `AssetManager` turns it
+  absolute paths or checks for `..`. An asset path is relative to its root and uses `/`. Only `Assets` turns it
   into an OS path.
 - **Case.** File names in code, assets, `#include`s, csproj and `.meta` files match the disk exactly. Two files never
   differ only by case.
