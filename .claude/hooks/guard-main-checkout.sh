@@ -41,6 +41,6 @@ if [ -d "$root/.git" ]; then
         project_root=${gitdir%%/.git/*}
     fi
     [ "${root,,}" = "${project_root,,}" ] || exit 0
-    deny "$path is in the main checkout, where agents never edit (docs/skills/PROJECT.md, Worktrees). Make the task's worktree first, for example: git worktree add ../Magic-worktrees/<type>/<feature> -b <type>/<feature>, then edit the file there. The user can allow main-checkout edits for a session by starting Claude Code with MAGIC_ALLOW_MAIN_EDITS=1."
+    deny "$path is in the main checkout, where agents never edit (docs/skills/PROJECT.md, Worktrees). Work in the session's own worktree: start the session with a worktree, or start a subagent with isolation: worktree. The user can allow main-checkout edits for a session by starting Claude Code with MAGIC_ALLOW_MAIN_EDITS=1."
 fi
 exit 0

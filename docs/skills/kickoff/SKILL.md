@@ -33,7 +33,5 @@
    - The slices are commits on one root branch, each with only the fast check (Slices). The slow checks and the
      reviews run one time, when the user says "finish". The root then merges into the main checkout's branch one
      time, after the user's yes (Branches and Merges).
-7. **Make the root branch** `<type>/<effort>` after the yes. Use the worktree that the app made for the session, and
-   rename its branch: `git branch -m <type>/<effort>` (Worktrees). Make a worktree, with the root branch from the
-   main checkout's branch, only when the session has none. Then start the first slice with the
-   [slice skill](../slice/SKILL.md).
+7. **Make the root branch** after the yes: rename the session's branch with `git branch -m <type>/<effort>`
+   (Worktrees). Then start the first slice with the [slice skill](../slice/SKILL.md).

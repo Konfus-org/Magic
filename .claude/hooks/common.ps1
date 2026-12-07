@@ -103,14 +103,3 @@ function Get-Verdict([string] $report) {
     if ($found.Count -eq 0) { return $null }
     return $found[$found.Count - 1].Groups[1].Value
 }
-
-# Whether the work of a branch, in its worktree $top, is in its merge target: a merge of the branch into the target
-# changes nothing, which is also true after a squash merge, the target has moved on since, and the worktree has no
-# change that is not committed. A branch with no commit of its own is a slice that just started, so it does not count.
-function Test-BranchMerged([string] $top, [string] $branch, [string] $target) {
-    if (-not $target -or $branch -eq $target) { return $false }
-    $merged = [string](Invoke-Git $top @('merge-tree', '--write-tree', $target, $branch))
-    return $merged -and $merged -eq [string](Invoke-Git $top @('rev-parse', "$target^{tree}")) -and
-        -not (Invoke-Git $top @('status', '--porcelain')) -and
-        [int][string](Invoke-Git $top @('rev-list', '--count', "$target..$branch")) -gt 0
-}

@@ -57,11 +57,10 @@ The sections that this skill names are in [PROJECT.md](../PROJECT.md).
    5. Code before and after, and a data-flow diagram in Mermaid (Diagrams, in the
       [ste-docs skill](../ste-docs/SKILL.md)).
 5. **Build:**
-   1. Find the worktree:
-      - A slice of an effort: the worktree of its root branch, on the root branch.
-      - A worker of a swarm: make the worktree that its prompt gives.
-      - Other slices: use the worktree that the app made for the session, and rename its branch (Worktrees). Make a
-        worktree, with a branch from the main checkout's branch, only when the session has none.
+   1. Find the branch:
+      - A slice of an effort: the root branch.
+      - A worker of a swarm: the branch that its prompt gives.
+      - Other slices: the session's branch. Rename it (Worktrees).
    2. Build the slice. Check a position, height or size that you work out from data against the running engine
       (`query`, a probe or a screenshot) before a later step depends on it.
 6. **Check fast, commit, go on.** A slice gets only the fast check (Slices, "The fast check"): no QA, no tests, no

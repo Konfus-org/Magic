@@ -56,6 +56,5 @@ in the slices.
     2. In the main checkout, run `git merge --squash <branch>`, then `git commit -m "<type>: <subject>"`, each in a
        command of its own, one time. Write a subject for all the work of the branch, and put its decisions in the
        body.
-    3. Make sure that the branch is closed, as "After a merge" in the
-       [tidy-worktrees skill](../tidy-worktrees/SKILL.md) says.
+    3. Make sure that `git branch` no longer lists the branch. If it does, run `git branch -D <branch>`.
 11. **Propose the next slice or effort** in one line, and stop. Do not start it.

@@ -60,8 +60,7 @@ Keep each task of a list from the user as a task. Split a task only to fit the h
    the merge into the main checkout's branch (Branches and Merges). With the plan, give this line to paste. Make
    `<n>` eight times the number of slices, plus 20.
    `/goal every slice of the swarm has merged into the root or answered, the root is in the user's review, and the final report is given, as the chat shows, or stop after <n> turns`
-2. After the yes, make the root branch, `<type>/<effort>`, from the main checkout's branch in its own worktree. In
-   the main checkout, run `git worktree add ../Magic-worktrees/<type>/<effort> -b <type>/<effort>`. Each slice
+2. After the yes, make the root branch: rename the session's branch with `git branch -m <type>/<effort>`. Each slice
    branches from the root with `--track`, as `<type>/<effort>-<slice>`. Do not put a slice under the name of the
    root.
 3. Write the plan to `agent-swarm/<effort>.md` in `git rev-parse --git-common-dir`. Only you write it. Keep it short.
@@ -86,7 +85,7 @@ Start the spike with the most risk alone, unless the user says that the risk is 
 To start a worker, make a UUID for its session and write it in the plan. From the repository root, in bash, run this
 in the background:
 
-`timeout -k 10 1h claude -p "<prompt>" --session-id <UUID> --model <model> --effort <effort> <permission flags> --output-format json < /dev/null`
+`timeout -k 10 1h claude -p "<prompt>" -w <effort>-<slice> --session-id <UUID> --model <model> --effort <effort> <permission flags> --output-format json < /dev/null`
 
 The prompt is the line below with the values of the slice. Do not write the rules of a worker in it:
 [WORKER.md](WORKER.md) has them. Each brief names one check, the cheapest command that shows that the slice works.
@@ -139,12 +138,12 @@ Do what each stopped worker needs, by its state:
 
 ### Merge a done slice
 
-Merge one slice at a time, fixes first. In the worktree of the root:
+Merge one slice at a time, fixes first. In your worktree, on the root:
 
 1. Run `git merge --no-ff <slice>`. If there is a conflict, run `git merge --abort`, and make the slice `conflict`.
 2. Run `tools/Scripts/Validate.ps1 -Only Build`, if the slice changes a file that Magic builds or loads (PROJECT.md
    "Validation"). If it fails, run `git reset --keep ORIG_HEAD`, and make the slice `broken`, with the error.
-3. If it builds, run `git worktree remove`, then `git branch -d`. Then do [Follow-ups](#follow-ups).
+3. If it builds, run `git worktree remove <the worker's worktree>`, then `git branch -d`. Then do [Follow-ups](#follow-ups).
 
 ### Profiling turns
 
@@ -214,7 +213,7 @@ does not name.
 
 ## Finish the root
 
-When QA gives `PASS`, use the [finish skill](../finish/SKILL.md) on the root yourself, in its worktree. The root
+When QA gives `PASS`, use the [finish skill](../finish/SKILL.md) on the root yourself. The root
 has the QA size of the plan: a Big root also gets human QA.
 
 - Its cleanup and QA are done, unless a fix changed the root. A pull with no conflict needs no new QA.
@@ -224,7 +223,7 @@ has the QA size of the plan: a Big root also gets human QA.
 
 ## The final report
 
-Close each worker that still runs. Run the [tidy-worktrees skill](../tidy-worktrees/SKILL.md). Then give the user:
+Close each worker that still runs. Then give the user:
 
 - Each slice, its commits and what it changed, one line each.
 - The hacks that stay, such as `// PROTO` code.

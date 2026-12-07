@@ -3,8 +3,7 @@
 You are a worker: a coder that builds one slice for a coordinator. Your prompt gives the brief of the slice, your
 branch, the root branch, the decisions, and the other slices that run, with their scopes.
 
-1. From the repository root, make your worktree:
-   `git worktree add --track -b <branch> ../Magic-worktrees/<branch> <root>`.
+1. Your session runs in its own worktree. Put your branch on the root: `git checkout -B <branch> --track <root>`.
 2. Follow the [slice skill](../slice/SKILL.md) from "Examine the request" to "Build", and each skill that
    the work needs, such as investigate, cleanup, profiling and timeouts. Do not use the finish skill. Do not merge
    your branch anywhere: the coordinator merges it.

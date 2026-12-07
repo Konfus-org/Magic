@@ -16,8 +16,8 @@ has the detail.
   with no wait.
 - **A decision that is hard to reverse needs the user's yes:** a public API, a file format, a new dependency or gem,
   the architecture (Decisions).
-- **Work in a worktree.** Use the one that the app made, or make one before the first edit, also when the task
-  started as a question. Never edit or commit in the main checkout. The final merge is the one exception (Worktrees).
+- **Never edit or commit in the main checkout.** Work in the session's own worktree. The final merge is the one
+  exception (Worktrees).
 - **Name the branch `<type>/<feature>`,** such as `fix/material-cache-leak`. If the app made the branch, rename it
   before the first commit (Worktrees).
 - **One merge at the end, on the user's yes.** A branch merges when the whole feature is complete, not when a part
@@ -83,7 +83,7 @@ Use the words in the glossary only with their meanings there.
 | effort | Work of more than one slice for one goal, on one root branch (the kickoff skill). |
 | brief | The short statement of a slice: its goal, mode, scope, check and QA size. |
 | main checkout | The first checkout of the repository. Agents do not edit in it. |
-| worktree | The git worktree that one branch is built in: the one that the app made, or one under `Magic-worktrees/`. |
+| worktree | The git worktree that Claude Code made for a session or a subagent. |
 | merge target | The branch that a branch merges into: its root branch for a slice of an effort, otherwise the branch of the main checkout. |
 | stamp | The record that `tools/Scripts/AgentTaskComplete.ps1` validated an exact state. |
 | the user's review | The check of a slice by the user, in plannotator or in the chat. |

@@ -272,8 +272,8 @@ These keep a measurement honest ([Measurement faults](FAULTS.md#measurement-faul
   ([The engine's own commands](VALUES.md#the-engines-own-commands)).
 - **Run the control from a worktree of its own.** Magic compiles each shader from `src/` when a run first asks for
   it, not from the build. A shader that you edit while a control runs in your worktree goes into the control. One
-  control ran all its 54 views with the indirect light left out in this way. Make a detached worktree at the merge
-  target's commit, build it, and run the control there.
+  control ran all its 54 views with the indirect light left out in this way. Start a subagent with
+  `isolation: "worktree"`. It runs `git checkout --detach <merge target>`, builds, and runs the control there.
 - **Measure in Optimize, never in Debug.** The waits count frames, and a Debug build runs at about a third of the
   frame rate. Give the control and the change the same `-Configuration Optimize`. Validate in a run of its own
   (`-Validate`). The one number from a Debug build is its frame time, for "Hold the frame budget" and the report.

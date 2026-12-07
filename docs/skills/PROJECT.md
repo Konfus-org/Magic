@@ -189,24 +189,23 @@ This is a hard rule. Each agent, skill and worker obeys it. No skill or plugin o
 
 ## Worktrees
 
-Every task runs in a worktree: its own, or the root's for a slice of an effort. Use the worktree that the app made,
-and rename its branch. Make a new worktree, in `../Magic-worktrees/<branch>`, only when the session has none.
+Claude Code gives each session, and each subagent with `isolation: "worktree"`, its own worktree. Never make a
+worktree with `git worktree add`.
 
 - **Name:** `<type>/<feature>` in kebab-case, for example `fix/material-cache-leak`. This is a hard rule. Types:
-  `feature` or `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `ci`. The worktree folder has the branch's name,
-  but not a folder that the app made.
+  `feature` or `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `ci`.
   - The feature is two to four words that say what the branch does, as a person names it. Do not add a random
     suffix, a number or the words of the user's message.
   - The app names the branch of a new session, as `feature/wizardly-darwin-fd0890`. When the brief is agreed, rename
-    that branch before the first commit: `git branch -m <type>/<feature>`. Its folder keeps the name that the app
-    gave it. A commit on a branch with a different name is refused ([Git hooks](../TOOLS.md#git-hooks)).
+    that branch before the first commit: `git branch -m <type>/<feature>`. A commit on a branch with a different
+    name is refused ([Git hooks](../TOOLS.md#git-hooks)).
 - **Start:** start the session from the repository's root, never from a folder in it. Title the session with the
   branch's name, as `fix/material-cache-leak`.
 - **Other sessions:** other sessions change the same repository at the same time, each in its own worktree. Edit the
   file that the change belongs in, also when another session changes it too. The pull joins the two changes
   ([Branches and Merges](#branches-and-merges)).
-- **End:** a branch closes when its work is in the main checkout's branch
-  (the [tidy-worktrees skill](tidy-worktrees/SKILL.md), "After a merge").
+- **End:** the commit of the final merge deletes the branch ([Git hooks](../TOOLS.md#git-hooks)). The app removes
+  the worktree with its session.
 - **Abandoned work:** if the user drops the task, leave the worktree and branch and say so.
 
 ## Status
