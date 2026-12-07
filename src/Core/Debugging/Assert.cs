@@ -59,8 +59,8 @@ public static class Assert
     /// is disposed.
     /// </summary>
     /// <remarks>
-    /// The crash file is Logs/&lt;time&gt;.crash beside Magic, with the message, the calling stack and the last lines
-    /// logged. The terminal shows its path. An attached debugger breaks first.
+    /// The crash file is Logs/&lt;time&gt;.crash beside Magic, with the message, the calling stack and the path of the
+    /// log file, which holds the lines logged before. The terminal shows its path. An attached debugger breaks first.
     /// </remarks>
     [DoesNotReturn]
     [SuppressMessage(
@@ -81,46 +81,38 @@ public static class Assert
             Thread.Sleep(Timeout.Infinite);
 
         Log.Critical(message, member, file, line);
-        Log.Flush();
-
-        string where = $"{Path.GetFileName(file)}:{line} in {member}";
 
         // Skips Now, so the stack starts where the crash was called.
         StringBuilder text = new();
         text.Append("Crash: ")
             .Append(message)
             .Append(" (")
-            .Append(where)
+            .Append(Path.GetFileName(file))
+            .Append(':')
+            .Append(line)
+            .Append(" in ")
+            .Append(member)
             .Append(")\n")
             .Append(new StackTrace(1, true).ToString());
 
-        Log.Line[] history = Log.GetHistory();
-        if (history.Length > 0)
-        {
-            text.Append("\nLast lines logged:\n");
-            foreach (Log.Line logged in history)
-                text.Append(logged.ToString()).Append('\n');
-        }
+        if (Log.FilePath is { } logPath)
+            text.Append("\nLog: ").Append(logPath).Append('\n');
 
-        string folder = Path.Join(AppContext.BaseDirectory, "Logs");
+        // Log.Critical has already written the message to the terminal.
         string path = Path.Join(
-            folder,
-            DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss.fff", CultureInfo.InvariantCulture) + ".crash"
+            LogFile.Folder,
+            DateTime.Now.ToString(LogFile.TimeFormat, CultureInfo.InvariantCulture) + ".crash"
         );
-        string crashFile;
         try
         {
-            Directory.CreateDirectory(folder);
+            Directory.CreateDirectory(LogFile.Folder);
             File.WriteAllText(path, text.ToString().ReplaceLineEndings("\n"));
-            crashFile = $"Crash file: {path}";
+            Console.Error.WriteLine($"Crash file: {path}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            crashFile = $"The crash file {path} could not be written: {ex.Message}";
+            Console.Error.WriteLine($"The crash file {path} could not be written: {ex.Message}");
         }
-
-        Console.Error.WriteLine($"Crash: {message} ({where})");
-        Console.Error.WriteLine(crashFile);
 
         // A developer debugging any build stops here, at the crash, before the process ends. With no debugger
         // attached nothing waits, so a run nobody watches still ends.

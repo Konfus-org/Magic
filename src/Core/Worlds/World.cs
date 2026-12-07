@@ -96,21 +96,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
     /// </summary>
     private ISaveSerializer? _serializer;
 
-    /// <summary>
-    /// The debug UI a gem provides, from when it is made until it goes; null while none does.
-    /// </summary>
-    private IDebugUI? _debugUI;
-
-    /// <summary>
-    /// What the load that runs loads, as the debug UI shows it each frame; null while none runs. Any thread.
-    /// </summary>
-    private volatile string? _loadingHeader;
-
-    /// <summary>
-    /// What the load that runs does now, indented as the debug UI shows it under <see cref="_loadingHeader"/>; null
-    /// until the load's first step. Any thread.
-    /// </summary>
-    private volatile string? _loadingStep;
+    private volatile LoadingText? _loading;
 
     /// <summary>
     /// What a replace waits on frame by frame. Game thread.
@@ -152,6 +138,11 @@ public sealed class World : Disposable, IEcs, IWorldClock
     /// It is true from when the load starts to fade the world out until the cover faded into what replaced it.
     /// </remarks>
     public bool IsLoading { get; private set; }
+
+    /// <summary>
+    /// What the load that runs loads and does now, as a debug UI shows it; null while none runs. Any thread.
+    /// </summary>
+    public LoadingText? Loading => _loading;
 
     /// <summary>
     /// How much a cover of one colour hides the window: 0 shows the window, 1 hides it.
@@ -485,8 +476,6 @@ public sealed class World : Disposable, IEcs, IWorldClock
         if (_ecs is { } ecs)
             MaterialSet.SweepIfDue(ecs);
 
-        DrawLoading();
-
         // Let a replace waiting for this frame go on.
         TaskCompletionSource starting = _frameStarting;
         _frameStarting = new TaskCompletionSource();
@@ -512,16 +501,6 @@ public sealed class World : Disposable, IEcs, IWorldClock
         _serializer = serializer;
 
         return new Subscription(() => _serializer = null);
-    }
-
-    /// <summary>
-    /// Has <paramref name="debugUI"/> show what a load does, until the subscription is disposed. Game thread.
-    /// </summary>
-    internal Subscription Register(IDebugUI debugUI)
-    {
-        _debugUI = debugUI;
-
-        return new Subscription(() => _debugUI = null);
     }
 
     /// <summary>
@@ -851,8 +830,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
             return Result.Failure("no gem the project lists provides the ECS.");
 
         long openStart = Metrics.WorldLoadDurations.Start();
-        ShowLoading($"Loading {GetName(domain)}...");
-        ShowLoadingStep("Reading...");
+        ShowLoading($"Loading {GetName(domain)}...", "Reading...");
 
         // The loading screen and the player are read at the same time as the domain.
         Task<ImmutableArray<ImmutableArray<IComponent>>> screen = ReadLoadingScreenAsync();
@@ -1086,46 +1064,28 @@ public sealed class World : Disposable, IEcs, IWorldClock
     }
 
     /// <summary>
-    /// Has the debug UI show what the load that runs loads, and under it what it does now, in this frame. Debug builds
-    /// only, as the lines logged to show on screen.
+    /// Logs <paramref name="loading"/>, what the load that starts loads, and <paramref name="step"/>, its first step,
+    /// and gives them as <see cref="Loading"/> until the next step or the end of the load.
     /// </summary>
-    [Conditional("DEBUG")]
-    private void DrawLoading()
-    {
-        if (_loadingHeader is not { } loading)
-            return;
-
-        _debugUI?.Text(loading);
-        if (_loadingStep is { } step)
-            _debugUI?.Text(step);
-    }
-
-    /// <summary>
-    /// Logs <paramref name="loading"/>, what the load that starts loads, and has the debug UI show it each frame until
-    /// the load ends.
-    /// </summary>
-    private void ShowLoading(string loading)
+    private void ShowLoading(string loading, string step)
     {
         Log.Info(loading);
-        _loadingStep = null;
-        _loadingHeader = loading;
+        Log.Info(step);
+        _loading = new LoadingText(loading, step);
     }
 
     /// <summary>
-    /// Logs <paramref name="step"/>, what the load does from now, and has the debug UI show it under what loads each
-    /// frame until the next step or the end of the load.
+    /// Logs <paramref name="step"/>, what the load does from now, and gives it as the step of <see cref="Loading"/>
+    /// until the next step or the end of the load.
     /// </summary>
     private void ShowLoadingStep(string step)
     {
         Log.Info(step);
-        _loadingStep = $"    {step}";
+        if (_loading is { } loading)
+            _loading = loading with { Step = step };
     }
 
-    private void HideLoading()
-    {
-        _loadingHeader = null;
-        _loadingStep = null;
-    }
+    private void HideLoading() => _loading = null;
 
     /// <summary>
     /// Runs <paramref name="hook"/> on each gem that hooks into domain loading, all at once, and waits for them.
@@ -1195,8 +1155,10 @@ public sealed class World : Disposable, IEcs, IWorldClock
         if (!HasEcs)
             return Result.Failure("no gem the project lists provides the ECS.");
 
-        ShowLoading($"Loading a save of {string.Join(", ", saved.Domains.Select(GetName))}...");
-        ShowLoadingStep("Reading the domains...");
+        ShowLoading(
+            $"Loading a save of {string.Join(", ", saved.Domains.Select(GetName))}...",
+            "Reading the domains..."
+        );
         Task<ImmutableArray<ImmutableArray<IComponent>>> screen = ReadLoadingScreenAsync();
         Result<DomainRead>[] reads = await Task.WhenAll(
                 saved.Domains.Select(domain => ReadDomainAsync(domain, progress, cancel))
@@ -1455,3 +1417,8 @@ public sealed class World : Disposable, IEcs, IWorldClock
         return GetEntities(loaded.Value, spawn ?? new Transform());
     }
 }
+
+/// <summary>
+/// What a load of the world loads, as <c>Loading MountainCabin...</c>, and what it does now, as <c>Reading...</c>.
+/// </summary>
+public sealed record LoadingText(string What, string Step);

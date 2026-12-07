@@ -110,8 +110,8 @@ things:
   `#if DEBUG` choice, a toggle on a key or a console string. The settings are a `sealed class` that implements
   `ISettings`, with settable properties, a `[Category]`, and a default and a doc comment for each property.
   `EntryPoint` takes the settings in its constructor, exports them as a public property, and gives them to the parts
-  that read them. Core changes a member on that same object. Game code reads and sets the settings through `Settings`,
-  by type. The console and tools use the key, as `Rendering.Resolution`.
+  that read them. Core changes a member on that same object. Game code takes the settings class of the gem, or gets it
+  from `SettingsManager` by type, and sets its properties. The console and tools use the key, as `Rendering.Resolution`.
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
   A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from

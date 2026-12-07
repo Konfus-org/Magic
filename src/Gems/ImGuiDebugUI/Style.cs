@@ -9,7 +9,7 @@ namespace Magic.ImGuiDebugUI;
 /// The engine's look: violet glass, lilac edges, pink where something is held, white text, everything rounded. Colours
 /// are as ImGui takes them, already encoded, as what it draws goes into the target as it is.
 /// </summary>
-internal static unsafe class Look
+internal static unsafe class Style
 {
     internal static void Apply(ImGuiStyle_t* style)
     {

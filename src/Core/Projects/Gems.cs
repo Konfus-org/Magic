@@ -5,7 +5,6 @@ using System.Reflection;
 using System.Text.Json.Nodes;
 using Magic.Assets;
 using Magic.CommandLine;
-using Magic.Configuration;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
@@ -54,9 +53,9 @@ internal sealed class Gems : Disposable
     /// <paramref name="assemblies"/>, and makes the gems through the provider built from those. What a gem brings is
     /// registered before it is made, so its constructor can find it: its folder of assets, its asset types and its
     /// code, which goes when it does. Then the gem is set up: the app's window for as long as it lasts when it provides
-    /// one, the world's ECS, its settings, its runtime state, its place on the log when it is a sink, the asset types
-    /// it reads and writes, and its part of the frame; and, once every gem is made, its hooks into domain loading,
-    /// unless it can never render.
+    /// one, the world's ECS, its settings, its place on the log when it is a sink, the asset types it reads and writes,
+    /// and its part of the frame; and, once every gem is made, its hooks into domain loading, unless it can never
+    /// render.
     /// </summary>
     [SuppressMessage(
         "Design",
@@ -68,8 +67,7 @@ internal sealed class Gems : Disposable
         Assemblies assemblies,
         ServiceCollection services,
         App app,
-        Settings settings,
-        RuntimeStates states,
+        SettingsManager settings,
         IFileSystem files,
         AssetManager assets,
         World world
@@ -80,8 +78,7 @@ internal sealed class Gems : Disposable
         DebugViews debugViews = new();
         _rendering = new Rendering(debugViews);
         services.AddSingleton(debugViews);
-        services.AddSingleton<IRuntimeStateReader>(states);
-        Track(states.Register(debugViews));
+        Track(settings.Register(debugViews));
         List<RegisteredGem> registered = GemRegistry.Register(assemblies, files, listed, services);
 
         // Never disposed, since its singletons are the gems, which Dispose ends.
@@ -155,34 +152,11 @@ internal sealed class Gems : Disposable
                     loaded.Ends.Add(new Subscription(() => app.Platform = null));
                 }
 
-                // A gem whose settings can't be listed still runs by them; only the console and tools can't reach them.
                 if (part is ISettings partSettings)
-                {
-                    try
-                    {
-                        loaded.Ends.Add(settings.Register(partSettings));
-                    }
-                    catch (InvalidOperationException ex)
-                    {
-                        Log.Error($"Gem {gem.Name}'s settings can't be reached: {ex.Message}");
-                    }
-                }
+                    loaded.Ends.Add(settings.Register(partSettings));
 
                 if (part is ILogSink sink)
                     loaded.Ends.Add(Log.Register(sink));
-
-                // A part whose state can't be reached still runs; only the console can't reach it.
-                if (part is IRuntimeState state)
-                {
-                    try
-                    {
-                        loaded.Ends.Add(states.Register(state));
-                    }
-                    catch (InvalidOperationException ex)
-                    {
-                        Log.Error($"Gem {gem.Name}'s runtime state can't be reached: {ex.Message}");
-                    }
-                }
 
                 commands.Add(part);
 
@@ -191,9 +165,6 @@ internal sealed class Gems : Disposable
 
                 if (part is ISaveSerializer serializer)
                     loaded.Ends.Add(world.Register(serializer));
-
-                if (part is IDebugUI debugUI)
-                    loaded.Ends.Add(world.Register(debugUI));
 
                 if (part is IHookIntoWorldSave saving)
                     loaded.Ends.Add(world.Register(saving));

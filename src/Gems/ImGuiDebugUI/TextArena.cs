@@ -21,13 +21,13 @@ internal sealed unsafe class TextArena : Disposable
     public TextArena() => Track(FreeBlocks);
 
     /// <summary>
-    /// The text as a C string, good until <see cref="Reset"/>.
+    /// The text, then <paramref name="more"/>, as one C string, good until <see cref="Reset"/>.
     /// </summary>
-    internal byte* Add(string text)
+    internal byte* Add(ReadOnlySpan<char> text, ReadOnlySpan<char> more = default)
     {
         // Room for the most bytes the text could take, and its NUL. When what is left of the block is too little, it goes
         // into the next, which is made, or made again larger, when it is too small for the text.
-        int most = Encoding.UTF8.GetMaxByteCount(text.Length) + 1;
+        int most = Encoding.UTF8.GetMaxByteCount(text.Length + more.Length) + 1;
         if (_block < 0 || _used + most > _blocks[_block].Bytes)
         {
             _block++;
@@ -49,6 +49,7 @@ internal sealed unsafe class TextArena : Disposable
 
         byte* at = (byte*)_blocks[_block].Start + _used;
         int written = Encoding.UTF8.GetBytes(text, new Span<byte>(at, most - 1));
+        written += Encoding.UTF8.GetBytes(more, new Span<byte>(at + written, most - 1 - written));
         at[written] = 0;
         _used += written + 1;
 

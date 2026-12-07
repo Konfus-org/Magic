@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.CompilerServices;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.Debugging;
@@ -10,23 +9,17 @@ namespace Magic.Debugging;
 /// Logs from any thread to the terminal and to each registered sink.
 /// </summary>
 /// <remarks>
-/// The last lines are kept, so a sink that registers late and a crash file get them too.
+/// With <c>onScreen</c>, the debug UI also shows a line on screen, for <c>showForSec</c> seconds, or for the time that
+/// its settings give when that is null.
 /// </remarks>
 public static class Log
 {
-    private const int HistorySize = 10_000;
-
     /// <summary>
-    /// Guards the sinks and the history, so a sink is given each line once, in order, and never two at a time.
+    /// Guards the sinks, so that a sink gets each line one time, in order, and never two at a time.
     /// </summary>
     private static readonly Lock _lock = new();
 
     private static readonly List<ILogSink> _sinks = [];
-
-    /// <summary>
-    /// The last lines logged, which every sink added is given first.
-    /// </summary>
-    private static readonly Queue<Line> _history = new();
 
     private static int _errorCount;
 
@@ -37,45 +30,33 @@ public static class Log
     /// </summary>
     public static string? FilePath { get; internal set; }
 
-    public static VerbosityLevel Verbosity
-    {
-        get;
-        set
-        {
-            // Log the verbosity change even when it is the same, so that the log shows what was requested.
-            field =
-                value;
-            Write(LoggingLevel.Info, $"Verbosity set to {value}", nameof(Verbosity), string.Empty, 0, false, null);
-        }
-    } = VerbosityLevel.Normal;
+    /// <summary>
+    /// The lowest level that the log writes. A lower line is dropped, but a warning or an error is still counted.
+    /// </summary>
+    public static Level MinLevel { get; set; } = Level.Info;
 
     /// <summary>
-    /// How many errors were logged. With --fail-on-error, one or more makes the exit code 2.
+    /// How many errors were logged, at any level of <see cref="MinLevel"/>.
     /// </summary>
     public static int ErrorCount => Volatile.Read(ref _errorCount);
 
     /// <summary>
-    /// How many warnings were logged, at any verbosity.
+    /// How many warnings were logged, at any level of <see cref="MinLevel"/>.
     /// </summary>
     public static int WarningCount => Volatile.Read(ref _warningCount);
 
     /// <summary>
-    /// Detail that is usually noise: logged only at detailed verbosity or above, and otherwise not even queued.
+    /// Detail that is usually noise: logged only when <see cref="MinLevel"/> is <see cref="Level.Verbose"/>.
     /// </summary>
     public static void Verbose(
         string message,
         [CallerMemberName] string member = "",
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
-    )
-    {
-        if (Verbosity >= VerbosityLevel.Detailed)
-            Write(LoggingLevel.Verbose, message, member, file, line, false, null);
-    }
+    ) => Write(Level.Verbose, message, member, file, line, false, null);
 
     /// <summary>
-    /// What happened, as it goes. With <paramref name="onScreen"/>, the debug UI shows it on screen too, for
-    /// <paramref name="showForSec"/> seconds, or for the time its settings give when that is null.
+    /// What happened, as it goes.
     /// </summary>
     public static void Info(
         string message,
@@ -84,15 +65,10 @@ public static class Log
         [CallerMemberName] string member = "",
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
-    )
-    {
-        if (Verbosity >= VerbosityLevel.Normal)
-            Write(LoggingLevel.Info, message, member, file, line, onScreen, showForSec);
-    }
+    ) => Write(Level.Info, message, member, file, line, onScreen, showForSec);
 
     /// <summary>
-    /// Something works, only worse. Counted as a warning at any verbosity. With <paramref name="onScreen"/>, the debug UI shows it on screen too, for
-    /// <paramref name="showForSec"/> seconds, or for the time its settings give when that is null.
+    /// Something works, only worse. Counted as a warning at any <see cref="MinLevel"/>.
     /// </summary>
     public static void Warn(
         string message,
@@ -104,17 +80,12 @@ public static class Log
     )
     {
         Interlocked.Increment(ref _warningCount);
-        if (Verbosity >= VerbosityLevel.Minimal)
-            Write(LoggingLevel.Warn, message, member, file, line, onScreen, showForSec);
+        Write(Level.Warn, message, member, file, line, onScreen, showForSec);
     }
 
     /// <summary>
-    /// Something failed, and is skipped or replaced, and the frame goes on. Counted as an error at any verbosity.
+    /// Something failed, and is skipped or replaced, and the frame goes on. Counted as an error at any <see cref="MinLevel"/>.
     /// </summary>
-    /// <remarks>
-    /// With <paramref name="onScreen"/>, the debug UI shows it on screen too, for <paramref name="showForSec"/>
-    /// seconds, or for the time its settings give when that is null.
-    /// </remarks>
     public static void Error(
         string message,
         bool onScreen = false,
@@ -125,35 +96,7 @@ public static class Log
     )
     {
         Interlocked.Increment(ref _errorCount);
-        if (Verbosity >= VerbosityLevel.Minimal)
-            Write(LoggingLevel.Error, message, member, file, line, onScreen, showForSec);
-    }
-
-    /// <summary>
-    /// Sends each line logged from now on to <paramref name="sink"/>, until the subscription is disposed. The last
-    /// lines logged go first.
-    /// </summary>
-    /// <remarks>
-    /// Disposal waits until the sink has each line logged before, so the sink can close after it. Do not dispose the
-    /// subscription inside the sink's <see cref="ILogSink.Write"/>.
-    /// </remarks>
-    public static Subscription Register(ILogSink sink)
-    {
-        lock (_lock)
-        {
-            _sinks.Add(sink);
-
-            // Copy, as a sink that throws logs an error, which adds to the history.
-            foreach (Line line in _history.ToArray())
-            {
-                if (!Write(line, sink))
-                    break;
-            }
-        }
-
-        Info($"Log sink added: {GemRegistry.GetGemName(sink.GetType())}.");
-
-        return new Subscription(() => Unregister(sink));
+        Write(Level.Error, message, member, file, line, onScreen, showForSec);
     }
 
     /// <summary>
@@ -167,54 +110,35 @@ public static class Log
     )
     {
         Interlocked.Increment(ref _errorCount);
-        Write(LoggingLevel.Critical, message, member, file, line, false, null);
+        Write(Level.Critical, message, member, file, line, false, null);
     }
 
     /// <summary>
-    /// Makes each sink write what it was given so far. Core calls it at exit and before a crash.
+    /// Sends each line logged from now on to <paramref name="sink"/>, until the subscription is disposed.
     /// </summary>
+    /// <remarks>
+    /// Disposal waits until the sink has each line logged before, so the sink can close after it. Do not dispose the
+    /// subscription inside the sink's <see cref="ILogSink.Write"/>.
+    /// </remarks>
+    public static Subscription Register(ILogSink sink)
+    {
+        lock (_lock)
+            _sinks.Add(sink);
+
+        return new Subscription(() =>
+        {
+            lock (_lock)
+                _sinks.Remove(sink);
+        });
+    }
+
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a sink throws, it is logged and the sink is dropped; the log goes on."
     )]
-    public static void Flush()
-    {
-        lock (_lock)
-        {
-            for (int i = _sinks.Count - 1; i >= 0; i--)
-            {
-                try
-                {
-                    _sinks[i].Flush();
-                }
-                catch (Exception ex)
-                {
-                    ILogSink sink = _sinks[i];
-                    _sinks.RemoveAt(i);
-                    Error($"The log sink of {GemRegistry.GetGemName(sink.GetType())} threw and was removed: {ex}");
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// The last lines logged, oldest first.
-    /// </summary>
-    internal static Line[] GetHistory()
-    {
-        lock (_lock)
-            return [.. _history];
-    }
-
-    private static void Unregister(ILogSink sink)
-    {
-        lock (_lock)
-            _sinks.Remove(sink);
-    }
-
     private static void Write(
-        LoggingLevel level,
+        Level level,
         string message,
         string member,
         string file,
@@ -223,7 +147,10 @@ public static class Log
         float? showForSec
     )
     {
-        Line logged = new(
+        if (level < MinLevel)
+            return;
+
+        Entry logged = new(
             DateTime.Now,
             level,
             message,
@@ -236,42 +163,30 @@ public static class Log
         );
         lock (_lock)
         {
-            if (_history.Count == HistorySize)
-                _history.Dequeue();
-            _history.Enqueue(logged);
-
-            // Copy, as a sink that throws is removed and logs an error.
-            foreach (ILogSink sink in _sinks.ToArray())
+            // In reverse, so that a sink that throws can be removed in the loop. It is removed before the error is
+            // logged, so that it does not get the line about itself.
+            for (int i = _sinks.Count - 1; i >= 0; i--)
             {
-                Write(logged, sink);
+                ILogSink sink = _sinks[i];
+                try
+                {
+                    sink.Write(logged);
+                }
+                catch (Exception ex)
+                {
+                    _sinks.RemoveAt(i);
+                    Error($"The log sink {sink.GetType().FullName} threw and was removed: {ex}");
+                }
             }
         }
 
-        Terminal.Write(logged);
+        Terminal.WriteLog(logged);
     }
 
-    [SuppressMessage(
-        "Design",
-        "CA1031:Do not catch general exception types",
-        Justification = "Whatever a sink throws, it is logged and the sink is dropped; the log goes on."
-    )]
-    private static bool Write(Line line, ILogSink sink)
-    {
-        try
-        {
-            sink.Write(line);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            // Remove it before the error is logged, so the sink does not get the line about itself.
-            _sinks.Remove(sink);
-            Error($"The log sink of {GemRegistry.GetGemName(sink.GetType())} threw and was removed: {ex}");
-            return false;
-        }
-    }
-
-    public enum LoggingLevel
+    /// <summary>
+    /// How much a line matters, from least to most.
+    /// </summary>
+    public enum Level
     {
         Verbose,
         Info,
@@ -280,17 +195,12 @@ public static class Log
         Critical,
     }
 
-    public enum VerbosityLevel
-    {
-        Quiet,
-        Minimal,
-        Normal,
-        Detailed,
-    }
-
-    public readonly record struct Line(
+    /// <summary>
+    /// One line of the log, with where it was logged.
+    /// </summary>
+    public readonly record struct Entry(
         DateTime Timestamp,
-        LoggingLevel Level,
+        Level Level,
         string Message,
         int ThreadId,
         string CallerFile,

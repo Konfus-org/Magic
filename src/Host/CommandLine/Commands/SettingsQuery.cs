@@ -1,45 +1,19 @@
-using System.Linq;
-using System.Text.Json;
 using System.Text.Json.Nodes;
-using Magic.Configuration;
 using Magic.Files;
-using Magic.Utils;
+using Magic.Projects;
 
 namespace Magic.CommandLine.Commands;
 
 /// <summary>
 /// <c>query settings</c>: prints the settings of each gem, of a category or of one key.
 /// </summary>
-internal sealed class SettingsQuery(Settings settings)
+/// <remarks>
+/// Each holds its key, its value as the settings file holds it (null when JSON cannot hold it), its summary, whether a
+/// change restarts the run, whether only its gem changes it, and whether it is saved. <c>query</c> of a key or a
+/// category prints the same.
+/// </remarks>
+internal sealed class SettingsQuery(SettingsManager settings)
 {
-    /// <summary>
-    /// Each setting with nothing named, or the settings of the category or key that <paramref name="named"/> is.
-    /// </summary>
-    /// <remarks>
-    /// A setting holds its key, its value as a file holds it, its summary, and whether a change restarts the run.
-    /// </remarks>
-    public static JsonObject Describe(Settings settings, string? named)
-    {
-        JsonArray rows = [];
-        foreach (
-            Setting row in settings.Options.Where(row => named is null || row.Key == named || row.Category == named)
-        )
-        {
-            Result<JsonElement> value = Json.Write(row.Value, row.Type);
-            rows.Add(
-                new JsonObject
-                {
-                    ["key"] = row.Key,
-                    ["value"] = value.Ok ? JsonNode.Parse(value.Value.GetRawText()) : null,
-                    ["summary"] = row.Summary,
-                    ["requiresRestart"] = row.RequiresRestart,
-                }
-            );
-        }
-
-        return new() { ["settings"] = rows };
-    }
-
     [ConsoleQuery("settings", "Prints the settings, a category's or one, each with its value and summary")]
     public JsonObject Describe(
         [Argument(
@@ -47,5 +21,33 @@ internal sealed class SettingsQuery(Settings settings)
             Name = "category-or-key"
         )]
             string? named = null
-    ) => Describe(settings, named);
+    )
+    {
+        JsonArray rows = [];
+        foreach (SettingProperty property in settings.All)
+        {
+            if (
+                named is not null
+                && !property.Key.Equals(named, StringComparison.OrdinalIgnoreCase)
+                && !property.Category.Equals(named, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                continue;
+            }
+
+            rows.Add(
+                new JsonObject
+                {
+                    ["key"] = property.Key,
+                    ["value"] = Json.WriteNode(property.Value, property.Type) is { Ok: true } json ? json.Value : null,
+                    ["summary"] = property.Summary,
+                    ["requiresRestart"] = property.RequiresRestart,
+                    ["isReadOnly"] = property.IsReadOnly,
+                    ["isSaved"] = property.IsSaved,
+                }
+            );
+        }
+
+        return new() { ["settings"] = rows };
+    }
 }

@@ -1,8 +1,7 @@
 using System.Collections.Immutable;
 using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using Magic.Configuration;
 using Magic.Debugging;
+using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.Graphics;
@@ -23,7 +22,7 @@ namespace Magic.Graphics;
 /// </para>
 /// </remarks>
 [Category("DebugViews")]
-public sealed class DebugViews : IRuntimeState
+public sealed class DebugViews : ISettings
 {
     /// <summary>
     /// The key that <see cref="Shown"/> has while no view shows: the finished picture.
@@ -33,10 +32,9 @@ public sealed class DebugViews : IRuntimeState
     private readonly Lock _lock = new();
 
     /// <summary>
-    /// The view that shows, boxed so that the render thread reads all of it in one read; null for the finished
-    /// picture.
+    /// The view that shows; null for the finished picture.
     /// </summary>
-    private volatile StrongBox<DebugView>? _shown;
+    private volatile DebugView? _shown;
 
     internal DebugViews() { }
 
@@ -53,7 +51,7 @@ public sealed class DebugViews : IRuntimeState
     /// </remarks>
     public string Shown
     {
-        get => _shown?.Value.Key ?? Final;
+        get => _shown?.Key ?? Final;
         set
         {
             if (value == Final)
@@ -65,7 +63,7 @@ public sealed class DebugViews : IRuntimeState
 
             if (Find(value) is { } view)
             {
-                _shown = new StrongBox<DebugView>(view);
+                _shown = view;
 
                 return;
             }
@@ -77,7 +75,7 @@ public sealed class DebugViews : IRuntimeState
     /// <summary>
     /// The view that shows, for the frame that starts; null for the finished picture. Render thread.
     /// </summary>
-    internal DebugView? ShownView => _shown?.Value;
+    internal DebugView? ShownView => _shown;
 
     /// <summary>
     /// Adds <paramref name="view"/> to the views until the subscription ends. Call it as the gem is made.
@@ -115,7 +113,7 @@ public sealed class DebugViews : IRuntimeState
         lock (_lock)
         {
             All = All.Remove(view);
-            if (_shown?.Value == view)
+            if (_shown == view)
                 _shown = null;
         }
     }

@@ -1,39 +1,62 @@
 using Magic.Assets;
 using Magic.CommandLine;
-using Magic.Configuration;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
 using Magic.Graphics;
 using Magic.Input;
+using Magic.Platform;
 using Magic.Projects;
+using Magic.Utils;
 using Magic.Worlds;
 
 namespace Magic.ErrorReport;
 
 /// <summary>
-/// The gem: it makes the <see cref="Reporter"/> that writes the error reports and the <see cref="ReportWindow"/> that
-/// its key opens, and adds the console command <c>report [note]</c>.
+/// The gem: it makes the <see cref="ErrorReportWriter"/> that writes the error reports and the report window that its
+/// key opens, and adds the console command <c>report [note]</c>.
 /// </summary>
-public sealed class EntryPoint : IGem
+/// <remarks>
+/// When the gem ends, a capture or a write that still runs stops.
+/// </remarks>
+public sealed class EntryPoint : Disposable, IGem
 {
+    private readonly ReportWindow _window;
+
+    private readonly CancellationTokenSource _cancel = new();
+
     public EntryPoint(
         ErrorReportSettings settings,
         App app,
         World world,
         AssetManager assets,
-        Settings allSettings,
-        IRuntimeStateReader states,
+        SettingsManager settingsManager,
         IFileSystem files,
         EventCoordinator events,
         DebugViews debugViews,
         IDebugUI? ui = null,
-        IInput? input = null
+        IInput? input = null,
+        IPlatform? platform = null
     )
     {
         Settings = settings;
-        Reporter = new Reporter(settings, app, world, assets, allSettings, states, files, events, debugViews);
-        Window = new ReportWindow(settings, Reporter, world, ui, input);
+        ErrorReportWriter = new ErrorReportWriter(
+            settings,
+            app,
+            world,
+            assets,
+            settingsManager,
+            files,
+            events,
+            debugViews,
+            platform
+        );
+        _window = new ReportWindow(settings, ErrorReportWriter, world, ui, input, _cancel.Token);
+        Track(() =>
+        {
+            _cancel.Cancel();
+            _cancel.Dispose();
+        });
     }
 
     /// <summary>
@@ -44,23 +67,20 @@ public sealed class EntryPoint : IGem
     /// <summary>
     /// Takes what a report holds and writes it as a zip.
     /// </summary>
-    public Reporter Reporter { get; }
-
-    /// <summary>
-    /// The window that the key opens, with the note and the Create button. Game thread.
-    /// </summary>
-    public ReportWindow Window { get; }
+    public ErrorReportWriter ErrorReportWriter { get; }
 
     public void Update(in Frame frame)
     {
-        Reporter.Update();
-        Window.Update();
+        ErrorReportWriter.Update();
+        _window.Update();
     }
 
     [ConsoleCommand("report", "Writes an error report zip with screenshots, the log, the state and a note")]
     public async Task ReportAsync([Argument("A note on what went wrong; none when left out")] string[] note)
     {
-        Capture capture = await Reporter.CaptureAsync(CancellationToken.None).ConfigureAwait(false);
-        await Reporter.WriteAsync(capture, string.Join(' ', note), CancellationToken.None).ConfigureAwait(false);
+        // Taken once: the gem disposes its source when it ends, and the token outlives it.
+        CancellationToken cancel = _cancel.Token;
+        ReportContents contents = await ErrorReportWriter.CaptureAsync(cancel).ConfigureAwait(false);
+        await ErrorReportWriter.WriteAsync(contents, string.Join(' ', note), cancel).ConfigureAwait(false);
     }
 }

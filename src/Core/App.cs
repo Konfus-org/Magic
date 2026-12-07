@@ -134,10 +134,10 @@ public sealed class App : Disposable, IRunOptions
     internal bool HasFailed => ShouldExitOnError && Log.ErrorCount > 0;
 
     /// <inheritdoc/>
-    Log.VerbosityLevel IRunOptions.Verbosity
+    Log.Level IRunOptions.Verbosity
     {
-        get => Log.Verbosity;
-        set => Log.Verbosity = value;
+        get => Log.MinLevel;
+        set => Log.MinLevel = value;
     }
 
     public void Exit() => _exiting.Cancel();

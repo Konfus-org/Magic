@@ -1,8 +1,8 @@
 using System.CommandLine;
 using System.Text.Json.Nodes;
-using Magic.Configuration;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -13,9 +13,9 @@ namespace Magic.CommandLine.Commands;
 /// object.
 /// </summary>
 /// <remarks>
-/// A subject is a command under it, as <c>query domain</c>. A first word that is no subject is a path: the key or the
-/// category of a setting, a property of the runtime state of a part (<see cref="IRuntimeState"/>), or a value of an entity. A
-/// tool reads the JSON instead of working the values out again, and <c>--out</c> writes it to a file.
+/// A subject is a command under it, as <c>query domain</c>. A first word that is no subject is a path: the key of a
+/// setting or a member of its value, the category of settings, or a value of an entity. A tool reads the JSON instead
+/// of working the values out again, and <c>--out</c> writes it to a file.
 /// </remarks>
 internal static class QueryCommand
 {
@@ -31,8 +31,8 @@ internal static class QueryCommand
 
     public static Command Create(
         App app,
-        Settings settings,
-        RuntimeStates states,
+        SettingsManager settings,
+        SettingsQuery settingsQuery,
         IFileSystem files,
         World world,
         Option<string> output
@@ -41,7 +41,7 @@ internal static class QueryCommand
         Argument<string?> path = new("path")
         {
             Description =
-                "A path that set takes: a setting's key or category, as Rendering; or a property of a part of a gem, as Window.Title; or the entity a tag or an id, then the component and its members",
+                "A path that set takes: a setting's key, as Window.Title, then its members; or a category of settings, as Rendering; or the entity a tag or an id, then the component and its members",
             Arity = ArgumentArity.ZeroOrOne,
         };
         Command query = new(
@@ -65,19 +65,10 @@ internal static class QueryCommand
                 return;
             }
 
-            // A setting's key or category first, as set finds a setting before an entity.
-            JsonObject rows = SettingsQuery.Describe(settings, what);
-            if (rows["settings"] is JsonArray { Count: > 0 })
+            // A setting's key or a member of its value first, as set finds a setting before an entity.
+            if (SettingPaths.Find(settings, what) is { } found)
             {
-                CommandLookups.Print(files, file, rows, "The settings are in");
-
-                return;
-            }
-
-            // Else a property of the runtime state of a part that has the path.
-            if (states.Find(what) is { } found)
-            {
-                Result<JsonNode?> value = RuntimeStatePaths.Read(found, what);
+                Result<JsonNode?> value = SettingPaths.Read(found.Property, found.Members);
                 if (value.Ok)
                     CommandLookups.Print(
                         files,
@@ -87,6 +78,15 @@ internal static class QueryCommand
                     );
                 else
                     Log.Error($"{what} was not read: {value.Error}");
+
+                return;
+            }
+
+            // Else each setting of a category.
+            JsonObject rows = settingsQuery.Describe(what);
+            if (rows["settings"] is JsonArray { Count: > 0 })
+            {
+                CommandLookups.Print(files, file, rows, "The settings are in");
 
                 return;
             }

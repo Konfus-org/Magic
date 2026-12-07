@@ -39,16 +39,15 @@ internal static class StatsQuery
         }
 
         // The lines after it wait for the second that it measures, so an exit does not leave before it prints.
-        string stats = await MetricsLog
+        List<string> stats = await MetricsLog
             .SampleAsync(category, _sampleTime, CancellationToken.None)
             .ConfigureAwait(false);
 
-        // The first line says the category and the time; each line after it is one instrument, as the log has it.
         return new JsonObject
         {
             ["category"] = category,
             ["seconds"] = _sampleTime.TotalSeconds,
-            ["stats"] = new JsonArray([.. stats.Split('\n').Skip(1).Select(line => JsonValue.Create(line))]),
+            ["stats"] = new JsonArray([.. stats.Select(line => JsonValue.Create(line))]),
         };
     }
 }

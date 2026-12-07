@@ -14,7 +14,7 @@ namespace Magic.ImGuiDebugUI;
 /// <remarks>
 /// <see cref="DebugUI"/> holds ImGui's frame from Update to LateUpdate, so the widgets that gems after this one make in
 /// their Update go into it. <see cref="Renderer"/> draws each frame over the window's image.
-/// <see cref="LogSink"/> shows the lines logged to show on screen.
+/// <see cref="ScreenText"/> holds the text over the game, and gets the lines logged to show on screen.
 /// </remarks>
 public sealed class EntryPoint : Disposable, IGem
 {
@@ -28,23 +28,21 @@ public sealed class EntryPoint : Disposable, IGem
         IClipboard? clipboard = null
     )
     {
-        // What gems report and what is logged to show both go into one set of reports, which the UI draws.
-        Reports reports = new();
         Settings = settings;
-        DebugUI = new DebugUI(settings, app, ecs, reports, input, clipboard);
+        ScreenText = new ScreenText();
+        DebugUI = new DebugUI(settings, app, ecs, ScreenText, input, clipboard);
         Track(DebugUI);
-        LogSink = new LogSink(settings, reports);
         Renderer = new Renderer(assets, gpu);
     }
 
     /// <summary>
-    /// How the debug UI's text and windows look, and what of the log shows on screen. Game thread.
+    /// How big the debug UI draws. Game thread.
     /// </summary>
     public ImGuiDebugUISettings Settings { get; }
 
     public DebugUI DebugUI { get; }
 
-    public LogSink LogSink { get; }
+    public ScreenText ScreenText { get; }
 
     public Renderer Renderer { get; }
 
@@ -53,6 +51,6 @@ public sealed class EntryPoint : Disposable, IGem
     public void LateUpdate(in Frame frame)
     {
         DebugUI.EndFrame(frame);
-        Renderer.Publish(frame.Index);
+        Renderer.Publish(frame.Index, DebugUI.IsEnabled);
     }
 }

@@ -1,7 +1,7 @@
 namespace Magic.Platform;
 
 /// <summary>
-/// Takes the OS events for a platform gem.
+/// Takes the OS events for a platform gem, and shows a file in the OS's file manager.
 /// </summary>
 /// <remarks>
 /// The platform thread pumps the events again and again for the whole run, apart from the frames. Thus the window
@@ -16,4 +16,12 @@ public interface IPlatform
     /// Call it only on the platform thread.
     /// </remarks>
     void Pump();
+
+    /// <summary>
+    /// Shows <paramref name="file"/> in the OS's file manager, selected where the OS can do that. Any thread.
+    /// </summary>
+    /// <remarks>
+    /// A file manager that does not start is a warning in the log.
+    /// </remarks>
+    void RevealFile(string file);
 }

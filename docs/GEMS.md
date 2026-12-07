@@ -47,21 +47,20 @@ internal JsonObject Describe()
 Give a command or a subject a name that no other has. The first that Magic adds keeps the name. A gem's command can
 take the name of a word on the way to another command: a gem's `save` takes the subcommand `settings` of Magic's.
 
-To let `set` and `query` reach the properties of a part, have the part, or an interface that the part provides,
-implement `IRuntimeState`, and give it a `[Category]`:
+To let `set` and `query` reach the properties of a part that the gem makes, have the part, or an interface that the
+part provides, implement `ISettings`, and give it a `[Category]`:
 
 ```csharp
 [Category("Window")]
-public interface IWindow : IRuntimeState
+public interface IWindow : ISettings
 ```
 
 - `query Window.Title` then reads the property, and `set Window.Title "my run"` writes it.
-- A property with no public setter is read-only. `[DisplayName]` gives a property another name, and
-  `[Browsable(false)]` hides it.
+- A property with no public setter is read-only.
 - The console shows only the properties of the type that has the category.
-- Runtime state is not saved. When the run restarts, as after a build of the code of the run, each property that the
-  console can set gets the value that the run left, after the constructor of the gem: read it in a hook. A value
-  that the user keeps is a setting.
+- The values of such a part are not saved. When the run restarts, as after a build of the code of the run, each
+  property that the console can set gets the value that the run left, after the constructor of the gem: read it in a
+  hook. A value that the user keeps is a setting, in a settings class that the gem takes in its constructor.
 
 ## Native libraries
 
@@ -213,8 +212,8 @@ console, and a key that opens the report window ([README](../src/Gems/ErrorRepor
 - A report is `Error_<domain>_<x>_<y>_<z>_<yyyyMMdd-HHmmss>.zip`, by default in `Magic/Bug Reports` under the local
   application data of the user (`ErrorReport.Folder`).
 - The zip holds `screenshot.png`, `screenshot.pfm` (the light before the exposure), the log of the run, `note.txt` and
-  `report.json`. `report.json` holds the player's transform, the domains, the gems, the runtime state (`Day.Hour`
-  among it), each setting, the OS and the GPU with its driver.
+  `report.json`. `report.json` holds the player's transform, the domains, the gems, each setting (`Day.Hour`
+  and `Window.Title` among them) and the OS. The log names the GPU and its driver.
 
 ### AssimpModelImporter
 

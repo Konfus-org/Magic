@@ -59,11 +59,10 @@ flowchart LR
   `set ForwardRendering.DepthViewFar 50`.
 - The shaders of a gem are the `Shaders/` modules in its `Resources` folder. They import the shader library
   ([Shaders](SHADERS.md)) and the seams of the renderer, such as `ForwardRendering/Shadows.slang`.
-- A gem registers the debug views of its own data with Core's `DebugViews`, each as `Owner.Name` with its stage:
-  `Light` before the post effects or `Data` after them. `query DebugViews.All` lists them, and
-  `set DebugViews.Shown <key>` shows one in place of the finished picture (`Final`). A step reads the view that shows
-  from `RenderFrame.DebugView`, and does work for its own views only while one shows. The renderer gives the target
-  that a view draws into.
+- A gem registers the debug views of its own data with Core's `DebugViews`, each as `Owner.Name` with a summary.
+  `query DebugViews.All` lists them, and `set DebugViews.Shown <key>` shows one in place of the finished picture
+  (`Final`). A step compares `RenderFrame.DebugView` with the `DebugView` that it registered, and does work for its own
+  views only while one shows. The renderer gives the target that a view draws into.
 
 ## The gems
 

@@ -80,6 +80,16 @@ public static class Json
     public static Result<JsonElement> Write(object? value, Type type) => Write(value, type, Options);
 
     /// <summary>
+    /// <see cref="Write(object?, Type)"/> as a node, which a <see cref="JsonObject"/> can hold.
+    /// </summary>
+    public static Result<JsonNode?> WriteNode(object? value, Type type)
+    {
+        Result<JsonElement> json = Write(value, type);
+
+        return json.Ok ? Result.Success(JsonNode.Parse(json.Value.GetRawText())) : Result.Failure(json.Error);
+    }
+
+    /// <summary>
     /// <paramref name="value"/>, a <paramref name="type"/> known only at run time, as JSON in the dialect, with or
     /// without the defaults of its type, or why JSON cannot hold it.
     /// </summary>

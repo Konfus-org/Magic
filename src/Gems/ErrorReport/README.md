@@ -8,7 +8,7 @@ ErrorReport writes an error report: one zip with what a person needs to see a fa
   window. Type a note and click Create. Close the window to stop with no report. The world then runs again as before.
 - Or type `report <note>` in the console. The note is optional.
 
-The gem then writes the zip and opens its folder.
+The gem then writes the zip and shows it in the file manager.
 
 The window needs a debug UI gem, such as ImGuiDebugUI. Without one, only the console command writes a report.
 
@@ -35,11 +35,11 @@ while the report takes the views, and each picture shows a later frame.
 - the player's position and rotation;
 - the gems of the project;
 - `shownView`: the key of the view that `screenshot.png` shows, `Final` for the finished picture;
-- `state`: each runtime state that the console reads, by its path, such as `Day.Hour`;
 - `lights`: each directional light, with its mode, its direction, its height over the horizon and its intensity;
-- `settings`: each setting, by its key;
-- `system`: the OS, the CPU architecture, the .NET runtime and the processor count;
-- `gpu`: the log lines that name the GPU, its driver and the API.
+- `settings`: each setting that the console reads, by its key, such as `Day.Hour`;
+- `system`: the OS, the CPU architecture, the .NET runtime and the processor count.
+
+The log in the zip names the GPU, its driver and the API.
 
 ## Settings
 
@@ -59,11 +59,12 @@ The default folder on each OS:
 | macOS | `~/Library/Application Support/Magic/Bug Reports` |
 | Linux | `$XDG_DATA_HOME/Magic/Bug Reports`, or `~/.local/share/Magic/Bug Reports` |
 
-The file manager then shows the zip: Explorer and Finder select it, and `xdg-open` opens its folder on Linux.
+The file manager then shows the zip, through the platform gem's `IPlatform.RevealFile`: Explorer and Finder select it,
+and `xdg-open` opens its folder on Linux. Without a platform gem, no file manager opens.
 
 A Magic that a packaged Windows app starts (MSIX, such as the Claude desktop app) writes under the local application
 data into that package's own store, `Packages/<package>/LocalCache/Local/Magic`. Explorer does not see that store, so the
-gem gives Explorer the real path of the zip, which Windows gives for an open handle to it.
+SdlPlatform gem gives Explorer the real path of the zip, which Windows gives for an open handle to it.
 
 ## How it works
 
@@ -73,5 +74,5 @@ gem gives Explorer the real path of the zip, which Windows gives for an open han
    change of the view, the capture waits for two frames of the game before it asks, so that no frame with the view
    before saves the screenshot.
 3. It waits up to 15 s for each screenshot file. A screenshot that does not come is left out, with a warning.
-4. It shows the view that showed before.
+4. It shows the view that showed before, or the finished picture when the gem of that view is gone.
 5. Create reads the log, puts the files in the zip, writes it, and deletes the screenshots.

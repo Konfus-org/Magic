@@ -21,9 +21,8 @@ namespace Magic.Debugging;
 /// </para>
 /// <para>
 /// A histogram shows its mean, its count a second, its 99th percentile and its maximum. A counter shows its rise and
-/// its rise a second.
-/// Other instruments show their latest value. Seconds show as milliseconds and bytes as megabytes. It listens only
-/// while it measures.
+/// its rise a second. Other instruments show their latest value, each as <see cref="Metrics.Format"/> writes it. It
+/// listens only while it measures.
 /// </para>
 /// </remarks>
 internal static class MetricsLog
@@ -75,37 +74,42 @@ internal static class MetricsLog
         _stop = everySec > 0 ? new CancellationTokenSource() : null;
         if (_stop is { } stop)
             LogAsync(category, TimeSpan.FromSeconds(everySec), stop.Token).FireAndForget();
+
+        // Each tick logs what came since the last one, until the log is cancelled.
+        static async Task LogAsync(string category, TimeSpan every, CancellationToken cancel)
+        {
+            using Sampler sampler = new(category);
+            using PeriodicTimer timer = new(every);
+            while (await timer.WaitForNextTickAsync(cancel).ConfigureAwait(false))
+            {
+                (double seconds, List<string> lines) = sampler.Read(isCleared: true);
+                Log.Info(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Stats, {category}, over {seconds:0.#} s:\n{string.Join('\n', lines)}"
+                    )
+                );
+            }
+        }
     }
 
     /// <summary>
-    /// Measures <paramref name="category"/> over the next <paramref name="over"/>, and gives the lines a log prints.
+    /// Measures <paramref name="category"/> over the next <paramref name="over"/>, and gives a line for each
+    /// instrument and set of tags, as a log prints it.
     /// </summary>
-    public static async Task<string> SampleAsync(string category, TimeSpan over, CancellationToken cancel)
+    public static async Task<List<string>> SampleAsync(string category, TimeSpan over, CancellationToken cancel)
     {
         // What the loads of the run so far measured, which a print does not clear.
         if (category == Load && _loads is { } loads)
-            return loads.Describe();
+            return loads.Read(isCleared: false).Lines;
 
         using Sampler sampler = new(category);
         await Task.Delay(over, cancel).ConfigureAwait(false);
 
-        return sampler.Summarize();
+        return sampler.Read(isCleared: true).Lines;
     }
 
-    /// <summary>
-    /// Runs one log until it is cancelled: each tick sums up and logs what came since the last tick.
-    /// </summary>
-    private static async Task LogAsync(string category, TimeSpan every, CancellationToken cancel)
-    {
-        using Sampler sampler = new(category);
-        using PeriodicTimer timer = new(every);
-        while (await timer.WaitForNextTickAsync(cancel).ConfigureAwait(false))
-        {
-            Log.Info(sampler.Summarize());
-        }
-    }
-
-    private static string DescribeSum(string name, in Sum sum, double seconds)
+    private static string Describe(string name, in Sum sum, double seconds)
     {
         string unit = sum.Instrument.Unit ?? string.Empty;
         string perSecond = string.Create(CultureInfo.InvariantCulture, $"{sum.Count / seconds:0.#}/s");
@@ -113,10 +117,10 @@ internal static class MetricsLog
         return sum.Instrument switch
         {
             Histogram<double> or Histogram<float> or Histogram<long> or Histogram<int> =>
-                $"{name}: {Format(sum.Total / sum.Count, unit)}, {perSecond}, p99 {Format(GetPercentile(sum, 0.99), unit)}, max {Format(sum.Max, unit)}",
+                $"{name}: {Metrics.Format(sum.Total / sum.Count, unit)}, {perSecond}, p99 {Metrics.Format(GetPercentile(sum, 0.99), unit)}, max {Metrics.Format(sum.Max, unit)}",
             Counter<double> or Counter<float> or Counter<long> or Counter<int> =>
-                $"{name}: {Format(sum.Total, unit)}, {Format(sum.Total / seconds, unit)}/s",
-            _ => $"{name}: {Format(sum.Latest, unit)}",
+                $"{name}: {Metrics.Format(sum.Total, unit)}, {Metrics.Format(sum.Total / seconds, unit)}/s",
+            _ => $"{name}: {Metrics.Format(sum.Latest, unit)}",
         };
     }
 
@@ -156,19 +160,6 @@ internal static class MetricsLog
     }
 
     /// <summary>
-    /// Formats <paramref name="value"/> in <paramref name="unit"/>: seconds as milliseconds, bytes as megabytes, and a
-    /// count without its unit in braces.
-    /// </summary>
-    private static string Format(double value, string unit) =>
-        unit switch
-        {
-            "s" => string.Create(CultureInfo.InvariantCulture, $"{value * 1000:0.###} ms"),
-            "By" => string.Create(CultureInfo.InvariantCulture, $"{value / (1024 * 1024):0.#} MB"),
-            "" or ['{', ..] => value.ToString("0.###", CultureInfo.InvariantCulture),
-            _ => string.Create(CultureInfo.InvariantCulture, $"{value:0.###} {unit}"),
-        };
-
-    /// <summary>
     /// What one instrument measured under one set of tags since the last summary. <c>Buckets</c> counts the
     /// measurements of a histogram in each bucket, and is null for other instruments.
     /// </summary>
@@ -190,7 +181,6 @@ internal static class MetricsLog
     /// </remarks>
     private sealed class Sampler : Disposable
     {
-        private readonly string _category;
         private readonly MeterListener _listener;
         private readonly Lock _lock = new();
         private Dictionary<string, Sum> _sums = [];
@@ -198,7 +188,6 @@ internal static class MetricsLog
 
         public Sampler(string category)
         {
-            _category = category;
             _listener = Track(
                 new MeterListener
                 {
@@ -220,54 +209,32 @@ internal static class MetricsLog
         }
 
         /// <summary>
-        /// Describes what was measured since the last summary or the start: a line per instrument and set of tags. It
-        /// clears nothing.
+        /// The seconds since the last clear or the start, and a line for each instrument and set of tags of what was
+        /// measured in them. When <paramref name="isCleared"/>, it then starts from nothing: a measurement is in this
+        /// read or in the next one, never lost.
         /// </summary>
-        public string Describe()
+        public (double Seconds, List<string> Lines) Read(bool isCleared)
         {
             _listener.RecordObservableInstruments();
             Dictionary<string, Sum> sums;
             double seconds;
             lock (_lock)
             {
-                sums = new(_sums);
+                sums = isCleared ? _sums : new(_sums);
                 seconds = Math.Max(Stopwatch.GetElapsedTime(_sinceTimestamp).TotalSeconds, 1e-6);
+                if (isCleared)
+                {
+                    _sums = [];
+                    _sinceTimestamp = Stopwatch.GetTimestamp();
+                }
             }
 
-            return Format(sums, seconds);
-        }
-
-        /// <summary>
-        /// Describes what was measured since the last summary or the start, then starts from nothing. A measurement
-        /// is in this summary or in the next one, never lost.
-        /// </summary>
-        public string Summarize()
-        {
-            _listener.RecordObservableInstruments();
-            Dictionary<string, Sum> sums;
-            double seconds;
-            lock (_lock)
-            {
-                sums = _sums;
-                _sums = [];
-                seconds = Math.Max(Stopwatch.GetElapsedTime(_sinceTimestamp).TotalSeconds, 1e-6);
-                _sinceTimestamp = Stopwatch.GetTimestamp();
-            }
-
-            return Format(sums, seconds);
-        }
-
-        private string Format(Dictionary<string, Sum> sums, double seconds)
-        {
-            string described = string.Join(
-                '\n',
-                sums.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                    .Select(pair => DescribeSum(pair.Key, pair.Value, seconds))
-            );
-
-            return string.Create(
-                CultureInfo.InvariantCulture,
-                $"Stats, {_category}, over {seconds:0.#} s:\n{described}"
+            return (
+                seconds,
+                [
+                    .. sums.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                        .Select(pair => Describe(pair.Key, pair.Value, seconds)),
+                ]
             );
         }
 

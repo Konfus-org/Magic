@@ -66,7 +66,7 @@ internal sealed class SpawnCommand(App app, World world, AssetManager assets)
         {
             ["entities"] = new JsonArray([.. spawned.Value.Select(entity => JsonValue.Create(entity.Id))]),
         };
-        Terminal.Write(made.ToJsonString(Json.Options));
+        Terminal.WriteResult(made.ToJsonString(Json.Options));
     }
 
     // SpawnAheadMetres in front of the player, the way it faces; the origin when there is no player.

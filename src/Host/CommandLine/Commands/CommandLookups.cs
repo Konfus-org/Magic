@@ -43,7 +43,7 @@ internal static class CommandLookups
         string text = json.ToJsonString(Json.Indented);
         if (file is null)
         {
-            Terminal.Write(text);
+            Terminal.WriteResult(text);
 
             return;
         }
@@ -58,7 +58,8 @@ internal static class CommandLookups
     /// <summary>
     /// Prints <paramref name="asset"/> to standard output, as each command that makes or imports one does.
     /// </summary>
-    public static void PrintAsset(IndexedFile asset) => Terminal.Write(DescribeAsset(asset).ToJsonString(Json.Options));
+    public static void PrintAsset(IndexedFile asset) =>
+        Terminal.WriteResult(DescribeAsset(asset).ToJsonString(Json.Options));
 
     /// <summary>
     /// The id, the path and the type of <paramref name="asset"/>, as each command that names an asset prints them.

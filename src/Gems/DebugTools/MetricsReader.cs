@@ -14,17 +14,17 @@ internal enum MetricKind : byte
     /// <summary>
     /// A histogram: its mean, how many a second, and its most.
     /// </summary>
-    Distribution,
+    Histogram,
 
     /// <summary>
     /// A counter: how much it rose since the last collection, and how much a second.
     /// </summary>
-    Total,
+    Counter,
 
     /// <summary>
     /// A gauge or an up-down counter: its latest value.
     /// </summary>
-    Latest,
+    Gauge,
 }
 
 /// <summary>
@@ -71,7 +71,7 @@ internal readonly record struct MetricRow(
 /// </summary>
 /// <remarks>
 /// Measurements sum up on the thread that records them, without locks or allocation. <see cref="Collect"/> hands them
-/// over on the game thread. It listens only between <see cref="Listen"/> on and off.
+/// over on the game thread. It listens from when it is made until it is disposed.
 /// </remarks>
 internal sealed class MetricsReader : Disposable
 {
@@ -82,42 +82,25 @@ internal sealed class MetricsReader : Disposable
     /// </summary>
     private readonly List<MetricRow> _rows = [];
 
-    private MeterProvider? _provider;
+    private readonly MeterProvider _provider;
 
-    public MetricsReader() => Track(() => Listen(false));
-
-    /// <summary>
-    /// Starts or stops listening. Stopped, it forgets what it measured.
-    /// </summary>
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
         Justification = "The provider owns the reader, which owns the exporter; disposing the provider disposes them."
     )]
-    public void Listen(bool isListening)
-    {
-        if (isListening == (_provider is not null))
-            return;
-
-        if (!isListening)
-        {
-            _provider?.Dispose();
-            _provider = null;
-            _rows.Clear();
-
-            return;
-        }
-
-        _provider = Sdk.CreateMeterProviderBuilder()
-            .AddMeter(_meters)
-            .AddReader(
-                new BaseExportingMetricReader(new RowExporter(_rows))
-                {
-                    TemporalityPreference = MetricReaderTemporalityPreference.Delta,
-                }
-            )
-            .Build();
-    }
+    public MetricsReader() =>
+        _provider = Track(
+            Sdk.CreateMeterProviderBuilder()
+                .AddMeter(_meters)
+                .AddReader(
+                    new BaseExportingMetricReader(new RowExporter(_rows))
+                    {
+                        TemporalityPreference = MetricReaderTemporalityPreference.Delta,
+                    }
+                )
+                .Build()
+        );
 
     /// <summary>
     /// Sums up what was measured since the last collection into the rows it returns, reading the observable instruments
@@ -125,7 +108,7 @@ internal sealed class MetricsReader : Disposable
     /// </summary>
     public IReadOnlyList<MetricRow> Collect()
     {
-        _provider?.ForceFlush();
+        _provider.ForceFlush();
 
         return _rows;
     }
@@ -159,23 +142,23 @@ internal sealed class MetricsReader : Disposable
         double windowSec = Math.Max((point.EndTime - point.StartTime).TotalSeconds, 1e-6);
         MetricKind kind = metric.MetricType switch
         {
-            MetricType.Histogram or MetricType.ExponentialHistogram => MetricKind.Distribution,
-            MetricType.LongSum or MetricType.DoubleSum => MetricKind.Total,
+            MetricType.Histogram or MetricType.ExponentialHistogram => MetricKind.Histogram,
+            MetricType.LongSum or MetricType.DoubleSum => MetricKind.Counter,
             MetricType.LongSumNonMonotonic
             or MetricType.DoubleSumNonMonotonic
             or MetricType.LongGauge
-            or MetricType.DoubleGauge => MetricKind.Latest,
-            _ => MetricKind.Latest,
+            or MetricType.DoubleGauge => MetricKind.Gauge,
+            _ => MetricKind.Gauge,
         };
         (double value, double perSecond, double max) = kind switch
         {
-            MetricKind.Distribution => (
+            MetricKind.Histogram => (
                 point.GetHistogramCount() > 0 ? point.GetHistogramSum() / point.GetHistogramCount() : 0,
                 point.GetHistogramCount() / windowSec,
                 point.TryGetHistogramMinMaxValues(out _, out double most) ? most : 0
             ),
-            MetricKind.Total => (ReadSum(metric.MetricType, point), ReadSum(metric.MetricType, point) / windowSec, 0),
-            MetricKind.Latest => (ReadLatest(metric.MetricType, point), 0, 0),
+            MetricKind.Counter => (ReadSum(metric.MetricType, point), ReadSum(metric.MetricType, point) / windowSec, 0),
+            MetricKind.Gauge => (ReadLatest(metric.MetricType, point), 0, 0),
             _ => (ReadLatest(metric.MetricType, point), 0, 0),
         };
 

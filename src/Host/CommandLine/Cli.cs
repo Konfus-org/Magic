@@ -5,10 +5,10 @@ using System.Linq;
 using System.Text;
 using Magic.Assets;
 using Magic.CommandLine.Commands;
-using Magic.Configuration;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
+using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -41,8 +41,7 @@ internal sealed class Cli
 
     public Cli(
         App app,
-        Settings settings,
-        RuntimeStates states,
+        SettingsManager settings,
         IFileSystem files,
         EventCoordinator events,
         AssetManager assets,
@@ -52,7 +51,8 @@ internal sealed class Cli
         _files = files;
         _queue = new CommandQueue(events);
         Commands = new ConsoleCommands();
-        _query = QueryCommand.Create(app, settings, states, files, world, _queryOutput);
+        SettingsQuery settingsQuery = new(settings);
+        _query = QueryCommand.Create(app, settings, settingsQuery, files, world, _queryOutput);
 
         // Magic's own commands and subjects of query, each given only the services it uses. They join the console as
         // the gems' do, before the first line is parsed.
@@ -63,7 +63,7 @@ internal sealed class Cli
         Commands.Add(new BakeCommand(app, assets, _queue));
         Commands.Add(new ImportCommand(app, files, assets, _queue));
         Commands.Add(new ExportCommand(app, assets, _queue));
-        Commands.Add(new SetCommand(app, settings, states, assets, world, _queue));
+        Commands.Add(new SetCommand(app, settings, assets, world, _queue));
         Commands.Add(new SpawnCommand(app, world, assets));
         Commands.Add(new WaitCommand(_queue, world));
         Commands.Add(new ViewCommand(app, assets, world, _queue));
@@ -71,8 +71,7 @@ internal sealed class Cli
         Commands.Add(new DomainQuery(app, files, assets, world));
         Commands.Add(typeof(ComponentsQuery));
         Commands.Add(new AssetQuery(app, assets));
-        Commands.Add(new SettingsQuery(settings));
-        Commands.Add(new StateQuery(states, files));
+        Commands.Add(settingsQuery);
         Commands.Add(typeof(StatsQuery));
         Commands.Add(typeof(LogQuery));
         Commands.Add(new WorldQuery(assets, world));
@@ -91,10 +90,10 @@ internal sealed class Cli
                     values => app.Owner = ParseOwner(values)
                 ),
                 CreateOption<bool>("--headless", "Run without a GUI (headless mode)", value => app.IsHeadless = value),
-                CreateOption<Log.VerbosityLevel>(
+                CreateOption<Log.Level>(
                     "--verbosity",
-                    "How much the log prints",
-                    value => Log.Verbosity = value,
+                    "The lowest level that the log prints: verbose, info, warn, error or critical",
+                    value => Log.MinLevel = value,
                     "-v"
                 ),
                 CreateOption<bool>(
@@ -110,7 +109,17 @@ internal sealed class Cli
                 CreateOption<string[]>(
                     "--configure",
                     "Set settings as their gems are made, as --configure Window.Mode=windowed Rendering.Resolution=\"1280 720\"",
-                    settings.Configure
+                    pairs =>
+                    {
+                        foreach (string pair in pairs)
+                        {
+                            string[] keyAndValue = pair.Split('=', 2, StringSplitOptions.TrimEntries);
+                            if (keyAndValue.Length == 2)
+                                settings.Configure(keyAndValue[0], keyAndValue[1]);
+                            else
+                                Log.Error($"--configure {pair} was not set: it is no Key=value.");
+                        }
+                    }
                 ),
             },
         };
@@ -271,7 +280,7 @@ internal sealed class Cli
         using StringWriter errors = new();
         parsed.Invoke(new InvocationConfiguration { Output = output, Error = errors });
         if (output.GetStringBuilder().Length > 0)
-            Terminal.Write(output.ToString().TrimEnd());
+            Terminal.WriteResult(output.ToString().TrimEnd());
         if (errors.GetStringBuilder().Length > 0)
             Log.Error(errors.ToString().TrimEnd());
 

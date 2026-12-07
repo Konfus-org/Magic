@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using Magic.Assets;
 using Magic.Assets.Pipeline;
-using Magic.Configuration;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
@@ -43,7 +42,6 @@ internal static class GemRegistry
         typeof(IAssetImporter<>),
         typeof(IAssetExporter<>),
         typeof(ISettings),
-        typeof(IRuntimeState),
         typeof(IRender<,>),
         typeof(IRenderFrom<>),
         typeof(IRenderInto<>),
@@ -144,9 +142,9 @@ internal static class GemRegistry
             {
                 Type type = part.PropertyType;
                 providers[type] = gem;
-                if (type.IsAssignableTo(typeof(ISettings)))
+                if (type.IsAssignableTo(typeof(ISettings)) && SettingsManager.CanMake(type))
                 {
-                    services.AddTransient(type, provider => provider.GetRequiredService<Settings>().Get(type));
+                    services.AddTransient(type, provider => provider.GetRequiredService<SettingsManager>().Get(type));
                     continue;
                 }
 

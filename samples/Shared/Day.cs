@@ -1,5 +1,6 @@
 using System.ComponentModel;
-using Magic.Configuration;
+using System.Text.Json.Serialization;
+using Magic.Projects;
 
 namespace Magic.SamplesShared;
 
@@ -11,10 +12,11 @@ namespace Magic.SamplesShared;
 /// thread.
 /// </remarks>
 [Category("Day")]
-public sealed class Day : IRuntimeState
+public sealed class Day : ISettings
 {
     /// <summary>
     /// The hour of the sun, from 0 to 24, that each day cycle stays at; null while each runs at its own speed.
     /// </summary>
+    [JsonIgnore]
     public float? Hour { get; set; }
 }

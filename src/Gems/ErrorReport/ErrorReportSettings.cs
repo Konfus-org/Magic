@@ -1,6 +1,6 @@
 using System.ComponentModel;
-using Magic.Configuration;
 using Magic.Input;
+using Magic.Projects;
 
 namespace Magic.ErrorReport;
 

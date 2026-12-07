@@ -45,23 +45,18 @@ public static class Terminal
     private static readonly StringBuilder _typing = new();
 
     /// <summary>
-    /// Sets the console to UTF-8, greets a person at the keyboard, and starts the thread that reads typed lines.
+    /// The lines typed into the terminal, from the reader that the first read starts.
+    /// </summary>
+    private static readonly Lazy<ChannelReader<string>> _typed = new(StartReading);
+
+    /// <summary>
+    /// Sets the console to UTF-8, so the stars and the prompt show, not question marks.
     /// </summary>
     /// <remarks>
-    /// UTF-8 makes the stars and the prompt show, not question marks. It is a static constructor, so the runtime runs
-    /// it before the first line is written; a property initializer alone does not promise that.
+    /// It is a static constructor, so the runtime runs it before the first line is written; a property initializer
+    /// alone does not promise that.
     /// </remarks>
-    static Terminal()
-    {
-        Console.OutputEncoding = Encoding.UTF8;
-        if (!Console.IsInputRedirected)
-            Console.Error.Write($"Welcome to the magic CLI, type 'help' for commands.\n{Prompt}");
-
-        Channel<string> lines = Channel.CreateUnbounded<string>(new() { SingleReader = true, SingleWriter = true });
-        Thread reader = new(() => ReadTyped(lines.Writer)) { IsBackground = true, Name = "CLI Reader" };
-        reader.Start();
-        Typed = lines.Reader;
-    }
+    static Terminal() => Console.OutputEncoding = Encoding.UTF8;
 
     /// <summary>
     /// Draws a load's progress as a bar of stars on standard error, each report over the last. Nothing when standard
@@ -70,9 +65,10 @@ public static class Terminal
     public static IProgress<LoadProgress> Progress { get; } = new Bar();
 
     /// <summary>
-    /// The lines typed into the terminal, read by one thread for the whole process.
+    /// The lines typed into the terminal, read by one thread for the whole process. The first use starts that thread
+    /// and greets a person at the keyboard, so a process that never reads the terminal, such as a test, does neither.
     /// </summary>
-    internal static ChannelReader<string> Typed { get; }
+    internal static ChannelReader<string> Typed => _typed.Value;
 
     /// <summary>
     /// Writes <paramref name="line"/>, a command's result, to standard output, over any bar or prompt.
@@ -80,7 +76,7 @@ public static class Terminal
     /// <remarks>
     /// When a person is typing, the prompt and the typed line are drawn again below it.
     /// </remarks>
-    public static void Write(string line)
+    public static void WriteResult(string line)
     {
         if (Console.IsErrorRedirected)
         {
@@ -103,7 +99,7 @@ public static class Terminal
     /// <remarks>
     /// When a person is typing, the prompt and the typed line are drawn again below it.
     /// </remarks>
-    internal static void Write(in Log.Line line)
+    internal static void WriteLog(in Log.Entry line)
     {
         string text = line.ToString();
         if (Console.IsErrorRedirected)
@@ -115,6 +111,21 @@ public static class Terminal
 
         lock (_screen)
             Console.Error.Write($"{ClearLine}{Colorize(line.Level, text)}\n{GetPromptLine()}");
+    }
+
+    private static ChannelReader<string> StartReading()
+    {
+        if (!Console.IsInputRedirected)
+        {
+            lock (_screen)
+                Console.Error.Write($"Welcome to the magic CLI, type 'help' for commands.\n{Prompt}");
+        }
+
+        Channel<string> lines = Channel.CreateUnbounded<string>(new() { SingleReader = true, SingleWriter = true });
+        Thread reader = new(() => ReadTyped(lines.Writer)) { IsBackground = true, Name = "CLI Reader" };
+        reader.Start();
+
+        return lines.Reader;
     }
 
     /// <summary>
@@ -163,18 +174,20 @@ public static class Terminal
     }
 
     /// <summary>
-    /// Gets the prompt and the typed line, to draw below what was just written. Empty when the input is piped.
+    /// Gets the prompt and the typed line, to draw below what was just written. Empty while nothing reads the terminal,
+    /// and when the input is piped.
     /// </summary>
-    private static string GetPromptLine() => Console.IsInputRedirected ? string.Empty : $"{Prompt}{_typing}";
+    private static string GetPromptLine() =>
+        _typed.IsValueCreated && !Console.IsInputRedirected ? $"{Prompt}{_typing}" : string.Empty;
 
-    private static string Colorize(Log.LoggingLevel level, string text) =>
+    private static string Colorize(Log.Level level, string text) =>
         level switch
         {
-            Log.LoggingLevel.Verbose => $"\e[90m{text}\e[0m", // gray
-            Log.LoggingLevel.Info => text, // default
-            Log.LoggingLevel.Warn => $"\e[33m{text}\e[0m", // yellow
-            Log.LoggingLevel.Error => $"\e[31m{text}\e[0m", // red
-            Log.LoggingLevel.Critical => $"\e[1;97;41m{text}\e[0m", // bold white on red
+            Log.Level.Verbose => $"\e[90m{text}\e[0m", // gray
+            Log.Level.Info => text,
+            Log.Level.Warn => $"\e[33m{text}\e[0m", // yellow
+            Log.Level.Error => $"\e[31m{text}\e[0m", // red
+            Log.Level.Critical => $"\e[1;97;41m{text}\e[0m", // bold white on red
             _ => text,
         };
 

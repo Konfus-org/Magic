@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Numerics;
 using Magic.Assets;
-using Magic.Configuration;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
@@ -66,7 +65,7 @@ public readonly record struct SunLight(Vector3 Towards, Vector3 Illuminance, Dir
 /// What the renderer tells the console about the world. Game thread.
 /// </summary>
 [Category("ForwardRendering")]
-public sealed class RendererState : IRuntimeState
+public sealed class RendererState : ISettings
 {
     private readonly IEcs _ecs;
 

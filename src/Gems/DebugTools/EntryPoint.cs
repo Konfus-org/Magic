@@ -1,8 +1,8 @@
-using Magic.Configuration;
 using Magic.Debugging;
 using Magic.Input;
 using Magic.Projects;
 using Magic.Utils;
+using Magic.Worlds;
 
 namespace Magic.DebugTools;
 
@@ -13,10 +13,18 @@ public sealed class EntryPoint : Disposable, IGem
 {
     private readonly DebugWindows _debugWindows;
 
-    public EntryPoint(DebugToolsSettings settings, Settings allSettings, IDebugUI ui, IInput? input = null)
+    public EntryPoint(
+        DebugToolsSettings settings,
+        OpenWindows windows,
+        SettingsManager settingsManager,
+        IDebugUI ui,
+        World world,
+        IInput? input = null
+    )
     {
         Settings = settings;
-        _debugWindows = new DebugWindows(settings, Windows, allSettings, ui, input);
+        Windows = windows;
+        _debugWindows = new DebugWindows(settings, windows, settingsManager, ui, input, world);
         Track(_debugWindows);
     }
 
@@ -28,11 +36,11 @@ public sealed class EntryPoint : Disposable, IGem
     /// <summary>
     /// Which lines and windows show, which the keys, the windows' close buttons and the console set. Game thread.
     /// </summary>
-    public OpenWindows Windows { get; } = new();
+    public OpenWindows Windows { get; }
 
     public void Update(in Frame frame) => _debugWindows.Update();
 
     // The debug UI's gem takes the frame's lines in its own late update, which runs before this gem's, as this gem
     // needs it.
-    public void LateUpdate(in Frame frame) => _debugWindows.ReportCounter();
+    public void LateUpdate(in Frame frame) => _debugWindows.ReportLines();
 }

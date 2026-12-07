@@ -444,7 +444,7 @@ internal sealed class Output(AssetManager assets, IGraphicsApi gpu, Textures tex
 
         Result written = await files.WriteAsync(path, file, CancellationToken.None).ConfigureAwait(false);
         if (written.Ok)
-            Terminal.Write(path);
+            Terminal.WriteResult(path);
         else
             Log.Error($"The HDR screenshot could not be written: {written.Error}");
     }
@@ -492,7 +492,7 @@ internal sealed class Output(AssetManager assets, IGraphicsApi gpu, Textures tex
             .ExportAsync(picture, path, includesDefaults: false, null, CancellationToken.None)
             .ConfigureAwait(false);
         if (written.Ok)
-            Terminal.Write(path);
+            Terminal.WriteResult(path);
         else
             Log.Error($"The screenshot could not be written: {written.Error}");
     }

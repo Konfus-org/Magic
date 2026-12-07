@@ -8,7 +8,7 @@ module "DrawDebugUI";
 import Core.Heap;
 import Core.Pass;
 
-// The twin of DebugUIConstants in DebugUIOverlay.cs.
+// The twin of DebugUIConstants in Renderer.cs.
 struct DebugUIConstants
 {
     float2 inverseSize;

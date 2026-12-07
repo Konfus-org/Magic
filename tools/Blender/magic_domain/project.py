@@ -212,14 +212,15 @@ def program_state(program):
 
 
 def settings_state(project_path):
-    """What an answer of Magic depends on in the settings of the project: each file that the engine keeps for this
-    user under the project's name (Configuration/Settings.cs). A `set` of a run before this one stands there, and a
-    query answers by it."""
+    """What an answer of Magic depends on in the settings of the project: the file that the engine keeps for this
+    user under the project's name, Settings.json (Projects/SettingsManager.cs). A setting saved in a run before this one
+    stands there, and a query answers by it."""
     name = json.load(open(project_path, encoding='utf-8-sig')).get('name', '')
-    folder = os.path.join(user_folder(), name, 'Settings')
-    if not os.path.isdir(folder):
+    folder = os.path.join(user_folder(), name)
+    held = os.path.join(folder, 'Settings.json')
+    if not os.path.isfile(held):
         return []
-    return file_state([os.path.join(folder, held) for held in os.listdir(folder)], folder)
+    return file_state([held], folder)
 
 
 def answers_entry(project_path, steps, program):

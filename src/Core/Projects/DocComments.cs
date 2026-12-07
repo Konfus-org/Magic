@@ -2,14 +2,13 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Xml.Linq;
 using Magic.Files;
-using Magic.Projects;
 using Magic.Utils;
 
-namespace Magic.Configuration;
+namespace Magic.Projects;
 
 /// <summary>
-/// The doc comments of the properties of a type, from the doc file that its build wrote, as settings and runtime
-/// state show them.
+/// The doc comments of the properties of a type, from the doc file that its build wrote, as <see cref="SettingsManager"/>
+/// lists them.
 /// </summary>
 internal static class DocComments
 {

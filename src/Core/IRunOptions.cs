@@ -1,6 +1,6 @@
 using System.ComponentModel;
-using Magic.Configuration;
 using Magic.Debugging;
+using Magic.Projects;
 
 namespace Magic;
 
@@ -8,7 +8,7 @@ namespace Magic;
 /// What the console sets and reads of how the app runs, under the path <c>App</c>.
 /// </summary>
 [Category("App")]
-internal interface IRunOptions : IRuntimeState
+internal interface IRunOptions : ISettings
 {
     /// <summary>
     /// Whether the process exits with 2 once an error is logged.
@@ -16,7 +16,7 @@ internal interface IRunOptions : IRuntimeState
     bool ShouldExitOnError { get; set; }
 
     /// <summary>
-    /// How much the log prints.
+    /// The lowest level that the log prints, as <c>--verbosity</c> sets it.
     /// </summary>
-    Log.VerbosityLevel Verbosity { get; set; }
+    Log.Level Verbosity { get; set; }
 }

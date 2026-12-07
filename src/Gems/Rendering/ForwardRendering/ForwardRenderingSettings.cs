@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Drawing;
-using Magic.Configuration;
+using Magic.Projects;
 
 namespace Magic.ForwardRendering;
 

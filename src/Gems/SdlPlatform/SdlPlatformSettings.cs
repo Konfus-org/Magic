@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Drawing;
-using Magic.Configuration;
+using Magic.Projects;
 
 namespace Magic.SdlPlatform;
 
@@ -77,13 +77,6 @@ public sealed class SdlPlatformSettings : ISettings
     /// </summary>
     [Category("Input")]
     public float StickCurve { get; set; } = 1;
-
-    /// <summary>
-    /// How far a control moves before it counts as pressed, as a part of its full travel: a stick or trigger part of
-    /// the way, a key or button all of it.
-    /// </summary>
-    [Category("Input")]
-    public float PressThreshold { get; set; } = 0.5f;
 }
 
 /// <summary>

@@ -1,11 +1,9 @@
 using System.Diagnostics;
-using System.Diagnostics.Metrics;
 using System.IO;
 using System.Reflection;
 using System.Runtime;
 using Magic.Assets;
 using Magic.CommandLine;
-using Magic.Configuration;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
@@ -33,30 +31,6 @@ internal static class Program
     /// How long the platform thread waits between checks for posted work, when no platform gem waits on the OS.
     /// </summary>
     private static readonly TimeSpan _platformWait = TimeSpan.FromMilliseconds(10);
-
-    private static readonly Histogram<double> _stepDuration = Metrics.Meter.CreateHistogram<double>(
-        Metrics.StepDuration,
-        "s",
-        "One step of Core's own in the run's loop."
-    );
-
-    private static readonly Histogram<double> _frameDuration = Metrics.Meter.CreateHistogram<double>(
-        Metrics.FrameDuration,
-        "s",
-        "From one frame to the next."
-    );
-
-    private static readonly Histogram<double> _frameWorkDuration = Metrics.Meter.CreateHistogram<double>(
-        Metrics.FrameWorkDuration,
-        "s",
-        "The game thread's work on a frame."
-    );
-
-    private static readonly Histogram<double> _renderFrameDuration = Metrics.Meter.CreateHistogram<double>(
-        Metrics.RenderFrameDuration,
-        "s",
-        "From one frame the render thread draws to the next, the waits for the GPU and the display among it."
-    );
 
     /// <summary>
     /// The game thread's real time, from its first frame.
@@ -147,13 +121,11 @@ internal static class Program
         using IDisposable loadRecording = MetricsLog.RecordLoads();
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
 
-        // What outlasts a run: the app, which the commands set, the gems' settings, the runtime state that the last run
-        // left, and the world as the last run saved it. The app's state, which the console reads and sets, lasts as the
-        // app does.
+        // What outlasts a run: the app, which the commands set, the gems' settings, and the world as the last run saved
+        // it. The app's own settings, which the console reads and sets, last as the app does.
         using App app = new();
-        Settings settings = new(app, new FileSystem());
-        RuntimeStates states = new(app);
-        using Subscription appState = states.Register(app);
+        SettingsManager settings = new(app, new FileSystem());
+        using Subscription appSettings = settings.Register(app);
         Task<Result<byte[]>>? worldRestorePoint = null;
         string[]? launchCommands = commandLine;
 
@@ -162,12 +134,9 @@ internal static class Program
         // a job that failed or a project that does not open; and 2 at the first error under --fail-on-error.
         while (true)
         {
-            (int? exitCode, worldRestorePoint) = Run(app, settings, states, launchCommands, worldRestorePoint);
+            (int? exitCode, worldRestorePoint) = Run(app, settings, launchCommands, worldRestorePoint);
             if (exitCode is { } code)
-            {
-                Log.Flush();
                 return code;
-            }
 
             launchCommands = null;
         }
@@ -183,8 +152,7 @@ internal static class Program
     /// </remarks>
     private static (int? ExitCode, Task<Result<byte[]>>? WorldRestorePoint) Run(
         App app,
-        Settings settings,
-        RuntimeStates states,
+        SettingsManager settings,
         string[]? launchCommands,
         Task<Result<byte[]>>? worldRestorePoint
     )
@@ -195,7 +163,7 @@ internal static class Program
         Caches caches = new(files, app);
         using AssetManager assets = new(files, caches, events, app);
         using World world = new(assets, events, threads, app);
-        Cli cli = new(app, settings, states, files, events, assets, world);
+        Cli cli = new(app, settings, files, events, assets, world);
 
         if (launchCommands is not null)
         {
@@ -219,8 +187,8 @@ internal static class Program
         if (app.IsExiting || app.Project is not { } project)
             return (Log.ErrorCount == 0 ? 0 : 1, null);
 
-        // The world's state, which the console reads and sets, with what the last run of the project left.
-        using Subscription worldState = states.Register(world);
+        // The world's settings, which the console reads and sets, with what the last run of the project left.
+        using Subscription worldSettings = settings.Register(world);
 
         // The project's folder comes first, as the first winning a path two directories have.
         assets.Register(files.GetParent(project.Path));
@@ -250,7 +218,7 @@ internal static class Program
         if (projectCodePath is not null)
             assemblies.Add(projectCodePath);
 
-        using Gems gems = new(project.Gems, assemblies, services, app, settings, states, files, assets, world);
+        using Gems gems = new(project.Gems, assemblies, services, app, settings, files, assets, world);
         using Subscription? projectCode = LoadProjectCode(project, projectCodePath, assets, assemblies);
         settings.ReportUnknownKeys();
 
@@ -347,9 +315,9 @@ internal static class Program
         if (app.Lifetime.IsCancellationRequested)
             return;
 
-        long start = _stepDuration.Start();
+        long start = Metrics.StepDurations.Start();
         world.Pump();
-        _stepDuration.RecordSince(start, new KeyValuePair<string, object?>(Metrics.StepTag, "World"));
+        Metrics.StepDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.StepTag, "World"));
 
         // The frame. While the loading screen shows, no domain is open, and time runs as it is, so it moves however the
         // world it replaces was paused. Behind the full cover, the loading screen and the world that arrives stand still
@@ -366,7 +334,7 @@ internal static class Program
 
         // The first frame's time is the load's before it, not a frame's.
         if (_gameWorkStart != 0)
-            _frameDuration.Record(frame.AppDeltaSec);
+            Metrics.FrameDurations.Record(frame.AppDeltaSec);
 
         // The gems' hooks before Render. The fixed steps catch the simulation up with the frame, at most MaxFixedSteps
         // of them, and what is owed past those is dropped. A fixed step sees its own time and no messages.
@@ -391,7 +359,7 @@ internal static class Program
         // the end of a render frame publishes the next frame after the render thread took the old one again, so each
         // frame draws two times.
         world.PublishedFrame = frame.Index;
-        _frameWorkDuration.RecordSince(_gameWorkStart == 0 ? hooksStart : _gameWorkStart);
+        Metrics.FrameWorkDurations.RecordSince(_gameWorkStart == 0 ? hooksStart : _gameWorkStart);
         while (Volatile.Read(ref _takenFrame) < frame.Index)
         {
             _taken.WaitOne();
@@ -399,9 +367,9 @@ internal static class Program
 
         _gameWorkStart = Stopwatch.GetTimestamp();
 
-        start = _stepDuration.Start();
+        start = Metrics.StepDurations.Start();
         cli.Pump();
-        _stepDuration.RecordSince(start, new KeyValuePair<string, object?>(Metrics.StepTag, "Commands"));
+        Metrics.StepDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.StepTag, "Commands"));
     }
 
     /// <summary>
@@ -418,7 +386,7 @@ internal static class Program
         Frame frame = NextFrame(_renderClock, _renderFrame, timeScale: 1);
         _renderFrame = frame;
         if (frame.Index > 0)
-            _renderFrameDuration.Record(frame.AppDeltaSec);
+            Metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
 
         gems.Render(frame);
         world.DrawnFrame = published;

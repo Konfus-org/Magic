@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace Magic.ImGuiDebugUI;
 
 /// <summary>
-/// A copy of the frame that ImGui ended, which the overlay draws without reading ImGui.
+/// A copy of the frame that ImGui ended, which the renderer draws without reading ImGui.
 /// </summary>
 /// <remarks>
 /// Every list's vertices are in one run, and their indices, widened to 32 bits, in another. Each draw counts from the
@@ -24,7 +24,8 @@ internal sealed class DebugUIFrame
     internal List<DebugUIDraw> Draws { get; } = [];
 
     /// <summary>
-    /// Holds <paramref name="data"/>, ended in frame <paramref name="index"/>, in place of what it held.
+    /// Holds <paramref name="data"/>, ended in frame <paramref name="index"/>, in place of what it held; null holds
+    /// nothing.
     /// </summary>
     /// <remarks>
     /// A draw that calls back or draws nothing is left out.
@@ -35,7 +36,7 @@ internal sealed class DebugUIFrame
         Vertices.Clear();
         Indices.Clear();
         Draws.Clear();
-        for (int listIndex = 0; listIndex < data->CmdLists.Size; listIndex++)
+        for (int listIndex = 0; data != null && listIndex < data->CmdLists.Size; listIndex++)
         {
             ImDrawList_t* list = data->CmdLists.Data[listIndex];
             uint vertexBase = (uint)Vertices.Count;

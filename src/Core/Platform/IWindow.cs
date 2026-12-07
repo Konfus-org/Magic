@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using Magic.Assets;
-using Magic.Configuration;
+using Magic.Projects;
 
 namespace Magic.Platform;
 
@@ -12,7 +12,7 @@ namespace Magic.Platform;
 /// window. The platform thread writes the size as one value, and any thread can read it.
 /// </remarks>
 [Category("Window")]
-public interface IWindow : IRuntimeState
+public interface IWindow : ISettings
 {
     /// <summary>
     /// The name in the title bar of the window.

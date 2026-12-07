@@ -38,6 +38,15 @@ public readonly record struct SsrInputs(
 public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpaceReflections>, IRenderFrom<SsrInputs>
 {
     /// <summary>
+    /// The gem's debug view: the reflected light alone, which the pass writes in place of the lit picture.
+    /// </summary>
+    internal static readonly DebugView RawView = new(
+        "ScreenSpaceReflections",
+        "Raw",
+        "The light that the screen-space reflections add, alone."
+    );
+
+    /// <summary>
     /// Bevy's <c>ScreenSpaceReflections</c> defaults: the reflections appear from a perceptual roughness of 0.08, are
     /// whole from 0.12, fade from 0.55 and end at 0.6. The march takes each fragment of the depth as 0.25 m thick,
     /// takes 10 even linear steps to a first hit, then 5 steps of bisection and the secant method.
@@ -158,7 +167,7 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
             SkyOcclusion = input.SkyOcclusion?.Constants.Id ?? 0,
             AmbientOcclusion = input.Occlusion?.Constants.Id ?? 0,
             FrameCount = view.FrameCount,
-            IsRaw = frame.DebugView is { Owner: "ScreenSpaceReflections", Name: "Raw" } ? 1u : 0u,
+            IsRaw = frame.DebugView == RawView ? 1u : 0u,
         };
         if (!graph.Upload(constants.Value, [row]))
         {

@@ -27,7 +27,6 @@ public sealed class EntryPoint : Disposable, IGem
                 new DebugView(
                     "ShadowMaps",
                     "Cascades",
-                    DebugViewStage.Data,
                     "The sun's cascade that shadows each surface, a hue for each, as Bevy's cascade view."
                 )
             )

@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Magic.Configuration;
+using Magic.Projects;
 
 namespace Magic.VulkanGraphics;
 

@@ -30,6 +30,12 @@ namespace Magic.SdlPlatform;
 public sealed class Input : Disposable, IInput
 {
     /// <summary>
+    /// How far a control moves before it counts as pressed, as a part of its full travel: a stick or trigger part of
+    /// the way, a key or button all of it.
+    /// </summary>
+    private const float PressThreshold = 0.5f;
+
+    /// <summary>
     /// Each stick and trigger: the control it sets, SDL's axis it is read from, and the sign the value takes. SDL's
     /// stick y grows downward; Magic's is up positive.
     /// </summary>
@@ -198,20 +204,15 @@ public sealed class Input : Disposable, IInput
     }
 
     /// <summary>
-    /// Whether <paramref name="control"/> is a key that a text field has now.
-    /// </summary>
-    private bool IsHidden(Control control) => IsKeyboardTaken && control.DeviceKind == DeviceKind.Keyboard;
-
-    /// <summary>
     /// Gives a control a new value, and with it whether it went down or came up.
     /// </summary>
     /// <remarks>
     /// Pressed and released only turn on within a frame, so a tap between two frames shows as both.
     /// </remarks>
-    private void SetState(ControlState[] states, Control control, float value)
+    private static void SetState(ControlState[] states, Control control, float value)
     {
         ref ControlState state = ref states[control.Index];
-        bool isDown = MathF.Abs(value) >= _settings.PressThreshold;
+        bool isDown = MathF.Abs(value) >= PressThreshold;
         state = new ControlState(
             value,
             isDown,
@@ -219,6 +220,11 @@ public sealed class Input : Disposable, IInput
             state.WasReleased || (!isDown && state.IsDown)
         );
     }
+
+    /// <summary>
+    /// Whether <paramref name="control"/> is a key that a text field has now.
+    /// </summary>
+    private bool IsHidden(Control control) => IsKeyboardTaken && control.DeviceKind == DeviceKind.Keyboard;
 
     /// <summary>
     /// Applies the SDL events that the platform thread handed over since the last frame to the devices, in order.

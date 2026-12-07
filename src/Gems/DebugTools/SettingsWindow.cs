@@ -1,11 +1,9 @@
-using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using Magic.Configuration;
 using Magic.Debugging;
+using Magic.Projects;
 using Magic.Threading;
-using Magic.Utils;
 
 namespace Magic.DebugTools;
 
@@ -17,7 +15,7 @@ namespace Magic.DebugTools;
 /// change is set at once, and the setting's summary shows while the mouse rests on the control. A setting that restarts
 /// the run says so, and is set only when its button is clicked. Save writes the settings for this user and project.
 /// </remarks>
-internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
+internal sealed class SettingsWindow(IDebugUI ui, SettingsManager settings)
 {
     /// <summary>
     /// The categories in the order their first setting is listed, gathered each frame drawn.
@@ -34,24 +32,27 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
     /// </summary>
     private readonly Dictionary<string, object> _pending = [];
 
-    public void Update(ref bool isOpen)
+    /// <summary>
+    /// Draws the window while <paramref name="isOpen"/>; false once its close button is clicked.
+    /// </summary>
+    public bool Draw(bool isOpen)
     {
         if (!isOpen)
-            return;
+            return false;
 
-        ui.Begin("Settings", ref isOpen, scrollable: true);
+        ui.BeginWindow("Settings", ref isOpen, scrollable: true);
         if (ui.Button("Save"))
-            SaveAsync().FireAndForget();
+            settings.SaveAsync(CancellationToken.None).FireAndForget();
 
         ui.Tooltip("Saves the settings that differ from their defaults, for this user and project.");
 
         // A category can have settings in several gems, so its rows are gathered under one header.
-        ImmutableArray<Setting> options = settings.Options;
+        IReadOnlyList<SettingProperty> all = settings.All;
         _categories.Clear();
-        foreach (Setting option in options)
+        foreach (SettingProperty setting in all)
         {
-            if (!_categories.Contains(option.Category))
-                _categories.Add(option.Category);
+            if (!_categories.Contains(setting.Category))
+                _categories.Add(setting.Category);
         }
 
         foreach (string category in _categories)
@@ -59,36 +60,29 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
             if (!ui.Header(category))
                 continue;
 
-            foreach (Setting option in options)
+            foreach (SettingProperty setting in all)
             {
-                if (option.Category == category)
-                    Draw(option);
+                if (setting.Category == category)
+                    DrawRow(setting);
             }
         }
 
-        ui.End();
+        ui.EndWindow();
+
+        return isOpen;
     }
 
     private static bool IsNumber(Type type) => Type.GetTypeCode(type) is >= TypeCode.SByte and <= TypeCode.Decimal;
 
-    private static Row CreateRow(Setting option)
+    private static Row CreateRow(SettingProperty setting)
     {
-        string name = option.Key[(option.Category.Length + 1)..];
-        string label = option.RequiresRestart ? $"{name} (restarts)##{option.Key}" : $"{name}##{option.Key}";
-        bool isStruct = option.Type is { IsValueType: true, IsPrimitive: false, IsEnum: false };
+        string name = setting.Name;
+        string label = setting.RequiresRestart ? $"{name} (restarts)##{setting.Key}" : $"{name}##{setting.Key}";
+        bool isStruct = setting.Type is { IsValueType: true, IsPrimitive: false, IsEnum: false };
         Part[] parts = isStruct
             ?
             [
-                .. option
-                    .Type.GetFields(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(field => IsNumber(field.FieldType))
-                    .Select(field => new Part(
-                        $"{name} {field.Name}##{option.Key}.{field.Name}",
-                        field.FieldType,
-                        field.GetValue,
-                        field.SetValue
-                    )),
-                .. option
+                .. setting
                     .Type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                     .Where(property =>
                         property.SetMethod is { IsPublic: true }
@@ -96,7 +90,7 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
                         && IsNumber(property.PropertyType)
                     )
                     .Select(property => new Part(
-                        $"{name} {property.Name}##{option.Key}.{property.Name}",
+                        $"{name} {property.Name}##{setting.Key}.{property.Name}",
                         property.PropertyType,
                         property.GetValue,
                         property.SetValue
@@ -106,11 +100,13 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
 
         return new Row(
             label,
-            option.Type.IsEnum ? Enum.GetNames(option.Type) : [],
-            option.Type.IsEnum ? Enum.GetValues(option.Type) : Array.Empty<object>(),
+            setting.Type.IsEnum ? Enum.GetNames(setting.Type) : [],
+            setting.Type.IsEnum ? Enum.GetValues(setting.Type) : Array.Empty<object>(),
             parts,
-            $"Apply {name} and restart##{option.Key}",
-            $"{name}: a {option.Type.Name}, set with the console's set {option.Key}"
+            $"Apply {name} and restart##{setting.Key}",
+            setting.IsReadOnly
+                ? $"{name}: only its gem sets it; the console's query {setting.Key} reads it"
+                : $"{name}: a {setting.Type.Name}, set with the console's set {setting.Key}"
         );
     }
 
@@ -120,27 +116,27 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
     /// <summary>
     /// Draws a setting's control, and its button while a value that restarts the run waits.
     /// </summary>
-    private void Draw(Setting option)
+    private void DrawRow(SettingProperty setting)
     {
-        if (!_rows.TryGetValue(option.Key, out Row? row))
+        if (!_rows.TryGetValue(setting.Key, out Row? row))
         {
-            row = CreateRow(option);
-            _rows[option.Key] = row;
+            row = CreateRow(setting);
+            _rows[setting.Key] = row;
         }
 
-        object? value = _pending.GetValueOrDefault(option.Key) ?? option.Value;
-        if (Edit(option, row, value) is { } changed)
+        object? value = _pending.GetValueOrDefault(setting.Key) ?? setting.Value;
+        if (Edit(setting, row, value) is { } changed)
         {
-            if (option.RequiresRestart)
-                _pending[option.Key] = changed;
+            if (setting.RequiresRestart)
+                _pending[setting.Key] = changed;
             else
-                Set(option.Key, changed);
+                setting.Value = changed;
         }
 
-        if (_pending.TryGetValue(option.Key, out object? pending) && ui.Button(row.ApplyLabel))
+        if (_pending.TryGetValue(setting.Key, out object? pending) && ui.Button(row.ApplyLabel))
         {
-            _pending.Remove(option.Key);
-            Set(option.Key, pending);
+            _pending.Remove(setting.Key);
+            setting.Value = pending;
         }
     }
 
@@ -148,29 +144,37 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
     /// Draws the control for <paramref name="value"/>, with the setting's summary as its tooltip.
     /// </summary>
     /// <returns>The value it was changed to, or null when unchanged.</returns>
-    private object? Edit(Setting option, Row row, object? value)
+    private object? Edit(SettingProperty setting, Row row, object? value)
     {
         switch (value)
         {
+            // A read-only value, and a value of a type with no control, show as text.
+            case var _ when setting.IsReadOnly:
+            default:
+                ui.Label(row.ReadOnlyLabel);
+                ShowSummary(setting);
+
+                return null;
+
             case bool isOn:
                 bool changed = ui.Checkbox(row.Label, ref isOn);
-                ShowSummary(option);
+                ShowSummary(setting);
 
                 return changed ? isOn : null;
 
             case Enum:
                 int index = Array.IndexOf(row.Values, value);
                 bool chosen = ui.Choice(row.Label, ref index, row.Names);
-                ShowSummary(option);
+                ShowSummary(setting);
 
                 return chosen ? row.Values.GetValue(index) : null;
 
-            case not null when IsNumber(option.Type):
+            case not null when IsNumber(setting.Type):
                 float number = Convert.ToSingle(value, CultureInfo.InvariantCulture);
-                bool dragged = ui.Slider(row.Label, ref number);
-                ShowSummary(option);
+                bool dragged = ui.Number(row.Label, ref number);
+                ShowSummary(setting);
 
-                return dragged ? ToNumber(number, option.Type) : null;
+                return dragged ? ToNumber(number, setting.Type) : null;
 
             case not null when row.Parts.Length > 0:
                 // The value is the setting's own boxed copy, so its parts are set in place.
@@ -178,45 +182,23 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
                 foreach (Part part in row.Parts)
                 {
                     float partNumber = Convert.ToSingle(part.Get(value), CultureInfo.InvariantCulture);
-                    if (ui.Slider(part.Label, ref partNumber))
+                    if (ui.Number(part.Label, ref partNumber))
                     {
                         part.Set(value, ToNumber(partNumber, part.Type));
                         isPartChanged = true;
                     }
 
-                    ShowSummary(option);
+                    ShowSummary(setting);
                 }
 
                 return isPartChanged ? value : null;
-
-            default:
-                ui.Label(row.ReadOnlyLabel);
-                ShowSummary(option);
-
-                return null;
         }
     }
 
-    private void ShowSummary(Setting option)
+    private void ShowSummary(SettingProperty setting)
     {
-        if (option.Summary.Length > 0)
-            ui.Tooltip(option.Summary);
-    }
-
-    private void Set(string key, object value)
-    {
-        Result set = settings.Set(key, value);
-        if (!set.Ok)
-            Log.Error($"{key} was not set: {set.Error}");
-    }
-
-    private async Task SaveAsync()
-    {
-        Result saved = await settings.SaveAsync(CancellationToken.None).ConfigureAwait(false);
-        if (saved.Ok)
-            Log.Info("Saved the settings.");
-        else
-            Log.Error($"The settings were not saved: {saved.Error}");
+        if (setting.Summary.Length > 0)
+            ui.Tooltip(setting.Summary);
     }
 
     /// <summary>
@@ -227,7 +209,7 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
 
     /// <summary>
     /// What a setting's row draws with: its control's label, an enum's names and values, a struct's parts, its apply
-    /// button's label, and the line of a type with no control.
+    /// button's label, and the line of a setting that is read-only or of a type with no control.
     /// </summary>
     private sealed record Row(
         string Label,

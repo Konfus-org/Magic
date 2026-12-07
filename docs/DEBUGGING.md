@@ -153,19 +153,22 @@ The recipes, each from the [rendering skill](skills/rendering/SKILL.md)'s Verifi
 
 Draws the debug UI with [Dear ImGui](https://github.com/ocornut/imgui). Provides `IDebugUI`.
 
-The debug UI shows what gems and scripts report: lines at the left of the picture, and short text at positions in the
-world. A line logged with `onScreen` also shows there for some time. Other gems draw their debug windows with its
-widgets.
+The debug UI shows text over the game. A gem or script can show a few words at a place in the world, and lines at
+the left of the picture: what gems and scripts show each frame, then the lines logged with `onScreen`, each for some
+time. Other gems draw their debug windows with its widgets: labels, buttons, fields, headers,
+tables and tooltips. A window does not go in another window, so end a window before the next one begins.
 
-In the `.magic` file of a project, list it with the GPU provider, the shader compiler and the ECS. Magic makes a gem
+In the `.magic` file of a project, list it with the GPU provider and the shader compiler. Magic makes a gem
 that takes `IDebugUI` after this gem.
 
 - The UI draws over the window image, so it shows over the world. It is not in screenshots. A headless run has no
   window, so it draws no UI.
-- Lines and text that gems ask for always show.
-- Lines logged with `onScreen` show while a debug window is open. The settings can make them show at all times. In a
-  Debug build, they show at all times by default.
-- The settings of the gem are in `ImGuiDebugUISettings`, in the `Debug` category. `query Debug` lists them.
+- Lines that gems show always show.
+- Text in the world shows only within 50 metres of the camera. Its tooltip shows while the mouse is on it.
+- `IDebugUI.IsEnabled = false` hides all of the UI: its windows, its text and the lines of the log. The UI then takes
+  no clicks or keys, and the key of the error report does nothing. Set it to `true` to show the UI again.
+- Lines logged with `onScreen` show at all times, for 5 seconds or the `showForSec` of the log call.
+- The setting of the gem, `Debug.UiScale`, is in `ImGuiDebugUISettings`. `query Debug` lists it.
 - Without a gem that provides `IInput`, you cannot click or type in the UI. Without a gem that provides `IClipboard`,
   you cannot copy or paste.
 - The UI draws nothing until its shaders compile.
@@ -181,12 +184,10 @@ nothing. It needs a gem that provides `IDebugUI`.
 | Stats | Each instrument of the `Magic.*` meters and the `System.Runtime` meter of .NET |
 | Settings | The settings of each gem |
 
-- In a Debug build, the counter shows from the start. In other builds, the counter line shows only while a debug
-  window is open.
-- The counter line is the first line of the debug text. In a Debug build, a load adds two lines under it: what it
-  loads, and, indented, what it does now.
-- The gem collects the numbers at an interval that a setting gives, and only while the counter or the stats window
-  shows.
+- In a Debug build, the counter shows from the start. In other builds, its key shows it.
+- The counter line is the first line of the debug text. While a load of the world runs, two lines come under it: what
+  it loads, and, indented, what it does now. `World.Loading` gives them.
+- The gem collects the numbers every half second, and only while the counter or the stats window shows.
 - The settings of the gem, with the key of each tool, are in `DebugToolsSettings`, in the `Debug` category.
   `query Debug` lists them.
 - Without a gem that provides input, no key works.

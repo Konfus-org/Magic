@@ -27,9 +27,12 @@ public sealed class Platform : Disposable, IPlatform
 
     private readonly Meter _meter;
 
+    private readonly IFileSystem _files;
+
     internal Platform(SdlWindow sdl, IFileSystem files)
     {
         _sdl = sdl;
+        _files = files;
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads. The OS is asked only when the
         // meter is read, as the number is the process's rather than a frame's.
@@ -94,4 +97,6 @@ public sealed class Platform : Disposable, IPlatform
             _sdl.Events.Writer.TryWrite((sdlEvent, text));
         } while (SDL_PollEvent(&sdlEvent));
     }
+
+    public void RevealFile(string file) => FileManager.Show(file, _files.GetParent(file));
 }

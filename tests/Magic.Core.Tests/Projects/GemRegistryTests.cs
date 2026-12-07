@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using ILogSink = Magic.Debugging.ILogSink;
 using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Projects;
@@ -91,14 +92,17 @@ public sealed class GemRegistryTests
     public async Task RegisterRefusesAGemWhoseReferencedGemIsNotListed()
     {
         await CreateGemsAsync("Absent", "Orphan").ConfigureAwait(true);
+        LoggedLines logged = new();
+        Subscription listening = Log.Register(logged);
 
         using Assemblies assemblies = new(_files);
 
         List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Orphan"], []);
+        listening.Dispose();
 
         Assert.Empty(gems);
         Assert.Contains(
-            Log.GetHistory(),
+            logged.Lines,
             line =>
                 line.Message.Contains("Orphan", StringComparison.Ordinal)
                 && line.Message.Contains("Absent", StringComparison.Ordinal)
@@ -168,5 +172,15 @@ public sealed class GemRegistryTests
             .WriteAsync(_files.Combine(folder, name + ".dll"), image, TestContext.Current.CancellationToken)
             .ConfigureAwait(false);
         Assert.True(written.Ok, written.Error);
+    }
+
+    /// <summary>
+    /// Keeps each line logged while it is registered.
+    /// </summary>
+    private sealed class LoggedLines : ILogSink
+    {
+        public List<Log.Entry> Lines { get; } = [];
+
+        public void Write(in Log.Entry line) => Lines.Add(line);
     }
 }

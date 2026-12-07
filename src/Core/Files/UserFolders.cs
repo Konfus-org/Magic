@@ -4,7 +4,7 @@ namespace Magic.Files;
 
 /// <summary>
 /// Where what is the user's own is kept, under their local application data: a folder per project, with its
-/// <c>Settings</c> and its <c>Saves</c>.
+/// <c>Settings.json</c> and its <c>Saves</c>.
 /// </summary>
 public static class UserFolders
 {

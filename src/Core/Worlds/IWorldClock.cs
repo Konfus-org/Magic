@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Magic.Configuration;
+using Magic.Projects;
 
 namespace Magic.Worlds;
 
@@ -7,7 +7,7 @@ namespace Magic.Worlds;
 /// What the console sets and reads of the time of the world, under the path <c>World</c>.
 /// </summary>
 [Category("World")]
-internal interface IWorldClock : IRuntimeState
+internal interface IWorldClock : ISettings
 {
     /// <summary>
     /// Whether the time of the world stands still, with no fixed steps, from the next frame.

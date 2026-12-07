@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 
-namespace Magic.ErrorReport;
+namespace Magic.SdlPlatform;
 
 /// <summary>
 /// Shows a file in the OS's file manager: selected in Explorer on Windows and in Finder on macOS, and its folder

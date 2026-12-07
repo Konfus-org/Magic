@@ -24,7 +24,6 @@ public sealed class EntryPoint : Disposable, IGem
                 new DebugView(
                     "SkyOcclusion",
                     "Visibility",
-                    DebugViewStage.Data,
                     "How much of the sky each surface sees, from black for none to white for all."
                 )
             )

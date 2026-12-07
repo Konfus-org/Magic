@@ -34,19 +34,23 @@ line. A typed option can omit the `--` at its start.
 
 ### Settings and properties
 
-- A setting of a gem has the path `Category.Member`, as in `set Rendering.Resolution 2560 1440`.
-- `query settings` lists all the settings, and `query Rendering` lists one category.
+- A setting of a gem has the path `Category.Member`, as in `set Rendering.Resolution 2560 1440`. The words after it
+  are members of its value, as in `query ForwardRendering.Sun.Direction`. A key is not case sensitive.
+- `query settings` lists all the settings, and `query Rendering` lists one category. Each row tells whether the
+  setting is read-only and whether it is saved.
 - `save settings` keeps the settings that are not at their defaults, for this user. Magic opens the project with
   them from then on.
 - At launch, `--configure` sets settings over the saved values, as in
   `--configure Window.Mode=windowed Rendering.Resolution="1280 720"`.
 
-Magic keeps the saved settings of a project under the local application data folder, in `Magic/<project>/Settings/`.
+Magic keeps the saved settings of a project under the local application data folder, in
+`Magic/<project>/Settings.json`. The file holds each setting that is not at its default, by key. Magic does not read the
+older files in `Magic/<project>/Settings/`.
 The save gem keeps the saves in `Magic/<project>/Saves/`.
 
-A part of a gem can give its properties a path. These values are state of the run, and Magic does not save them. When
-the run restarts, as after a build of the code of the run, each value that `set` can write comes back as the run left
-it.
+A part that a gem makes, such as the window, can give its properties a path too. They are settings that Magic does not
+save. When the run restarts, as after a build of the code of the run, each value that `set` can write comes back as the
+run left it.
 
 - The window gives the path `Window`. `set Window.Title "my run"` names the window while the run goes on, and
   `query Window.Width` reads its width.
@@ -118,7 +122,7 @@ cycle at it (`set Day.Hour 12`), or set the rotation of each light. The lights a
 `query <subject>` prints what the run knows about a subject, as one JSON object. With `--out <file>`, it writes the
 JSON to the file.
 
-The subjects are `domain`, `components`, `asset`, `settings`, `state`, `stats`, `log`, `world` and `gems`, and each subject
+The subjects are `domain`, `components`, `asset`, `settings`, `stats`, `log`, `world` and `gems`, and each subject
 that a gem adds, such as `gpu`. A first word that is not a subject is a path that `set` takes. `query <path>`
 prints the settings of a category or a key, or the value on each entity that the path names.
 
@@ -128,8 +132,6 @@ prints the settings of a category or a key, or the value on each entity that the
 - `query log` prints the path of the log file of the run, and how many warnings and errors the run logged.
 - `query world` prints the domains of the world and how many entities it holds.
 - `query gems` prints each gem that the run started.
-- `query state [category-or-path]` prints each value of the run's state that has a path, as `Window.Title`, with
-  the summary of its doc comment and whether `set` can write it.
 - `query gpu` prints the GPU that draws. The GPU provider adds this subject.
 - `query vram` prints the memory that the GPU resources hold, and the bytes of each resource by name, largest first.
   The GPU provider adds this subject. The memory has these parts:
@@ -177,6 +179,6 @@ These options select the entities:
 - The exit code is `0` for a clean exit. It is `1` for a bad command line, a command that failed or a project that
   does not open. It is `2` at the first error that Magic logs under `--fail-on-error`.
 - Each run writes its log to a file of its own, `Logs/<time>_<process id>.log` next to the program. The file has
-  each line that the terminal shows. Thus it has the verbose lines only with `--verbosity detailed`. The folder
+  each line that the terminal shows. Thus it has the verbose lines only with `--verbosity verbose`. The folder
   keeps the files of the last 20 runs.
 - After a crash, Magic writes `Logs/<time>.crash` next to the program.

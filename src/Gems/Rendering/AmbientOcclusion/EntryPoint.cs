@@ -23,7 +23,6 @@ public sealed class EntryPoint : Disposable, IGem
                 new DebugView(
                     "AmbientOcclusion",
                     "Raw",
-                    DebugViewStage.Data,
                     "The visibility that XeGTAO gives each pixel, before the material."
                 )
             )
@@ -33,7 +32,6 @@ public sealed class EntryPoint : Disposable, IGem
                 new DebugView(
                     "AmbientOcclusion",
                     "BentNormal",
-                    DebugViewStage.Data,
                     "XeGTAO's bent normal in the world, each axis from -1 to 1 as 0 to 1."
                 )
             )

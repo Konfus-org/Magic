@@ -1,8 +1,7 @@
-using System.Linq;
 using Magic.Assets;
 using Magic.Assets.Pipeline;
-using Magic.Configuration;
 using Magic.Debugging;
+using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -10,18 +9,17 @@ using Magic.Worlds;
 namespace Magic.CommandLine.Commands;
 
 /// <summary>
-/// <c>set</c>: sets a setting of a gem, by its key, or a value of an entity, of a whole component of it or of an
-/// asset, named by a path, to a value.
+/// <c>set</c>: sets a setting of a gem, by its key, or a member of its value, or a value of an entity, of a whole
+/// component of it or of an asset, named by a path, to a value.
 /// </summary>
 /// <remarks>
 /// <see cref="ValueText"/> reads the value (<c>1 2 3</c> for a position), <see cref="EntityPaths"/> reads the path of
-/// an entity, and <see cref="CommandLookups.FindAssetPath"/> the path of an asset. <c>export</c> writes a changed
-/// asset back to its own file.
+/// an entity, and <see cref="CommandLookups.FindAssetPath"/> the path of an asset. <c>export</c> writes a changed asset
+/// back to its own file.
 /// </remarks>
 internal sealed class SetCommand(
     App app,
-    Settings settings,
-    RuntimeStates states,
+    SettingsManager settings,
     AssetManager assets,
     World world,
     CommandQueue queue
@@ -35,11 +33,11 @@ internal sealed class SetCommand(
 
     [ConsoleCommand(
         "set",
-        "Sets a setting, as Rendering.Resolution 2560 1440; or a property of a part of a gem, as Window.Title; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Materials/Carpet.mat.params.color then its JSON in single quotes"
+        "Sets a setting, as Rendering.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Materials/Carpet.mat.params.color then its JSON in single quotes"
     )]
     public void Set(
         [Argument(
-            "A setting's key, as Rendering.Resolution; or a property of a part of a gem, as Window.Title; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members",
+            "A setting's key, as Rendering.Resolution, then its members; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members",
             Name = "setting"
         )]
             string what,
@@ -50,23 +48,10 @@ internal sealed class SetCommand(
             string[] values
     )
     {
-        // A setting for its key: the words read as the type the setting is declared as.
-        if (settings.Options.FirstOrDefault(row => row.Key == what) is { Key: not null } option)
+        // A setting for its key, or a member of its value: the words read as the type it is declared as.
+        if (SettingPaths.Find(settings, what) is { } found)
         {
-            Result<object> parsed = ValueText.Parse(option.Type, values);
-            Result set = parsed.Ok ? settings.Set(option.Key, parsed.Value) : Result.Failure(parsed.Error);
-            if (set.Ok)
-                Log.Info($"Set {option.Key} to {string.Join(' ', values)}.");
-            else
-                Log.Error($"{option.Key} was not set: {set.Error}");
-
-            return;
-        }
-
-        // Else a property of the runtime state of a part that has the path.
-        if (states.Find(what) is { } found)
-        {
-            Result set = RuntimeStatePaths.Write(found, what, values);
+            Result set = SettingPaths.Write(settings, found.Property, found.Members, values);
             if (set.Ok)
                 Log.Info($"Set {what} to {string.Join(' ', values)}.");
             else

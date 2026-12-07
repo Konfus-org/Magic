@@ -17,16 +17,7 @@ public sealed class EntryPoint : Disposable, IGem
     public EntryPoint(AssetManager assets, IGraphicsApi gpu, DebugViews debugViews)
     {
         Renderer = new Renderer(assets, gpu);
-        Track(
-            debugViews.Register(
-                new DebugView(
-                    "ScreenSpaceReflections",
-                    "Raw",
-                    DebugViewStage.Light,
-                    "The light that the screen-space reflections add, alone."
-                )
-            )
-        );
+        Track(debugViews.Register(Renderer.RawView));
     }
 
     public Renderer Renderer { get; }

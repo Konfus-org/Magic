@@ -9,7 +9,12 @@ namespace Magic.ErrorReport;
 /// <param name="Folder">The folder that the zip goes in.</param>
 /// <param name="Screenshots">Each screenshot that was written.</param>
 /// <param name="Details">The state of the run, which <c>report.json</c> holds.</param>
-public sealed record Capture(string Name, string Folder, IReadOnlyList<Screenshot> Screenshots, JsonObject Details);
+public sealed record ReportContents(
+    string Name,
+    string Folder,
+    IReadOnlyList<Screenshot> Screenshots,
+    JsonObject Details
+);
 
 /// <summary>
 /// One screenshot of a report, which is a file on disk until the zip holds it.
