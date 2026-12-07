@@ -66,8 +66,7 @@ against the code before you make or write it: what calls it, and what can break.
      interface, and the removal of a feature that a user can see.
    - If the target is `spike` or `prototype` code that nothing depends on yet, a note that says so (Modes).
 5. **Do the plan, and keep the behavior the same.**
-   - Validate at the lowest `-Change` level that covers the target. Use `Visual` when the target can change what is
-     drawn.
+   - Run the fast check (Slices). The finish skill validates the branch later, one time.
    - Run the check that you wrote down before and after the change.
 6. **Report:**
    - The net change in lines, as measured.
@@ -90,7 +89,7 @@ against the code before you make or write it: what calls it, and what can break.
    2. **Decisions for the owner:** each finding that changes a public API, a file format, a dependency or the
       architecture, or deletes something that a user can see. Mark each one as "needs approval".
    3. **The slice plan:** the findings in slices within the slice size limit (Slices), grouped by the files that
-      they touch. Give each slice its branch, its net lines and its validation level.
+      they touch. Give each slice its branch, its net lines and its QA size.
    4. **The index** of the findings.
    5. **Each finding** as `### <AREA>-<n>: <title>`, with its `file:line` and what is wrong, the simpler version in a
       few lines, the lines that it removes and its risk, and, when it moves types, layers or calls, a Mermaid diagram

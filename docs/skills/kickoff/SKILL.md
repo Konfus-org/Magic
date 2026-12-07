@@ -25,12 +25,14 @@
    - Each slice is within the slice size limit (Slices).
    - Write each slice as `Verb + result (prototype; check: <command or sample>)`, with its mode and its check.
    - Give about the first five slices in full. Write the later work in one line.
+   - Give the QA size of the root branch (QA size, in PROJECT.md).
 6. **Get the yes.** If the effort is a swarm, use the [parallelize skill](../parallelize/SKILL.md), which says when
    it is one. If not, write the problem, the goal and the slices in the plan file, tell the user these two things in
    it, and exit plan mode for the yes:
    - A yes to the list lets each slice start without a new approval.
-   - The slices are commits on one root branch. The root merges into the main checkout's branch one time, at the end,
-     after the user's yes (Branches and Merges).
+   - The slices are commits on one root branch, each with only the fast check (Slices). The slow checks and the
+     reviews run one time, when the user says "finish". The root then merges into the main checkout's branch one
+     time, after the user's yes (Branches and Merges).
 7. **Make the root branch** `<type>/<effort>` after the yes. Use the worktree that the app made for the session, and
    rename its branch: `git branch -m <type>/<effort>` (Worktrees). Make a worktree, with the root branch from the
    main checkout's branch, only when the session has none. Then start the first slice with the

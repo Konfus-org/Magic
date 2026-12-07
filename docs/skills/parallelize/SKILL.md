@@ -47,7 +47,7 @@ together, as "Agree on a plan" of the [slice skill](../slice/SKILL.md) says:
 
 A slice of a swarm is what a coder writes and builds in one run of one hour. Give each slice:
 
-- Its mode, its validation level and its check.
+- Its mode and its check.
 - Its scope: the files and folders that it changes.
 - The slices that it waits for.
 
@@ -142,7 +142,7 @@ Do what each stopped worker needs, by its state:
 Merge one slice at a time, fixes first. In the worktree of the root:
 
 1. Run `git merge --no-ff <slice>`. If there is a conflict, run `git merge --abort`, and make the slice `conflict`.
-2. Run `tools/Scripts/Validate.ps1 -Only Build`, if the validation level of the slice has a build (PROJECT.md
+2. Run `tools/Scripts/Validate.ps1 -Only Build`, if the slice changes a file that Magic builds or loads (PROJECT.md
    "Validation"). If it fails, run `git reset --keep ORIG_HEAD`, and make the slice `broken`, with the error.
 3. If it builds, run `git worktree remove`, then `git branch -d`. Then do [Follow-ups](#follow-ups).
 
@@ -214,7 +214,8 @@ does not name.
 
 ## Finish the root
 
-When QA gives `PASS`, use the [finish skill](../finish/SKILL.md) on the root yourself, in its worktree.
+When QA gives `PASS`, use the [finish skill](../finish/SKILL.md) on the root yourself, in its worktree. The root
+has the QA size of the plan: a Big root also gets human QA.
 
 - Its cleanup and QA are done, unless a fix changed the root. A pull with no conflict needs no new QA.
 - Make each comment of the user's review a fix slice.

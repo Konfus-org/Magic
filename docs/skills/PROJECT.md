@@ -9,26 +9,43 @@ Work moves one slice at a time, and the conversation holds the plan. A swarm dif
 
 | Size | What counts | Process |
 | --- | --- | --- |
-| Normal | Anything larger than a Small change (AGENTS.md) | In plan mode up to the user's yes, unless the slice is in a plan that the user agreed to. Then the work up to the user's review |
+| Normal | Each request, a Small change (AGENTS.md) included | In plan mode up to the user's yes, unless the slice is in a plan that the user agreed to. Then each slice with the fast check, and the finish pass when the user says "finish" |
 | Sweeping | A multi-file change to the architecture or the data flow | Never one task: a list of slices that you propose in the chat (the slice skill) |
 
 - **One slice is one task.** A single slice is one branch in one worktree. The slices of an effort that run one
   after the other are commits on the effort's root branch, in the root's worktree. Only a slice that runs at the same
   time as another, as a swarm's worker does, gets its own branch and worktree, and merges into the root. No slice of
   an effort merges into the main checkout's branch ([Branches and Merges](#branches-and-merges)).
-- **Iterate on the narrowest check.** While building, run one step of `tools/Scripts/Validate.ps1`, one test project
-  or one sample.
+- **The fast check.** After each slice that changes code or assets, run `tools/Scripts/Validate.ps1 -Only Build`. A
+  slice of docs, comments or tool files alone runs no build (Validation). For a changed shader, also
+  read the log of one headless run that compiles it (the rendering skill, Verification loop). Then commit and start
+  the next slice. A slice runs no tests, no QA, no screenshots, no visual tests and no review: these run one time,
+  in the finish skill, when the user says "finish".
 - **Slice size limit:** one logical change: one area or one seam between two, one runnable check that shows it
   works, and reviewable in about 15 minutes. The number of changed lines is not a limit. A request that needs "and"
   more than once, or a design doc first, is too big: say so and propose the split.
 - **Check for drift.** Before each slice, check it against the goal and the decisions agreed in the conversation. Say
   so if it does not serve them.
 - **Go on through the approved list.** Once a slice is in the root branch, start the next slice of the list that the
-  user approved. When no approved slice is left, finish the root branch (the finish skill). Never start a slice that
-  the user did not approve.
+  user approved. When no approved slice is left, ask the user if you can finish (the finish skill). Never start a
+  slice that the user did not approve.
 - **Keep the context small.** Start the next slice in the same session while the context is below 40%, where the status
   line starts to warn. Otherwise give its brief to paste after `/clear`, and stop. When compacting, keep the slice list,
-  the current slice, its worktree path, the files it changed and its `-Change` level.
+  the current slice, its worktree path, the files it changed and the QA size.
+
+### QA size
+
+The plan names the QA size of the branch, and the user's yes to the plan confirms it. The finish skill reads it.
+
+| Size | What counts | Agent QA | Human QA |
+| --- | --- | --- | --- |
+| Small | Docs and tool files alone, or one code file with 20 changed lines or fewer, with no public API change and no new dependency | No | No |
+| Medium | More than Small, with no behaviour that a person must try | Yes | No |
+| Big | A new feature, a behaviour change that a person can run, play or see, or a change at the `Visual` level | Yes | Yes |
+
+Human QA is the user's test of the branch, from a test sheet that the agent writes (the finish skill). The merge
+guard lets a branch merge with no agent QA only when its diff is Small by the rule of this table (Agent hooks). The
+guard counts only files and lines: the plan, not the guard, rules out a public API change or a new dependency.
 
 ## Modes
 
@@ -144,8 +161,9 @@ This is a hard rule. Each agent, skill and worker obeys it. No skill or plugin o
   - If the two changes cannot both stand, stop and ask the user.
 - **One merge at the end.** A branch merges when the whole feature is complete, not when a part of it works. The
   session that owns the branch (the coordinator, or the session that ran the slices) then merges it into the main
-  checkout's branch one time, with the finish skill: after the cleanup branch pass, a QA `PASS`, the stamp and the
-  user's yes. The branch becomes one commit, so the main checkout's branch gets one commit for each single slice or
+  checkout's branch one time, with the finish skill: after the cleanup branch pass, a QA `PASS` (for a Medium or Big
+  branch), the stamp, human QA (for a Big branch) and the user's yes. The branch becomes one commit, so the main
+  checkout's branch gets one commit for each single slice or
   effort.
 - **The user's yes.** An agent never merges into the main checkout's branch on its own. At the end, it asks in the chat
   if the branch is complete and if it can merge (the finish skill, "Ask for the merge"). Then it waits. Only a yes in
@@ -221,24 +239,24 @@ commits on a push, also the user's.
 
 ## Validation
 
-Validation means running what the change can affect. Pick the lowest `-Change` level that covers the change, or the
-higher one when unsure:
+Validation means running what the change can affect. `tools/Scripts/AgentTaskComplete.ps1` picks the level from the
+diff against the merge target:
 
-| `-Change` | For | Runs |
+| Level | For | Runs |
 | --- | --- | --- |
 | `Docs` | Markdown, comments, docstrings, and the tool files in `tools/Scripts/`, `.claude/`, `.githooks/` and `.github/` | Nothing. It only stamps the state |
-| `Code` | Anything that runs differently but draws the same, refactors and renames included | The build, the tests, every sample project headless |
-| `Visual` | Anything that can change what is drawn | The build, the tests, a screenshot of every sample project to look at. It prints the paths of the screenshots. It does not run the visual tests (the rendering skill) |
+| `Code` | Each other change of code or assets | The build, the tests, every sample project headless |
+| `Visual` | A `.slang` file, or a file in a rendering gem, the graphics gem, the shader compiler gem, `src/Core/Graphics/` or `src/Resources/Shaders/` | The build, the tests, a screenshot of every sample project to look at. It prints the paths of the screenshots, and that the visual tests must run (the rendering skill, The finish pass). Only this level runs the visual tests |
 
 - An engine change is a change to code, shaders or assets that Magic builds or loads. A change to tools, scripts,
   docs, skills or comments is not an engine change. Only an engine change gets a run of Magic. A change of Markdown,
   comments or docstrings alone runs no build, no test and no run of Magic, at any step of the work. The check of a
   tool file is that tool on a small input.
-- `tools/Scripts/AgentTaskComplete.ps1 -Change <level>` formats, runs the steps of `tools/Scripts/Validate.ps1` that
-  the level needs, and stamps the validated state. Run it one time, when QA's fixes are in, on the branch that merges
-  into the main checkout's branch: a single slice, or the root branch of an effort. Run it again only after a later
-  edit or pull. A state already stamped at that level returns at once. After a pull with no conflict, it runs only
-  the build.
+- `-Change <level>` asks for a level by hand, only when the user asks for it.
+- `tools/Scripts/AgentTaskComplete.ps1` formats, runs the steps of `tools/Scripts/Validate.ps1` that the level needs, and
+  stamps the validated state. Run it one time, in the finish skill, when QA's fixes are in, on the branch that merges
+  into the main checkout's branch: a single slice, or the root branch of an effort. Run it again only after a later edit
+  or pull. A state already stamped at that level returns at once. After a pull with no conflict, it runs only the build.
 - Merge into the main checkout's branch only once the script has stamped that exact state.
 - The build must have no errors, and no warnings but those of unused or unreachable code (`Directory.Build.props`).
   Fix a warning at its cause. If a warning does not apply, say so in your summary. Do not suppress it.
@@ -251,7 +269,7 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../TOOLS.md)).
 
 | Use | Command |
 | --- | --- |
-| Validate and stamp | `tools/Scripts/AgentTaskComplete.ps1 -Change <level>` |
+| Validate and stamp | `tools/Scripts/AgentTaskComplete.ps1` |
 | Validate | `tools/Scripts/Validate.ps1` builds, runs the tests, runs every sample project headless, then screenshots each and prints the paths |
 | Validate one step | `tools/Scripts/Validate.ps1 -Only Build`, `Test`, `Headless` or `Screenshot`, with `-Project` for one sample ([Tools](../TOOLS.md#validateps1)) |
 | Run the app | `tools/Scripts/Run.ps1 -Project <project> -Headless -Commands 'wait loaded', <commands>, 'exit'`. It exits `2` at the first error |
@@ -286,7 +304,8 @@ The agent hooks in `.claude/settings.json` refuse what breaks a rule, and each r
 
 - Each session, and each `/clear` or compaction, starts with the checkout and its merge target in context. If the
   branch's name breaks the rule in [Worktrees](#worktrees), it also starts with the instruction to rename it.
-- A `git merge` in the main checkout is refused until the branch has a stamp and a QA `PASS`. The guard reads the
+- A `git merge` in the main checkout is refused until the branch has a stamp and a QA `PASS`. A branch whose diff is
+  Small (QA size) needs no QA `PASS`. The guard reads the
   folder from a `git -C`, a `cd` or a `Set-Location` in the command.
 - A `git merge --squash`, and a `git commit` with `FORCE:` in its command line, ask the user each time.
 - An edit to a file in the main checkout is refused. Starting Claude Code with `MAGIC_ALLOW_MAIN_EDITS=1` allows it

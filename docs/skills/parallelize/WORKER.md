@@ -8,8 +8,8 @@ branch, the root branch, the decisions, and the other slices that run, with thei
 2. Follow the [slice skill](../slice/SKILL.md) from "Examine the request" to "Build", and each skill that
    the work needs, such as investigate, cleanup, profiling and timeouts. Do not use the finish skill. Do not merge
    your branch anywhere: the coordinator merges it.
-3. Build, then run the one check that the brief names, with its time limit, as the validation level of the brief
-   needs (PROJECT.md "Validation"). Build again after each edit, before the run that checks it.
+3. Build, then run the one check that the brief names, with its time limit. Build again after each edit, before the run
+   that checks it.
 4. Commit on your branch.
 
 ## Limits

@@ -79,6 +79,24 @@ function Get-ReviewStamp($checkout, [string] $branch) {
     return Join-Path (Join-Path $checkout.Common 'agent-review') (ConvertTo-BranchFileName $branch)
 }
 
+# Whether a branch is Small (docs/skills/PROJECT.md, QA size), and so merges with no QA: against its merge base with
+# $target, it changes no file that Magic builds or loads, or one such file by 20 lines or fewer. Markdown and the tool
+# files in tools/Scripts, .claude, .githooks and .github do not count.
+function Test-SmallBranch([string] $top, [string] $branch, [string] $target) {
+    $base = [string](Invoke-Git $top @('merge-base', $target, $branch))
+    if (-not $base) { return $false }
+    $code = @(Invoke-Git $top @('-c', 'core.quotePath=false', 'diff', '--numstat', '--no-renames', $base, $branch) | Where-Object {
+            $parts = $_ -split "`t", 3
+            $path = if ($parts.Count -eq 3) { $parts[2] }
+            $path -and $path -notlike '*.md' -and $path -notmatch '^(tools/Scripts|\.claude|\.githooks|\.github)/'
+        })
+    if ($code.Count -eq 0) { return $true }
+    if ($code.Count -gt 1) { return $false }
+    $added, $removed = ($code[0] -split "`t")[0, 1]
+    # A binary file shows - for both counts.
+    return $added -ne '-' -and ([int]$added + [int]$removed) -le 20
+}
+
 # The verdict of a QA report: the word on its last line that starts with VERDICT:, or nothing.
 function Get-Verdict([string] $report) {
     $found = [regex]::Matches($report, '(?m)^\s*VERDICT:\s*(PASS|FINDINGS)\b')

@@ -4,13 +4,15 @@ What an agent runs on completing a task: tools/Scripts/Format.ps1 on the change,
 change can affect needs, then a stamp of the exact state it validated, which a git merge in the main checkout needs.
 
 .DESCRIPTION
--Change says what the change can affect, and so what must run to show it works (docs/skills/PROJECT.md, Validation). Docs is a change
+The level says what the change can affect, and so what must run to show it works (docs/skills/PROJECT.md,
+Validation). The script picks it from the diff against the merge target, unless -Change names it. Docs is a change
 to nothing Magic builds or loads, such as Markdown, comments, docstrings and the tool files in tools/Scripts, .claude,
 .githooks and .github: nothing runs, no format among it, and the state is stamped at once. A change with another file is
 refused as Docs, unless every line it changes in a .cs or .slang file is a // comment. Code is any change to what runs, a refactor among them, as a rename can break a lookup by
 name that only a run finds: the tests run too, and the sample project headless. Visual is
-any change that can alter what is drawn: the samples run with a window through every domain instead, which load and
-render as the headless run does, ending in a screenshot of each to open and look at.
+a change to a .slang file or to the rendering code (Get-RenderingChanges), which can alter what is drawn: the samples run with a window through every domain instead, which load and
+render as the headless run does, ending in a screenshot of each to open and look at, and the visual tests must run
+after it (docs/skills/rendering/SKILL.md, The finish pass).
 
 The script first formats the change, so what is validated, stamped and reviewed is the formatted code, then runs those
 steps, and when all pass, stamps the checkout's state: the git tree of every file in it, tracked or new, as git add -A
@@ -27,22 +29,22 @@ its type.
 With -Hook it is a guard instead, for a tool hook that runs it before a command that merges, with the hook's input
 as JSON on stdin. A git merge in the main checkout passes when the merged branch's last commit has a stamp, so an edit
 after the run, or a pull of new work, needs a new run. It then runs .claude/hooks/ReviewGuard.ps1 in the same process,
-which needs the QA verdict of the branch to be PASS. Commits, and merges in a worktree, such as a slice into its
+which needs the QA verdict of the branch to be PASS, unless the branch is Small. Commits, and merges in a worktree, such as a slice into its
 root branch, pass (docs/skills/PROJECT.md, Branches and Merges). It exits 2 with the reason on stderr to refuse, which the agent is shown, and 0 to let the command run; any other
 command, or one it cannot place in a checkout, passes. Runs under pwsh and Windows PowerShell, from any directory.
 
 .PARAMETER Change
-What the change can affect, which picks what runs: Docs, Code or Visual.
+The level by hand, only when the user asks for one: Docs, Code or Visual. Without it, the script picks the level.
 
 .PARAMETER Hook
 Check the git merge the hook's input on stdin names, rather than validate.
 
 .EXAMPLE
-tools/Scripts/AgentTaskComplete.ps1 -Change Code
+tools/Scripts/AgentTaskComplete.ps1
 #>
 [CmdletBinding(DefaultParameterSetName = 'Validate')]
 param(
-    [Parameter(Mandatory, ParameterSetName = 'Validate', Position = 0)]
+    [Parameter(ParameterSetName = 'Validate', Position = 0)]
     [ValidateSet('Docs', 'Code', 'Visual')]
     [string] $Change,
     [Parameter(Mandatory, ParameterSetName = 'Hook')]
@@ -116,6 +118,14 @@ function Get-CodeChanges([string] $checkout) {
     } finally {
         $ErrorActionPreference = 'Stop'
     }
+}
+
+# The changed files that make a change Visual: a shader, or a file of the rendering gems, the graphics gem, the shader
+# compiler gem, the engine's graphics code or its shaders.
+function Get-RenderingChanges([string[]] $code) {
+    return @($code | Where-Object {
+            $_ -match '\.slang$' -or $_ -match '^src/(Gems/(Rendering|VulkanGraphics|SlangShaderCompiler)|Core/Graphics|Resources/Shaders)/'
+        })
 }
 
 # The stamp of a tree, as its level and its screenshots, or nothing when the tree has none. A stamp's first line is
@@ -197,6 +207,12 @@ if (-not $Hook) {
         Visual = @('Build', 'Test', 'Screenshot')
     }
 
+    if (-not $Change) {
+        $code = @(Get-CodeChanges $root)
+        $Change = if ($code.Count -eq 0) { 'Docs' } elseif (@(Get-RenderingChanges $code).Count -gt 0) { 'Visual' } else { 'Code' }
+        Write-Output "The diff makes this a $Change change."
+    }
+
     # A state stamped at this level or a higher one passed already.
     $tree = Get-CheckoutTree $root
     $stamped = Get-Stamp $root $tree
@@ -207,9 +223,9 @@ if (-not $Hook) {
     }
 
     if ($Change -eq 'Docs') {
-        $code = @(Get-CodeChanges $root)
+        if ($PSBoundParameters.ContainsKey('Change')) { $code = @(Get-CodeChanges $root) }
         if ($code.Count -gt 0) {
-            Write-Output "FAILED: a Docs change holds only Markdown, comments and tool files, and these files change more: $($code -join ', '). Run it with -Change Code or Visual."
+            Write-Output "FAILED: a Docs change holds only Markdown, comments and tool files, and these files change more: $($code -join ', '). Run it without -Change."
             exit 1
         }
         Set-Stamp $root $tree @('Docs')
@@ -252,6 +268,9 @@ if (-not $Hook) {
     if ($screenshots.Count -gt 0) {
         Write-Output 'Open each screenshot and look at what it shows before reporting the task complete:'
         foreach ($path in $screenshots) { Write-Output "  $path" }
+    }
+    if ($Change -eq 'Visual') {
+        Write-Output 'Now run the visual tests against the control and get the blind review (docs/skills/rendering/SKILL.md, The finish pass).'
     }
     exit 0
 }
@@ -301,5 +320,5 @@ if (Test-Path (Get-StampPath $top $tree)) {
     exit $LASTEXITCODE
 }
 
-[Console]::Error.WriteLine("$branch as its last commit has it was never validated: run tools/Scripts/AgentTaskComplete.ps1 -Change with what the change can affect in the worktree of $branch, open any screenshot it prints and look at it, then try again (docs/skills/PROJECT.md, Branches and Merges). An edit after the run, or a pull of new work, needs a new run.")
+[Console]::Error.WriteLine("$branch as its last commit has it was never validated: run tools/Scripts/AgentTaskComplete.ps1 in the worktree of $branch, open any screenshot it prints and look at it, then try again (docs/skills/PROJECT.md, Branches and Merges). An edit after the run, or a pull of new work, needs a new run.")
 exit 2

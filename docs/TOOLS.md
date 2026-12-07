@@ -88,14 +88,15 @@ before you report it as a failure.
 
 ## AgentTaskComplete.ps1
 
-Runs `Format.ps1`, then the steps of `Validate.ps1` that the `-Change` level needs. If the steps pass, it stamps the
-exact files of the checkout with the level. The levels, when to run the script and what a stamped state skips are in
-[Validation](skills/PROJECT.md#validation). The script adds these:
+Picks the level from the diff, runs `Format.ps1`, then the steps of `Validate.ps1` that the level needs. If the steps
+pass, it stamps the exact files of the checkout with the level. `-Change` names the level by hand. The levels, when to
+run the script and what a stamped state skips are in [Validation](skills/PROJECT.md#validation). The script adds these:
 
 - If the change touches only files in sample folders, Markdown aside, only those samples run.
 - At the `Docs` level, a `.cs` or `.slang` file passes when each changed line is a `//` comment. The script refuses a
   change that has a file outside the level.
 - A stamp at a higher level counts as a stamp at the level.
+- At the `Visual` level, it ends with the instruction to run the visual tests.
 - The run of only the build is for a pull that git merged with no conflict, of a stamped state into a stamped state.
 
 ## Run.ps1

@@ -9,5 +9,4 @@
    more than it saves. Delete or sharpen a rule before you add one.
 3. **Propose three edits or fewer.** For each edit, give the file, the lines before and after, and what the edit
    would have prevented. Do not propose an edit about one task only, or about taste that the docs already cover.
-4. When the user approves, make the edits as a slice ([slice skill](../slice/SKILL.md)), at the lowest `-Change`
-   level that covers them.
+4. When the user approves, make the edits as a slice ([slice skill](../slice/SKILL.md)).

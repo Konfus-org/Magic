@@ -6,7 +6,7 @@ reject rule are in [FAULTS.md](FAULTS.md). How the tools measure is in
 
 | The work | Start with |
 | --- | --- |
-| A change to the renderer, a shader, a material or the light of a scene | [First run](#first-run), then [The loop](#the-loop) |
+| A change to the renderer, a shader, a material or the light of a scene | [The loop](#the-loop), then [The finish pass](#the-finish-pass) |
 | A picture that looks wrong | Its fault in [FAULTS.md](FAULTS.md), then the [investigate skill](../investigate/SKILL.md) |
 | GPU time, VRAM or frame time | The [profiling skill](../profiling/SKILL.md). The GPU time row has no limit |
 | A review, a plan or a question | [The ranked rules](#the-ranked-rules) and [Rules from past faults](#rules-from-past-faults). Name the view, the hour and the file you read |
@@ -106,10 +106,11 @@ and Nanite.
 
 ## First run
 
-Run these four commands in this order, each with a time limit ([timeouts skill](../timeouts/SKILL.md)):
+[The finish pass](#the-finish-pass), and a slice that looks for the cause of a picture fault, run these four
+commands in this order, each with a time limit ([timeouts skill](../timeouts/SKILL.md)):
 
 ```powershell
-# 1. Before you change code: the control, the merge target's code on this machine, 3 times, from a worktree of its
+# 1. The control: the merge target's code on this machine, 3 times, from a worktree of its
 #    own (The tools). Keep the folder that it prints, Screenshots/Reference/<date>-<time>-<commit>, until the merge
 #    target moves.
 tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Tier Quick -Repeat 3 -Configuration Optimize
@@ -131,20 +132,30 @@ Read these files of each view and hour of a run, in this order:
 
 ## The loop
 
-1. Run the control, and keep its folder ([First run](#first-run)).
-2. Find the cause with the [investigate skill](../investigate/SKILL.md), and with two stricter rules:
+A slice of rendering work gets only the fast check: the [Verification loop](#verification-loop). The visual tests,
+the control and the blind review run one time, in [The finish pass](#the-finish-pass), when the user says "finish".
+
+1. Find the cause with the [investigate skill](../investigate/SKILL.md), and with two stricter rules:
    - Do not fix from the code alone. Each cause comes from a run that turned off one stage at a time and saw the
      fault go.
    - Measure each stage alone against the reference where you can: the term rows and the `terms/` crops do this for
      the albedo, the normals and the indirect diffuse light.
-3. Change one thing ("Ported techniques only", "No hacks"). One fix changes one thing. Commit it
-   alone.
-4. Do the [Verification loop](#verification-loop).
-5. Run the Quick tier against the control for each view and hour that the fix can change, and look at the crops and
-   the pictures. If a row is WORSE or you see a fault, change again.
-6. Before you show the work, run the Full tier for every view and hour, and get
-   [the blind review](#the-blind-review).
-7. Give the [Report](#report), with the pictures and the table, for the user's review.
+
+   A slice whose goal is to find the cause of a picture fault can run the Quick tier of one view and hour, as in
+   [First run](#first-run). That measurement is the work of the slice. Other slices run no visual tests.
+2. Change one thing ("Ported techniques only", "No hacks"). One fix changes one thing. Commit it alone.
+3. Do the [Verification loop](#verification-loop), and start the next slice.
+
+## The finish pass
+
+The [finish skill](../finish/SKILL.md) starts it when `tools/Scripts/AgentTaskComplete.ps1` validates the branch at
+the `Visual` level: the branch changed a shader or rendering code.
+
+1. Run the control from a worktree of the merge target's code ([First run](#first-run)).
+2. Run the Quick tier against the control for each view and hour that the branch can change, and look at the crops
+   and the pictures. If a row is WORSE or you see a fault, fix its cause in a slice, and run again.
+3. Run the Full tier for every view and hour, and get [the blind review](#the-blind-review).
+4. Give the [Report](#report), with the pictures and the table, for the user's review.
 
 | Step | Time, measured on this machine |
 | --- | --- |
@@ -156,7 +167,7 @@ Read these files of each view and hour of a run, in this order:
 
 ## Verification loop
 
-Do these for each change to rendering code, shaders included.
+Do these for each slice that changes rendering code, shaders included. It is the fast check of the slice.
 
 1. **Read the [Engine invariants](VALUES.md#engine-invariants).** A change to one row is a sweeping change and the
    user's decision.
@@ -173,7 +184,8 @@ Do these for each change to rendering code, shaders included.
 5. **Capture, when the cause is inside a pass** and neither the validation nor the debug view names a cause:
    `tools/Scripts/Capture.ps1`, then `tools/Scripts/ReadCapture.ps1`. Follow the recipe for the fault in
    [RenderDoc capture](../../DEBUGGING.md#renderdoc-capture).
-6. **Run the visual tests against the control**, and read [FAULTS.md](FAULTS.md) again.
+
+The visual tests against the control run in [The finish pass](#the-finish-pass), not here.
 
 ## Agent rules
 
@@ -265,8 +277,8 @@ These keep a measurement honest ([Measurement faults](FAULTS.md#measurement-faul
 - **Measure in Optimize, never in Debug.** The waits count frames, and a Debug build runs at about a third of the
   frame rate. Give the control and the change the same `-Configuration Optimize`. Validate in a run of its own
   (`-Validate`). The one number from a Debug build is its frame time, for "Hold the frame budget" and the report.
-- **The run of a change is the next control.** Run a change that you commit with `-Repeat 3`. The next change on
-  the same branch uses that folder as its control.
+- **The last run is the next control.** Run the Quick tier of the finish pass with `-Repeat 3`. A fix in the same
+  finish pass uses that folder as its control.
 - **Iterate at one hour, then run every hour once.** Run the hours that the change can alter at the end of the
   change, before you show it.
 - **Read the GPU time in a run of its own.** Runs share the GPU while `MAGIC_RUN_SLOTS` is more than 1, so the GPU

@@ -12,8 +12,8 @@ has the detail.
 - **New work starts with a skill.** A change uses the slice skill, a larger effort the kickoff skill. Understand the
   problem first. Then enter plan mode, ask the questions together, and wait for the user's yes to the plan before the
   first edit.
-- **A Small change starts after its brief,** with no wait: one file, about 20 lines or fewer, no public API change
-  and no new dependency. So does a slice of a plan that the user agreed to.
+- **Each request gets the plan,** a Small change too (QA size). A slice of a plan that the user agreed to starts
+  with no wait.
 - **A decision that is hard to reverse needs the user's yes:** a public API, a file format, a new dependency or gem,
   the architecture (Decisions).
 - **Work in a worktree.** Use the one that the app made, or make one before the first edit, also when the task
@@ -21,15 +21,17 @@ has the detail.
 - **Name the branch `<type>/<feature>`,** such as `fix/material-cache-leak`. If the app made the branch, rename it
   before the first commit (Worktrees).
 - **One merge at the end, on the user's yes.** A branch merges when the whole feature is complete, not when a part
-  of it works. Never merge on your own. At the end, after the cleanup branch pass, a QA `PASS` and the stamp, ask
+  of it works. Never merge on your own. At the end, after the cleanup branch pass, QA and the stamp, ask
   the user in the chat if the feature is complete and if you can merge, and wait. Only a yes in the chat approves
   the merge: a review with no comments does not. Work that the user adds goes on the same branch (the finish skill,
   Branches and Merges). Push only to `dev`, never to `main`.
 - **Fix the cause.** Do not make a test weaker, skip it or delete it, do not suppress a warning, and do not hide a
   fault.
 - **Stop and report** when the same fix failed two times, or when the work leaves the brief (When Blocked).
-- **Pick the lowest `-Change` level** that covers the change. A change of docs or comments alone runs no build, no
-  test and no run of Magic (Validation).
+- **Slices are fast, the checks come at the end.** After the plan's yes, each slice gets only the fast check: the
+  build, then a commit. Cleanup, QA, the tests, the visual tests and the user's review run one time, when the user
+  says "finish". QA runs only for a Medium or Big branch, human QA only for a Big branch, and the visual tests only
+  when the script validates at the `Visual` level (Slices, QA size, Validation).
 - **Post the status.** Post it in a code block with a progress bar, when a step finishes and at the end of each
   turn that leaves work open (Status).
 - **Start Magic only with the scripts** (Commands). Give each command a time limit (the timeouts skill).
@@ -79,13 +81,15 @@ Use the words in the glossary only with their meanings there.
 | --- | --- |
 | slice | One task: its own branch and worktree, or its commits on the root branch of an effort (the slice skill). |
 | effort | Work of more than one slice for one goal, on one root branch (the kickoff skill). |
-| brief | The short statement of a slice: its goal, mode, scope, check and `-Change` level. |
+| brief | The short statement of a slice: its goal, mode, scope, check and QA size. |
 | main checkout | The first checkout of the repository. Agents do not edit in it. |
 | worktree | The git worktree that one branch is built in: the one that the app made, or one under `Magic-worktrees/`. |
 | merge target | The branch that a branch merges into: its root branch for a slice of an effort, otherwise the branch of the main checkout. |
 | stamp | The record that `tools/Scripts/AgentTaskComplete.ps1` validated an exact state. |
 | the user's review | The check of a slice by the user, in plannotator or in the chat. |
 | QA | The check of a branch before it merges: it ranks bugs, rejects hacks and fixes nothing (the qa skill). |
+| human QA | The user's test of a Big branch, from the test sheet that the agent writes (the finish skill). |
+| QA size | Small, Medium or Big: which QA a branch gets (PROJECT.md, QA size). |
 | root branch | The one branch of an effort. Its slices go into it, and it merges into the main checkout's branch one time, at the end. |
 | gem | A plugin: a part of the engine that a project adds or replaces. |
 | hook | A method that the engine calls on a gem each frame (Code Standards). |

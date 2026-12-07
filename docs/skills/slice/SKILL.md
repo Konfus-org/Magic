@@ -19,7 +19,7 @@ The sections that this skill names are in [PROJECT.md](../PROJECT.md).
    ## Slice: <verb + what the user can see or run>
    Mode: spike | prototype | production
    Time-box: <one session, or less>
-   Validation level: <level>
+   QA size: Small | Medium | Big
 
    Goal: <one sentence>
    Serves: <the larger goal that it helps>
@@ -27,20 +27,21 @@ The sections that this skill names are in [PROJECT.md](../PROJECT.md).
    In scope: <the files and folders that it changes>
    Out of scope: <the next step that you will not do, by name>
 
-   Works when: <one check: a command, a sample and what it shows, or a test name. For docs or comments alone: none>
-   /goal (only when it fits): /goal <end state> - shown by tools/Scripts/AgentTaskComplete.ps1 -Change <level> and QA
+   Works when: <one check: a command, a sample and what it shows, or a test name. QA runs it at the finish. For docs
+   or comments alone: none>
+   /goal (only when it fits): /goal <end state> - shown by tools/Scripts/AgentTaskComplete.ps1 and QA
    in a fresh context returning VERDICT: PASS - <what must not change> - or stop after <n> turns
    ```
 
    Add the `/goal` line only when the slice needs many turns to get to an end state in the transcript. Do not add it
    when the slice needs decisions from the user. Give the reason in one sentence. Only the user can type the line.
-4. **Agree on a plan.** If the change is Small ([AGENTS.md](../../../AGENTS.md)), or the slice is in a plan or a list
-   that the user agreed to, write the brief in the chat and go to the next step. If not:
+4. **Agree on a plan.** Each request goes through plan mode, also a Small change, so that you understand the
+   assignment before you build. A slice of a plan or a list that the user agreed to skips this step.
    1. Enter plan mode.
    2. Ask all the questions whose answer changes the path together, four or fewer, with the multiple-choice prompt
       of the tool.
-   3. Write the brief and the plan in the plan file. The plan is the path that you will take, and the alternatives
-      if there are any.
+   3. Write the brief, the list of slices and the QA size of the branch (QA size, in PROJECT.md) in the plan file.
+      The plan is the path that you will take, and the alternatives if there are any.
    4. Exit plan mode for the user's yes. Do not edit until the user agrees to the plan.
 
    The user's yes is the approval to build all that the plan covers, up to the user's review. Do not propose, plan
@@ -63,8 +64,8 @@ The sections that this skill names are in [PROJECT.md](../PROJECT.md).
         worktree, with a branch from the main checkout's branch, only when the session has none.
    2. Build the slice. Check a position, height or size that you work out from data against the running engine
       (`query`, a probe or a screenshot) before a later step depends on it.
-6. **When the slice is built:**
-   - For a single slice, use the [finish skill](../finish/SKILL.md).
-   - For a slice of an effort, run its "Works when" check and commit on the root branch. Start the next approved
-     slice in the same worktree. When the last one is in, use the [finish skill](../finish/SKILL.md) on the root
-     branch.
+6. **Check fast, commit, go on.** A slice gets only the fast check (Slices, "The fast check"): no QA, no tests, no
+   screenshots, no visual tests and no review. Commit, post one line in the chat, and start the next approved slice
+   in the same worktree.
+7. **Finish when the user says so.** Use the [finish skill](../finish/SKILL.md) when the user says "finish", or
+   when no approved slice is left and the user then agrees. The slow checks run there, one time for all the slices.
