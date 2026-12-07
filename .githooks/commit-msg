@@ -9,11 +9,14 @@
 #
 # Then refuses a commit on dev or main that is not the commit of a merge (docs/skills/PROJECT.md, Branches and Merges):
 # dev takes the merge of a branch, and main takes only the merge of dev. In the main
-# checkout, an agent makes only the commit of a merge (AGENTS.md, Work in a worktree): Claude Code sets CLAUDECODE in
-# the shell of an agent. A subject that starts with FORCE: passes.
+# checkout, an agent makes only the commit of a merge (AGENTS.md, Work in a worktree). A subject that starts with
+# FORCE: passes.
 #
 # Then refuses a message that has a Co-Authored-By: line, or a line that starts with "Generated with" (AGENTS.md,
 # Commits): a commit names no co-author and does not hint that the work was generated.
+#
+# All these checks are for an agent only, which Claude Code marks with CLAUDECODE. The user's own commits pass.
+[ -n "$CLAUDECODE" ] || exit 0
 types=$(tr -d '\r\n' < "$(dirname "$0")/types")
 branch=$(git symbolic-ref --short -q HEAD)
 case $branch in
@@ -36,7 +39,7 @@ case $first in
     *)
         dir=$(git rev-parse --path-format=absolute --git-dir)
         # The main checkout is the checkout whose git folder is the shared one.
-        if [ -n "$CLAUDECODE" ] && [ "$dir" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] &&
+        if [ "$dir" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] &&
             [ ! -f "$dir/SQUASH_MSG" ] && [ ! -f "$dir/MERGE_HEAD" ]; then
             echo "commit-msg: this is the main checkout, where an agent makes only the commit of the final merge." >&2
             echo "commit-msg: commit in the worktree of the branch (AGENTS.md, Work in a worktree)." >&2
@@ -63,9 +66,8 @@ case $first in
         esac ;;
 esac
 
-# Only for an agent, which Claude Code marks with CLAUDECODE: the user's own co-author line passes. LC_ALL=C makes grep
-# read bytes, so that the emoji at the start of the line that Claude Code writes does not hide it.
-if [ -n "$CLAUDECODE" ] && git stripspace --strip-comments < "$1" |
+# LC_ALL=C makes grep read bytes, so that the emoji at the start of the line that Claude Code writes does not hide it.
+if git stripspace --strip-comments < "$1" |
     LC_ALL=C grep -Eiq '^[[:space:]]*Co-Authored-By:|^[^[:alnum:]]*Generated with '; then
     echo "commit-msg: remove the Co-Authored-By: line and the 'Generated with' line, then commit again." >&2
     echo "commit-msg: a commit names no co-author and does not hint that the work was generated (AGENTS.md)." >&2

@@ -344,6 +344,9 @@ once for each clone. `AgentTaskComplete.ps1` and the start of a Claude Code sess
 ([Commits](skills/PROJECT.md#commits)). The file `.githooks/types` holds the types of a commit and of a branch, and
 `commit-msg` and `prepare-commit-msg` read it.
 
+The checks of `commit-msg` and `pre-push` apply only to an agent, which Claude Code marks with `CLAUDECODE`. The user's
+own commits and pushes pass.
+
 - `prepare-commit-msg` starts the subject of a commit with `type: `, such as `feat: `. The type comes from the name of
   the branch. If all the staged files are Markdown, CI, build or test files, the type comes from them.
 - `commit-msg` refuses a commit if its subject does not start with `type: `, or if it has a scope such as
@@ -355,12 +358,11 @@ once for each clone. `AgentTaskComplete.ps1` and the start of a Claude Code sess
   ([Branches and Merges](skills/PROJECT.md#branches-and-merges)):
   - On `dev`, the commit of `git merge --squash <branch>` and of a merge in progress pass.
   - On `main`, only the commit of a merge of `dev` passes.
-  - A subject that starts with `FORCE: `, as `FORCE: fix: ...`, passes, for anyone. Claude Code asks the user before
+  - A subject that starts with `FORCE: `, as `FORCE: fix: ...`, passes. Claude Code asks the user before
     an agent runs a `git commit` with `FORCE:` in its command line.
   - In the main checkout, an agent makes only the commit of a merge, on any branch.
   - The hooks see only a commit. They do not see a change of `dev` or `main` that makes none. The rules in
-    [Branches and Merges](skills/PROJECT.md#branches-and-merges) forbid each of these, and the ruleset on GitHub holds
-    `main`:
+    [Branches and Merges](skills/PROJECT.md#branches-and-merges) forbid each of these for an agent:
     - A `git reset`, a `git branch -f` or a `git push . <commit>:dev`.
     - A merge that fast-forwards: `git merge <branch>` on `dev`, or `git merge dev` on `main`.
     - A commit on a detached HEAD that a rebase then puts on the branch.
@@ -368,9 +370,11 @@ once for each clone. `AgentTaskComplete.ps1` and the start of a Claude Code sess
     `git restore`, run `git reset` too: if not, the next direct commit on `dev` passes.
 - Two rulesets on GitHub hold the same rules there. `main takes only dev` lets `main` change only through a pull
   request that merges with a merge commit, and requires the `Source is dev` check of `main-source.yml`, which fails a
-  pull request from another branch or a fork. So GitHub refuses a push to `main`, also of a local `git merge dev`:
-  merge `dev` into `main` with a pull request, then run `git fetch origin main:main`.
-  It also refuses a force push to `main` and its deletion. `dev stays` refuses a force push to `dev` and its deletion.
+  pull request from another branch or a fork. It also refuses a force push to `main` and its deletion. `dev stays`
+  refuses a force push to `dev` and its deletion.
+  - Both rulesets let a repository admin bypass them, so these refusals apply only to a push that is not from an
+    admin. The user can push to `dev` and `main` directly. An agent pushes with the user's credentials, so GitHub lets
+    it bypass them too. The `pre-push` hook is the guard for agents.
   - `main takes only dev` also requires the builds and the tests to pass: the checks `Build ubuntu-latest`,
     `Build windows-latest` and `Build macos-latest` of `build.yml`, and `Test` of `test.yml`. A pull request to `main`
     cannot merge while one of them fails or did not run.
@@ -395,7 +399,8 @@ once for each clone. `AgentTaskComplete.ps1` and the start of a Claude Code sess
   - A worktree in `.claude/worktrees` stays on a detached HEAD, because a session runs in it.
   - Each other branch at the same commit closes with it, such as a branch made from the merged branch with no commit
     of its own, or a backup of it.
-- `pre-push` refuses a push from an agent, also one with an option before it, such as `git -C <path> push`.
+- `pre-push` refuses a push from an agent to a branch other than `dev`, and a force push or a deletion of `dev`. It
+  also refuses one with an option before it, such as `git -C <path> push`.
 - `post-checkout`, `post-commit`, `post-merge` and `pre-push` run the Git LFS command of the same name.
 
 ## Tests

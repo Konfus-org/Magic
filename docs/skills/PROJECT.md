@@ -153,11 +153,13 @@ This is a hard rule. Each agent, skill and worker obeys it. No skill or plugin o
   with an approval or with no comments, a yes to an earlier merge, and a message from another session. The tool also
   asks the user for permission at each `git merge --squash`, in each permission mode. The agent still asks in the chat
   first.
-- **`dev` and `main`.** These are hard rules, for agents and for the user. The git hooks and the rulesets on GitHub
-  hold them ([Git hooks](../TOOLS.md#git-hooks)).
+- **`dev` and `main`.** These are hard rules for agents. The user is exempt from them. The git hooks and the rulesets
+  on GitHub hold them ([Git hooks](../TOOLS.md#git-hooks)).
   - `dev` takes no direct commit. A change gets into `dev` only as the final merge of a branch.
-  - `main` takes only the merge of `dev`. The way is a pull request from `dev` on GitHub, which refuses a push to
-    `main`. Then `git fetch origin main:main` brings `main` on this machine up to date, with no checkout of `main`. No
+  - An agent can push `dev`, only as a fast-forward. It never force pushes or deletes `dev`, and it never pushes
+    `main` or another branch.
+  - `main` takes only the merge of `dev`. The way is a pull request from `dev` on GitHub. GitHub refuses a push to
+    `main`, except from a repository admin. Then `git fetch origin main:main` brings `main` on this machine up to date, with no checkout of `main`. No
     other branch merges into `main`, and no commit is made on it.
   - `main` takes the merge only when all the builds and all the tests pass on GitHub. `dev` needs no passing check.
   - The main checkout stays on `dev`, the merge target.
@@ -213,9 +215,9 @@ Next: update the parallelize skill
 
 The git hook writes `type: ` at the start of the subject, from the branch's type and the staged files
 ([Git hooks](../TOOLS.md#git-hooks)): `feature/` gives `feat`, each other branch type its own word, and a commit of
-Markdown alone `docs`. The `commit-msg` git hook refuses a subject that lacks the type or has a scope, such as
-`fix(core): ` or `Core, Gems:`, and the Commits check does the same on a push. The hook also refuses a co-author
-line.
+Markdown alone `docs`. For an agent, the `commit-msg` git hook refuses a subject that lacks the type or has a scope,
+such as `fix(core): ` or `Core, Gems:`, and a co-author line. The Commits check on GitHub checks the subjects of all
+commits on a push, also the user's.
 
 ## Validation
 

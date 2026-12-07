@@ -24,7 +24,7 @@ has the detail.
   of it works. Never merge on your own. At the end, after the cleanup branch pass, a QA `PASS` and the stamp, ask
   the user in the chat if the feature is complete and if you can merge, and wait. Only a yes in the chat approves
   the merge: a review with no comments does not. Work that the user adds goes on the same branch (the finish skill,
-  Branches and Merges). Never push.
+  Branches and Merges). Push only to `dev`, never to `main`.
 - **Fix the cause.** Do not make a test weaker, skip it or delete it, do not suppress a warning, and do not hide a
   fault.
 - **Stop and report** when the same fix failed two times, or when the work leaves the brief (When Blocked).
