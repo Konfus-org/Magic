@@ -30,23 +30,12 @@ internal sealed class Gems : Disposable
     /// </summary>
     private static readonly string[] _hookNames = Enum.GetNames<Hook>();
 
-    private readonly App _app;
-
-    private readonly World _world;
-
-    private readonly RuntimeStates _states;
-
     private readonly List<LoadedGem> _loaded = [];
 
     /// <summary>
     /// Each gem that started, in the order of the project's list, as <c>query gems</c> prints it.
     /// </summary>
     private readonly JsonArray _started = [];
-
-    /// <summary>
-    /// The debug views that the gems register, which the gems take as a service and the console shows.
-    /// </summary>
-    private readonly DebugViews _debugViews = new();
 
     private readonly Rendering _rendering;
 
@@ -63,11 +52,11 @@ internal sealed class Gems : Disposable
     /// <summary>
     /// Registers the gems <paramref name="listed"/> with <paramref name="services"/>, their code with
     /// <paramref name="assemblies"/>, and makes the gems through the provider built from those. What a gem brings is
-    /// registered before it is made, so its constructor can find it: its folder of assets, its asset types and its code,
-    /// which goes when it does. Then the gem is set up: the app's window for as long as it lasts
-    /// when it provides one, the world's ECS, its settings, its runtime state, its place on the log when it is a sink, the asset types it
-    /// reads and writes, and its part of the frame; and, once every gem is made, its hooks into domain loading, unless
-    /// it can never render.
+    /// registered before it is made, so its constructor can find it: its folder of assets, its asset types and its
+    /// code, which goes when it does. Then the gem is set up: the app's window for as long as it lasts when it provides
+    /// one, the world's ECS, its settings, its runtime state, its place on the log when it is a sink, the asset types
+    /// it reads and writes, and its part of the frame; and, once every gem is made, its hooks into domain loading,
+    /// unless it can never render.
     /// </summary>
     [SuppressMessage(
         "Design",
@@ -86,15 +75,13 @@ internal sealed class Gems : Disposable
         World world
     )
     {
-        _app = app;
-        _states = states;
-        _world = world;
-        _rendering = new Rendering(_debugViews);
-        services.AddSingleton(_debugViews);
+        // The debug views that the gems register, which the gems take as a service and the console shows as
+        // DebugViews.All and DebugViews.Shown.
+        DebugViews debugViews = new();
+        _rendering = new Rendering(debugViews);
+        services.AddSingleton(debugViews);
         services.AddSingleton<IRuntimeStateReader>(states);
-
-        // The console's DebugViews.All and DebugViews.Shown.
-        Track(states.Register(_debugViews));
+        Track(states.Register(debugViews));
         List<RegisteredGem> registered = GemRegistry.Register(assemblies, files, listed, services);
 
         // Never disposed, since its singletons are the gems, which Dispose ends.
@@ -154,18 +141,18 @@ internal sealed class Gems : Disposable
                 loaded.Ends.Add(assets.Register(part));
 
                 // The part is an IWindow in any mode, but a headless run has no window.
-                if (part is IWindow window && !_app.IsHeadless)
+                if (part is IWindow window && !app.IsHeadless)
                 {
-                    _app.Window = window;
+                    app.Window = window;
 
                     // The window is the gem's, which can't unload while the app holds it.
-                    loaded.Ends.Add(new Subscription(() => _app.Window = null));
+                    loaded.Ends.Add(new Subscription(() => app.Window = null));
                 }
 
                 if (part is IPlatform platform)
                 {
-                    _app.Platform = platform;
-                    loaded.Ends.Add(new Subscription(() => _app.Platform = null));
+                    app.Platform = platform;
+                    loaded.Ends.Add(new Subscription(() => app.Platform = null));
                 }
 
                 // A gem whose settings can't be listed still runs by them; only the console and tools can't reach them.
@@ -189,7 +176,7 @@ internal sealed class Gems : Disposable
                 {
                     try
                     {
-                        loaded.Ends.Add(_states.Register(state));
+                        loaded.Ends.Add(states.Register(state));
                     }
                     catch (InvalidOperationException ex)
                     {
@@ -200,16 +187,16 @@ internal sealed class Gems : Disposable
                 commands.Add(part);
 
                 if (part is IEcs ecs)
-                    loaded.Ends.Add(_world.Register(ecs));
+                    loaded.Ends.Add(world.Register(ecs));
 
                 if (part is ISaveSerializer serializer)
-                    loaded.Ends.Add(_world.Register(serializer));
+                    loaded.Ends.Add(world.Register(serializer));
 
                 if (part is IDebugUI debugUI)
-                    loaded.Ends.Add(_world.Register(debugUI));
+                    loaded.Ends.Add(world.Register(debugUI));
 
                 if (part is IHookIntoWorldSave saving)
-                    loaded.Ends.Add(_world.Register(saving));
+                    loaded.Ends.Add(world.Register(saving));
 
                 // A gem that makes what another makes, or closes a cycle, renders nothing; the others go on.
                 try
@@ -247,7 +234,7 @@ internal sealed class Gems : Disposable
 
             foreach (IHookIntoDomainLoading hooks in loaded.Parts.OfType<IHookIntoDomainLoading>())
             {
-                loaded.Ends.Add(_world.Register(hooks));
+                loaded.Ends.Add(world.Register(hooks));
             }
         }
 

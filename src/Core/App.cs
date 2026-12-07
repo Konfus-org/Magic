@@ -150,7 +150,7 @@ public sealed class App : Disposable, IRunOptions
     /// <summary>
     /// Starts a run with a new <see cref="Lifetime"/>, already cancelled if the process is exiting.
     /// </summary>
-    internal void StartRun()
+    internal void Start()
     {
         _lifetime.Dispose();
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
