@@ -246,7 +246,7 @@ diff against the merge target:
 | --- | --- | --- |
 | `Docs` | Markdown, comments, docstrings, and the tool files in `tools/Scripts/`, `.claude/`, `.githooks/` and `.github/` | Nothing. It only stamps the state |
 | `Code` | Each other change of code or assets | The build, the tests, every sample project headless |
-| `Visual` | A `.slang` file, or a file in a rendering gem, the graphics gem, the shader compiler gem, `src/Core/Graphics/` or `src/Resources/Shaders/` | The build, the tests, a screenshot of every sample project to look at. It prints the paths of the screenshots, and that the visual tests must run (the rendering skill, The finish pass). Only this level runs the visual tests |
+| `Visual` | A `.slang` file, or a file in a rendering gem, the graphics gem, the shader compiler gem, `src/Core/Graphics/` or `src/Core/Resources/Shaders/` | The build, the tests, a screenshot of every sample project to look at. It prints the paths of the screenshots, and that the visual tests must run (the rendering skill, The finish pass). Only this level runs the visual tests |
 
 - An engine change is a change to code, shaders or assets that Magic builds or loads. A change to tools, scripts,
   docs, skills or comments is not an engine change. Only an engine change gets a run of Magic. A change of Markdown,

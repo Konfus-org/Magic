@@ -30,7 +30,7 @@
   </PropertyGroup>
 
   <!-- Output. Build/bin/<Configuration>/ is Magic's folder, and where it loads the rest from: the gems in src/Gems/
-       and the samples' shared gem in samples/Shared/ from Gems/<Name>/, the assets in src/Resources/ from Resources/, a project's code from Projects/<Name>/; tests and the build's
+       and the samples' shared gem in samples/Shared/ from Gems/<Name>/, the core assets in src/Core/Resources/ from Resources/, a project's code from Projects/<Name>/; tests and the build's
        tools, which never ship, go under Tests/<Name>/ and Tools/<Name>/. A project is placed by where its source is,
        here rather than in its own folder, because MSBuild fixes the intermediate folder before any project file or
        nearer Directory.Build.props is read. A project's intermediate files are its own, in

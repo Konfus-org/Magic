@@ -77,7 +77,6 @@ public struct GpuBatch
 
 // The batch draws in the prepass: its instances occlude, and the two phases cull them against the depth pyramid.
 public static const uint BATCH_FLAGS_PREPASS_BIT = 1u << 0;
-public static const uint BATCH_FLAGS_SHADOW_CASTER_BIT = 1u << 1;
 // The batch draws into the views of the other gems that draw the opaque surfaces, such as the sky's occlusion.
 public static const uint BATCH_FLAGS_REFLECTIVE_BIT = 1u << 2;
 

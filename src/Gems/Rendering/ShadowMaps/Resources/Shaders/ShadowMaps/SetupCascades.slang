@@ -27,8 +27,6 @@ import Core.Pass;
 import ForwardRendering.View;
 import ForwardRendering.Lights;
 
-static const uint MAX_CASCADES = 4u;
-
 // The twin of CascadeSetup in ShadowMaps/GpuRows.cs, at the heap id of the pass header's x.
 struct CascadeSetup
 {

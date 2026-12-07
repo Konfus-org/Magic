@@ -10,9 +10,11 @@
 // - The depth, the sampler and the pyramid are heap references in the pass header, with max_mip_level in its w. Each
 //   mip is a storage view of one level of the pyramid, not a binding of its own.
 // - Only the single-sampled depth buffer is read: Magic has no multisampled depth and no meshlets.
-// - WGSL's insertBits, extractBits and countLeadingZeros are functions of this module.
+// - WGSL's countLeadingZeros is a function of this module.
+// - remap_for_wave_reduction, with the offsets that its callers add, is GetDownsampleTexel of Core/Math.
 module "GpuCulling/DownsampleDepth";
 import Core.Heap;
+import Core.Math;
 import Core.Pass;
 
 groupshared float intermediate_memory[16][16];
@@ -31,9 +33,9 @@ uint GetMaxMipLevel() { return GetPassHeader().w; }
 [numthreads(256, 1, 1)]
 public void DownsampleDepthFirst(uint3 workgroup_id : SV_GroupID, uint local_invocation_index : SV_GroupIndex)
 {
-    uint2 sub_xy = remap_for_wave_reduction(local_invocation_index % 64u);
-    uint x = sub_xy.x + 8u * ((local_invocation_index >> 6u) % 2u);
-    uint y = sub_xy.y + 8u * (local_invocation_index >> 7u);
+    uint2 xy = GetDownsampleTexel(local_invocation_index);
+    uint x = xy.x;
+    uint y = xy.y;
 
     downsample_mips_0_and_1(x, y, workgroup_id.xy, local_invocation_index);
 
@@ -44,9 +46,9 @@ public void DownsampleDepthFirst(uint3 workgroup_id : SV_GroupID, uint local_inv
 [numthreads(256, 1, 1)]
 public void DownsampleDepthSecond(uint local_invocation_index : SV_GroupIndex)
 {
-    uint2 sub_xy = remap_for_wave_reduction(local_invocation_index % 64u);
-    uint x = sub_xy.x + 8u * ((local_invocation_index >> 6u) % 2u);
-    uint y = sub_xy.y + 8u * (local_invocation_index >> 7u);
+    uint2 xy = GetDownsampleTexel(local_invocation_index);
+    uint x = xy.x;
+    uint y = xy.y;
 
     downsample_mips_6_and_7(x, y);
 
@@ -294,13 +296,6 @@ void downsample_mip_11(uint local_invocation_index)
     }
 }
 
-uint2 remap_for_wave_reduction(uint a)
-{
-    return uint2(
-        insert_bits(extract_bits(a, 2u, 3u), a, 0u, 1u),
-        insert_bits(extract_bits(a, 3u, 3u), extract_bits(a, 1u, 2u), 0u, 2u));
-}
-
 float reduce_load_mip_0(uint2 tex)
 {
     float a = load_mip_0(tex.x, tex.y);
@@ -353,17 +348,4 @@ uint next_power_of_two(uint x)
 uint count_leading_zeros(uint x)
 {
     return 31u - firstbithigh(x);
-}
-
-// WGSL's extractBits for an unsigned e: count bits of e from bit offset.
-uint extract_bits(uint e, uint offset, uint count)
-{
-    return (e >> offset) & ((1u << count) - 1u);
-}
-
-// WGSL's insertBits: e with its count bits from bit offset set to the low bits of newbits.
-uint insert_bits(uint e, uint newbits, uint offset, uint count)
-{
-    uint mask = ((1u << count) - 1u) << offset;
-    return (e & ~mask) | ((newbits << offset) & mask);
 }

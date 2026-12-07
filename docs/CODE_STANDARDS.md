@@ -216,7 +216,7 @@ things:
   subfolder like a type in it.
 - A gem's files are in `Magic.<Gem>`, and the files in a folder of it in `Magic.<Gem>.<Folder>`. Its `Resources/`
   holds the assets and scripts that only it uses.
-- Built-in assets that every project can use go in `src/Resources/`.
+- Built-in assets that every project can use go in `src/Core/Resources/`.
 - Name a file for its main type. Small types that belong with it can share the file.
 - Extension members are for a type that the project doesn't own, or for an interface. Anything else is a member of its
   type. They go in `extension(T x) { }` blocks in an `XExtensions` class. Related types share one class.

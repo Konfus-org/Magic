@@ -1,6 +1,6 @@
 # Shaders
 
-The shader library is the Slang code that each renderer and each game shader imports. It is in `src/Resources/Shaders/`.
+The shader library is the Slang code that each renderer and each game shader imports. It is in `src/Core/Resources/Shaders/`.
 The rules for shader code are in [Shader Standards](SHADER_STANDARDS.md).
 
 ## Modules
@@ -12,7 +12,8 @@ The shader compiler loads a module and its imports from the assets. A module in 
 to the library.
 
 - `Core/` has what each module needs: the heap that each resource is read through (`Heap`), the data of a pass
-  (`Pass`), and math (`Math`).
+  (`Pass`), math (`Math`), and the noise that more than one pass reads (`Noise`). Its third-party code has its
+  licence in the `THIRD-PARTY-NOTICES.md` beside it.
 - `Surface/` has the data that a material gets for a pixel, and the data that it gives back.
 - `Material/` has the material contract, `IMaterial`, and the materials of each project: `Standard`, which is
   metal-roughness PBR, `Glass`, which is translucent, and `Foliage`, which is `Standard` for leaves and needles and is

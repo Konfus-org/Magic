@@ -9,8 +9,6 @@ module "ForwardRendering/MaterialSurface";
 import Core.Heap;
 import Surface.Surface;
 
-public static const uint STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT = 1u << 4u;
-public static const uint STANDARD_MATERIAL_FLAGS_UNLIT_BIT = 1u << 5u;
 public static const uint STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT = 1u << 13u;
 public static const uint STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS = 7u << 29u;
 public static const uint STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE = 0u << 29u;

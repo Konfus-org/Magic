@@ -33,7 +33,6 @@ public struct ClusteredLight
 
 public static const uint POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT = 1u << 0u;
 public static const uint POINT_LIGHT_FLAGS_SPOT_LIGHT_Y_NEGATIVE = 1u << 1u;
-public static const uint POINT_LIGHT_FLAGS_SPOT_LIGHT_BIT = 1u << 5u;
 
 // A cascade of the sun that a shadow gem fits on the GPU in the frame whose depth it fits, which the shading and the
 // culling read: the twin of FittedCascade in ShadowMaps/GpuRows.cs.

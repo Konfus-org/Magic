@@ -18,10 +18,12 @@
 //   Bevy samples the source with a linear sampler at the centre of the first of the four texels, which reads that texel
 //   alone.
 // - Only the path without SUBGROUP_SUPPORT is ported: it does not depend on the size of a wave.
+// - remap_for_wave_reduction, with the offsets that its callers add, is GetDownsampleTexel of Core/Math.
 // - The pass header holds Bevy's constants: x the heap id of the texture, y mips (the levels after level 0), and z the
 //   texels along a face's edge in level 0, in place of inverse_input_size.
 module "SkyLight/Downsample";
 import Core.Heap;
+import Core.Math;
 import Core.Pass;
 
 struct Constants
@@ -50,9 +52,9 @@ groupshared float spd_intermediate_a[16][16];
 [numthreads(256, 1, 1)]
 void downsample_first(uint3 workgroup_id : SV_GroupID, uint local_invocation_index : SV_GroupIndex)
 {
-    uint2 sub_xy = remap_for_wave_reduction(local_invocation_index % 64u);
-    uint x = sub_xy.x + 8u * ((local_invocation_index >> 6u) % 2u);
-    uint y = sub_xy.y + 8u * (local_invocation_index >> 7u);
+    uint2 xy = GetDownsampleTexel(local_invocation_index);
+    uint x = xy.x;
+    uint y = xy.y;
 
     Constants constants = get_constants();
     spd_downsample_mips_0_1(x, y, workgroup_id.xy, local_invocation_index, constants.mips, workgroup_id.z);
@@ -65,9 +67,9 @@ void downsample_first(uint3 workgroup_id : SV_GroupID, uint local_invocation_ind
 [numthreads(256, 1, 1)]
 void downsample_second(uint3 workgroup_id : SV_GroupID, uint local_invocation_index : SV_GroupIndex)
 {
-    uint2 sub_xy = remap_for_wave_reduction(local_invocation_index % 64u);
-    uint x = sub_xy.x + 8u * ((local_invocation_index >> 6u) % 2u);
-    uint y = sub_xy.y + 8u * (local_invocation_index >> 7u);
+    uint2 xy = GetDownsampleTexel(local_invocation_index);
+    uint x = xy.x;
+    uint y = xy.y;
 
     Constants constants = get_constants();
     spd_downsample_mips_6_7(x, y, constants.mips, workgroup_id.z);
@@ -245,19 +247,6 @@ void spd_downsample_mips_6_7(uint x, uint y, uint mips, uint slice)
     float4 v = spd_reduce_4(v0, v1, v2, v3);
     spd_store(uint2(x, y), v, 7u, slice);
     spd_store_intermediate(x, y, v);
-}
-
-uint2 remap_for_wave_reduction(uint a)
-{
-    // This function maps linear thread IDs to 2D coordinates in a special pattern
-    // to ensure that neighboring threads process neighboring pixels
-    // For example, this transforms linear thread IDs 0,1,2,3 into a 2×2 square
-
-    // Extract bits to form the X and Y coordinates: WGSL's insertBits and extractBits, written out.
-    uint x = (((a >> 2u) & 7u) & ~1u) | (a & 1u);
-    uint y = (((a >> 3u) & 7u) & ~3u) | ((a >> 1u) & 3u);
-
-    return uint2(x, y);
 }
 
 // Texel `p` of face `slice` of `level`, clamped to the face.

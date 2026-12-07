@@ -64,7 +64,6 @@ public static const uint MESH_FLAGS_SHADOW_CASTER_BIT = 1u << 26;
 public static const uint MESH_FLAGS_POROUS_TO_SKY_BIT = 1u << 27;
 public static const uint MESH_FLAGS_NO_FRUSTUM_CULLING_BIT = 1u << 28;
 public static const uint MESH_FLAGS_SHADOW_RECEIVER_BIT = 1u << 29;
-public static const uint MESH_FLAGS_TRANSMITTED_SHADOW_RECEIVER_BIT = 1u << 30;
 public static const uint MESH_FLAGS_SIGN_DETERMINANT_MODEL_3X3_BIT = 1u << 31;
 
 // The twin of SceneConstants in Scene.cs: the heap ids of the scene's tables.

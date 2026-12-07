@@ -350,8 +350,6 @@ internal sealed class Instances(AssetManager assets, Models models, Materials ma
             BatchFlags flags = batch.Phase is BatchPhase.Opaque or BatchPhase.Masked
                 ? BatchFlags.Prepass | BatchFlags.Reflective
                 : BatchFlags.None;
-            if (batch.CastsShadows)
-                flags |= BatchFlags.ShadowCaster;
 
             BatchRows.Add(
                 new GpuBatch

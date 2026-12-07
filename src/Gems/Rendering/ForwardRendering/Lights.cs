@@ -33,7 +33,6 @@ internal static class Lights
 
     private const uint ShadowsEnabled = 1u << 0;
     private const uint SpotLightYNegative = 1u << 1;
-    private const uint SpotLight = 1u << 5;
 
     /// <summary>
     /// The row of a point light, and the light as the other gems see it.
@@ -78,7 +77,7 @@ internal static class Lights
         float inner = light.FadeAngle * (MathF.PI / 180);
         // The spot shines along the +Z of its entity.
         Vector3 lightDirection = Vector3.Normalize(Vector3.Transform(Vector3.UnitZ, transform.Rotation));
-        uint flags = SpotLight | (castsShadows ? ShadowsEnabled : 0);
+        uint flags = castsShadows ? ShadowsEnabled : 0;
         if (lightDirection.Y < 0)
             flags |= SpotLightYNegative;
 

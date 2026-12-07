@@ -3,8 +3,6 @@
   <PropertyGroup>
     <AssemblyName>Magic.Core</AssemblyName>
     <RootNamespace>Magic</RootNamespace>
-    <!-- The engine's own assets, every project's: Resources/ beside Magic in a release, else read where they are. -->
-    <MagicResources>$(MagicRoot)src/Resources</MagicResources>
     <!-- For CString alone: a C string is a byte*, which every native gem reads through it. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

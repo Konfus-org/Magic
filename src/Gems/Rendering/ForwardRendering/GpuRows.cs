@@ -390,7 +390,7 @@ internal record struct GpuBatch
 
 /// <summary>
 /// What a batch is, as <c>GpuCulling/Cull.slang</c>'s <c>BATCH_FLAGS_*</c>: whether its draws go into the main view's
-/// lists, the shadow views' and the views that light the world.
+/// lists and the views that light the world.
 /// </summary>
 [Flags]
 internal enum BatchFlags : uint
@@ -401,8 +401,6 @@ internal enum BatchFlags : uint
     /// It draws in the prepass, so its instances occlude and are culled by the depth pyramid.
     /// </summary>
     Prepass = 1u << 0,
-
-    ShadowCaster = 1u << 1,
 
     /// <summary>
     /// It draws into the views of the other gems that draw the opaque surfaces, such as the sky occlusion's view from
