@@ -93,6 +93,16 @@
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
   </PropertyGroup>
 
+  <!-- Garbage collector. One small heap, not one heap for each CPU core. ConserveMemory (1 to 9) keeps the heap
+       smaller with no hard limit: a higher value compacts more often. -->
+  <PropertyGroup>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+
   <!-- Global usings, listed rather than implied. No System.Linq (no LINQ in the frame loop) and no System.IO (disk
        access goes through IFileSystem): a file that needs either says so. -->
   <ItemGroup>
