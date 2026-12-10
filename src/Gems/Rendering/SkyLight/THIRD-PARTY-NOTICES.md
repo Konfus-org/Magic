@@ -1,7 +1,7 @@
 # Third-party notices
 
-The SkyLight gem contains ports of the code below. It also fills the forward renderer's module
-src/Gems/Rendering/ForwardRendering/Resources/Shaders/ForwardRendering/EnvironmentMap.slang with a port of Bevy.
+The SkyLight gem contains ports of the code below. It fills the constants that Core's shading module
+`Shading/EnvironmentLight.slang` reads, whose notices are in Core's `Shading` folder.
 
 ## Bevy
 
@@ -12,7 +12,7 @@ src/Gems/Rendering/ForwardRendering/Resources/Shaders/ForwardRendering/Environme
   crates/bevy_pbr/src/render/utils.wesl, crates/bevy_pbr/src/render/pbr_lighting.wesl and
   crates/bevy_render/src/maths.wesl.
 - Ported into: Renderer.cs, Resources/Shaders/SkyLight/Copy.slang, Resources/Shaders/SkyLight/Downsample.slang,
-  Resources/Shaders/SkyLight/EnvironmentFilter.slang, and ForwardRendering/EnvironmentMap.slang.
+  and Resources/Shaders/SkyLight/EnvironmentFilter.slang.
 - Licence: MIT or Apache-2.0, used under MIT.
 
 ```text

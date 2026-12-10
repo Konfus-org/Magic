@@ -101,7 +101,7 @@ internal sealed class Cli
                 ),
                 CreateOption<string[]>(
                     "--configure",
-                    "Set settings as their gems are made, as --configure Window.Mode=windowed Rendering.Resolution=\"1280 720\"",
+                    "Set settings as their gems are made, as --configure Window.Mode=windowed View.Resolution=\"1280 720\"",
                     pairs =>
                     {
                         foreach (string pair in pairs)

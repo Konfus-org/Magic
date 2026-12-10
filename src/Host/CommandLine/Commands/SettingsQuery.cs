@@ -17,7 +17,7 @@ internal sealed class SettingsQuery(Settings settings)
     [ConsoleQuery("settings", "Prints the settings, a category's or one, each with its value and summary")]
     public JsonObject Describe(
         [Argument(
-            "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
+            "A setting's category, as View, or its key, as View.Resolution; all when left out",
             Name = "category-or-key"
         )]
             string? named = null

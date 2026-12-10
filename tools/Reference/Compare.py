@@ -144,7 +144,7 @@ def pick(view, pose, args):
         raise SystemExit(f'The picture is {width} by {height}: --pick is outside it.')
     value = float(depth_view[args.pick[1], args.pick[0]])
     if value <= 1 / 255:
-        raise SystemExit('The pixel is black in the Depth view: it is the sky, or past ForwardRendering.DepthViewFar.')
+        raise SystemExit('The pixel is black in the Depth view: it is the sky, or past View.DepthViewFar.')
     # The Depth view's log scale, undone (ShowSurface.slang, DebugView.Depth).
     depth = 2 ** ((1 - value) * math.log2(1 + args.far)) - 1
     x, y = (args.pick[0] + 0.5) / width, (args.pick[1] + 0.5) / height
@@ -314,7 +314,7 @@ def main():
                         help="Prints the world position of this pixel, counted from the picture's top left corner.")
     parser.add_argument('--depth', help='A screenshot of the Depth debug view, which --pick reads.')
     parser.add_argument('--far', type=float, default=1000,
-                        help='ForwardRendering.DepthViewFar of the run that took the Depth screenshot.')
+                        help='View.DepthViewFar of the run that took the Depth screenshot.')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
 
     if args.check_points:

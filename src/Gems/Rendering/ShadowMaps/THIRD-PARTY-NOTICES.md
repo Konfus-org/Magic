@@ -1,6 +1,6 @@
 # Third-party notices
 
-The C# port in `LightViews.cs`, the shader `Resources/Shaders/ShadowMaps/SetupCascades.slang`, and the module `ForwardRendering/Shadows.slang` that this gem fills in the forward renderer, are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97: `crates/bevy_light/src/cascade.rs`, `crates/bevy_light/src/spot_light.rs`, `crates/bevy_camera/src/primitives.rs`, `crates/bevy_camera/src/projection.rs`, `crates/bevy_pbr/src/render/light.rs`, `crates/bevy_pbr/src/render/shadows.wesl`, `crates/bevy_pbr/src/render/shadow_sampling.wesl`, `crates/bevy_pbr/src/render/pbr_lighting.wesl`, `crates/bevy_pbr/src/render/utils.wesl` and `crates/bevy_render/src/maths.wesl`. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
+The C# port in `LightViews.cs`, the shader `Resources/Shaders/ShadowMaps/SetupCascades.slang`, and the module `ShadowMaps/Shadows.slang` that this gem fills in Core's shading, are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97: `crates/bevy_light/src/cascade.rs`, `crates/bevy_light/src/spot_light.rs`, `crates/bevy_camera/src/primitives.rs`, `crates/bevy_camera/src/projection.rs`, `crates/bevy_pbr/src/render/light.rs`, `crates/bevy_pbr/src/render/shadows.wesl`, `crates/bevy_pbr/src/render/shadow_sampling.wesl`, `crates/bevy_pbr/src/render/pbr_lighting.wesl`, `crates/bevy_pbr/src/render/utils.wesl` and `crates/bevy_render/src/maths.wesl`. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
 
 ```
 MIT License
@@ -26,7 +26,7 @@ SOFTWARE.
 
 ## Godot
 
-The sun's soft shadow in `ForwardRendering/Shadows.slang` (`sample_directional_soft_shadow`, its call and its sample
+The sun's soft shadow in `ShadowMaps/Shadows.slang` (`sample_directional_soft_shadow`, its call and its sample
 disc), and the caster reach of the cascades' near planes in
 `Resources/Shaders/ShadowMaps/SetupCascades.slang`, are ports of parts of Godot Engine
 (https://github.com/godotengine/godot), 4.5-stable, commit 876b290332ec6f2e6d173d08162a02aa7e6ca46d:
@@ -73,7 +73,7 @@ logarithmic split in `Resources/Shaders/ShadowMaps/SetupCascades.slang`, are por
 `Shadows/SetupShadows.hlsl` of MJP's
 Shadows sample (https://github.com/TheRealMJP/Shadows), which implements the cascade fit of Sample Distribution Shadow
 Maps (Lauritzen, Salvi and Lefohn, I3D 2011). The depth that each sample of a point light's soft shadow compares with,
-`get_receiver_plane_depth` in `ForwardRendering/Shadows.slang` of the ForwardRendering gem, is an adaptation of
+`get_receiver_plane_depth` in `ShadowMaps/Shadows.slang`, is an adaptation of
 `ComputeReceiverPlaneDepthBias` in `Shadows/Mesh.hlsl` of the same sample to the directions of a cube. The sample is
 under the MIT licence:
 
@@ -100,3 +100,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Bevy's contact shadows
+
+`Resources/Shaders/ShadowMaps/ContactShadows.slang` and the constants of the contact shadows in `SurfaceShadows.cs`
+port `calculate_contact_shadow` of Bevy's `crates/bevy_pbr/src/render/pbr_functions.wesl` and the settings of
+`crates/bevy_pbr/src/contact_shadows.rs`, Bevy v0.20.1, under the MIT licence above.

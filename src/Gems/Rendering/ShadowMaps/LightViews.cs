@@ -1,5 +1,5 @@
 using System.Numerics;
-using Magic.ForwardRendering;
+using Magic.Graphics;
 
 namespace Magic.ShadowMaps;
 
@@ -19,24 +19,13 @@ namespace Magic.ShadowMaps;
 /// turned around, which makes Bevy's "+z (with left-handed conventions)" face Magic's +Z; a face's right is
 /// up x forward; a spot light's view looks along its direction, not against it; and the matrices are the transposes of
 /// Bevy's.</item>
-/// <item>A spot light's projection takes the outer angle as the forward renderer's light row has it, without Bevy's
+/// <item>A spot light's projection takes the outer angle as Core's light row has it, without Bevy's
 /// clamp below 90 degrees, so that the map and the row's <c>spot_light_tan_angle</c> agree.</item>
 /// </list>
 /// </remarks>
 internal static class LightViews
 {
     public const int CubeFaceCount = 6;
-
-    /// <summary>
-    /// The metres from a point or spot light at which its shadow maps start, which the forward renderer's light rows
-    /// also hold. What is nearer to the light casts no shadow.
-    /// </summary>
-    /// <remarks>
-    /// Bevy's <c>PointLight::DEFAULT_SHADOW_MAP_NEAR_Z</c> is 0.1. At 0.1 m, the body of a lantern around its own light
-    /// cast no shadow, and the parts of it that were farther cast thin pieces of one. The maps hold 32-bit depth with
-    /// the far plane at 0, so the nearer start costs no precision that shows.
-    /// </remarks>
-    public const float ShadowMapNearZ = 0.02f;
 
     /// <summary>
     /// The target and the up of each face of a cube, in the order of a cube's faces: +X, -X, +Y, -Y, +Z, -Z.
@@ -61,7 +50,7 @@ internal static class LightViews
         Matrix4x4 worldFromView = LookTo(target, up) with { Translation = position };
         Matrix4x4.Invert(worldFromView, out Matrix4x4 viewFromWorld);
 
-        return (viewFromWorld, CreatePerspectiveInfiniteReverse(MathF.PI / 2, 1, ShadowMapNearZ));
+        return (viewFromWorld, CreatePerspectiveInfiniteReverse(MathF.PI / 2, 1, SceneLight.ShadowMapNearZ));
     }
 
     /// <summary>
@@ -77,7 +66,7 @@ internal static class LightViews
         Matrix4x4.Invert(worldFromView, out Matrix4x4 viewFromWorld);
 
         // spot light projection FOV is 2x the angle from spot light center to outer edge
-        return (viewFromWorld, CreatePerspectiveInfiniteReverse(light.OuterAngle * 2, 1, ShadowMapNearZ));
+        return (viewFromWorld, CreatePerspectiveInfiniteReverse(light.OuterAngle * 2, 1, SceneLight.ShadowMapNearZ));
     }
 
     /// <summary>

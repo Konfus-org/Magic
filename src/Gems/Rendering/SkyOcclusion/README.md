@@ -8,16 +8,21 @@ Effects", Ubisoft, 2014, slides 41 to 43). The talk gives no code, so the gem is
 
 `Renderer` has two steps. Each runs one time for each view.
 
-- `IRender<SkyOcclusionViewInputs, SkyOcclusionViews>` takes the `ForwardView`. It returns one orthographic view from
+- `IRender<SkyOcclusionViewInputs, AuxiliaryViews>` takes the `RenderView`. It returns one orthographic view from
   above, centred on the camera at whole texels. The GPU culling gem culls the opaque and masked instances for it,
   after the views of the shadows. When the map keeps what it drew, the step
   returns no view, and the culling and the draws of the map do not run.
-- `IRender<SkyOcclusionInputs, SkyOcclusion>` draws the depth of that view, turns it into heights, blurs them, and
-  returns the `SkyOcclusion` record of ForwardRendering.
-- This gem fills `ForwardRendering/SkyOcclusion.slang`. `get_sky_occlusion` gives a solid point the part of the sky
-  that it sees (the next section), and a porous point the height fade of Far Cry 4 (Limits).
+- `IRenderFrom<SkyOcclusionInputs>` draws the depth of that view, turns it into heights and blurs them. Then it
+  multiplies into the `EnvironmentVisibility` image of Core (`SurfaceImages.cs`): for each pixel, the part of the
+  sky that the opaque surface sees, in each channel, and the same for each transparency layer. It takes the
+  `DrawnSurfaces` for the layers.
+- `SkyOcclusion/Occlusion.slang` holds the shading of the gem. `get_sky_occlusion` gives a solid point the part of
+  the sky that it sees (the next section), and a porous point the height fade of Far Cry 4 (Limits).
+- Where the earlier writes of the image, such as the volumes of the `SkyOcclusionEffect`, leave none of the sky's
+  light on an opaque surface, the image holds 0 and the gem does not march. It reads them with `graph.ReadEarlier`.
+  Without the gem, the image holds what the other gems wrote, or 1: all of the sky reaches each surface.
 
-The forward shading multiplies the sky's diffuse and specular light by it, and not the light that bounces, as the talk
+The deferred shading multiplies the sky's diffuse and specular light by it, and not the light that bounces, as the talk
 applies it to the sky's ambient light only.
 
 ## The part of the sky that a point sees
@@ -49,19 +54,19 @@ A solid point takes the part of the sky that it sees, from 0 to 1:
   left: about 0.3 ms for each step of `HORIZON_STEPS`.
 - The directions are fixed, so the result has no noise and needs no history.
 - The march runs at half the size of the view, in a compute pass after the prepass (`ScreenVisibility.slang`): one
-  texel for each 2 by 2 pixels, with the normal of the surface made from the depths, as XeGTAO makes it. The forward
-  shading reads the four texels around its pixel and weighs each by how near its depth is to the pixel's, as
-  Filament upsamples its ambient occlusion. A pixel with no texel of its own surface, such as glass or a thin edge,
-  marches for itself as before. A porous surface, an impostor and a point where the sky volumes leave no sky light
-  do not read the map, so the pass leaves their texels. The prepass marks the first two in the alpha of its
-  properties target. Measured in Optimize at 1920 x 1080 at the cabin outside, the forward pass falls from 8.0 to
-  4.1 ms and the new pass takes 0.5 ms.
+  texel for each 2 by 2 pixels, with the normal of the surface made from the depths, as XeGTAO makes it. The pass that
+  writes the `EnvironmentVisibility` image reads the four texels around its pixel and weighs each by how near its depth is to
+  the pixel's, as Filament upsamples its ambient occlusion. A pixel with no texel of its own surface, such as glass,
+  a transparency layer or a thin edge, marches for itself. A porous surface, a proxy and a point where the earlier
+  writes of the image leave no sky light do not read the map, so the pass leaves their texels. The prepass marks the first two in
+  the alpha of its properties target. Measured in Optimize at 1920 x 1080 at the cabin outside, the forward pass fell
+  from 8.0 to 4.1 ms and the new pass took 0.5 ms.
 
 The thin sheet is Magic's own and has no source. A porous point keeps Far Cry 4's fade.
 
 > **Note:** The map holds no walls. With the thin sheet, a point in a room sees the sky under the roof, through the
 > walls. Put a volume with `SkyOcclusionEffect` in each roofed room to block it
-> ([ForwardRendering](../ForwardRendering/README.md#point-effects)).
+> ([Volumes](../Volumes/README.md#point-effects)).
 
 ```mermaid
 flowchart LR
@@ -70,14 +75,14 @@ flowchart LR
     D --> X[Heights, blurred along x]
     X --> Y[Blurred along y]
     Y --> H[Horizons of each texel]
-    H --> F[Forward shading: the sky's light]
+    H --> F[Shading: the sky's light]
 ```
 
 ## Passes
 
 - **Depth:** each opaque and masked batch draws both sides of its faces, with the depth clamped, into a D32 map of
   `Size` texels on a side. The view starts `Above` metres over the camera and ends `Depth` metres under its top.
-- **Blur:** two compute passes in `ForwardStages.Lighting` turn the depth into world heights and blur them with the
+- **Blur:** two compute passes in `RenderStage.Lighting` turn the depth into world heights and blur them with the
   talk's 7x7 Gaussian (weights 1, 6, 15, 20, 15, 6, 1 over 64), along x and then along y, into R32 maps.
 - **Horizons:** one compute pass after the blur marches from each texel of the heights before the blur, and keeps
   the 8 horizons in two RGBA16F maps.
@@ -110,6 +115,6 @@ Between redraws, the map keeps its heights and its centre.
 
 `SkyOcclusionSettings`, category `SkyOcclusion`: `Extent` (128 m) and `Size` (1024). `Renderer` keeps the constants
 of the view from above: `Above` (100 m), `Depth` (400 m) and `RedrawDistance` (16 m).
-`ForwardRendering/SkyOcclusion.slang` keeps the constants of the shading: `NORMAL_OFFSET` (1 m), `FALLOFF` (0.25 m),
+`SkyOcclusion/Occlusion.slang` keeps the constants of the shading: `NORMAL_OFFSET` (1 m), `FALLOFF` (0.25 m),
 `UNDER_BIAS` (0.06 m), `HORIZON_REACH` (16 m) and `HORIZON_STEPS` (12). Only a porous point uses `NORMAL_OFFSET` and
 `FALLOFF`.

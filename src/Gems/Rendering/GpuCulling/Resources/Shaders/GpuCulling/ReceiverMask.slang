@@ -15,8 +15,8 @@
 module "GpuCulling/ReceiverMask";
 import Core.Heap;
 import Core.Pass;
-import ForwardRendering.View;
-import ForwardRendering.Lights;
+import Scene.View;
+import Scene.Lights;
 
 // The texels along a side of a light view's mask.
 public static const uint MASK_SIZE = 32u;
@@ -44,9 +44,9 @@ public struct ReceiverMaskConstants
     public TextureRef depth;
     // The world to clip matrix of each shadow view.
     public ArrayRef<float4x4> clip_from_world;
-    // The sun's cascades that the shadow gem fitted in this frame, which replace the first views' matrices.
-    public ArrayRef<FittedCascade> fitted;
-    public uint fitted_count;
+    // The GPU views that were written in this frame, which replace the first views' matrices.
+    public ArrayRef<GpuCullView> gpu_views;
+    public uint gpu_view_count;
     // MASK_TEXELS uints for each shadow view: non-zero where a visible surface is.
     public ArrayRef<uint> masks;
     public uint view_count;
@@ -55,9 +55,9 @@ public struct ReceiverMaskConstants
 }
 
 // The world to clip matrix of a shadow view.
-public float4x4 get_light_clip_from_world(ArrayRef<float4x4> clip_from_world, ArrayRef<FittedCascade> fitted, uint fitted_count, uint light_view)
+public float4x4 get_light_clip_from_world(ArrayRef<float4x4> clip_from_world, ArrayRef<GpuCullView> gpu_views, uint gpu_view_count, uint light_view)
 {
-    return light_view < fitted_count ? fitted[light_view].clip_from_world : clip_from_world[light_view];
+    return light_view < gpu_view_count ? gpu_views[light_view].clip_from_world : clip_from_world[light_view];
 }
 
 // Each pixel_step-th pixel of the camera's depth with a surface sets its texel in the mask of each shadow view that it
@@ -67,8 +67,7 @@ public float4x4 get_light_clip_from_world(ArrayRef<float4x4> clip_from_world, Ar
 public void cs_mark_receivers(uint3 id : SV_DispatchThreadID)
 {
     ReceiverMaskConstants constants = LoadConstants<ReceiverMaskConstants>();
-    uint2 size;
-    constants.depth.Get().GetDimensions(size.x, size.y);
+    uint2 size = constants.depth.GetSize(0u);
     uint2 pixel = id.xy * constants.pixel_step;
     if (any(pixel >= size))
         return;
@@ -83,7 +82,7 @@ public void cs_mark_receivers(uint3 id : SV_DispatchThreadID)
     float3 world = view.position_ndc_to_world(float3(uv_to_ndc(uv), depth));
     for (uint light_view = 0u; light_view < constants.view_count; light_view++)
     {
-        float4x4 clip_from_world = get_light_clip_from_world(constants.clip_from_world, constants.fitted, constants.fitted_count, light_view);
+        float4x4 clip_from_world = get_light_clip_from_world(constants.clip_from_world, constants.gpu_views, constants.gpu_view_count, light_view);
         float4 clip = mul(float4(world, 1.0), clip_from_world);
         if (clip.w <= 0.0)
             continue;

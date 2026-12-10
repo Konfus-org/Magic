@@ -39,6 +39,11 @@ internal sealed unsafe class VulkanBuffer
     /// What the last pass that used it used it as, which the next one's barrier moves from.
     /// </summary>
     public GpuAccess Access { get; set; }
+
+    /// <summary>
+    /// What the last write to it was, which a read of another kind than the reads after that write waits for.
+    /// </summary>
+    public GpuAccess LastWrite { get; set; }
 }
 
 /// <summary>

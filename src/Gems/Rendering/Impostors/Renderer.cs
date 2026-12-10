@@ -1,7 +1,6 @@
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.ForwardRendering;
 using Magic.Graphics;
 using Magic.Media;
 using Magic.Utils;
@@ -14,6 +13,18 @@ namespace Magic.Impostors;
 public readonly record struct ImpostorInputs(GpuScene Scene);
 
 /// <summary>
+/// What the G-buffer step takes for each view: its G-buffer, the scene, the draws that the culling kept, the impostors
+/// of the first step, and the surfaces that the renderer drew, whose constants the quads read.
+/// </summary>
+public readonly record struct ImpostorDrawInputs(
+    GBuffer GBuffer,
+    GpuScene Scene,
+    DrawLists Draws,
+    MeshProxies Impostors,
+    DrawnSurfaces Surfaces
+);
+
+/// <summary>
 /// The octahedral impostors of Godot-Octahedral-Impostors (wojtekpil and K. S. Ernest (iFire) Lee, MIT): each mesh
 /// that many instances draw gets atlases of its views from a grid over the upper half of the sphere, and an instance
 /// far enough away draws as a quad that blends the three views nearest its camera.
@@ -24,7 +35,7 @@ public readonly record struct ImpostorInputs(GpuScene Scene);
 /// the mesh is drawn. The culling then sends an instance to its impostor when its bounding sphere is fewer pixels
 /// across than a view of the atlas has texels.
 /// </remarks>
-public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostors>
+public sealed class Renderer : IRender<ImpostorInputs, MeshProxies>, IRenderFrom<ImpostorDrawInputs>
 {
     /// <summary>
     /// The views across the grid: impostor_baker.gd's default frames_root_number.
@@ -63,6 +74,11 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
     private readonly List<GpuImpostor> _rows = [];
 
     /// <summary>
+    /// The texels of a view of each mesh's impostor, from <see cref="_rows"/>: Core's <see cref="MeshProxies.Texels"/>.
+    /// </summary>
+    private readonly List<float> _texels = [];
+
+    /// <summary>
     /// The atlases of each mesh that has them, by the index of the mesh.
     /// </summary>
     private readonly Dictionary<int, Atlases> _atlases = [];
@@ -70,6 +86,11 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
     private readonly List<GpuResource> _reads = [];
 
     private GpuResource[] _readArray = [];
+
+    /// <summary>
+    /// The impostor draw of each opaque and masked batch of one list of a view.
+    /// </summary>
+    private readonly List<IndirectRange> _ranges = [];
 
     private bool _isTableUnsent = true;
 
@@ -91,7 +112,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
     /// <summary>
     /// Bakes the atlases of one mesh that needs them, once a frame, and gives the table and the draw shaders.
     /// </summary>
-    public ForwardRendering.Impostors? Render(in RenderFrame frame, RenderGraph graph, in ImpostorInputs input)
+    public MeshProxies? Render(in RenderFrame frame, RenderGraph graph, in ImpostorInputs input)
     {
         GpuScene scene = input.Scene;
         GpuState state = _gpu.GetState(_drawVertex, _prepassPixel, _depthPixel, _bakeVertex, _mip);
@@ -111,8 +132,14 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
                 BitOperations.RoundUpToPowerOf2((uint)Math.Max(meshCount, 64)) * Marshal.SizeOf<GpuImpostor>()
             )
         );
+        Result<GpuBuffer> texels = _gpu.GetBuffer(
+            new BufferDescription(
+                "Impostor texels",
+                BitOperations.RoundUpToPowerOf2((uint)Math.Max(meshCount, 64)) * sizeof(float)
+            )
+        );
         Result<GpuSampler> sampler = _gpu.GetSampler(Samplers.TrilinearClamp);
-        Result found = Result.FindFailure(table, sampler);
+        Result found = Result.FindFailure(table, texels, sampler);
         if (!found.Ok)
         {
             frame.Fail(RenderFailure.Resource, "The impostors are not drawn", found.Error);
@@ -167,7 +194,16 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
 
         if (_isTableUnsent)
         {
-            if (!graph.Upload(table.Value, CollectionsMarshal.AsSpan(_rows)))
+            _texels.Clear();
+            foreach (GpuImpostor row in _rows)
+            {
+                _texels.Add(row.FrameTexels);
+            }
+
+            if (
+                !graph.Upload(table.Value, CollectionsMarshal.AsSpan(_rows))
+                || !graph.Upload(texels.Value, CollectionsMarshal.AsSpan(_texels))
+            )
             {
                 frame.FailUpload("The impostors are not drawn");
 
@@ -182,19 +218,79 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
 
         _reads.CopyTo(_readArray);
 
-        return new ForwardRendering.Impostors(
+        return new MeshProxies(
+            texels.Value,
             table.Value,
             _drawVertex,
-            _prepassPixel,
             _depthPixel,
             _readArray.AsMemory(0, _reads.Count)
         );
     }
 
     /// <summary>
+    /// The G-buffer step: draws the impostor quads of each view into its G-buffer, after the renderer's batches of the
+    /// same list, early then late, so that the late culling sees the early ones.
+    /// </summary>
+    public void Render(in RenderFrame frame, RenderGraph graph, in ImpostorDrawInputs input)
+    {
+        GBuffer gbuffer = input.GBuffer;
+        GpuScene scene = input.Scene;
+        DrawLists draws = input.Draws;
+        MeshProxies impostors = input.Impostors;
+        ReadOnlySpan<GpuResource> reads =
+        [
+            input.Surfaces.Constants,
+            gbuffer.View.Row,
+            scene.Constants,
+            scene.Vertices,
+            scene.Instances,
+            scene.Meshes,
+            scene.Materials,
+            scene.Failures,
+            draws.Slots,
+            impostors.Table,
+        ];
+        DrawShaders shaders = new(_drawVertex, _prepassPixel) { Depth = DepthMode.TestAndWrite, Cull = CullMode.None };
+        GpuConstants header = new(input.Surfaces.Constants.Id, impostors.Table.Id);
+        for (int list = DrawLists.EarlyList; list <= DrawLists.LateList; list++)
+        {
+            if (!SetRanges(draws, scene.Batches.Span, list))
+                continue;
+
+            graph
+                .Draw(
+                    "Prepass impostors",
+                    shaders,
+                    gbuffer.GetTargets(TargetLoad.Keep),
+                    header,
+                    list == DrawLists.EarlyList ? RenderStage.PrepassEarly : RenderStage.PrepassLate
+                )
+                .Reads(reads)
+                .Reads(impostors.Reads.Span)
+                .DrawIndirectCount(draws.ProxyArguments, draws.ProxyCounts, CollectionsMarshal.AsSpan(_ranges));
+        }
+    }
+
+    /// <summary>
     /// The levels of the atlases: down to 4 texels on a view's side, as <c>Impostors/Mips.slang</c> says.
     /// </summary>
     private static int GetLevels() => Math.Max(BitOperations.Log2(FrameTexels) - 1, 1);
+
+    /// <summary>
+    /// Puts the impostor draw of each opaque and masked batch in list <paramref name="list"/> into <c>_ranges</c>.
+    /// Returns false when there is none.
+    /// </summary>
+    private bool SetRanges(in DrawLists draws, ReadOnlySpan<SceneBatch> batches, int list)
+    {
+        _ranges.Clear();
+        for (int i = 0; i < batches.Length; i++)
+        {
+            if (batches[i].Phase is BatchPhase.Opaque or BatchPhase.Masked)
+                _ranges.Add(draws.GetProxyRange(list, i));
+        }
+
+        return _ranges.Count > 0;
+    }
 
     /// <summary>
     /// Bakes the first mesh that needs an impostor and has none: one that at least
@@ -334,7 +430,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
                     Depth = new GpuTarget { Texture = depth.Value, Load = TargetLoad.Clear },
                 },
                 new GpuConstants(constants.Value.Id),
-                ForwardStages.Prepare
+                RenderStage.PrepareDraws
             )
             .Reads(constants.Value, viewRow.Value, scene.Constants, scene.Vertices, scene.Instances, scene.Meshes)
             .Reads(scene.Materials)
@@ -348,7 +444,7 @@ public sealed class Renderer : IRender<ImpostorInputs, ForwardRendering.Impostor
                     "Impostor mips",
                     _mip,
                     new GpuConstants(atlases.Albedo.Id, atlases.NormalDepth.Id, atlases.Orm.Id, (uint)level),
-                    ForwardStages.Prepare
+                    RenderStage.PrepareDraws
                 )
                 .Writes(atlases.Albedo, atlases.NormalDepth, atlases.Orm)
                 .DispatchOver(size >> level, size >> level);

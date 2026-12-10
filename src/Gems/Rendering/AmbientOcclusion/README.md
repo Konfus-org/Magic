@@ -2,23 +2,23 @@
 
 The AmbientOcclusion gem finds how much of the light from all around reaches each pixel of each view. It is a port
 of Intel's XeGTAO 1.30 (MIT), which is based on GTAO: Jimenez et al., "Practical Real-Time Strategies for Accurate
-Indirect Occlusion", 2016. The forward renderer reads the result when it shades the ambient, sky and bounced light.
+Indirect Occlusion", 2016. A renderer reads the result when it shades the ambient, sky and bounced light.
 
 ## How it plugs in
 
-`Renderer` implements `IRender<OcclusionInputs, AmbientOcclusion>`. It runs one time for each view, after the
-forward renderer makes the view.
+`Renderer` implements `IRenderFrom<OcclusionInputs>`. It runs one time for each view, after the deferred renderer
+draws the view's surfaces.
 
-- `OcclusionInputs` holds the `ForwardView`, and the `TemporalJitter` of a temporal gem when one blends the frames.
-- The step returns the `AmbientOcclusion` record of ForwardRendering: the constants that
-  `ForwardRendering/AmbientOcclusion.slang` reads, and the resources that the forward passes read.
-- This gem fills `ForwardRendering/AmbientOcclusion.slang`. Its `get_surface_occlusion` loads the visibility at the
-  pixel. It returns Bevy's `ssao_multibounce` for the diffuse light, and Bevy's specular occlusion from the
-  visibility (Lagarde and Rousiers 2014).
+- `OcclusionInputs` holds the `GBuffer`, the `DrawnSurfaces` of the deferred renderer, and the `TemporalJitter`
+  of a temporal gem when one blends the frames.
+- The last pass, `Occlusion of the surfaces` (`Surfaces.slang`), writes Core's `SurfaceOcclusion` image:
+  for the opaque surface and each transparency layer, the bent normal in the world and the visibility, brought from
+  half size to the pixel with the depth weights of Filament's `evaluateSSAO`. The shading and the screen-space
+  reflections read the image. Without this gem, nothing is occluded.
 
 ## Passes
 
-All passes are compute passes in `ForwardStages.Lighting`, after the prepass. They are those of `vaGTAO::Compute`.
+All passes are compute passes in `RenderStage.Lighting`, after the prepass. They are those of `vaGTAO::Compute`.
 
 ```mermaid
 flowchart LR
@@ -27,6 +27,8 @@ flowchart LR
     N[Prepass normals] --> M
     M -->|AO term, edges| L[CSDenoiseLastPass]
     L --> O[Ambient occlusion and bent normal, R8G8B8A8_UNORM]
+    O --> S[Occlusion of the surfaces]
+    S --> I[SurfaceOcclusion image]
 ```
 
 1. `CSPrefilterDepths16x16` turns the reversed depth into view-space depth (`near / depth`), in 5 levels.
@@ -35,6 +37,7 @@ flowchart LR
    `XE_GTAO_COMPUTE_BENT_NORMALS` it also finds the bent normal, the direction along which the unoccluded light comes
    in (GTAO's "Algorithm 2").
 3. `CSDenoiseLastPass` blurs the term one time, keeps to the edges and writes the output.
+4. `cs_surface_occlusion` writes the term at each surface into `SurfaceOcclusion`, at the view's size.
 
 The noise turns each frame only when a temporal gem gives a jitter, as XeGTAO does with TAA.
 
@@ -56,7 +59,7 @@ The gem has no settings. `Renderer` keeps XeGTAO's `GTAOSettings` defaults as co
 
 ## How the shading uses it
 
-`ForwardRendering/AmbientOcclusion.slang` reads the visibility and the bent normal at each pixel, as XeGTAO's sample
+`Shading/Occlusion.slang` reads the visibility and the bent normal from the image, as XeGTAO's sample
 does (Filament, Apache-2.0):
 
 - The diffuse occlusion is Bevy's `ssao_multibounce` of the visibility.

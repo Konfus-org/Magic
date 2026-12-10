@@ -7,7 +7,7 @@ namespace Magic.Impostors;
 
 /// <summary>
 /// The gem: its <see cref="Renderer"/> bakes the octahedral impostors of the meshes that many instances draw, and gives
-/// the forward renderer the shaders that draw them far away.
+/// the shaders that draw them far away.
 /// </summary>
 public sealed class EntryPoint(Assets assets, IGraphicsApi gpu) : Disposable, IGem
 {

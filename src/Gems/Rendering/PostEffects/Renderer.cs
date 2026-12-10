@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.ForwardRendering;
 using Magic.Graphics;
 using Magic.Media;
 using Magic.Threading;
@@ -14,12 +13,12 @@ namespace Magic.PostEffects;
 /// What the post effects take for each view: the view, its lit picture, and the picture of a temporal gem when one made
 /// it.
 /// </summary>
-public readonly record struct PostInputs(ForwardView View, LitPicture Lit, ResolvedPicture? Resolved);
+public readonly record struct PostInputs(CameraView View, LitPicture Lit, ResolvedPicture? Resolved);
 
 /// <summary>
 /// What the adaptation step takes for each view: the view.
 /// </summary>
-public readonly record struct AdaptationInputs(ForwardView View);
+public readonly record struct AdaptationInputs(CameraView View);
 
 /// <summary>
 /// The post effects of each view, as Bevy's post-process chain: the eye's adaptation, the bloom and the AgX tonemap,
@@ -181,7 +180,8 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
     /// </summary>
     public AdaptedExposure? Render(in RenderFrame frame, RenderGraph graph, in AdaptationInputs input)
     {
-        ForwardView view = input.View;
+        CameraView camera = input.View;
+        RenderView view = camera.View;
         Result<GpuBuffer> exposure = GetExposureBuffer(view.Index);
         if (!exposure.Ok)
         {
@@ -190,7 +190,10 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             return null;
         }
 
-        if (!HasHistory(view) && !graph.Upload(exposure.Value, [AutoExposure.GetInitialState(GetViewValues(view).Eye)]))
+        if (
+            !HasHistory(view)
+            && !graph.Upload(exposure.Value, [AutoExposure.GetInitialState(GetViewValues(camera).Eye)])
+        )
         {
             frame.FailUpload("The eye's adaptation is not read");
 
@@ -208,7 +211,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             _lutToSend = loaded.Ok ? loaded.Value.Texels : default;
         }
 
-        // Until the LUT and the shaders are ready, the forward renderer shows the lit picture.
+        // Until the LUT and the shaders are ready, Core's output shows the lit picture.
         if (_lut is not { } lut)
             return null;
 
@@ -284,15 +287,16 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
         bool hasBloom
     )
     {
-        RenderStage stage = ForwardStages.PostEffects;
-        ForwardView view = input.View;
+        RenderStage stage = RenderStage.PostEffects;
+        CameraView camera = input.View;
+        RenderView view = camera.View;
         int index = view.Index;
-        (GpuBloomEffect bloomValues, GpuAutoExposureEffect eye) = GetViewValues(view);
+        (GpuBloomEffect bloomValues, GpuAutoExposureEffect eye) = GetViewValues(camera);
 
         // The source: the temporal gem's picture at the output size, else the lit picture at the view's size.
         GpuTexture source = input.Resolved?.Color ?? input.Lit.Color;
         Size sourceSize = input.Resolved is null ? view.Size : view.OutputSize;
-        Result<GpuTexture> afterEffects = RecordPixelEffects(graph, frame, view, source, sourceSize);
+        Result<GpuTexture> afterEffects = RecordPixelEffects(graph, frame, camera, source, sourceSize);
         if (!afterEffects.Ok)
             return afterEffects;
 
@@ -480,13 +484,13 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
     }
 
     /// <summary>
-    /// Gets the bloom's and the eye's values for <paramref name="view"/>: the defaults, each moved towards the value
+    /// Gets the bloom's and the eye's values for <paramref name="camera"/>: the defaults, each moved towards the value
     /// of a camera effect by its weight at the view's camera.
     /// </summary>
-    private (GpuBloomEffect Bloom, GpuAutoExposureEffect Eye) GetViewValues(ForwardView view)
+    private (GpuBloomEffect Bloom, GpuAutoExposureEffect Eye) GetViewValues(CameraView camera)
     {
         GpuBloomEffect bloomValues = _bloom;
-        if (view.CameraEffects.TryGet(_bloomEffect, out GpuBloomEffect bloom, out float weight))
+        if (camera.CameraEffects.TryGet(_bloomEffect, out GpuBloomEffect bloom, out float weight))
         {
             bloomValues = new GpuBloomEffect
             {
@@ -504,7 +508,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
         }
 
         GpuAutoExposureEffect eyeValues = _eye;
-        if (view.CameraEffects.TryGet(_autoExposureEffect, out GpuAutoExposureEffect eye, out weight))
+        if (camera.CameraEffects.TryGet(_autoExposureEffect, out GpuAutoExposureEffect eye, out weight))
         {
             eyeValues = new GpuAutoExposureEffect
             {
@@ -522,21 +526,21 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
     }
 
     /// <summary>
-    /// Records a pass for each pixel effect of <paramref name="view"/>, each on the picture that the one before
+    /// Records a pass for each pixel effect of <paramref name="camera"/>, each on the picture that the one before
     /// wrote, and returns the last picture: <paramref name="source"/> when the view has no effect. An effect whose
     /// shader is not built is left out.
     /// </summary>
     private Result<GpuTexture> RecordPixelEffects(
         RenderGraph graph,
         in RenderFrame frame,
-        ForwardView view,
+        CameraView camera,
         GpuTexture source,
         Size sourceSize
     )
     {
         _pixelEffectRows.Clear();
         _pixelEffectPasses.Clear();
-        foreach (CameraEffect effect in view.CameraEffects.Effects)
+        foreach (CameraEffect effect in camera.CameraEffects.Effects)
         {
             if (effect.Kind != EffectKind.Pixel)
                 continue;
@@ -568,7 +572,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             _pixelEffectRows.Add(
                 new PixelEffectConstants
                 {
-                    Params = view.CameraEffects.Params.Id,
+                    Params = camera.CameraEffects.Params.Id,
                     ParamsOffset = effect.ParamsOffset,
                     Weight = effect.Weight,
                 }
@@ -581,8 +585,8 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
         // Two pictures in turn: each pass reads the one that the pass before wrote.
         Span<Result<GpuTexture>> pictures =
         [
-            GetPixelEffectPicture("Pixel effects A", sourceSize, view.Index),
-            GetPixelEffectPicture("Pixel effects B", sourceSize, view.Index),
+            GetPixelEffectPicture("Pixel effects A", sourceSize, camera.View.Index),
+            GetPixelEffectPicture("Pixel effects B", sourceSize, camera.View.Index),
         ];
         Result<GpuSampler> sampler = _gpu.GetSampler(Samplers.TrilinearClamp);
         Result<GpuBuffer> constants = _gpu.GetBuffer(
@@ -593,7 +597,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
                         (ulong)Math.Max(_pixelEffectRows.Count * Marshal.SizeOf<PixelEffectConstants>(), 256)
                     )
             ),
-            view.Index
+            camera.View.Index
         );
         Result found = Result.FindFailure(pictures[0], pictures[1], sampler, constants);
         if (!found.Ok)
@@ -620,10 +624,10 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
                     "Pixel effect",
                     _pixelEffectPasses[i],
                     new GpuConstants(constants.Value.Id, (uint)i),
-                    ForwardStages.PostEffects
+                    RenderStage.PostEffects
                 )
                 .Reads(read)
-                .Reads(view.CameraEffects.Params)
+                .Reads(camera.CameraEffects.Params)
                 .Writes(written)
                 .DispatchOver(sourceSize.Width, sourceSize.Height);
             read = written;
@@ -750,7 +754,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
     /// Whether the view's exposure goes on from the frame before: the view did not reset and recorded its passes in the
     /// frame before.
     /// </summary>
-    private bool HasHistory(in ForwardView view) =>
+    private bool HasHistory(in RenderView view) =>
         !view.IsReset && view.Index < _recordedFrames.Count && _recordedFrames[view.Index] + 1 == view.FrameCount;
 
     private async Task LoadLutAsync(Assets assets)

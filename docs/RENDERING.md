@@ -1,9 +1,14 @@
 # Rendering
 
-The rendering gems draw the world into the window. The renderer, `ForwardRendering`, keeps the world on the GPU and
-lights its opaque surfaces in one deferred pass and its glass in forward passes. The other gems add parts of the picture: culling, levels of detail, shadows, ambient
-occlusion, the sky, the light of the sky, the light that bounces, anti-aliasing, upscaling and the post effects. A
-project lists the gems that it wants in its `.magic` file, after `ForwardRendering`.
+The rendering gems draw the world into the window. Core keeps the world on the GPU, makes the views, applies the
+camera effects of the volumes, and shows each view. The renderer, `DeferredRendering`, lights the opaque surfaces of
+each view in one deferred pass and its glass as two layers over them. The other gems add parts of the picture:
+culling, levels of detail, impostors, shadows, ambient occlusion, the sky, the light of the sky, reflections, anti-aliasing,
+upscaling and the post effects. A project lists the gems that it wants in its `.magic` file.
+
+No gem knows another gem. Each one takes records and images that Core defines (`src/Core/Graphics/RenderRecords.cs`,
+`SurfaceImages.cs`) and the shader modules of Core's `Shading/` folder, and gives its own records back. A gem that is
+not listed leaves its records out, and the steps that take them run without them.
 
 Each feature is a port of a named source with a permissive licence. The source, its version and its licence are in
 the first comment of each shader, and in the `THIRD-PARTY-NOTICES.md` of each gem. A change from the source is in a
@@ -12,53 +17,92 @@ the first comment of each shader, and in the `THIRD-PARTY-NOTICES.md` of each ge
 ## Steps
 
 Each gem has a `Renderer` with one or more render steps. Core runs a step after the steps that make its inputs. A
-step that takes a `ForwardView`, or the output of such a step, runs one time for each view of the frame.
+step that takes `RenderViews`, or the output of such a step, runs one time for each view of the frame. Core's view
+step makes each view's `RenderView`: its targets, its row and its matrices, and Core's camera effects step makes its
+`CameraView`. `DeferredRendering` adds the G-buffer, the `GBuffer`, draws the prepass and the transparency list into
+it, lights it, lights the glass's layers over the lit picture, and gives the `LitPicture`. Core's output picks what
+each view shows: the picture for the display, the picture after a temporal gem, the lit picture, or a debug view.
 
 ```mermaid
 flowchart LR
-    Scene[ForwardRendering scene] -- GpuScene --> View[ForwardRendering view]
-    Jitter[TemporalAntiAliasing] -- TemporalJitter --> View
+    Scene[Core scene] -- GpuScene --> Views[Core views]
+    Views -- RenderViews --> CoreView[Core view]
+    Jitter[TemporalAntiAliasing jitter] -- TemporalJitter --> CoreView
+    CoreView -- RenderView --> Effects[Core camera effects]
+    CoreView -- RenderView --> GBuffer[DeferredRendering view]
     Scene -- GpuScene --> Lod[LevelsOfDetail]
-    Scene -- GpuScene --> Cube[Sky cube]
-    Cube -- SkyCube --> SkyLight[SkyLight]
-    View -- ForwardView --> ShadowViews[ShadowMaps views]
-    View -- ForwardView --> Above[SkyOcclusion view]
-    ShadowViews -- ShadowViews --> Cull[GpuCulling]
-    Above -- SkyOcclusionViews --> Cull
-    Lod -- MeshLods --> Cull
     Scene -- GpuScene --> Imp[Impostors]
-    Imp -- Impostors --> Cull
-    Imp -- Impostors --> Maps
-    Imp -- Impostors --> Draw
-    View -- ForwardView --> Cull
+    Scene -- GpuScene --> Cube[Sky cube]
+    Cube -- EnvironmentCube --> SkyLight[SkyLight]
+    CoreView -- RenderView --> CasterViews[ShadowMaps views]
+    CoreView -- RenderView --> Above[SkyOcclusion view]
+    CoreView -- RenderView --> Cull
+    CasterViews -- CasterViews --> Cull[GpuCulling]
+    Above -- AuxiliaryViews --> Cull
+    Lod -- MeshLods --> Cull
+    Imp -- MeshProxies --> Cull
+    Imp -- MeshProxies --> Maps
     Cull -- DrawLists --> Maps[ShadowMaps draw]
     Cull -- DrawLists --> Heights[SkyOcclusion draw]
-    View -- ForwardView --> Gtao[AmbientOcclusion]
-    Cull -- DrawLists --> Draw[ForwardRendering draw]
-    Maps -- ShadowMaps --> Draw
-    Gtao -- AmbientOcclusion --> Draw
-    SkyLight -- SkyLight --> Draw
-    Heights -- SkyOcclusion --> Draw
-    View -- ForwardView --> SsrSettings[ScreenSpaceReflections settings]
-    SsrSettings -- ScreenSpaceReflections --> Draw
-    Draw -- LitPicture --> Ssr[ScreenSpaceReflections pass]
-    Draw -- LitPicture --> Taa[TemporalAntiAliasing]
-    Draw -- LitPicture --> Post[PostEffects]
+    Cull -- DrawLists --> Surfaces[DeferredRendering draw]
+    Cull -- DrawLists --> ImpDraw[Impostors draw]
+    Surfaces -- DrawnSurfaces --> ImpDraw
+    Surfaces -- DrawnSurfaces --> Light[DeferredRendering light]
+    Surfaces -- DrawnSurfaces --> Shadowed[ShadowMaps surfaces]
+    Maps -- DrawnShadowMaps --> Shadowed
+    Shadowed -. Sun visibility and local shadow images .-> Light
+    Surfaces -- DrawnSurfaces --> Vol[Volumes view]
+    Vol -. Sky visibility and ambient images .-> Light
+    Surfaces -- DrawnSurfaces --> Gtao[AmbientOcclusion]
+    Gtao -. Surface occlusion image .-> Light
+    Surfaces -- DrawnSurfaces --> Heights
+    Heights -. Sky visibility image .-> Light
+    Surfaces -- DrawnSurfaces --> SsrRays[ScreenSpaceReflections rays]
+    SsrRays -. Sky visibility image .-> Light
+    SkyLight -- EnvironmentLight --> Light
+    Effects -- CameraView --> Exposure[PostEffects exposure]
+    Exposure -- AdaptedExposure --> Light
+    Light -- LitPicture --> Ssr[ScreenSpaceReflections pass]
+    SsrRays -- SsrRays --> Ssr
+    Light -- LitPicture --> Taa[TemporalAntiAliasing]
+    Light -- LitPicture --> Post[PostEffects]
+    Effects -- CameraView --> Post
     Taa -- ResolvedPicture --> Post
-    Post -- DisplayPicture --> Output[ForwardRendering output]
-    View -- ForwardView --> SkyDraw[Sky draw]
+    Light -- LitPicture --> Output[Core output]
+    Taa -- ResolvedPicture --> Output
+    Post -- DisplayPicture --> Output
+    CoreView -- RenderView --> SkyDraw[Sky draw]
 ```
 
 - An input with a nullable type is optional. Without the gem that makes it, the step that takes it runs without it.
-- `ForwardStages` gives the order of the passes in a frame: prepare, culling, prepass, shadows, lighting, opaque, sky,
-  reflections, transmissive, transparent, resolve, post effects, output and the failure banner. The graph orders the
+- Core's `RenderStage` gives the order of the passes in a frame: prepare, the draws' preparation, culling, prepass,
+  light view setup, light views, lighting, opaque, background, reflections, transmissive, resolve, post effects,
+  output, cover and the overlay of the failure banner. The graph orders the
   passes by stage, and the passes of one stage in the order that they were recorded. A pass that writes a resource
   comes before each pass that reads it: in an earlier stage, or in the same stage when it is recorded first. Each
   reader declares the read.
+- A gem can also share a picture of the view through an image of Core (`ImageKey`), with no record between the steps.
+  The steps that write it run before the steps that read it, and a read with no writer gives the key's default.
+  The first write sets the image, and each later write multiplies into it. A pass that takes `graph.ReadEarlier`
+  reads, with `LoadEarlier` in its shader, what the writes before it left.
+  Core's `SurfaceImages.cs` keeps the keys of the surfaces' images, each with one layer for the opaque
+  surface and one for each transparency layer:
+  - `EnvironmentVisibility`: the part of the sky's diffuse light, specular light, and light let through. The Volumes gem and a
+    sky occlusion gem write it, and a reflections gem scales its specular channel by what its rays miss. The light
+    reads it.
+  - `AmbientLight` and `AmbientFloor`: the ambient light and its floor, which replace the renderer's own by a weight.
+    The Volumes gem writes them, and the light reads them.
+  - `DirectionalVisibility`: the part of the directional light that reaches the surface. A shadow gem writes it, and the light
+    reads it.
+  - `LocalLightVisibility`: the shadows of the first four shadowed point and spot lights whose range holds the surface, a
+    channel for each, in the order of the scene's lights (`Shading/LightVisibility.slang`). A shadow gem writes
+    it, and the light reads it.
+  - `SurfaceOcclusion`: the bent normal in the world and the visibility of the ambient light. An ambient occlusion gem
+    writes it, and the light and the reflections read it.
 - The settings of a gem are in its `<Gem>Settings` class. `query Rendering` lists them, and `set` changes them, as
-  `set ForwardRendering.DepthViewFar 50`.
+  `set View.DepthViewFar 50`.
 - The shaders of a gem are the `Shaders/` modules in its `Resources` folder. They import the shader library
-  ([Shaders](SHADERS.md)) and the seams of the renderer, such as `ForwardRendering/Shadows.slang`.
+  ([Shaders](SHADERS.md)) and the seams of the renderer, such as `Shading/LightVisibility.slang`.
 - A gem registers the debug views of its own data with Core's `DebugViews`, each as `Owner.Name` with a summary.
   `query DebugViews.All` lists them, and `set DebugViews.Shown <key>` shows one in place of the finished picture
   (`Final`). A step compares `RenderFrame.DebugView` with the `DebugView` that it registered, and does work for its own
@@ -68,7 +112,8 @@ flowchart LR
 
 | Gem | What it does | Source |
 | --- | --- | --- |
-| `ForwardRendering` | The scene on the GPU, the views, the depth, normal and motion prepass, the clustered forward lighting, and the output | Bevy `bevy_pbr` |
+| `DeferredRendering` | The G-buffer of each view, the prepass that draws the opaque and masked surfaces into it, the transparency list and its two layers of glass, the clustered lights and the deferred lighting of those surfaces, and the ambient light | Bevy `bevy_pbr` prepass and deferred, Bevy order-independent transparency |
+| `Volumes` | The point effects of the volumes at each surface | Magic |
 | `GpuCulling` | Frustum and two-pass occlusion culling on the GPU, and the draw lists of each view and shadow view | Bevy `bevy_pbr` mesh preprocess |
 | `LevelsOfDetail` | Levels of detail of each mesh, picked by their error on the screen | meshoptimizer |
 | `Impostors` | Octahedral impostors of the meshes that many instances draw, baked on the GPU, in place of an instance small on the screen | Godot-Octahedral-Impostors (MIT) |
@@ -83,7 +128,7 @@ flowchart LR
 
 The README of each gem tells its passes and settings.
 
-No shadow is pitch black: the forward renderer has an ambient floor. The indirect diffuse light of a surface is at
+No shadow is pitch black: the deferred renderer has an ambient floor. The indirect diffuse light of a surface is at
 least its diffuse colour times the floor, and no occlusion takes the floor away. The floor follows the eye's
 adaptation (`Rendering.IsAmbientFloorAdapted`): it is 0.15 of the light that the auto exposure shows as middle grey,
 in the colour of `Rendering.AmbientFloorColor`, so a shadow shows as a dark shade in daylight and at night. The dark
@@ -93,12 +138,12 @@ only what is darker than it, as the Source engine's `env_ambient_light` does, so
 Inside a volume with an `AmbientEffect` material, the volume's ambient light takes the place of the scene's, by the
 volume's weight at each point, so the light of a room shows from outside it. The volume's floor lifts the floor of
 these settings and does not lower it, so no shadow in a volume is pitch black
-([Forward renderer](../src/Gems/Rendering/ForwardRendering/README.md#point-effects)).
+([Volumes](../src/Gems/Rendering/Volumes/README.md#point-effects)).
 
 A `Volume` of Core is a shape that changes what holds inside it: a box, a sphere, or the convex shape of a model
 (`Volume.Shape`). A `PostProcessing` on the same entity names the effects, each as a material. A `PostProcessing` with no `Volume` holds everywhere, under each volume.
 
-A pixel effect changes the picture of a view. Its shader implements `IPixelEffect`. The forward renderer blends the
+A pixel effect changes the picture of a view. Its shader implements `IPixelEffect`. Core blends the
 params of the volumes that the camera is in, and the post effects gem mixes the effect into the picture by its weight
 at the camera, so the effect fades in as the camera goes into the volume
 ([PostEffects](../src/Gems/Rendering/PostEffects/README.md#pixel-effects)).
@@ -108,10 +153,10 @@ as the volumes at the camera blend them. The bloom and the auto exposure take th
 ([PostEffects](../src/Gems/Rendering/PostEffects/README.md#camera-effects)).
 
 A point effect holds at each point of the world inside the volume, so it shows from outside the volume. Its shader
-implements `IPointEffect` ([Shaders](SHADERS.md#contracts)). The forward renderer blends the params of the volumes at
+implements `IPointEffect` ([Shaders](SHADERS.md#contracts)). The Volumes gem blends the params of the volumes at
 each pixel, with a blend at the faces of each box, so a camera that walks in through a door sees no pop. The first
 point effect is `SkyOcclusionEffect`. It scales the sky's light inside a box. Each roofed room needs one, because the
-sky occlusion map takes a roof as thin and lets the sky's light in under it ([ForwardRendering](../src/Gems/Rendering/ForwardRendering/README.md#point-effects)).
+sky occlusion map takes a roof as thin and lets the sky's light in under it ([Volumes](../src/Gems/Rendering/Volumes/README.md#point-effects)).
 
 ## Materials
 
@@ -124,8 +169,8 @@ material in one of Bevy's phases:
 | --- | --- | --- |
 | Opaque | `transparency` is `opaque`, or `alphaMode` is `opaque` | In the prepass, which writes the surface. One full-screen pass then lights each pixel |
 | Masked | `transparency` is `masked`, or `alphaMode` is `mask` | As opaque, with the pixels under `alphaCutoff` cut out |
-| Transmissive | The shader declares `Translucent = 1`, or `transmission.specular` is more than 0 | After the opaque ones, back to front. It refracts a copy of the opaque picture |
-| Transparent | `transparency` is `transparent`, or `alphaMode` is `blend`, `premultiplied`, `add` or `multiply` | After the transmissive ones, back to front, blended |
+| Transmissive | The shader declares `Translucent = 1`, or `transmission.specular` is more than 0 | In the transparency list, after the opaque ones. It refracts a copy of the picture behind it |
+| Transparent | `transparency` is `transparent`, or `alphaMode` is `blend`, `premultiplied`, `add` or `multiply` | In the transparency list, after the opaque ones, blended |
 
 - `alphaMode`, `alphaCutoff`, `transmission` and `castsShadows` are optional fields of the material asset. Without
   them, a material draws as its `transparency` says.
@@ -135,8 +180,12 @@ material in one of Bevy's phases:
 - An opaque or masked material casts shadows. A transmissive or transparent material casts none. Set `castsShadows` in
   the material asset to change this. A renderer with `IsShadowless` casts none.
 - The instances of one mesh and one material shader draw in one indirect draw, each with its own material row.
-- The transmissive and transparent instances draw one at a time, sorted on the CPU, with the full mesh. The culling
-  does not cull them.
+- The transmissive and transparent instances draw with the full mesh, and the culling does not cull them. Each
+  fragment appends its surface to a list for its pixel. The two nearest surfaces of each pixel are its layers, and the
+  others are not drawn. Each layer is lit and composed over a copy of the picture behind it, the far one first, so
+  that the near glass refracts the far glass. The list keeps 2 rows for each pixel of the view; a fragment past that
+  is dropped, and the log tells the count. The debug view `DeferredRendering.LayerCount` shows the layers of each
+  pixel: none black, one green, two red.
 - A material shader that declares `Porous = 1`, as `Foliage`, lets the sky's light through it: the sky occlusion gem
   fades the sky through it and leaves it out of its map of the solid surfaces. A renderer with any porous material is
   porous whole, so a tree's trunk and branches are porous as its leaves are. Two limits follow:
@@ -147,9 +196,9 @@ material in one of Bevy's phases:
 ## Cameras and picture size
 
 - Each camera with a target draws one view. A camera without a target draws into the window.
-- `ForwardRendering.Resolution` sets the size of the picture. `RenderScale` draws the world smaller when no gem
+- `View.Resolution` sets the size of the picture. `View.RenderScale` draws the world smaller when no gem
   asks for a size.
-- `ForwardRendering.Ev100` is the exposure of the camera. `PostEffects` adapts it to the light of the scene.
+- `View.Ev100` is the exposure of the camera. `PostEffects` adapts it to the light of the scene.
 
 ## Failures
 
@@ -164,41 +213,41 @@ The failures draw as they did in the deferred renderer ([Debugging](DEBUGGING.md
 - A post effect that fails flashes a blue frame round the window, with its line along the bottom. The other effects
   run.
 - A shader that does not compile leaves out the passes that run it, and logs one error.
-- The banner's shader is `Embedded/FailureBanner.slang` in the assembly of the renderer, at `Shaders/FailureBanner.slang`.
-  To replace it, put a file at that path in the project, with its `.meta`. Its font has each printable ASCII character,
-  32 to 126. `set DebugViews.Shown ForwardRendering.BannerFont` shows one line of all of them.
+- Core's output draws the banner. Its shader is `Embedded/FailureBanner.slang` in Core's assembly, at
+  `Shaders/FailureBanner.slang`. To replace it, put a file at that path in the project, with its `.meta`. Its font has
+  each printable ASCII character, 32 to 126. `set DebugViews.Shown Output.BannerFont` shows one line of all of them.
 - A screenshot is taken before the banner, so it shows the picture alone.
 
 ## Debug views
 
-The forward renderer registers its debug views with Core's `DebugViews` (`ForwardDebugViews.cs`), and
+The deferred renderer registers the debug views that its shading draws (`DeferredDebugViews.cs`), and Core's output
+registers the depth and the motion, with Core's `DebugViews`.
 `set DebugViews.Shown <key>` shows one in place of the picture; `Final` shows the finished frame:
 
 | Key | Stage | What it shows |
 | --- | --- | --- |
-| `ForwardRendering.Albedo` | Data | The base colour |
-| `ForwardRendering.Normal` | Data | The normal that lights each surface |
-| `ForwardRendering.Roughness` | Data | The perceptual roughness |
-| `ForwardRendering.Metalness` | Data | The metalness |
-| `ForwardRendering.Occlusion` | Data | The least of the ambient occlusion and the material's |
-| `ForwardRendering.Emissive` | Data | The light that each surface gives off |
-| `ForwardRendering.Unlit` | Data | The base colour and the light given off, with no other light |
-| `ForwardRendering.IndirectDiffuse` | Light | What a white diffuse surface reflects of the indirect light, in nits |
-| `ForwardRendering.LightingOnly` | Light | All the light that a white, rough, non-metal surface reflects |
-| `ForwardRendering.Depth` | Data | The distance to the nearest surface, black at `DepthViewFar` |
-| `ForwardRendering.Velocity` | Data | The motion of each pixel |
-| `ForwardRendering.BannerFont` | Light | The picture, with one line of the failure banner's font |
-| `SkyOcclusion.Visibility` | Data | How much of the sky each surface sees |
-| `ForwardRendering.SkyVolumeWeight` | Data | How much of the sky occlusion effect of the volumes holds at each surface |
-| `ForwardRendering.ContactShadows` | Data | The part of the sun's or the moon's light that the contact shadows leave |
+| `DeferredRendering.Albedo` | Data | The base colour |
+| `DeferredRendering.Normal` | Data | The normal that lights each surface |
+| `DeferredRendering.Roughness` | Data | The perceptual roughness |
+| `DeferredRendering.Metalness` | Data | The metalness |
+| `DeferredRendering.Occlusion` | Data | The least of the ambient occlusion and the material's |
+| `DeferredRendering.Emissive` | Data | The light that each surface gives off |
+| `DeferredRendering.Unlit` | Data | The base colour and the light given off, with no other light |
+| `DeferredRendering.IndirectDiffuse` | Light | What a white diffuse surface reflects of the indirect light, in nits |
+| `DeferredRendering.LightingOnly` | Light | All the light that a white, rough, non-metal surface reflects |
+| `Output.Depth` | Data | The distance to the nearest surface, black at `DepthViewFar` |
+| `Output.Velocity` | Data | The motion of each pixel |
+| `Output.BannerFont` | Light | The picture, with one line of the failure banner's font (Core's output) |
+| `SkyOcclusion.Visibility` | Data | How much of the sky each surface sees, 0 where the volumes leave no sky's light |
+| `ShadowMaps.SunVisibility` | Data | The part of the sun's or the moon's light that its map and its contact shadows leave |
 | `ShadowMaps.Cascades` | Data | The sun's cascade of each surface, a hue for each, as Bevy's cascade view |
 | `AmbientOcclusion.Raw` | Data | The visibility that XeGTAO gives each pixel |
 | `AmbientOcclusion.BentNormal` | Data | XeGTAO's bent normal in the world |
-| `ScreenSpaceReflections.Raw` | Light | The light that the screen-space reflections add, alone |
+| `ScreenSpaceReflections.Raw` | Light | The light that the screen-space reflections add at their hits, alone |
 
-Each gem registers its own views. The forward pass draws its own and those of the gems that fill its seams (sky
-occlusion, shadows, ambient occlusion) through the `DebugView` of its constants, as their values are made in its shading;
-the screen-space reflections' pass draws its own. A Data view shows as it is, after the
+Each gem registers its own views. A view of an image of `SurfaceImages` gives a `SurfaceDebugView` (`DebugView.Surface`):
+the number that the shading draws through the `DebugView` of its constants, so the renderer draws the view with no
+knowledge of the gem. The screen-space reflections' pass draws its own view. A Data view shows as it is, after the
 post effects; a Light view goes through the temporal gem and the post effects as the picture does.
 
 To measure the light against a path tracer, use the reference views ([Debugging](DEBUGGING.md#reference-views)).

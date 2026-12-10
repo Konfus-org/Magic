@@ -44,6 +44,23 @@ public readonly ref struct DrawPass
     public DrawPass Reads(params ReadOnlySpan<GpuResource> resources) => Use(resources, GpuAccess.ShaderRead);
 
     /// <summary>
+    /// Declares the buffers and storage images that the pass's shaders write, besides its targets, such as a list
+    /// that a pixel shader appends to.
+    /// </summary>
+    public DrawPass Writes(params ReadOnlySpan<GpuResource> resources) => Use(resources, GpuAccess.ShaderWrite);
+
+    /// <summary>
+    /// Declares that the pass reads <paramref name="image"/>, from <see cref="RenderGraph.Read"/>. None declares
+    /// nothing.
+    /// </summary>
+    public DrawPass Reads(in ImageRef image)
+    {
+        _graph.Use(image, isWrite: false);
+
+        return this;
+    }
+
+    /// <summary>
     /// Draws each of <paramref name="draws"/> in order with 32-bit indices from <paramref name="indices"/>, each
     /// clipped to its scissor with its constants pushed.
     /// </summary>

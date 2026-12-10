@@ -5,20 +5,19 @@ The gem makes the levels of detail of each mesh of the scene, and keeps them on 
 
 ## What it gives
 
-The step `IRender<LodInputs, MeshLods>` runs once a frame on the scene of the forward renderer. It gives a
-`MeshLods` record (`ForwardRendering/Records.cs`):
+The step `IRender<LodInputs, MeshLods>` runs once a frame on Core's scene. It gives a
+`MeshLods` record (`RenderRecords.cs of Core`):
 
 - `Levels` holds a `GpuMeshLods` row for each mesh of `GpuScene.MeshList`, by the index of the mesh.
 - `Indices` holds the indices of each level of each mesh, level 0 too. The indices are into the vertices of their
   mesh. Draw them with the vertex offset of the mesh.
 
-A row is 144 bytes. Its Slang twin is `GpuMeshLods` in `GpuCulling/Cull.slang`:
+A row is 144 bytes. Its Slang twin is `GpuMeshLods` in Core's `Scene/MeshLods.slang`:
 
 | Field | Meaning |
 | --- | --- |
 | `level_count` | The levels that the row uses, 1 to 8. |
-| `impostor_distance` | Always 0, and not read: an impostor gem's table picks the impostors. |
-| `pad0`, `pad1` | Not used. |
+| `pad0`, `pad1`, `pad2` | Not used. |
 | 8 levels | Each level: `first_index` and `index_count` in `Indices`, `error`, and `pad`. |
 
 Level 0 is the mesh itself, with an error of 0. Each level after it has about half the indices of the level before.
@@ -60,7 +59,6 @@ The gem sends only the rows that changed. The pools only grow.
 
 ## Limits
 
-- The gem makes no impostors, so `impostor_distance` is always 0. The Impostors gem makes them.
 - While the copy shader builds, in the first frames, the step gives no `MeshLods`.
 - The levels share the vertices of the mesh. The gem does not reorder the vertices for the coarse levels, as the
   scene owns the vertex pool.

@@ -39,6 +39,14 @@ internal sealed class Gems : Disposable
 
     private readonly LoadedGem? _gpuProvider;
 
+    private readonly World _world;
+
+    // Core's scene step, which puts the world on the GPU for the renderers. Null without a GPU provider.
+    private readonly SceneStep? _scene;
+
+    // Core's output, which shows the views that the renderers hand it. Null without a GPU provider.
+    private readonly OutputStep? _output;
+
     // The assets, asset types and code of a gem register before it is made, so that its constructor finds them.
     [SuppressMessage(
         "Design",
@@ -61,7 +69,25 @@ internal sealed class Gems : Disposable
         DebugViews debugViews = new();
         _rendering = new Rendering(debugViews);
         services.AddSingleton(debugViews);
+
+        // The scene's assets on the GPU, made at a renderer's first ask, as they need the gems that provide the GPU and
+        // the shader compiler.
+        services.AddSingleton<GpuModels>();
+        services.AddSingleton<GpuTextures>();
+        services.AddSingleton<GpuFailures>();
+        services.AddSingleton<GpuMaterials>();
+        services.AddSingleton<SceneStep>();
+        services.AddSingleton<ViewStep>();
+        services.AddSingleton<CameraEffectsStep>();
+        services.AddSingleton<OutputStep>();
+
+        // The size and the exposure of each view, which the renderer takes as a service and the console shows as View.
+        ViewSettings view = settings.Get<ViewSettings>();
+        services.AddSingleton(view);
+        Track(settings.Register(view));
         Track(settings.Register(debugViews));
+        Track(settings.Register(new SceneState(world)));
+        _world = world;
         List<RegisteredGem> registered = GemRegistry.Register(assemblies, files, listed, services);
 
         // Never disposed, since its singletons are the gems, which Dispose ends.
@@ -179,6 +205,20 @@ internal sealed class Gems : Disposable
             );
         }
 
+        _gpuProvider = _loaded.Find(static gem => gem.Parts.OfType<IGraphicsApi>().Any());
+        _graph.Gpu = _gpuProvider?.Parts.OfType<IGraphicsApi>().First();
+        _graph.Rendering = _rendering;
+        if (_gpuProvider is not null)
+        {
+            _scene = MakeStep<SceneStep>(provider, "The world is not put on the GPU");
+            if (_scene is not null)
+                Track(world.Register(_scene));
+
+            MakeStep<ViewStep>(provider, "The views are not made");
+            MakeStep<CameraEffectsStep>(provider, "The pixel and camera effects are not applied");
+            _output = MakeStep<OutputStep>(provider, "The views are not shown");
+        }
+
         // Once every gem renders, a gem that must take what no listed gem makes does not render until a gem that makes
         // it registers, so it holds no domain's loading back either.
         foreach (LoadedGem loaded in _loaded)
@@ -191,10 +231,6 @@ internal sealed class Gems : Disposable
                 loaded.Ends.Add(world.Register(hooks));
             }
         }
-
-        _gpuProvider = _loaded.Find(static gem => gem.Parts.OfType<IGraphicsApi>().Any());
-        _graph.Gpu = _gpuProvider?.Parts.OfType<IGraphicsApi>().First();
-        _graph.Rendering = _rendering;
     }
 
     // The update hooks run on the game thread, on each gem still in the frame, in the order that they were made.
@@ -202,7 +238,13 @@ internal sealed class Gems : Disposable
 
     public void FixedUpdate(in Frame frame) => RunHook(Hook.FixedUpdate, frame);
 
-    public void LateUpdate(in Frame frame) => RunHook(Hook.LateUpdate, frame);
+    // After the gems' late hooks, the world as they left it goes to the render thread.
+    public void LateUpdate(in Frame frame)
+    {
+        RunHook(Hook.LateUpdate, frame);
+        _scene?.Publish(_world);
+        _output?.Ask(frame);
+    }
 
     // Call it on the render thread. A render frame has no messages.
     public void Render(in Frame frame)
@@ -228,6 +270,31 @@ internal sealed class Gems : Disposable
         }
 
         _loaded.Clear();
+    }
+
+    // A step of Core's that renders as a gem's part does: the scene, which also holds a domain's loading, the views,
+    // which the renderers draw, and the output, which shows the pictures that they hand it.
+    private T? MakeStep<T>(IServiceProvider provider, string failure)
+        where T : class
+    {
+        T step;
+        try
+        {
+            step = provider.GetRequiredService<T>();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Log.Error($"{failure}: {ex.Message}");
+
+            return null;
+        }
+
+        if (step is IDisposable disposable)
+            Track(disposable);
+
+        Track(_rendering.Register(step));
+
+        return step;
     }
 
     // A gem that throws leaves the frame.

@@ -6,8 +6,8 @@ using Magic.Utils;
 namespace Magic.SkyLight;
 
 /// <summary>
-/// The gem: its <see cref="Renderer"/> filters the sky cube into the light that the surfaces get from the sky, and the
-/// forward renderer reads it.
+/// The gem: its <see cref="Renderer"/> filters the sky cube into the light that the surfaces get from the sky, as Core's
+/// <see cref="EnvironmentLight"/>, which a renderer reads.
 /// </summary>
 public sealed class EntryPoint(Assets assets, IGraphicsApi gpu) : Disposable, IGem
 {

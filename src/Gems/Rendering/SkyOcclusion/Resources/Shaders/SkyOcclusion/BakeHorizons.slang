@@ -1,11 +1,11 @@
 // The horizons of each texel of the heights from above, at the texel's own height: the tangent of the elevation of
 // the highest thing along each of the 8 directions of the march. A point in the open reads them in place of a march
-// of its own (ForwardRendering/SkyOcclusion.slang, which holds the march and names its source). The pass runs when
+// of its own (SkyOcclusion/Occlusion.slang, which holds the march and names its source). The pass runs when
 // the gem draws the heights again, not each frame.
 module "SkyOcclusion/BakeHorizons";
 import Core.Heap;
 import Core.Pass;
-import ForwardRendering.SkyOcclusion;
+import SkyOcclusion.Occlusion;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]

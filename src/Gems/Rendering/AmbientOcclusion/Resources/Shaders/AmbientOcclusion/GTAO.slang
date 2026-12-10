@@ -17,7 +17,7 @@
 module "AmbientOcclusion/GTAO";
 import Core.Heap;
 import Core.Pass;
-import ForwardRendering.View;
+import Scene.View;
 import AmbientOcclusion.XeGTAO;
 
 public static const uint XE_GTAO_NUMTHREADS_X = 8; // these can be changed

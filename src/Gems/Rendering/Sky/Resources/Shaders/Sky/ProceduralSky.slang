@@ -15,13 +15,13 @@
 // - The halo blends towards the light's colour with a luminance of 1, in the units of the sky's colours. In Godot's
 //   units, a light of energy 1 has the same scale as the sky's colours, so the halo is as bright as the sky's
 //   brightest colours.
-// - The SkyCube has no disc (draws_disc false): the directional light already gives the light of the disc, so a disc
+// - The EnvironmentCube has no disc (draws_disc false): the directional light already gives the light of the disc, so a disc
 //   in the sky's light would count the sun twice. In the disc, the cube has the halo's colour.
 // - The sky cover texture and the debanding are not ported.
 module "Sky/ProceduralSky";
 import Core.Heap;
 import Core.Pass;
-import ForwardRendering.EnvironmentMap;
+import Shading.EnvironmentLight;
 
 // The twin of SkyConstants in the Sky gem's Renderer.cs: Godot's uniforms of the material, the light, and the cube.
 public struct SkyConstants
@@ -51,7 +51,7 @@ public struct SkyConstants
     public float exposure;
     // Nits for a colour of 1.
     public float luminance_multiplier;
-    // The SkyCube texture, written by RenderSkyCube.
+    // The EnvironmentCube texture, written by RenderSkyCube.
     public uint cube;
     public uint face_size;
 }
@@ -92,7 +92,7 @@ public float3 procedural_sky(SkyConstants params, float3 EYEDIR, bool draws_disc
     return lerp(ground, sky, above) * params.exposure * params.luminance_multiplier;
 }
 
-// Draws the sky with no disc into each texel of the SkyCube: six faces side by side, as cubemap_uv reads them.
+// Draws the sky with no disc into each texel of the EnvironmentCube: six faces side by side, as cubemap_uv reads them.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void RenderSkyCube(uint3 id : SV_DispatchThreadID)

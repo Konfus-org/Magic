@@ -15,46 +15,12 @@
 module "Sky/Skybox";
 import Core.Heap;
 import Core.Pass;
-import ForwardRendering.View;
+import Scene.View;
 import Sky.ProceduralSky;
 
 public struct VertexOutput
 {
     public float4 position : SV_Position;
-}
-
-/// returns the (0-1, 0-1) position within the given viewport for the current buffer coords .
-/// buffer coords can be obtained from `@builtin(position).xy`.
-/// the view uniform struct contains the current camera viewport in `view.viewport`.
-/// topleft = 0,0
-float2 coords_to_viewport_uv(float2 position, float4 viewport)
-{
-    return (position - viewport.xy) / viewport.zw;
-}
-
-float3 coords_to_ray_direction(GpuView view, float2 position, float4 viewport)
-{
-    // Using world positions of the fragment and camera to calculate a ray direction
-    // breaks down at large translations. This code only needs to know the ray direction.
-    // The ray direction is along the direction from the camera to the fragment position.
-    // In view space, the camera is at the origin, so the view space ray direction is
-    // along the direction of the fragment position - (0,0,0) which is just the
-    // fragment position.
-    // Use the position on the near clipping plane to avoid -inf world position
-    // because the far plane of an infinite reverse projection is at infinity.
-    float4 view_position_homogeneous = mul(
-        float4(coords_to_viewport_uv(position, viewport) * float2(2.0, -2.0) + float2(-1.0, 1.0), 1.0, 1.0),
-        view.view_from_clip);
-
-    float3 view_ray_direction = view_position_homogeneous.xyz / view_position_homogeneous.w;
-
-    // Transforming the view space ray direction by the view matrix, transforms the
-    // direction to world space. Note that the w element is set to 0.0, as this is a
-    // vector direction, not a position, That causes the matrix multiplication to ignore
-    // the translations from the view matrix.
-    float3 ray_direction = view.direction_view_to_world(view_ray_direction);
-
-    return normalize(ray_direction);
 }
 
 //  3 |  2.
@@ -85,7 +51,11 @@ float4 skybox_fragment(VertexOutput in) : SV_Target0
     PassHeader header = GetPassHeader();
     SkyConstants sky = LoadConstants<SkyConstants>(header.x);
     GpuView view = LoadConstants<GpuView>(header.y);
-    float3 ray_direction = coords_to_ray_direction(view, in.position.xy, view.viewport);
+    // Bevy's coords_to_ray_direction: in view space the camera is at the origin, so the ray goes along the position of
+    // the fragment on the near plane, at a depth of 1. A world position would break down at large translations, and
+    // the far plane of an infinite reverse projection is at infinity.
+    float3 view_ray = view.position_ndc_to_view(view.frag_coord_to_ndc(float4(in.position.xy, 1.0, 1.0)));
+    float3 ray_direction = normalize(view.direction_view_to_world(view_ray));
 
     float3 out = procedural_sky(sky, ray_direction, true);
     return float4(min(out * view.exposure, HALF_MAX), 1.0);

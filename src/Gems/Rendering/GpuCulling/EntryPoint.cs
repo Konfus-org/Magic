@@ -9,7 +9,7 @@ namespace Magic.GpuCulling;
 /// The gem: GPU instance culling for each view, with Bevy's two-phase occlusion culling.
 /// </summary>
 /// <remarks>
-/// <see cref="Renderer"/> culls the instances of each view and writes the draws that the forward renderer draws.
+/// <see cref="Renderer"/> culls the instances of each view and writes the draws that the renderer draws.
 /// </remarks>
 public sealed class EntryPoint(GpuCullingSettings settings, IGraphicsApi gpu, Assets assets) : Disposable, IGem
 {

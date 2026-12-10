@@ -1,6 +1,6 @@
 # Third-party notices
 
-The shader `Resources/Shaders/SkyOcclusion/DrawHeights.slang` draws with the forward renderer's `GetMeshVaryings`,
+The shader `Resources/Shaders/SkyOcclusion/DrawHeights.slang` draws with Core's `GetMeshVaryings`,
 a port of the vertex stage of Bevy (https://github.com/bevyengine/bevy), v0.20.1:
 `crates/bevy_pbr/src/prepass/prepass.wesl`. It replaces that stage's `UNCLIPPED_DEPTH_ORTHO_EMULATION` with the
 pipeline's depth clamp. Bevy is under the MIT licence or the Apache License 2.0, at your
@@ -28,7 +28,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-The part of the sky that a solid point sees (`get_sky_horizons` in `ForwardRendering/SkyOcclusion.slang`, which this
+The part of the sky that a solid point sees (`get_sky_horizons` in `SkyOcclusion/Occlusion.slang`, which this
 gem fills) is a port of two sources. Each is used under the MIT licence, whose text is above.
 
 - xarray-spatial (https://github.com/xarray-contrib/xarray-spatial), commit a796dbf79ec813b682cd45c3899ab41ad89800be,
@@ -55,7 +55,7 @@ occluders' height (`SkyOcclusionSettings`) are Magic's.
 ## The half-size map of the view
 
 `Resources/Shaders/SkyOcclusion/ScreenVisibility.slang` makes the part of the sky that each solid surface of the view
-sees at half the view's size, and `get_screen_sky_visibility` in `ForwardRendering/SkyOcclusion.slang` reads it. Each
+sees at half the view's size, and `get_screen_sky_visibility` in `SkyOcclusion/Occlusion.slang` reads it. Each
 is a port:
 
 - Intel XeGTAO (https://github.com/GameTechDev/XeGTAO), commit e7698f874e90f2516fca26c696ec3cd2c70e505a, Copyright (C)

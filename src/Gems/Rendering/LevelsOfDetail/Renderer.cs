@@ -3,7 +3,6 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
-using Magic.ForwardRendering;
 using Magic.Graphics;
 using Magic.Media;
 using Magic.Threading;
@@ -201,7 +200,7 @@ public sealed class Renderer : Disposable, IRender<LodInputs, MeshLods>
         {
             SceneMesh mesh = meshes[i];
             GpuMeshLods lods = new() { LevelCount = 1 };
-            lods.Levels[0] = new GpuLevel
+            lods.Levels[0] = new GpuMeshLod
             {
                 FirstIndex = (uint)(_indexCount + mesh.FirstIndex - source),
                 IndexCount = (uint)mesh.IndexCount,
@@ -238,7 +237,7 @@ public sealed class Renderer : Disposable, IRender<LodInputs, MeshLods>
             foreach (LevelRange level in next.Levels.Levels)
             {
                 ref GpuMeshLods lods = ref rows[next.FirstMesh + level.Mesh];
-                lods.Levels[(int)lods.LevelCount] = new GpuLevel
+                lods.Levels[(int)lods.LevelCount] = new GpuMeshLod
                 {
                     FirstIndex = (uint)(_indexCount + level.FirstIndex),
                     IndexCount = (uint)level.IndexCount,
@@ -290,3 +289,14 @@ public sealed class Renderer : Disposable, IRender<LodInputs, MeshLods>
 /// What the levels of detail take: the scene whose meshes they are of.
 /// </summary>
 public readonly record struct LodInputs(GpuScene Scene);
+
+/// <summary>
+/// The twin of <c>CopyIndicesConstants</c> in <c>LevelsOfDetail/CopyIndices.slang</c>: the heap ids of the two pools.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+internal record struct CopyIndicesConstants
+{
+    public uint Source;
+
+    public uint Destination;
+}

@@ -1,6 +1,6 @@
 # ShadowMaps
 
-The shadow maps of the forward renderer (ForwardRendering), ported from Bevy v0.20.1. The gem draws the shadows of
+The shadow maps, ported from Bevy v0.20.1. The gem draws the shadows of
 the sun, of the point lights and of the spot lights each frame.
 
 - **The sun:** cascaded shadow maps, as Bevy's `CascadeShadowConfig`. The cascades follow the view, and each next
@@ -15,22 +15,24 @@ the sun, of the point lights and of the spot lights each frame.
 
 ## How it plugs in
 
-The renderer has two render steps for each view.
+The renderer has three render steps for each view.
 
 ```mermaid
 flowchart LR
     A[ShadowInputs] --> B[Views step]
-    B --> C[ShadowViews]
+    B --> C[CasterViews]
     C --> D[Culling gem]
     D --> E[DrawLists]
     E --> F[Draw step]
-    F --> G[ShadowMaps]
-    G --> H[Forward shading]
+    F --> G[DrawnShadowMaps]
+    G --> H[Surfaces step]
+    H --> I[DirectionalVisibility and LocalLightVisibility]
+    I --> J[The renderer's light]
 ```
 
-1. The views step makes `ShadowViews`, in this order: the cascades of the sun, the six faces of each point light, then
+1. The views step makes `CasterViews`, in this order: the cascades of the sun, the six faces of each point light, then
    each spot light. Only lights that cast shadows get a view.
-2. In `ForwardStages.ShadowSetup`, after the whole prepass, the GPU fits the sun's cascades to that frame's depth
+2. In `RenderStage.LightViewSetup`, after the whole prepass, the GPU fits the sun's cascades to that frame's depth
    (Sample Distribution Shadow Maps, as MJP's `SetupShadows.hlsl`): `DepthBounds.slang` finds the nearest and farthest
    depth, and `SetupCascades.slang` writes each cascade's row and its map's view row. Then each cascade's box shrinks to
    the light-space bounds of the samples that it holds (the tight partition bounds of SDSM). Both passes that read
@@ -44,14 +46,42 @@ flowchart LR
    the same frame, so a sudden move of the camera finds every surface in a cascade. These are the only cascades: the
    CPU makes none, so until these passes are built the sun casts no shadow.
 3. The culling gem keeps the casters that each shadow view sees, in draw list 2 and after, in the same stage.
-4. The draw step draws each batch that casts shadows into the map of each view, in `ForwardStages.Shadows`. It uses
+4. The draw step draws each batch that casts shadows into the map of each view, in `RenderStage.LightViews`. It uses
    the material's `DrawDepthPixel`, so a masked material cuts out its shadow. A blended material and a material that light goes through cast no shadow,
    unless the material asset sets `castsShadows`.
-5. The forward shading reads the maps through `ForwardRendering/Shadows.slang`, which this gem fills.
+5. The surfaces step, in `RenderStage.Lighting`, writes the shadows at each surface of the view and of each
+   transparency layer into Core's surface images: the sun's cascades and the contact shadows into
+   `DirectionalVisibility`, and the maps of the point and spot lights into `LocalLightVisibility`
+   (`SurfaceShadows.slang`). The shading reads only the images, so it lights a surface as unshadowed when this gem is
+   not in the project.
+
+Each light in `LocalLightVisibility` takes the channel that `Shading/LightVisibility.slang` gives it: the shadowed
+lights whose range holds the surface, in the order of the scene's lights, points first. A surface lit by more than
+four of them takes no shadow of the fifth and later ones. The pass fetches no shadow where the light gives no light:
+behind the surface's horizon, out of its range or out of a spot light's cone.
+
+The debug view `ShadowMaps.Cascades` draws the hue of the cascade over the base colour of each opaque surface. A
+transparency layer shows its base colour.
 
 Each shadow view has a depth texture of its own (`D32Sfloat`), not a tile of an atlas. The GPU provider sets the
 viewport to the whole target, and an indirect draw has no scissor. A tile would need a clip in the vertex stage and a
 clamp in each sample. The shading finds each texture by its heap id.
+
+## Contact shadows
+
+Between a renderer's prepass and its light, the surfaces step's first compute pass marches a short ray from each pixel through the prepass
+depth towards the view's directional light, the sun or the moon, and writes the part of the light that passes into a
+mask: Bevy's contact shadows. The surfaces' pass multiplies the light's shadow by it. They catch the shadows where
+two surfaces meet that the shadow map is too coarse to hold, such as the seam of a roof and a wall.
+The constants `ContactShadowSteps` (8), `ContactShadowLength` (0.3 m) and `ContactShadowThickness` (0.1 m) of `SurfaceShadows`
+are Bevy's `linear_steps`, `length` and `thickness`. The debug view `ShadowMaps.SunVisibility` shows the shadow with the mask.
+The mask has half the view's size: the pass marches from each second pixel, and writes the depth of that pixel
+beside the light. The surfaces' pass brings the light to its pixel with the depth weights of Filament's
+`evaluateSSAO` (`HalfSize.slang`), so that a shadow does not cross an edge. The pass costs about 0.07 ms at
+1920 x 1080 in Optimize, where the full size cost 0.24 ms. A seam whose occluder lies along the light, so that the
+camera sees it edge on, keeps a little of the leak: the march finds no depth in front of it.
+A surface that the prepass does not draw, such as glass, takes no contact shadow: the mask at its pixel is that of
+the surface behind it.
 
 ## Settings
 
@@ -75,7 +105,7 @@ The map of a point or spot light is kept from frame to frame. It is drawn again 
 
 - The light's place, direction, range or angle, or the size of its map.
 - The scene's instances, or an instance that moved within the light's range.
-- The world, or whether there are impostors to draw.
+- The world, or whether there are proxies to draw.
 - The map was not asked for in the frame before, or a shader of one of its passes was not built yet.
 
 A kept map holds each caster in the light's range at its finest level of detail, and the culling gives it no
@@ -83,7 +113,7 @@ receiver mask: it outlasts the camera's place. So its shadows are those of the m
 Measured in Optimize at 1920 x 1080 with 4 point lights, a kept frame has 94 passes in place of 142 and takes about
 0.9 ms less GPU time.
 
-A light beyond the counts casts no shadow. The overlap of the cascades is Bevy's 0.2, which the forward renderer also
+A light beyond the counts casts no shadow. The overlap of the cascades is Bevy's 0.2, which the shading also
 holds.
 
 ## Limits
@@ -95,7 +125,7 @@ holds.
   `unclipped_depth`. Its penumbra is that of a caster on the near plane, which is narrower than its own. Bevy also writes the depth that it did not clamp in the pixel stage. This gem does not, as
   `DrawDepthPixel` writes no depth.
 - The maps are drawn again for each view, as the culling keeps the casters of each view's shadow views.
-- The sun's cascades fit the depth of the opaque prepass. A surface that only the forward pass draws, as glass that
+- The sun's cascades fit the depth of the opaque prepass. A surface that only the transparency draws, as glass that
   blends, gets no cascade where it lies outside the boxes of the opaque samples, and the sun lights it unshadowed.
 
 ## Shadow casters

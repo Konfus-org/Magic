@@ -16,6 +16,7 @@
     <Project Path="Gems/AssimpModelImporter/AssimpModelImporter.csproj" />
     <Project Path="Gems/DomainImporter/DomainImporter.csproj" />
     <Project Path="Gems/PrefabImporter/PrefabImporter.csproj" />
+    <Project Path="Gems/Rendering/Volumes/Volumes.csproj" />
     <Project Path="Gems/SaveFiles/SaveFiles.csproj" />
     <Project Path="Gems/SdlPlatform/SdlPlatform.csproj" />
     <Project Path="Gems/SlangShaderCompiler/SlangShaderCompiler.csproj" />
@@ -26,7 +27,7 @@
     <Project Path="Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
     <Project Path="Gems/DebugTools/DebugTools.csproj" />
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
-    <Project Path="Gems/Rendering/ForwardRendering/ForwardRendering.csproj" />
+    <Project Path="Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
     <Project Path="Gems/Rendering/GpuCulling/GpuCulling.csproj" />
     <Project Path="Gems/RenderDoc/RenderDoc.csproj" />
     <Project Path="Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj" />

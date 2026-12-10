@@ -287,6 +287,13 @@ internal sealed unsafe class VulkanRecorder(
         if (IsSameRead(before, access))
             return;
 
+        // A read of another kind after a read waits for the last write: the barriers of one batch go in one call, and
+        // barriers in one call do not chain, so a barrier from the first read would not carry that write.
+        if (before.IsSharedRead() && access.IsSharedRead())
+            before = buffer.LastWrite;
+        else if (!access.IsSharedRead())
+            buffer.LastWrite = access;
+
         (VkPipelineStageFlags2 beforeStages, VkAccessFlags2 beforeAccess) = before.ToStageAndAccess();
         (VkPipelineStageFlags2 afterStages, VkAccessFlags2 afterAccess) = access.ToStageAndAccess();
         _bufferBarriers.Add(

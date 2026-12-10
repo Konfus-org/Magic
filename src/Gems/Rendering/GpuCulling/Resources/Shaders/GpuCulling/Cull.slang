@@ -39,87 +39,30 @@
 //   untested, and the late culling tests them against this frame's depth pyramid. Their draws are in the late list
 //   alone. Bevy culls such phases in one pass.
 // - The views of the lights are culled in one pass, with one row of groups for each view, against the frustum only,
-//   as Bevy does for its shadow views without occlusion culling. A shadow view keeps the instances that cast shadows,
-//   and a view of the sky's occlusion keeps the batches with BATCH_FLAGS_REFLECTIVE_BIT.
+//   as Bevy does for its shadow views without occlusion culling. A caster view keeps the instances that cast shadows,
+//   and an auxiliary view keeps the batches with BATCH_FLAGS_OPAQUE_BIT.
 // - A view without the last frame's depth pyramid (its first frame, or one after a cut) has a pyramid id of 0, and
 //   its early culling occludes nothing, as Bevy's pass without OCCLUSION_CULLING.
 // - Bevy's visibility ranges are replaced by the levels of detail of a level of detail gem (MeshLods in C#), at the
 //   same place in the culling. The level is picked as meshoptimizer's README picks one (Simplification, "lod_ok").
-//   An instance whose mesh has an impostor draws as its impostor once its bounding sphere is fewer pixels across than
-//   a view of the impostor's atlas has texels, so the impostor is never magnified: in a map of a light, fewer texels
-//   of the map. The culling counts it into its batch's impostor key, after the keys of all the draw groups, and
-//   BuildIndirectParameters writes one draw of an impostor quad for each batch that kept one, with the batch's
-//   impostor instances. An impostor gem gives the impostors and their shaders. The views from above of the
-//   sky's occlusion draw the meshes.
+//   An instance whose mesh has a proxy draws as its proxy once its bounding sphere is fewer pixels across than
+//   a view of the proxy's atlas has texels, so the proxy is never magnified: in a map of a light, fewer texels
+//   of the map. The culling counts it into its batch's proxy key, after the keys of all the draw groups, and
+//   BuildIndirectParameters writes one draw of a proxy quad for each batch that kept one, with the batch's
+//   proxy instances. A proxy gem gives the proxies and their shaders. The auxiliary views draw the
+//   meshes.
 // - There are no skins, morph targets, lightmaps or tags, and no previous_input_index: the instance holds its last
 //   frame's transform.
 module "GpuCulling/Cull";
 import Core.Heap;
 import Core.Math;
 import Core.Pass;
-import ForwardRendering.View;
-import ForwardRendering.Scene;
+import Scene.View;
+import Scene.Scene;
+import Scene.MeshLods;
 import GpuCulling.OcclusionCulling;
-import ForwardRendering.ImpostorRow;
-import ForwardRendering.Lights;
+import Scene.Lights;
 import GpuCulling.ReceiverMask;
-
-// The twin of GpuBatch in ForwardRendering/GpuRows.cs: where a batch's draws go in each list, and what it draws into.
-public struct GpuBatch
-{
-    // The batch's first key and its keys: its draw groups times MAX_LEVELS.
-    public uint first_draw;
-    public uint max_draws;
-    public uint flags;
-    // The batch's first slot in each list: one slot for each of its instances follows it.
-    public uint first_slot;
-}
-
-// The batch draws in the prepass: its instances occlude, and the two phases cull them against the depth pyramid.
-public static const uint BATCH_FLAGS_PREPASS_BIT = 1u << 0;
-// The batch draws into the views of the other gems that draw the opaque surfaces, such as the sky's occlusion.
-public static const uint BATCH_FLAGS_REFLECTIVE_BIT = 1u << 2;
-
-// One level of detail of a mesh: its part of the levels' index buffer, and its error in the mesh's own metres.
-public struct GpuMeshLod
-{
-    public uint first_index;
-    public uint index_count;
-    public float error;
-    public uint pad;
-}
-
-// The most levels a mesh has, as MeshLods.MaxLevels in C#.
-public static const uint MAX_LEVELS = 8u;
-
-// The twin of the GpuMeshLods row that MeshLods.Levels in ForwardRendering/Records.cs holds for each mesh. Level 0 is
-// the mesh itself, and each level after it is coarser.
-public struct GpuMeshLods
-{
-    public uint level_count;
-    // Not read: an impostor gem's table (CullConstants.impostors) picks the impostors.
-    public float impostor_distance;
-    public uint pad0;
-    public uint pad1;
-    public GpuMeshLod levels[MAX_LEVELS];
-}
-
-// The functions below read one field of a mesh's row from the table itself. A copy of the row, indexed by a level that
-// is known only as the shader runs, makes the compiler keep all its levels in memory for each thread (Shader Standards).
-
-// How many levels a mesh has; 0 while they are not on the GPU.
-uint LoadLodCount(ArrayRef<GpuMeshLods> lods, uint mesh)
-{
-    BufferRef buffer = { lods.id };
-    return buffer.Load<uint>(mesh * sizeof(GpuMeshLods));
-}
-
-// One level of a mesh. The levels follow the row's four words.
-GpuMeshLod LoadLod(ArrayRef<GpuMeshLods> lods, uint mesh, uint level)
-{
-    BufferRef buffer = { lods.id };
-    return buffer.Load<GpuMeshLod>(mesh * sizeof(GpuMeshLods) + 16u + level * sizeof(GpuMeshLod));
-}
 
 // The indirect arguments of one indexed draw, as vkCmdDrawIndexedIndirectCount reads them.
 public struct IndirectParametersIndexed
@@ -141,28 +84,13 @@ public struct IndirectParametersNonIndexed
     public uint first_instance;
 }
 
-// The vertices of the quad that an impostor draws as: two triangles.
-static const uint IMPOSTOR_VERTEX_COUNT = 6u;
+// The vertices of the quad that a proxy draws as: two triangles.
+static const uint PROXY_VERTEX_COUNT = 6u;
 
 // How much coarser a caster is in a shadow view than on screen: a factor on the texels or pixels that its level and
-// its impostor switch follow, as Unreal Engine's r.Shadow.FarShadowStaticMeshLODBias. A shadow is softened by its
+// its proxy switch follow, as Unreal Engine's r.Shadow.FarShadowStaticMeshLODBias. A shadow is softened by its
 // filter and seen only as an outline, so a caster 2 levels coarser draws the same shadow.
 static const float SHADOW_LOD_BIAS = 4.0;
-
-// The least radius in metres of a caster's bounding sphere that casts in the view of a point or spot light: each
-// caster casts. A fitted cascade of the sun takes its own, as Unreal Engine's r.Shadow.RadiusThreshold.
-static const float LIGHT_VIEW_MIN_CASTER_RADIUS = 0.0;
-
-// The parameters for the indirect compute dispatch for the late mesh preprocessing phase.
-public struct LatePreprocessWorkItemIndirectParameters
-{
-    // The number of workgroups we're going to dispatch: always ceil(work_item_count / 64).
-    public uint dispatch_x;
-    // The number of workgroups in the Y direction; always 1.
-    public uint dispatch_y;
-    // The number of workgroups in the Z direction; always 1.
-    public uint dispatch_z;
-}
 
 // The planes of the frustum of a view of a light, as FrustumPlanes in C#.
 public struct GpuFrustum
@@ -187,7 +115,7 @@ public struct CullConstants
     // The mesh of each draw group.
     public ArrayRef<uint> group_meshes;
     // The kept instances of each key of each list, which the culling counts: key_count keys a list, the keys of the
-    // draw groups and then one impostor key for each batch.
+    // draw groups and then one proxy key for each batch.
     public BufferRef key_counts;
     // The first slot of each key of each list, in the list's part of the slots.
     public ArrayRef<uint> key_bases;
@@ -197,6 +125,7 @@ public struct CullConstants
     public ArrayRef<uint> slots;
     // The count of late work items, then each item: the index of an instance.
     public BufferRef late_preprocess_work_items;
+    // The groups of the late culling's indirect dispatch: x is ceil(work item count / 64), y and z are 1.
     public BufferRef late_preprocess_work_item_indirect_parameters;
     public ArrayRef<GpuFrustum> light_views;
     // The metres across a texel of each light view's map, for an orthographic view of the sun; 0 for a view whose
@@ -209,35 +138,34 @@ public struct CullConstants
     public uint depth_pyramid_levels;
     // The most pixels on screen that a level of detail may be off from the mesh by.
     public float lod_pixel_error;
-    public uint list_count;
-    public uint light_view_count;
-    // The draw of each batch's impostors in each list, by list and then batch.
-    public ArrayRef<IndirectParametersNonIndexed> impostor_arguments;
-    // One count of impostor draws for each batch of each list: 0 or 1.
-    public BufferRef impostor_counts;
-    // The impostor of each mesh; 0 without an impostor gem.
-    public ArrayRef<GpuImpostor> impostors;
-    // The sun's cascades that the shadow gem fitted on the GPU in this frame: their frustums, texel sizes and least
-    // caster radii replace those of the first fitted_cascade_count light views.
-    public ArrayRef<FittedCascade> fitted_cascades;
-    public uint fitted_cascade_count;
+    // The draw of each batch's proxies in each list, by list and then batch.
+    public ArrayRef<IndirectParametersNonIndexed> proxy_arguments;
+    // One count of proxy draws for each batch of each list: 0 or 1.
+    public BufferRef proxy_counts;
+    // The texels across a view of each mesh's proxy, 0 for a mesh with none (MeshProxies.Texels); 0 without a gem
+    // that makes proxies.
+    public ArrayRef<float> proxy_texels;
+    // The GPU views that were written in this frame: their frustums, texel sizes and least radii
+    // replace those of the first gpu_view_count light views.
+    public ArrayRef<GpuCullView> gpu_views;
+    public uint gpu_view_count;
     // The receiver mask of each shadow view (GpuCulling/ReceiverMask.slang); 0 to keep every caster in a view.
     public ArrayRef<uint> receiver_masks;
     // The world to clip matrix of each shadow view, which the receiver mask was made with.
     public ArrayRef<float4x4> light_clip_from_world;
-    // How much an impostor may be magnified before its mesh draws itself: the impostor switch takes this many times the
+    // How much a proxy may be magnified before its mesh draws itself: the proxy switch takes this many times the
     // texels of its atlas's view. At least 1.
-    public float impostor_magnification;
+    public float proxy_magnification;
     // How many of the first shadow views have a receiver mask. A view after them keeps each caster in its frustum,
     // as a map that is kept across frames needs.
     public uint masked_view_count;
     // The pixels of the picture for each pixel that the camera's view draws, along one axis: under 1 when an upscaling
-    // gem makes the picture larger than the view. The levels of detail and the impostor switch follow the pixels of
+    // gem makes the picture larger than the view. The levels of detail and the proxy switch follow the pixels of
     // the picture, so they are the same at each draw size.
     public float picture_pixel_scale;
 }
 
-// The keys of a list: one for each draw, then one impostor key for each batch.
+// The keys of a list: one for each draw, then one proxy key for each batch.
 uint get_key_count(CullConstants constants) { return constants.draw_count + constants.batch_count; }
 
 // The key of an instance that a list does not keep.
@@ -248,14 +176,13 @@ static const uint EARLY_LIST = 0u;
 static const uint LATE_LIST = 1u;
 static const uint FIRST_LIGHT_LIST = 2u;
 
-// The part of the indices that an instance draws: its level of detail, or its impostor beyond its impostor distance.
+// The part of the indices that an instance draws: its level of detail, or its proxy beyond its proxy distance.
 struct InstanceIndices
 {
     uint first_index;
     uint index_count;
     uint level;
-    bool isDrawn;
-    bool isImpostor;
+    bool isProxy;
 }
 
 // Returns true if the frustum intersects an oriented bounding box (OBB). `aabb_center.w` should be 1.0.
@@ -275,25 +202,24 @@ bool view_frustum_intersects_obb(float4 frustum[6], float4x3 world_from_local, f
                 dot(plane_normal.xyz, world_from_local[2]))),
             aabb_half_extents);
 
-        // Check the frustum plane.
-        if (!sphere_intersects_plane_half_space(plane_normal, aabb_center, relative_radius))
+        // Bevy's sphere_intersects_plane_half_space.
+        if (!(dot(plane_normal, aabb_center) + relative_radius > 0.0))
             return false;
     }
 
     return true;
 }
 
-bool sphere_intersects_plane_half_space(float4 plane, float4 sphere_center, float sphere_radius)
+// The largest scale of the instance along its three axes.
+float GetMaxScale(GpuInstance instance)
 {
-    return dot(plane, sphere_center) + sphere_radius > 0.0;
+    float4x3 m = instance.world_from_local;
+    return max(max(length(m[0]), length(m[1])), length(m[2]));
 }
 
 // Whether the instance can be seen in the frustum: Bevy's OBB-based frustum cull.
 bool IsInFrustum(float4 frustum[6], GpuInstance instance, GpuMesh mesh, int plane_count = 5)
 {
-    if ((instance.flags & MESH_FLAGS_NO_FRUSTUM_CULLING_BIT) != 0u)
-        return true;
-
     float4 model_center = float4(mul(float4(mesh.aabb_center, 1.0), instance.world_from_local), 1.0);
     return view_frustum_intersects_obb(frustum, instance.world_from_local, model_center, mesh.aabb_half_extents, plane_count);
 }
@@ -358,7 +284,7 @@ static const float MIN_DISC_PIXELS_PER_TRIANGLE = 8.0;
 // The most indices that a level of an instance may have in a view whose pixels are pixel_metres across at the
 // instance: a finer level has triangles smaller than the pixels can show (Nanite aims at about one triangle for each
 // pixel). A level's error does not say this for foliage: its leaves are many small parts, and a level with half of
-// their triangles is far off from the mesh, so its error allows it only when the tree is as small as its impostor.
+// their triangles is far off from the mesh, so its error allows it only when the tree is as small as its proxy.
 float GetMaxIndices(float bounding_radius, float scale, float pixel_metres)
 {
     float radius = bounding_radius * scale / max(pixel_metres, 1e-9);
@@ -373,16 +299,15 @@ InstanceIndices GetInstanceIndicesForTexel(GpuView view, CullConstants constants
 {
     // A bias of 0 gives the finest level.
     InstanceIndices indices = GetInstanceIndices(view, constants, instance, mesh, false, follows_camera ? 1.0 : 0.0, 1.0);
-    indices.isImpostor = IsImpostor(constants, instance, mesh, texel, 1.0);
-    if (constants.lods.id == 0u || !indices.isDrawn || indices.isImpostor)
+    indices.isProxy = IsProxy(constants, instance, mesh, texel, 1.0);
+    if (constants.lods.id == 0u || indices.isProxy)
         return indices;
 
     uint level_count = LoadLodCount(constants.lods, instance.mesh);
     if (level_count == 0u)
         return indices;
 
-    float4x3 m = instance.world_from_local;
-    float scale = max(max(length(m[0]), length(m[1])), length(m[2]));
+    float scale = GetMaxScale(instance);
     float max_indices = GetMaxIndices(mesh.bounding_radius, scale, texel);
     for (uint level = level_count - 1u; level > indices.level; level--)
     {
@@ -400,17 +325,15 @@ InstanceIndices GetInstanceIndicesForTexel(GpuView view, CullConstants constants
     return indices;
 }
 
-// Whether an instance draws as its impostor into a view whose pixels are texel metres across where it is: when its
-// bounding sphere covers fewer of them than impostor_magnification times the texels of a view of its atlas.
-bool IsImpostor(CullConstants constants, GpuInstance instance, GpuMesh mesh, float texel, float magnification)
+// Whether an instance draws as its proxy into a view whose pixels are texel metres across where it is: when its
+// bounding sphere covers fewer of them than proxy_magnification times the texels of a view of its atlas.
+bool IsProxy(CullConstants constants, GpuInstance instance, GpuMesh mesh, float texel, float magnification)
 {
-    if (constants.impostors.id == 0u)
+    if (constants.proxy_texels.id == 0u)
         return false;
 
-    float frame_texels = constants.impostors[instance.mesh].frame_texels;
-    float4x3 m = instance.world_from_local;
-    float scale = max(max(length(m[0]), length(m[1])), length(m[2]));
-    return frame_texels > 0.0 && 2.0 * mesh.bounding_radius * scale < frame_texels * texel * magnification;
+    float frame_texels = constants.proxy_texels[instance.mesh];
+    return frame_texels > 0.0 && 2.0 * mesh.bounding_radius * GetMaxScale(instance) < frame_texels * texel * magnification;
 }
 
 // The metres across a pixel of a camera's view at the near side of an instance's bounding sphere: one pixel at the
@@ -418,23 +341,21 @@ bool IsImpostor(CullConstants constants, GpuInstance instance, GpuMesh mesh, flo
 float GetPixelMetres(GpuView view, GpuInstance instance, GpuMesh mesh)
 {
     float3 center = mul(float4(mesh.aabb_center, 1.0), instance.world_from_local);
-    float4x3 m = instance.world_from_local;
-    float scale = max(max(length(m[0]), length(m[1])), length(m[2]));
-    float d = max(0.0, distance(view.world_position, center) - mesh.bounding_radius * scale);
+    float d = max(0.0, distance(view.world_position, center) - mesh.bounding_radius * GetMaxScale(instance));
     // clip_from_view[1][1] is 1 / tan(fov / 2).
     return d * (2.0 / (view.clip_from_view[1][1] * view.viewport.w));
 }
 
 // The indices that an instance draws. With levels of detail, it is the coarsest level whose error is under the pixel
 // error on screen, as meshoptimizer's README picks a level: the error in the world is the level's error times the
-// instance's largest scale. With has_impostor, an instance small enough on screen draws as its impostor.
-InstanceIndices GetInstanceIndices(GpuView view, CullConstants constants, GpuInstance instance, GpuMesh mesh, bool has_impostor, float bias, float magnification)
+// instance's largest scale. With has_proxy, an instance small enough on screen draws as its proxy.
+InstanceIndices GetInstanceIndices(GpuView view, CullConstants constants, GpuInstance instance, GpuMesh mesh, bool has_proxy, float bias, float magnification)
 {
-    InstanceIndices indices = { mesh.first_index, mesh.index_count, 0u, true, false };
+    InstanceIndices indices = { mesh.first_index, mesh.index_count, 0u, false };
     float e = GetPixelMetres(view, instance, mesh) * constants.picture_pixel_scale * bias;
-    if (has_impostor && IsImpostor(constants, instance, mesh, e, magnification))
+    if (has_proxy && IsProxy(constants, instance, mesh, e, magnification))
     {
-        indices.isImpostor = true;
+        indices.isProxy = true;
         return indices;
     }
 
@@ -446,8 +367,7 @@ InstanceIndices GetInstanceIndices(GpuView view, CullConstants constants, GpuIns
     if (level_count == 0u)
         return indices;
 
-    float4x3 m = instance.world_from_local;
-    float scale = max(max(length(m[0]), length(m[1])), length(m[2]));
+    float scale = GetMaxScale(instance);
     float max_indices = e > 0.0 ? GetMaxIndices(mesh.bounding_radius, scale, e) : 1e30;
     for (uint level = level_count - 1u; level > 0u; level--)
     {
@@ -469,10 +389,10 @@ InstanceIndices GetInstanceIndices(GpuView view, CullConstants constants, GpuIns
 }
 
 // Keeps an instance in a list: counts it into its key, and notes its key and its place there for ScatterInstances.
-// An impostor's key is its batch's impostor key.
+// A proxy's key is its batch's proxy key.
 void keep_instance(CullConstants constants, uint list, uint instance_index, GpuInstance instance, InstanceIndices indices)
 {
-    uint key = indices.isImpostor ? constants.draw_count + instance.batch : instance.group * MAX_LEVELS + indices.level;
+    uint key = indices.isProxy ? constants.draw_count + instance.batch : instance.group * MAX_LEVELS + indices.level;
     uint place = constants.key_counts.InterlockedAdd((list * get_key_count(constants) + key) * 4u, 1u);
     constants.kept[list * constants.instance_count + instance_index] = uint2(key, place);
 }
@@ -505,18 +425,11 @@ public void CullInstancesEarly(uint3 global_invocation_id : SV_DispatchThreadID)
         return;
     }
 
-    InstanceIndices indices = GetInstanceIndices(view, constants, instance, mesh, true, 1.0, constants.impostor_magnification);
-    if (!indices.isDrawn)
-    {
-        drop_instance(constants, EARLY_LIST, instance_index);
-        return;
-    }
-
     TextureRef depth_pyramid = { GetPassHeader().y };
-    bool is_prepass = (constants.batches[instance.batch].flags & BATCH_FLAGS_PREPASS_BIT) != 0u;
+    bool is_prepass = (constants.batches[instance.batch].flags & BATCH_FLAGS_OPAQUE_BIT) != 0u;
     if (is_prepass && (depth_pyramid.id == 0u || !IsOccluded(view, instance, mesh, depth_pyramid, constants.depth_pyramid_levels, true)))
     {
-        keep_instance(constants, EARLY_LIST, instance_index, instance, indices);
+        keep_instance(constants, EARLY_LIST, instance_index, instance, GetInstanceIndices(view, constants, instance, mesh, true, 1.0, constants.proxy_magnification));
         return;
     }
 
@@ -555,7 +468,7 @@ public void CullInstancesLate(uint3 global_invocation_id : SV_DispatchThreadID)
     if (IsOccluded(view, instance, mesh, depth_pyramid, constants.depth_pyramid_levels, false))
         return;
 
-    keep_instance(constants, LATE_LIST, instance_index, instance, GetInstanceIndices(view, constants, instance, mesh, true, 1.0, constants.impostor_magnification));
+    keep_instance(constants, LATE_LIST, instance_index, instance, GetInstanceIndices(view, constants, instance, mesh, true, 1.0, constants.proxy_magnification));
 }
 
 // Bittner et al.'s shadow caster culling (GpuCulling/ReceiverMask.slang): whether the light-space bounding rectangle of
@@ -564,7 +477,7 @@ public void CullInstancesLate(uint3 global_invocation_id : SV_DispatchThreadID)
 // bounded.
 bool CastsOnVisibleReceiver(CullConstants constants, uint light_view, GpuInstance instance, GpuMesh mesh)
 {
-    float4x4 clip_from_world = get_light_clip_from_world(constants.light_clip_from_world, constants.fitted_cascades, constants.fitted_cascade_count, light_view);
+    float4x4 clip_from_world = get_light_clip_from_world(constants.light_clip_from_world, constants.gpu_views, constants.gpu_view_count, light_view);
     float2 uv_min = float2(1e30);
     float2 uv_max = float2(-1e30);
     for (uint i = 0u; i < 8u; i += 1u)
@@ -583,7 +496,7 @@ bool CastsOnVisibleReceiver(CullConstants constants, uint light_view, GpuInstanc
     return covers_receivers(constants.receiver_masks, light_view, uv_min, uv_max);
 }
 
-// The culling of the views of the lights, by their frustums alone: the shadow views first, then the sky's occlusion
+// The culling of the views of the lights, by their frustums alone: the caster views first, then the auxiliary
 // views. Group row y is light view y.
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -599,7 +512,7 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     GpuInstance instance = constants.instances[instance_index];
     bool is_kept = light_view < constants.shadow_view_count
         ? (instance.flags & MESH_FLAGS_SHADOW_CASTER_BIT) != 0u
-        : (constants.batches[instance.batch].flags & BATCH_FLAGS_REFLECTIVE_BIT) != 0u;
+        : (constants.batches[instance.batch].flags & BATCH_FLAGS_OPAQUE_BIT) != 0u;
     if (!is_kept)
     {
         drop_instance(constants, list, instance_index);
@@ -609,17 +522,18 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     GpuMesh mesh = constants.meshes[instance.mesh];
     float4 planes[6] = constants.light_views[light_view].planes;
     float texel = constants.light_texels[light_view];
-    float min_radius = LIGHT_VIEW_MIN_CASTER_RADIUS;
-    if (light_view < constants.fitted_cascade_count)
+    // Each caster casts in the view of a point or spot light. A GPU view takes its own least radius, as Unreal
+    // Engine's r.Shadow.RadiusThreshold.
+    float min_radius = 0.0;
+    if (light_view < constants.gpu_view_count)
     {
-        FittedCascade fitted = constants.fitted_cascades[light_view];
-        planes = fitted.planes;
-        texel = fitted.texel_size;
-        min_radius = fitted.min_caster_radius;
+        GpuCullView gpu_view = constants.gpu_views[light_view];
+        planes = gpu_view.planes;
+        texel = gpu_view.texel_size;
+        min_radius = gpu_view.min_radius;
     }
 
-    float4x3 world = instance.world_from_local;
-    float radius = mesh.bounding_radius * max(max(length(world[0]), length(world[1])), length(world[2]));
+    float radius = mesh.bounding_radius * GetMaxScale(instance);
     if (radius < min_radius || !IsInFrustum(planes, instance, mesh, 6))
     {
         drop_instance(constants, list, instance_index);
@@ -627,8 +541,7 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     }
 
     // A shadow view keeps only the casters whose shadow can fall on a surface that the camera sees.
-    bool is_masked = light_view < constants.masked_view_count && constants.receiver_masks.id != 0u
-        && (instance.flags & MESH_FLAGS_NO_FRUSTUM_CULLING_BIT) == 0u;
+    bool is_masked = light_view < constants.masked_view_count && constants.receiver_masks.id != 0u;
     if (is_masked && !CastsOnVisibleReceiver(constants, light_view, instance, mesh))
     {
         drop_instance(constants, list, instance_index);
@@ -639,21 +552,15 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     // of the map draws the same map, as meshoptimizer's README picks a level by the pixel of the view that it draws
     // into. A view of a point or spot light has the finest texel, so it draws each caster at its finest level: its map
     // is kept across frames. A view with a texel of 0 follows the main view's camera. A shadow view takes its
-    // casters SHADOW_LOD_BIAS times coarser, and switches to their impostors that much sooner. It never magnifies an
-    // impostor: the camera's impostor_magnification does not reach the shadow maps.
+    // casters SHADOW_LOD_BIAS times coarser, and switches to their proxies that much sooner. It never magnifies an
+    // proxy: the camera's proxy_magnification does not reach the shadow maps.
     GpuView view = LoadConstants<GpuView>(constants.view);
-    bool has_impostor = light_view < constants.shadow_view_count;
-    float bias = has_impostor ? SHADOW_LOD_BIAS : 1.0;
+    bool has_proxy = light_view < constants.shadow_view_count;
+    float bias = has_proxy ? SHADOW_LOD_BIAS : 1.0;
     InstanceIndices indices = texel > 0.0
         ? GetInstanceIndicesForTexel(view, constants, instance, mesh, texel * bias, light_view < constants.masked_view_count || light_view >= constants.shadow_view_count)
-        : GetInstanceIndices(view, constants, instance, mesh, has_impostor, bias, 1.0);
-    indices.isImpostor = indices.isImpostor && has_impostor;
-    if (!indices.isDrawn)
-    {
-        drop_instance(constants, list, instance_index);
-        return;
-    }
-
+        : GetInstanceIndices(view, constants, instance, mesh, has_proxy, bias, 1.0);
+    indices.isProxy = indices.isProxy && has_proxy;
     keep_instance(constants, list, instance_index, instance, indices);
 }
 
@@ -682,7 +589,7 @@ groupshared uint2 build_sums[BUILD_GROUP_SIZE];
 // (x) and list (y): the draw of each key that kept an instance, with the instances that the culling counted into it,
 // which start at the key's first slot, each key's slots after the slots of the keys before it in the batch. The
 // batch's draws are packed from its first draw in the order of its keys, and its count is how many it wrote. Then the
-// batch's impostor draw, with its count of 0 or 1. The group takes the keys in chunks of BUILD_GROUP_SIZE, and the
+// batch's proxy draw, with its count of 0 or 1. The group takes the keys in chunks of BUILD_GROUP_SIZE, and the
 // naive scan of GPU Gems 3, chapter 39 (Algorithm 1), gives each key the draws and the instances of the keys before
 // it in its chunk.
 [shader("compute")]
@@ -755,17 +662,17 @@ public void BuildIndirectParameters(uint3 group_id : SV_GroupID, uint3 thread_id
 
     constants.counts.Store<uint>((list * constants.batch_count + batch_index) * 4u, written);
 
-    uint impostor_at = list * key_count + constants.draw_count + batch_index;
-    uint impostor_count = constants.key_counts.Load<uint>(impostor_at * 4u);
-    uint impostor_base = batch.first_slot + filled;
-    constants.key_bases[impostor_at] = impostor_base;
-    IndirectParametersNonIndexed impostors;
-    impostors.vertex_count = IMPOSTOR_VERTEX_COUNT;
-    impostors.instance_count = impostor_count;
-    impostors.base_vertex = 0u;
-    impostors.first_instance = first_slot + impostor_base;
-    constants.impostor_arguments[list * constants.batch_count + batch_index] = impostors;
-    constants.impostor_counts.Store<uint>((list * constants.batch_count + batch_index) * 4u, impostor_count > 0u ? 1u : 0u);
+    uint proxy_at = list * key_count + constants.draw_count + batch_index;
+    uint proxy_count = constants.key_counts.Load<uint>(proxy_at * 4u);
+    uint proxy_base = batch.first_slot + filled;
+    constants.key_bases[proxy_at] = proxy_base;
+    IndirectParametersNonIndexed proxies;
+    proxies.vertex_count = PROXY_VERTEX_COUNT;
+    proxies.instance_count = proxy_count;
+    proxies.base_vertex = 0u;
+    proxies.first_instance = first_slot + proxy_base;
+    constants.proxy_arguments[list * constants.batch_count + batch_index] = proxies;
+    constants.proxy_counts.Store<uint>((list * constants.batch_count + batch_index) * 4u, proxy_count > 0u ? 1u : 0u);
 }
 
 // Writes each instance that a list kept into its slot, for each list from the pass header's y on, group row y the

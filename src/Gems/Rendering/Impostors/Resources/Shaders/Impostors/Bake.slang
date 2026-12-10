@@ -21,10 +21,10 @@ import Core.Heap;
 import Core.Pass;
 import Material.IMaterial;
 import Surface.Surface;
-import ForwardRendering.MaterialSurface;
-import ForwardRendering.View;
-import ForwardRendering.Scene;
-import ForwardRendering.Mesh;
+import Scene.MaterialSurface;
+import Scene.View;
+import Scene.Scene;
+import Shading.Mesh;
 import Impostors.Octahedral;
 
 // The twin of BakeConstants in Rows.cs.

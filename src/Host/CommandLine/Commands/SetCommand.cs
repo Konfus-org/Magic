@@ -27,11 +27,11 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
 
     [ConsoleCommand(
         "set",
-        "Sets a setting, as Rendering.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Materials/Carpet.mat.params.color then its JSON in single quotes"
+        "Sets a setting, as View.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Materials/Carpet.mat.params.color then its JSON in single quotes"
     )]
     public void Set(
         [Argument(
-            "A setting's key, as Rendering.Resolution, then its members; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members",
+            "A setting's key, as View.Resolution, then its members; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members",
             Name = "setting"
         )]
             string what,

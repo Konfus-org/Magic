@@ -1,20 +1,20 @@
 # SkyLight
 
 The SkyLight gem gives the surfaces the light of the sky. It is a port of Bevy's `GeneratedEnvironmentMapLight`
-(Bevy v0.20.1): it filters the sky cube into a diffuse map and a specular map, and the forward shading samples them
+(Bevy v0.20.1): it filters the sky cube into a diffuse map and a specular map, and the shading samples them
 with Bevy's `environment_map_light`.
 
 ## What it does
 
-The gem has one render step. It runs once a frame. It takes `SkyLightInputs(SkyCube, GpuScene)` and makes the
-`SkyLight` record, which the forward renderer's draw step takes.
+The gem has one render step. It runs once a frame. It takes `SkyLightInputs(EnvironmentCube, GpuScene)` and makes Core's
+`EnvironmentLight` record, which a renderer's light step takes.
 
 The filter runs only when the cube's version changes, or when the step did not run in the frame before. Between, the
-maps keep their light. When it runs, its passes run in Bevy's order, all in the stage `ForwardStages.Lighting`:
+maps keep their light. When it runs, its passes run in Bevy's order, all in the stage `RenderStage.Lighting`:
 
 ```mermaid
 flowchart LR
-    Cube[SkyCube] --> Copy[Copy level 0]
+    Cube[EnvironmentCube] --> Copy[Copy level 0]
     Copy --> First[Downsample: levels 1 to 6]
     First --> Second[Downsample: levels 7 and more]
     Second --> Radiance[GGX filter: each level of the specular map]
@@ -48,7 +48,7 @@ of a cube texture: +X, -X, +Y, -Y, +Z, -Z. A face's UVs are those of Bevy's `dir
 
 A sample at a face's edge must blend with the next face, as a cube texture's seamless filtering does. Each face of a
 filtered map has a border of one texel all round. The filter fills each border texel with the light of its own
-direction, just past the face's edge. So the forward shading samples each map with one bilinear sample, and the faces
+direction, just past the face's edge. So the shading samples each map with one bilinear sample, and the faces
 meet with no seam. For the specular map, it blends the two levels round the wanted level, as a cube texture's linear
 mip filter does.
 

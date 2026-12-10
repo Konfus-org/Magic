@@ -13,6 +13,10 @@
     <InternalsVisibleTo Include="Magic.Core.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The failure banner's shader, at its asset path: a file at that path in a project replaces it. -->
+    <EmbeddedResource Include="Embedded/FailureBanner.slang" LogicalName="Shaders/FailureBanner.slang" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Magic's own: no gem compiles against them or inherits them. The host carries them. -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" PrivateAssets="all" />
     <PackageReference Include="System.IO.Hashing" PrivateAssets="all" />

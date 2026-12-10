@@ -19,7 +19,7 @@ internal record struct BakeConstants
 }
 
 /// <summary>
-/// The twin of <c>GpuImpostor</c> in <c>ForwardRendering/ImpostorRow.slang</c>: a mesh's atlases and their grid.
+/// The twin of <c>GpuImpostor</c> in <c>Impostors/Draw.slang</c>: a mesh's atlases and their grid.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct GpuImpostor

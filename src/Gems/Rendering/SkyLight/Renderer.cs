@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Magic.ForwardRendering;
 using Magic.Graphics;
 using Magic.Media;
 using Magic.Utils;
@@ -11,12 +10,12 @@ namespace Magic.SkyLight;
 /// <summary>
 /// What the sky's light takes once a frame: the sky cube, and the scene for its frame count.
 /// </summary>
-public readonly record struct SkyLightInputs(SkyCube Cube, GpuScene Scene);
+public readonly record struct SkyLightInputs(EnvironmentCube Cube, GpuScene Scene);
 
 /// <summary>
 /// Filters the sky cube into the light that the surfaces get from the sky: a diffuse irradiance map and a specular
-/// radiance map with a mip level for each roughness. The forward shading reads them through
-/// <c>ForwardRendering/EnvironmentMap.slang</c>.
+/// radiance map with a mip level for each roughness. The shading reads them through
+/// <c>Shading/EnvironmentLight.slang</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,11 +31,11 @@ public readonly record struct SkyLightInputs(SkyCube Cube, GpuScene Scene);
 /// step did not run in the frame before, and the maps keep their light in between. Magic has no cube textures, so each
 /// map is six faces side by side in a 2D texture: the environment with its mip chain, and each output with a border
 /// of one texel round each face, a texture for each level of the specular map (see
-/// <c>ForwardRendering/EnvironmentMap.slang</c>). The second pass of the downsampling runs only when the environment
+/// <c>Shading/EnvironmentLight.slang</c>). The second pass of the downsampling runs only when the environment
 /// has levels for it. The intensity is 1, as the sky is in nits.
 /// </para>
 /// </remarks>
-public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight>
+public sealed class Renderer : IRender<SkyLightInputs, EnvironmentLight>
 {
     /// <summary>
     /// The texels along an edge of a face of Bevy's diffuse map.
@@ -80,14 +79,14 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
     private readonly FilteringConstants[] _rows = new FilteringConstants[MaxLevels + 1];
 
     /// <summary>
-    /// What the forward shading reads: the constants, the diffuse map, then each level of the specular map.
+    /// What the shading reads: the constants, the diffuse map, then each level of the specular map.
     /// </summary>
     private readonly GpuResource[] _reads = new GpuResource[MaxLevels + 2];
 
     /// <summary>
     /// The cube that the maps were last filtered from.
     /// </summary>
-    private SkyCube? _filtered;
+    private EnvironmentCube? _filtered;
 
     /// <summary>
     /// The scene's frame in which the step last ran.
@@ -109,13 +108,13 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
     }
 
     /// <summary>
-    /// Records the filter when the sky changed, and gives the maps to the forward shading.
+    /// Records the filter when the sky changed, and gives the maps to the shading.
     /// </summary>
     /// <returns>
     /// The sky's light, or none while its shaders build, or when the cube cannot be filtered or what it writes is not
     /// made.
     /// </returns>
-    public ForwardRendering.SkyLight? Render(in RenderFrame frame, RenderGraph graph, in SkyLightInputs input)
+    public EnvironmentLight? Render(in RenderFrame frame, RenderGraph graph, in SkyLightInputs input)
     {
         GpuState state = _gpu.GetState(_copy, _downsampleFirst, _downsampleSecond, _radiance, _irradiance);
         if (state == GpuState.Failed)
@@ -124,7 +123,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
         if (state != GpuState.Ready)
             return null;
 
-        SkyCube cube = input.Cube;
+        EnvironmentCube cube = input.Cube;
         int size = cube.FaceSize;
         if (!BitOperations.IsPow2(size) || size < 2 || size > 1 << (MaxLevels - 1))
         {
@@ -145,7 +144,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
             new TextureDescription("Sky light diffuse", 6 * (DiffuseFaceSize + 2), DiffuseFaceSize + 2, Format)
         );
         Result<GpuBuffer> constants = _gpu.GetBuffer(
-            new BufferDescription("Sky light constants", Unsafe.SizeOf<EnvironmentMapConstants>())
+            new BufferDescription("Sky light constants", Unsafe.SizeOf<EnvironmentLightConstants>())
         );
         Result<GpuBuffer> rows = _gpu.GetBuffer(
             new BufferDescription("Sky light filter constants", _rows.Length * Unsafe.SizeOf<FilteringConstants>())
@@ -170,7 +169,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
         }
 
         // Bevy's light_probes fields of the view's environment map.
-        EnvironmentMapConstants row = new()
+        EnvironmentLightConstants row = new()
         {
             DiffuseEnvironmentMap = diffuse.Value.Id,
             EnvironmentMapSampler = sampler.Value.Id,
@@ -217,7 +216,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
             _reads[level + 2] = _specular[level];
         }
 
-        return new ForwardRendering.SkyLight(constants.Value, _reads.AsMemory(0, levels + 2));
+        return new EnvironmentLight(constants.Value, _reads.AsMemory(0, levels + 2));
     }
 
     /// <summary>
@@ -248,7 +247,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
     /// <returns>False when the filter's constants find no room to upload.</returns>
     private bool Filter(
         RenderGraph graph,
-        in SkyCube cube,
+        in EnvironmentCube cube,
         GpuTexture environment,
         GpuTexture diffuse,
         GpuBuffer rows,
@@ -285,7 +284,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
                 "Copy sky light environment",
                 _copy,
                 new GpuConstants(cube.Texture.Id, environment.Id, (uint)size),
-                ForwardStages.Lighting
+                RenderStage.Lighting
             )
             .Reads(cube.Texture)
             .Writes(environment, 0)
@@ -295,7 +294,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
             "Downsample sky light environment, first pass",
             _downsampleFirst,
             downsampling,
-            ForwardStages.Lighting
+            RenderStage.Lighting
         );
         for (int level = 0; level < Math.Min(levels, 7); level++)
         {
@@ -310,7 +309,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
                 "Downsample sky light environment, second pass",
                 _downsampleSecond,
                 downsampling,
-                ForwardStages.Lighting
+                RenderStage.Lighting
             );
             for (int level = 6; level < levels; level++)
             {
@@ -330,7 +329,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
                     "Filter sky light specular",
                     _radiance,
                     new GpuConstants(rows.Id, (uint)level),
-                    ForwardStages.Lighting
+                    RenderStage.Lighting
                 )
                 .Reads(rows, environment)
                 .Writes(_specular[level])
@@ -342,7 +341,7 @@ public sealed class Renderer : IRender<SkyLightInputs, ForwardRendering.SkyLight
                 "Filter sky light diffuse",
                 _irradiance,
                 new GpuConstants(rows.Id, (uint)levels),
-                ForwardStages.Lighting
+                RenderStage.Lighting
             )
             .Reads(rows, environment)
             .Writes(diffuse)
@@ -367,30 +366,4 @@ internal record struct FilteringConstants
     public uint InputLevels;
     public uint OutputTexture;
     public uint OutputFaceSize;
-}
-
-/// <summary>
-/// The twin of <c>EnvironmentMapConstants</c> in <c>ForwardRendering/EnvironmentMap.slang</c>: what the forward
-/// shading reads.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct EnvironmentMapConstants
-{
-    public uint DiffuseEnvironmentMap;
-    public uint EnvironmentMapSampler;
-    public uint DiffuseFaceSize;
-    public uint SpecularFaceSize;
-    public uint SmallestSpecularMipLevelForView;
-    public float IntensityForView;
-    public SpecularLevels SpecularEnvironmentMaps;
-}
-
-/// <summary>
-/// The heap ids of the textures of the specular map's levels: <c>ENVIRONMENT_MAP_MAX_LEVELS</c> of
-/// <c>ForwardRendering/EnvironmentMap.slang</c>.
-/// </summary>
-[InlineArray(13)]
-internal struct SpecularLevels
-{
-    private uint _level;
 }

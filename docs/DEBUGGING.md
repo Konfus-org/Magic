@@ -428,7 +428,7 @@ To add a point, add its name and its world position to the view. The tool projec
 each run, so the point stays on the same surface at any resolution. Keep a point off the glass and off the doorway. A
 point that falls outside the picture at any of the three camera angles is an error, not a measurement.
 To find the world position of a pixel, take a screenshot with the `Depth` debug view and
-`ForwardRendering.DepthViewFar` set. Then run `tools/Reference/Compare.py` with the view, its pose, `--pick <x> <y>` and `--depth <screenshot>`.
+`View.DepthViewFar` set. Then run `tools/Reference/Compare.py` with the view, its pose, `--pick <x> <y>` and `--depth <screenshot>`.
 
 ## Measuring
 

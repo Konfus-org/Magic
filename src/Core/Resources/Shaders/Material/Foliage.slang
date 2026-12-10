@@ -1,7 +1,6 @@
 // Foliage: leaves and needles, shaded as the standard material is, with the same params. It declares itself porous:
-// light goes through the gaps between its leaves, so a sky occlusion gem fades the sky through it, from the solid
-// surfaces under it to the top of what covers it, and does not hide the whole sky from every leaf under the top of
-// its own tree.
+// light goes through the gaps between its leaves, so a gem that finds what covers a point does not take the whole
+// tree as a solid.
 module "Material/Foliage";
 
 import Core.Heap;

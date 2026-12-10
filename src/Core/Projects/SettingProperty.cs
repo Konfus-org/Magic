@@ -35,7 +35,7 @@ public sealed class SettingProperty
     }
 
     /// <summary>
-    /// The category and the name, as <c>Rendering.Resolution</c>: what the console and <c>--configure</c> call it.
+    /// The category and the name, as <c>View.Resolution</c>: what the console and <c>--configure</c> call it.
     /// </summary>
     public string Key { get; }
 

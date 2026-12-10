@@ -6,26 +6,26 @@ The PostEffects gem takes the HDR picture of each view to the picture for the di
 
 ## How it plugs in
 
-`Renderer` implements `IRender<PostInputs, DisplayPicture>`. It runs one time for each view, after the forward
-renderer draws the view.
+`Renderer` implements `IRender<PostInputs, DisplayPicture>`. It runs one time for each view, after a renderer
+lights the view.
 
-- `PostInputs` holds the `ForwardView`, its `LitPicture`, and the `ResolvedPicture` of a temporal gem when one made
+- `PostInputs` holds the `CameraView`, its `LitPicture`, and the `ResolvedPicture` of a temporal gem when one made
   it.
-- The source is `ResolvedPicture.Color` at `ForwardView.OutputSize` when it is there. Otherwise it is
-  `LitPicture.Color` at `ForwardView.Size`, which the tonemap stretches over the output size.
-- The step returns a `DisplayPicture`: an `R16G16B16A16Sfloat` texture at `ForwardView.OutputSize`, linear, 0 to 1.
-  The forward renderer encodes it into the window or the render texture.
+- The source is `ResolvedPicture.Color` at `RenderView.OutputSize` when it is there. Otherwise it is
+  `LitPicture.Color` at `RenderView.Size`, which the tonemap stretches over the output size.
+- The step returns a `DisplayPicture`: an `R16G16B16A16Sfloat` texture at `RenderView.OutputSize`, linear, 0 to 1.
+  Core's output encodes it into the window or the render texture.
 - The camera's exposure (EV100) is already in the source, as in Bevy. The auto exposure adds its stops in the
   tonemap, as Bevy's `color_grading.exposure`.
-- Until the LUT has loaded and the shaders are built, the step returns nothing, and the forward renderer shows the
+- Until the LUT has loaded and the shaders are built, the step returns nothing, and Core's output shows the
   lit picture.
 
 ## Pixel effects
 
 The gem runs the pixel effects of Core's `PostProcessing` components: each effect material whose shader implements
-`IPixelEffect` of the shader library (`Effect/IPixelEffect.slang`). The forward renderer gives each view the effects
+`IPixelEffect` of the shader library (`Effect/IPixelEffect.slang`). Core gives each view the effects
 that hold at its camera, with their params as the volumes there blend them and with their weight
-(`ForwardView.CameraEffects`). A `PostProcessing` with no `Volume` holds everywhere, at a weight of 1.
+(`CameraView.CameraEffects`). A `PostProcessing` with no `Volume` holds everywhere, at a weight of 1.
 
 Each effect is one compute pass, `ApplyPixelEffect` of `PostEffects/PixelEffect.slang`, generic over the effect's
 struct. It reads the HDR picture, and writes the effect's colour mixed with the picture's by the weight. So an effect
@@ -58,7 +58,7 @@ has its default. The composite mode, the largest mip and the compensation curve 
 
 ## Passes
 
-All passes are compute passes in `ForwardStages.PostEffects`.
+All passes are compute passes in `RenderStage.PostEffects`.
 
 ```mermaid
 flowchart LR
@@ -92,7 +92,7 @@ flowchart LR
    step is Magic's. It adds no light to the scene.
 
 The exposure buffer of each view lasts across frames. It starts again from 0 stops (Bevy's initial state) when the
-view resets (`ForwardView.IsReset`), and when the view's last frame did not record the passes. So a new world takes
+view resets (`RenderView.IsReset`), and when the view's last frame did not record the passes. So a new world takes
 the exposure of its own first frames.
 
 ## Settings

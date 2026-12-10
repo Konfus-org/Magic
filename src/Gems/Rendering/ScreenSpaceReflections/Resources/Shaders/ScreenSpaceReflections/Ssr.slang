@@ -1,56 +1,76 @@
 // The screen-space reflections: a port of Bevy's crates/bevy_pbr/src/ssr.wesl, with rand_f and rand_vec2f of
 // crates/bevy_pbr/src/render/utils.wesl (in Core/Noise.slang), sample_visible_ggx of
-// crates/bevy_pbr/src/render/pbr_lighting.wesl (in ForwardRendering/PbrLighting.slang), orthonormalize of
+// crates/bevy_pbr/src/render/pbr_lighting.wesl (in Shading/PbrLighting.slang), orthonormalize of
 // crates/bevy_render/src/maths.wesl (GetOrthonormalBasis in Core/Math.slang), and pbr_input_from_deferred_gbuffer of
 // crates/bevy_pbr/src/deferred/functions.wesl for what it reads of the G-buffer. Bevy v0.20.1, MIT or Apache-2.0,
 // used under MIT (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
-// - The pass is a compute pass with a thread for each pixel, in place of a full-screen fragment pass. It reads a copy
-//   of the lit picture, as Bevy's post_process_write does, and writes the picture.
+// - The work is two compute passes with a thread for each pixel, in place of a full-screen fragment pass. Before the
+//   light pass, cs_ssr_rays marches each ray through the depth and keeps where it hits. After it, cs_ssr reads a copy
+//   of the lit picture at each hit, as Bevy's post_process_write does, and writes the picture.
 // - Magic's heap has images of floats only, so the G-buffer is the prepass's two RGBA8 targets, the unpacked words of
 //   Bevy's deferred gbuffer: the base colour in sRGB and the perceptual roughness, then the reflectance, the metallic
 //   and the occlusion. The normal is the prepass's normal. There are no clearcoat, no unlit and no lightmap.
 // - There is no STBN texture, so the noise is the source's PCG fallback.
-// - Where a ray misses, the environment map's specular light is added, as Bevy's ENVIRONMENT_MAP path does, and it is
-//   also scaled by the sky's occlusion (ForwardRendering/SkyOcclusion.slang) and the bent-normal specular occlusion
-//   of the ambient occlusion (ForwardRendering/AmbientOcclusion.slang), as the forward shading scales it, so that the
-//   sky does not shine in a room. Bevy's specular_occlusion from the G-buffer is 1, as its pbr_input_new.
-// - The environment map has no reflection probes, so no cluster is looked up for one.
-// - A pixel outside the roughness that the reflections cover is left as the forward shading lit it.
+// - Where a ray misses, Bevy adds the environment map's specular light, scaled by (1 - (1 - miss) * fade). Here the
+//   light pass adds that light for every surface, and cs_ssr_rays multiplies that scale into the specular channel of
+//   Core's EnvironmentVisibility image. So the light pass also takes the sky's occlusion and the ambient
+//   occlusion's specular occlusion, as before, and every layer of the transparency gets the sky's reflection.
+// - A pixel outside the roughness that the reflections cover gets no hits and keeps the sky's specular light whole.
 module "ScreenSpaceReflections/Ssr";
 import Core.Noise;
 import Core.Math;
 import Core.Heap;
 import Core.Pass;
-import ForwardRendering.View;
-import ForwardRendering.PbrLighting;
-import ForwardRendering.PbrFunctions;
-import ForwardRendering.EnvironmentMap;
-import ForwardRendering.SkyOcclusion;
-import ForwardRendering.SkyOcclusionEffect;
-import ForwardRendering.AmbientOcclusion;
-import ForwardRendering.ScreenSpaceReflections;
-import ForwardRendering.Raymarch;
+import Scene.View;
+import Scene.MaterialSurface;
+import Shading.DepthNormal;
+import Shading.PbrLighting;
+import Shading.PbrFunctions;
+import Shading.Raymarch;
+import Shading.Layers;
+import Shading.GBuffer;
 
-// The twin of SsrConstants in the ScreenSpaceReflections gem's Renderer.cs: what the pass reads.
+// Bevy's ScreenSpaceReflectionsUniform: the twin of ScreenSpaceReflectionsUniform in the gem's Renderer.cs.
+public struct ScreenSpaceReflectionsSettings
+{
+    public float min_perceptual_roughness;
+    public float min_perceptual_roughness_fully_active;
+    public float max_perceptual_roughness_starts_to_fade;
+    public float max_perceptual_roughness;
+    public float thickness;
+    public uint linear_steps;
+    public float linear_march_exponent;
+    public uint bisection_steps;
+}
+
+// The value of a pixel of the hits that a ray misses: no hit lies at the far corner, as a hit's UV is kept below it.
+static const float2 MISS = float2(1.0, 1.0);
+static const float MAX_HIT_UV = 65534.0 / 65535.0;
+
+// The twin of SsrConstants in the gem's Renderer.cs: what the passes read.
 public struct SsrConstants
 {
     public ScreenSpaceReflectionsSettings ssr_settings;
     public ViewRef view;
-    // The copy of the lit picture that the rays sample: the source's color_texture.
+    // The copy of the lit picture that cs_ssr samples at the hits: the source's color_texture.
     public TextureRef color_texture;
-    // The lit picture, which the pass writes.
+    // The lit picture, which cs_ssr writes.
     public uint color_target;
     public DepthInputs depth;
     public TextureRef normals;
-    public TextureRef deferred_base;
-    public TextureRef deferred_properties;
+    public TextureRef surface_base;
+    public TextureRef surface_properties;
     // The sampler that lets us sample from the color framebuffer.
     public SamplerRef color_sampler;
-    public EnvironmentMapRef environment;
-    public SkyOcclusionRef sky_occlusion;
-    public AmbientOcclusionRef ambient_occlusion;
+    // Where each pixel's ray hits, as a UV of the picture, or MISS: cs_ssr_rays writes it, and cs_ssr reads it.
+    public uint hits;
+    // The part of the sky's light that reaches each surface (SurfaceImages.cs of Core), which cs_ssr_rays
+    // writes.
+    public ImageRef environment_visibility;
+    // The constants of the transparency's layers (TransparencyLayers in RenderRecords.cs of Core); 0 for none.
+    public uint layers;
     public uint frame_count;
     // 1 while the ScreenSpaceReflections.Raw debug view shows: the pass writes the reflected light alone.
     public uint is_raw;
@@ -87,15 +107,14 @@ BrdfSample sample_specular_brdf(float3 wo, float roughness, float3 F0, float2 ur
     return brdf_sample;
 }
 
-/// Returns the reflected color in the RGB channel and the specular occlusion in
-/// the alpha channel.
+/// Returns whether the ray hits, and where, as a UV of the picture.
 ///
 /// The general approach here is similar to [1]. We first project the reflection
 /// ray into screen space. Then we perform uniform steps along that screen-space
 /// reflected ray, converting each step to view space.
 ///
 /// [1]: https://lettier.github.io/3d-game-shaders-for-beginners/screen-space-reflection.html
-float4 evaluate_ssr(SsrConstants constants, GpuView view, float3 R_world, float3 P_world, float jitter)
+bool evaluate_ssr(SsrConstants constants, GpuView view, float3 R_world, float3 P_world, float jitter, out float2 hit_uv)
 {
     float2 depth_size = float2(constants.depth.depth_prepass_texture.GetSize(0u));
 
@@ -110,65 +129,45 @@ float4 evaluate_ssr(SsrConstants constants, GpuView view, float3 R_world, float3
     raymarch.march_behind_surfaces = false;
 
     DepthRayMarchResult raymarch_result = depth_ray_march_march(constants.depth, view, raymarch);
-    if (raymarch_result.hit)
-    {
-        return float4(
-            constants.color_texture.SampleLevel(constants.color_sampler, raymarch_result.hit_uv, 0.0).rgb,
-            0.0
-        );
-    }
-
-    return float4(0.0, 0.0, 0.0, 1.0);
+    hit_uv = raymarch_result.hit_uv;
+    return raymarch_result.hit;
 }
 
-[shader("compute")]
-[numthreads(8, 8, 1)]
-public void cs_ssr(uint3 id : SV_DispatchThreadID)
+// What a pixel's ray is: drawn from its BRDF with the pixel's noise, the same in both passes.
+struct SsrRay
 {
-    SsrConstants constants = LoadConstants<SsrConstants>();
-    GpuView view = LoadConstants<GpuView>(constants.view.id);
-    uint2 size = constants.color_texture.GetSize(0u);
-    if (any(id.xy >= size))
-        return;
+    float3 world_position;
+    float3 direction;
+    float3 value_over_pdf;
+    float fade;
+    float jitter;
+}
 
-    // The fragment's position, at the pixel's centre.
-    float4 position = float4(float2(id.xy) + 0.5, 0.0, 1.0);
+// The ray of the pixel, or false when the pixel has no surface or its roughness is outside the reflections'.
+bool get_ray(SsrConstants constants, GpuView view, uint2 pixel, out SsrRay ray)
+{
+    ray.world_position = float3(0.0);
+    ray.direction = float3(0.0, 1.0, 0.0);
+    ray.value_over_pdf = float3(0.0);
+    ray.fade = 0.0;
+    ray.jitter = 0.0;
 
-    // Sample the depth.
-    float4 frag_coord = position;
-    frag_coord.z = constants.depth.depth_prepass_texture.Load(int2(id.xy), 0).r;
-
-    // Load the G-buffer data.
-    float4 fragment = constants.color_texture.Load(int2(id.xy), 0);
-
-    // The raw view starts each pixel from black, so a pixel that reflects nothing shows none.
-    if (constants.is_raw != 0u)
-    {
-        StorageRef raw_target = { constants.color_target, 0u };
-        raw_target.Store(id.xy, float4(0.0, 0.0, 0.0, fragment.a));
-        fragment = float4(0.0, 0.0, 0.0, fragment.a);
-    }
+    float depth = constants.depth.depth_prepass_texture.Load(int2(pixel), 0).r;
 
     // The sky, with no surface, reflects nothing.
-    if (frag_coord.z <= 0.0)
-        return;
+    if (depth <= 0.0)
+        return false;
 
     // pbr_input_from_deferred_gbuffer.
-    float4 base_rough = constants.deferred_base.Load(int2(id.xy), 0);
-    float4 props = constants.deferred_properties.Load(int2(id.xy), 0);
-    float perceptual_roughness = base_rough.a;
-    float3 base_color = pow(base_rough.rgb, float3(2.2));
-    float3 reflectance = float3(props.r);
-    float metallic = props.g;
-    float3 N = normalize(constants.normals.Load(int2(id.xy), 0).xyz * 2.0 - 1.0);
-    float3 world_position = view.position_ndc_to_world(view.frag_coord_to_ndc(frag_coord));
+    MaterialSurface surface = ReadGBuffer(constants.surface_base, constants.surface_properties, constants.normals, int2(pixel));
+    float perceptual_roughness = surface.material.perceptual_roughness;
+    float3 world_position = get_world_position(view, int2(pixel), depth);
     float3 V = calculate_view(view, float4(world_position, 1.0), view.is_orthographic());
     ScreenSpaceReflectionsSettings ssr_settings = constants.ssr_settings;
 
-    // Magic: a surface outside the roughness that the reflections cover kept the environment map's specular light in
-    // the forward shading (Bevy's use_ssr), so the pass leaves it, where Bevy's would add that light a second time.
+    // Bevy's use_ssr: the reflections cover this roughness only.
     if (perceptual_roughness > ssr_settings.max_perceptual_roughness || perceptual_roughness < ssr_settings.min_perceptual_roughness)
-        return;
+        return false;
 
     // Don't do anything if the surface is too rough or too smooth
     float min_fade;
@@ -201,87 +200,97 @@ public void cs_ssr(uint3 id : SV_DispatchThreadID)
 
     float fade = saturate(min_fade) * saturate(max_fade);
 
-    // Unpack the PBR input. Magic: the specular occlusion of the bent normals and the sky's occlusion, as the
-    // forward shading takes them.
-    SurfaceOcclusion surface_occlusion = get_surface_occlusion(
-        constants.ambient_occlusion, view, position.xy, world_position, base_color, N, reflect(-V, N), perceptual_roughness);
-    // The gbuffer has no material flags, so a reflected pixel is taken as solid; foliage is too rough to reflect.
-    // Where the volumes leave none of the sky's reflection, its occlusion has nothing to scale.
-    float sky_occlusion = get_sky_volumes(view, world_position).specular;
-    if (sky_occlusion > 0.0)
-        sky_occlusion *= get_sky_occlusion(constants.sky_occlusion, world_position, N, false);
-    float specular_occlusion = surface_occlusion.specular * sky_occlusion;
-
     // Build a basis for sampling the BRDF.
-    float3x3 tangent_to_world = GetOrthonormalBasis(N);
+    float3x3 tangent_to_world = GetOrthonormalBasis(surface.N);
 
     float roughness = perceptualRoughnessToRoughness(perceptual_roughness);
-    float3 F0 = calculate_F0(base_color, metallic, reflectance);
+    float3 F0 = calculate_F0(surface.material.base_color.rgb, surface.material.metallic, surface.material.reflectance);
 
     // Fallback to PCG-based procedural noise.
     // We use a XOR-sum of products with large primes to decorrelate the
     // seed from the screen-space coordinates and frame count, avoiding
     // visible "crawling" artifacts.
-    uint state = (uint(position.x) * 2131358057u) ^ (uint(position.y) * 3416869721u) ^ (constants.frame_count * 1199786941u);
+    uint state = (pixel.x * 2131358057u) ^ (pixel.y * 3416869721u) ^ (constants.frame_count * 1199786941u);
     float2 urand = GetRandomFloat2(state);
-    float raymarch_jitter = GetRandomFloat(state);
+    ray.jitter = GetRandomFloat(state);
 
     // Sample the BRDF.
     float3 N_tangent = float3(0.0, 0.0, 1.0);
     float3 V_tangent = mul(tangent_to_world, V);
 
     BrdfSample brdf_sample = sample_specular_brdf(V_tangent, roughness, F0, urand, N_tangent);
-    float3 R_stochastic = mul(brdf_sample.wi, tangent_to_world);
-    float3 brdf_sample_value_over_pdf = brdf_sample.value_over_pdf;
+    ray.world_position = world_position;
+    ray.direction = mul(brdf_sample.wi, tangent_to_world);
+    ray.value_over_pdf = brdf_sample.value_over_pdf;
+    ray.fade = fade;
+    return true;
+}
 
-    // Do the raymarching.
-    float4 ssr_specular = evaluate_ssr(constants, view, R_stochastic, world_position, raymarch_jitter);
-    float3 indirect_light = (ssr_specular.rgb * brdf_sample_value_over_pdf) * fade;
+// The first pass, before the light pass: marches each pixel's ray through the depth, keeps where it hits, and scales
+// the specular channel of the sky's visibility by the part of the sky that the reflection still sees, Bevy's
+// (1 - (1 - miss) * fade). It writes 1 into the layers of the transparency, which the rays do not cover.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+public void cs_ssr_rays(uint3 id : SV_DispatchThreadID)
+{
+    SsrConstants constants = LoadConstants<SsrConstants>();
+    GpuView view = LoadConstants<GpuView>(constants.view.id);
+    uint2 size = constants.depth.depth_prepass_texture.GetSize(0u);
+    if (any(id.xy >= size))
+        return;
 
-    // Sample the environment map if necessary.
-    //
-    // This will take the specular part of the environment map into account.
+    StorageRef hits = { constants.hits, 0u };
+    float2 hit = MISS;
+    float sky = 1.0;
+    SsrRay ray;
+    float2 hit_uv;
+    if (get_ray(constants, view, id.xy, ray) && evaluate_ssr(constants, view, ray.direction, ray.world_position, ray.jitter, hit_uv))
     {
-        // Calculate various other values needed for environment mapping.
-        float env_roughness = perceptualRoughnessToRoughness(perceptual_roughness);
-        float3 diffuse_color = calculate_diffuse_color(base_color, metallic, 0.0, 0.0);
-        float NdotV = max(dot(N, V), 0.0001);
-        float2 F_ab = F_AB(perceptual_roughness, NdotV);
-        float3 F0_dielectric = calculate_F0_dielectric(reflectance);
-
-        // Don't add stochastic noise to hits that sample the prefiltered env map.
-        // The prefiltered env map already accounts for roughness.
-        float3 R = reflect(-V, N);
-
-        // Pack all the values into a structure.
-        LightingInput lighting_input;
-        lighting_input.layers[LAYER_BASE].NdotV = NdotV;
-        lighting_input.layers[LAYER_BASE].N = N;
-        lighting_input.layers[LAYER_BASE].R = R;
-        lighting_input.layers[LAYER_BASE].perceptual_roughness = perceptual_roughness;
-        lighting_input.layers[LAYER_BASE].roughness = env_roughness;
-        lighting_input.P = world_position.xyz;
-        lighting_input.V = V;
-        lighting_input.diffuse_color = diffuse_color;
-        lighting_input.metallic = metallic;
-        lighting_input.F0_dielectric = F0_dielectric;
-        lighting_input.F0_metallic = base_color;
-        lighting_input.F_ab = F_ab;
-
-        // Sample the environment map.
-        //
-        // We pass `true` for `found_diffuse_indirect` here because we only want
-        // the specular part; the diffuse part was already accumulated in the
-        // main PBR pass.
-        EnvironmentMapLight environment_light = environment_map_light(constants.environment, lighting_input, N, true);
-
-        // Accumulate the environment map light.
-        // Note that we multiply by (1.0 - ssr_specular.a * fade) to occlude the
-        // environment map if SSR hits.
-        indirect_light += (view.exposure * environment_light.specular * specular_occlusion) * (1.0 - (1.0 - ssr_specular.a) * fade);
+        hit = min(saturate(hit_uv), float2(MAX_HIT_UV));
+        sky = 1.0 - ray.fade;
     }
 
-    // Write the results.
+    hits.Store(id.xy, float4(hit, 0.0, 1.0));
+    constants.environment_visibility.Store(id.xy, 0u, float4(1.0, sky, 1.0, 1.0));
+
+    for (uint layer = 0u; layer < LAYER_COUNT; layer++)
+    {
+        float depth;
+        float3 N;
+        uint mesh_flags;
+        if (LoadLayerPoint(constants.layers, id.xy, layer, depth, N, mesh_flags))
+            constants.environment_visibility.Store(id.xy, layer + 1u, float4(1.0));
+    }
+}
+
+// The second pass, after the light pass: adds the lit picture at each hit, through the BRDF's sample, to the picture.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+public void cs_ssr(uint3 id : SV_DispatchThreadID)
+{
+    SsrConstants constants = LoadConstants<SsrConstants>();
+    GpuView view = LoadConstants<GpuView>(constants.view.id);
+    uint2 size = constants.color_texture.GetSize(0u);
+    if (any(id.xy >= size))
+        return;
+
+    float4 fragment = constants.color_texture.Load(int2(id.xy), 0);
+
+    // The raw view starts each pixel from black, so a pixel that reflects nothing shows none.
     StorageRef color_target = { constants.color_target, 0u };
+    if (constants.is_raw != 0u)
+    {
+        color_target.Store(id.xy, float4(0.0, 0.0, 0.0, fragment.a));
+        fragment = float4(0.0, 0.0, 0.0, fragment.a);
+    }
+
+    TextureRef hits = { constants.hits };
+    float2 hit_uv = hits.Load(int2(id.xy), 0).xy;
+    SsrRay ray;
+    if (all(hit_uv == MISS) || !get_ray(constants, view, id.xy, ray))
+        return;
+
+    float3 hit_light = constants.color_texture.SampleLevel(constants.color_sampler, hit_uv, 0.0).rgb;
+    float3 indirect_light = (hit_light * ray.value_over_pdf) * ray.fade;
     color_target.Store(id.xy, float4(fragment.rgb + indirect_light, fragment.a));
 }

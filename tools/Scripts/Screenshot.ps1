@@ -73,7 +73,7 @@ and whatever covers the window on the screen. Needs Windows; elsewhere the scrip
 tools/Scripts/Screenshot.ps1
 
 .EXAMPLE
-tools/Scripts/Screenshot.ps1 -Commands 'set DebugViews.Shown ForwardRendering.Normal'
+tools/Scripts/Screenshot.ps1 -Commands 'set DebugViews.Shown DeferredRendering.Normal'
 
 .EXAMPLE
 tools/Scripts/Screenshot.ps1 -Project samples/MountainCabin/MountainCabin.magic

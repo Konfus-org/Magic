@@ -1,6 +1,6 @@
 # Sky
 
-The Sky gem draws the world's sky for the forward renderer. It is a port of Godot's `ProceduralSkyMaterial`
+The Sky gem draws the world's sky. It is a port of Godot's `ProceduralSkyMaterial`
 (Godot commit 7c97c297, MIT): a gradient from the top of the sky to the horizon, a gradient of the ground under the
 horizon, and the disc and halo of the sun or the moon.
 
@@ -10,14 +10,14 @@ The gem has two render steps:
 
 | Step | Runs | Takes | Makes |
 | --- | --- | --- | --- |
-| The sky cube | Once a frame | `SkyCubeInputs(GpuScene)` | `SkyCube` |
-| The sky behind a view | Once for each view | `SkyDrawInputs(ForwardView, GpuScene)` | Nothing |
+| The sky cube | Once a frame | `SkyCubeInputs(GpuScene)` | `EnvironmentCube` |
+| The sky behind a view | Once for each view | `SkyDrawInputs(RenderView, GpuScene)` | Nothing |
 
 - The sky cube is the sky in all directions, with no disc. The gem draws it again only when the sky or its light
-  changes. Each new drawing adds one to `SkyCube.Version`. A gem that filters the sky's light, such as SkyLight, reads
+  changes. Each new drawing adds one to `EnvironmentCube.Version`. A gem that filters the sky's light, such as SkyLight, reads
   the cube.
 - The sky behind a view is a port of Bevy's skybox (Bevy v0.20.1). It is a triangle over the whole view, in the stage
-  `ForwardStages.Sky`. It tests the prepass depth and draws only where the depth is 0, where no surface is. It
+  `RenderStage.Background`. It tests the prepass depth and draws only where the depth is 0, where no surface is. It
   evaluates the sky along each pixel's ray, with the disc, and multiplies it by the view's exposure.
 
 ## The material
@@ -65,7 +65,7 @@ The sky is in nits, as the sun is about 120 000 lux and the camera's exposure is
 ## The sky cube's layout
 
 The cube is six square faces side by side in one texture, in Bevy's `CUBEMAP_TYPE_SEQUENCE_HORIZONTAL` order: +X, -X,
-+Y, -Y, -Z, +Z. `cubemap_uv` in `ForwardRendering/EnvironmentMap.slang` gives the UV of a world direction, as Bevy's
++Y, -Y, -Z, +Z. `cubemap_uv` in `Shading/EnvironmentLight.slang` gives the UV of a world direction, as Bevy's
 `cubemap_uv` does. `cubemap_direction` gives the direction of a face's UV. The directions are Magic's world
 directions as they are.
 

@@ -16,8 +16,8 @@ in [Shader Standards](../../SHADER_STANDARDS.md).
 | --- | --- | --- |
 | Host | C#. Vulkan through Vortice.Vulkan. Slang through its C library, in process | [VulkanGraphics.csproj:15](../../../src/Gems/VulkanGraphics/VulkanGraphics.csproj#L15), [Slang.cs:14](../../../src/Gems/SlangShaderCompiler/Slang.cs#L14) |
 | Axes | Left-handed: +Y up, +X right, +Z forward. 1 unit is 1 m. Front faces are clockwise | [Transform.cs:6-10](../../../src/Core/Ecs/Components/Transform.cs#L6), [VulkanResources.cs:541](../../../src/Gems/VulkanGraphics/VulkanResources.cs#L541) |
-| Matrices | Row vectors (System.Numerics). Slang compiles row-major | [Views.cs:44](../../../src/Gems/Rendering/ForwardRendering/Views.cs#L44), [ShaderCompiler.cs:650](../../../src/Gems/SlangShaderCompiler/ShaderCompiler.cs#L650) |
-| Depth | Reverse-Z with no far plane: 1 at the near plane, 0 at infinity. `D32_SFLOAT`, `GREATER_OR_EQUAL`, a clear to 0 | [Views.cs:23](../../../src/Gems/Rendering/ForwardRendering/Views.cs#L23), [Passes.cs:108](../../../src/Gems/Rendering/ForwardRendering/Passes.cs#L108), [VulkanResources.cs:551](../../../src/Gems/VulkanGraphics/VulkanResources.cs#L551), [GpuCommands.cs:172](../../../src/Core/Graphics/GpuCommands.cs#L172) |
+| Matrices | Row vectors (System.Numerics). Slang compiles row-major | [Views.cs:44](../../../src/Core/Graphics/Views.cs#L44), [ShaderCompiler.cs:650](../../../src/Gems/SlangShaderCompiler/ShaderCompiler.cs#L650) |
+| Depth | Reverse-Z with no far plane: 1 at the near plane, 0 at infinity. `D32_SFLOAT`, `GREATER_OR_EQUAL`, a clear to 0 | [Views.cs:23](../../../src/Core/Graphics/Views.cs#L23), [Prepass.cs:74](../../../src/Gems/Rendering/DeferredRendering/Prepass.cs#L74), [VulkanResources.cs:551](../../../src/Gems/VulkanGraphics/VulkanResources.cs#L551), [GpuCommands.cs:172](../../../src/Core/Graphics/GpuCommands.cs#L172) |
 | API | Vulkan 1.3 or later, with `synchronization2` and dynamic rendering. No `VkRenderPass` | [VulkanDevice.cs:419](../../../src/Gems/VulkanGraphics/VulkanDevice.cs#L419), [VulkanDevice.cs:464-470](../../../src/Gems/VulkanGraphics/VulkanDevice.cs#L464), [VulkanRecorder.cs:414](../../../src/Gems/VulkanGraphics/VulkanRecorder.cs#L414) |
 | Barriers | A pass declares what it reads and writes. The GPU provider puts in the barriers from these uses. Never write a barrier by hand | [ComputePass.cs:8](../../../src/Core/Graphics/ComputePass.cs#L8), [GpuCommands.cs:125](../../../src/Core/Graphics/GpuCommands.cs#L125) |
 | Bindings | One bindless heap in set 0, and a push constant of 16 bytes. A shader reads each resource through a heap reference | [Heap.slang:17-23](../../../src/Core/Resources/Shaders/Core/Heap.slang#L17), [Pass.slang:15](../../../src/Core/Resources/Shaders/Core/Pass.slang#L15), [GpuCommands.cs:205](../../../src/Core/Graphics/GpuCommands.cs#L205) |
@@ -96,7 +96,7 @@ The time limit of each command is in the [timeouts skill](../timeouts/SKILL.md).
 | Magic's HDR picture | The console command `screenshot --hdr`, through `tools/Scripts/Screenshot.ps1` |
 | The reference scene, every view and hour from one build of it | `tools/Reference/BuildScene.py --jobs <list of views and hours>`, through Blender |
 | Cycles' own settings, by name | `tools/Reference/BuildScene.py --settings <JSON>`, or a `settings` key of a job |
-| The light at an hour | The console commands `set Day.Hour <hour>`, then `query ForwardRendering.Sun` |
+| The light at an hour | The console commands `set Day.Hour <hour>`, then `query Scene.Sun` |
 | The comparison | `tools/Reference/Compare.py`, through Blender: the ratio map, the side-by-side picture, the preview and the metrics |
 | The world point of a pixel | `tools/Reference/Compare.py --view <view> --pose <7 numbers> --pick <x> <y> --depth <screenshot>` |
 | The settle and the edge noise | `tools/Reference/MeasureDenoise.py --moves <list> --out <folder>` |
@@ -115,8 +115,8 @@ The form of each command, and what its JSON holds, is in
 | `query asset <path>`, `query asset --id <id>` | An asset's id, path and type |
 | `import <file>` | The id, the path and the type of a file as an asset. A file that the project holds already gets its `.meta` where it stands |
 | `new asset <file>` | The id, the path and the type of a new asset file, with the values of Magic's default asset of its type |
-| `query ForwardRendering.Sun` | The light that lights the frame: the direction towards it, its lux above the air and what it is to the sky |
-| `query ForwardRendering.SkyBrightness` | What the sky's light is multiplied by |
+| `query Scene.Sun` | The light that lights the frame: the direction towards it, its lux above the air and what it is to the sky |
+| `query Scene.SkyBrightness` | What the sky's light is multiplied by |
 | `view [<view>]` | Puts the camera at a reference view, as `view cabin-wall`. Alone, it lists the views |
 
 A gem adds a subject of `query` or a command of its own with `[ConsoleQuery]` or `[ConsoleCommand]`
@@ -136,9 +136,10 @@ The rules for a debug view are in [Agent rules](SKILL.md#agent-rules) of the ski
 
 Each rendering gem registers its own debug views with Core's `DebugViews`. `query DebugViews.All` lists them, and
 `set DebugViews.Shown <Owner.Name>` shows one in place of the finished picture; `set DebugViews.Shown Final` shows the
-picture again. The forward renderer's views are `ForwardRendering.Albedo`, `Normal`, `Roughness`, `Metalness`,
-`Occlusion`, `Emissive`, `Unlit`, `IndirectDiffuse`, `LightingOnly`, `Depth`, `Velocity` and `BannerFont`.
-`ForwardRendering.DepthViewFar` sets the distance at which the `Depth` view turns black. A setting's key starts with
+picture again. The deferred renderer's views are `DeferredRendering.Albedo`, `Normal`, `Roughness`, `Metalness`,
+`Occlusion`, `Emissive`, `Unlit`, `IndirectDiffuse` and `LightingOnly`. Core's output registers `Output.Depth`,
+`Output.Velocity` and `Output.BannerFont`.
+`View.DepthViewFar` sets the distance at which the `Depth` view turns black. A setting's key starts with
 the category of its own member, or with the category of its settings class when the member names none.
 
 These settings turn off one stage, to measure each one alone. Set each with `set <value> <off>`, or at the launch with

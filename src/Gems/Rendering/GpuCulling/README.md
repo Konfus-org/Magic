@@ -1,6 +1,6 @@
 # GpuCulling
 
-GpuCulling culls the instances of each view on the GPU and writes the indirect draws that the forward renderer
+GpuCulling culls the instances of each view on the GPU and writes the indirect draws that the renderer
 draws. It is a port of Bevy v0.20.1's GPU mesh preprocessing with two-phase occlusion culling, and of its depth
 pyramid.
 
@@ -29,7 +29,7 @@ flowchart LR
   transform and view. After a reset of the view, it occludes nothing.
 - The batches that do not draw in the prepass (glass and blended surfaces) go to the late culling, and draw from the
   late list only.
-- The views of the lights are culled once the whole prepass is drawn, in `ForwardStages.ShadowSetup`. A shadow view
+- The views of the lights are culled once the whole prepass is drawn, in `RenderStage.LightViewSetup`. A shadow view
   keeps the instances that cast shadows. A view of the sky's occlusion keeps the reflective batches.
 - A shadow view also keeps only the casters whose shadow can fall on a surface that the camera sees: Bittner et al.,
   "Shadow Caster Culling for Efficient Shadow Mapping", I3D 2011, the fragment mask of section 4.4 (`ReceiverMask.slang`).
@@ -49,7 +49,7 @@ The gem also picks a coarser level while the level before it has more triangles 
 8 pixels of the disc of the instance's bounding sphere for each triangle, which is about 2 pixels for each triangle
 that shows (Nanite aims at about one triangle for each pixel). The error does not say this for foliage: a level with
 half of the triangles of its leaves is far off from the mesh, so its error allows it only when the tree is as small
-as its impostor. The views of the lights use the same rule with their texels. The rule applies to each mesh, not
+as its proxy. The views of the lights use the same rule with their texels. The rule applies to each mesh, not
 only to foliage. So a mesh with many small triangles, such as a prop with fine trim, can draw a level whose error is
 more than `LodPixelError` pixels.
 
@@ -58,11 +58,11 @@ less than its texels times `LodPixelError`. A view of a point or spot light, who
 each caster at its finest level. A shadow view takes each caster 4 times coarser, about 2 levels, as Unreal Engine's
 `r.Shadow.FarShadowStaticMeshLODBias` coarsens far casters.
 
-An instance draws as its impostor when its bounding sphere covers fewer pixels than 2 times the
-texels of a view of its impostor's atlas. The culling counts it
-into its batch's impostor key, after the keys of all the draw groups. Then the build writes one draw of six vertices
-for each batch that kept an impostor, with all of the batch's impostor instances, into `DrawLists.ImpostorArguments`,
-with a count of 0 or 1 in `DrawLists.ImpostorCounts`. An impostor gem gives the shaders that draw them.
+An instance draws as its proxy when its bounding sphere covers fewer pixels than 2 times the
+texels of a view of its proxy's atlas. The culling counts it
+into its batch's proxy key, after the keys of all the draw groups. Then the build writes one draw of six vertices
+for each batch that kept a proxy, with all of the batch's proxy instances, into `DrawLists.ProxyArguments`,
+with a count of 0 or 1 in `DrawLists.ProxyCounts`. A proxy gem gives the shaders that draw them.
 
 ## Settings
 

@@ -7,7 +7,7 @@ namespace Magic.CommandLine;
 
 /// <summary>
 /// Reads and writes a setting, or a member of its value, named by a console path such as <c>Window.Title</c> or
-/// <c>ForwardRendering.Sun.Direction</c>.
+/// <c>Scene.Sun.Direction</c>.
 /// </summary>
 /// <remarks>
 /// The first two words of a path are the key of the setting. The words after them are members of its value, to any

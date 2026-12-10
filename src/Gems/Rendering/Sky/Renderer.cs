@@ -3,7 +3,6 @@ using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Ecs.Components;
-using Magic.ForwardRendering;
 using Magic.Graphics;
 using Magic.Media;
 using Magic.Threading;
@@ -19,7 +18,7 @@ public readonly record struct SkyCubeInputs(GpuScene Scene);
 /// <summary>
 /// What the sky behind a view takes: the view, and the scene for its sky and its sun.
 /// </summary>
-public readonly record struct SkyDrawInputs(ForwardView View, GpuScene Scene);
+public readonly record struct SkyDrawInputs(RenderView View, GpuScene Scene);
 
 /// <summary>
 /// Draws the world's sky with Godot's ProceduralSkyMaterial: once a frame into the sky cube, and behind each view.
@@ -47,7 +46,7 @@ public readonly record struct SkyDrawInputs(ForwardView View, GpuScene Scene);
 /// has no disc, as the directional light gives that light.
 /// </para>
 /// </remarks>
-public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyDrawInputs>
+public sealed class Renderer : IRender<SkyCubeInputs, EnvironmentCube>, IRenderFrom<SkyDrawInputs>
 {
     /// <summary>
     /// Godot's default background intensity of an environment in physical light units, in nits.
@@ -153,7 +152,7 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
     /// <returns>
     /// The sky cube, or none without a sky, while its material or shader loads, or when what it writes is not made.
     /// </returns>
-    public SkyCube? Render(in RenderFrame frame, RenderGraph graph, in SkyCubeInputs input)
+    public EnvironmentCube? Render(in RenderFrame frame, RenderGraph graph, in SkyCubeInputs input)
     {
         GpuState state = _gpu.GetState(_renderCube);
         if (state == GpuState.Failed)
@@ -185,7 +184,7 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
         bool isKept = constants == _cubeConstants && input.Scene.FrameCount == _cubeFrame + 1;
         _cubeFrame = input.Scene.FrameCount;
         if (isKept)
-            return new SkyCube(cube.Value, CubeFaceSize, _version);
+            return new EnvironmentCube(cube.Value, CubeFaceSize, _version);
 
         if (!graph.Upload(buffer.Value, [constants]))
         {
@@ -195,14 +194,14 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
         }
 
         graph
-            .Compute("Render sky cube", _renderCube, new GpuConstants(buffer.Value.Id), ForwardStages.Lighting)
+            .Compute("Render sky cube", _renderCube, new GpuConstants(buffer.Value.Id), RenderStage.Lighting)
             .Reads(buffer.Value)
             .Writes(cube.Value)
             .DispatchOver(6 * CubeFaceSize, CubeFaceSize);
         _cubeConstants = constants;
         _version++;
 
-        return new SkyCube(cube.Value, CubeFaceSize, _version);
+        return new EnvironmentCube(cube.Value, CubeFaceSize, _version);
     }
 
     /// <summary>
@@ -220,7 +219,7 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
         if (!TryCreateConstants(frame, input.Scene, out SkyConstants constants))
             return;
 
-        ForwardView view = input.View;
+        RenderView view = input.View;
         Result<GpuBuffer> buffer = _gpu.GetBuffer(
             new BufferDescription("Sky constants", Marshal.SizeOf<SkyConstants>()),
             view.Index
@@ -244,16 +243,16 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
             return;
         }
 
-        GpuConstants header = new(buffer.Value.Id, view.View.Id);
+        GpuConstants header = new(buffer.Value.Id, view.Row.Id);
         graph
             .Draw(
                 "Draw sky",
                 new DrawShaders(_vertex, _pixel) { Depth = DepthMode.Test, Cull = CullMode.None },
                 GetTargets(view),
                 header,
-                ForwardStages.Sky
+                RenderStage.Background
             )
-            .Reads(buffer.Value, view.View)
+            .Reads(buffer.Value, view.Row)
             .DrawIndexed(
                 indices.Value,
                 [
@@ -362,7 +361,7 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
     private bool TryCreateConstants(in RenderFrame frame, in GpuScene scene, out SkyConstants constants)
     {
         constants = default;
-        if (scene.Sky is not { } sky)
+        if (scene.Frame.Sky is not { } sky)
             return false;
 
         // With no material, the sky is Godot's default.
@@ -392,7 +391,7 @@ public sealed class Renderer : IRender<SkyCubeInputs, SkyCube>, IRenderFrom<SkyD
     /// <summary>
     /// The targets of <paramref name="view"/>'s draw: its lit picture, and its prepass depth to test against.
     /// </summary>
-    private GpuRenderTargets GetTargets(in ForwardView view)
+    private GpuRenderTargets GetTargets(in RenderView view)
     {
         int first = view.Index * TargetsPerView;
         while (_targets.Count < first + TargetsPerView)

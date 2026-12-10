@@ -25,7 +25,7 @@ public enum GpuFormat : byte
     Bc7Srgb,
 
     /// <summary>
-    /// 16-bit depth, only for the sky's direction maps: every other depth is <see cref="D32Sfloat"/>.
+    /// 16-bit depth, only for a map that needs little precision: every other depth is <see cref="D32Sfloat"/>.
     /// </summary>
     D16Unorm,
 }

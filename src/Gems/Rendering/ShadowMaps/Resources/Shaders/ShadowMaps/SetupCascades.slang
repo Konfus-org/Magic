@@ -16,23 +16,25 @@
 //   (write_cascade), so that a receiver on it never gets in front of a caster that clamps to it, and by the caster
 //   reach, as Godot's pancake_size does (_light_instance_setup_directional_shadow of
 //   servers/rendering/renderer_scene_cull.cpp, Godot 4.5-stable, MIT).
-// - It writes three things: the row of each cascade that the shading and the culling read (FittedCascade), and the view
-//   row that each cascade's map draws with (GpuView), whose inverses are those of an orthographic cascade.
+// - It writes two things: the row of each cascade that the shadow sampling (Shadows.slang) and the culling read
+//   (GpuCullView), and the view row that each cascade's map draws with (GpuView), whose inverses are those of an
+//   orthographic cascade.
 // - When the depth has no surface (the sky alone), it splits the static bounds of Bevy's calculate_cascade_bounds.
 // - The far bound of the last fitted cascade is the maximum distance, so that the cascade holds the farthest surface.
 module "ShadowMaps/SetupCascades";
 import Core.Math;
 import Core.Heap;
 import Core.Pass;
-import ForwardRendering.View;
-import ForwardRendering.Lights;
+import Scene.View;
+import Scene.Lights;
 
 // The twin of CascadeSetup in ShadowMaps/GpuRows.cs, at the heap id of the pass header's x.
 struct CascadeSetup
 {
     // The nearest and the farthest view depth of this frame's depth, as two uints (ShadowMaps/DepthBounds.slang).
     BufferRef bounds;
-    ArrayRef<FittedCascade> fitted;
+    // The row of each cascade, with its far bound in extra.
+    ArrayRef<GpuCullView> fitted;
     // The view row that each cascade's map draws with.
     uint4 view_rows;
     float4x4 world_from_view;
@@ -53,7 +55,7 @@ struct CascadeSetup
     uint view;
     TextureRef depth;
     BufferRef partitions;
-    // The sun's depth bias in metres and its normal bias in texels (ForwardRendering/Shadows.slang).
+    // The sun's depth bias in metres and its normal bias in texels (ShadowMaps/Shadows.slang).
     float shadow_depth_bias;
     float shadow_normal_bias;
     // Metres that each near plane moves towards the sun, so that a caster within them keeps its own depth: Godot's
@@ -100,7 +102,7 @@ void write_cascade(CascadeSetup setup, uint index, float far, float4x4 world_fro
     // in front of the near plane clamps to its depth, 1, and so does the nearest receiver of a tight box. Its biases
     // then move it in front of the clamped caster, and the receiver reads as lit: at the top of a wall under a roof, the
     // sun lit a line through the roof. The biases are those of sample_directional_cascade in
-    // ForwardRendering/Shadows.slang, with the normal bias's sqrt(2) for a diagonal offset.
+    // ShadowMaps/Shadows.slang, with the normal bias's sqrt(2) for a diagonal offset.
     float normal_reach = (setup.shadow_normal_bias * sqrt(2.0) + 1.0) * texel_size;
     float near_z = low.z - setup.shadow_depth_bias - normal_reach - setup.caster_reach;
     // The near plane's centre at whole texels; near_z is the near plane, as the light looks along its +Z.
@@ -140,7 +142,7 @@ void write_cascade(CascadeSetup setup, uint index, float far, float4x4 world_fro
     float4 z = float4(clip_from_world[0][2], clip_from_world[1][2], clip_from_world[2][2], clip_from_world[3][2]);
     float4 w = float4(clip_from_world[0][3], clip_from_world[1][3], clip_from_world[2][3], clip_from_world[3][3]);
 
-    FittedCascade row;
+    GpuCullView row;
     row.clip_from_world = clip_from_world;
     row.planes[0] = to_half_space(w + x);
     row.planes[1] = to_half_space(w - x);
@@ -149,8 +151,8 @@ void write_cascade(CascadeSetup setup, uint index, float far, float4x4 world_fro
     row.planes[4] = float4(0.0, 0.0, 0.0, 1.0);
     row.planes[5] = to_half_space(z);
     row.texel_size = texel_size;
-    row.far_bound = far;
-    row.min_caster_radius = setup.caster_radius_threshold * texel_size * texture_size / 2.0;
+    row.extra = far;
+    row.min_radius = setup.caster_radius_threshold * texel_size * texture_size / 2.0;
     row.pad = 0.0;
     setup.fitted[index] = row;
 
@@ -265,8 +267,7 @@ static const uint PARTITION_PIXEL_STEP = 2u;
 public void cs_partition_bounds(uint3 id : SV_DispatchThreadID)
 {
     CascadeSetup setup = LoadConstants<CascadeSetup>();
-    uint2 size;
-    setup.depth.Get().GetDimensions(size.x, size.y);
+    uint2 size = setup.depth.GetSize(0u);
     // Each PARTITION_PIXEL_STEP-th pixel, the twin of DepthPixelStep in Renderer.cs: tighten_cascades pads each box.
     // A surface one pixel thin that no sample reads can be outside the box of its cascade.
     uint2 pixel = id.xy * PARTITION_PIXEL_STEP;
@@ -284,8 +285,8 @@ public void cs_partition_bounds(uint3 id : SV_DispatchThreadID)
     float3 light = mul(float4(world, 1.0), transpose(orthonormalize(-setup.direction_to_light))).xyz;
     for (uint index = 0u; index < setup.cascade_count; index++)
     {
-        float far = setup.fitted[index].far_bound;
-        float near = index == 0u ? 0.0 : (1.0 - setup.overlap_proportion) * setup.fitted[index - 1u].far_bound;
+        float far = setup.fitted[index].extra;
+        float near = index == 0u ? 0.0 : (1.0 - setup.overlap_proportion) * setup.fitted[index - 1u].extra;
         if (view_z < near || view_z >= far)
             continue;
 
@@ -335,5 +336,5 @@ public void cs_tighten_cascades(uint3 id : SV_DispatchThreadID)
     // The receivers' depth along the light bounds the map; a caster nearer the light clamps to its near plane.
     float4x4 world_from_light = orthonormalize(-setup.direction_to_light);
     float4x4 light_from_world = transpose(world_from_light);
-    write_cascade(setup, index, setup.fitted[index].far_bound, world_from_light, light_from_world, low, high, diameter);
+    write_cascade(setup, index, setup.fitted[index].extra, world_from_light, light_from_world, low, high, diameter);
 }

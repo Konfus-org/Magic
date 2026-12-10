@@ -44,9 +44,10 @@ Builds and runs:
 
 - Build a new worktree one time before the first run of `Format.ps1` or `AgentTaskComplete.ps1`. Before the build,
   the generated bindings do not exist, and the format removes the `using` lines for them.
-- `Run.ps1`, `Screenshot.ps1` and `VisualTests.ps1` do not build. Build after each edit, before the run that checks
-  it, in the configuration that the run uses: its `-Configuration`, `Debug` when not given. For a run with
-  `-Configuration Optimize`, build with `Validate.ps1 -Only Build -Configuration Optimize`. Magic compiles the shaders
+- `Run.ps1`, `Screenshot.ps1`, `VisualTests.ps1` and `FrameBudget.ps1` do not build. Build after each edit, before
+  the run that checks it, in the configuration that the run uses: its `-Configuration`, `Debug` when not given
+  (`Optimize` for `FrameBudget.ps1`). For a run with `-Configuration Optimize`, build with
+  `Validate.ps1 -Only Build -Configuration Optimize`. Else `FrameBudget.ps1` measures the last Optimize build. Magic compiles the shaders
   from the source when it runs, so a run after a C# edit and no build pairs the new shaders with the old C#.
 - The build does not compile `.slang` files. Run Magic to check a shader edit: `Validate.ps1 -Only Headless`.
 - A Magic that the user started in a terminal holds `Magic.exe`, and the build then fails at its copy step. Ask the

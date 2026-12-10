@@ -225,11 +225,11 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
         $commands.Add((Get-RotationCommand $Pose.rotation))
         Add-Wait 'settle'
     }
-    $commands.Add('set DebugViews.Shown ForwardRendering.IndirectDiffuse')
+    $commands.Add('set DebugViews.Shown DeferredRendering.IndirectDiffuse')
     $commands.Add("wait $($waits.term)")
     Add-Frames $frames.term 'indirect'
     foreach ($term in 'Albedo', 'Normal') {
-        $commands.Add("set DebugViews.Shown ForwardRendering.$term")
+        $commands.Add("set DebugViews.Shown DeferredRendering.$term")
         $commands.Add("wait $($waits.term)")
         $commands.Add('screenshot')
         $commands.Add('wait 2')

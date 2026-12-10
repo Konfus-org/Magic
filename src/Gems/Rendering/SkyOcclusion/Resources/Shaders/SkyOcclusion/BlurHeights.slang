@@ -7,9 +7,9 @@
 // - The weights are the binomial coefficients 1, 6, 15, 20, 15, 6, 1 over 64, the 7-tap Gaussian of sigma 1.5.
 // - A texel that nothing covers has the height of the bottom of the view.
 // - The first pass also keeps the heights before the blur, when the constants name a map for them, which
-//   ForwardRendering/SkyOcclusion.slang reads to know what covers a point.
+//   SkyOcclusion/Occlusion.slang reads to know what covers a point.
 // - The first pass also turns the rows over, so that row v of the heights is at world z = world_min.y + v times the
-//   texel, as ForwardRendering/SkyOcclusion.slang reads them. The map's rows run down the view's y, which is world z.
+//   texel, as SkyOcclusion/Occlusion.slang reads them. The map's rows run down the view's y, which is world z.
 module "SkyOcclusion/BlurHeights";
 import Core.Heap;
 import Core.Pass;

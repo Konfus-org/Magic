@@ -67,7 +67,8 @@ internal sealed class VulkanTransients(VulkanDevice device, VulkanResources reso
     /// </summary>
     /// <remarks>
     /// The same name gives the same id in each frame that runs as the same frame in flight. A changed description
-    /// makes the texture again, and puts the old one in <paramref name="trash"/>.
+    /// makes the texture again, and puts the old one in <paramref name="trash"/>. A frame that asks for one name with
+    /// two descriptions has two textures under one name, so the second ask fails.
     /// </remarks>
     public Result<GpuTexture> Get(
         in TextureDescription description,
@@ -78,6 +79,11 @@ internal sealed class VulkanTransients(VulkanDevice device, VulkanResources reso
     {
         if (_named.TryGetValue(description.Name, out Transient? transient) && transient.Description != description)
         {
+            if (transient.Asked == serial)
+                return Result.Failure(
+                    $"the frame asks for two transient textures named {description.Name}: give each its own name"
+                );
+
             Destroy(transient, trash);
             _named.Remove(description.Name);
             transient = null;

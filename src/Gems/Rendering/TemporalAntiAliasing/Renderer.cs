@@ -1,7 +1,6 @@
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.ForwardRendering;
 using Magic.Graphics;
 using Magic.Media;
 using Magic.Utils;
@@ -53,7 +52,8 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
     /// </summary>
     public ResolvedPicture? Render(in RenderFrame frame, RenderGraph graph, in TaaInputs input)
     {
-        ForwardView view = input.View;
+        GBuffer gbuffer = input.GBuffer;
+        RenderView view = gbuffer.View;
         Size size = view.OutputSize;
         TextureDescription history = new("TAA history 1", size.Width, size.Height, GpuFormat.R16G16B16A16Sfloat);
         Result<GpuTexture> history1 = _gpu.GetTexture(history, view.Index);
@@ -88,7 +88,7 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
         {
             ViewTarget = input.Lit.Color,
             History = read,
-            MotionVectors = view.Motion,
+            MotionVectors = gbuffer.Motion,
             Depth = view.Depth,
             NearestSampler = nearest.Value,
             LinearSampler = linear.Value,
@@ -106,8 +106,8 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
         }
 
         graph
-            .Compute("TAA", _resolve, new GpuConstants(buffer.Value.Id), ForwardStages.Resolve)
-            .Reads(buffer.Value, input.Lit.Color, read, view.Motion, view.Depth)
+            .Compute("TAA", _resolve, new GpuConstants(buffer.Value.Id), RenderStage.Resolve)
+            .Reads(buffer.Value, input.Lit.Color, read, gbuffer.Motion, view.Depth)
             .Writes(output.Value, write)
             .DispatchOver(size.Width, size.Height);
 
@@ -147,7 +147,7 @@ public sealed class Renderer : IRenderInto<TemporalJitter>, IRender<TaaInputs, R
 /// <summary>
 /// What the resolve step takes: the view, and its lit picture.
 /// </summary>
-public readonly record struct TaaInputs(ForwardView View, LitPicture Lit);
+public readonly record struct TaaInputs(GBuffer GBuffer, LitPicture Lit);
 
 /// <summary>
 /// The twin of <c>TaaConstants</c> in <c>TemporalAntiAliasing/Taa.slang</c>: the bindings of Bevy's pass.

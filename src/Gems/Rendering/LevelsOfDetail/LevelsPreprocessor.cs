@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
-using Magic.ForwardRendering;
+using Magic.Graphics;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Utils;
@@ -227,7 +227,7 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
             // The position is the first 12 bytes of each vertex, as meshoptimizer reads it.
             float* positions = (float*)first;
             float scale = meshopt_simplifyScale(positions, (nuint)vertices.Length, Vertex.Size);
-            for (int level = 1; level < MeshLods.MaxLevels; level++)
+            for (int level = 1; level < GpuScene.MaxLevels; level++)
             {
                 float levelError;
                 int made;

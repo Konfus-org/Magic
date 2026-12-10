@@ -34,14 +34,14 @@ line. A typed option can omit the `--` at its start.
 
 ### Settings and properties
 
-- A setting of a gem has the path `Category.Member`, as in `set Rendering.Resolution 2560 1440`. The words after it
-  are members of its value, as in `query ForwardRendering.Sun.Direction`. A key is not case sensitive.
+- A setting of a gem has the path `Category.Member`, as in `set View.Resolution 2560 1440`. The words after it
+  are members of its value, as in `query Scene.Sun.Direction`. A key is not case sensitive.
 - `query settings` lists all the settings, and `query Rendering` lists one category. Each row tells whether the
   setting is read-only and whether it is saved.
 - `save settings` keeps the settings that are not at their defaults, for this user. Magic opens the project with
   them from then on.
 - At launch, `--configure` sets settings over the saved values, as in
-  `--configure Window.Mode=windowed Rendering.Resolution="1280 720"`.
+  `--configure Window.Mode=windowed View.Resolution="1280 720"`.
 
 Magic keeps the saved settings of a project under the local application data folder, in
 `Magic/<project>/Settings.json`. The file holds each setting that is not at its default, by key. Magic does not read the
@@ -58,9 +58,9 @@ run left it.
 - Magic gives the path `App`, with `ShouldExitOnError` and `Verbosity`.
 - The shared gem of the samples gives the path `Day`. `set Day.Hour 12` holds the sun of each day cycle at that
   hour, and the moon 12 hours from it.
-- The renderer gives the path `ForwardRendering`. `query ForwardRendering.Sun` prints the light that lights the
-  world, by the rule of the renderer: the direction towards it, its illuminance in lux, and its mode.
-  `query ForwardRendering.SkyBrightness` prints the factor of the light of the sky.
+- Magic gives the path `Scene`. `query Scene.Sun` prints the light that lights the world, by the rule of the
+  scene step: the direction towards it, its illuminance in lux, and its mode. `query Scene.SkyBrightness` prints the
+  factor of the light of the sky.
 
 The sun and the brightness are as the world holds them at the call. To read a different hour, first hold the day
 cycle at it (`set Day.Hour 12`), or set the rotation of each light. The lights are entities: `query domain` and

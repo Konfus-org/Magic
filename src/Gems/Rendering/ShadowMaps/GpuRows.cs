@@ -1,16 +1,15 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Magic.ForwardRendering;
 using Magic.Graphics;
 
 namespace Magic.ShadowMaps;
 
-// The C# twins of the structs that ForwardRendering/Shadows.slang reads. Each has the bytes of its Slang struct:
-// scalar layout.
+// The C# twins of the structs that the gem's shaders read. Each has the bytes of its Slang struct, whose module its
+// summary names: scalar layout.
 
 /// <summary>
-/// The twin of <c>ShadowConstants</c> in <c>ForwardRendering/Shadows.slang</c>: what the shading reads of the shadow
+/// The twin of <c>ShadowConstants</c> in <c>ShadowMaps/Shadows.slang</c>: what the shading reads of the shadow
 /// maps.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -25,29 +24,16 @@ internal record struct ShadowConstants
     public GpuBuffer Lights;
 
     /// <summary>
-    /// The <see cref="FittedCascade"/> rows of the sun's cascades that the GPU fits in this frame.
+    /// The <see cref="GpuCullView"/> rows of the sun's cascades that the GPU fits in this frame, each with its far
+    /// bound in <see cref="GpuCullView.Extra"/>.
     /// </summary>
-    public GpuBuffer FittedCascades;
+    public GpuBuffer FittedViews;
 
     /// <summary>
-    /// How many rows <see cref="FittedCascades"/> holds; 0 before the passes that fit them are ready, when the sun
+    /// How many rows <see cref="FittedViews"/> holds; 0 before the passes that fit them are ready, when the sun
     /// casts no shadow.
     /// </summary>
     public uint FittedCount;
-}
-
-/// <summary>
-/// The twin of <c>FittedCascade</c> in <c>ForwardRendering/Lights.slang</c>: a cascade of the sun that the GPU fits.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct FittedCascade
-{
-    public Matrix4x4 ClipFromWorld;
-    public FrustumPlanes Planes;
-    public float TexelSize;
-    public float FarBound;
-    public float MinCasterRadius;
-    public float Pad;
 }
 
 /// <summary>
@@ -114,7 +100,7 @@ internal struct CascadeViewRows
 }
 
 /// <summary>
-/// The twin of <c>GpuShadowLight</c> in <c>ForwardRendering/Shadows.slang</c>: the maps of one clustered light.
+/// The twin of <c>GpuShadowLight</c> in <c>ShadowMaps/Shadows.slang</c>: the maps of one clustered light.
 /// </summary>
 /// <remarks>
 /// A point light's six cube faces are in Bevy's order (+X, -X, +Y, -Y, +Z, -Z), and a spot light's map is the first.
@@ -142,4 +128,45 @@ internal struct CascadeMaps
 internal struct CubeFaceMaps
 {
     private GpuTexture _first;
+}
+
+/// <summary>
+/// The twin of <c>ContactShadowConstants</c> in <c>ShadowMaps/ContactShadows.slang</c>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+internal record struct ContactShadowConstants
+{
+    public uint View;
+    public uint Depth;
+    public uint DepthLinearSampler;
+    public uint DepthNearestSampler;
+    public uint Mask;
+    public Vector3 DirectionToLight;
+    public uint LinearSteps;
+    public float Thickness;
+    public float Length;
+    public uint FrameCount;
+}
+
+/// <summary>
+/// The twin of <c>SurfaceShadowConstants</c> in <c>ShadowMaps/SurfaceShadows.slang</c>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+internal record struct SurfaceShadowConstants
+{
+    public uint View;
+    public uint Depth;
+    public uint Normals;
+    public uint Width;
+    public uint Height;
+    public uint Layers;
+    public uint Shadows;
+    public uint ContactShadows;
+    public GpuBuffer Lights;
+    public GpuBuffer ShadowedLights;
+    public uint ShadowedPoints;
+    public uint ShadowedCount;
+    public GpuDirectionalLight Sun;
+    public ImageRef DirectionalVisibility;
+    public ImageRef LocalLightVisibility;
 }

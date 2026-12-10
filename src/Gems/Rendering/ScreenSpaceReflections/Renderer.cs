@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Magic.ForwardRendering;
 using Magic.Graphics;
 using Magic.Media;
 using Magic.Utils;
@@ -7,22 +6,19 @@ using Magic.Utils;
 namespace Magic.ScreenSpaceReflections;
 
 /// <summary>
-/// What the first step takes for each view: the view.
+/// What the first step takes for each view: its G-buffer and the surfaces that the renderer drew.
 /// </summary>
-public readonly record struct SsrViewInputs(ForwardView View);
+public readonly record struct SsrRayInputs(GBuffer GBuffer, DrawnSurfaces Surfaces);
 
 /// <summary>
-/// What the second step takes for each view: the view, its lit picture, the settings of the first step, and the sky's
-/// light and the occlusions that dim it where a ray misses.
+/// The rays of a view, which the first step marches: the texture of where each pixel's ray hits.
 /// </summary>
-public readonly record struct SsrInputs(
-    ForwardView View,
-    LitPicture Lit,
-    ForwardRendering.ScreenSpaceReflections Reflections,
-    SkyLight? SkyLight,
-    SkyOcclusion? SkyOcclusion,
-    AmbientOcclusion? Occlusion
-);
+public readonly record struct SsrRays(GpuTexture Hits);
+
+/// <summary>
+/// What the second step takes for each view: its G-buffer, its lit picture and the rays of the first step.
+/// </summary>
+public readonly record struct SsrInputs(GBuffer GBuffer, LitPicture Lit, SsrRays Rays);
 
 /// <summary>
 /// Bevy's screen-space reflections (crates/bevy_pbr/src/ssr, v0.20.1, MIT or Apache-2.0, THIRD-PARTY-NOTICES.md):
@@ -30,20 +26,21 @@ public readonly record struct SsrInputs(
 /// lit picture where the ray hits, or the sky's specular light where it misses.
 /// </summary>
 /// <remarks>
-/// The first step gives the settings to the forward shading, which leaves the sky's specular light of those pixels to
-/// the reflections, as Bevy's <c>use_ssr</c>. The second copies the lit picture and adds the reflections to it in
-/// <see cref="ForwardStages.Reflections"/>, after the opaque surfaces and the sky, before the surfaces that light goes
-/// through, as Bevy's SSR node runs after its opaque pass. Render thread.
+/// The first step marches the rays in <see cref="RenderStage.Lighting"/>, before the light pass. It keeps where each
+/// ray hits, and scales the specular channel of Core's <see cref="SurfaceImages.EnvironmentVisibility"/> by what
+/// the rays miss, so the light pass adds the sky's specular light only there. The second copies the lit picture and
+/// adds the light at each hit in <see cref="RenderStage.Reflections"/>, after the opaque surfaces and the sky, before
+/// the surfaces that light goes through, as Bevy's SSR node runs after its opaque pass. Render thread.
 /// </remarks>
-public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpaceReflections>, IRenderFrom<SsrInputs>
+public sealed class Renderer : IRender<SsrRayInputs, SsrRays>, IRenderFrom<SsrInputs>
 {
     /// <summary>
-    /// The gem's debug view: the reflected light alone, which the pass writes in place of the lit picture.
+    /// The gem's debug view: the reflected light of the hits alone, which the pass writes in place of the lit picture.
     /// </summary>
     internal static readonly DebugView RawView = new(
         "ScreenSpaceReflections",
         "Raw",
-        "The light that the screen-space reflections add, alone."
+        "The light that the screen-space reflections add at their hits, alone."
     );
 
     /// <summary>
@@ -65,55 +62,24 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
 
     private readonly IGraphicsApi _gpu;
 
-    private readonly ShaderEntry _ssr;
+    private readonly ShaderEntry _rays;
 
-    /// <summary>
-    /// What the forward shading reads for each view, by its index.
-    /// </summary>
-    private readonly List<GpuResource[]> _reads = [];
+    private readonly ShaderEntry _ssr;
 
     internal Renderer(Assets assets, IGraphicsApi gpu)
     {
         _gpu = gpu;
+        _rays = PassShaders.GetEntry(assets, "ScreenSpaceReflections/Ssr", "cs_ssr_rays");
         _ssr = PassShaders.GetEntry(assets, "ScreenSpaceReflections/Ssr", "cs_ssr");
     }
 
     /// <summary>
-    /// The first step: the settings, which the forward shading reads.
+    /// The first step: marches the rays, and scales the sky's specular visibility by what they miss.
     /// </summary>
-    public ForwardRendering.ScreenSpaceReflections? Render(
-        in RenderFrame frame,
-        RenderGraph graph,
-        in SsrViewInputs input
-    )
+    /// <returns>The rays, or none while the shaders build or when what the step writes is not made.</returns>
+    public SsrRays? Render(in RenderFrame frame, RenderGraph graph, in SsrRayInputs input)
     {
-        Result<GpuBuffer> constants = _gpu.GetBuffer(
-            new BufferDescription("SSR settings", Marshal.SizeOf<ScreenSpaceReflectionsUniform>()),
-            input.View.Index
-        );
-        if (!constants.Ok || !graph.Upload(constants.Value, [_uniform]))
-        {
-            frame.Fail(
-                RenderFailure.Resource,
-                "No screen-space reflections",
-                constants.Ok ? "no room to upload." : constants.Error
-            );
-
-            return null;
-        }
-
-        GpuResource[] reads = GetReads(input.View.Index);
-        reads[0] = constants.Value;
-
-        return new ForwardRendering.ScreenSpaceReflections(constants.Value, reads);
-    }
-
-    /// <summary>
-    /// The second step: the reflections, added to the lit picture.
-    /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph, in SsrInputs input)
-    {
-        GpuState state = _gpu.GetState(_ssr);
+        GpuState state = _gpu.GetState(_rays, _ssr);
         if (state == GpuState.Failed)
             frame.Fail(
                 RenderFailure.Shader,
@@ -122,9 +88,70 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
             );
 
         if (state != GpuState.Ready)
-            return;
+            return null;
 
-        ForwardView view = input.View;
+        GBuffer gbuffer = input.GBuffer;
+        RenderView view = gbuffer.View;
+        Result<GpuTexture> hits = _gpu.GetTransientTexture(
+            new TextureDescription("SSR hits", view.Size.Width, view.Size.Height, GpuFormat.R16G16Unorm),
+            view.Index
+        );
+        Result<GpuBuffer> constants = _gpu.GetBuffer(
+            new BufferDescription("SSR ray constants", Marshal.SizeOf<SsrConstants>()),
+            view.Index
+        );
+        Result<GpuSampler> linear = _gpu.GetSampler(Samplers.LinearClamp);
+        Result<GpuSampler> nearest = _gpu.GetSampler(Samplers.NearestClamp);
+        Result found = Result.FindFailure(hits, constants, linear, nearest);
+        if (!found.Ok)
+        {
+            frame.Fail(RenderFailure.Resource, "No screen-space reflections", found.Error);
+
+            return null;
+        }
+
+        ImageRef skyVisibility = graph.Write(SurfaceImages.EnvironmentVisibility, view.Size);
+        SsrConstants row = new()
+        {
+            Settings = _uniform,
+            View = view.Row.Id,
+            DepthPrepassTexture = view.Depth.Id,
+            DepthLinearSampler = linear.Value.Id,
+            DepthNearestSampler = nearest.Value.Id,
+            Normals = gbuffer.Normals.Id,
+            SurfaceBase = gbuffer.SurfaceBase.Id,
+            SurfaceProperties = gbuffer.SurfaceProperties.Id,
+            Hits = hits.Value.Id,
+            EnvironmentVisibility = skyVisibility,
+            Layers = input.Surfaces.LayersId,
+            FrameCount = view.FrameCount,
+        };
+        if (!graph.Upload(constants.Value, [row]))
+        {
+            frame.FailUpload("No screen-space reflections");
+
+            return null;
+        }
+
+        graph
+            .Compute("Screen-space reflection rays", _rays, new GpuConstants(constants.Value.Id), RenderStage.Lighting)
+            .Reads(constants.Value, view.Row, view.Depth, gbuffer.Normals, gbuffer.SurfaceBase)
+            .Reads(gbuffer.SurfaceProperties)
+            .Reads(input.Surfaces.LayerReads)
+            .Writes(hits.Value)
+            .Writes(skyVisibility)
+            .DispatchOver(view.Size.Width, view.Size.Height);
+
+        return new SsrRays(hits.Value);
+    }
+
+    /// <summary>
+    /// The second step: the light at the hits, added to the lit picture.
+    /// </summary>
+    public void Render(in RenderFrame frame, RenderGraph graph, in SsrInputs input)
+    {
+        GBuffer gbuffer = input.GBuffer;
+        RenderView view = gbuffer.View;
         GpuTexture lit = input.Lit.Color;
         Result<GpuTexture> source = _gpu.GetTransientTexture(
             new TextureDescription(
@@ -153,19 +180,17 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
         SsrConstants row = new()
         {
             Settings = _uniform,
-            View = view.View.Id,
+            View = view.Row.Id,
             ColorTexture = source.Value.Id,
             ColorTarget = lit.Id,
             DepthPrepassTexture = view.Depth.Id,
             DepthLinearSampler = linear.Value.Id,
             DepthNearestSampler = nearest.Value.Id,
-            Normals = view.Normals.Id,
-            DeferredBase = view.DeferredBase.Id,
-            DeferredProperties = view.DeferredProperties.Id,
+            Normals = gbuffer.Normals.Id,
+            SurfaceBase = gbuffer.SurfaceBase.Id,
+            SurfaceProperties = gbuffer.SurfaceProperties.Id,
             ColorSampler = linear.Value.Id,
-            Environment = input.SkyLight?.Constants.Id ?? 0,
-            SkyOcclusion = input.SkyOcclusion?.Constants.Id ?? 0,
-            AmbientOcclusion = input.Occlusion?.Constants.Id ?? 0,
+            Hits = input.Rays.Hits.Id,
             FrameCount = view.FrameCount,
             IsRaw = frame.DebugView == RawView ? 1u : 0u,
         };
@@ -177,35 +202,19 @@ public sealed class Renderer : IRender<SsrViewInputs, ForwardRendering.ScreenSpa
         }
 
         // Bevy's post_process_write: the rays sample a copy of the picture, and the pass writes the picture.
-        graph.Copy(lit, source.Value, ForwardStages.Reflections);
+        graph.Copy(lit, source.Value, RenderStage.Reflections);
         graph
-            .Compute("Screen-space reflections", _ssr, new GpuConstants(constants.Value.Id), ForwardStages.Reflections)
-            .Reads(constants.Value, view.View, source.Value, view.Depth, view.Normals)
-            .Reads(view.DeferredBase, view.DeferredProperties)
-            .Reads(ReadsOf(input.SkyLight?.Reads))
-            .Reads(ReadsOf(input.SkyOcclusion?.Reads))
-            .Reads(view.PointEffects.Rows)
-            .Reads(ReadsOf(input.Occlusion?.Reads))
+            .Compute("Screen-space reflections", _ssr, new GpuConstants(constants.Value.Id), RenderStage.Reflections)
+            .Reads(constants.Value, view.Row, source.Value, view.Depth, gbuffer.Normals)
+            .Reads(gbuffer.SurfaceBase, gbuffer.SurfaceProperties)
+            .Reads(input.Rays.Hits)
             .Writes(lit)
             .DispatchOver(view.Size.Width, view.Size.Height);
-    }
-
-    private static ReadOnlySpan<GpuResource> ReadsOf(ReadOnlyMemory<GpuResource>? reads) =>
-        reads is { } held ? held.Span : [];
-
-    private GpuResource[] GetReads(int view)
-    {
-        while (_reads.Count <= view)
-        {
-            _reads.Add(new GpuResource[1]);
-        }
-
-        return _reads[view];
     }
 }
 
 /// <summary>
-/// The twin of <c>ScreenSpaceReflectionsSettings</c> in <c>ForwardRendering/ScreenSpaceReflections.slang</c>: Bevy's
+/// The twin of <c>ScreenSpaceReflectionsSettings</c> in <c>ScreenSpaceReflections/Ssr.slang</c>: Bevy's
 /// <c>ScreenSpaceReflectionsUniform</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -235,12 +244,12 @@ internal record struct SsrConstants
     public uint DepthLinearSampler;
     public uint DepthNearestSampler;
     public uint Normals;
-    public uint DeferredBase;
-    public uint DeferredProperties;
+    public uint SurfaceBase;
+    public uint SurfaceProperties;
     public uint ColorSampler;
-    public uint Environment;
-    public uint SkyOcclusion;
-    public uint AmbientOcclusion;
+    public uint Hits;
+    public ImageRef EnvironmentVisibility;
+    public uint Layers;
     public uint FrameCount;
 
     /// <summary>

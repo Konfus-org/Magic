@@ -5,33 +5,50 @@
 //
 // Changes from the source:
 // - One quad of six vertices for each instance, from the culling's slots, in place of a QuadMesh node for each.
-// - The camera of a view of a light that is orthographic, as a cascade of the sun, has no position: the direction to
-//   it is the view's backward direction.
+// - The camera of an orthographic view, such as a view of a directional light, has no position: the direction to it
+//   is the view's backward direction.
 // - The normal of each of the three views is decoded in that view's own basis, the one it was baked in, and the
 //   three are blended in the mesh's space. The source blends the three encoded normals and decodes them as Godot's
 //   NORMALMAP in the quad's TANGENT = cross(NORMAL, vec3(0,0,-1)) and BINORMAL = cross(TANGENT, NORMAL), which is not the
 //   basis that the bake wrote them in (THIRD-PARTY-NOTICES.md).
 // - The parallax's view direction is in the basis of the quad, from GetFrameBasis, in place of TANGENT, -BINORMAL and
 //   NORMAL, for the same reason.
-// - Godot's ALBEDO, NORMALMAP, ROUGHNESS and METALLIC become a MaterialSurface that the forward renderer's prepass and
+// - Godot's ALBEDO, NORMALMAP, ROUGHNESS and METALLIC become a MaterialSurface that the renderer's prepass and
 //   lighting take, so an impostor is lit and shadowed as a mesh is. Godot's specular uniform is the renderer's
 //   reflectance, 0.5.
 // - The quad stands at the front of the bounds' sphere. Each pixel moves back from it, along the view, to the depth that
 //   the atlas holds, and writes that depth as a conservative depth that is never nearer, as the
 //   pixel depth offset of Ryan Brucks' octahedral impostors does ("Octahedral Impostors", shaderbits.com, 2018, which
 //   the plugin's README names as its source). Its lighting and its shadow use that point. The plugin's quad stays
-//   flat, so a quad in a map of the sun, turned to the sun through the pivot, shadows the half of the quad turned to
-//   the camera that is behind the pivot.
+//   flat, so a quad in a view of a directional light, turned to the light through the pivot, shadows the half of the
+//   quad turned to the camera that is behind the pivot.
 module "Impostors/Draw";
 import Core.Heap;
 import Core.Pass;
-import ForwardRendering.MaterialSurface;
-import ForwardRendering.View;
-import ForwardRendering.Scene;
-import ForwardRendering.Mesh;
-import ForwardRendering.Prepass;
-import ForwardRendering.ImpostorRow;
+import Scene.MaterialSurface;
+import Scene.View;
+import Scene.Scene;
+import Shading.Mesh;
+import Shading.GBuffer;
 import Impostors.Octahedral;
+
+// The impostor row of a mesh: the twin of GpuImpostor in Rows.cs. A mesh whose frame_texels is 0 has no impostor.
+public struct GpuImpostor
+{
+    // The colour of each view, with its coverage in a.
+    public TextureRef albedo;
+    // The normal of each view in its own frame, and the depth in a.
+    public TextureRef normal_depth;
+    // The occlusion, the roughness and the metallic of each view.
+    public TextureRef orm;
+    public SamplerRef sampler;
+    // The views along each side of the grid.
+    public uint frames;
+    // The texels along each side of a view; 0 for no impostor yet.
+    public float frame_texels;
+    public uint pad0;
+    public uint pad1;
+}
 
 // ImpostorShader.shader's uniforms.
 static const float ALPHA_CLAMP = 0.5;
@@ -74,7 +91,7 @@ float3 to_local_direction(GpuInstance instance, float3 world)
 [shader("vertex")]
 public ImpostorVaryings DrawImpostorVertex(uint vertex_index : SV_VulkanVertexID, uint instance_id : SV_VulkanInstanceID)
 {
-    ForwardConstants constants = LoadForwardConstants();
+    DrawConstants constants = LoadDrawConstants();
     GpuView view = LoadView(constants);
     SceneConstants scene = LoadScene(constants);
     uint instance_index = GetInstanceIndex(constants, instance_id);
@@ -192,7 +209,7 @@ float write_depth(GpuView view, GpuInstance instance, float3 local)
 }
 
 // fragment(): the surface of the impostor at the pixel, or a discard where the views see nothing. Also the mesh's
-// varyings, as the forward renderer's prepass and lighting take them, at the point that the depth places, and that
+// varyings, as the renderer's prepass and lighting take them, at the point that the depth places, and that
 // point in the mesh's space.
 MaterialSurface impostor_surface(ImpostorVaryings in, GpuInstance instance, GpuMesh gpu_mesh, out MeshVaryings mesh, out float3 local)
 {
@@ -245,34 +262,24 @@ MaterialSurface impostor_surface(ImpostorVaryings in, GpuInstance instance, GpuM
 
 public struct ImpostorPrepassTargets
 {
-    public float4 normal : SV_Target0;
-    public float2 motion_vector : SV_Target1;
-    public float4 deferred_base : SV_Target2;
-    public float4 deferred_properties : SV_Target3;
-    public float4 emissive : SV_Target4;
+    public PrepassTargets prepass;
     public float depth : SV_DepthLessEqual;
 }
 
 [shader("pixel")]
 public ImpostorPrepassTargets DrawImpostorPrepassPixel(ImpostorVaryings in)
 {
-    ForwardConstants constants = LoadForwardConstants();
+    DrawConstants constants = LoadDrawConstants();
     GpuView view = LoadView(constants);
     SceneConstants scene = LoadScene(constants);
     GpuInstance instance = scene.instances[in.instance_index];
     MeshVaryings mesh;
     float3 local;
     MaterialSurface surface = impostor_surface(in, instance, scene.meshes[instance.mesh], mesh, local);
-    PrepassTargets prepass = WritePrepass(constants, view, scene, instance, mesh, surface);
-
     ImpostorPrepassTargets out;
-    out.normal = prepass.normal;
-    out.motion_vector = prepass.motion_vector;
-    out.deferred_base = prepass.deferred_base;
-    out.deferred_properties = prepass.deferred_properties;
-    // An impostor has no surface of its own in the depths, so the half-size map of the sky's occlusion leaves it.
-    out.deferred_properties.a = 1.0;
-    out.emissive = prepass.emissive;
+    out.prepass = WritePrepass(constants, view, scene, instance, mesh, surface);
+    // An impostor is a stand-in, not solid in the depths (GBuffer.SurfaceProperties in Core).
+    out.prepass.surface_properties.a = 1.0;
     out.depth = write_depth(view, instance, local);
     return out;
 }
@@ -281,7 +288,7 @@ public ImpostorPrepassTargets DrawImpostorPrepassPixel(ImpostorVaryings in)
 [shader("pixel")]
 public float DrawImpostorDepthPixel(ImpostorVaryings in) : SV_DepthLessEqual
 {
-    ForwardConstants constants = LoadForwardConstants();
+    DrawConstants constants = LoadDrawConstants();
     GpuView view = LoadView(constants);
     SceneConstants scene = LoadScene(constants);
     GpuInstance instance = scene.instances[in.instance_index];

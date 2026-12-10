@@ -7,13 +7,16 @@ blends three pictures of the mesh, from the views of a grid over the upper half 
 
 ## How it plugs in
 
-`Renderer` is the step `IRender<ImpostorInputs, Impostors>`. It runs one time for each view, and gives the `Impostors`
-record of ForwardRendering:
+`Renderer` has two steps. `IRender<ImpostorInputs, MeshProxies>` runs one time for each view, and gives Core's
+`MeshProxies` record:
 
-- `Table` holds a `GpuImpostor` row for each mesh (`ForwardRendering/ImpostorRow.slang`): its three atlases, its
+- `Table` holds a `GpuImpostor` row for each mesh (`Impostors/Draw.slang`): its three atlases, its
   sampler, its 16 views a side and the texels of a view. A mesh with no impostor has 0 texels.
-- The entries draw the quads that the culling keeps: `DrawImpostorVertex` and a pixel entry each for the prepass and a
-  shadow map (`Impostors/Draw.slang`).
+- The entries draw the quads that the culling keeps: `DrawImpostorVertex` and the pixel entry of a shadow map
+  (`Impostors/Draw.slang`).
+
+`IRenderFrom<ImpostorDrawInputs>` draws the impostor draws of the view into Core's `GBuffer`, after the renderer's
+prepass.
 
 ```mermaid
 flowchart LR
@@ -26,15 +29,15 @@ flowchart LR
 1. The step bakes a mesh when at least `MinInstances` opaque or masked instances draw it. It bakes one mesh a frame,
    with the material of the mesh's first instance. Each of the 256 views is one draw of the mesh into its tile of the
    atlases, with the material shader's own `EvaluateMaterial`: the base colour with the coverage in alpha, the normal
-   and the depth, and the occlusion, roughness and metallic. The bake and its mips run in `ForwardStages.Prepare`,
+   and the depth, and the occlusion, roughness and metallic. The bake and its mips run in `RenderStage.PrepareDraws`,
    before the prepass and the shadows that read the atlases in the same frame.
 2. The GPU culling gem reads the table. An instance draws as its impostor when its bounding sphere is fewer pixels
    across than a view has texels (`FrameTexels`), so the impostor is never magnified. In a map of a light, the test
    uses the texels of the map. The views of the sky's occlusion draw the meshes.
-3. The forward renderer and the shadow gem draw each list's impostor draws in one pass. The vertex stage turns the
+3. The gem's draw step and the shadow gem draw each list's impostor draws in one pass. The vertex stage turns the
    quad to the view's camera, or to the light of an orthographic map, and picks the three views of the grid nearest
    it. The pixel stage blends the three views, cuts out what they do not cover, and moves to the depth that the atlas
-   holds, which it writes. Its surface goes through the renderer's own prepass and lighting, so it is lit and
+   holds, which it writes. Its surface goes into the G-buffer and through the renderer's lighting, so it is lit and
    shadowed as a mesh is.
 
 ## Limits

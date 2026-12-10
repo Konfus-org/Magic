@@ -5,16 +5,16 @@
 // (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
-// - Magic has no cube textures. The source is the SkyCube record's texture, six faces side by side as cubemap_uv reads
+// - Magic has no cube textures. The source is the EnvironmentCube record's texture, six faces side by side as cubemap_uv reads
 //   them. The destination is level 0 of the environment that the filter reads, six faces side by side in the order
-//   and with the UVs of dir_to_cube_uv (ForwardRendering/EnvironmentMap.slang). So each texel of the destination loads
+//   and with the UVs of dir_to_cube_uv (Shading/EnvironmentLight.slang). So each texel of the destination loads
 //   the texel of the source that holds its direction. The two layouts only flip faces and change their order, so each
 //   texel's centre lands on a texel's centre, and the copy stays exact.
 // - The pass header holds the heap ids: x the source, y the destination, z the texels along a face's edge.
 module "SkyLight/Copy";
 import Core.Heap;
 import Core.Pass;
-import ForwardRendering.EnvironmentMap;
+import Shading.EnvironmentLight;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]

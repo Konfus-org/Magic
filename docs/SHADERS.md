@@ -22,7 +22,7 @@ to the library.
 - `Effect/` has the three effect contracts of a `PostProcessing` component. `IPointEffect`, with `GetPointEffect`,
   gives a shader the params of an effect at a point of the world. `IPixelEffect` is an effect that changes the
   picture of a view, pixel by pixel. `ICameraEffect` is an effect whose params hold at the camera of a view, for the
-  gem that owns the effect to read (`ForwardView.CameraEffects.TryGet`), such as the bloom's values.
+  gem that owns the effect to read (`CameraView.CameraEffects.TryGet`), such as the bloom's values.
 - A material shader declares a trait as a constant of its struct, which the renderer reads by reflection:
   - `static const uint Translucent = 1;` draws it over the lit picture, letting what is behind through, as `Glass`.
   - `static const uint Porous = 1;` lets the sky's light through the gaps between its leaves, as `Foliage`: a sky
@@ -48,8 +48,10 @@ To add a point effect, which holds at each point inside a `Volume`:
 2. Make a `.mat` that names the module and sets the params. Put it in the `PostProcessing` of an entity with a `Volume`.
 3. In the shader that applies the effect, call `GetPointEffect` with the struct and the world point. Mix its `value`
    into the value that holds outside by its `weight`.
-4. In the gem of that shader, get the rows of the effect for the view with `ForwardView.PointEffects.Find`, and give
-   them to the shader in its constants. Declare a read of `ForwardView.PointEffects.Rows` in the pass.
+4. In the Volumes gem, find the rows of the effect for the view with `PointEffects.Find`, from the rows buffer that
+   `PointEffects.Upload` returns, and give them to the shader in its constants. Declare a read of the rows' buffer in the pass. The shader writes the effect at each
+   surface into an image of the gem that applies it, as `Volumes/Surfaces.slang` writes `AmbientEffect` into
+   Core's `SurfaceImages.AmbientLight`.
 
 To add a pixel effect, which changes the picture and fades in as the camera goes into a `Volume`:
 

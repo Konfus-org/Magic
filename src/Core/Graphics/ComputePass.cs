@@ -23,7 +23,29 @@ public readonly ref struct ComputePass
         return this;
     }
 
+    /// <summary>
+    /// Declares that the pass reads <paramref name="image"/>, from <see cref="RenderGraph.Read"/>. None declares
+    /// nothing.
+    /// </summary>
+    public ComputePass Reads(in ImageRef image)
+    {
+        _graph.Use(image, isWrite: false);
+
+        return this;
+    }
+
     public ComputePass Writes(params ReadOnlySpan<GpuResource> resources) => Use(resources, GpuAccess.ShaderWrite);
+
+    /// <summary>
+    /// Declares that the pass writes <paramref name="image"/>, from <see cref="RenderGraph.Write"/>. None declares
+    /// nothing.
+    /// </summary>
+    public ComputePass Writes(in ImageRef image)
+    {
+        _graph.Use(image, isWrite: true);
+
+        return this;
+    }
 
     public ComputePass Writes(GpuTexture texture, int level)
     {

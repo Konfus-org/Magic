@@ -15,7 +15,7 @@
 //   reads level 0 of the bloom texture with sample_input_3x3_tent and blends it into the source colour with Bevy's
 //   blend constant and destination factor. Bevy blends it into the main texture in a pass of its own.
 // - The deband dither (DEBAND_DITHER, on by default in Bevy) always runs. The output is linear, as Bevy's, and the
-//   forward renderer encodes it into an 8-bit sRGB target.
+//   Core's output encodes it into an 8-bit sRGB target.
 // - The black level: the encoded colour goes from the black level to 1, in place of from 0 to 1, so no pixel of the
 //   display is pure black. It adds no light to the scene. Bevy has no such step.
 module "PostEffects/Tonemapping";

@@ -95,6 +95,9 @@ public readonly record struct GpuPass
     public DrawShaders? DrawShaders { get; init; }
 
     internal RenderStage Stage { get; init; }
+
+    // The images of image keys that the pass reads or writes. The render graph turns them into uses.
+    internal ReadOnlyMemory<ImageUse> Images { get; init; }
 }
 
 /// <summary>
@@ -103,7 +106,8 @@ public readonly record struct GpuPass
 /// <remarks>
 /// Stages set the order in which the passes of a view count as recorded, whichever gem records them. A pass then runs
 /// as early as the uses that it declares let it, so a pass of a later stage can run before one of an earlier stage
-/// that it does not depend on. Core names the first and the last stage; a renderer names the stages between them.
+/// that it does not depend on. Core names the stages that renderers share, in the order that they run. A renderer adds
+/// a stage of its own only for a phase that no other renderer has.
 /// </remarks>
 public readonly record struct RenderStage(byte Order)
 {
@@ -111,6 +115,94 @@ public readonly record struct RenderStage(byte Order)
     /// The first stage: uploads, clears, and the work on them that must come before any draw.
     /// </summary>
     public static readonly RenderStage Prepare = new(0);
+
+    /// <summary>
+    /// What makes data that the culling, the prepass and the shadows read in the same frame.
+    /// </summary>
+    public static readonly RenderStage PrepareDraws = new(5);
+
+    /// <summary>
+    /// The culling of the instances that the last frame's depth showed.
+    /// </summary>
+    public static readonly RenderStage CullEarly = new(10);
+
+    /// <summary>
+    /// The prepass of the instances that the early culling kept.
+    /// </summary>
+    public static readonly RenderStage PrepassEarly = new(20);
+
+    /// <summary>
+    /// The depth pyramid of this frame's early prepass.
+    /// </summary>
+    public static readonly RenderStage DepthPyramid = new(30);
+
+    /// <summary>
+    /// The culling, against this frame's depth pyramid, of the instances that the early culling left out.
+    /// </summary>
+    public static readonly RenderStage CullLate = new(40);
+
+    /// <summary>
+    /// The prepass of the instances that the late culling kept.
+    /// </summary>
+    public static readonly RenderStage PrepassLate = new(50);
+
+    /// <summary>
+    /// What makes the views of the lights from this frame's whole prepass: the views written on the GPU from its depth, and the
+    /// culling of each view.
+    /// </summary>
+    public static readonly RenderStage LightViewSetup = new(55);
+
+    /// <summary>
+    /// The draws of the views of the lights, and of the other views of the scene.
+    /// </summary>
+    public static readonly RenderStage LightViews = new(60);
+
+    /// <summary>
+    /// What reads the prepass and the lights before the shading: the light inputs of the surfaces, such as their
+    /// occlusion and the parts of each light that reach them.
+    /// </summary>
+    public static readonly RenderStage Lighting = new(70);
+
+    /// <summary>
+    /// The opaque surfaces, lit.
+    /// </summary>
+    public static readonly RenderStage Opaque = new(100);
+
+    /// <summary>
+    /// What draws where no surface is.
+    /// </summary>
+    public static readonly RenderStage Background = new(110);
+
+    /// <summary>
+    /// The reflections that read the lit picture, over the opaque picture and the background, before the surfaces that
+    /// light goes through.
+    /// </summary>
+    public static readonly RenderStage Reflections = new(115);
+
+    /// <summary>
+    /// The surfaces that light goes through, over the opaque picture.
+    /// </summary>
+    public static readonly RenderStage Transmissive = new(120);
+
+    /// <summary>
+    /// The resolve of the lit picture, which can also upscale it.
+    /// </summary>
+    public static readonly RenderStage Resolve = new(150);
+
+    /// <summary>
+    /// The post effects, from the resolved picture to the picture for the display.
+    /// </summary>
+    public static readonly RenderStage PostEffects = new(170);
+
+    /// <summary>
+    /// The output: each view's picture into its render texture or its part of the window.
+    /// </summary>
+    public static readonly RenderStage Output = new(200);
+
+    /// <summary>
+    /// After the views are on the window: the screenshots and the cover of a load.
+    /// </summary>
+    public static readonly RenderStage Cover = new(250);
 
     /// <summary>
     /// The last stage: draws over the finished picture, as a debug UI does.

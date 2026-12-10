@@ -7,7 +7,7 @@ using Magic.Utils;
 namespace Magic.PostEffects;
 
 /// <summary>
-/// The gem: the post effects of the forward renderer, ported from Bevy.
+/// The gem: the post effects, ported from Bevy.
 /// </summary>
 /// <remarks>
 /// <see cref="Renderer"/> takes each view's HDR picture to the picture for the display. <see cref="Importer"/> reads

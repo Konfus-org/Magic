@@ -51,6 +51,14 @@ public struct BufferRef
         return before;
     }
 
+    // Sets the word at offset to value, no other lane's write splitting it, and hands back the word as it was.
+    public uint InterlockedExchange(uint offset, uint value)
+    {
+        uint before;
+        heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].InterlockedExchange(offset, value, before);
+        return before;
+    }
+
     // Keeps the greater of value and the word at offset.
     public void InterlockedMax(uint offset, uint value)
     {
@@ -225,5 +233,83 @@ public struct StorageVolumeRef
         uint3 size;
         heapStorage3D[NonUniformResourceIndex(ClampStorageSlot(id, level))].GetDimensions(size.x, size.y, size.z);
         return size;
+    }
+}
+
+// The row of an image in the render graph's image table: C#'s ImageRow.
+struct ImageRow
+{
+    float4 defaultValue;
+    uint texture;
+    uint firstWrite;
+    uint layers;
+    // A bit for each write, by its number, that runs after the write that runs first.
+    uint earlier;
+};
+
+// An image of an image key, which gems share through the render graph: C#'s ImageRef. A read gives the key's default
+// while no pass writes the image in the frame. The first write of the frame overwrites the image, and each later write
+// multiplies into it. An image of more than one layer is a 3D texture with a slice for each layer. A pass takes its
+// ImageRef from its constants, so each texture id is the same across the draw or the dispatch.
+public struct ImageRef
+{
+    public uint table;
+    public uint slot;
+    public uint write;
+    public uint unused;
+
+    // The texel at layer, or the key's default when no pass writes the image. Use it in a pass that reads the image.
+    public float4 Load(uint2 texel, uint layer)
+    {
+        ImageRow row = GetRow();
+        if (row.texture == 0u)
+            return row.defaultValue;
+
+        uint id = ClampTextureId(row.texture);
+        if (row.layers > 1u)
+            return heapTextures3D[id].Load(int4(int3(texel, layer), 0));
+
+        return heapTextures2D[id].Load(int3(texel, 0));
+    }
+
+    // What the writes that ran before this pass left at the texel and layer, or the key's default when none ran. Use it
+    // in a pass that writes the image, or that reads its earlier writes (RenderGraph.ReadEarlier).
+    public float4 LoadEarlier(uint2 texel, uint layer)
+    {
+        ImageRow row = GetRow();
+        if (row.texture == 0u || write == 0u || write > 31u || (row.earlier & (1u << write)) == 0u)
+            return row.defaultValue;
+
+        uint slot = ClampStorageSlot(row.texture, 0u);
+        if (row.layers > 1u)
+            return heapStorage3D[slot][uint3(texel, layer)];
+
+        return heapStorage2D[slot][texel];
+    }
+
+    // Writes value at the texel and layer, or multiplies it into the texel when an earlier write ran. Use it in a pass
+    // that writes the image. A later write of 1 leaves the texel as it is, so it stores nothing.
+    public void Store(uint2 texel, uint layer, float4 value)
+    {
+        ImageRow row = GetRow();
+        bool isFirst = row.firstWrite == write;
+        if (!isFirst && all(value == float4(1.0)))
+            return;
+
+        uint slot = ClampStorageSlot(row.texture, 0u);
+        if (row.layers > 1u)
+        {
+            uint3 at = uint3(texel, layer);
+            heapStorage3D[slot][at] = isFirst ? value : value * heapStorage3D[slot][at];
+            return;
+        }
+
+        heapStorage2D[slot][texel] = isFirst ? value : value * heapStorage2D[slot][texel];
+    }
+
+    ImageRow GetRow()
+    {
+        BufferRef rows = { table };
+        return rows.Load<ImageRow>(slot * 32u);
     }
 }

@@ -16,7 +16,7 @@ namespace Magic.Graphics;
 /// that shows from <see cref="RenderFrame.DebugView"/> and draws it when it is one of its own.
 /// </para>
 /// <para>
-/// <c>query DebugViews.All</c> lists the views, and <c>set DebugViews.Shown ShadowMaps.Cascades</c> shows one;
+/// <c>query DebugViews.All</c> lists the views, and <c>set DebugViews.Shown Output.Depth</c> shows one;
 /// <c>set DebugViews.Shown Final</c> shows the finished picture again. The view is state of the run and is not saved.
 /// The game thread writes it, and the render thread reads it at the start of each frame.
 /// </para>
