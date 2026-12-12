@@ -16,12 +16,6 @@ namespace Magic.DeferredRendering;
 /// </remarks>
 internal sealed class Lighting(Assets assets, IGraphicsApi gpu, DeferredRenderingSettings settings)
 {
-    /// <summary>
-    /// The part of the adapted middle grey that the ambient floor is, when it follows the eye's adaptation
-    /// (<see cref="DeferredRenderingSettings.IsAmbientFloorAdapted"/>).
-    /// </summary>
-    private const float AdaptedAmbientFloor = 0.15f;
-
     private readonly ShaderEntry _deferredLighting = PassShaders.GetEntry(
         assets,
         "DeferredRendering/Lighting",
@@ -95,8 +89,9 @@ internal sealed class Lighting(Assets assets, IGraphicsApi gpu, DeferredRenderin
         offsetRows.Clear();
         clusters.Write(offsetRows, indexRows);
         UInt3 dimensions = clusters.Dimensions;
-        bool isAdapted = settings.IsAmbientFloorAdapted;
-        float ambientFloor = isAdapted ? AdaptedAmbientFloor : settings.AmbientFloor;
+        float ambientFloor = settings.IsAmbientFloorLit
+            ? settings.AmbientFloorShare * scene.WorldIlluminance
+            : settings.AmbientFloor;
         float ambient = settings.AmbientLuminance;
         GpuLights lightsRow = new()
         {
@@ -105,9 +100,8 @@ internal sealed class Lighting(Assets assets, IGraphicsApi gpu, DeferredRenderin
                 settings.AmbientFloorColor.R * ambientFloor,
                 settings.AmbientFloorColor.G * ambientFloor,
                 settings.AmbientFloorColor.B * ambientFloor,
-                isAdapted ? 1 : 0
+                settings.IsAmbientFloorLit ? 0 : 1
             ),
-            AdaptedExposure = isAdapted ? input.Exposure?.Exposure.Id ?? 0 : 0,
             ClusterDimensionsX = dimensions.X,
             ClusterDimensionsY = dimensions.Y,
             ClusterDimensionsZ = dimensions.Z,
@@ -190,7 +184,6 @@ internal sealed class Lighting(Assets assets, IGraphicsApi gpu, DeferredRenderin
             scene.Materials,
             scene.Failures,
             scene.Lights,
-            input.Exposure?.Exposure ?? GpuBuffer.None,
             input.Draws.Slots,
         ];
         ReadOnlySpan<GpuResource> environment = input.Environment is { } held ? held.Reads.Span : [];

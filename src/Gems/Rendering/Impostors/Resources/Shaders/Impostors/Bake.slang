@@ -9,7 +9,8 @@
 // - The base colour is the material's base colour. The baker's environment lights the scene with a white ambient light
 //   alone, which gives the same colour.
 // - The ORM atlas holds the material's occlusion, roughness and metallic, as the baker's pack_orm does with the
-//   roughness and the metallic and no occlusion.
+//   roughness and the metallic and no occlusion. Its alpha holds the material's diffuse transmission, so an impostor
+//   lets the light through its leaves as its mesh does.
 // - normal_baker.material writes Godot's NORMAL, in the view's space, as NORMAL * vec3(-1.0, 1.0, -1.0) * 0.5 + 0.5.
 //   Godot's view space has y up and z towards the camera; the view's basis here (GetFrameBasis) has y down. So the
 //   normal is written in the view's own basis with the same encoding, and the draw decodes it in the same basis (see
@@ -138,6 +139,7 @@ public BakeTargets BakeImpostorPixel<TMaterial : IMaterial>(BakeVaryings in, boo
     BakeTargets out;
     out.albedo = float4(surface.material.base_color.rgb, 1.0);
     out.normal_depth = float4(godot_view_normal * float3(-1.0, 1.0, -1.0) * 0.5 + 0.5, saturate(in.depth));
-    out.orm = float4(surface.occlusion, surface.material.perceptual_roughness, surface.material.metallic, 1.0);
+    out.orm = float4(surface.occlusion, surface.material.perceptual_roughness, surface.material.metallic,
+        surface.material.diffuse_transmission);
     return out;
 }

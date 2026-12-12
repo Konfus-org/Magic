@@ -30,6 +30,10 @@
 //   between the far horizon and the edge of the sheet. A cover that does not end within the reach hides the sky.
 //   The map holds no walls, so the sky also shows under a roof through its walls. An earlier write of the
 //   EnvironmentVisibility image, such as a volume's, can block that.
+// - The cover test, the march and the baked horizons read the solid surfaces alone. A canopy is a sheet with holes: as
+//   a cover, each texel of a leaf was a roof and each gap was open, so the ground under a tree took the print of the
+//   leaves, in blocks of one texel. A canopy high over the ground hides little of its sky, as the sky past the canopy's
+//   edge is seen under it.
 module "SkyOcclusion/Occlusion";
 import Core.Math;
 import Core.Heap;
@@ -49,8 +53,9 @@ public struct SkyOcclusionConstants
     public float inverse_extent;
     // The height in metres of the highest solid surface over each texel, blurred: what a porous surface fades from.
     public TextureRef solid_heights;
-    // The height in metres of the highest surface over each texel, before the blur.
-    public TextureRef raw_heights;
+    // The height in metres of the highest solid surface over each texel, before the blur: what the cover test, the
+    // march and the baked horizons read.
+    public TextureRef raw_solid_heights;
     // The texels on a side of each map.
     public uint size;
     // The horizon of each texel at its own height, as the tangent of its elevation: directions 0 to 3, and 4 to 7.
@@ -142,7 +147,7 @@ float get_horizon_edge(SkySlice slice, float tangent)
 // makes a ramp of 3 texels at the edge of a roof, and a step on that ramp read as a sheet just over the point.
 float sample_height(SkyOcclusionConstants constants, float2 uv)
 {
-    return constants.raw_heights.SampleLevel(constants.height_filter, uv, 0.0).r;
+    return constants.raw_solid_heights.SampleLevel(constants.height_filter, uv, 0.0).r;
 }
 
 // What the four texels around a point give it.
@@ -184,7 +189,7 @@ OpenPart get_open_part(SkyOcclusionConstants constants, float2 uv, float height,
         uint2 texel = uint2(clamp(corner + offset, int2(0), int2(last)));
         // The metres from the point to the middle of the texel, without the clamp at the map's edge.
         float2 to_texel = (float2(corner + offset) - at) * texel_metres;
-        float over = constants.raw_heights.Load(texel, 0u).r - (height + dot(slope, to_texel));
+        float over = constants.raw_solid_heights.Load(texel, 0u).r - (height + dot(slope, to_texel));
         float2 weights = lerp(1.0 - part, part, float2(offset));
         float weight = weights.x * weights.y;
         covered += weight * saturate(over / UNDER_BIAS - 1.0);

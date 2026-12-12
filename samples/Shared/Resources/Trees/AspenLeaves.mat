@@ -3,6 +3,9 @@
         "id": 10005
     },
     "isDoubleSided": true,
+    "transmission": {
+        "diffuse": 0.25
+    },
     "params": {
         "color": {
             "r": 0.2,

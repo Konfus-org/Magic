@@ -132,17 +132,46 @@ static const float2 SPIRAL_OFFSETS[8] = {
     float2(0.1250, 0.0000),
 };
 
-// Godot's get_vogel_disk for the 8 samples of its SHADOW_QUALITY_SOFT_LOW: for sample i, a radius of
-// sqrt(i + 0.5) / sqrt(8) at an angle of i * 2.4, its golden angle.
-static const float2 DIRECTIONAL_PENUMBRA_SHADOW_KERNEL[8] = {
-    float2(0.250000, 0.000000),
-    float2(-0.319301, 0.292484),
-    float2(0.048913, -0.556873),
-    float2(0.402387, 0.524962),
-    float2(-0.738516, -0.130745),
-    float2(0.699687, -0.444903),
-    float2(-0.234196, 0.870432),
-    float2(-0.446050, -0.859383),
+// Godot's get_vogel_disk for the 32 samples of its SHADOW_QUALITY_SOFT_ULTRA: for sample i, a radius of
+// sqrt(i + 0.5) / sqrt(32) at an angle of i * 2.4, its golden angle. Godot's directional shadow uses this one kernel
+// and its count for the blocker search and for the filter, so both loops take 32 samples.
+// Magic: SOFT_LOW's 8 samples were too few. Where the sun comes through trees, the penumbra is wide and only a few
+// percent of the sun is visible, less than one sample's 1/8. Each pixel then flickered between 0 and 1/8, and the
+// neighbourhood clamp of the temporal anti-aliasing removed the rare lit samples, so the patch was grainy and too dark.
+// The cost in the cabin room is about 0.45 ms more in Debug.
+static const float2 DIRECTIONAL_PENUMBRA_SHADOW_KERNEL[32] = {
+    float2(0.125000, 0.000000),
+    float2(-0.159650, 0.146242),
+    float2(0.024457, -0.278436),
+    float2(0.201193, 0.262481),
+    float2(-0.369258, -0.065373),
+    float2(0.349843, -0.222451),
+    float2(-0.117098, 0.435216),
+    float2(-0.223025, -0.429692),
+    float2(0.484063, 0.176940),
+    float2(-0.503710, 0.207729),
+    float2(0.242979, -0.518735),
+    float2(0.179183, 0.572074),
+    float2(-0.540619, -0.313618),
+    float2(0.634436, -0.139161),
+    float2(-0.387429, 0.550476),
+    float2(-0.089059, -0.690249),
+    float2(0.548799, 0.463081),
+    float2(-0.738897, 0.030093),
+    float2(0.539310, -0.535976),
+    float2(-0.036603, 0.779766),
+    float2(-0.512365, -0.614904),
+    float2(0.812275, 0.109929),
+    float2(-0.688698, 0.478352),
+    float2(0.188793, -0.835902),
+    float2(0.434363, 0.759575),
+    float2(-0.850199, -0.272098),
+    float2(0.826467, -0.380890),
+    float2(-0.358737, 0.854800),
+    float2(-0.318493, -0.888362),
+    float2(0.849432, 0.447594),
+    float2(-0.944309, 0.247803),
+    float2(0.537547, -0.833918)
 };
 
 static const uint X_PLUS = 0u;
@@ -415,7 +444,7 @@ float sample_directional_soft_shadow(TextureRef shadow, SamplerRef shadow_sample
     float2x2 disk_rotation = random_rotation_matrix(frag_coord_xy, frame);
 
     [unroll]
-    for (uint i = 0u; i < 8u; i++)
+    for (uint i = 0u; i < 32u; i++)
     {
         float2 suv = pssm_coord.xy + mul(DIRECTIONAL_PENUMBRA_SHADOW_KERNEL[i], disk_rotation) * tex_scale;
         float d = shadow.SampleLevel(shadow_sampler, suv, 0.0).r;
@@ -439,13 +468,13 @@ float sample_directional_soft_shadow(TextureRef shadow, SamplerRef shadow_sample
 
     float s = 0.0;
     [unroll]
-    for (uint j = 0u; j < 8u; j++)
+    for (uint j = 0u; j < 32u; j++)
     {
         float2 suv = pssm_coord.xy + mul(DIRECTIONAL_PENUMBRA_SHADOW_KERNEL[j], disk_rotation) * tex_scale;
         s += sample_shadow_map_hardware(shadow, shadow_sampler, suv, pssm_coord.z);
     }
 
-    return s / 8.0;
+    return s / 32.0;
 }
 
 // The lookup of a point light's cube: the face that the direction points at, compared with 2x2 PCF.

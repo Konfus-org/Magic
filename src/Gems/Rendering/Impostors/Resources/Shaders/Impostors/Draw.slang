@@ -257,6 +257,7 @@ MaterialSurface impostor_surface(ImpostorVaryings in, GpuInstance instance, GpuM
     surface.material.metallic = orm_tex.b;
     surface.N = world_normal;
     surface.occlusion = orm_tex.r;
+    surface.material.diffuse_transmission = orm_tex.a;
     return surface;
 }
 
@@ -278,8 +279,8 @@ public ImpostorPrepassTargets DrawImpostorPrepassPixel(ImpostorVaryings in)
     MaterialSurface surface = impostor_surface(in, instance, scene.meshes[instance.mesh], mesh, local);
     ImpostorPrepassTargets out;
     out.prepass = WritePrepass(constants, view, scene, instance, mesh, surface);
-    // An impostor is a stand-in, not solid in the depths (GBuffer.SurfaceProperties in Core).
-    out.prepass.surface_properties.a = 1.0;
+    // An impostor is a stand-in, not solid in the depths (the flags of Shading/GBuffer.slang in Core).
+    out.prepass.normal.a += NORMAL_FLAG_STAND_IN;
     out.depth = write_depth(view, instance, local);
     return out;
 }

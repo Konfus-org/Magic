@@ -149,5 +149,5 @@ These settings turn off one stage, to measure each one alone. Set each with `set
 | --- | --- | --- |
 | `ShadowMaps.MaxPointLightShadowMaps` | `0` | The shadows of the point lights |
 | `ShadowMaps.MaxSpotLightShadowMaps` | `0` | The shadows of the spot lights |
-| `Rendering.IsAmbientFloorAdapted` | `false` | The ambient floor that follows the eye's adaptation |
-| `Rendering.AmbientFloor` | `0` | The fixed ambient floor, when the one that follows the eye is off |
+| `Rendering.IsAmbientFloorLit` | `false` | The ambient floor that follows the world's light |
+| `Rendering.AmbientFloor` | `0` | The fixed ambient floor, when the one that follows the world's light is off |

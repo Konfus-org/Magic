@@ -101,6 +101,24 @@ internal static class Lights
     }
 
     /// <summary>
+    /// The light that the brightest directional light gives the ground, in lux: its luminance on a level surface, 0
+    /// for a light under the horizon. By day it is the sun's, and once the sun's falls under the moon's, the moon's.
+    /// </summary>
+    public static float GetWorldIlluminance(ReadOnlySpan<(Transform Transform, DirectionalLight Light)> lights)
+    {
+        float brightest = 0;
+        foreach ((Transform transform, DirectionalLight light) in lights)
+        {
+            // The light shines along +Z, so the sine of its elevation is the Y of -Z.
+            float elevation = -Vector3.Transform(Vector3.UnitZ, transform.Rotation).Y;
+            float luminance = (0.2126f * light.Color.R) + (0.7152f * light.Color.G) + (0.0722f * light.Color.B);
+            brightest = MathF.Max(brightest, luminance * light.Intensity * elevation);
+        }
+
+        return brightest;
+    }
+
+    /// <summary>
     /// The directional light that lights the world, as <see cref="DirectionalLight"/> picks it: the sun while it is
     /// less than 8 degrees under the horizon, else the moon while it is above, else the first light.
     /// </summary>

@@ -17,7 +17,9 @@ public readonly record struct GBuffer
     public required RenderView View { get; init; }
 
     /// <summary>
-    /// The prepass normal, as n * 0.5 + 0.5, and in alpha 1 for a porous instance (<see cref="InstanceBits.Porous"/>).
+    /// The prepass normal, as n * 0.5 + 0.5, and in its 2 bits of alpha the flags of <c>Shading/GBuffer.slang</c>: 2/3
+    /// for a porous instance (<see cref="InstanceBits.Porous"/>), and 1/3 more for a stand-in such as a proxy. A pass
+    /// that rebuilds the surfaces from the depths leaves the pixels with a flag, as they are not solid in the depths.
     /// </summary>
     public required GpuTexture Normals { get; init; }
 
@@ -32,9 +34,8 @@ public readonly record struct GBuffer
     public required GpuTexture SurfaceBase { get; init; }
 
     /// <summary>
-    /// The prepass's third word of the G-buffer: the reflectance, the metallic and the occlusion, and in
-    /// alpha 1 where the surface is not solid in the depths: a porous instance, or a stand-in such as a proxy. A pass
-    /// that rebuilds the surfaces from the depths leaves those pixels.
+    /// The prepass's third word of the G-buffer: the reflectance, the metallic and the occlusion, and in alpha the
+    /// diffuse transmission.
     /// </summary>
     public required GpuTexture SurfaceProperties { get; init; }
 
@@ -253,12 +254,6 @@ public readonly record struct AuxiliaryViews(
     ReadOnlyMemory<FrustumPlanes> Frustums,
     ReadOnlyMemory<float> TexelSizes
 );
-
-/// <summary>
-/// The eye's adaptation of a view, which an auto exposure gem keeps: one float in its buffer, the exposure in stops
-/// that the gem's tonemap applies, as the frame before left it. A renderer's ambient floor can follow it.
-/// </summary>
-public readonly record struct AdaptedExposure(GpuBuffer Exposure);
 
 /// <summary>
 /// Cheap stand-ins that draw a mesh far away, which a gem makes once a frame: the size of each

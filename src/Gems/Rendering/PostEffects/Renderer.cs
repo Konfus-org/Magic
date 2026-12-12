@@ -16,11 +16,6 @@ namespace Magic.PostEffects;
 public readonly record struct PostInputs(CameraView View, LitPicture Lit, ResolvedPicture? Resolved);
 
 /// <summary>
-/// What the adaptation step takes for each view: the view.
-/// </summary>
-public readonly record struct AdaptationInputs(CameraView View);
-
-/// <summary>
 /// The post effects of each view, as Bevy's post-process chain: the eye's adaptation, the bloom and the AgX tonemap,
 /// from the HDR picture to the picture for the display.
 /// </summary>
@@ -34,7 +29,7 @@ public readonly record struct AdaptationInputs(CameraView View);
 /// The exposure of each view lasts across frames, and starts again when the view resets. Render thread.
 /// </para>
 /// </remarks>
-public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRender<PostInputs, DisplayPicture>
+public sealed class Renderer : IRender<PostInputs, DisplayPicture>
 {
     private const string LutPath = "Luts/AgX-default_contrast.ktx2";
 
@@ -44,12 +39,13 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
     private const uint MiddleGreyFrames = 16;
 
     /// <summary>
-    /// Eigengrau, #16161D, in the encoding of the tonemap pass: the darkest colour of the display.
+    /// The darkest colour of the display, #08080A, in the encoding of the tonemap pass: a near black with eigengrau's
+    /// blue, so that no pixel is pure black and a night still reads as black.
     /// </summary>
-    private static readonly Vector3 _eigengrau = new(
-        EncodeForTonemap(0x16),
-        EncodeForTonemap(0x16),
-        EncodeForTonemap(0x1D)
+    private static readonly Vector3 _blackLevel = new(
+        EncodeForTonemap(0x08),
+        EncodeForTonemap(0x08),
+        EncodeForTonemap(0x0A)
     );
 
     /// <summary>
@@ -173,35 +169,6 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
     /// first read. Any thread.
     /// </summary>
     internal double MiddleGrey => Volatile.Read(ref _middleGrey);
-
-    /// <summary>
-    /// The adaptation step: the view's exposure buffer, as the frame before left it, for the shading of this frame. A
-    /// view with no history starts from Bevy's initial state.
-    /// </summary>
-    public AdaptedExposure? Render(in RenderFrame frame, RenderGraph graph, in AdaptationInputs input)
-    {
-        CameraView camera = input.View;
-        RenderView view = camera.View;
-        Result<GpuBuffer> exposure = GetExposureBuffer(view.Index);
-        if (!exposure.Ok)
-        {
-            frame.Fail(RenderFailure.Resource, "The eye's adaptation is not read", exposure.Error);
-
-            return null;
-        }
-
-        if (
-            !HasHistory(view)
-            && !graph.Upload(exposure.Value, [AutoExposure.GetInitialState(GetViewValues(camera).Eye)])
-        )
-        {
-            frame.FailUpload("The eye's adaptation is not read");
-
-            return null;
-        }
-
-        return new AdaptedExposure(exposure.Value);
-    }
 
     public DisplayPicture? Render(in RenderFrame frame, RenderGraph graph, in PostInputs input)
     {
@@ -406,7 +373,7 @@ public sealed class Renderer : IRender<AdaptationInputs, AdaptedExposure>, IRend
             Lut = lut.Value.Id,
             Display = display.Value.Id,
             BloomConstant = bloomConstant,
-            Black = _eigengrau,
+            Black = _blackLevel,
         };
         bool isSent =
             graph.Upload(exposureConstants.Value, [exposureRow])

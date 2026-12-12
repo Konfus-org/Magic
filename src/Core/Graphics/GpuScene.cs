@@ -99,6 +99,11 @@ public readonly record struct GpuScene
     public required SceneSun? Sun { get; init; }
 
     /// <summary>
+    /// The light that the brightest directional light gives the ground, in lux, which an ambient floor can follow.
+    /// </summary>
+    public required float WorldIlluminance { get; init; }
+
+    /// <summary>
     /// Counts the frames that the scene was made in.
     /// </summary>
     public required uint FrameCount { get; init; }

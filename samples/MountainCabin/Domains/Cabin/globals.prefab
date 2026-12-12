@@ -26,6 +26,8 @@
         // The look: the sky gives 1.6 times the light of the air itself, which lifts the shadows and the room, and
         // the sun and the moon keep their own light.
         {"name": "Sky", "tags": ["sky"], "components": {"Sky": {"material": {"id": 4569236087865836549}, "brightness": 1.6}}},
+        // The eye: a PostProcessing with no Volume holds in all of the domain.
+        {"name": "Eye", "components": {"PostProcessing": {"effects": [{"id": 300810}]}}},
         // The sun faces west along the door wall, so at noon it stands south, on the door wall's normal, the cabin's -Z:
         // through the middle of the day it shines into the room through the doorway and the door wall's window, and the
         // open door panel, which stands out from that wall, throws a shadow on the wall and the doorstep.

@@ -327,7 +327,7 @@ How to read the rows:
   no occlusion takes away, so no picture is pitch black. A view of leak points alone, as the sealed room, runs with no
   floor, so its rows measure all the light. In another view the run sets the floor white to the scene's `ambientFloor`
   in `VisualTests.json`, in nits, and the row takes the whole floor away. Each run turns off the floor that follows
-  the eye's adaptation (`Rendering.IsAmbientFloorAdapted`), which the Cycles reference does not have.
+  the world's light (`Rendering.IsAmbientFloorLit`), which the Cycles reference does not have.
 - A fault that you see fails, also when every row passes. A picture that is closer to the brightness of Cycles is
   never a reason to accept a fault.
 
@@ -398,8 +398,8 @@ opposite it.
 These cannot be the same in the two pictures, so a difference there can come from the tool:
 
 - The flicker of the fire and the lantern. Cycles uses their set intensity.
-- Magic's visible sun disc, which the air dims to a twentieth, and its shadow rays, which use a disc four times the
-  sun's.
+- Magic's visible sun disc, which the air dims to a twentieth. The sun lamp's disc is the one that softens Magic's
+  shadow of the sun (`SHADOW_DISC_DEGREES`), so the edges of the shadows are the same width.
 - The moon disc and the stars, which Magic does not draw.
 - A light that asks for no shadow. The renderer casts its shadow anyway, and the tool does the same.
 

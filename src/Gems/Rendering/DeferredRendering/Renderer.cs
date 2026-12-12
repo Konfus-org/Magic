@@ -152,7 +152,7 @@ public readonly record struct SurfaceInputs(GBuffer GBuffer, GpuScene Scene, Dra
 
 /// <summary>
 /// What the light step takes: the G-buffer of the view, the scene, the draws that the culling kept, the surfaces that
-/// the draw step drew, and the environment light and the adapted exposure when a gem makes them. Other gems write the images
+/// the draw step drew, and the environment light when a gem makes it. Other gems write the images
 /// that the shading reads (<see cref="SurfaceImages"/>).
 /// </summary>
 public readonly record struct LightInputs(
@@ -160,6 +160,5 @@ public readonly record struct LightInputs(
     GpuScene Scene,
     DrawLists Draws,
     DrawnSurfaces Surfaces,
-    EnvironmentLight? Environment,
-    AdaptedExposure? Exposure
+    EnvironmentLight? Environment
 );

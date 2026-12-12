@@ -29,15 +29,19 @@ applies it to the sky's ambient light only.
 
 A solid point takes the part of the sky that it sees, from 0 to 1:
 
-- A march over the heights before the blur goes along 8 fixed directions, out to `HORIZON_REACH`. In each direction,
-  the highest surface gives the horizon. This is the sky-view factor of xarray-spatial.
+- A march over the heights of the solid surfaces before the blur goes along 8 fixed directions, out to
+  `HORIZON_REACH`. In each direction, the highest surface gives the horizon. This is the sky-view factor of
+  xarray-spatial.
+- The march, the cover test and the baked horizons do not see porous surfaces. A canopy has holes, so as a cover each
+  texel of a leaf was a roof and each gap was open, and the ground under a tree took the print of the leaves in blocks
+  of one texel. A canopy high over the ground hides little of its sky, because the sky past its edge is seen under it.
 - For a point in the open, the gem bakes the horizons of each texel at the texel's own height when it draws the
   heights (`BakeHorizons.slang`), into two RGBA16F maps. The shading reads them, so such a pixel does not march.
   Measured at the cabin outside in Optimize, the march for each pixel cost 6.8 ms of GPU time a frame, and the baked
   horizons cost 1.4 ms.
 - XeGTAO's slice integral weights the sky over each horizon by the normal of the surface. The sum is divided by the
   same sum with no horizon, so a wall with open ground before it sees all of its sky.
-- The cover test reads the heights before the blur at the four texels around a point. A texel more than
+- The cover test reads the solid heights before the blur at the four texels around a point. A texel more than
   `UNDER_BIAS` over the point starts to cover it, and a texel 2 x `UNDER_BIAS` over it covers it fully.
 - A point under a cover takes the cover as a thin sheet and marches for itself, to find the edge of the sheet. It
   sees the sky between the far horizon and the edge of the sheet. So the ground under an eave, and the wall below
@@ -59,7 +63,7 @@ A solid point takes the part of the sky that it sees, from 0 to 1:
   the pixel's, as Filament upsamples its ambient occlusion. A pixel with no texel of its own surface, such as glass,
   a transparency layer or a thin edge, marches for itself. A porous surface, a proxy and a point where the earlier
   writes of the image leave no sky light do not read the map, so the pass leaves their texels. The prepass marks the first two in
-  the alpha of its properties target. Measured in Optimize at 1920 x 1080 at the cabin outside, the forward pass fell
+  the alpha of its normal target. Measured in Optimize at 1920 x 1080 at the cabin outside, the forward pass fell
   from 8.0 to 4.1 ms and the new pass took 0.5 ms.
 
 The thin sheet is Magic's own and has no source. A porous point keeps Far Cry 4's fade.
@@ -84,7 +88,7 @@ flowchart LR
   `Size` texels on a side. The view starts `Above` metres over the camera and ends `Depth` metres under its top.
 - **Blur:** two compute passes in `RenderStage.Lighting` turn the depth into world heights and blur them with the
   talk's 7x7 Gaussian (weights 1, 6, 15, 20, 15, 6, 1 over 64), along x and then along y, into R32 maps.
-- **Horizons:** one compute pass after the blur marches from each texel of the heights before the blur, and keeps
+- **Horizons:** one compute pass after the blur marches from each texel of the solid heights before the blur, and keeps
   the 8 horizons in two RGBA16F maps.
 
 The talk draws the map one time, offline. The gem draws it again only when one of these is true:

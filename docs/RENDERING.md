@@ -60,8 +60,6 @@ flowchart LR
     Surfaces -- DrawnSurfaces --> SsrRays[ScreenSpaceReflections rays]
     SsrRays -. Sky visibility image .-> Light
     SkyLight -- EnvironmentLight --> Light
-    Effects -- CameraView --> Exposure[PostEffects exposure]
-    Exposure -- AdaptedExposure --> Light
     Light -- LitPicture --> Ssr[ScreenSpaceReflections pass]
     SsrRays -- SsrRays --> Ssr
     Light -- LitPicture --> Taa[TemporalAntiAliasing]
@@ -129,16 +127,17 @@ flowchart LR
 The README of each gem tells its passes and settings.
 
 No shadow is pitch black: the deferred renderer has an ambient floor. The indirect diffuse light of a surface is at
-least its diffuse colour times the floor, and no occlusion takes the floor away. The floor follows the eye's
-adaptation (`Rendering.IsAmbientFloorAdapted`): it is 0.15 of the light that the auto exposure shows as middle grey,
-in the colour of `Rendering.AmbientFloorColor`, so a shadow shows as a dark shade in daylight and at night. The dark
-parts of the picture move while the eye adapts. With the switch off, the floor is one fixed light
-(`Rendering.AmbientFloor`, 0.2 nits), which the visual tests use, and which daylight shows as black. The floor lifts
+least its diffuse colour times the floor, and no occlusion takes the floor away. The floor follows the world's
+light (`Rendering.IsAmbientFloorLit`), as the light that bounces does: it is `Rendering.AmbientFloorShare` nits for
+each lux that the brightest directional light gives the ground, in the colour of `Rendering.AmbientFloorColor`. So a
+shadow shows as a dark shade by day, and the night, which the moon lights a million times less, stays dark. With the
+switch off, the floor is one fixed light (`Rendering.AmbientFloor`, 0.2 nits) everywhere, also in the volumes of an
+ambiance, which the visual tests use, and which daylight shows as black. The floor lifts
 only what is darker than it, as the Source engine's `env_ambient_light` does, so a lit surface does not change.
-Inside a volume with an `AmbientEffect` material, the volume's ambient light takes the place of the scene's, by the
-volume's weight at each point, so the light of a room shows from outside it. The volume's floor lifts the floor of
-these settings and does not lower it, so no shadow in a volume is pitch black
-([Volumes](../src/Gems/Rendering/Volumes/README.md#point-effects)).
+Inside a volume with an `AmbianceEffect` material, the volume's ambient light and floor take the place of the
+renderer's, by the volume's weight at each point, so the light of a room shows from outside it. Its floor follows the
+world's light too, clamped to the ambiance's own floor and ceiling, so a room that the sun lights only through its
+windows keeps a lower floor than the open ground ([Volumes](../src/Gems/Rendering/Volumes/README.md#point-effects)).
 
 A `Volume` of Core is a shape that changes what holds inside it: a box, a sphere, or the convex shape of a model
 (`Volume.Shape`). A `PostProcessing` on the same entity names the effects, each as a material. A `PostProcessing` with no `Volume` holds everywhere, under each volume.
@@ -177,6 +176,10 @@ material in one of Bevy's phases:
 - A translucent shader, as `Glass`, lets one less its surface's alpha through, as Bevy's specular transmission.
   `transmission` sets the specular and diffuse transmission, the thickness, the index of refraction and the
   attenuation.
+- The diffuse transmission lets the light of the sun, the sky and the ambient light through to the back of a
+  surface, as Bevy's does, not that of the point and spot lights. An opaque or masked material keeps its diffuse
+  transmission in the G-buffer, so the leaves of the trees take it: 0.25, which lights a tree from below and keeps
+  its green from the side. A porous surface that faces away from the sun takes the sun's shadow at its back.
 - An opaque or masked material casts shadows. A transmissive or transparent material casts none. Set `castsShadows` in
   the material asset to change this. A renderer with `IsShadowless` casts none.
 - The instances of one mesh and one material shader draw in one indirect draw, each with its own material row.

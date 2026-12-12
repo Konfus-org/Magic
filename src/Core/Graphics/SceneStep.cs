@@ -278,6 +278,7 @@ internal sealed class SceneStep(
             Lights = lights.Value,
             LightList = ToMemory(_lights, ref _lightArray),
             Sun = Lights.PickSun(frame.DirectionalLights),
+            WorldIlluminance = Lights.GetWorldIlluminance(frame.DirectionalLights),
             FrameCount = _frameCount,
             IsWorldNew = isWorldNew,
             MeshUses = ToMemory(_instances.MeshUses, ref _meshUseArray),

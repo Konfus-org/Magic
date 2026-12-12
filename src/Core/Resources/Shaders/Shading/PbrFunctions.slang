@@ -3,8 +3,12 @@
 // crates/bevy_pbr/src/render/pbr_ambient.wesl, Bevy v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
-// - Only the base layer, no lightmaps, contact shadows, irradiance volumes, diffuse transmission, rect lights or fog,
-//   which Magic's materials and scenes do not have.
+// - Only the base layer, no lightmaps, contact shadows, irradiance volumes, rect lights or fog, which Magic's materials
+//   and scenes do not have.
+// - The diffuse transmission lights the back of a surface by the directional light, the sky and the ambient light, not
+//   by the point and spot lights, whose shadows the LocalLightVisibility image holds for the front alone. Its second
+//   lobe moves back along the normal of the normal map, as the G-buffer holds no other. The light of the sky through it
+//   is scaled by the part that the EnvironmentVisibility image lets through.
 // - The sky's diffuse light is scaled by how much of the sky the point sees.
 // - The view, the lights and the features are passed in, as Magic reads them from the heap.
 module "Shading/PbrFunctions";
@@ -91,27 +95,15 @@ public struct Ambient
     public float3 floor;
 }
 
-// The ambient light at a fragment: the frame's, moved towards that of its images by their weight. The floor moves
-// towards the larger of the frame's and the image's.
-public Ambient get_ambient(GpuView view, Lights lights, LightingFeatures features, PbrInput in)
+// The ambient light at a fragment, and its floor: the frame's, moved towards those of its images by their weight.
+public Ambient get_ambient(Lights lights, LightingFeatures features, PbrInput in)
 {
-    // The frame's floor: the light that no occlusion takes away. A floor that follows the eye's adaptation is its part
-    // of the light that the adaptation shows as middle grey, 0.18 after the camera's exposure and the auto exposure's
-    // stops.
-    float3 floor = lights.ambient_floor.rgb;
-    if (lights.ambient_floor.a != 0.0)
-    {
-        float stops = lights.adapted_exposure.id == 0u ? 0.0 : lights.adapted_exposure.Load<float>(0u);
-        floor *= 0.18 / max(view.exposure * exp2(stops), 1e-30);
-    }
-
     uint2 texel = uint2(in.frag_coord.xy);
     float4 light = features.ambient_light.Load(texel, in.layer);
     float4 image_floor = features.ambient_floor.Load(texel, in.layer);
     Ambient ambient;
     ambient.color = lights.ambient_color.rgb * light.a + light.rgb;
-    // The image lifts the floor and does not lower it, so no shadow in a volume is darker than one outside it.
-    ambient.floor = lerp(floor, max(floor, image_floor.rgb), image_floor.a);
+    ambient.floor = lerp(lights.ambient_floor.rgb, image_floor.rgb, image_floor.a * (1.0 - lights.ambient_floor.a));
     return ambient;
 }
 
@@ -146,7 +138,7 @@ public float3 indirect_diffuse_light(GpuView view, Lights lights, LightingFeatur
     EnvironmentMapLight environment_light = environment_map_light(features.environment, lighting_input, normalize(in.N + in.bent_normal));
     float3 environment_visibility = get_environment_visibility(features, in);
     light += environment_light.diffuse * in.diffuse_occlusion * environment_visibility.r;
-    Ambient ambient = get_ambient(view, lights, features, in);
+    Ambient ambient = get_ambient(lights, features, in);
     light += EnvBRDFApprox(white, F_AB(1.0, NdotV)) * ambient.color * in.diffuse_occlusion;
     light = max(light, ambient.floor);
     return light * view.exposure;
@@ -180,6 +172,12 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     // Diffuse strength is inversely related to metallicity, specular and diffuse transmission
     float3 diffuse_color = output_color.rgb * (1.0 - metallic) * (1.0 - specular_transmission) * (1.0 - diffuse_transmission);
 
+    // Diffuse transmissive strength is inversely related to metallicity and specular transmission, but directly related to diffuse transmission
+    float3 diffuse_transmissive_color = output_color.rgb * (1.0 - metallic) * (1.0 - specular_transmission) * diffuse_transmission;
+
+    // Calculate the world position of the second Lambertian lobe used for diffuse transmission, by subtracting material thickness
+    float4 diffuse_transmissive_lobe_world_position = in.world_position - float4(in.N, 0.0) * thickness;
+
     // Remapping [0,1] reflectance to F0
     // See https://google.github.io/filament/Filament.md.html#materialsystem/parameterization/remapping
     float3 F0 = calculate_F0(output_color.rgb, metallic, reflectance);
@@ -204,6 +202,21 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     lighting_input.F0_dielectric = calculate_F0_dielectric(reflectance);
     lighting_input.F0_metallic = output_color.rgb;
     lighting_input.F_ab = F_ab;
+
+    // And do the same for transmissive if we need to.
+    LightingInput transmissive_lighting_input;
+    transmissive_lighting_input.layers[LAYER_BASE].NdotV = 1.0;
+    transmissive_lighting_input.layers[LAYER_BASE].N = -in.N;
+    transmissive_lighting_input.layers[LAYER_BASE].R = float3(0.0);
+    transmissive_lighting_input.layers[LAYER_BASE].perceptual_roughness = 1.0;
+    transmissive_lighting_input.layers[LAYER_BASE].roughness = 1.0;
+    transmissive_lighting_input.P = diffuse_transmissive_lobe_world_position.xyz;
+    transmissive_lighting_input.V = -in.V;
+    transmissive_lighting_input.diffuse_color = diffuse_transmissive_color;
+    transmissive_lighting_input.metallic = 0.0;
+    transmissive_lighting_input.F0_dielectric = float3(0.0);
+    transmissive_lighting_input.F0_metallic = float3(0.0);
+    transmissive_lighting_input.F_ab = float2(0.1);
 
     float view_z = view.position_world_to_view(in.world_position.xyz).z;
     uint cluster_index = lights.view_fragment_cluster_index(in.frag_coord.xy, view.viewport, view_z, in.is_orthographic);
@@ -240,9 +253,27 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     // its contact shadows, is the DirectionalVisibility image.
     if (lights.n_directional_lights > 0u)
     {
+        float directional_visibility = features.directional_visibility.Load(pixel, in.layer).r;
         float3 light_contrib = directional_light(lights.directional_lights[0], lighting_input, true);
         if (any(light_contrib > 0.0))
-            direct_light += light_contrib * features.directional_visibility.Load(pixel, in.layer).r;
+            direct_light += light_contrib * directional_visibility;
+
+        // NOTE: We use the diffuse transmissive color, the second Lambertian lobe's calculated
+        // world position, inverted normal and view vectors, and the following simplified
+        // values for a fully diffuse transmitted light contribution approximation:
+        //
+        // roughness = 1.0;
+        // NdotV = 1.0;
+        // R = vec3<f32>(0.0) // doesn't really matter
+        // F_ab = vec2<f32>(0.1)
+        // F0 = vec3<f32>(0.0)
+        // Magic: the image holds the transmitted shadow where the surface faces away from the light
+        // (ShadowMaps/SurfaceShadows.slang).
+        if (diffuse_transmission > 0.0)
+        {
+            float3 transmitted_light_contrib = directional_light(lights.directional_lights[0], transmissive_lighting_input, true);
+            transmitted_light += transmitted_light_contrib * directional_visibility;
+        }
     }
 
     // Ambient light (indirect)
@@ -266,12 +297,23 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     // diffuse part apart, which the ambient floor counts. No real world material has specular values under 0.02, so
     // that range is a "pre-baked specular occlusion" that puts out the fresnel term, for artistic control.
     // See: https://google.github.io/filament/Filament.md.html#specularocclusion
-    Ambient ambient = get_ambient(view, lights, features, in);
+    Ambient ambient = get_ambient(lights, features, in);
     float3 diffuse_ambient = EnvBRDFApprox(diffuse_color, F_AB(1.0, NdotV));
     float3 specular_ambient = EnvBRDFApprox(F0, F_ab);
     float ambient_specular_occlusion = saturate(dot(F0, float3(50.0 * 0.33)));
     float3 ambient_diffuse = diffuse_ambient * ambient.color * diffuse_occlusion;
     indirect_light += (diffuse_ambient + specular_ambient * ambient_specular_occlusion) * ambient.color * diffuse_occlusion;
+
+    // NOTE: We use the diffuse transmissive color, the second Lambertian lobe's calculated
+    // world position, inverted normal and view vectors, and the following simplified
+    // values for a fully diffuse transmitted light contribution approximation:
+    //
+    // perceptual_roughness = 1.0;
+    // NdotV = 1.0;
+    // F0 = vec3<f32>(0.0)
+    // diffuse_occlusion = vec3<f32>(1.0)
+    // Magic: ambient_light with F0 of 0 gives its diffuse part alone.
+    transmitted_light += EnvBRDFApprox(diffuse_transmissive_color, F_AB(1.0, 1.0)) * ambient.color;
 
     // The ambient floor: the diffuse indirect light, with the ambient light's diffuse part, is at least the diffuse
     // colour times the floor's light, which no occlusion takes away, so no surface is pitch black. As the Source engine's
@@ -282,7 +324,7 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
     // we'll use the specular component of the transmitted environment light in the call to
     // `specular_transmissive_light()` below
     float3 specular_transmitted_environment_light = float3(0.0);
-    if (specular_transmission > 0.0)
+    if (specular_transmission > 0.0 || diffuse_transmission > 0.0)
     {
         // NOTE: We use the diffuse transmissive color, inverted normal and view vectors, and the following simplified
         // values for the transmitted environment light, so that the environment map is sampled for the exit side.
@@ -303,6 +345,7 @@ public float4 apply_pbr_lighting(GpuView view, Lights lights, LightingFeatures f
         transmissive_environment_light_input.F_ab = float2(0.1);
 
         EnvironmentMapLight transmitted_environment_light = environment_map_light(features.environment, transmissive_environment_light_input, -in.N);
+        transmitted_light += transmitted_environment_light.diffuse * diffuse_transmissive_color * environment_visibility.b;
         specular_transmitted_environment_light = transmitted_environment_light.specular * specular_transmissive_color * environment_visibility.b;
     }
 

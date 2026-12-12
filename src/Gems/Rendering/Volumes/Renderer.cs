@@ -27,9 +27,9 @@ public sealed class Renderer : IRenderFrom<VolumesSceneInputs>, IRenderFrom<Volu
     private readonly Handle<Shader> _skyOcclusionEffect;
 
     /// <summary>
-    /// The module of the point effect that sets the ambient light.
+    /// The module of the point effect that sets the ambiance: the ambient light and its floor.
     /// </summary>
-    private readonly Handle<Shader> _ambientEffect;
+    private readonly Handle<Shader> _ambianceEffect;
 
     private readonly ShaderEntry _surfaceVolumes;
 
@@ -38,7 +38,7 @@ public sealed class Renderer : IRenderFrom<VolumesSceneInputs>, IRenderFrom<Volu
         _gpu = gpu;
         _pointEffects = new PointEffects(gpu, materials);
         _skyOcclusionEffect = assets.Find<Shader>("Shaders/Volumes/SkyOcclusionEffect.slang");
-        _ambientEffect = assets.Find<Shader>("Shaders/Volumes/AmbientEffect.slang");
+        _ambianceEffect = assets.Find<Shader>("Shaders/Volumes/AmbianceEffect.slang");
         _surfaceVolumes = PassShaders.GetEntry(assets, "Volumes/Surfaces", "cs_surface_volumes");
     }
 
@@ -60,8 +60,8 @@ public sealed class Renderer : IRenderFrom<VolumesSceneInputs>, IRenderFrom<Volu
             frame.Fail(RenderFailure.Resource, "The effects of the volumes are not applied", error);
 
         GpuPointEffects sky = _pointEffects.Find(rows, _skyOcclusionEffect);
-        GpuPointEffects ambient = _pointEffects.Find(rows, _ambientEffect);
-        if (sky.Count == 0 && ambient.Count == 0)
+        GpuPointEffects ambiance = _pointEffects.Find(rows, _ambianceEffect);
+        if (sky.Count == 0 && ambiance.Count == 0)
             return;
 
         Result<GpuBuffer> buffer = _gpu.GetBuffer(
@@ -79,7 +79,7 @@ public sealed class Renderer : IRenderFrom<VolumesSceneInputs>, IRenderFrom<Volu
             sky.Count > 0 ? graph.Write(SurfaceImages.EnvironmentVisibility, view.Size) : ImageRef.None;
         ImageRef ambientLight = ImageRef.None;
         ImageRef ambientFloor = ImageRef.None;
-        if (ambient.Count > 0)
+        if (ambiance.Count > 0)
         {
             ambientLight = graph.Write(SurfaceImages.AmbientLight, view.Size);
             ambientFloor = graph.Write(SurfaceImages.AmbientFloor, view.Size);
@@ -95,10 +95,11 @@ public sealed class Renderer : IRenderFrom<VolumesSceneInputs>, IRenderFrom<Volu
             Height = (uint)view.Size.Height,
             Layers = input.Surfaces.LayersId,
             SkyEffects = sky,
-            AmbientEffects = ambient,
+            AmbianceEffects = ambiance,
             EnvironmentVisibility = skyVisibility,
             AmbientLight = ambientLight,
             AmbientFloor = ambientFloor,
+            WorldIlluminance = input.Scene.WorldIlluminance,
         };
         if (!graph.Upload(buffer.Value, [constants]))
         {
@@ -129,10 +130,10 @@ public sealed class Renderer : IRenderFrom<VolumesSceneInputs>, IRenderFrom<Volu
 public readonly record struct VolumesSceneInputs(GpuScene Scene);
 
 /// <summary>
-/// What the view step takes: the G-buffer of one of Core's views, and the surfaces that the prepass drew, with the
-/// transparency's layers.
+/// What the view step takes: the G-buffer of one of Core's views, the surfaces that the prepass drew, with the
+/// transparency's layers, and Core's scene of the frame, for the world's light.
 /// </summary>
-public readonly record struct VolumesViewInputs(GBuffer GBuffer, DrawnSurfaces Surfaces);
+public readonly record struct VolumesViewInputs(GBuffer GBuffer, DrawnSurfaces Surfaces, GpuScene Scene);
 
 /// <summary>
 /// The twin of <c>SurfaceVolumesConstants</c> in <c>Volumes/Surfaces.slang</c>.
@@ -146,8 +147,9 @@ internal record struct SurfaceVolumesConstants
     public uint Height;
     public uint Layers;
     public GpuPointEffects SkyEffects;
-    public GpuPointEffects AmbientEffects;
+    public GpuPointEffects AmbianceEffects;
     public ImageRef EnvironmentVisibility;
     public ImageRef AmbientLight;
     public ImageRef AmbientFloor;
+    public float WorldIlluminance;
 }

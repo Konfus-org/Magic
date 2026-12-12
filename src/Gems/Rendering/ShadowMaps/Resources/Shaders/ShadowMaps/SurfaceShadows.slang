@@ -12,6 +12,7 @@ import Shading.DepthNormal;
 import Shading.PbrFunctions;
 import Shading.LightVisibility;
 import Shading.Layers;
+import Shading.GBuffer;
 import ShadowMaps.Shadows;
 import ShadowMaps.ContactShadows;
 
@@ -97,20 +98,25 @@ void store_shadows(
     {
         float light = 1.0;
         DirectionalLight sun = constants.sun;
-        if (dot(N, sun.direction_to_light) > 0.0)
+        bool faces_light = dot(N, sun.direction_to_light) > 0.0;
+        // Bevy's transmitted shadow: a porous face that points away from the light takes the shadow of its back,
+        // with its normal turned over, for the light that goes through it (diffuse transmission,
+        // Shading/PbrFunctions.slang). Bevy takes it for a mesh with TransmittedShadowReceiver; here a porous mesh
+        // takes it.
+        if (faces_light || (mesh_flags & MESH_FLAGS_POROUS_BIT) != 0u)
         {
             if (constants.shadows.id != 0u)
             {
                 float view_z = view.position_world_to_view(world_position).z;
-                light = fetch_directional_shadow(constants.shadows, 0u, sun, frag_position, world_normal, view_z,
-                    frag_coord, view.frame_count);
+                light = fetch_directional_shadow(constants.shadows, 0u, sun, frag_position,
+                    faces_light ? world_normal : -world_normal, view_z, frag_coord, view.frame_count);
             }
 
             // Bevy's contact shadow of the light, where the map leaves it lit. A face that points away from the light
             // takes none, which Bevy does not test: its ray starts inside the mesh and shadows the whole face, while the
             // smooth normal still lights a part of it. A surface that the prepass does not draw takes none also: the
             // mask at its pixel is that of the surface behind it.
-            if ((mesh_flags & MESH_FLAGS_IN_PREPASS_BIT) != 0u && light > 0.0
+            if (faces_light && (mesh_flags & MESH_FLAGS_IN_PREPASS_BIT) != 0u && light > 0.0
                 && dot(get_face_normal(constants, view, pixel, world_position), sun.direction_to_light) > 0.0)
                 light *= get_contact_shadow(constants.contact_shadows, view, frag_coord, world_position);
         }
@@ -171,10 +177,11 @@ public void cs_surface_shadows(uint3 id : SV_DispatchThreadID)
     if (depth > 0.0)
     {
         // The normal of the G-buffer, and the flags of a surface of the prepass.
-        float3 N = normalize(constants.normals.Load(int2(pixel), 0).xyz * 2.0 - 1.0);
+        float4 normal = constants.normals.Load(int2(pixel), 0);
+        float3 N = normalize(normal.xyz * 2.0 - 1.0);
         float3 world_normal = get_depth_normal(view, constants.depth, int2(pixel), depth);
-        store_shadows(constants, view, pixel, 0u, depth, N, world_normal,
-            MESH_FLAGS_IN_PREPASS_BIT);
+        uint flags = MESH_FLAGS_IN_PREPASS_BIT | (is_porous_normal_flag(normal.a) ? MESH_FLAGS_POROUS_BIT : 0u);
+        store_shadows(constants, view, pixel, 0u, depth, N, world_normal, flags);
     }
     else
     {

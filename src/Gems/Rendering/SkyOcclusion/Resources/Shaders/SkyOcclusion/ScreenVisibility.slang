@@ -12,6 +12,7 @@ import Shading.DepthNormal;
 import SkyOcclusion.Occlusion;
 import Shading.Layers;
 import Scene.Scene;
+import Shading.GBuffer;
 
 // The twin of ScreenVisibilityConstants in the gem's Renderer.cs.
 public struct ScreenVisibilityConstants
@@ -19,8 +20,6 @@ public struct ScreenVisibilityConstants
     public ViewRef view;
     // The depth of the prepass.
     public TextureRef depth;
-    // The properties of the prepass: alpha is 1 where the surface does not read this pass.
-    public TextureRef properties;
     // The constants of the sky's occlusion.
     public uint occlusion;
     // The half-size target: the part of the sky in red, and the depth along the view in green, 0 for none.
@@ -28,7 +27,8 @@ public struct ScreenVisibilityConstants
     // The pixels of the view.
     public uint width;
     public uint height;
-    // The normals of the prepass: alpha is 1 for a porous surface.
+    // The normals of the prepass, whose alpha holds the flags of Shading/GBuffer.slang: a porous surface and a
+    // stand-in do not read this pass.
     public TextureRef normals;
     // The constants of the transparency's layers (TransparencyLayers in RenderRecords.cs of Core); 0 for none.
     public uint layers;
@@ -54,7 +54,7 @@ public void cs_screen_visibility(uint3 id : SV_DispatchThreadID)
     StorageRef target = { constants.target, 0u };
     float depth = constants.depth.Load(pixel, 0).r;
     // The sky has no surface, and a surface that does not read the pass needs no march.
-    if (depth <= 0.0 || constants.properties.Load(pixel, 0).a > 0.5)
+    if (depth <= 0.0 || is_not_solid_normal_flag(constants.normals.Load(pixel, 0).a))
     {
         target.Store(id.xy, float4(0.0));
         return;
@@ -112,7 +112,7 @@ public void cs_sky_visibility(uint3 id : SV_DispatchThreadID)
         if (is_sky_left(image, pixel))
         {
             float3 world_position = get_world_position(view, int2(pixel), depth);
-            bool is_porous = constants.normals.Load(pixel, 0).a > 0.5;
+            bool is_porous = is_porous_normal_flag(constants.normals.Load(pixel, 0).a);
             float3 N = get_depth_normal(view, constants.depth, int2(pixel), depth);
             visibility = get_sky_occlusion(occlusion, world_position, N, is_porous, float2(pixel) + 0.5,
                 view.depth_ndc_to_view_z(depth));

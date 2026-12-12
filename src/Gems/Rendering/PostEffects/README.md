@@ -88,8 +88,8 @@ flowchart LR
    Bevy's `compute_blend_factor`.
 6. `Tonemap` blends level 0 of the bloom into the source, multiplies by 2 to the power of the exposure, and applies
    AgX: Bevy's `applyAgXLog`, then the 32 by 32 by 32 LUT. It adds Bevy's deband dither. The
-   encoded colour then goes from eigengrau (#16161D) to 1, in place of from 0 to 1, so no pixel is pure black. This
-   step is Magic's. It adds no light to the scene.
+   encoded colour then goes from the black level (#08080A, a near black with eigengrau's blue) to 1, in place of from
+   0 to 1, so no pixel is pure black. This step is Magic's. It adds no light to the scene.
 
 The exposure buffer of each view lasts across frames. It starts again from 0 stops (Bevy's initial state) when the
 view resets (`RenderView.IsReset`), and when the view's last frame did not record the passes. So a new world takes
@@ -116,7 +116,7 @@ picture that its camera exposure has scaled: the first downsample divides it by 
 | `threshold`, `thresholdSoftness` | 0.6, 0.2 | `prefilter` |
 
 The renderer keeps these as constants: a compensation of -2.5 stops at each light (Bevy's is empty), the additive
-composite mode, a largest bloom level of 512 texels, and the black level of eigengrau.
+composite mode, a largest bloom level of 512 texels, and the black level of #08080A.
 
 The metered range is in stops of the exposed light. With the camera at EV100 9.7, -8 to 8 holds most of a sunlit
 scene. A scene darker than -8, about 3.9 nits, meters as -8, so the eye opens by 8 stops at most: a room that only a

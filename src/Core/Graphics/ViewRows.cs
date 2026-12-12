@@ -225,8 +225,8 @@ public record struct GpuLights
     public Vector4 AmbientColor;
 
     /// <summary>
-    /// The light that no occlusion takes away, for each channel, as the renderer sets it.
-    /// W is 0 for a light in nits, and 1 for a part of the light that the eye's adaptation shows as middle grey.
+    /// The light that no occlusion takes away, in nits for each channel, as the renderer sets it. W is 1 for a fixed
+    /// floor, which the floor of an ambiance image does not replace, and 0 for one that it does.
     /// </summary>
     public Vector4 AmbientFloor;
     public uint ClusterDimensionsX;
@@ -238,10 +238,4 @@ public record struct GpuLights
     public uint ClusteredLights;
     public uint ClusterOffsetsAndCounts;
     public uint ClusterableObjectIndexLists;
-
-    /// <summary>
-    /// The auto exposure's buffer of the view, one float in stops (<c>AdaptedExposure</c>); 0
-    /// for none, which counts as 0 stops. An ambient floor that follows the adaptation reads it.
-    /// </summary>
-    public uint AdaptedExposure;
 }

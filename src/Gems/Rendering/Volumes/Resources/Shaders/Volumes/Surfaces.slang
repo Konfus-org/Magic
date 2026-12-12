@@ -1,5 +1,5 @@
 // The point effects of the volumes at each surface of a view, written into the images that the shading reads: the sky
-// occlusion effect into Core's EnvironmentVisibility, and the ambient effect into its AmbientLight and
+// occlusion effect into Core's EnvironmentVisibility, and the ambiance effect into its AmbientLight and
 // AmbientFloor. The pass runs each frame, after the prepass and the resolve of the transparency's layers.
 module "Volumes/Surfaces";
 import Core.Heap;
@@ -9,7 +9,7 @@ import Effect.IPointEffect;
 import Shading.DepthNormal;
 import Shading.Layers;
 import Volumes.SkyOcclusionEffect;
-import Volumes.AmbientEffect;
+import Volumes.AmbianceEffect;
 
 // The twin of SurfaceVolumesConstants in the gem's Renderer.cs.
 public struct SurfaceVolumesConstants
@@ -24,11 +24,13 @@ public struct SurfaceVolumesConstants
     public uint layers;
     // The rows of the volumes of each effect; a count of 0 for none.
     public PointEffectsRef sky_effects;
-    public PointEffectsRef ambient_effects;
+    public PointEffectsRef ambiance_effects;
     // The images that the pass writes; none for an effect that the view does not see.
     public ImageRef environment_visibility;
     public ImageRef ambient_light;
     public ImageRef ambient_floor;
+    // The light that the brightest directional light gives the ground, in lux (GpuScene.WorldIlluminance).
+    public float world_illuminance;
 }
 
 // Writes the effects of the volumes at a point into each image, at the layer of the pixel.
@@ -44,10 +46,12 @@ void store_point(SurfaceVolumesConstants constants, uint2 pixel, uint layer, flo
 
     if (constants.ambient_light.table != 0u)
     {
-        PointEffect<AmbientEffect> effect = GetPointEffect<AmbientEffect>(constants.ambient_effects, world_position);
-        float3 light = effect.value.color * effect.value.luminance;
+        PointEffect<AmbianceEffect> effect = GetPointEffect<AmbianceEffect>(constants.ambiance_effects, world_position);
+        AmbianceEffect ambiance = effect.value;
+        float3 light = ambiance.color * ambiance.luminance;
+        float floor = min(max(ambiance.share * constants.world_illuminance, ambiance.floor), ambiance.ceiling);
         constants.ambient_light.Store(pixel, layer, float4(light * effect.weight, 1.0 - effect.weight));
-        constants.ambient_floor.Store(pixel, layer, float4(effect.value.color * effect.value.floor, effect.weight));
+        constants.ambient_floor.Store(pixel, layer, float4(ambiance.color * floor, effect.weight));
     }
 }
 

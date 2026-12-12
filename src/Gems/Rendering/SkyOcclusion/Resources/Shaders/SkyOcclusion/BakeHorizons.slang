@@ -1,7 +1,7 @@
-// The horizons of each texel of the heights from above, at the texel's own height: the tangent of the elevation of
-// the highest thing along each of the 8 directions of the march. A point in the open reads them in place of a march
-// of its own (SkyOcclusion/Occlusion.slang, which holds the march and names its source). The pass runs when
-// the gem draws the heights again, not each frame.
+// The horizons of each texel of the heights of the solid surfaces from above, at the texel's own height: the tangent
+// of the elevation of the highest solid surface along each of the 8 directions of the march. A point in the open reads
+// them in place of a march of its own (SkyOcclusion/Occlusion.slang, which holds the march and names its source). The
+// pass runs when the gem draws the heights again, not each frame.
 module "SkyOcclusion/BakeHorizons";
 import Core.Heap;
 import Core.Pass;
@@ -16,7 +16,7 @@ public void cs_bake_horizons(uint3 id : SV_DispatchThreadID)
         return;
 
     float2 uv = (float2(id.xy) + 0.5) / float(constants.size);
-    float height = constants.raw_heights.Load(id.xy, 0u).r;
+    float height = constants.raw_solid_heights.Load(id.xy, 0u).r;
     float4 first;
     float4 last;
     for (uint d = 0u; d < 4u; d++)

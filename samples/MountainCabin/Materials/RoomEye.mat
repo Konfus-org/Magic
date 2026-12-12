@@ -1,0 +1,15 @@
+{
+    // The eye in the cabin's room, on the volume of its air: it adapts no darker than -8, so by day the door and the
+    // windows stay in range, and at night the lantern lights the room. Outside, the Cabin domain's eye adapts further,
+    // to the moonlit night. It sets each value, because a value that an effect material leaves out is 0.
+    "shader": { "id": 2026434150429415433 },
+    "params": {
+        "minEv": { "x": -8 },
+        "maxEv": { "x": 8 },
+        "filterLow": { "x": 0.1 },
+        "filterHigh": { "x": 0.95 },
+        "speedBrighten": { "x": 3 },
+        "speedDarken": { "x": 1 },
+        "transitionDistance": { "x": 1.5 }
+    }
+}

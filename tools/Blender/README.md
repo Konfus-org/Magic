@@ -175,6 +175,7 @@ stands in one place in Blender and the two directions give the same value.
 | `normalMap` | An Image Texture through a Normal Map node into Normal |
 | `emissiveMap` | An Image Texture through a Mix node that multiplies the emissive colour into Emission Color |
 | `clarity` of a glass | The factor of a Mix Shader node between the pane and a Transparent BSDF |
+| `transmission.diffuse` | The factor of a Mix Shader node between the Principled BSDF and a Translucent BSDF of the base colour |
 | `transparency` | The render method of the material: Dithered for opaque and for masked, and Blended for transparent |
 | `isDoubleSided` | Backface culling, which is on for a material of one side |
 | The alpha of `colorMap` | The Alpha output of the colour map's own image in Alpha, which Magic multiplies into the colour |

@@ -50,7 +50,7 @@ To add a point effect, which holds at each point inside a `Volume`:
    into the value that holds outside by its `weight`.
 4. In the Volumes gem, find the rows of the effect for the view with `PointEffects.Find`, from the rows buffer that
    `PointEffects.Upload` returns, and give them to the shader in its constants. Declare a read of the rows' buffer in the pass. The shader writes the effect at each
-   surface into an image of the gem that applies it, as `Volumes/Surfaces.slang` writes `AmbientEffect` into
+   surface into an image of the gem that applies it, as `Volumes/Surfaces.slang` writes `AmbianceEffect` into
    Core's `SurfaceImages.AmbientLight`.
 
 To add a pixel effect, which changes the picture and fades in as the camera goes into a `Volume`:

@@ -1,0 +1,16 @@
+{
+    // The camera effect that holds in all of the Cabin domain: how the eye adapts. It sets each value, because a value
+    // that an effect material leaves out is 0. The eye meters up to 95% of the histogram, past Bevy's 90%, so the door
+    // and the windows of the dark room count and do not blow out. It adapts down to -12, so a moonlit night shows dark
+    // but readable; the room's own eye (RoomEye.mat) stops at -8. The other values are Bevy's defaults.
+    "shader": { "id": 2026434150429415433 },
+    "params": {
+        "minEv": { "x": -12 },
+        "maxEv": { "x": 8 },
+        "filterLow": { "x": 0.1 },
+        "filterHigh": { "x": 0.95 },
+        "speedBrighten": { "x": 3 },
+        "speedDarken": { "x": 1 },
+        "transitionDistance": { "x": 1.5 }
+    }
+}

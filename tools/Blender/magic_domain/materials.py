@@ -15,7 +15,7 @@ from .project import LUMENS_PER_WATT, read_jsonc
 # value for it, so the export names it instead of writing the material.
 BUILT_NODES = {'ShaderNodeBsdfPrincipled', 'ShaderNodeOutputMaterial', 'ShaderNodeTexImage', 'ShaderNodeMix',
                'ShaderNodeSeparateColor', 'ShaderNodeMath', 'ShaderNodeNormalMap', 'ShaderNodeBsdfTransparent',
-               'ShaderNodeMixShader', 'ShaderNodeMapping', 'ShaderNodeTexCoord'}
+               'ShaderNodeMixShader', 'ShaderNodeMapping', 'ShaderNodeTexCoord', 'ShaderNodeBsdfTranslucent'}
 
 # The node that a material of another tool holds before an image to map the UVs of a mesh, which an import makes none
 # of: each input of it, with the value that it holds while it maps nothing. Magic reads every map at the UVs of the
@@ -72,7 +72,12 @@ SIDES = (
     Row('isDoubleSided', 'switch', None, None, None, False, None),
 )
 
-# The table of Magic's standard material: each param of its shader, and how the material is drawn.
+# The part of the diffuse light that goes through a material to its back, as Bevy's diffuse transmission: the factor
+# of a Mix Shader node between the Principled BSDF and a Translucent BSDF (build_translucency).
+TRANSLUCENCY = Row('transmission.diffuse', 'translucency', None, None, None, 0, None)
+
+# The table of Magic's standard material: each param of its shader, its diffuse transmission, and how the material is
+# drawn.
 STANDARD = MAPS + (
     Row('params.color', 'colour', (('Base Color', None),), ('ShaderNodeMix',), 'A',
         {'r': 1, 'g': 1, 'b': 1, 'a': 1}, None),
@@ -80,6 +85,7 @@ STANDARD = MAPS + (
     Row('params.metalness', 'factor', (('Metallic', None),), ('ShaderNodeMath',), 1, {'x': 0}, None),
     Row('params.emissive', 'light', (('Emission Color', None),), ('ShaderNodeMix',), 'A',
         {'x': 0, 'y': 0, 'z': 0}, None),
+    TRANSLUCENCY,
 ) + UNMAPPED + SIDES
 
 # The value of the standard material that stands behind each input of the Principled BSDF, by that input: a map that
@@ -169,7 +175,11 @@ def file_value(side, row):
     if row.name is None:
         return row.absent
     if not row.name.startswith(PARAMS):
-        return side.data.get(row.name, row.absent)
+        # A member in a member of the file, such as transmission.diffuse, is named by both, with a dot between.
+        held = side.data
+        for part in row.name.split('.'):
+            held = held.get(part) if isinstance(held, dict) else None
+        return row.absent if held is None else held
     held = side.data.get('params', {}).get(row.name[len(PARAMS):])
     if row.kind == 'map':
         # A map is the texture that its param names, and a param with no texture at all is no map: that is how a
@@ -265,12 +275,35 @@ def build_glass(side):
     tree.links.new(mix.outputs[0], tree.nodes['Material Output'].inputs[0])
 
 
+def build_translucency(side):
+    """Bevy's diffuse transmission, which Magic's leaves take: the part of the diffuse light that goes through to the
+    back of the surface, as a second Lambertian lobe in the base colour (Shading/PbrFunctions.slang). Cycles'
+    Translucent BSDF is that lobe, mixed in by the same part. The mix also dims the specular light by that part, which
+    Magic does not; it is small for a rough leaf. A Translucent BSDF has no alpha, so the cut-out of a masked material
+    holds for its Principled BSDF alone: no material of the samples is both masked and translucent."""
+    part = file_value(side, TRANSLUCENCY)
+    if not part:
+        return
+    tree = side.material.node_tree
+    through = tree.nodes.new('ShaderNodeBsdfTranslucent')
+    base = side.bsdf.inputs['Base Color']
+    if base.is_linked:
+        tree.links.new(base.links[0].from_socket, through.inputs['Color'])
+    else:
+        through.inputs['Color'].default_value = base.default_value
+    mix = tree.nodes.new('ShaderNodeMixShader')
+    mix.inputs[0].default_value = part
+    tree.links.new(side.bsdf.outputs[0], mix.inputs[1])
+    tree.links.new(through.outputs[0], mix.inputs[2])
+    tree.links.new(mix.outputs[0], tree.nodes['Material Output'].inputs[0])
+
+
 def write_row(side, row, value):
     """Puts one value of a Magic material into the nodes of its Blender material. It is the one direction of the
     table, which read_row reads back."""
-    # The clear part of a glass holds its clarity (build_glass), and a value that Magic has no place for is one of
-    # Blender's own, which no import writes.
-    if row.kind in ('unmapped', 'clarity'):
+    # The clear part of a glass holds its clarity (build_glass), the translucent part holds the diffuse transmission
+    # (build_translucency), and a value that Magic has no place for is one of Blender's own, which no import writes.
+    if row.kind in ('unmapped', 'clarity', 'translucency'):
         return
     if row.kind == 'choice':
         side.material.surface_render_method = RENDER_OF[str(value).lower()]
@@ -511,6 +544,11 @@ def read_row(side, row):
         return read_map(side, row)
     if row.kind == 'unmapped':
         return None, read_unmapped(side, row)
+    if row.kind == 'translucency':
+        mix = next((node for node in side.material.node_tree.nodes if node.bl_idname == 'ShaderNodeMixShader'
+                    and node.inputs[2].is_linked
+                    and node.inputs[2].links[0].from_node.bl_idname == 'ShaderNodeBsdfTranslucent'), None)
+        return (0 if mix is None else mix.inputs[0].default_value), None
     if row.kind == 'clarity':
         mix = next((node for node in side.material.node_tree.nodes if node.bl_idname == 'ShaderNodeMixShader'), None)
         if mix is None:
@@ -535,12 +573,14 @@ def read_row(side, row):
 
 def build_material(side):
     """The nodes of one Blender material from the values of a Magic material: each row of its table in the place that
-    the table gives it, and the clear part of a glass over them."""
+    the table gives it, and the clear part of a glass or the translucent part of a leaf over them."""
     rows = rows_of(side.assets, side.data)
     for row in rows:
         write_row(side, row, file_value(side, row))
     if rows is GLASS:
         build_glass(side)
+    else:
+        build_translucency(side)
 
 
 def make_material(assets, material_id, cache):

@@ -218,8 +218,8 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             new TextureDescription("Sky occlusion solid heights", size, size, GpuFormat.R32Sfloat),
             view.Index
         );
-        Result<GpuTexture> rawHeights = _gpu.GetTexture(
-            new TextureDescription("Sky occlusion raw heights", size, size, GpuFormat.R32Sfloat),
+        Result<GpuTexture> rawSolidHeights = _gpu.GetTexture(
+            new TextureDescription("Sky occlusion raw solid heights", size, size, GpuFormat.R32Sfloat),
             view.Index
         );
         Result<GpuTexture> horizonsFirst = _gpu.GetTexture(
@@ -273,7 +273,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             heights,
             solidDepth,
             solidHeights,
-            rawHeights,
+            rawSolidHeights,
             horizonsFirst,
             horizonsLast,
             screenVisibility,
@@ -300,7 +300,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             HeightFilter = linearClamp.Value.Id,
             WorldMin = state.WorldMin,
             InverseExtent = 1 / _settings.Extent,
-            RawHeights = rawHeights.Value.Id,
+            RawSolidHeights = rawSolidHeights.Value.Id,
             Size = (uint)size,
             HorizonsFirst = horizonsFirst.Value.Id,
             HorizonsLast = horizonsLast.Value.Id,
@@ -310,7 +310,6 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         {
             View = view.Row.Id,
             Depth = view.Depth.Id,
-            Properties = gbuffer.SurfaceProperties.Id,
             Occlusion = occlusionConstants.Value.Id,
             Target = screenVisibility.Value.Id,
             Width = (uint)view.Size.Width,
@@ -323,7 +322,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             occlusionConstants.Value,
             heights.Value,
             solidHeights.Value,
-            rawHeights.Value,
+            rawSolidHeights.Value,
             horizonsFirst.Value,
             horizonsLast.Value,
             screenVisibility.Value,
@@ -358,12 +357,17 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             Depth = depth.Value.Id,
             Across = across.Value.Id,
             Heights = heights.Value.Id,
-            Raw = rawHeights.Value.Id,
+            Raw = 0,
             Size = (uint)size,
             Top = state.Top,
             DepthRange = Depth,
         };
-        BlurConstants solidBlur = blur with { Depth = solidDepth.Value.Id, Heights = solidHeights.Value.Id, Raw = 0 };
+        BlurConstants solidBlur = blur with
+        {
+            Depth = solidDepth.Value.Id,
+            Heights = solidHeights.Value.Id,
+            Raw = rawSolidHeights.Value.Id,
+        };
         bool isSent =
             graph.Upload(
                 viewRow.Value,
@@ -391,9 +395,10 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             return;
         }
 
-        // The heights of everything, and of the solid surfaces alone, which a porous surface fades from.
+        // The heights of everything, and of the solid surfaces alone: a porous surface fades from the solid surfaces
+        // to everything, and the march reads the solid surfaces before the blur.
         DrawHeights(graph, input, depth.Value, viewRow.Value, drawConstants.Value, false);
-        Blur(graph, blurConstants.Value, depth.Value, across.Value, heights.Value, rawHeights.Value, size);
+        Blur(graph, blurConstants.Value, depth.Value, across.Value, heights.Value, GpuTexture.None, size);
         DrawHeights(graph, input, solidDepth.Value, viewRow.Value, drawConstants.Value, true);
         Blur(
             graph,
@@ -401,7 +406,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             solidDepth.Value,
             across.Value,
             solidHeights.Value,
-            GpuTexture.None,
+            rawSolidHeights.Value,
             size
         );
         // The horizons of each texel in the open, which the shading reads in place of a march for each pixel.
@@ -412,7 +417,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                 new GpuConstants(occlusionConstants.Value.Id),
                 RenderStage.Lighting
             )
-            .Reads(occlusionConstants.Value, rawHeights.Value)
+            .Reads(occlusionConstants.Value, rawSolidHeights.Value)
             .Writes(horizonsFirst.Value, horizonsLast.Value)
             .DispatchOver(size, size);
 
@@ -458,7 +463,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                 new GpuConstants(screenConstants.Id, earlier.Table.Id, earlier.Slot, earlier.Write),
                 RenderStage.Lighting
             )
-            .Reads(screenConstants, view.Row, view.Depth, gbuffer.SurfaceProperties)
+            .Reads(screenConstants, view.Row, view.Depth, gbuffer.Normals)
             .Reads(reads[..6])
             .Writes(reads[6])
             .Writes(earlier)
@@ -703,7 +708,7 @@ internal record struct SkyOcclusionConstants
     public Vector2 WorldMin;
     public float InverseExtent;
     public uint SolidHeights;
-    public uint RawHeights;
+    public uint RawSolidHeights;
     public uint Size;
     public uint HorizonsFirst;
     public uint HorizonsLast;
@@ -718,7 +723,6 @@ internal record struct ScreenVisibilityConstants
 {
     public uint View;
     public uint Depth;
-    public uint Properties;
     public uint Occlusion;
     public uint Target;
     public uint Width;

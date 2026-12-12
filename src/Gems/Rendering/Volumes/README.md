@@ -44,12 +44,15 @@ The blend is inside the shape, so place the boxes of `SkyOcclusionEffect` by the
   sky through, and the parts multiply: two half weights leave a quarter of the sky's light.
 - No face comes out through a roof or a wall, or the outside loses the sky's light.
 
-`AmbientEffect` sets the ambient light inside a volume: a `color`, a `luminance` in nits that occlusion takes away,
-and a `floor` in nits that no occlusion takes away. The gem writes it into `AmbientLight` and `AmbientFloor`, which
-the renderer's light reads. At a point, the light takes the place of the scene's ambient
-light by the weight of the effect there. The floor takes the place of the renderer's ambient floor only where it is
-the larger of the two, so a volume lifts the floor and does not lower it. The `Volumes` domain of MountainCabin
-shows one.
+`AmbianceEffect` sets the ambiance inside a volume, or everywhere with no volume: a `color`, a `luminance` in nits
+that occlusion takes away, and a floor in nits that no occlusion takes away. The floor is `share` nits for each lux
+that the world's light gives the ground, clamped from `floor` to `ceiling`: a `share` of 0 gives a fixed floor, and a
+room that the sun lights only through its door and windows takes a small share. The gem writes it into
+`AmbientLight` and `AmbientFloor`, which the renderer's light reads. At a point, both take the place of the
+renderer's by the weight of the effect there. A material gives 0 to each value that it leaves out, so it sets each
+one: a ceiling of 0 gives no floor. With the renderer's `Rendering.IsAmbientFloorLit` off, as in the visual tests,
+the fixed floor holds everywhere and the ambiance's floor does not apply. The `Volumes` domain and the cabin's room
+of MountainCabin show them.
 
 An effect whose shader implements `IPixelEffect` or `ICameraEffect` is not a point effect and has no rows. The forward
 renderer blends its params at the camera of each view (`CameraView.CameraEffects`), for the gem that applies it.

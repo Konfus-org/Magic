@@ -17,11 +17,10 @@ public sealed class DeferredRenderingSettings : ISettings
     public float AmbientLuminance { get; set; }
 
     /// <summary>
-    /// The least light that reaches every surface from all around, in nits, when
-    /// <see cref="IsAmbientFloorAdapted"/> is off: a diffuse surface reflects at least its colour times this light,
-    /// and no occlusion takes it away. As the Source engine's env_ambient_light, it is one light that does not change
-    /// with the eye's adaptation, and it lifts what is darker than it and leaves what is brighter as it is. An
-    /// ambient light that a gem writes takes its place where there is one.
+    /// The least light that reaches every surface from all around, in nits, when <see cref="IsAmbientFloorLit"/> is
+    /// off: a diffuse surface reflects at least its colour times this light, and no occlusion takes it away. As the
+    /// Source engine's env_ambient_light, it lifts what is darker than it and leaves what is brighter as it is. An
+    /// ambiance that a gem writes takes its place where there is one.
     /// </summary>
     /// <remarks>
     /// The default is 0.05 of the light that the eye shows as middle grey when its adaptation is at its dark limit
@@ -31,12 +30,23 @@ public sealed class DeferredRenderingSettings : ISettings
     public float AmbientFloor { get; set; } = 0.2f;
 
     /// <summary>
-    /// Makes the floor follow the eye's adaptation, so that no shadow is pitch black at any light: the floor is 0.15
-    /// of the light that the auto exposure of the frame before shows as middle grey (<see cref="AdaptedExposure"/>),
-    /// in the colour of <see cref="AmbientFloorColor"/>. The dark parts of the picture then move for as long as the
-    /// eye adapts. Off, the floor is the fixed <see cref="AmbientFloor"/>, which the visual tests measure against.
+    /// Makes the floor follow the world's light, as the light that bounces does: the floor is
+    /// <see cref="AmbientFloorShare"/> of the light that the brightest directional light gives the ground, in the
+    /// colour of <see cref="AmbientFloorColor"/>. By day it follows the sun, and at night the moon, so a night stays
+    /// dark. Off, the floor is the fixed <see cref="AmbientFloor"/> everywhere, also in the volumes of an ambiance,
+    /// which the visual tests measure against.
     /// </summary>
-    public bool IsAmbientFloorAdapted { get; set; } = true;
+    public bool IsAmbientFloorLit { get; set; } = true;
+
+    /// <summary>
+    /// The nits of the floor for each lux that the world's light gives the ground, when <see cref="IsAmbientFloorLit"/>
+    /// is on.
+    /// </summary>
+    /// <remarks>
+    /// The default is 0.15 of the light that a level surface of albedo 0.2 reflects: 0.15 × 0.2 / π. A shadow in the
+    /// open then shows as a dark shade, as with the eye's adaptation at middle grey on such a surface.
+    /// </remarks>
+    public float AmbientFloorShare { get; set; } = 0.0095f;
 
     /// <summary>
     /// The colour of <see cref="AmbientFloor"/>.

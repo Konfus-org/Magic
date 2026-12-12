@@ -11,9 +11,9 @@ from .project import LUMENS_PER_WATT, swap_pose
 # 5.3): the strength at which its sky stands for a light of one watt per square metre above the air.
 SKY_WATTS_AT_ONE = 181.6
 
-# Degrees from the middle to the edge of the disc that Magic aims its shadow rays through: Scene/Lights.slang's
-# SunAngularRadius.
-SHADOW_DISC_DEGREES = 1
+# Degrees from the middle to the edge of the disc that softens the shadow of Magic's sun and moon: half of
+# Lights.cs's SunAngularSize, the radians across the sun as seen from the Earth, at the light's scale of 1.
+SHADOW_DISC_DEGREES = math.degrees(0.00930842 / 2)
 
 # The illuminance in lux under which Magic takes the light of a point or spot light to be gone: SpotLight.FaintestLux.
 FAINTEST_LUX = 0.02

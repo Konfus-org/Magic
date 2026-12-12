@@ -36,7 +36,7 @@ from magic_domain.project import magic_matrix, run_queries  # noqa: E402
 # raise it with each change that can change a rendered reference: the camera, the light, Cycles' settings, the
 # render. A change that only writes more beside the picture, such as a mask or a pass, keeps it, and every reference
 # stays current (tools/Scripts/ReferenceLib.ps1, Get-ReferenceHash).
-PICTURE_VERSION = 1
+PICTURE_VERSION = 3
 
 # The camera that set_view makes anew for each picture, and removes from the one before.
 CAMERA_NAME = 'ReferenceCamera'
