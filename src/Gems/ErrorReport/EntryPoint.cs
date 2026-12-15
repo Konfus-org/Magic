@@ -2,7 +2,7 @@ using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
-using Magic.Graphics;
+using Magic.Graphics.Output;
 using Magic.Input;
 using Magic.Media;
 using Magic.Platform;

@@ -37,31 +37,31 @@
 //   same view.
 // - The batches that do not draw in the prepass (light goes through them, or they blend) go to the late culling
 //   untested, and the late culling tests them against this frame's depth pyramid. Their draws are in the late list
-//   alone. Bevy culls such phases in one pass.
+//   alone, and the renderer draws them from it after the prepass. Bevy culls such phases in one pass.
 // - The views of the lights are culled in one pass, with one row of groups for each view, against the frustum only,
 //   as Bevy does for its shadow views without occlusion culling. A caster view keeps the instances that cast shadows,
-//   and an auxiliary view keeps the batches with BATCH_FLAGS_OPAQUE_BIT.
+//   and an auxiliary view keeps the batches of the prepass (IsInPrepass).
 // - A view without the last frame's depth pyramid (its first frame, or one after a cut) has a pyramid id of 0, and
 //   its early culling occludes nothing, as Bevy's pass without OCCLUSION_CULLING.
 // - Bevy's visibility ranges are replaced by the levels of detail of a level of detail gem (MeshLods in C#), at the
 //   same place in the culling. The level is picked as meshoptimizer's README picks one (Simplification, "lod_ok").
 //   An instance whose mesh has a proxy draws as its proxy once its bounding sphere is fewer pixels across than
-//   a view of the proxy's atlas has texels, so the proxy is never magnified: in a map of a light, fewer texels
+//   the view's magnification times the texels of a view of the proxy's atlas: in a map of a light, fewer texels
 //   of the map. The culling counts it into its batch's proxy key, after the keys of all the draw groups, and
 //   BuildIndirectParameters writes one draw of a proxy quad for each batch that kept one, with the batch's
-//   proxy instances. A proxy gem gives the proxies and their shaders. The auxiliary views draw the
-//   meshes.
+//   proxy instances. A proxy gem gives the proxies and their shaders, for the batches of the prepass:
+//   an instance of another batch draws its mesh. The auxiliary views draw the meshes.
 // - There are no skins, morph targets, lightmaps or tags, and no previous_input_index: the instance holds its last
 //   frame's transform.
 module "GpuCulling/Cull";
 import Core.Heap;
 import Core.Math;
 import Core.Pass;
-import Scene.View;
-import Scene.Scene;
-import Scene.MeshLods;
+import View.View;
+import World.World;
+import GpuCulling.MeshLods;
 import GpuCulling.OcclusionCulling;
-import Scene.Lights;
+import GpuCulling.CullView;
 import GpuCulling.ReceiverMask;
 
 // The indirect arguments of one indexed draw, as vkCmdDrawIndexedIndirectCount reads them.
@@ -92,13 +92,18 @@ static const uint PROXY_VERTEX_COUNT = 6u;
 // filter and seen only as an outline, so a caster 2 levels coarser draws the same shadow.
 static const float SHADOW_LOD_BIAS = 4.0;
 
-// The planes of the frustum of a view of a light, as FrustumPlanes in C#.
+// How much the camera may magnify a mesh's proxy before the mesh draws itself: a mesh draws as its proxy while its
+// bounding sphere covers fewer pixels than this many times the texels of a view of its proxy's atlas. A shadow view
+// does not take it: SHADOW_LOD_BIAS sets its switch.
+static const float CAMERA_PROXY_MAGNIFICATION = 2.0;
+
+// The twin of GpuFrustum in Core's GpuFrustum.cs: the planes of the frustum of a view of a light.
 public struct GpuFrustum
 {
     public float4 planes[6];
 }
 
-// The twin of CullConstants in Renderer.cs, at the heap id of the pass header's x. The header's y is the depth
+// The twin of CullConstants in Constants.cs, at the heap id of the pass header's x. The header's y is the depth
 // pyramid that the pass tests against.
 public struct CullConstants
 {
@@ -108,7 +113,7 @@ public struct CullConstants
     public ArrayRef<GpuMesh> meshes;
     public ArrayRef<GpuBatch> batches;
     // The levels of detail of each mesh; 0 without a level of detail gem.
-    public ArrayRef<GpuMeshLods> lods;
+    public ArrayRef<GpuMeshLod> lods;
     public ArrayRef<IndirectParametersIndexed> arguments;
     // One count of draws for each batch of each list: its keys.
     public BufferRef counts;
@@ -153,9 +158,6 @@ public struct CullConstants
     public ArrayRef<uint> receiver_masks;
     // The world to clip matrix of each shadow view, which the receiver mask was made with.
     public ArrayRef<float4x4> light_clip_from_world;
-    // How much a proxy may be magnified before its mesh draws itself: the proxy switch takes this many times the
-    // texels of its atlas's view. At least 1.
-    public float proxy_magnification;
     // How many of the first shadow views have a receiver mask. A view after them keeps each caster in its frustum,
     // as a map that is kept across frames needs.
     public uint masked_view_count;
@@ -208,6 +210,13 @@ bool view_frustum_intersects_obb(float4 frustum[6], float4x3 world_from_local, f
     }
 
     return true;
+}
+
+// Whether a batch draws in the prepass: it is opaque or masked. Its instances occlude there, the two phases cull
+// them against the depth pyramid, and the auxiliary views keep them.
+bool IsInPrepass(GpuBatch batch)
+{
+    return batch.phase == BATCH_PHASE_OPAQUE || batch.phase == BATCH_PHASE_MASKED;
 }
 
 // The largest scale of the instance along its three axes.
@@ -292,14 +301,22 @@ float GetMaxIndices(float bounding_radius, float scale, float pixel_metres)
 }
 
 // The indices that an instance draws into a map whose texels are texel metres across: the coarsest level whose error,
-// times the instance's largest scale, is under the texel times the pixel error. With follows_camera, the level is
-// never finer than the camera's. A map that is kept across frames outlasts the camera's place, so it does not follow
-// the camera.
-InstanceIndices GetInstanceIndicesForTexel(GpuView view, CullConstants constants, GpuInstance instance, GpuMesh mesh, float texel, bool follows_camera)
+// times the instance's largest scale, is under the texel times the pixel error. With has_proxy, an instance small
+// enough in the map draws as its proxy. With follows_camera, the level is never finer than the camera's. A map that
+// is kept across frames outlasts the camera's place, so it does not follow the camera.
+InstanceIndices GetInstanceIndicesForTexel(
+    GpuView view,
+    CullConstants constants,
+    GpuInstance instance,
+    GpuMesh mesh,
+    float texel,
+    bool has_proxy,
+    bool follows_camera)
 {
     // A bias of 0 gives the finest level.
-    InstanceIndices indices = GetInstanceIndices(view, constants, instance, mesh, false, follows_camera ? 1.0 : 0.0, 1.0);
-    indices.isProxy = IsProxy(constants, instance, mesh, texel, 1.0);
+    float bias = follows_camera ? 1.0 : 0.0;
+    InstanceIndices indices = GetInstanceIndices(view, constants, instance, mesh, false, bias, 1.0);
+    indices.isProxy = has_proxy && IsProxy(constants, instance, mesh, texel, 1.0);
     if (constants.lods.id == 0u || indices.isProxy)
         return indices;
 
@@ -326,14 +343,19 @@ InstanceIndices GetInstanceIndicesForTexel(GpuView view, CullConstants constants
 }
 
 // Whether an instance draws as its proxy into a view whose pixels are texel metres across where it is: when its
-// bounding sphere covers fewer of them than proxy_magnification times the texels of a view of its atlas.
+// bounding sphere covers fewer of them than magnification times the texels of a view of its atlas. The proxy of a
+// mesh is baked with the material of an opaque or masked batch, and only such a batch has a proxy draw. So an
+// instance of another batch, which shares the mesh, draws the mesh.
 bool IsProxy(CullConstants constants, GpuInstance instance, GpuMesh mesh, float texel, float magnification)
 {
     if (constants.proxy_texels.id == 0u)
         return false;
 
     float frame_texels = constants.proxy_texels[instance.mesh];
-    return frame_texels > 0.0 && 2.0 * mesh.bounding_radius * GetMaxScale(instance) < frame_texels * texel * magnification;
+    if (frame_texels <= 0.0 || !IsInPrepass(constants.batches[instance.batch]))
+        return false;
+
+    return 2.0 * mesh.bounding_radius * GetMaxScale(instance) < frame_texels * texel * magnification;
 }
 
 // The metres across a pixel of a camera's view at the near side of an instance's bounding sphere: one pixel at the
@@ -349,7 +371,14 @@ float GetPixelMetres(GpuView view, GpuInstance instance, GpuMesh mesh)
 // The indices that an instance draws. With levels of detail, it is the coarsest level whose error is under the pixel
 // error on screen, as meshoptimizer's README picks a level: the error in the world is the level's error times the
 // instance's largest scale. With has_proxy, an instance small enough on screen draws as its proxy.
-InstanceIndices GetInstanceIndices(GpuView view, CullConstants constants, GpuInstance instance, GpuMesh mesh, bool has_proxy, float bias, float magnification)
+InstanceIndices GetInstanceIndices(
+    GpuView view,
+    CullConstants constants,
+    GpuInstance instance,
+    GpuMesh mesh,
+    bool has_proxy,
+    float bias,
+    float magnification)
 {
     InstanceIndices indices = { mesh.first_index, mesh.index_count, 0u, false };
     float e = GetPixelMetres(view, instance, mesh) * constants.picture_pixel_scale * bias;
@@ -426,10 +455,10 @@ public void CullInstancesEarly(uint3 global_invocation_id : SV_DispatchThreadID)
     }
 
     TextureRef depth_pyramid = { GetPassHeader().y };
-    bool is_prepass = (constants.batches[instance.batch].flags & BATCH_FLAGS_OPAQUE_BIT) != 0u;
+    bool is_prepass = IsInPrepass(constants.batches[instance.batch]);
     if (is_prepass && (depth_pyramid.id == 0u || !IsOccluded(view, instance, mesh, depth_pyramid, constants.depth_pyramid_levels, true)))
     {
-        keep_instance(constants, EARLY_LIST, instance_index, instance, GetInstanceIndices(view, constants, instance, mesh, true, 1.0, constants.proxy_magnification));
+        keep_instance(constants, EARLY_LIST, instance_index, instance, GetInstanceIndices(view, constants, instance, mesh, true, 1.0, CAMERA_PROXY_MAGNIFICATION));
         return;
     }
 
@@ -450,7 +479,7 @@ public void CullInstancesEarly(uint3 global_invocation_id : SV_DispatchThreadID)
 }
 
 // The late culling of the main view: each queued instance that this frame's depth pyramid does not occlude draws in
-// the late list.
+// the late list. The late prepass draws those of the prepass batches, and the renderer's transparency the others.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 public void CullInstancesLate(uint3 global_invocation_id : SV_DispatchThreadID)
@@ -468,7 +497,7 @@ public void CullInstancesLate(uint3 global_invocation_id : SV_DispatchThreadID)
     if (IsOccluded(view, instance, mesh, depth_pyramid, constants.depth_pyramid_levels, false))
         return;
 
-    keep_instance(constants, LATE_LIST, instance_index, instance, GetInstanceIndices(view, constants, instance, mesh, true, 1.0, constants.proxy_magnification));
+    keep_instance(constants, LATE_LIST, instance_index, instance, GetInstanceIndices(view, constants, instance, mesh, true, 1.0, CAMERA_PROXY_MAGNIFICATION));
 }
 
 // Bittner et al.'s shadow caster culling (GpuCulling/ReceiverMask.slang): whether the light-space bounding rectangle of
@@ -512,7 +541,7 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     GpuInstance instance = constants.instances[instance_index];
     bool is_kept = light_view < constants.shadow_view_count
         ? (instance.flags & MESH_FLAGS_SHADOW_CASTER_BIT) != 0u
-        : (constants.batches[instance.batch].flags & BATCH_FLAGS_OPAQUE_BIT) != 0u;
+        : IsInPrepass(constants.batches[instance.batch]);
     if (!is_kept)
     {
         drop_instance(constants, list, instance_index);
@@ -551,16 +580,17 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     // The levels of detail of an orthographic view of the sun follow its texels: a level whose error is under a texel
     // of the map draws the same map, as meshoptimizer's README picks a level by the pixel of the view that it draws
     // into. A view of a point or spot light has the finest texel, so it draws each caster at its finest level: its map
-    // is kept across frames. A view with a texel of 0 follows the main view's camera. A shadow view takes its
-    // casters SHADOW_LOD_BIAS times coarser, and switches to their proxies that much sooner. It never magnifies an
-    // proxy: the camera's proxy_magnification does not reach the shadow maps.
+    // is kept across frames. A view with a texel of 0 follows the main view's camera. A shadow view takes its casters
+    // SHADOW_LOD_BIAS times coarser, and switches to their proxies that much sooner. The camera's
+    // CAMERA_PROXY_MAGNIFICATION does not reach the shadow maps. An auxiliary view has no proxies, so each of its
+    // instances takes the level of its mesh.
     GpuView view = LoadConstants<GpuView>(constants.view);
     bool has_proxy = light_view < constants.shadow_view_count;
     float bias = has_proxy ? SHADOW_LOD_BIAS : 1.0;
+    bool follows_camera = light_view < constants.masked_view_count || light_view >= constants.shadow_view_count;
     InstanceIndices indices = texel > 0.0
-        ? GetInstanceIndicesForTexel(view, constants, instance, mesh, texel * bias, light_view < constants.masked_view_count || light_view >= constants.shadow_view_count)
+        ? GetInstanceIndicesForTexel(view, constants, instance, mesh, texel * bias, has_proxy, follows_camera)
         : GetInstanceIndices(view, constants, instance, mesh, has_proxy, bias, 1.0);
-    indices.isProxy = indices.isProxy && has_proxy;
     keep_instance(constants, list, instance_index, instance, indices);
 }
 

@@ -1,42 +1,33 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Graphics;
+using Magic.DeferredRendering;
+using Magic.GpuCulling;
+using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Resources;
+using Magic.Graphics.Shaders;
+using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
+using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Utils;
 
 namespace Magic.SkyOcclusion;
 
 /// <summary>
-/// What the first step takes for each view: the view.
-/// </summary>
-public readonly record struct SkyOcclusionViewInputs(RenderView View, GpuScene Scene);
-
-/// <summary>
-/// What the second step takes for each view: the view, the scene, the view from above of the first step, the draws that
-/// the culling kept for it, and the surfaces that the prepass drew, with the transparency's layers.
-/// </summary>
-public readonly record struct SkyOcclusionInputs(
-    GBuffer GBuffer,
-    GpuScene Scene,
-    AuxiliaryViews Views,
-    DrawLists Draws,
-    DrawnSurfaces Surfaces
-);
-
-/// <summary>
 /// The World Ambient Occlusion of Assassin's Creed (Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather and
 /// Atmospheric Effects", Ubisoft, 2014, slides 41 to 43; St-Amour, "Rendering Assassin's Creed III", GDC 2013): the
-/// depth of the scene from above, blurred, gives the height of what covers each point, and the sky's light fades under
-/// it. The gem writes the part of the sky that each surface sees into the image <see cref="SurfaceImages.EnvironmentVisibility"/>,
-/// which the shading reads.
+/// depth of the world from above, blurred, gives the height of what covers each point, and the sky's light fades under
+/// it. The gem writes the part of the sky that each surface sees into the image
+/// <see cref="SurfaceImages.EnvironmentVisibility"/>, which the shading reads.
 /// </summary>
 /// <remarks>
 /// The talk renders the depth from above offline, for a static world. Here it is drawn around the camera, through the
-/// culling, as the sun's cascades are, and drawn again when the camera moves <see cref="RedrawDistance"/>
-/// from where it was drawn, when the scene's instances are replaced or change in count, when an instance moves within the map, or when the map was not drawn
-/// in the frame before. Between redraws the map keeps its heights, and the views step gives the culling no view. The
-/// talk gives no numbers, so they are Magic's: the size of the map is a setting, the redraw distance a constant here,
-/// and the offset along the normal and the fade constants of <c>SkyOcclusion/Occlusion.slang</c>.
+/// culling, as the sun's cascades are, and drawn again when the camera moves <see cref="RedrawDistance"/> from where
+/// it was drawn, when the world's instances are replaced or change in count, when an instance moves within the map,
+/// or when the map was not drawn in the frame before. Between redraws the map keeps its heights, and the views step
+/// gives the culling no view. The talk gives no numbers, so they are Magic's: the size of the map is a setting, the
+/// redraw distance a constant here, and the offset along the normal and the fade constants of
+/// <c>SkyOcclusion/Occlusion.slang</c>.
 /// </remarks>
 public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, IRenderFrom<SkyOcclusionInputs>
 {
@@ -55,15 +46,18 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     /// </summary>
     private const float RedrawDistance = 16;
 
+    /// <summary>
+    /// The stage of the passes that write the sky's visibility of the surfaces: after
+    /// <see cref="DeferredStage.Lighting"/>, where the other gems write the image, and before the light pass. So the
+    /// gem reads their writes, in any order of the gems.
+    /// </summary>
+    private static readonly RenderStage _visibilityStage = new(80);
+
     private readonly SkyOcclusionSettings _settings;
 
-    private readonly IGraphicsApi _gpu;
+    private readonly GpuResources _gpu;
 
-    private readonly ShaderEntry _vertex;
-
-    private readonly ShaderEntry _depthPixel;
-
-    private readonly ShaderEntry _maskedDepthPixel;
+    private readonly DepthShaders _depthShaders;
 
     private readonly ShaderEntry _blurX;
 
@@ -75,27 +69,24 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
 
     private readonly ShaderEntry _skyVisibility;
 
-    private readonly Dictionary<(ShaderTypeArgument, bool), DrawShaders> _shaders = [];
-
     /// <summary>
     /// What each view holds of its view from above this frame, by its index.
     /// </summary>
     private readonly List<ViewState> _views = [];
 
-    private readonly IndirectRange[] _ranges = new IndirectRange[1];
-
-    internal Renderer(SkyOcclusionSettings settings, Assets assets, IGraphicsApi gpu)
+    internal Renderer(SkyOcclusionSettings settings, Assets assets, GpuResources gpu)
     {
         _settings = settings;
         _gpu = gpu;
-        _vertex = PassShaders.GetEntry(assets, "SkyOcclusion/DrawHeights", "DrawHeightVertex", ShaderStage.Vertex);
-        _depthPixel = PassShaders.GetEntry(assets, "Shading/Depth", "DrawDepthPixel", ShaderStage.Pixel);
-        _maskedDepthPixel = PassShaders.GetEntry(assets, "Shading/Depth", "DrawMaskedDepthPixel", ShaderStage.Pixel);
-        _blurX = PassShaders.GetEntry(assets, "SkyOcclusion/BlurHeights", "cs_blur_heights_x");
-        _blurY = PassShaders.GetEntry(assets, "SkyOcclusion/BlurHeights", "cs_blur_heights_y");
-        _bakeHorizons = PassShaders.GetEntry(assets, "SkyOcclusion/BakeHorizons", "cs_bake_horizons");
-        _screenVisibility = PassShaders.GetEntry(assets, "SkyOcclusion/ScreenVisibility", "cs_screen_visibility");
-        _skyVisibility = PassShaders.GetEntry(assets, "SkyOcclusion/ScreenVisibility", "cs_sky_visibility");
+        _depthShaders = new DepthShaders(
+            assets,
+            ShaderEntry.Create(assets, "SkyOcclusion/DrawHeights", "DrawHeightVertex", ShaderStage.Vertex)
+        );
+        _blurX = ShaderEntry.Create(assets, "SkyOcclusion/BlurHeights", "BlurHeightsX");
+        _blurY = ShaderEntry.Create(assets, "SkyOcclusion/BlurHeights", "BlurHeightsY");
+        _bakeHorizons = ShaderEntry.Create(assets, "SkyOcclusion/BakeHorizons", "BakeHorizons");
+        _screenVisibility = ShaderEntry.Create(assets, "SkyOcclusion/ScreenVisibility", "WriteScreenVisibility");
+        _skyVisibility = ShaderEntry.Create(assets, "SkyOcclusion/ScreenVisibility", "WriteSkyVisibility");
     }
 
     /// <summary>
@@ -108,26 +99,26 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         float extent = _settings.Extent;
         float texel = extent / _settings.Size;
         Vector3 camera = input.View.Matrices.Position;
-        GpuScene scene = input.Scene;
+        GpuWorld world = input.World;
         // An instance that moved outside the map leaves its heights as they are.
-        if (scene.MovedVersion != state.MovedVersion)
+        if (world.MovedVersion != state.MovedVersion)
         {
-            state.MovedVersion = scene.MovedVersion;
+            state.MovedVersion = world.MovedVersion;
             Vector2 mapMax = state.WorldMin + new Vector2(state.Drawn.Extent);
             bool isInMap =
-                scene.MovedMax.X >= state.WorldMin.X
-                && scene.MovedMin.X <= mapMax.X
-                && scene.MovedMax.Z >= state.WorldMin.Y
-                && scene.MovedMin.Z <= mapMax.Y;
+                world.MovedMax.X >= state.WorldMin.X
+                && world.MovedMin.X <= mapMax.X
+                && world.MovedMax.Z >= state.WorldMin.Y
+                && world.MovedMin.Z <= mapMax.Y;
             if (isInMap)
                 state.MovesInMap++;
         }
 
-        DrawnMap map = new(_settings.Size, extent, scene.InstanceCount, scene.InstancesVersion, state.MovesInMap);
+        DrawnMap map = new(_settings.Size, extent, world.InstanceCount, world.InstancesVersion, state.MovesInMap);
         state.IsRedrawn =
             state.Drawn != map
-            || scene.IsWorldNew
-            || input.View.FrameCount != state.DrawnFrame + 1
+            || world.IsNew
+            || !state.DrawnFrame.IsFrameBefore(input.View.FrameCount)
             || Vector3.Distance(camera, state.DrawnCamera) >= RedrawDistance;
         state.Camera = camera;
         if (!state.IsRedrawn)
@@ -148,7 +139,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         state.ClipFromWorld[0] = clipFromWorld;
 
         // Without its top: what is higher than the top of the view is drawn at the top, as the depth is clamped.
-        state.Frustums[0] = FrustumPlanes.FromClipFromWorld(clipFromWorld).WithoutNear();
+        state.Frustums[0] = GpuFrustum.FromClipFromWorld(clipFromWorld).WithoutNear();
         state.TexelSizes[0] = texel;
         state.WorldMin = center - new Vector2(extent / 2);
         state.Top = top;
@@ -157,24 +148,25 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     }
 
     /// <summary>
-    /// The draw step: the depth from above, its heights blurred, and the constants that the shading reads.
+    /// The draw step: the depth from above, its heights blurred and their horizons, and the part of the sky that each
+    /// surface of the view sees, in the image that the shading reads.
     /// </summary>
     public void Render(in RenderFrame frame, RenderGraph graph, in SkyOcclusionInputs input)
     {
-        GpuState shaderState = _gpu.GetState(
-            _vertex,
-            _depthPixel,
-            _blurX,
-            _blurY,
-            _bakeHorizons,
-            _screenVisibility,
-            _skyVisibility
-        );
-        if (shaderState == GpuState.Failed)
-            frame.Fail(RenderFailure.Shader, "The sky's occlusion is not drawn", "a shader of the gem was not built.");
-
+        DrawShaders depthShaders = GetShaders(default);
         ViewState state = GetState(frame.View);
-        if (shaderState != GpuState.Ready)
+        if (
+            !_gpu.IsReady(
+                frame,
+                depthShaders.Vertex,
+                depthShaders.Pixel,
+                _blurX,
+                _blurY,
+                _bakeHorizons,
+                _screenVisibility,
+                _skyVisibility
+            )
+        )
         {
             state.Drawn = default;
 
@@ -183,194 +175,118 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
 
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
-        GpuScene scene = input.Scene;
+        GpuWorld world = input.World;
         DrawLists draws = input.Draws;
         int size = _settings.Size;
-        Result<GpuTexture> depth = _gpu.GetTransientTexture(
-            new TextureDescription(
-                "Sky occlusion depth",
-                size,
-                size,
-                GpuFormat.D32Sfloat,
-                TextureUsages.DepthTarget | TextureUsages.Sampled
-            ),
-            view.Index
+        TextureDescription depthMap = new(
+            "Sky occlusion depth",
+            size,
+            size,
+            GpuFormat.D32Sfloat,
+            TextureUsages.DepthTarget | TextureUsages.Sampled
         );
-        Result<GpuTexture> across = _gpu.GetTransientTexture(
-            new TextureDescription("Sky occlusion heights across", size, size, GpuFormat.R32Sfloat),
-            view.Index
+        TextureDescription heightMap = new("Sky occlusion heights", size, size, GpuFormat.R32Sfloat);
+        TextureDescription horizonMap = new("Sky occlusion horizons first", size, size, GpuFormat.R16G16B16A16Sfloat);
+        GpuTexture depth = _gpu.GetTransientTexture(frame, depthMap);
+        GpuTexture across = _gpu.GetTransientTexture(frame, heightMap with { Name = "Sky occlusion heights across" });
+        GpuTexture heights = _gpu.GetTexture(frame, heightMap);
+        GpuTexture solidDepth = _gpu.GetTransientTexture(frame, depthMap with { Name = "Sky occlusion solid depth" });
+        GpuTexture solidHeights = _gpu.GetTexture(frame, heightMap with { Name = "Sky occlusion solid heights" });
+        GpuTexture rawSolidHeights = _gpu.GetTexture(
+            frame,
+            heightMap with
+            {
+                Name = "Sky occlusion raw solid heights",
+            }
         );
-        Result<GpuTexture> heights = _gpu.GetTexture(
-            new TextureDescription("Sky occlusion heights", size, size, GpuFormat.R32Sfloat),
-            view.Index
-        );
-        Result<GpuTexture> solidDepth = _gpu.GetTransientTexture(
-            new TextureDescription(
-                "Sky occlusion solid depth",
-                size,
-                size,
-                GpuFormat.D32Sfloat,
-                TextureUsages.DepthTarget | TextureUsages.Sampled
-            ),
-            view.Index
-        );
-        Result<GpuTexture> solidHeights = _gpu.GetTexture(
-            new TextureDescription("Sky occlusion solid heights", size, size, GpuFormat.R32Sfloat),
-            view.Index
-        );
-        Result<GpuTexture> rawSolidHeights = _gpu.GetTexture(
-            new TextureDescription("Sky occlusion raw solid heights", size, size, GpuFormat.R32Sfloat),
-            view.Index
-        );
-        Result<GpuTexture> horizonsFirst = _gpu.GetTexture(
-            new TextureDescription("Sky occlusion horizons first", size, size, GpuFormat.R16G16B16A16Sfloat),
-            view.Index
-        );
-        Result<GpuTexture> horizonsLast = _gpu.GetTexture(
-            new TextureDescription("Sky occlusion horizons last", size, size, GpuFormat.R16G16B16A16Sfloat),
-            view.Index
-        );
+        GpuTexture horizonsFirst = _gpu.GetTexture(frame, horizonMap);
+        GpuTexture horizonsLast = _gpu.GetTexture(frame, horizonMap with { Name = "Sky occlusion horizons last" });
+
         // A texel of the half-size map stands for 2 by 2 pixels of the view.
         int screenWidth = (view.Size.Width + 1) / 2;
         int screenHeight = (view.Size.Height + 1) / 2;
-        Result<GpuTexture> screenVisibility = _gpu.GetTransientTexture(
-            new TextureDescription(
-                "Sky occlusion screen visibility",
-                screenWidth,
-                screenHeight,
-                GpuFormat.R16G16Sfloat
-            ),
-            view.Index
+        GpuTexture screenVisibility = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription("Sky occlusion screen visibility", screenWidth, screenHeight, GpuFormat.R16G16Sfloat)
         );
-        Result<GpuBuffer> screenConstants = _gpu.GetBuffer(
-            new BufferDescription("Sky visibility constants", Marshal.SizeOf<ScreenVisibilityConstants>()),
-            view.Index
+        GpuBuffer viewRow = _gpu.GetBuffer(
+            frame,
+            new BufferDescription("Sky occlusion view", Marshal.SizeOf<GpuView>())
         );
-        Result<GpuBuffer> viewRow = _gpu.GetBuffer(
-            new BufferDescription("Sky occlusion view", Marshal.SizeOf<GpuView>()),
-            view.Index
+        GpuBuffer drawConstants = _gpu.GetBuffer(
+            frame,
+            new BufferDescription("Sky occlusion draw constants", Marshal.SizeOf<DrawConstants>())
         );
-        Result<GpuBuffer> drawConstants = _gpu.GetBuffer(
-            new BufferDescription("Sky occlusion draw constants", Marshal.SizeOf<DrawConstants>()),
-            view.Index
+        GpuBuffer blurConstants = _gpu.GetBuffer(
+            frame,
+            new BufferDescription("Sky occlusion blur constants", Marshal.SizeOf<BlurHeightsConstants>())
         );
-        Result<GpuBuffer> blurConstants = _gpu.GetBuffer(
-            new BufferDescription("Sky occlusion blur constants", Marshal.SizeOf<BlurConstants>()),
-            view.Index
+        GpuBuffer solidBlurConstants = _gpu.GetBuffer(
+            frame,
+            new BufferDescription("Sky occlusion solid blur constants", Marshal.SizeOf<BlurHeightsConstants>())
         );
-        Result<GpuBuffer> solidBlurConstants = _gpu.GetBuffer(
-            new BufferDescription("Sky occlusion solid blur constants", Marshal.SizeOf<BlurConstants>()),
-            view.Index
-        );
-        Result<GpuBuffer> occlusionConstants = _gpu.GetBuffer(
-            new BufferDescription("Sky occlusion constants", Marshal.SizeOf<SkyOcclusionConstants>()),
-            view.Index
-        );
-        Result<GpuSampler> linearClamp = _gpu.GetSampler(Samplers.LinearClamp);
-        Result found = Result.FindFailure(
-            depth,
-            across,
+        SkyOcclusionConstants occlusion = new()
+        {
+            Heights = heights.Id,
+            SolidHeights = solidHeights.Id,
+            HeightFilter = _gpu.GetSampler(frame, Samplers.LinearClamp).Id,
+            WorldMin = state.WorldMin,
+            InverseExtent = 1 / _settings.Extent,
+            RawSolidHeights = rawSolidHeights.Id,
+            Size = (uint)size,
+            HorizonsFirst = horizonsFirst.Id,
+            HorizonsLast = horizonsLast.Id,
+            ScreenVisibility = screenVisibility.Id,
+        };
+        GpuBuffer occlusionConstants = _gpu.GetConstants(frame, "Sky occlusion constants", occlusion);
+        ScreenVisibilityConstants screen = new()
+        {
+            View = view.Row.Id,
+            Depth = gbuffer.Depth.Id,
+            Occlusion = occlusionConstants.Id,
+            Target = screenVisibility.Id,
+            Normal = gbuffer.Normal.Id,
+            Layers = gbuffer.Layers.Id,
+        };
+        GpuBuffer screenConstants = _gpu.GetConstants(frame, "Sky visibility constants", screen);
+        ReadOnlySpan<GpuResource> reads =
+        [
+            occlusionConstants,
             heights,
-            solidDepth,
             solidHeights,
             rawSolidHeights,
             horizonsFirst,
             horizonsLast,
             screenVisibility,
-            screenConstants,
-            viewRow,
-            drawConstants,
-            blurConstants,
-            solidBlurConstants,
-            occlusionConstants,
-            linearClamp
-        );
-        if (!found.Ok)
-        {
-            state.Drawn = default;
-            frame.Fail(RenderFailure.Resource, "The sky's occlusion is not drawn", found.Error);
-
-            return;
-        }
-
-        SkyOcclusionConstants occlusion = new()
-        {
-            Heights = heights.Value.Id,
-            SolidHeights = solidHeights.Value.Id,
-            HeightFilter = linearClamp.Value.Id,
-            WorldMin = state.WorldMin,
-            InverseExtent = 1 / _settings.Extent,
-            RawSolidHeights = rawSolidHeights.Value.Id,
-            Size = (uint)size,
-            HorizonsFirst = horizonsFirst.Value.Id,
-            HorizonsLast = horizonsLast.Value.Id,
-            ScreenVisibility = screenVisibility.Value.Id,
-        };
-        ScreenVisibilityConstants screen = new()
-        {
-            View = view.Row.Id,
-            Depth = view.Depth.Id,
-            Occlusion = occlusionConstants.Value.Id,
-            Target = screenVisibility.Value.Id,
-            Width = (uint)view.Size.Width,
-            Height = (uint)view.Size.Height,
-            Normals = gbuffer.Normals.Id,
-            Layers = input.Surfaces.LayersId,
-        };
-        ReadOnlySpan<GpuResource> reads =
-        [
-            occlusionConstants.Value,
-            heights.Value,
-            solidHeights.Value,
-            rawSolidHeights.Value,
-            horizonsFirst.Value,
-            horizonsLast.Value,
-            screenVisibility.Value,
         ];
 
-        // The map keeps the heights it drew: only the constants that the shading reads are sent again.
-        if (!state.IsRedrawn)
+        // A map that is drawn again sends the constants of its draws. A map that is kept sends none.
+        if (state.IsRedrawn)
         {
-            state.DrawnFrame = view.FrameCount;
-            if (graph.Upload(occlusionConstants.Value, [occlusion]) && graph.Upload(screenConstants.Value, [screen]))
+            DrawConstants constants = new()
             {
-                DrawSkyVisibility(graph, input, reads, screenConstants.Value, screenWidth, screenHeight);
-
-                return;
-            }
-
-            state.Drawn = default;
-            frame.FailUpload("The sky's occlusion is not drawn");
-
-            return;
-        }
-
-        DrawConstants constants = new()
-        {
-            View = viewRow.Value.Id,
-            Scene = scene.Constants.Id,
-            FrameCount = view.FrameCount,
-            InstanceSlots = draws.Slots.Id,
-        };
-        BlurConstants blur = new()
-        {
-            Depth = depth.Value.Id,
-            Across = across.Value.Id,
-            Heights = heights.Value.Id,
-            Raw = 0,
-            Size = (uint)size,
-            Top = state.Top,
-            DepthRange = Depth,
-        };
-        BlurConstants solidBlur = blur with
-        {
-            Depth = solidDepth.Value.Id,
-            Heights = solidHeights.Value.Id,
-            Raw = rawSolidHeights.Value.Id,
-        };
-        bool isSent =
-            graph.Upload(
-                viewRow.Value,
+                View = viewRow.Id,
+                World = world.Constants.Id,
+                InstanceSlots = draws.Slots.Id,
+            };
+            BlurHeightsConstants blur = new()
+            {
+                Depth = depth.Id,
+                Across = across.Id,
+                Heights = heights.Id,
+                Raw = 0,
+                Size = (uint)size,
+                Top = state.Top,
+                DepthRange = Depth,
+            };
+            BlurHeightsConstants solidBlur = blur with
+            {
+                Depth = solidDepth.Id,
+                Heights = solidHeights.Id,
+                Raw = rawSolidHeights.Id,
+            };
+            _gpu.Upload(
+                viewRow,
                 [
                     GpuView.CreateStill(
                         state.ViewFromWorld,
@@ -381,76 +297,55 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                         view.FrameCount
                     ),
                 ]
-            )
-            && graph.Upload(drawConstants.Value, [constants])
-            && graph.Upload(blurConstants.Value, [blur])
-            && graph.Upload(solidBlurConstants.Value, [solidBlur])
-            && graph.Upload(occlusionConstants.Value, [occlusion])
-            && graph.Upload(screenConstants.Value, [screen]);
-        if (!isSent)
+            );
+            _gpu.Upload(drawConstants, [constants]);
+            _gpu.Upload(blurConstants, [blur]);
+            _gpu.Upload(solidBlurConstants, [solidBlur]);
+        }
+
+        if (frame.LacksResource)
         {
             state.Drawn = default;
-            frame.FailUpload("The sky's occlusion is not drawn");
 
             return;
         }
 
-        // The heights of everything, and of the solid surfaces alone: a porous surface fades from the solid surfaces
-        // to everything, and the march reads the solid surfaces before the blur.
-        DrawHeights(graph, input, depth.Value, viewRow.Value, drawConstants.Value, false);
-        Blur(graph, blurConstants.Value, depth.Value, across.Value, heights.Value, GpuTexture.None, size);
-        DrawHeights(graph, input, solidDepth.Value, viewRow.Value, drawConstants.Value, true);
-        Blur(
-            graph,
-            solidBlurConstants.Value,
-            solidDepth.Value,
-            across.Value,
-            solidHeights.Value,
-            rawSolidHeights.Value,
-            size
-        );
-        // The horizons of each texel in the open, which the shading reads in place of a march for each pixel.
-        graph
-            .Compute(
-                "Sky occlusion horizons",
-                _bakeHorizons,
-                new GpuConstants(occlusionConstants.Value.Id),
-                RenderStage.Lighting
-            )
-            .Reads(occlusionConstants.Value, rawSolidHeights.Value)
-            .Writes(horizonsFirst.Value, horizonsLast.Value)
-            .DispatchOver(size, size);
+        if (state.IsRedrawn)
+        {
+            // The heights of everything, and of the solid surfaces alone: a porous surface fades from the solid
+            // surfaces to everything, and the march reads the solid surfaces before the blur.
+            DrawHeights(graph, input, depth, viewRow, drawConstants, false);
+            Blur(graph, blurConstants, depth, across, heights, GpuTexture.None, size);
+            DrawHeights(graph, input, solidDepth, viewRow, drawConstants, true);
+            Blur(graph, solidBlurConstants, solidDepth, across, solidHeights, rawSolidHeights, size);
+            // The horizons of each texel in the open, which a point in the open reads in place of a march of its own.
+            graph
+                .Compute(
+                    "Sky occlusion horizons",
+                    _bakeHorizons,
+                    new GpuConstants(occlusionConstants.Id),
+                    DeferredStage.Lighting
+                )
+                .Reads(occlusionConstants, rawSolidHeights)
+                .Writes(horizonsFirst, horizonsLast)
+                .DispatchOver(size, size);
 
-        state.Drawn = new DrawnMap(
-            size,
-            _settings.Extent,
-            scene.InstanceCount,
-            scene.InstancesVersion,
-            state.MovesInMap
-        );
-        state.DrawnCamera = state.Camera;
-        state.DrawnFrame = view.FrameCount;
-        DrawSkyVisibility(graph, input, reads, screenConstants.Value, screenWidth, screenHeight);
-    }
+            state.Drawn = new DrawnMap(
+                size,
+                _settings.Extent,
+                world.InstanceCount,
+                world.InstancesVersion,
+                state.MovesInMap
+            );
+            state.DrawnCamera = state.Camera;
+        }
 
-    /// <summary>
-    /// Makes the half-size map of the part of the sky that each solid surface of the view sees, from the depths of
-    /// the prepass and the maps in <paramref name="reads"/>. Then writes the part of the sky that each surface of the
-    /// view sees, the transparency's layers too, into the image that the shading reads.
-    /// </summary>
-    private void DrawSkyVisibility(
-        RenderGraph graph,
-        in SkyOcclusionInputs input,
-        ReadOnlySpan<GpuResource> reads,
-        GpuBuffer screenConstants,
-        int width,
-        int height
-    )
-    {
-        GBuffer gbuffer = input.GBuffer;
-        RenderView view = gbuffer.View;
-        // The half-size pass reads what the earlier writes of the image left, to skip the surfaces that they leave
-        // none of the sky's light. The full pass multiplies into them.
+        state.DrawnFrame = new LastRun(view.FrameCount);
+
+        // The half-size map of the part of the sky that each solid surface of the view sees, from the depths of the
+        // prepass and the maps. Then the part of the sky that each surface of the view sees, the transparency's layers
+        // too, goes into the image that the shading reads. The half-size pass reads what the earlier writes of the
+        // image left, to skip the surfaces that they leave none of the sky's light. The full pass multiplies into them.
         ImageRef earlier = graph.ReadEarlier(SurfaceImages.EnvironmentVisibility, view.Size);
         ImageRef image = graph.Write(SurfaceImages.EnvironmentVisibility, view.Size);
         if (earlier.IsNone || image.IsNone)
@@ -461,24 +356,24 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                 "Screen sky visibility",
                 _screenVisibility,
                 new GpuConstants(screenConstants.Id, earlier.Table.Id, earlier.Slot, earlier.Write),
-                RenderStage.Lighting
+                _visibilityStage
             )
-            .Reads(screenConstants, view.Row, view.Depth, gbuffer.Normals)
+            .Reads(screenConstants, view.Row, gbuffer.Depth, gbuffer.Normal)
             .Reads(reads[..6])
             .Writes(reads[6])
             .Writes(earlier)
-            .DispatchOver(width, height);
+            .DispatchOver(screenWidth, screenHeight);
 
         graph
             .Compute(
                 "Sky visibility of the surfaces",
                 _skyVisibility,
                 new GpuConstants(screenConstants.Id, image.Table.Id, image.Slot, image.Write),
-                RenderStage.Lighting
+                _visibilityStage
             )
-            .Reads(screenConstants, view.Row, view.Depth, gbuffer.Normals)
+            .Reads(screenConstants, view.Row, gbuffer.Depth, gbuffer.Normal)
             .Reads(reads)
-            .Reads(input.Surfaces.LayerReads)
+            .Reads(gbuffer.Layers)
             .Writes(image)
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
@@ -498,12 +393,12 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     )
     {
         graph
-            .Compute("Sky occlusion blur across", _blurX, new GpuConstants(blurConstants.Id), RenderStage.Lighting)
+            .Compute("Sky occlusion blur across", _blurX, new GpuConstants(blurConstants.Id), DeferredStage.Lighting)
             .Reads(blurConstants, depth)
             .Writes(across, raw)
             .DispatchOver(size, size);
         graph
-            .Compute("Sky occlusion blur down", _blurY, new GpuConstants(blurConstants.Id), RenderStage.Lighting)
+            .Compute("Sky occlusion blur down", _blurY, new GpuConstants(blurConstants.Id), DeferredStage.Lighting)
             .Reads(blurConstants, across)
             .Writes(heights)
             .DispatchOver(size, size);
@@ -512,7 +407,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     /// <summary>
     /// Draws the opaque and masked batches that the culling kept for the view from above into its depth, the first
     /// clearing it, or with <paramref name="isSolidOnly"/> those whose material is not porous. The talk renders the
-    /// scene's depth whole, so both sides of each face draw.
+    /// world's depth whole, so both sides of each face draw.
     /// </summary>
     private void DrawHeights(
         RenderGraph graph,
@@ -523,33 +418,21 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         bool isSolidOnly
     )
     {
-        GpuScene scene = input.Scene;
+        GpuWorld world = input.World;
         DrawLists draws = input.Draws;
         int list = draws.FirstAuxiliaryList;
-        ReadOnlySpan<GpuResource> reads =
-        [
-            drawConstants,
-            viewRow,
-            scene.Constants,
-            scene.Vertices,
-            scene.Instances,
-            scene.Meshes,
-            scene.Materials,
-            draws.Slots,
-        ];
         // The header's y tells the vertex stage to drop the porous instances.
         GpuConstants header = new(drawConstants.Id, isSolidOnly ? 1u : 0u);
-        ReadOnlySpan<SceneBatch> batches = scene.Batches.Span;
+        ReadOnlySpan<DrawBatch> batches = world.Batches.Span;
         bool isCleared = false;
         for (int i = 0; i < batches.Length; i++)
         {
-            SceneBatch batch = batches[i];
+            DrawBatch batch = batches[i];
             if (batch.Phase is not (BatchPhase.Opaque or BatchPhase.Masked))
                 continue;
 
             TargetLoad load = isCleared ? TargetLoad.Keep : TargetLoad.Clear;
             isCleared = true;
-            _ranges[0] = draws.GetRange(list, i, batch);
             graph
                 .Draw(
                     batch.Phase == BatchPhase.Masked ? "Sky occlusion depth masked" : "Sky occlusion depth",
@@ -559,10 +442,11 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                         Depth = new GpuTarget { Texture = depth, Load = load },
                     },
                     header,
-                    RenderStage.LightViews
+                    CullStage.LightViews
                 )
-                .Reads(reads)
-                .DrawIndexedIndirectCount(draws.Indices, draws.Arguments, draws.Counts, _ranges);
+                .Reads(drawConstants, viewRow, draws.Slots)
+                .Reads(world.Constants)
+                .DrawBatch(draws, list, i, batch);
         }
 
         // With no batch to draw, the depth is still cleared, so that nothing covers any point.
@@ -577,33 +461,16 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                         Depth = new GpuTarget { Texture = depth, Load = TargetLoad.Clear },
                     },
                     header,
-                    RenderStage.LightViews
+                    CullStage.LightViews
                 )
                 .DrawIndexed(draws.Indices, []);
         }
     }
 
     /// <summary>
-    /// The shaders of a batch's draws: only a masked batch evaluates its material, to cut out its holes.
+    /// The shaders of a batch's draws: both sides of each triangle, with the depth clamped.
     /// </summary>
-    private DrawShaders GetShaders(in SceneBatch batch)
-    {
-        bool isMasked = batch.Phase == BatchPhase.Masked;
-        (ShaderTypeArgument, bool) key = (isMasked ? batch.Material : default, isMasked);
-        if (_shaders.TryGetValue(key, out DrawShaders shaders))
-            return shaders;
-
-        ShaderEntry pixel = isMasked ? _maskedDepthPixel with { TypeArguments = [batch.Material] } : _depthPixel;
-        shaders = new DrawShaders(_vertex, pixel)
-        {
-            Depth = DepthMode.TestAndWrite,
-            Cull = CullMode.None,
-            DepthClamp = true,
-        };
-        _shaders[key] = shaders;
-
-        return shaders;
-    }
+    private DrawShaders GetShaders(in DrawBatch batch) => _depthShaders.Get(batch, CullMode.None, true);
 
     private ViewState GetState(int view)
     {
@@ -634,7 +501,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     {
         public readonly Matrix4x4[] ClipFromWorld = new Matrix4x4[1];
 
-        public readonly FrustumPlanes[] Frustums = new FrustumPlanes[1];
+        public readonly GpuFrustum[] Frustums = new GpuFrustum[1];
 
         public readonly float[] TexelSizes = new float[1];
 
@@ -664,7 +531,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         public Vector3 DrawnCamera;
 
         /// <summary>
-        /// The scene's count of the frames in which an instance moved, as of the last frame.
+        /// The world's count of the frames in which an instance moved, as of the last frame.
         /// </summary>
         public uint MovedVersion;
 
@@ -674,59 +541,24 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         public uint MovesInMap;
 
         /// <summary>
-        /// The frame count of the last frame that drew the map or kept it.
+        /// The last frame that drew the map or kept it.
         /// </summary>
-        public uint DrawnFrame;
+        public LastRun DrawnFrame;
     }
 }
 
 /// <summary>
-/// The twin of <c>BlurConstants</c> in <c>SkyOcclusion/BlurHeights.slang</c>.
+/// What the views step takes for each view: the view, and the world whose instances the map holds.
 /// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct BlurConstants
-{
-    public uint Depth;
-    public uint Across;
-    public uint Heights;
-    public uint Size;
-    public float Top;
-    public float DepthRange;
-    public uint Raw;
-    public uint Pad;
-}
+public readonly record struct SkyOcclusionViewInputs(RenderView View, GpuWorld World);
 
 /// <summary>
-/// The twin of <c>SkyOcclusionConstants</c> in <c>SkyOcclusion/Occlusion.slang</c>: what the shading
-/// reads.
+/// What the draw step takes for each view: the G-buffer of the view, which the renderer drew, with the transparency's
+/// layers, the world, the view from above of the views step, and the draws that the culling kept for it.
 /// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct SkyOcclusionConstants
-{
-    public uint Heights;
-    public uint HeightFilter;
-    public Vector2 WorldMin;
-    public float InverseExtent;
-    public uint SolidHeights;
-    public uint RawSolidHeights;
-    public uint Size;
-    public uint HorizonsFirst;
-    public uint HorizonsLast;
-    public uint ScreenVisibility;
-}
-
-/// <summary>
-/// The twin of <c>ScreenVisibilityConstants</c> in <c>SkyOcclusion/ScreenVisibility.slang</c>.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct ScreenVisibilityConstants
-{
-    public uint View;
-    public uint Depth;
-    public uint Occlusion;
-    public uint Target;
-    public uint Width;
-    public uint Height;
-    public uint Normals;
-    public uint Layers;
-}
+public readonly record struct SkyOcclusionInputs(
+    GBuffer GBuffer,
+    GpuWorld World,
+    AuxiliaryViews Views,
+    DrawLists Draws
+);

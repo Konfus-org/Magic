@@ -9,7 +9,7 @@ import SkyOcclusion.Occlusion;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void cs_bake_horizons(uint3 id : SV_DispatchThreadID)
+public void BakeHorizons(uint3 id : SV_DispatchThreadID)
 {
     SkyOcclusionConstants constants = LoadConstants<SkyOcclusionConstants>();
     if (any(id.xy >= constants.size))

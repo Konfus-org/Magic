@@ -3,6 +3,7 @@
 // Apache-2.0 (THIRD-PARTY-NOTICES.md).
 module "Core/Output";
 import Core.Heap;
+import Core.Math;
 import Core.Pass;
 
 public struct FullscreenVaryings
@@ -40,25 +41,23 @@ public FullscreenVaryings DrawFullscreenVertex(uint vertex_index : SV_VertexID)
     return out;
 }
 
-// What the output shows, as OutputMode in Output.cs numbers it.
+// What the output shows, as OutputMode in OutputMode.cs numbers it.
 public enum OutputMode : uint
 {
     // The picture for the display, linear: the target encodes it.
     Display = 0,
     // The lit picture with no post effects: clamped.
     Clamped = 1,
-    // A part of the surface that the light pass wrote in place of the light.
-    Raw = 2,
-    // The prepass depth, white near and black at the far distance.
-    Depth = 3,
-    // The prepass motion.
-    Velocity = 4,
-    // A part of the surface that is a value and not a colour, such as the normal: stored in the sRGB target as it is,
-    // so a tool reads it back with no curve.
-    RawValue = 5,
+    // A depth, white near and black at the far distance.
+    Depth = 2,
+    // A motion in UV units.
+    Motion = 3,
+    // A value that is not a colour, such as a normal: stored in the sRGB target as it is, so a tool reads it back
+    // with no curve.
+    RawValue = 4,
 }
 
-// The twin of OutputConstants in Output.cs.
+// The twin of OutputConstants in OutputConstants.cs.
 public struct OutputConstants
 {
     public TextureRef source;
@@ -83,24 +82,22 @@ public float4 EncodeOutputPixel(FullscreenVaryings in) : SV_Target0
         return float4(saturate(source.rgb), 1.0);
     case OutputMode.Depth:
     {
-        // Reversed depth with no far plane: the view z is the near plane over the depth.
-        float view_z = source.r > 0.0 ? constants.near / source.r : constants.depth_far;
+        float view_z = source.r > 0.0 ? ToViewZ(source.r, constants.near) : constants.depth_far;
         return float4(float3(saturate(1.0 - view_z / constants.depth_far)), 1.0);
     }
-    case OutputMode.Velocity:
+    case OutputMode.Motion:
         return float4(saturate(abs(source.rg) * 50.0), 0.0, 1.0);
     case OutputMode.RawValue:
     {
         // The sRGB curve undone, so that the target's encode stores the value as it is.
-        float3 encoded = saturate(source.rgb);
-        return float4(select(encoded <= 0.04045, encoded / 12.92, pow((encoded + 0.055) / 1.055, 2.4)), 1.0);
+        return float4(DecodeSrgb(saturate(source.rgb)), 1.0);
     }
     default:
         return float4(source.rgb, 1.0);
     }
 }
 
-// The twin of CoverConstants in Output.cs: one colour over the window, premultiplied by its opacity.
+// One colour over the window, premultiplied by its opacity, which OutputStep.cs writes as one Vector4.
 public struct CoverConstants
 {
     public float4 color;

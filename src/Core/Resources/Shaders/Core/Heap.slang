@@ -8,7 +8,8 @@
 // stored one level at a time as a storage image: level n of texture t is storage slot t * LevelsPerTexture + n.
 module "Core/Heap";
 
-// The most of each the heap holds: VulkanHeap's constants.
+// The most of each the heap holds. This file owns the four values and the bindings below. The GPU provider's heap and
+// FailureBanner.slang repeat them, and must be the same.
 public static const uint HeapBuffers = 16384u;
 public static const uint HeapTextures = 4096u;
 public static const uint HeapSamplers = 256u;
@@ -17,7 +18,6 @@ public static const uint LevelsPerTexture = 16u;
 [[vk::binding(0, 0)]] RWByteAddressBuffer heapBuffers[];
 [[vk::binding(1, 0)]] Texture2D<float4> heapTextures2D[];
 [[vk::binding(4, 0)]] Texture3D<float4> heapTextures3D[];
-[[vk::binding(5, 0)]] Texture2D<uint> heapUintTextures2D[];
 [[vk::binding(6, 0)]] [[vk::image_format("unknown")]] RWTexture2D<float4> heapStorage2D[];
 [[vk::binding(8, 0)]] [[vk::image_format("unknown")]] RWTexture3D<float4> heapStorage3D[];
 [[vk::binding(10, 0)]] SamplerState heapSamplers[];
@@ -122,12 +122,6 @@ public struct TextureRef
         return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].Sample(sampler.Get(), uv);
     }
 
-    // A sample at the level that the derivatives of uv pick, moved by bias levels.
-    public float4 SampleBias(SamplerRef sampler, float2 uv, float bias)
-    {
-        return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].SampleBias(sampler.Get(), uv, bias);
-    }
-
     public float4 SampleLevel(SamplerRef sampler, float2 uv, float level)
     {
         return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].SampleLevel(sampler.Get(), uv, level);
@@ -158,17 +152,6 @@ public struct TextureRef
         uint levels;
         heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].GetDimensions(level, width, height, levels);
         return uint2(width, height);
-    }
-}
-
-// A 2D texture of unsigned integers, loaded texel by texel: ids, counts, packed words.
-public struct UintTextureRef
-{
-    public uint id;
-
-    public uint Load(uint2 texel, uint level)
-    {
-        return heapUintTextures2D[NonUniformResourceIndex(ClampTextureId(id))].Load(int3(texel, level));
     }
 }
 
@@ -209,30 +192,6 @@ public struct StorageRef
         uint height;
         heapStorage2D[NonUniformResourceIndex(ClampStorageSlot(id, level))].GetDimensions(width, height);
         return uint2(width, height);
-    }
-}
-
-// One level of a 3D texture as a storage image.
-public struct StorageVolumeRef
-{
-    public uint id;
-    public uint level;
-
-    public float4 Load(uint3 texel)
-    {
-        return heapStorage3D[NonUniformResourceIndex(ClampStorageSlot(id, level))][texel];
-    }
-
-    public void Store(uint3 texel, float4 value)
-    {
-        heapStorage3D[NonUniformResourceIndex(ClampStorageSlot(id, level))][texel] = value;
-    }
-
-    public uint3 GetSize()
-    {
-        uint3 size;
-        heapStorage3D[NonUniformResourceIndex(ClampStorageSlot(id, level))].GetDimensions(size.x, size.y, size.z);
-        return size;
     }
 }
 

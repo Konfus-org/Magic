@@ -1,25 +1,23 @@
 // The lighting: each opaque and masked surface of the prepass in one deferred pass, and each layer of the transparency
-// (DeferredRendering/Transparency.slang), lit by the clustered lights, the sky and the light that bounces. A port of the fragment of Bevy's
-// crates/bevy_pbr/src/render/pbr.wesl with pbr_input_from_standard_material of
+// (DeferredRendering/Transparency.slang), lit by the clustered lights, the sky and the light that bounces. A port of
+// the fragment of Bevy's crates/bevy_pbr/src/render/pbr.wesl with pbr_input_from_standard_material of
 // crates/bevy_pbr/src/render/pbr_fragment.wesl, and of crates/bevy_pbr/src/deferred/deferred_lighting.wesl with
 // pbr_input_from_deferred_gbuffer of crates/bevy_pbr/src/deferred/functions.wesl, Bevy v0.20.1, MIT or Apache-2.0
 // (THIRD-PARTY-NOTICES.md).
 //
-// Changes from the source: the material shader gives the surface; the occlusion of the material's texture and of the
-// ambient occlusion are multiplied, as Bevy does; the stripes of a failure lie over a surface whose material partly
-// failed, with its text; a debug view shows one part of the surface in place of the light; and Bevy's MAY_DISCARD
-// shader def is an entry point of its own for a masked material, so that an opaque one never discards and keeps the
-// early depth test.
+// Changes from the source: the G-buffer of the prepass or the row of a layer gives the surface, which the material
+// shader made there; and a debug view shows one part of the surface in place of the light.
 module "DeferredRendering/Lighting";
 import Core.Heap;
-import Scene.MaterialSurface;
-import Scene.View;
-import Scene.Lights;
+import Surface.MaterialSurface;
+import View.View;
+import DeferredRendering.Lights;
 import Shading.Mesh;
-import Shading.DepthNormal;
-import Shading.PbrFunctions;
-import Shading.Occlusion;
-import Shading.GBuffer;
+import DeferredRendering.Shading;
+import DeferredRendering.DepthNormal;
+import DeferredRendering.PbrFunctions;
+import DeferredRendering.Occlusion;
+import DeferredRendering.GBuffer;
 
 // The deferred lighting of the surfaces that the prepass drew: the fragment of Bevy's
 // crates/bevy_pbr/src/deferred/deferred_lighting.wesl with pbr_input_from_deferred_gbuffer of
@@ -27,7 +25,7 @@ import Shading.GBuffer;
 [shader("pixel")]
 public float4 DrawDeferredLightingPixel(float4 position : SV_Position) : SV_Target0
 {
-    DrawConstants constants = LoadDrawConstants();
+    ShadingConstants constants = LoadShadingConstants();
     int2 pixel = int2(position.xy);
     float4 frag_coord = float4(position.xy, constants.depth.Load(pixel, 0).r, 1.0);
 
@@ -35,20 +33,23 @@ public float4 DrawDeferredLightingPixel(float4 position : SV_Position) : SV_Targ
     if (frag_coord.z <= 0.0)
         return float4(0.0);
 
-    GpuView view = LoadView(constants);
-    Lights lights = LoadLights(constants);
-    MaterialSurface surface = ReadGBuffer(constants.surface_base, constants.surface_properties, constants.normals, pixel);
+    GpuView view = LoadView(constants.draw);
+    GpuLights lights = LoadLights(constants);
+    MaterialSurface surface = ReadGBuffer(constants.albedo, constants.metallic, constants.normal, pixel);
     float3 world_position = get_world_position(view, pixel, frag_coord.z);
     float4 color = ShadePoint(constants, view, lights, frag_coord, world_position, surface, 0u);
-    return float4(color.rgb, 0.0);
+
+    // The emissive light of the prepass, or what the prepass shows of it in a debug view.
+    float3 emission = constants.emission.Load(pixel, 0).rgb;
+    return float4(color.rgb + emission, 1.0);
 }
 
 // Lights a surface at a point of the view, or shows a debug view of it: the deferred lighting and the light of the
 // transparency's layers share it.
 public float4 ShadePoint(
-    DrawConstants constants,
+    ShadingConstants constants,
     GpuView view,
-    Lights lights,
+    GpuLights lights,
     float4 frag_coord,
     float3 world_position,
     MaterialSurface surface,

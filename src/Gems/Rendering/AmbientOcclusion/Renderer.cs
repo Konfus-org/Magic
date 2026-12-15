@@ -1,34 +1,35 @@
 using System.Drawing;
 using System.Numerics;
-using System.Runtime.InteropServices;
-using Magic.Graphics;
+using Magic.DeferredRendering;
+using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Output;
+using Magic.Graphics.Resources;
+using Magic.Graphics.Shaders;
+using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
 using Magic.Media;
+using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.AmbientOcclusion;
 
 /// <summary>
-/// What the ambient occlusion takes for each view: the view, the surfaces that the renderer drew, and the
-/// jitter of a temporal gem, if one blends the frames.
-/// </summary>
-public readonly record struct OcclusionInputs(GBuffer GBuffer, DrawnSurfaces Surfaces, TemporalJitter? Jitter);
-
-/// <summary>
-/// Finds how much of the ambient light reaches each pixel of each view, with Intel's XeGTAO (Jimenez et al.,
-/// "Practical Real-Time Strategies for Accurate Indirect Occlusion", 2016), and writes it at each surface into
-/// Core's <see cref="SurfaceImages.SurfaceOcclusion"/>, which its shading reads.
+/// The gem: it finds how much of the ambient light reaches each pixel of each view, with Intel's XeGTAO (Jimenez et
+/// al., "Practical Real-Time Strategies for Accurate Indirect Occlusion", 2016), and writes it at each surface into the
+/// renderer's <see cref="SurfaceImages.SurfaceOcclusion"/>, which its shading reads.
 /// </summary>
 /// <remarks>
 /// A port of <c>vaGTAO::Compute</c> in XeGTAO's Source/Rendering/Effects/vaGTAO.cpp, version 1.30, commit a5b1686c,
 /// MIT (THIRD-PARTY-NOTICES.md). Its passes run in the lighting stage, after the prepass: the depths to view space in
-/// 5 levels, the main pass with the Medium preset, and the passes of the blur that keeps to the edges. Changes from
+/// 5 levels, the main pass with the Medium preset, and the one pass of the blur that keeps to the edges. Changes from
 /// the source: the main pass has the Medium preset alone; the working AO terms are R8G8B8A8_UNORM with the bent
-/// normals of XE_GTAO_COMPUTE_BENT_NORMALS, not R32_UINT; the depths
-/// are 32-bit; there are no normals from the depth and no ray traced reference. The passes run at half the view's
-/// size, as Filament's default <c>AmbientOcclusionOptions::resolution</c> of 0.5, and the pass of the surfaces brings the
-/// result to each pixel with the depth of each pixel of the passes.
+/// normals of XE_GTAO_COMPUTE_BENT_NORMALS, not R32_UINT; the depths are 32-bit; there are no normals from the depth
+/// and no ray traced reference. The passes run at half the view's size, as Filament's default
+/// <c>AmbientOcclusionOptions::resolution</c> of 0.5, and the pass of the surfaces brings the result to each pixel
+/// with the depth of each pixel of the passes.
 /// </remarks>
-public sealed class Renderer : IRenderFrom<OcclusionInputs>
+public sealed class Renderer : Disposable, IGem, IRenderFrom<OcclusionInputs>
 {
     /// <summary>
     /// XeGTAO's <c>XE_GTAO_DEPTH_MIP_LEVELS</c>.
@@ -67,7 +68,7 @@ public sealed class Renderer : IRenderFrom<OcclusionInputs>
     /// </summary>
     private const float DepthMipSamplingOffset = 3.3f;
 
-    private readonly IGraphicsApi _gpu;
+    private readonly GpuResources _gpu;
 
     private readonly ShaderEntry _prefilterDepths;
 
@@ -77,13 +78,39 @@ public sealed class Renderer : IRenderFrom<OcclusionInputs>
 
     private readonly ShaderEntry _surfaces;
 
-    internal Renderer(Assets assets, IGraphicsApi gpu)
+    /// <summary>
+    /// Makes the gem, and registers its debug views, <c>AmbientOcclusion.Raw</c> and
+    /// <c>AmbientOcclusion.BentNormal</c>, which a renderer's shading draws from the image that the gem writes.
+    /// </summary>
+    public Renderer(Assets assets, GpuResources gpu, DebugViews debugViews)
     {
         _gpu = gpu;
-        _prefilterDepths = PassShaders.GetEntry(assets, "AmbientOcclusion/GTAO", "CSPrefilterDepths16x16");
-        _mainPass = PassShaders.GetEntry(assets, "AmbientOcclusion/GTAO", "CSGTAOMedium");
-        _denoiseLastPass = PassShaders.GetEntry(assets, "AmbientOcclusion/GTAO", "CSDenoiseLastPass");
-        _surfaces = PassShaders.GetEntry(assets, "AmbientOcclusion/Surfaces", "cs_surface_occlusion");
+        Track(
+            debugViews.Register(
+                new SurfaceDebugView(
+                    "AmbientOcclusion",
+                    "Raw",
+                    "The visibility that XeGTAO gives each pixel, before the material.",
+                    SurfaceDebugView.SurfaceOcclusion,
+                    OutputMode.RawValue
+                )
+            )
+        );
+        Track(
+            debugViews.Register(
+                new SurfaceDebugView(
+                    "AmbientOcclusion",
+                    "BentNormal",
+                    "XeGTAO's bent normal in the world, each axis from -1 to 1 as 0 to 1.",
+                    SurfaceDebugView.BentNormal,
+                    OutputMode.RawValue
+                )
+            )
+        );
+        _prefilterDepths = ShaderEntry.Create(assets, "AmbientOcclusion/GTAO", "CSPrefilterDepths16x16");
+        _mainPass = ShaderEntry.Create(assets, "AmbientOcclusion/GTAO", "CSGTAOMedium");
+        _denoiseLastPass = ShaderEntry.Create(assets, "AmbientOcclusion/GTAO", "CSDenoiseLastPass");
+        _surfaces = ShaderEntry.Create(assets, "AmbientOcclusion/Surfaces", "WriteSurfaceOcclusion");
     }
 
     /// <summary>
@@ -94,11 +121,7 @@ public sealed class Renderer : IRenderFrom<OcclusionInputs>
     /// </remarks>
     public void Render(in RenderFrame frame, RenderGraph graph, in OcclusionInputs input)
     {
-        GpuState state = _gpu.GetState(_prefilterDepths, _mainPass, _denoiseLastPass, _surfaces);
-        if (state == GpuState.Failed)
-            frame.Fail(RenderFailure.Shader, "Ambient occlusion is not drawn", "a shader of XeGTAO was not built.");
-
-        if (state != GpuState.Ready)
+        if (!_gpu.IsReady(frame, _prefilterDepths, _mainPass, _denoiseLastPass, _surfaces))
             return;
 
         GBuffer gbuffer = input.GBuffer;
@@ -107,93 +130,66 @@ public sealed class Renderer : IRenderFrom<OcclusionInputs>
         int height = (view.Size.Height + 1) / 2;
 
         // vaGTAO::UpdateTexturesAndShaders: the working textures, with the 32-bit depths.
-        Result<GpuTexture> workingDepths = _gpu.GetTransientTexture(
-            new TextureDescription("XeGTAO working depths", width, height, GpuFormat.R32Sfloat, Levels: DepthMipLevels),
-            view.Index
+        GpuTexture workingDepths = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription("XeGTAO working depths", width, height, GpuFormat.R32Sfloat, Levels: DepthMipLevels)
         );
-        Result<GpuTexture> workingEdges = _gpu.GetTransientTexture(
-            new TextureDescription("XeGTAO working edges", width, height, GpuFormat.R8Unorm),
-            view.Index
+        GpuTexture workingEdges = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription("XeGTAO working edges", width, height, GpuFormat.R8Unorm)
         );
-        Result<GpuTexture> workingAOTerm = _gpu.GetTransientTexture(
-            new TextureDescription("XeGTAO working AO term", width, height, GpuFormat.R8G8B8A8Unorm),
-            view.Index
+        GpuTexture workingAOTerm = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription("XeGTAO working AO term", width, height, GpuFormat.R8G8B8A8Unorm)
         );
-        Result<GpuTexture> outputAO = _gpu.GetTransientTexture(
-            new TextureDescription("Ambient occlusion", width, height, GpuFormat.R8G8B8A8Unorm),
-            view.Index
+        GpuTexture outputAO = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription("Ambient occlusion", width, height, GpuFormat.R8G8B8A8Unorm)
         );
-        Result<GpuBuffer> passConstants = _gpu.GetBuffer(
-            new BufferDescription("XeGTAO constants", Marshal.SizeOf<GtaoPassConstants>()),
-            view.Index
-        );
-        Result<GpuBuffer> occlusionConstants = _gpu.GetBuffer(
-            new BufferDescription("Surface occlusion constants", Marshal.SizeOf<SurfaceOcclusionConstants>()),
-            view.Index
-        );
-        Result<GpuSampler> samplerPointClamp = _gpu.GetSampler(Samplers.NearestClamp);
-        Result asked = Result.FindFailure(
-            workingDepths,
-            workingEdges,
-            workingAOTerm,
-            outputAO,
-            passConstants,
-            occlusionConstants,
-            samplerPointClamp
-        );
-        if (!asked.Ok)
-        {
-            frame.Fail(RenderFailure.Resource, "Ambient occlusion is not drawn", asked.Error);
-
-            return;
-        }
+        GpuSampler samplerPointClamp = _gpu.GetSampler(frame, Samplers.NearestClamp);
 
         // vaGTAO::UpdateConstants: the frame counter turns the noise only when a temporal gem blends the frames.
         uint frameCounter = input.Jitter is null ? 0 : view.FrameCount % 256;
-        GtaoPassConstants row = new()
+        GTAOPassConstants row = new()
         {
-            Consts = CreateGtaoConstants(new Size(width, height), view.Matrices.ClipFromView, frameCounter),
+            Consts = CreateGTAOConstants(new Size(width, height), view.Matrices.ClipFromView, frameCounter),
             View = view.Row.Id,
-            SrcRawDepth = view.Depth.Id,
-            SrcNormalmap = gbuffer.Normals.Id,
-            WorkingDepth = workingDepths.Value.Id,
-            WorkingAOTerm = workingAOTerm.Value.Id,
-            WorkingEdges = workingEdges.Value.Id,
-            SamplerPointClamp = samplerPointClamp.Value.Id,
+            SrcRawDepth = gbuffer.Depth.Id,
+            SrcNormalmap = gbuffer.Normal.Id,
+            WorkingDepth = workingDepths.Id,
+            WorkingAOTerm = workingAOTerm.Id,
+            WorkingEdges = workingEdges.Id,
+            SamplerPointClamp = samplerPointClamp.Id,
         };
         ImageRef surfaceOcclusion = graph.Write(SurfaceImages.SurfaceOcclusion, view.Size);
         SurfaceOcclusionConstants occlusion = new()
         {
             View = view.Row.Id,
-            Depth = view.Depth.Id,
-            Width = (uint)view.Size.Width,
-            Height = (uint)view.Size.Height,
-            Layers = input.Surfaces.LayersId,
-            Occlusion = outputAO.Value.Id,
-            OcclusionDepth = workingDepths.Value.Id,
+            Depth = gbuffer.Depth.Id,
+            Layers = gbuffer.Layers.Id,
+            Occlusion = outputAO.Id,
+            OcclusionDepth = workingDepths.Id,
             OcclusionWidth = (uint)width,
             OcclusionHeight = (uint)height,
             SurfaceOcclusion = surfaceOcclusion,
         };
-        if (!graph.Upload(passConstants.Value, [row]) || !graph.Upload(occlusionConstants.Value, [occlusion]))
-        {
-            frame.FailUpload("Ambient occlusion is not drawn");
-
+        GpuBuffer passConstants = _gpu.GetConstants(frame, "XeGTAO constants", row);
+        GpuBuffer occlusionConstants = _gpu.GetConstants(frame, "Surface occlusion constants", occlusion);
+        if (frame.LacksResource)
             return;
-        }
 
-        GpuConstants header = new(passConstants.Value.Id);
+        GpuConstants header = new(passConstants.Id);
 
         // Each thread group of CSPrefilterDepths16x16 handles a 16x16 block, each of its threads a 2x2 block.
         graph
-            .Compute("XeGTAO prefilter depths", _prefilterDepths, header, RenderStage.Lighting)
-            .Reads(passConstants.Value, view.Depth)
-            .Writes(workingDepths.Value)
+            .Compute("XeGTAO prefilter depths", _prefilterDepths, header, DeferredStage.Lighting)
+            .Reads(passConstants, gbuffer.Depth)
+            .Writes(workingDepths)
             .DispatchOver((width + 1) / 2, (height + 1) / 2);
         graph
-            .Compute("XeGTAO main pass", _mainPass, header, RenderStage.Lighting)
-            .Reads(passConstants.Value, view.Row, gbuffer.Normals, workingDepths.Value)
-            .Writes(workingAOTerm.Value, workingEdges.Value)
+            .Compute("XeGTAO main pass", _mainPass, header, DeferredStage.Lighting)
+            .Reads(passConstants, view.Row, gbuffer.Normal, workingDepths)
+            .Writes(workingAOTerm, workingEdges)
             .DispatchOver(width, height);
 
         // XeGTAO's one denoise pass, the last, blurs the term, keeps to the edges and writes the output. Each thread
@@ -202,11 +198,11 @@ public sealed class Renderer : IRenderFrom<OcclusionInputs>
             .Compute(
                 "XeGTAO denoise last pass",
                 _denoiseLastPass,
-                new GpuConstants(passConstants.Value.Id, workingAOTerm.Value.Id, outputAO.Value.Id),
-                RenderStage.Lighting
+                new GpuConstants(passConstants.Id, workingAOTerm.Id, outputAO.Id),
+                DeferredStage.Lighting
             )
-            .Reads(passConstants.Value, workingAOTerm.Value, workingEdges.Value)
-            .Writes(outputAO.Value)
+            .Reads(passConstants, workingAOTerm, workingEdges)
+            .Writes(outputAO)
             .DispatchOver((width + 1) / 2, height);
 
         // The term at each surface, into the image that the shading reads.
@@ -214,11 +210,11 @@ public sealed class Renderer : IRenderFrom<OcclusionInputs>
             .Compute(
                 "Occlusion of the surfaces",
                 _surfaces,
-                new GpuConstants(occlusionConstants.Value.Id),
-                RenderStage.Lighting
+                new GpuConstants(occlusionConstants.Id),
+                DeferredStage.Lighting
             )
-            .Reads(occlusionConstants.Value, view.Row, view.Depth, outputAO.Value, workingDepths.Value)
-            .Reads(input.Surfaces.LayerReads)
+            .Reads(occlusionConstants, view.Row, gbuffer.Depth, outputAO, workingDepths)
+            .Reads(gbuffer.Layers)
             .Writes(surfaceOcclusion)
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
@@ -232,7 +228,7 @@ public sealed class Renderer : IRenderFrom<OcclusionInputs>
     /// Magic's projection is reversed with no far plane, so the depth unpacks to <c>near / depth</c>: the first
     /// constant is <c>-near</c> and the second 0. Its view space is XeGTAO's, so the rest applies as it is.
     /// </remarks>
-    private static GtaoConstants CreateGtaoConstants(Size viewport, in Matrix4x4 projMatrix, uint frameCounter)
+    private static GTAOConstants CreateGTAOConstants(Size viewport, in Matrix4x4 projMatrix, uint frameCounter)
     {
         Vector2 viewportPixelSize = new(1f / viewport.Width, 1f / viewport.Height);
 
@@ -250,7 +246,7 @@ public sealed class Renderer : IRenderFrom<OcclusionInputs>
         float tanHalfFovX = 1 / projMatrix.M11;
         Vector2 ndcToViewMul = new(tanHalfFovX * 2, tanHalfFovY * -2);
 
-        return new GtaoConstants
+        return new GTAOConstants
         {
             ViewportPixelSize = viewportPixelSize,
             DepthUnpackConsts = new Vector2(depthLinearizeMul, depthLinearizeAdd),
@@ -270,87 +266,7 @@ public sealed class Renderer : IRenderFrom<OcclusionInputs>
 }
 
 /// <summary>
-/// XeGTAO's <c>GTAOConstants</c> of XeGTAO.h: the twin of <c>GTAOConstants</c> in <c>AmbientOcclusion/XeGTAO.slang</c>.
+/// What the ambient occlusion takes for each view: the G-buffer of the view, which the renderer drew, and the jitter
+/// of a temporal gem, if one blends the frames.
 /// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct GtaoConstants
-{
-    /// <summary>
-    /// 1 / the viewport's size.
-    /// </summary>
-    public Vector2 ViewportPixelSize;
-
-    public Vector2 DepthUnpackConsts;
-
-    public Vector2 NdcToViewMul;
-
-    public Vector2 NdcToViewAdd;
-
-    public Vector2 NdcToViewMulXPixelSize;
-
-    /// <summary>
-    /// The world (view space) maximum size of the shadow.
-    /// </summary>
-    public float EffectRadius;
-
-    public float EffectFalloffRange;
-
-    public float RadiusMultiplier;
-
-    public float FinalValuePower;
-
-    public float DenoiseBlurBeta;
-
-    public float SampleDistributionPower;
-
-    public float ThinOccluderCompensation;
-
-    public float DepthMipSamplingOffset;
-
-    /// <summary>
-    /// frameIndex % 64 if using TAA or 0 otherwise.
-    /// </summary>
-    public int NoiseIndex;
-}
-
-/// <summary>
-/// The twin of <c>GTAOPassConstants</c> in <c>AmbientOcclusion/GTAO.slang</c>: XeGTAO's constants and the heap ids of
-/// what its passes read and write.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct GtaoPassConstants
-{
-    public GtaoConstants Consts;
-
-    public uint View;
-
-    public uint SrcRawDepth;
-
-    public uint SrcNormalmap;
-
-    public uint WorkingDepth;
-
-    public uint WorkingAOTerm;
-
-    public uint WorkingEdges;
-
-    public uint SamplerPointClamp;
-}
-
-/// <summary>
-/// The twin of <c>SurfaceOcclusionConstants</c> in <c>AmbientOcclusion/Surfaces.slang</c>.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct SurfaceOcclusionConstants
-{
-    public uint View;
-    public uint Depth;
-    public uint Width;
-    public uint Height;
-    public uint Layers;
-    public uint Occlusion;
-    public uint OcclusionDepth;
-    public uint OcclusionWidth;
-    public uint OcclusionHeight;
-    public ImageRef SurfaceOcclusion;
-}
+public readonly record struct OcclusionInputs(GBuffer GBuffer, TemporalJitter? Jitter);

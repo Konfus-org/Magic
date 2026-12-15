@@ -7,7 +7,7 @@
 // depth buffer, and culls with a stencil test while it draws:
 // - The paper's "reversed" shadow test is made from the other side: each pixel of the camera's depth, a surface that
 //   the camera sees, goes into the light view and sets its texel. It sets the same texels as the paper's test, as both
-//   mark the light-space places of the visible receiver fragments, with no pass over the scene's geometry.
+//   mark the light-space places of the visible receiver fragments, with no pass over the world's geometry.
 // - The mask is MASK_SIZE texels on a side for each light view, and a pyramid of the max of each 2x2 texels over it,
 //   which the culling reads as a hierarchical test of each caster's light-space bounding rectangle, as the paper's
 //   occlusion queries test a node's bounding box against the mask.
@@ -15,8 +15,8 @@
 module "GpuCulling/ReceiverMask";
 import Core.Heap;
 import Core.Pass;
-import Scene.View;
-import Scene.Lights;
+import View.View;
+import GpuCulling.CullView;
 
 // The texels along a side of a light view's mask.
 public static const uint MASK_SIZE = 32u;
@@ -36,7 +36,7 @@ public uint get_mask_level_offset(uint level)
     return offset;
 }
 
-// The twin of ReceiverMaskConstants in GpuCulling/Renderer.cs, at the heap id of the pass header's x.
+// The twin of ReceiverMaskConstants in Constants.cs, at the heap id of the pass header's x.
 public struct ReceiverMaskConstants
 {
     // The camera's GpuView row and depth.
@@ -64,7 +64,7 @@ public float4x4 get_light_clip_from_world(ArrayRef<float4x4> clip_from_world, Ar
 // lies in.
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void cs_mark_receivers(uint3 id : SV_DispatchThreadID)
+public void MarkReceivers(uint3 id : SV_DispatchThreadID)
 {
     ReceiverMaskConstants constants = LoadConstants<ReceiverMaskConstants>();
     uint2 size = constants.depth.GetSize(0u);
@@ -102,7 +102,7 @@ groupshared uint mask_texels[MASK_SIZE * MASK_SIZE];
 // The pyramid of each light view's mask, one group a view: each texel of a level is the max of its 2x2 below.
 [shader("compute")]
 [numthreads(32, 32, 1)]
-public void cs_reduce_receivers(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID)
+public void ReduceReceivers(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID)
 {
     ReceiverMaskConstants constants = LoadConstants<ReceiverMaskConstants>();
     uint first = group.x * MASK_TEXELS;

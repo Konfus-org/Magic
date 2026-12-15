@@ -88,7 +88,7 @@ the item. To make a new gem with the item, use the `--native` option of the gem 
 ## Bundled gems
 
 The debug gems, ImGuiDebugUI and DebugTools, are in [Debugging](DEBUGGING.md). The rendering gems are in
-[Rendering](RENDERING.md).
+[Rendering](RENDERING.md), and each has a README in its folder. Each other gem has its section here.
 
 ### ArchEcs
 
@@ -307,27 +307,53 @@ Compiles Slang entry points to SPIR-V for the GPU provider. Provides `IShaderCom
 - The compiler keeps the results in the cache of the project. A second run of a shader that did not change compiles
   nothing.
 - A change to the options or the tag of the compiler makes a new cache version. Then all the shaders compile again.
-- The settings of the gem are in `SlangShaderCompilerSettings`. `query Debug` lists them.
+- The settings of the gem are in `SlangShaderCompilerSettings`. `query Rendering` lists them.
 - Warnings are errors. Matrices are row-major. Entry points keep their names.
+
+`ShaderCompiler` is the part that Core calls. Each other type of the gem has one job:
+
+| Type | Job |
+| --- | --- |
+| `ShaderModules` | Reads a module and all the modules that it imports from the assets, in the order of their imports |
+| `ShaderCache` | Makes the key and the version of a cache entry, and writes and reads the entries |
+| `SlangWorkers` | Runs each compile on a free worker. It starts a worker when none is free, and releases the workers that are idle |
+| `SlangWorker` | One instance of the compiler, with a session for each optimization level. A session keeps the modules that it loaded |
+| `SlangProgram` | Links an entry point with its modules and its type arguments, and gets the SPIR-V |
+| `Reflection` | Reads the fields, a constant or a conformance of a type from a loaded module |
 
 > **Note:** The bindings generator cannot bind the C++ interfaces of the compiler. `Slang.cs` binds by hand the calls
 > that the gem makes, by their indices in `slang.h` at the tag that the project builds.
 
 ### VulkanGraphics
 
-The GPU through Vulkan 1.3. Provides `IGraphicsApi`.
+The GPU through Vulkan 1.3. Provides `IGraphicsApi`, which only Core calls: a gem asks Core's `GpuResources` for its
+resources.
 
 In the `.magic` file of a project, list it after the gems that provide the window and the shader compiler. The
-settings of the gem are in `VulkanGraphicsSettings`. `query Window` and `query Rendering` list them.
+settings of the gem are in `VulkanGraphicsSettings`. `query Window`, `query Rendering` and `query Debug` list them.
+
+`GraphicsApi` is the part that Core calls. Each folder of the gem is an area, with the namespace
+`Magic.VulkanGraphics.<Folder>`:
+
+| Folder | Holds |
+| --- | --- |
+| `Device/` | The GPU that the gem picked, its limits, and what translates Core's formats and usages into Vulkan's |
+| `Memory/` | The memory of the buffers and textures, and the gauges of the memory |
+| `Heap/` | The bindless heap, the buffers, textures and samplers in it by their ids, and the transient textures |
+| `Pipelines/` | The shaders of the passes, the pipelines that the gem builds from them, and the pipeline cache |
+| `Frames/` | The frames in flight, their staging rings, readbacks and timestamps, and the recorder of a frame |
+| `Output/` | The surface of the window and the window's images |
 
 #### Resources
 
 - A shader reads each resource by the id in its handle.
-- The gem makes a texture, buffer or sampler at the first frame that asks for it by name. It keeps the resource
-  while frames ask for that name with the same description. A different description makes the resource again.
+- Core's `GpuResources` has the gem make a texture or a buffer at the first frame that asks for it by name. It keeps the
+  resource while frames ask for that name with the same description. A different description makes the resource again.
 - A buffer that a frame asks for at a different size keeps its contents, as much as fits.
-- The gem destroys a resource that no frame asked for in a few frames. A gem must ask each frame for all the resources
-  that it reads.
+- `GpuResources` has the gem destroy a texture or a buffer that no frame asked for in 3 frames. A gem must ask each
+  frame for all the resources that it reads.
+- `GpuResources` has the gem make a sampler at the first ask for its description. A sampler lives until the gem shuts
+  down.
 - Use the resources and frames only on the render thread. On other threads, the members throw.
 
 #### Passes

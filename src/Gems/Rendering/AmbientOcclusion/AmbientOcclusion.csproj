@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/AmbientOcclusion/AmbientOcclusion.dll when a project lists AmbientOcclusion. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>Ambient occlusion: Intel's XeGTAO, ported. It finds how much of the light from all around reaches each pixel of each view, from the prepass depth and normals.</Description>
+    <Description>Ambient occlusion: Intel's XeGTAO, ported. It finds how much of the light from all around reaches each pixel of each view, from the prepass depth and normal.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->
@@ -11,5 +11,10 @@
   <ItemGroup>
     <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its interfaces. -->
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+    <!-- The G-buffer that the gem reads: Magic gives the gem the renderer gem's copy, which the project lists. -->
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/DeferredRendering/DeferredRendering.csproj"
+      Private="false"
+    />
   </ItemGroup>
 </Project>

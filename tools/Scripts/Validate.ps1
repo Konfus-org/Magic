@@ -14,7 +14,8 @@ build can see.
 The tests run against that build, so running them alone (-Only Test) needs one. The Headless step runs every project at
 once without a window under --fail-on-error and with the Vulkan validation layer on (Debug.IsValidationOn), each waiting for its world before it types exit, and
 passes when each ends with 0; an error logged during a run exits 2, a run still going after -Seconds is killed and
-fails, and a failed run's last output is printed. The Screenshot step runs
+fails, and a failed run's last output is printed. A run still going when the script fails or is stopped is killed
+too. The Screenshot step runs
 tools/Scripts/Screenshot.ps1 on each project and prints the images' paths last: open each and look at what it shows
 before reporting the change as working. It needs a display and a GPU; the others do not. Runs from any current
 directory.
@@ -78,38 +79,51 @@ function Invoke-Headless {
     # The projects run together, as one run: hold one run slot for them all.
     $slot = & (Join-Path $PSScriptRoot 'Profiling.ps1') -Slot
     $commands = Join-Path ([System.IO.Path]::GetTempPath()) ('Validate-' + [guid]::NewGuid() + '.txt')
-    Set-Content -Path $commands -Value @('wait loaded', 'exit')
-    $runs = foreach ($one in $Project) {
-        $projectPath = if ([System.IO.Path]::IsPathRooted($one)) { $one } else { Join-Path $root $one }
-        $log = Join-Path ([System.IO.Path]::GetTempPath()) ('Validate-' + [guid]::NewGuid() + '.log')
-        $process = Start-Process -FilePath $magic -ArgumentList "open `"$projectPath`" --headless true --fail-on-error --configure `"Debug.IsValidationOn=true`"" `
-            -NoNewWindow -PassThru -RedirectStandardInput $commands -RedirectStandardOutput $log
-        # Reading the handle keeps the exit code readable after the process ends.
-        $null = $process.Handle
-        [pscustomobject]@{ Project = $projectPath; Process = $process; Log = $log }
-    }
-
+    # A list, which holds each run from the moment it starts: the end of the step stops each run that is still going.
+    $runs = New-Object System.Collections.Generic.List[object]
     $code = 0
-    $started = [System.Diagnostics.Stopwatch]::StartNew()
-    foreach ($run in $runs) {
-        $left = [math]::Max(0, $Seconds * 1000 - $started.ElapsedMilliseconds)
-        $result = 0
-        if (-not $run.Process.WaitForExit([int]$left)) {
-            $run.Process.Kill()
-            Write-Output "FAILED: $($run.Project) was still going after $Seconds s."
-            $result = 1
-        } elseif ($run.Process.ExitCode -ne 0) {
-            Write-Output "FAILED: $($run.Project) exited $($run.Process.ExitCode)."
-            $result = $run.Process.ExitCode
+    try {
+        Set-Content -Path $commands -Value @('wait loaded', 'exit')
+        foreach ($one in $Project) {
+            $projectPath = if ([System.IO.Path]::IsPathRooted($one)) { $one } else { Join-Path $root $one }
+            $log = Join-Path ([System.IO.Path]::GetTempPath()) ('Validate-' + [guid]::NewGuid() + '.log')
+            $process = Start-Process -FilePath $magic -ArgumentList "open `"$projectPath`" --headless true --fail-on-error --configure `"Debug.IsValidationOn=true`"" `
+                -NoNewWindow -PassThru -RedirectStandardInput $commands -RedirectStandardOutput $log
+            # Reading the handle keeps the exit code readable after the process ends.
+            $null = $process.Handle
+            $runs.Add([pscustomobject]@{ Project = $projectPath; Process = $process; Log = $log })
         }
-        if ($result -ne 0) {
-            Get-Content $run.Log -Tail 60 -ErrorAction SilentlyContinue
-            if ($code -eq 0) { $code = $result }
+
+        $started = [System.Diagnostics.Stopwatch]::StartNew()
+        foreach ($run in $runs) {
+            # The wait is in short parts, so that a stop of the script reaches the end of the step at once.
+            $hasEnded = $run.Process.WaitForExit(0)
+            while (-not $hasEnded -and $started.ElapsedMilliseconds -lt $Seconds * 1000) {
+                $hasEnded = $run.Process.WaitForExit(1000)
+            }
+            $result = 0
+            if (-not $hasEnded) {
+                Stop-Run $run.Process
+                Write-Output "FAILED: $($run.Project) was still going after $Seconds s."
+                $result = 1
+            } elseif ($run.Process.ExitCode -ne 0) {
+                Write-Output "FAILED: $($run.Project) exited $($run.Process.ExitCode)."
+                $result = $run.Process.ExitCode
+            }
+            if ($result -ne 0) {
+                Get-Content $run.Log -Tail 60 -ErrorAction SilentlyContinue
+                if ($code -eq 0) { $code = $result }
+            }
         }
-        Remove-Item $run.Log -ErrorAction SilentlyContinue
+    } finally {
+        # A failure or a stop of the script after the runs started must not leave a run alive.
+        foreach ($run in $runs) {
+            Stop-Run $run.Process
+            Remove-Item $run.Log -ErrorAction SilentlyContinue
+        }
+        Remove-Item $commands -ErrorAction SilentlyContinue
+        $slot.Dispose()
     }
-    Remove-Item $commands -ErrorAction SilentlyContinue
-    $slot.Dispose()
     $global:LASTEXITCODE = $code
 }
 

@@ -1,5 +1,6 @@
-// The noise that more than one pass reads. Both functions are ports of crates/bevy_pbr/src/render/utils.wesl of Bevy
-// (https://github.com/bevyengine/bevy), v0.20.1, MIT or Apache-2.0, used under MIT; their sources are named on each.
+// The noise and the taps that more than one pass reads. They are ports of crates/bevy_pbr/src/render/utils.wesl of
+// Bevy (https://github.com/bevyengine/bevy), v0.20.1, MIT or Apache-2.0, used under MIT; their sources are named on
+// each.
 module "Core/Noise";
 
 // Jorge Jimenez's interleaved gradient noise ("Next Generation Post Processing in Call of Duty: Advanced Warfare",
@@ -27,3 +28,16 @@ public float2 GetRandomFloat2(inout uint state)
     float y = GetRandomFloat(state);
     return float2(x, y);
 }
+
+// Bevy's SPIRAL_OFFSET_0_ to SPIRAL_OFFSET_7_: the eight taps of a spiral, from
+// https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare (slides 120-135).
+public static const float2 SpiralOffsets[8] = {
+    float2(-0.7071, 0.7071),
+    float2(-0.0000, -0.8750),
+    float2(0.5303, 0.5303),
+    float2(-0.6250, -0.0000),
+    float2(0.3536, -0.3536),
+    float2(-0.0000, 0.3750),
+    float2(-0.1768, -0.1768),
+    float2(0.1250, 0.0000),
+};

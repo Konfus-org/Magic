@@ -21,7 +21,7 @@ switches are in [VALUES.md](VALUES.md).
 | [Light leak](#light-leak) | Pale light on a seam, a corner, a wall's foot or a reveal | The `leak at <point>` rows of the sealed room, the whole of Magic's picture in `side.png` of every view and hour, still and in motion, the ratio map, the inside views at night | **Automatic fail.** Any light through a wall, a roof or a seam that the eye sees anywhere fails the picture, also when every row passes |
 | [Too dark or too bright inside](#too-dark-or-too-bright-inside) | A room that is flat, grey, dim or glowing | The relative patch ratio rows and the `contrast` row of an inside view at each hour | A relative 10th percentile under 0.8, a relative 90th over 1.25, or a `contrast` outside 0.8 to 1.25 fails. The median alone fails nothing |
 | [Too dark or too bright outside](#too-dark-or-too-bright-outside) | A night that reads like dusk, or a blown-out day | The relative patch ratio rows and the `contrast` row of an outside view at each hour, and the light against real values | A relative row or `contrast` outside its limit fails, and light more than 2 times off a real value. The median alone fails nothing |
-| [The wrong light for the hour](#the-wrong-light-for-the-hour) | Daylight at night, a morning that looks like noon | `query Scene.Sun`, the ratio at each hour | A sun height, colour or lux that does not fit the hour fails |
+| [The wrong light for the hour](#the-wrong-light-for-the-hour) | Daylight at night, a morning that looks like noon | `query Sky.Sun`, the ratio at each hour | A sun height, colour or lux that does not fit the hour fails |
 | [The indoor to outdoor ratio](#the-indoor-to-outdoor-ratio) | A room too bright or too dark against the view through its window | The patch ratio median of the inside view over the outside view's at the same hour | A ratio more than 1.2 times the reference's fails |
 | [Light or shadows that do not fit a room](#light-or-shadows-that-do-not-fit-a-room) | No sun patch, no soft shadow under furniture, even light | The inside views against Cycles, the switches, the ratio map | A missing or wrong-shaped sun patch, or no contact darkening, fails |
 | [Wrong colour](#wrong-colour) | A room too orange, a night too blue | The colour of each named point | r/g or b/g more than 5 % from the reference fails |
@@ -29,6 +29,7 @@ switches are in [VALUES.md](VALUES.md).
 | [Light that changes with the camera](#light-that-changes-with-the-camera) | A surface that gets brighter as the camera turns | The point at three camera angles | More than 5 % between the three angles fails |
 | [Light that ignores what is off screen](#light-that-ignores-what-is-off-screen) | Light that drops when its source leaves the screen | The point at three angles, the inside view against the outside view | Any light term that reads only the screen fails |
 | [Soft or lit contact](#soft-or-lit-contact) | A gap of light where an object meets the floor | The side-by-side picture at full size, close up and far | A lit gap or an outline at a contact fails |
+| [A far blocker that blurs a near edge](#a-far-blocker-that-blurs-a-near-edge) | A sun patch with a round soft outline, where the window's frame must give a straight edge | The sun patch of an inside view against Cycles, `ShadowMaps.SunVisibility` with a small sun | A patch edge from a near caster that is as soft as the shade of a far caster fails |
 | [A bright rim at a silhouette](#a-bright-rim-at-a-silhouette) | A one-pixel bright line along a mesh's edge | The side-by-side picture at full size | Any rim fails |
 | [Shadow acne and peter-panning](#shadow-acne-and-peter-panning) | Stripes on a lit surface, or a shadow that stands off its caster | The side-by-side picture, close up | Acne stripes, or a shadow off its caster, fail |
 | [Streaks and dashes in motion](#streaks-and-dashes-in-motion) | Lit lines in a shadow while the camera turns | The turn frames of the visual tests | Any streak or dash fails |
@@ -40,10 +41,10 @@ switches are in [VALUES.md](VALUES.md).
 | [Smearing and ghosting](#smearing-and-ghosting) | White smears that trail a bright window or a moving object | The `mean FLIP` row and its map, the turn and strafe frames at full size | Any trail fails |
 | [Slow settle](#slow-settle) | A picture that takes many frames to come right | The settle rows of each turn, of the strafe and of the light change | More than 10 frames fails |
 | [Light that holds after a change](#light-that-holds-after-a-change) | Daylight that stays after the hour jumps | The settle row after the light change | More than 10 frames fails |
-| [Reflections that look off](#reflections-that-look-off) | A mottled rough surface, sky indoors, a missing reflection | `cabin-surfaces`, the ratio map, the `Reflections` debug view | A reflection of what the scene does not hold fails |
+| [Reflections that look off](#reflections-that-look-off) | A mottled rough surface, sky indoors, a missing reflection | `cabin-surfaces`, the ratio map, the `ScreenSpaceReflections.Raw` debug view | A reflection of what the scene does not hold fails |
 | [Banding, shimmer and aliasing](#banding-shimmer-and-aliasing-far-away) | Bands in a gradient, shimmer on far detail | The `banding` row, the `flicker` row, every view at full size, still and in motion | **Automatic fail.** Any band or shimmer that the eye sees, on far detail, an emissive or a reflection, fails, also when every row passes |
 | [Impostors and far geometry](#impostors-and-far-geometry) | Foliage that goes flat or black past a distance | The tree view at full size, still and in motion | A visible switch to an impostor fails |
-| [Faceted or wrong light on a mesh](#faceted-or-wrong-light-on-a-mesh) | Facets on a curve, a lit gradient on a shadowed face | The side-by-side picture, the `Normal` debug view | Shading that the model's normals cause fails |
+| [Faceted or wrong light on a mesh](#faceted-or-wrong-light-on-a-mesh) | Facets on a curve, a lit gradient on a shadowed face | The side-by-side picture, the `DeferredRendering.Normal` debug view | Shading that the model's normals cause fails |
 | [Resource warnings](#resource-warnings) | Light where it cannot be, at random runs | The log row of the visual tests | One warning or error in the log fails |
 | [A validation error or sync hazard](#a-validation-error-or-sync-hazard) | Nothing, or a fault that shows on one GPU or one driver only | A Debug run with sync validation on, and the log row of the visual tests | One `VUID-` or `SYNC-HAZARD-` line fails |
 | [Floating or sunk objects](#floating-or-sunk-objects) | A trunk in the air, or a model that sinks into the ground | A low picture at ground level, the overlay | A trunk that floats, or a sink deeper than the ground's rise across it, fails |
@@ -161,7 +162,7 @@ still and in motion.
 - **Judged by contrast:** as inside, the rows judge the relations in the light, not its brightness as a whole. A night
   that is brighter as a whole than Cycles' night, with the right relations, fails only by the real values below.
 - **Test:** the relative patch ratio rows and the `contrast` row of `cabin-outside` and `cabin-trees` at each hour.
-  Check the light against real values with `query Scene.Sun`:
+  Check the light against real values with `query Sky.Sun`:
 
   | Light | Real value |
   | --- | --- |
@@ -181,12 +182,11 @@ still and in motion.
   full. Magic's visible sun disc is dimmed to a twentieth (`Atmosphere.slang`, `* 0.05`). Magic scales the sky two ways.
   The sky that the camera sees takes all three channels, and the sky's light on the ground takes the red channel
   alone. Under the moon's blue light the two are 1.33 apart.
-- **Measured:** the sky's light on a surface is scaled by the `Brightness` of the domain's `Sky` component, not by
-  the setting `Rendering.SkyBrightness`. A doubled `Brightness` lifts a surface by 3.3, 7.5 and 17.8 % in red,
-  green and blue. A doubled setting lifts it by 0.4 %, because that setting scales the sky that the air and the
-  clouds take. To change the light that a room gets from the sky, change the component.
-- **Test:** the console commands `set Day.Hour <hour>` and then `query Scene.Sun` print the light that
-  lights the world at the hour, and `query ProceduralSky.Brightness` what the sky's light is multiplied by. Compare
+- **Measured:** the sky's light on a surface is scaled by the `Brightness` of the domain's `Sky` component. A
+  doubled `Brightness` lifts a surface by 3.3, 7.5 and 17.8 % in red, green and blue. To change the light that a
+  room gets from the sky, change the component.
+- **Test:** the console commands `set Day.Hour <hour>` and then `query Sky.Sun` print the light that
+  lights the world at the hour, and `query Sky.Brightness` what the sky's light is multiplied by. Compare
   the sun's height and azimuth with the hour. Then run the view at that hour and read its median and its colour.
 - **Reject rule:** a sun height, a sun colour or a lux value that does not fit the hour fails. Direct sunlight from
   a sun under the horizon fails. A night with the sky of a day fails.
@@ -220,14 +220,11 @@ still and in motion.
   casts looks wrong". The rocking chair has almost no shadow. The inner corner where two log walls meet is brighter than
   the walls beside it.
 - **Test:** the inside views `cabin-wall`, `cabin-room` and `cabin-window-glow` against Cycles at each hour. The
-  ratio map shows the shape and the place of the sun patch and of each shadow. Turn off one term at a time with
-  `GlobalIllumination.IsShadowFillOn`, `GlobalIllumination.IsHitProbeLightOn`, `GlobalIllumination.IsDiffuseSkyOn` and
-  `GlobalIllumination.IsPixelProbeLightOn` to find the term that lights the room.
+  ratio map shows the shape and the place of the sun patch and of each shadow. Turn off one stage at a time with the
+  settings of [Debug views and stage settings](VALUES.md#debug-views-and-stage-settings) to find the stage that
+  lights the room.
 - **Reject rule:** a sun patch that Cycles has and Magic does not, a patch of another shape or place, or a contact
   with no darkening, fails.
-- **Cause proved:** `Renderer.IsShadowless`, `PointLight.IsShadowless`, `SpotLight.IsShadowless` and
-  `RectLight.IsShadowless` are read nowhere in the renderer. The flames and the lantern ask for no shadow and cast
-  one.
 
 ### Wrong colour
 
@@ -303,6 +300,30 @@ The user's rule: light and shadows must not depend on where the camera looks. On
     distance (`d21ecb3f`).
   - A shadowed side face drawn pale by the rise of the indirect specular towards edge-on (`2c7e0cb8`).
 
+### A far blocker that blurs a near edge
+
+- **Looks like:** a sun patch from a window with a round, soft outline, as a lobe. Cycles shows a slanted quad with
+  straight edges and a soft shade across it. The user: "the top should be a crisp line".
+- **Example:** `cabin-room` at hour 16. A spruce about 29 m and an aspen 34 m towards the sun cover most of the
+  window of the end wall as the sun sees it, and the window's frame is 3 m from the floor. With no tone curve, 3 % of
+  the patch got 75 % of the full sun or more, and most of it got 5 % to 50 %. In the pictures after `7c3b17f1` the
+  patch is a quad with a straight top and left edge and a soft band of shade across it, the shape that Cycles has.
+  `cabin-room` at hour 8 then also shows the thin streak of sun on the floor and on the end wall that Cycles has,
+  where a blob was before.
+- **Test:** the sun patch in `side.png` of `cabin-room` at hours 8 and 16 against the Cycles half. Then the debug
+  view `ShadowMaps.SunVisibility` at the same pose, one time as it is and one time with a small sun
+  (`set sun.transform.scale '{"x":0.01,"y":0.01,"z":0.01}'`). The small sun shows what the maps hold: if its patch
+  has straight edges and the patch of the full sun has none, the filter is the cause, not the maps.
+- **Reject rule:** an edge that a near caster throws, as a window's frame, and that is as soft as the shade of a far
+  caster, fails. A sun patch with no straight edge where Cycles has one fails.
+- **Cause proved:** the sun's soft filter took one mean distance of all the blockers around a receiver. The trees
+  and the frame were in the same mean, so the frame's edge got the wide penumbra of the trees. A map keeps only the
+  first surface from the light, so one map cannot give both. Each of the sun's first two cascades now has a second
+  map for the casters more than 20 m towards the sun, and each map has its own filter (`7c3b17f1`, the README of the
+  ShadowMaps gem).
+- **Still open:** two casters that are both within 20 m towards the sun share one mean distance. The third and the
+  fourth cascade have one map.
+
 ### A bright rim at a silhouette
 
 - **Looks like:** a bright line, one to three pixels wide, along the edge of a mesh.
@@ -339,7 +360,7 @@ The user's rule: light and shadows must not depend on where the camera looks. On
 - **Causes proved:**
   - The history was fed from the first pass of the filter, not from the blend before any filter. So what the
     filter took across a silhouette stayed in the history and grew each frame (`65e9b56c`).
-  - The history was read by velocity alone, without the jitter's move, so it was read between pixels and spread
+  - The history was read by the motion alone, without the jitter's move, so it was read between pixels and spread
     wider each frame (`ccbf81e6`).
 
 ### Shadow swim and flicker
@@ -493,8 +514,8 @@ The user's rule: light and shadows must not depend on where the camera looks. On
   that view and hour:
 
   ![cabin-surfaces at hour 12](../../../tools/Reference/Previews/cabin-surfaces-12-cycles.jpg)
-- **Test:** `cabin-surfaces`, which carries a table of surfaces from a mirror to a rough one. Then the ratio map,
-  the `Reflections` debug view, and `Rendering.IsReflectionsOn false` to see what the reflections add.
+- **Test:** `cabin-surfaces`, which carries a table of surfaces from a mirror to a rough one. Then the ratio map and
+  the `ScreenSpaceReflections.Raw` debug view, which shows what the reflections add.
 - **Reject rule:** a reflection of something that the scene does not hold fails. A mottled rough surface fails.
 - **Causes proved:**
   - Traced reflections on surfaces rougher than 0.3 were mottled, most of all in shadow (`8e6b70c6`).
@@ -513,7 +534,7 @@ The user's rule: light and shadows must not depend on where the camera looks. On
     0.30 in Cycles. A hit now counts only where the ray crosses the depth within its own step: 0.65.
 - **Causes to check:**
   - The hold of the history's brightness within 8 times its neighbours' mean also lets the noise of a frame through.
-  - A still surface has a velocity of 0.02 to 0.3 pixel.
+  - A still surface has a motion of 0.02 to 0.3 pixel.
   - A ray's hit read its material averaged over the whole texture, so each reflection showed a textured surface as
     one flat colour. The reflection trace now records each hit, a pass for each material shader evaluates the hit's
     own material at its texture coordinates, and a pass lights it. In `cabin-surfaces-close` at hour 12, the steel
@@ -563,7 +584,7 @@ The user's rule: light and shadows must not depend on where the camera looks. On
   - A model turned into its impostor at half the size on screen. Rays then started from an impostor's pixels outside
     the leaves that the rays see in its place (`7e7e7c42`).
   - A full visible list raised the impostor's radius on screen up to 256 pixels. The polished steel ball, 1.1 m from
-    the camera, drew as a magnified impostor, with a velocity of 1 to 4 pixels on a still view (`7c1cae60`).
+    the camera, drew as a magnified impostor, with a motion of 1 to 4 pixels on a still view (`7c1cae60`).
   - The firs were thin and pale far away. Magic culled the back faces of the needle cards, and Cycles draws both
     faces. At `cabin-trees` at 12 the colour of `far foliage past the impostor switch` was 0.77 from the reference,
     because the point showed the sky through the culled faces. A material with `isDoubleSided` now draws both faces,
@@ -579,15 +600,13 @@ The user's rule: light and shadows must not depend on where the camera looks. On
   reflections off, the traced shadows off, no impostor switch (`ImpostorPixels 0` and `ImpostorDistance 0`) or a
   finer cluster error (0.25 pixels). Not yet tested: the diffuse trace, the probes at a hit, a visible list that is
   not full (a full list raises the cluster error up to 4 times), and the temporal resolve.
-- **Test for a thing close up:** `set Rendering.ImpostorPixels 0` turns the size test off. If the fault goes, the
-  thing drew as its impostor.
 
 ## Content and the engine
 
 ### Faceted or wrong light on a mesh
 
 - **Looks like:** hard facets on a curved surface, or a lit gradient on a flat face that stands in shadow.
-- **Test:** the side-by-side picture and the `Normal` debug view.
+- **Test:** the side-by-side picture and the `DeferredRendering.Normal` debug view.
 - **Reject rule:** shading that the model's normals cause fails. The fix is in the model, not in the shader.
 - **Cause proved:** a model shaded one side band as a smooth ring. Flat faces then took normals bent 45 degrees
   towards their neighbours and the sun (`b2957fec`).

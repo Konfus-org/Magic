@@ -3,19 +3,19 @@
 Parts of the shared shader library are ports of Bevy (https://github.com/bevyengine/bevy), tag v0.20.1, commit
 a0577b5c6a7b208719dd761c5c6a7a539e472a97:
 
-- `Core/Math.slang`: `GetOrthonormalBasis` ports `orthonormalize` of `crates/bevy_render/src/maths.wesl`, and
-  `GetDownsampleTexel` ports `remap_for_wave_reduction` of `crates/bevy_core_pipeline/src/mip_generation/`.
-- `Core/Noise.slang`: `interleaved_gradient_noise`, `rand_f` and `rand_vec2f` of `crates/bevy_pbr/src/render/utils.wesl`.
-- `Scene/Scene.slang` and `Scene/MaterialSurface.slang` port the mesh and material types of `crates/bevy_pbr`
+- `Core/Math.slang`: `GetOrthonormalBasis` ports `orthonormalize` and `quat_rotate` ports `quat_rotate` of
+  `crates/bevy_render/src/maths.wesl`, and `GetDownsampleTexel` ports `remap_for_wave_reduction` of
+  `crates/bevy_core_pipeline/src/mip_generation/`.
+- `Core/Noise.slang`: `interleaved_gradient_noise`, `rand_f`, `rand_vec2f` and the spiral offsets of
+  `crates/bevy_pbr/src/render/utils.wesl`.
+- `World/World.slang` and `Surface/MaterialSurface.slang` port the mesh and material types of `crates/bevy_pbr`
   (`render/mesh*.wesl`, `render/pbr*.wesl` and `pbr_material.rs`).
-- `Graphics/Lights.cs` of Core ports the light rows of `crates/bevy_pbr/src/render/light.rs` (`prepare_lights`).
-- `Scene/View.slang` ports `crates/bevy_render/src/view.wesl`, `crates/bevy_pbr/src/prepass/bindings.wesl` and
+- `Graphics/Worlds/Sun.cs` of Core holds Bevy's angular size of the sun (`SUN_ANGULAR_SIZE`).
+- `View/View.slang` ports `crates/bevy_render/src/view.wesl`, `crates/bevy_pbr/src/prepass/bindings.wesl` and
   `crates/bevy_pbr/src/render/view_transformations.wesl`.
-- `Scene/Lights.slang` ports `crates/bevy_pbr/src/render/mesh_view_types.wesl` and the cluster lookup of
-  `crates/bevy_pbr/src/render/clustered_forward.wesl`.
 - `Core/Output.slang`: the full-screen triangle ports
   `crates/bevy_core_pipeline/src/fullscreen_vertex_shader.wesl`.
-- `Graphics/Views.cs` of Core ports the view matrices of Bevy.
+- `Graphics/Views/ViewStep.cs` of Core ports the view matrices and the exposure of Bevy.
 
 Bevy is under the MIT licence or the Apache License 2.0, at your choice. Magic uses it under the MIT licence:
 

@@ -14,8 +14,8 @@ module "SkyOcclusion/BlurHeights";
 import Core.Heap;
 import Core.Pass;
 
-// The twin of BlurConstants in Renderer.cs.
-public struct BlurConstants
+// The twin of BlurHeightsConstants in Constants.cs.
+public struct BlurHeightsConstants
 {
     // The depth from above, reversed: 1 at the top of the view, 0 at its bottom.
     public TextureRef depth;
@@ -28,13 +28,12 @@ public struct BlurConstants
     public float depth_range;
     // The heights before the blur, as a storage image, or 0 for none.
     public uint raw;
-    public uint pad;
 }
 
 static const int RADIUS = 3;
 static const float WEIGHTS[7] = { 1.0 / 64.0, 6.0 / 64.0, 15.0 / 64.0, 20.0 / 64.0, 15.0 / 64.0, 6.0 / 64.0, 1.0 / 64.0 };
 
-float LoadHeight(BlurConstants constants, int2 texel)
+float LoadHeight(BlurHeightsConstants constants, int2 texel)
 {
     int2 clamped = clamp(texel, int2(0), int2(int(constants.size) - 1));
     // The rows turned over: row v of the heights is row size - 1 - v of the view.
@@ -44,9 +43,9 @@ float LoadHeight(BlurConstants constants, int2 texel)
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void cs_blur_heights_x(uint3 id : SV_DispatchThreadID)
+public void BlurHeightsX(uint3 id : SV_DispatchThreadID)
 {
-    BlurConstants constants = LoadConstants<BlurConstants>();
+    BlurHeightsConstants constants = LoadConstants<BlurHeightsConstants>();
     if (any(id.xy >= constants.size))
         return;
 
@@ -67,9 +66,9 @@ public void cs_blur_heights_x(uint3 id : SV_DispatchThreadID)
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void cs_blur_heights_y(uint3 id : SV_DispatchThreadID)
+public void BlurHeightsY(uint3 id : SV_DispatchThreadID)
 {
-    BlurConstants constants = LoadConstants<BlurConstants>();
+    BlurHeightsConstants constants = LoadConstants<BlurHeightsConstants>();
     if (any(id.xy >= constants.size))
         return;
 

@@ -1,9 +1,14 @@
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Graphics;
+using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Resources;
+using Magic.Graphics.Shaders;
+using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
+using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Utils;
 
 namespace Magic.GpuCulling;
 
@@ -20,20 +25,13 @@ namespace Magic.GpuCulling;
 /// as Bevy's <c>late_downsample_depth</c> in <c>Core3dSystems::PostProcess</c>, for the next frame.
 /// </para>
 /// <para>
-/// Changes from the source: each instance is one draw, so the culling writes the indirect draws directly, with no CPU
-/// readback. The frustums of the views of the lights follow the frustum of the view, with the near
-/// plane at a depth of 1, where Bevy's <c>from_clip_from_world_no_far</c> takes row 3 plus row 2. Render thread.
+/// Changes from the source: the instances of one mesh in one batch, at one level of detail, are one draw, and the
+/// culling writes the indirect draws directly, with no CPU readback. The frustum of each view of the lights comes with
+/// the view (<see cref="CasterViews.Frustums"/>, <see cref="AuxiliaryViews.Frustums"/>). Render thread.
 /// </para>
 /// </remarks>
 public sealed class Renderer : IRender<CullInputs, DrawLists>
 {
-    /// <summary>
-    /// How much the camera may magnify a mesh's proxy before the mesh draws itself: a mesh draws as its proxy
-    /// while its bounding sphere covers fewer pixels than this many times the texels of a view of its proxy's
-    /// atlas. A caster view never magnifies a proxy.
-    /// </summary>
-    private const float CameraProxyMagnification = 2;
-
     /// <summary>
     /// Threads in a group of the culling passes, as the shaders' <c>numthreads</c>.
     /// </summary>
@@ -64,7 +62,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
 
     private readonly GpuCullingSettings _settings;
 
-    private readonly IGraphicsApi _gpu;
+    private readonly GpuResources _gpu;
 
     private readonly ShaderEntry _cullEarly;
 
@@ -84,19 +82,19 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
 
     private readonly ShaderEntry _reduceReceivers;
 
-    internal Renderer(GpuCullingSettings settings, IGraphicsApi gpu, Assets assets)
+    internal Renderer(GpuCullingSettings settings, GpuResources gpu, Assets assets)
     {
         _settings = settings;
         _gpu = gpu;
-        _cullEarly = PassShaders.GetEntry(assets, "GpuCulling/Cull", "CullInstancesEarly");
-        _cullLate = PassShaders.GetEntry(assets, "GpuCulling/Cull", "CullInstancesLate");
-        _cullLightViews = PassShaders.GetEntry(assets, "GpuCulling/Cull", "CullLightViews");
-        _buildIndirect = PassShaders.GetEntry(assets, "GpuCulling/Cull", "BuildIndirectParameters");
-        _scatter = PassShaders.GetEntry(assets, "GpuCulling/Cull", "ScatterInstances");
-        _downsampleFirst = PassShaders.GetEntry(assets, "GpuCulling/DownsampleDepth", "DownsampleDepthFirst");
-        _downsampleSecond = PassShaders.GetEntry(assets, "GpuCulling/DownsampleDepth", "DownsampleDepthSecond");
-        _markReceivers = PassShaders.GetEntry(assets, "GpuCulling/ReceiverMask", "cs_mark_receivers");
-        _reduceReceivers = PassShaders.GetEntry(assets, "GpuCulling/ReceiverMask", "cs_reduce_receivers");
+        _cullEarly = ShaderEntry.Create(assets, "GpuCulling/Cull", "CullInstancesEarly");
+        _cullLate = ShaderEntry.Create(assets, "GpuCulling/Cull", "CullInstancesLate");
+        _cullLightViews = ShaderEntry.Create(assets, "GpuCulling/Cull", "CullLightViews");
+        _buildIndirect = ShaderEntry.Create(assets, "GpuCulling/Cull", "BuildIndirectParameters");
+        _scatter = ShaderEntry.Create(assets, "GpuCulling/Cull", "ScatterInstances");
+        _downsampleFirst = ShaderEntry.Create(assets, "GpuCulling/DownsampleDepth", "DownsampleDepthFirst");
+        _downsampleSecond = ShaderEntry.Create(assets, "GpuCulling/DownsampleDepth", "DownsampleDepthSecond");
+        _markReceivers = ShaderEntry.Create(assets, "GpuCulling/ReceiverMask", "MarkReceivers");
+        _reduceReceivers = ShaderEntry.Create(assets, "GpuCulling/ReceiverMask", "ReduceReceivers");
     }
 
     /// <summary>
@@ -104,96 +102,103 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
     /// </summary>
     public DrawLists? Render(in RenderFrame frame, RenderGraph graph, in CullInputs input)
     {
+        if (
+            !_gpu.IsReady(
+                frame,
+                _cullEarly,
+                _cullLate,
+                _cullLightViews,
+                _buildIndirect,
+                _scatter,
+                _downsampleFirst,
+                _downsampleSecond
+            )
+        )
+            return null;
+
         RenderView view = input.View;
-        GpuScene scene = input.Scene;
+        GpuWorld world = input.World;
         CasterViews casters = input.Casters ?? default;
         AuxiliaryViews auxiliary = input.Auxiliary ?? default;
         ReadOnlySpan<Matrix4x4> casterViews = casters.ClipFromWorld.Span;
-        ReadOnlySpan<FrustumPlanes> casterFrustums = casters.Frustums.Span;
+        ReadOnlySpan<GpuFrustum> casterFrustums = casters.Frustums.Span;
         ReadOnlySpan<float> casterTexels = casters.TexelSizes.Span;
         ReadOnlySpan<Matrix4x4> auxiliaryViews = auxiliary.ClipFromWorld.Span;
-        ReadOnlySpan<FrustumPlanes> auxiliaryFrustums = auxiliary.Frustums.Span;
+        ReadOnlySpan<GpuFrustum> auxiliaryFrustums = auxiliary.Frustums.Span;
         ReadOnlySpan<float> auxiliaryTexels = auxiliary.TexelSizes.Span;
         int lightViewCount = casterViews.Length + auxiliaryViews.Length;
         int listCount = DrawLists.FirstCasterList + lightViewCount;
-        int batchCount = scene.Batches.Length;
+        int batchCount = world.Batches.Length;
 
         // Bevy's ViewDepthPyramid::new: the size of the depth buffer rounded down to the previous power of two.
-        Size pyramidSize = new(PreviousPowerOfTwo(view.Size.Width), PreviousPowerOfTwo(view.Size.Height));
+        Size pyramidSize = new(GetPreviousPowerOfTwo(view.Size.Width), GetPreviousPowerOfTwo(view.Size.Height));
         int pyramidLevels = TextureDescription.GetFullLevels(pyramidSize.Width, pyramidSize.Height);
         const BufferUsages Indirect = BufferUsages.Storage | BufferUsages.Indirect;
-        Result<GpuBuffer> arguments = _gpu.GetBuffer(
-            new BufferDescription(
+        GpuBuffer arguments = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing(
                 "Draw arguments",
-                RoundUp((long)listCount * scene.DrawCount * DrawLists.ArgumentBytes),
+                (long)listCount * world.DrawCount * DrawLists.ArgumentBytes,
                 Indirect
-            ),
-            view.Index
+            )
         );
-        Result<GpuBuffer> counts = _gpu.GetBuffer(
-            new BufferDescription("Draw counts", RoundUp((long)listCount * batchCount * sizeof(uint)), Indirect),
-            view.Index
+        GpuBuffer counts = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing("Draw counts", (long)listCount * batchCount * sizeof(uint), Indirect)
         );
-        Result<GpuBuffer> proxyArguments = _gpu.GetBuffer(
-            new BufferDescription(
+        GpuBuffer proxyArguments = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing(
                 "Proxy draw arguments",
-                RoundUp((long)listCount * batchCount * DrawLists.ProxyArgumentBytes),
+                (long)listCount * batchCount * DrawLists.ProxyArgumentBytes,
                 Indirect
-            ),
-            view.Index
+            )
         );
-        Result<GpuBuffer> proxyCounts = _gpu.GetBuffer(
-            new BufferDescription("Proxy draw counts", RoundUp((long)listCount * batchCount * sizeof(uint)), Indirect),
-            view.Index
+        GpuBuffer proxyCounts = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing("Proxy draw counts", (long)listCount * batchCount * sizeof(uint), Indirect)
         );
-        long listSlots = (long)listCount * Math.Max(scene.InstanceCount, 1);
+        long listSlots = (long)listCount * Math.Max(world.InstanceCount, 1);
 
         // The keys of a list: one for each draw, then one proxy key for each batch.
-        long listKeys = (long)listCount * Math.Max(scene.DrawCount + batchCount, 1);
-        Result<GpuBuffer> keyCounts = _gpu.GetBuffer(
-            new BufferDescription("Draw key counts", RoundUp(listKeys * sizeof(uint))),
-            view.Index
+        long listKeys = (long)listCount * Math.Max(world.DrawCount + batchCount, 1);
+        GpuBuffer keyCounts = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing("Draw key counts", listKeys * sizeof(uint))
         );
-        Result<GpuBuffer> keyBases = _gpu.GetBuffer(
-            new BufferDescription("Draw key bases", RoundUp(listKeys * sizeof(uint))),
-            view.Index
+        GpuBuffer keyBases = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing("Draw key bases", listKeys * sizeof(uint))
         );
-        Result<GpuBuffer> kept = _gpu.GetBuffer(
-            new BufferDescription("Kept instances", RoundUp(listSlots * 2 * sizeof(uint))),
-            view.Index
+        GpuBuffer kept = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing("Kept instances", listSlots * 2 * sizeof(uint))
         );
-        Result<GpuBuffer> slots = _gpu.GetBuffer(
-            new BufferDescription("Instance slots", RoundUp(listSlots * sizeof(uint))),
-            view.Index
+        GpuBuffer slots = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing("Instance slots", listSlots * sizeof(uint))
         );
-        Result<GpuBuffer> workItems = _gpu.GetBuffer(
-            new BufferDescription("Late work items", RoundUp(((long)scene.InstanceCount + 1) * sizeof(uint))),
-            view.Index
+        GpuBuffer workItems = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing("Late work items", ((long)world.InstanceCount + 1) * sizeof(uint))
         );
-        Result<GpuBuffer> lateDispatch = _gpu.GetBuffer(
-            new BufferDescription(
-                "Late dispatch",
-                Marshal.SizeOf<LatePreprocessWorkItemIndirectParameters>(),
-                Indirect
-            ),
-            view.Index
+        GpuBuffer lateDispatch = _gpu.GetBuffer(
+            frame,
+            new BufferDescription("Late dispatch", Marshal.SizeOf<LatePreprocessWorkItemIndirectParameters>(), Indirect)
         );
-        Result<GpuBuffer> lightFrustums = _gpu.GetBuffer(
-            new BufferDescription(
+        GpuBuffer lightFrustums = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing(
                 "Light frustums",
-                RoundUp((long)Math.Max(lightViewCount, 1) * Marshal.SizeOf<FrustumPlanes>())
-            ),
-            view.Index
+                (long)Math.Max(lightViewCount, 1) * Marshal.SizeOf<GpuFrustum>()
+            )
         );
-        Result<GpuBuffer> lightTexels = _gpu.GetBuffer(
-            new BufferDescription("Light texels", RoundUp((long)Math.Max(lightViewCount, 1) * sizeof(float))),
-            view.Index
+        GpuBuffer lightTexels = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing("Light texels", (long)Math.Max(lightViewCount, 1) * sizeof(float))
         );
-        Result<GpuBuffer> constants = _gpu.GetBuffer(
-            new BufferDescription("Cull constants", Marshal.SizeOf<CullConstants>()),
-            view.Index
-        );
-        Result<GpuTexture> pyramid = _gpu.GetTexture(
+        GpuTexture pyramid = _gpu.GetTexture(
+            frame,
             new TextureDescription(
                 "Depth pyramid",
                 pyramidSize.Width,
@@ -201,66 +206,41 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
                 GpuFormat.R32Sfloat,
                 TextureUsages.Storage | TextureUsages.Sampled,
                 pyramidLevels
-            ),
-            view.Index
+            )
         );
-        Result<GpuSampler> sampler = _gpu.GetSampler(
-            new SamplerDescription { Filter = TextureFilter.Nearest, Wrap = TextureWrap.Clamp }
-        );
-        Result found = Result.FindFailure(
-            arguments,
-            counts,
-            proxyArguments,
-            proxyCounts,
-            keyCounts,
-            keyBases,
-            kept,
-            slots,
-            workItems,
-            lateDispatch,
-            lightFrustums,
-            lightTexels,
-            constants,
-            pyramid,
-            sampler
-        );
-        if (!found.Ok)
-        {
-            frame.Fail(RenderFailure.Resource, "The culling's buffers were not made", found.Error);
-
+        GpuSampler sampler = _gpu.GetSampler(frame, Samplers.NearestClamp);
+        if (frame.LacksResource)
             return null;
-        }
 
         int maskedCount = Math.Min(casters.GpuViewCount, casterViews.Length);
         ReceiverMasks? masks = GetReceiverMasks(frame, graph, view, casters, casterViews[..maskedCount]);
         CullConstants row = new()
         {
             View = view.Row.Id,
-            Instances = scene.Instances.Id,
-            Meshes = scene.Meshes.Id,
-            Batches = scene.BatchRows.Id,
+            Instances = world.Instances.Id,
+            Meshes = world.Meshes.Id,
+            Batches = world.BatchRows.Id,
             Lods = input.Lods?.Levels.Id ?? 0,
-            Arguments = arguments.Value.Id,
-            Counts = counts.Value.Id,
-            GroupMeshes = scene.Groups.Id,
-            KeyCounts = keyCounts.Value.Id,
-            KeyBases = keyBases.Value.Id,
-            Kept = kept.Value.Id,
-            Slots = slots.Value.Id,
-            LateWorkItems = workItems.Value.Id,
-            LateDispatch = lateDispatch.Value.Id,
-            LightViews = lightFrustums.Value.Id,
-            LightTexels = lightTexels.Value.Id,
-            InstanceCount = (uint)scene.InstanceCount,
-            DrawCount = (uint)scene.DrawCount,
+            Arguments = arguments.Id,
+            Counts = counts.Id,
+            GroupMeshes = world.Groups.Id,
+            KeyCounts = keyCounts.Id,
+            KeyBases = keyBases.Id,
+            Kept = kept.Id,
+            Slots = slots.Id,
+            LateWorkItems = workItems.Id,
+            LateDispatch = lateDispatch.Id,
+            LightViews = lightFrustums.Id,
+            LightTexels = lightTexels.Id,
+            InstanceCount = (uint)world.InstanceCount,
+            DrawCount = (uint)world.DrawCount,
             BatchCount = (uint)batchCount,
             ShadowViewCount = (uint)casterViews.Length,
             DepthPyramidLevels = (uint)pyramidLevels,
             LodPixelError = _settings.LodPixelError,
-            ProxyMagnification = CameraProxyMagnification,
             PicturePixelScale = (float)view.Size.Height / Math.Max(view.OutputSize.Height, 1),
-            ProxyArguments = proxyArguments.Value.Id,
-            ProxyCounts = proxyCounts.Value.Id,
+            ProxyArguments = proxyArguments.Id,
+            ProxyCounts = proxyCounts.Id,
             ProxyTexels = input.Proxies?.Texels.Id ?? 0,
             GpuViews = casters.GpuViews.Id,
             GpuViewCount = (uint)casters.GpuViewCount,
@@ -271,44 +251,38 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
 
         // Bevy's reset_indirect_batch_sets: the instances counted into each draw, and the draws of each batch of each
         // list, start from none. Building a list's draws counts the draws of each of its batches.
-        graph.Clear(keyCounts.Value);
-        graph.Clear(counts.Value);
+        graph.Clear(keyCounts);
+        graph.Clear(counts);
 
-        Span<FrustumPlanes> frustums = graph.Upload<FrustumPlanes>(lightFrustums.Value, lightViewCount);
-        Span<float> texels = graph.Upload<float>(lightTexels.Value, lightViewCount);
+        Span<GpuFrustum> frustums = _gpu.Upload<GpuFrustum>(lightFrustums, lightViewCount);
+        Span<float> texels = _gpu.Upload<float>(lightTexels, lightViewCount);
+        GpuBuffer constants = _gpu.GetConstants(frame, "Cull constants", row);
+        _gpu.Upload(workItems, [0u]);
+        _gpu.Upload(lateDispatch, [new LatePreprocessWorkItemIndirectParameters(0, 1, 1)]);
+        if (frame.LacksResource)
+            return null;
+
+        // The caster views first, each frustum and each texel size as the caster views give it.
+        casterFrustums.CopyTo(frustums);
         texels.Clear();
         casterTexels.CopyTo(texels);
-        auxiliaryTexels.CopyTo(texels[casterViews.Length..]);
-        bool isSent =
-            frustums.Length == lightViewCount
-            && graph.Upload(constants.Value, [row])
-            && graph.Upload(workItems.Value, [0u])
-            && graph.Upload(lateDispatch.Value, [new LatePreprocessWorkItemIndirectParameters(0, 1, 1)]);
-        if (!isSent)
-        {
-            frame.FailUpload("The culling's rows were not sent");
-
-            return null;
-        }
-
-        // The caster views first, each frustum as the caster views give it.
-        casterFrustums.CopyTo(frustums);
 
         // The auxiliary views after them.
         auxiliaryFrustums.CopyTo(frustums[casterViews.Length..]);
+        auxiliaryTexels.CopyTo(texels[casterViews.Length..]);
 
         ReadOnlySpan<GpuResource> reads =
         [
-            constants.Value,
+            constants,
             view.Row,
-            scene.Instances,
-            scene.Meshes,
-            scene.BatchRows,
+            world.Instances,
+            world.Meshes,
+            world.BatchRows,
             input.Lods?.Levels ?? GpuBuffer.None,
-            scene.Groups,
+            world.Groups,
             input.Proxies?.Texels ?? GpuBuffer.None,
         ];
-        uint cullGroups = (uint)((scene.InstanceCount + CullGroupSize - 1) / CullGroupSize);
+        uint cullGroups = (uint)((world.InstanceCount + CullGroupSize - 1) / CullGroupSize);
 
         // One group builds the draws of each batch of a list, and one at least.
         uint batchGroups = (uint)Math.Max(batchCount, 1);
@@ -318,26 +292,14 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             .Compute(
                 "Cull instances early",
                 _cullEarly,
-                new GpuConstants(constants.Value.Id, view.IsReset ? 0 : pyramid.Value.Id),
-                RenderStage.CullEarly
+                new GpuConstants(constants.Id, view.IsReset ? 0 : pyramid.Id),
+                CullStage.Early
             )
             .Reads(reads)
-            .Reads(pyramid.Value)
-            .Writes(keyCounts.Value, kept.Value, workItems.Value, lateDispatch.Value)
+            .Reads(pyramid)
+            .Writes(keyCounts, kept, workItems, lateDispatch)
             .Dispatch(cullGroups);
-        Draws lists = new(
-            constants.Value,
-            arguments.Value,
-            counts.Value,
-            proxyArguments.Value,
-            proxyCounts.Value,
-            keyCounts.Value,
-            keyBases.Value,
-            kept.Value,
-            slots.Value,
-            workItems.Value
-        );
-        BuildDraws(graph, lists, reads, DrawLists.EarlyList, 1, cullGroups, batchGroups, RenderStage.CullEarly);
+        BuildDraws(reads, DrawLists.EarlyList, 1, CullStage.Early);
 
         // The views of the lights are culled once the whole prepass is drawn, after the GPU views are written in
         // the same stage, so that the culling reads the GPU views of this frame.
@@ -349,12 +311,12 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             GpuConstants receiverHeader = new(receivers.Constants.Id);
             int step = ReceiverPixelStep;
             graph
-                .Compute("Mark receivers", _markReceivers, receiverHeader, RenderStage.LightViewSetup)
+                .Compute("Mark receivers", _markReceivers, receiverHeader, CullStage.LightViewSetup)
                 .Reads(receivers.Constants, receivers.ClipFromWorld, view.Row, view.Depth, gpuViews)
                 .Writes(receivers.Masks)
                 .DispatchOver((view.Size.Width + step - 1) / step, (view.Size.Height + step - 1) / step);
             graph
-                .Compute("Reduce receivers", _reduceReceivers, receiverHeader, RenderStage.LightViewSetup)
+                .Compute("Reduce receivers", _reduceReceivers, receiverHeader, CullStage.LightViewSetup)
                 .Reads(receivers.Constants)
                 .Writes(receivers.Masks)
                 .Dispatch((uint)receivers.ViewCount);
@@ -363,108 +325,87 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         if (lightViewCount > 0)
         {
             graph
-                .Compute(
-                    "Cull light views",
-                    _cullLightViews,
-                    new GpuConstants(constants.Value.Id),
-                    RenderStage.LightViewSetup
-                )
+                .Compute("Cull light views", _cullLightViews, new GpuConstants(constants.Id), CullStage.LightViewSetup)
                 .Reads(reads)
-                .Reads(lightFrustums.Value, lightTexels.Value, gpuViews)
+                .Reads(lightFrustums, lightTexels, gpuViews)
                 .Reads(masks?.Masks ?? GpuBuffer.None, masks?.ClipFromWorld ?? GpuBuffer.None)
-                .Writes(keyCounts.Value, kept.Value)
+                .Writes(keyCounts, kept)
                 .Dispatch(cullGroups, (uint)lightViewCount);
-            BuildDraws(
-                graph,
-                lists,
-                reads,
-                DrawLists.FirstCasterList,
-                lightViewCount,
-                cullGroups,
-                batchGroups,
-                RenderStage.LightViewSetup
-            );
+            BuildDraws(reads, DrawLists.FirstCasterList, lightViewCount, CullStage.LightViewSetup);
         }
 
         // Bevy's early_downsample_depth, from the early prepass, then the late culling against it.
-        BuildDepthPyramid(
-            graph,
-            "Depth pyramid early",
-            view,
-            sampler.Value,
-            pyramid.Value,
-            pyramidLevels,
-            RenderStage.DepthPyramid
-        );
+        BuildDepthPyramid(graph, "Depth pyramid early", view, sampler, pyramid, pyramidLevels, CullStage.DepthPyramid);
         graph
-            .Compute(
-                "Cull instances late",
-                _cullLate,
-                new GpuConstants(constants.Value.Id, pyramid.Value.Id),
-                RenderStage.CullLate
-            )
+            .Compute("Cull instances late", _cullLate, new GpuConstants(constants.Id, pyramid.Id), CullStage.Late)
             .Reads(reads)
-            .Reads(pyramid.Value, workItems.Value)
-            .Writes(keyCounts.Value, kept.Value)
-            .DispatchIndirect(lateDispatch.Value, 0);
+            .Reads(pyramid, workItems)
+            .Writes(keyCounts, kept)
+            .DispatchIndirect(lateDispatch, 0);
         graph
-            .Compute(
-                "Build draws",
-                _buildIndirect,
-                new GpuConstants(constants.Value.Id, DrawLists.LateList),
-                RenderStage.CullLate
-            )
+            .Compute("Build draws", _buildIndirect, new GpuConstants(constants.Id, DrawLists.LateList), CullStage.Late)
             .Reads(reads)
-            .Reads(keyCounts.Value)
-            .Writes(arguments.Value, counts.Value, proxyArguments.Value, proxyCounts.Value, keyBases.Value)
+            .Reads(keyCounts)
+            .Writes(arguments, counts, proxyArguments, proxyCounts, keyBases)
             .Dispatch(batchGroups);
         graph
-            .Compute(
-                "Scatter instances",
-                _scatter,
-                new GpuConstants(constants.Value.Id, DrawLists.LateList),
-                RenderStage.CullLate
-            )
+            .Compute("Scatter instances", _scatter, new GpuConstants(constants.Id, DrawLists.LateList), CullStage.Late)
             .Reads(reads)
-            .Reads(kept.Value, keyBases.Value, workItems.Value)
-            .Writes(slots.Value)
-            .DispatchIndirect(lateDispatch.Value, 0);
+            .Reads(kept, keyBases, workItems)
+            .Writes(slots)
+            .DispatchIndirect(lateDispatch, 0);
 
         // Bevy's late_downsample_depth, from the whole prepass, for the next frame's early culling.
         BuildDepthPyramid(
             graph,
             "Depth pyramid late",
             view,
-            sampler.Value,
-            pyramid.Value,
+            sampler,
+            pyramid,
             pyramidLevels,
-            RenderStage.PostEffects
+            CullStage.NextDepthPyramid
         );
 
         return new DrawLists
         {
-            Arguments = arguments.Value,
-            Counts = counts.Value,
-            ProxyArguments = proxyArguments.Value,
-            ProxyCounts = proxyCounts.Value,
-            Slots = slots.Value,
-            Indices = input.Lods?.Indices ?? scene.Indices,
-            DrawCount = scene.DrawCount,
+            Arguments = arguments,
+            Counts = counts,
+            ProxyArguments = proxyArguments,
+            ProxyCounts = proxyCounts,
+            Slots = slots,
+            Indices = input.Lods?.Indices ?? world.Indices,
+            DrawCount = world.DrawCount,
             BatchCount = batchCount,
             FirstAuxiliaryList = DrawLists.FirstCasterList + casterViews.Length,
         };
+
+        // Builds the draws of count lists from first on, after their culling: each key's draw with its kept instances,
+        // in batchGroups groups for each list, one for each batch, then each kept instance in its slot.
+        void BuildDraws(ReadOnlySpan<GpuResource> read, int first, int count, RenderStage stage)
+        {
+            graph
+                .Compute("Build draws", _buildIndirect, new GpuConstants(constants.Id, (uint)first), stage)
+                .Reads(read)
+                .Reads(keyCounts)
+                .Writes(arguments, counts, proxyArguments, proxyCounts, keyBases)
+                .Dispatch(batchGroups, (uint)count);
+            graph
+                .Compute("Scatter instances", _scatter, new GpuConstants(constants.Id, (uint)first), stage)
+                .Reads(read)
+                .Reads(kept, keyBases, workItems)
+                .Writes(slots)
+                .Dispatch(cullGroups, (uint)count);
+        }
     }
 
     /// <summary>
     /// Bevy's <c>previous_power_of_two</c>: <paramref name="x"/> rounded down to a power of two.
     /// </summary>
-    private static int PreviousPowerOfTwo(int x) => 1 << BitOperations.Log2((uint)x);
-
-    private static long RoundUp(long bytes) => (long)BitOperations.RoundUpToPowerOf2((ulong)Math.Max(bytes, 256));
+    private static int GetPreviousPowerOfTwo(int x) => 1 << BitOperations.Log2((uint)x);
 
     /// <summary>
     /// The buffers of the shadow views' receiver masks, with each view's matrix and the constants of their passes; null
-    /// when the setting is off, no view casts shadows or a shader is not ready.
+    /// when no view casts shadows, a shader is not ready or a buffer was not made or sent.
     /// </summary>
     private ReceiverMasks? GetReceiverMasks(
         in RenderFrame frame,
@@ -474,90 +415,39 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         ReadOnlySpan<Matrix4x4> casterViews
     )
     {
-        if (
-            casterViews.IsEmpty
-            || _gpu.GetState(_markReceivers) != GpuState.Ready
-            || _gpu.GetState(_reduceReceivers) != GpuState.Ready
-        )
+        if (casterViews.IsEmpty)
             return null;
 
-        Result<GpuBuffer> masks = _gpu.GetBuffer(
-            new BufferDescription(
+        if (!_gpu.IsReady(frame, _markReceivers, _reduceReceivers))
+            return null;
+
+        GpuBuffer masks = _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing(
                 "Receiver masks",
-                RoundUp((long)casterViews.Length * ReceiverMaskTexels * sizeof(uint))
-            ),
-            view.Index
+                (long)casterViews.Length * ReceiverMaskTexels * sizeof(uint)
+            )
         );
-        Result<GpuBuffer> matrices = _gpu.GetBuffer(
-            new BufferDescription(
-                "Caster view matrices",
-                RoundUp((long)casterViews.Length * Marshal.SizeOf<Matrix4x4>())
-            ),
-            view.Index
-        );
-        Result<GpuBuffer> constants = _gpu.GetBuffer(
-            new BufferDescription("Receiver mask constants", Marshal.SizeOf<ReceiverMaskConstants>()),
-            view.Index
-        );
-        Result found = Result.FindFailure(masks, matrices, constants);
-        if (!found.Ok)
-        {
-            frame.Fail(RenderFailure.Resource, "The receiver masks were not made", found.Error);
-
-            return null;
-        }
-
+        GpuBuffer matrices = _gpu.GetRows(frame, "Caster view matrices", casterViews);
         ReceiverMaskConstants row = new()
         {
             View = view.Row.Id,
             Depth = view.Depth.Id,
-            ClipFromWorld = matrices.Value.Id,
+            ClipFromWorld = matrices.Id,
             GpuViews = casters.GpuViews.Id,
             GpuViewCount = (uint)casters.GpuViewCount,
-            Masks = masks.Value.Id,
+            Masks = masks.Id,
             ViewCount = (uint)casterViews.Length,
             PixelStep = ReceiverPixelStep,
         };
-        // The masks start with no receiver; the matrices of the cascades that the GPU fits are replaced by theirs.
-        graph.Clear(masks.Value);
-        if (!graph.Upload(matrices.Value, casterViews) || !graph.Upload(constants.Value, [row]))
-        {
-            frame.FailUpload("The receiver masks were not made");
-
+        GpuBuffer constants = _gpu.GetConstants(frame, "Receiver mask constants", row);
+        if (frame.LacksResource)
             return null;
-        }
 
-        return new ReceiverMasks(masks.Value, matrices.Value, constants.Value, casterViews.Length);
-    }
+        // The masks start with no receiver; the matrices of the cascades that the GPU fits are replaced by theirs.
+        graph.Clear(masks);
 
-    /// <summary>
-    /// Builds the draws of <paramref name="count"/> lists from <paramref name="first"/> on, after their culling: each
-    /// key's draw with its kept instances, in <paramref name="batchGroups"/> groups for each list, one for each batch,
-    /// then each kept instance in its slot.
-    /// </summary>
-    private void BuildDraws(
-        RenderGraph graph,
-        in Draws lists,
-        ReadOnlySpan<GpuResource> reads,
-        int first,
-        int count,
-        uint cullGroups,
-        uint batchGroups,
-        RenderStage stage
-    )
-    {
-        graph
-            .Compute("Build draws", _buildIndirect, new GpuConstants(lists.Constants.Id, (uint)first), stage)
-            .Reads(reads)
-            .Reads(lists.KeyCounts)
-            .Writes(lists.Arguments, lists.Counts, lists.ProxyArguments, lists.ProxyCounts, lists.KeyBases)
-            .Dispatch(batchGroups, (uint)count);
-        graph
-            .Compute("Scatter instances", _scatter, new GpuConstants(lists.Constants.Id, (uint)first), stage)
-            .Reads(reads)
-            .Reads(lists.Kept, lists.KeyBases, lists.WorkItems)
-            .Writes(lists.Slots)
-            .Dispatch(cullGroups, (uint)count);
+        return new ReceiverMasks(masks, matrices, constants, casterViews.Length);
     }
 
     /// <summary>
@@ -594,134 +484,28 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         if (levels > FirstDownsampleLevels)
             graph.Compute(name, _downsampleSecond, header, stage).Writes(pyramid).Dispatch(1);
     }
+
+    /// <summary>
+    /// The buffers of the shadow views' receiver masks: the masks, each view's matrix and the constants of their
+    /// passes.
+    /// </summary>
+    private readonly record struct ReceiverMasks(
+        GpuBuffer Masks,
+        GpuBuffer ClipFromWorld,
+        GpuBuffer Constants,
+        int ViewCount
+    );
 }
 
 /// <summary>
-/// What the culling takes: the view, the scene, the views of the lights, and the levels of detail of the meshes.
+/// What the culling takes: the view, the world, the views of the lights, the levels of detail of the meshes, the
+/// auxiliary views, and the proxies of the meshes.
 /// </summary>
 public readonly record struct CullInputs(
     RenderView View,
-    GpuScene Scene,
+    GpuWorld World,
     CasterViews? Casters,
     MeshLods? Lods,
     AuxiliaryViews? Auxiliary,
     MeshProxies? Proxies
-);
-
-/// <summary>
-/// The twin of <c>CullConstants</c> in <c>GpuCulling/Cull.slang</c>: the heap ids and counts of a view's culling.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct CullConstants
-{
-    public uint View;
-    public uint Instances;
-    public uint Meshes;
-    public uint Batches;
-    public uint Lods;
-    public uint Arguments;
-    public uint Counts;
-    public uint GroupMeshes;
-    public uint KeyCounts;
-    public uint KeyBases;
-    public uint Kept;
-    public uint Slots;
-    public uint LateWorkItems;
-    public uint LateDispatch;
-    public uint LightViews;
-    public uint LightTexels;
-    public uint InstanceCount;
-    public uint DrawCount;
-    public uint BatchCount;
-    public uint ShadowViewCount;
-    public uint DepthPyramidLevels;
-    public float LodPixelError;
-
-    public uint ProxyArguments;
-
-    public uint ProxyCounts;
-
-    public uint ProxyTexels;
-
-    /// <summary>
-    /// The GPU views, which replace the first caster views.
-    /// </summary>
-    public uint GpuViews;
-
-    public uint GpuViewCount;
-
-    /// <summary>
-    /// The receiver mask of each shadow view; 0 to keep every caster in a view's frustum.
-    /// </summary>
-    public uint ReceiverMasks;
-
-    public uint LightClipFromWorld;
-
-    /// <summary>
-    /// How much a proxy may be magnified before its mesh draws itself.
-    /// </summary>
-    public float ProxyMagnification;
-
-    /// <summary>
-    /// How many of the first shadow views have a receiver mask (<see cref="CasterViews.GpuViewCount"/>).
-    /// </summary>
-    public uint MaskedViewCount;
-
-    /// <summary>
-    /// The height of the view that the camera draws over the height of the picture: under 1 when a gem upscales.
-    /// </summary>
-    public float PicturePixelScale;
-}
-
-/// <summary>
-/// The buffers of the shadow views' receiver masks: the masks, each view's matrix and the constants of their passes.
-/// </summary>
-internal readonly record struct ReceiverMasks(
-    GpuBuffer Masks,
-    GpuBuffer ClipFromWorld,
-    GpuBuffer Constants,
-    int ViewCount
-);
-
-/// <summary>
-/// The twin of <c>ReceiverMaskConstants</c> in <c>GpuCulling/ReceiverMask.slang</c>.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct ReceiverMaskConstants
-{
-    public uint View;
-    public uint Depth;
-    public uint ClipFromWorld;
-    public uint GpuViews;
-    public uint GpuViewCount;
-    public uint Masks;
-    public uint ViewCount;
-    public uint PixelStep;
-}
-
-/// <summary>
-/// The groups of the late culling's indirect dispatch, which <c>GpuCulling/Cull.slang</c> counts in x: Bevy's
-/// <c>LatePreprocessWorkItemIndirectParameters</c>.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal readonly record struct LatePreprocessWorkItemIndirectParameters(
-    uint DispatchX,
-    uint DispatchY,
-    uint DispatchZ
-);
-
-/// <summary>
-/// The buffers that build a view's draws from its culling.
-/// </summary>
-internal readonly record struct Draws(
-    GpuBuffer Constants,
-    GpuBuffer Arguments,
-    GpuBuffer Counts,
-    GpuBuffer ProxyArguments,
-    GpuBuffer ProxyCounts,
-    GpuBuffer KeyCounts,
-    GpuBuffer KeyBases,
-    GpuBuffer Kept,
-    GpuBuffer Slots,
-    GpuBuffer WorkItems
 );

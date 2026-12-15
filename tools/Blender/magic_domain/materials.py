@@ -102,7 +102,8 @@ STRAIGHT = {'Base Color': COLOUR_MAP, 'Emission Color': EMISSIVE_MAP}
 
 # What a material of another tool holds its roughness and its metalness as: one image for each, straight in the input
 # of the Principled BSDF. Magic reads both from one ORM map, and this names the channel of that map which its shader
-# reads each one from (Material/Standard.slang: the occlusion in red, the roughness in green, the metalness in blue).
+# reads each one from (Material/Standard.slang of DeferredRendering: the occlusion in red, the roughness in green, the
+# metalness in blue).
 PACKED = {'Roughness': 1, 'Metallic': 2}
 
 # The channels of one pixel of an image of Blender, which holds them as one row of floats.
@@ -261,8 +262,8 @@ def build_map(side, row, node):
 def build_glass(side):
     """Magic's glass over the lit picture: its clarity of the light behind it straight through, tinted by its colour
     and unbent, and the rest a lit pane. Camera, diffuse and shadow rays all get the same mix, which is what Magic's
-    blend gives the picture and what its shadow rays read from the pane (AverageMaterials.slang: the colour times one
-    less the alpha)."""
+    blend gives the picture. The pane thus dims the light behind it by the colour times one less the alpha. In Magic,
+    a material that is not opaque or masked casts no shadow, unless it says that it does (Material.CastsShadows)."""
     tree = side.material.node_tree
     colour = file_value(side, GLASS_COLOUR)
     alpha = colour.get('a', 1)
@@ -277,7 +278,7 @@ def build_glass(side):
 
 def build_translucency(side):
     """Bevy's diffuse transmission, which Magic's leaves take: the part of the diffuse light that goes through to the
-    back of the surface, as a second Lambertian lobe in the base colour (Shading/PbrFunctions.slang). Cycles'
+    back of the surface, as a second Lambertian lobe in the base colour (DeferredRendering/PbrFunctions.slang). Cycles'
     Translucent BSDF is that lobe, mixed in by the same part. The mix also dims the specular light by that part, which
     Magic does not; it is small for a rough leaf. A Translucent BSDF has no alpha, so the cut-out of a masked material
     holds for its Principled BSDF alone: no material of the samples is both masked and translucent."""

@@ -1,12 +1,13 @@
 {
     // The ambiance of the cabin's room, on the volumes that keep the sky out: the sun lights the room only through its
-    // door and its windows, so its floor is a small share of the world's light. It sets each value, because a value
-    // that an effect material leaves out is 0.
+    // door and its windows, so its floor is a small share of the world's light. A larger share makes the room flat:
+    // at 0.003 the shade in the room at noon has little contrast. It sets each value, because a value that an effect
+    // material leaves out is 0.
     "shader": { "id": 413625582069023753 },
     "params": {
         "color": { "r": 1, "g": 1, "b": 1, "a": 1 },
         "luminance": { "x": 0 },
-        "share": { "x": 0.0003 },
+        "share": { "x": 0.001 },
         "floor": { "x": 0 },
         "ceiling": { "x": 100000 }
     }

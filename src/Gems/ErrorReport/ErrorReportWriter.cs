@@ -13,7 +13,7 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
-using Magic.Graphics;
+using Magic.Graphics.Output;
 using Magic.Media;
 using Magic.Platform;
 using Magic.Projects;

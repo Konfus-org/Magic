@@ -12,8 +12,11 @@ The ScreenSpaceReflections gem contains ports of the code below.
   crates/bevy_pbr/src/render/utils.wesl, `sample_visible_ggx` of crates/bevy_pbr/src/render/pbr_lighting.wesl and
   `orthonormalize` of crates/bevy_render/src/maths.wesl.
 - Ported into: `Resources/Shaders/ScreenSpaceReflections/Ssr.slang` (with `use_ssr` and
-  `ScreenSpaceReflectionsUniform`), `Renderer.cs`, and Core's `Shading/Raymarch.slang`, which the contact
-  shadows share, and Core's `Shading/GBuffer.slang` (the G-buffer fields).
+  `ScreenSpaceReflectionsUniform`), `ScreenSpaceReflectionsSettings.cs`, `Renderer.cs`, and Core's
+  `DeferredRendering/Raymarch.slang`, which the contact shadows share, and Core's `DeferredRendering/GBuffer.slang` (the G-buffer
+  fields). `rand_f` and `rand_vec2f` are `GetRandomFloat` and `GetRandomFloat2` in Core's `Core/Noise.slang`,
+  `sample_visible_ggx` is in Core's `DeferredRendering/PbrLighting.slang`, and `orthonormalize` is `GetOrthonormalBasis` in
+  Core's `Core/Math.slang`.
 - Licence: MIT or Apache-2.0, used under MIT.
 
 `raymarch.wesl` is Bevy's port of Tomasz Stachowiak's `raymarch.hlsl`

@@ -8,11 +8,12 @@ Magic runs with --fail-on-error, with --name for -Name, and with these console l
 first frame is drawn, however long its shaders take to compile, a wait of -Settle frames for what fades in to settle, any -Commands, a short wait for them, then
 screenshot and a wait for it to be written; then, for each of -Domains, open, which holds until that domain has replaced
 the world, the same waits, and screenshot; then exit. The log is shown as it comes; the script's only output is the
-PNGs' paths, one a line in the order they were taken, then the window's captures with -Window, so a caller can keep
-them: $png = tools/Scripts/Screenshot.ps1. Open each image and look at it: a screenshot that was taken is not one that
-shows the change working. The run fails when Magic exits non-zero, when a world never finished loading within its
--Seconds, or when a screenshot is missing. Needs a display and a GPU, and a build (tools/Scripts/Validate.ps1 -Only
-Build). Runs from any current directory.
+screenshots' paths, one a line in the order they were taken, then the window's captures with -Window, so a caller can
+keep them: $png = tools/Scripts/Screenshot.ps1. What a line of -Commands gives back that is no screenshot, such as the
+JSON of a query, is shown after the log and is not in the output. Open each image and look at it: a screenshot that
+was taken is not one that shows the change working. The run fails when Magic exits non-zero, when a world never
+finished loading within its -Seconds, or when a screenshot is missing. Needs a display and a GPU, and a build
+(tools/Scripts/Validate.ps1 -Only Build). Runs from any current directory.
 
 .PARAMETER Configuration
 The build configuration whose Magic runs: Debug, Optimize or Release.
@@ -202,8 +203,9 @@ function Save-Window([System.Diagnostics.Process] $process, [string] $path) {
 }
 
 # Magic runs with its console lines, its results and its log in files, so a run still going after its ceiling can be
-# killed. The log is shown as it comes; the results, one screenshot's path per line, are read once it ends, and with
-# -Window as they come, to capture the window while it still shows what the screenshot shows.
+# killed. The log is shown as it comes. The results are what each console line gave back: a screenshot's path, or the
+# JSON of a query of -Commands. The paths are read once the run ends, and with -Window as they come, to capture the
+# window while it still shows what the screenshot shows.
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("Screenshot-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 $input_ = Join-Path $work 'lines.txt'
@@ -212,6 +214,7 @@ $log = Join-Path $work 'log.txt'
 [System.IO.File]::WriteAllLines($input_, [string[]]$lines)
 # Only a few runs of Magic go at the same time, from all sessions: wait for a free slot, and hold it for the run.
 $slot = & (Join-Path $PSScriptRoot 'Profiling.ps1') -Slot
+$process = $null
 try {
     # Through RenderDoc, renderdoccmd starts Magic with RenderDoc in it and waits for it, with the same console lines.
     $program = $magic
@@ -234,15 +237,15 @@ try {
             for (; $shown -lt $text.Count; $shown++) { Write-Host $text[$shown] }
         }
         if ($Window -and -not $hasEnded) {
-            $taken = @(Get-Content $results -ErrorAction SilentlyContinue)
+            $taken = @(Select-ScreenshotPath @(Get-Content $results -ErrorAction SilentlyContinue) $magic)
             while ($captured.Count -lt $taken.Count) {
-                $capture = $taken[$captured.Count] -replace '\.png$', '-window.png'
+                $capture = $taken[$captured.Count] -replace '\.(png|pfm)$', '-window.png'
                 Save-Window $process $capture
                 $captured += $capture
             }
         }
         if (-not $hasEnded -and $ceiling.Elapsed.TotalSeconds -gt $Seconds * (1 + $Domains.Count)) {
-            $process.Kill()
+            Stop-Run $process
             Write-Host "FAILED: the run was still going after $($Seconds * (1 + $Domains.Count)) s."
             exit 1
         }
@@ -250,9 +253,14 @@ try {
     $code = $process.ExitCode
     $text = @(Get-Content $log -ErrorAction SilentlyContinue)
     for (; $shown -lt $text.Count; $shown++) { Write-Host $text[$shown] }
-    $found = @(Get-Content $results -ErrorAction SilentlyContinue)
+    $given = @(Get-Content $results -ErrorAction SilentlyContinue)
+    $found = @(Select-ScreenshotPath $given $magic)
+    # What a console line gave back that is no screenshot shows with the log, so the output holds only the paths.
+    foreach ($line in $given) { if ($found -notcontains $line.Trim()) { Write-Host $line } }
     $errors = @($text | Where-Object { $_ -match '\[Error\]' })
 } finally {
+    # A failure of the script after the run started must not leave the run alive.
+    if ($process) { Stop-Run $process }
     $slot.Dispose()
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }

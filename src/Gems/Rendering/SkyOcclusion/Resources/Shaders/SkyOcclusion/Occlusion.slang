@@ -2,7 +2,7 @@
 //
 // It is the World Ambient Occlusion of Assassin's Creed (Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather
 // and Atmospheric Effects", Ubisoft, 2014, slides 41 to 43; first shown in St-Amour, "Rendering Assassin's Creed III",
-// GDC 2013): the height of the scene seen from above, blurred, gives the height of the occluders over a point, sampled
+// GDC 2013): the height of the world seen from above, blurred, gives the height of the occluders over a point, sampled
 // at an offset along the XY of its normal. The occlusion scales the sky's light alone, as the slides apply it to the
 // sky's ambient light only.
 //
@@ -24,7 +24,8 @@
 //   - The arc of each direction is weighted by the surface's normal (below), where the source takes 1 - sin(horizon).
 // - The weight of an arc by the normal is the slice integral of XeGTAO_MainPass, Source/Rendering/Shaders/XeGTAO.hlsli,
 //   Intel XeGTAO 1.30, commit a5b1686c, MIT (THIRD-PARTY-NOTICES.md of the SkyOcclusion gem), with the zenith in the
-//   place of its view vector. The sum is divided by the same sum with no occluder, so a wall with nothing before it sees all of its sky.
+//   place of its view vector. The sum is divided by the same sum with no occluder, so a wall with nothing before it
+//   sees all of its sky.
 // - The thin cover is Magic's own, with no source: a height map holds one height for each texel, so what covers a point
 //   reads as solid down to the ground. A point under a cover takes the cover as a sheet at its height: the sky shows
 //   between the far horizon and the edge of the sheet. A cover that does not end within the reach hides the sky.
@@ -37,10 +38,9 @@
 module "SkyOcclusion/Occlusion";
 import Core.Math;
 import Core.Heap;
-import Core.Pass;
+import DeferredRendering.HalfSize;
 
-
-// The twin of SkyOcclusionConstants in the SkyOcclusion gem's Renderer.cs.
+// The twin of SkyOcclusionConstants in Constants.cs.
 public struct SkyOcclusionConstants
 {
     // The height in metres of the highest surface over each texel, blurred.
@@ -161,7 +161,7 @@ struct OpenPart
 }
 
 // The open part of a point: the part of the four texels around it, by their bilinear weights, that are not over it,
-// and the baked horizons of those at its height. A texel is over the point from UnderBias to twice UnderBias, as in
+// and the baked horizons of those at its height. A texel is over the point from UNDER_BIAS to twice UNDER_BIAS, as in
 // the cover test, so the two ways to see the sky blend over one texel at the edge of a cover, not at a stair of
 // texels. A texel under the point by as much is another surface, such as the ground beside the top of a wall: its
 // horizons look up at the wall, so they get no weight.
@@ -376,31 +376,26 @@ static const float SCREEN_LEAST_WEIGHT = 1e-3;
 // commit 9dd8684df84fe0b4d32a6029a3f0fd9397330395, Apache-2.0 (the SkyOcclusion gem's THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
-// - The four texels are loads, and the depth is a channel of the map, not 16 bits in two channels.
-// - A texel of the map stands for the first pixel of its 2 by 2, so the bilinear weights come from the pixel's place
-//   in its 2 by 2, not from a UV.
-// - The edge distance grows with the depth past 1 m. The source's is fixed, so a slope far from the camera, where
-//   texels side by side are far apart in depth, loses each texel.
-// - A texel with no value has no weight, and the least weight of the source is 0 here. So a pixel with no texel of
+// - The four texels and their weights by place are those of the port in DeferredRendering (GetHalfSizeTaps in
+//   DeferredRendering/HalfSize.slang), and the depth is a channel of the map, not 16 bits in two channels.
+// - The edge distance grows with the depth past 1 m, as in the renderer's port. The source's is fixed, so a slope far
+//   from the camera, where texels side by side are far apart in depth, loses each texel.
+// - The weight by depth is not the renderer's GetHalfSizeWeight, in two points. A texel with no value has no weight.
+//   And the least weight of the source, which is 1e-6 in the renderer's port, is 0 here. So a pixel with no texel of
 //   its own surface is known, and the caller marches for it.
 bool get_screen_sky_visibility(SkyOcclusionConstants constants, float2 frag_coord, float view_z, out float visibility)
 {
     visibility = 1.0;
-    int2 pixel = int2(frag_coord);
-    int2 corner = pixel >> 1;
-    float2 f = float2(pixel & 1) * 0.5;
-    int2 last = int2(constants.screen_visibility.GetSize(0u)) - 1;
+    HalfSizeTaps taps = GetHalfSizeTaps(int2(frag_coord), int2(constants.screen_visibility.GetSize(0u)));
     float edge_distance = 1.0 / (SCREEN_EDGE_DISTANCE * max(view_z, 1.0));
     float sum = 0.0;
     float seen = 0.0;
     [unroll]
     for (int i = 0; i < 4; i++)
     {
-        int2 offset = int2(i & 1, i >> 1);
-        float2 weights = lerp(1.0 - f, f, float2(offset));
-        float2 texel = constants.screen_visibility.Load(min(corner + offset, last), 0).rg;
+        float2 texel = constants.screen_visibility.Load(taps.pixels[i], 0).rg;
         float w = (view_z - texel.g) * edge_distance;
-        w = texel.g > 0.0 ? max(0.0, 1.0 - w * w) * weights.x * weights.y : 0.0;
+        w = texel.g > 0.0 ? max(0.0, 1.0 - w * w) * taps.bilinear[i] : 0.0;
         sum += w;
         seen += w * texel.r;
     }

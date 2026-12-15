@@ -21,15 +21,35 @@
 //   orthographic cascade.
 // - When the depth has no surface (the sky alone), it splits the static bounds of Bevy's calculate_cascade_bounds.
 // - The far bound of the last fitted cascade is the maximum distance, so that the cascade holds the farthest surface.
+// - Each of the first cascades has a second view over the same square, whose near plane is farther towards the sun:
+//   its far caster map (write_cascade), for the far casters of sample_directional_cascade in ShadowMaps/Shadows.slang.
+//   Its row is after the rows of the cascades. This is Magic's own, with no source.
 module "ShadowMaps/SetupCascades";
 import Core.Math;
 import Core.Heap;
 import Core.Pass;
-import Scene.View;
-import Scene.Lights;
+import View.View;
+import GpuCulling.CullView;
 
-// The twin of CascadeSetup in ShadowMaps/GpuRows.cs, at the heap id of the pass header's x.
-struct CascadeSetup
+// Metres from the camera to the near bound of the first cascade. Nearer surfaces are not shadowed.
+static const float MINIMUM_DISTANCE = 0.1;
+
+// Metres from the camera to the far bound of the first cascade. The bounds of the cascades between it and the maximum
+// distance grow by the same factor each.
+static const float FIRST_CASCADE_FAR_BOUND = 10.0;
+
+// The least radius of a caster's bounding sphere, as a part of the radius of a cascade, at which it casts in that
+// cascade, as Unreal Engine's r.Shadow.RadiusThreshold. Smaller casters cast in the near cascades and not in the far
+// ones, so a small prop stops casting at a distance while a tree and the terrain cast to the horizon.
+static const float CASTER_RADIUS_THRESHOLD = 0.01;
+
+// Metres past the plane that splits the casters of a cascade's two maps, in which a caster is in both maps. The texels
+// of the far caster map are larger than the cascade's, so with no overlap a surface that crosses the plane has texels
+// that are in neither map, and the sun lights a line through it.
+static const float FAR_CASTER_OVERLAP = 1.0;
+
+// The twin of SetupCascadesConstants in Constants.cs, at the heap id of the pass header's x.
+struct SetupCascadesConstants
 {
     // The nearest and the farthest view depth of this frame's depth, as two uints (ShadowMaps/DepthBounds.slang).
     BufferRef bounds;
@@ -41,13 +61,9 @@ struct CascadeSetup
     float3 direction_to_light;
     float tan_half_fov;
     float aspect_ratio;
-    float minimum_distance;
     float maximum_distance;
-    float first_cascade_far_bound;
     float4 texture_sizes;
     uint cascade_count;
-    // Unreal Engine's r.Shadow.RadiusThreshold: the part of a cascade's radius that a caster's radius must reach.
-    float caster_radius_threshold;
     float overlap_proportion;
     float exposure;
     uint frame_count;
@@ -61,6 +77,13 @@ struct CascadeSetup
     // Metres that each near plane moves towards the sun, so that a caster within them keeps its own depth: Godot's
     // pancake_size.
     float caster_reach;
+    // The view row that the far caster map of each of the first far_caster_map_count cascades draws with.
+    uint2 far_caster_view_rows;
+    // The texels along an edge of a far caster map.
+    float far_caster_texture_size;
+    uint far_caster_map_count;
+    // Metres that the near plane of a far caster map moves towards the sun.
+    float far_caster_reach;
 }
 
 // Core.Math's GetOrthonormalBasis as a 4x4 rotation (LightViews.Orthonormalize).
@@ -71,7 +94,7 @@ float4x4 orthonormalize(float3 z_basis)
 }
 
 // The far bound of the cascade at index: the logarithmic split of the depth that the view sees, or the static bounds.
-float far_bound(CascadeSetup setup, float nearest, float farthest, bool is_fitted, uint index)
+float far_bound(SetupCascadesConstants setup, float nearest, float farthest, bool is_fitted, uint index)
 {
     float count = float(setup.cascade_count);
     if (is_fitted)
@@ -81,8 +104,8 @@ float far_bound(CascadeSetup setup, float nearest, float farthest, bool is_fitte
     if (setup.cascade_count == 1u)
         return setup.maximum_distance;
 
-    float factor = pow(setup.maximum_distance / setup.first_cascade_far_bound, 1.0 / (count - 1.0));
-    return setup.first_cascade_far_bound * pow(factor, float(index));
+    float factor = pow(setup.maximum_distance / FIRST_CASCADE_FAR_BOUND, 1.0 / (count - 1.0));
+    return FIRST_CASCADE_FAR_BOUND * pow(factor, float(index));
 }
 
 // Bevy's HalfSpace::new: the plane scaled so that its normal has a length of 1.
@@ -91,31 +114,24 @@ float4 to_half_space(float4 plane)
     return plane / length(plane.xyz);
 }
 
-// Writes the cascade at index from its light-space box, low to high, and the side of its square projection: its row
-// and its map's view row. As Bevy's calculate_cascade, the near plane's centre is at whole texels and the projection
-// keeps the depth reversed.
-void write_cascade(CascadeSetup setup, uint index, float far, float4x4 world_from_light, float4x4 light_from_world, float3 low, float3 high, float diameter)
+// The half space of a view's clip depths from depth up, which is from that depth towards the light.
+float4 get_depth_plane(float4x4 clip_from_world, float depth)
 {
-    float texture_size = setup.texture_sizes[index];
-    float texel_size = diameter / texture_size;
-    // The near plane goes towards the light by as far as a receiver's biases can move it, and one texel more. A caster
-    // in front of the near plane clamps to its depth, 1, and so does the nearest receiver of a tight box. Its biases
-    // then move it in front of the clamped caster, and the receiver reads as lit: at the top of a wall under a roof, the
-    // sun lit a line through the roof. The biases are those of sample_directional_cascade in
-    // ShadowMaps/Shadows.slang, with the normal bias's sqrt(2) for a diagonal offset.
-    float normal_reach = (setup.shadow_normal_bias * sqrt(2.0) + 1.0) * texel_size;
-    float near_z = low.z - setup.shadow_depth_bias - normal_reach - setup.caster_reach;
-    // The near plane's centre at whole texels; near_z is the near plane, as the light looks along its +Z.
-    float3 centre = float3(
-        floor(0.5 * (low.x + high.x) / texel_size) * texel_size,
-        floor(0.5 * (low.y + high.y) / texel_size) * texel_size,
-        near_z);
+    float4 z = float4(clip_from_world[0][2], clip_from_world[1][2], clip_from_world[2][2], clip_from_world[3][2]);
+    float4 w = float4(clip_from_world[0][3], clip_from_world[1][3], clip_from_world[2][3], clip_from_world[3][3]);
+    return to_half_space(z - depth * w);
+}
 
+// Writes one view of the sun over a cascade's box: the view row that its map draws with, at the heap id view_row.
+// It returns the row of the view that the shadow sampling and the culling read, with an extra of 0. The view is a
+// square of the side diameter around centre_xy, from near_z to far_z along the light. As Bevy's calculate_cascade,
+// the projection keeps the depth reversed.
+GpuCullView write_view(SetupCascadesConstants setup, uint view_row, float texture_size, float2 centre_xy, float near_z, float far_z, float diameter, float4x4 world_from_light, float4x4 light_from_world)
+{
+    // near_z is the near plane, as the light looks along its +Z.
+    float3 centre = float3(centre_xy, near_z);
     float4x4 cascade_from_world = light_from_world;
     cascade_from_world[3] = float4(-centre, 1.0);
-    // The far plane goes away from the light by as far as the normal bias can move a receiver that faces away from it,
-    // and one texel more, so that each receiver's depth stays above 0: the soft shadows divide by it.
-    float far_z = high.z + normal_reach;
     // The left-handed orthographic projection at the centre, with reversed depth: 1 at the near plane, 0 at the far.
     float depth_scale = 1.0 / (far_z - near_z);
     float4x4 clip_from_cascade = float4x4(
@@ -135,7 +151,7 @@ void write_cascade(CascadeSetup setup, uint index, float far, float4x4 world_fro
         float4(0.0, 0.0, -1.0 / depth_scale, 0.0),
         float4(0.0, 0.0, 1.0 / depth_scale, 1.0));
 
-    // Bevy's Frustum::from_clip_from_world (FrustumPlanes.FromClipFromWorld), without the near plane, as Bevy tests the
+    // Bevy's Frustum::from_clip_from_world (GpuFrustum.FromClipFromWorld), without the near plane, as Bevy tests the
     // casters of a cascade: a caster between the light and the near plane casts.
     float4 x = float4(clip_from_world[0][0], clip_from_world[1][0], clip_from_world[2][0], clip_from_world[3][0]);
     float4 y = float4(clip_from_world[0][1], clip_from_world[1][1], clip_from_world[2][1], clip_from_world[3][1]);
@@ -150,11 +166,10 @@ void write_cascade(CascadeSetup setup, uint index, float far, float4x4 world_fro
     row.planes[3] = to_half_space(w - y);
     row.planes[4] = float4(0.0, 0.0, 0.0, 1.0);
     row.planes[5] = to_half_space(z);
-    row.texel_size = texel_size;
-    row.extra = far;
-    row.min_radius = setup.caster_radius_threshold * texel_size * texture_size / 2.0;
+    row.texel_size = diameter / texture_size;
+    row.extra = 0.0;
+    row.min_radius = CASTER_RADIUS_THRESHOLD * diameter / 2.0;
     row.pad = 0.0;
-    setup.fitted[index] = row;
 
     // The row that the cascade's map draws with: a light's view has no motion and no jitter (GpuView.CreateStill).
     GpuView view;
@@ -176,15 +191,58 @@ void write_cascade(CascadeSetup setup, uint index, float far, float4x4 world_fro
     view.jitter = float2(0.0);
     view.mip_bias = 0.0;
     view.frame_count = setup.frame_count;
-    BufferRef view_row = { setup.view_rows[index] };
-    view_row.Store<GpuView>(0u, view);
+    BufferRef view_buffer = { view_row };
+    view_buffer.Store<GpuView>(0u, view);
+    return row;
+}
+
+// Writes the cascade at index from its light-space box, low to high, and the side of its square projection: its row
+// and its map's view row, and those of its far caster map when it has one. As Bevy's calculate_cascade, the near
+// plane's centre is at whole texels.
+void write_cascade(SetupCascadesConstants setup, uint index, float far, float4x4 world_from_light, float4x4 light_from_world, float3 low, float3 high, float diameter)
+{
+    float texture_size = setup.texture_sizes[index];
+    float texel_size = diameter / texture_size;
+    bool has_far_casters = index < setup.far_caster_map_count;
+    // The near plane goes towards the light by as far as a receiver's biases can move it, and one texel more. A caster
+    // in front of the near plane clamps to its depth, 1, and so does the nearest receiver of a tight box. Its biases
+    // then move it in front of the clamped caster, and the receiver reads as lit: at the top of a wall under a roof, the
+    // sun lit a line through the roof. The biases are those of sample_directional_cascade in
+    // ShadowMaps/Shadows.slang, with the normal bias's sqrt(2) for a diagonal offset. A cascade with a far caster map
+    // clips at its near plane, and its far caster map clamps.
+    float normal_reach = (setup.shadow_normal_bias * sqrt(2.0) + 1.0) * texel_size;
+    float near_z = low.z - setup.shadow_depth_bias - normal_reach - setup.caster_reach;
+    // The far plane goes away from the light by as far as the normal bias can move a receiver that faces away from it,
+    // and one texel more, so that each receiver's depth stays above 0: the soft shadows divide by it.
+    float far_z = high.z + normal_reach;
+    // The centre at whole texels, of the far caster map too, whose texels are the larger.
+    float snap = has_far_casters ? diameter / setup.far_caster_texture_size : texel_size;
+    float2 centre = floor(0.5 * (low.xy + high.xy) / snap) * snap;
+
+    GpuCullView row = write_view(setup, setup.view_rows[index], texture_size, centre, near_z, far_z, diameter, world_from_light, light_from_world);
+    row.extra = far;
+    // A cascade with a far caster map does not clamp its depth, so it keeps no caster that is before its near plane.
+    if (has_far_casters)
+        row.planes[4] = -get_depth_plane(row.clip_from_world, 1.0);
+    setup.fitted[index] = row;
+    if (!has_far_casters)
+        return;
+
+    // The far caster map covers the same square, so that each receiver of the cascade is in it, from farther towards
+    // the light. Its extra is the depth of the plane that splits the casters of the two maps: the cascade's near
+    // plane, and FAR_CASTER_OVERLAP past it. It keeps only the casters with a part towards the light from that plane.
+    float far_caster_near_z = near_z - (setup.far_caster_reach - setup.caster_reach);
+    GpuCullView far_row = write_view(setup, setup.far_caster_view_rows[index], setup.far_caster_texture_size, centre, far_caster_near_z, far_z, diameter, world_from_light, light_from_world);
+    far_row.extra = 1.0 - (near_z + FAR_CASTER_OVERLAP - far_caster_near_z) / (far_z - far_caster_near_z);
+    far_row.planes[5] = get_depth_plane(far_row.clip_from_world, far_row.extra);
+    setup.fitted[setup.cascade_count + index] = far_row;
 }
 
 [shader("compute")]
 [numthreads(4, 1, 1)]
-public void cs_setup_cascades(uint3 id : SV_DispatchThreadID)
+public void SetupCascades(uint3 id : SV_DispatchThreadID)
 {
-    CascadeSetup setup = LoadConstants<CascadeSetup>();
+    SetupCascadesConstants setup = LoadConstants<SetupCascadesConstants>();
     uint index = id.x;
     if (index >= setup.cascade_count)
         return;
@@ -194,12 +252,12 @@ public void cs_setup_cascades(uint3 id : SV_DispatchThreadID)
     float depth_min = asfloat(setup.bounds.Load<uint>(0u));
     float depth_max = asfloat(setup.bounds.Load<uint>(4u));
     bool is_fitted = depth_max > 0.0 && depth_max >= depth_min;
-    float nearest = setup.minimum_distance;
+    float nearest = MINIMUM_DISTANCE;
     float farthest = setup.maximum_distance;
     if (is_fitted)
     {
-        farthest = clamp(depth_max, setup.minimum_distance * 1.01, setup.maximum_distance);
-        nearest = clamp(depth_min, setup.minimum_distance, farthest / 1.01);
+        farthest = clamp(depth_max, MINIMUM_DISTANCE * 1.01, setup.maximum_distance);
+        nearest = clamp(depth_min, MINIMUM_DISTANCE, farthest / 1.01);
     }
 
     float far = far_bound(setup, nearest, farthest, is_fitted, index);
@@ -239,8 +297,8 @@ public void cs_setup_cascades(uint3 id : SV_DispatchThreadID)
     float far_diagonal = dot(corners[4] - corners[6], corners[4] - corners[6]);
     float diameter = ceil(sqrt(max(body_diagonal, far_diagonal)));
     // The last fitted cascade holds each surface past its near bound, as the last cascade of MJP's Mesh.hlsl does: its
-    // far bound is the farthest depth, which the shading finds again with other math. A surface there that came out a
-    // little farther was past each cascade, and the sun lit it through a roof.
+    // far bound is the farthest depth, which the pass of the surfaces' shadows finds again with other math. A surface
+    // there that came out a little farther was past each cascade, and the sun lit it through a roof.
     float bound = is_fitted && index + 1u == setup.cascade_count ? setup.maximum_distance : far;
     write_cascade(setup, index, bound, world_from_light, light_from_world, low, high, diameter);
 }
@@ -264,9 +322,9 @@ static const uint PARTITION_PIXEL_STEP = 2u;
 // it, the two cascades of a blend included. The box is six ordered uints for each cascade: the min x, y, z, then the max.
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void cs_partition_bounds(uint3 id : SV_DispatchThreadID)
+public void ComputePartitionBounds(uint3 id : SV_DispatchThreadID)
 {
-    CascadeSetup setup = LoadConstants<CascadeSetup>();
+    SetupCascadesConstants setup = LoadConstants<SetupCascadesConstants>();
     uint2 size = setup.depth.GetSize(0u);
     // Each PARTITION_PIXEL_STEP-th pixel, the twin of DepthPixelStep in Renderer.cs: tighten_cascades pads each box.
     // A surface one pixel thin that no sample reads can be outside the box of its cascade.
@@ -307,9 +365,9 @@ public void cs_partition_bounds(uint3 id : SV_DispatchThreadID)
 // little. A cascade that no sample falls in keeps the frustum slice's box.
 [shader("compute")]
 [numthreads(4, 1, 1)]
-public void cs_tighten_cascades(uint3 id : SV_DispatchThreadID)
+public void TightenCascades(uint3 id : SV_DispatchThreadID)
 {
-    CascadeSetup setup = LoadConstants<CascadeSetup>();
+    SetupCascadesConstants setup = LoadConstants<SetupCascadesConstants>();
     uint index = id.x;
     if (index >= setup.cascade_count)
         return;

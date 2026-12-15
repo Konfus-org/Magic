@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Magic.Graphics;
+using Magic.Graphics.Views;
 using Magic.Projects;
 
 namespace Magic.DeferredRendering;
@@ -24,8 +24,8 @@ public sealed class DeferredRenderingSettings : ISettings
     /// </summary>
     /// <remarks>
     /// The default is 0.05 of the light that the eye shows as middle grey when its adaptation is at its dark limit
-    /// (3.97 nits, with the camera at <see cref="ViewSettings.Ev100"/> 9.7 and the auto exposure's defaults). In daylight this
-    /// floor is too dark to see, so a shadow is then pitch black.
+    /// (3.97 nits, with the camera at <see cref="ViewSettings.Ev100"/> 9.7 and the auto exposure's defaults). In
+    /// daylight this floor is too dark to see, so a shadow is then pitch black.
     /// </remarks>
     public float AmbientFloor { get; set; } = 0.2f;
 

@@ -1,38 +1,43 @@
 // The screen-space reflections: a port of Bevy's crates/bevy_pbr/src/ssr.wesl, with rand_f and rand_vec2f of
 // crates/bevy_pbr/src/render/utils.wesl (in Core/Noise.slang), sample_visible_ggx of
-// crates/bevy_pbr/src/render/pbr_lighting.wesl (in Shading/PbrLighting.slang), orthonormalize of
+// crates/bevy_pbr/src/render/pbr_lighting.wesl (in DeferredRendering/PbrLighting.slang), orthonormalize of
 // crates/bevy_render/src/maths.wesl (GetOrthonormalBasis in Core/Math.slang), and pbr_input_from_deferred_gbuffer of
 // crates/bevy_pbr/src/deferred/functions.wesl for what it reads of the G-buffer. Bevy v0.20.1, MIT or Apache-2.0,
 // used under MIT (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
 // - The work is two compute passes with a thread for each pixel, in place of a full-screen fragment pass. Before the
-//   light pass, cs_ssr_rays marches each ray through the depth and keeps where it hits. After it, cs_ssr reads a copy
-//   of the lit picture at each hit, as Bevy's post_process_write does, and writes the picture.
+//   light pass, MarchReflectionRays marches each ray through the depth and keeps where it hits. After it,
+//   AddReflections reads a copy of the lit picture at each hit, as Bevy's post_process_write does, and writes the
+//   picture.
 // - Magic's heap has images of floats only, so the G-buffer is the prepass's two RGBA8 targets, the unpacked words of
 //   Bevy's deferred gbuffer: the base colour in sRGB and the perceptual roughness, then the reflectance, the metallic
 //   and the occlusion. The normal is the prepass's normal. There are no clearcoat, no unlit and no lightmap.
 // - There is no STBN texture, so the noise is the source's PCG fallback.
 // - Where a ray misses, Bevy adds the environment map's specular light, scaled by (1 - (1 - miss) * fade). Here the
-//   light pass adds that light for every surface, and cs_ssr_rays multiplies that scale into the specular channel of
-//   Core's EnvironmentVisibility image. So the light pass also takes the sky's occlusion and the ambient
+//   light pass adds that light for every surface, and MarchReflectionRays multiplies that scale into the specular
+//   channel of the EnvironmentVisibility image. So the light pass also takes the sky's occlusion and the ambient
 //   occlusion's specular occlusion, as before, and every layer of the transparency gets the sky's reflection.
 // - A pixel outside the roughness that the reflections cover gets no hits and keeps the sky's specular light whole.
+// - ScreenSpaceReflectionsSettings has only the members that the passes read. The exponent of the march is 1, the
+//   default of DeferredRendering/Raymarch.slang and of Bevy's linear_march_exponent, and the secant method is always
+//   on, as Bevy's default use_secant.
 module "ScreenSpaceReflections/Ssr";
 import Core.Noise;
 import Core.Math;
 import Core.Heap;
 import Core.Pass;
-import Scene.View;
-import Scene.MaterialSurface;
-import Shading.DepthNormal;
-import Shading.PbrLighting;
-import Shading.PbrFunctions;
-import Shading.Raymarch;
-import Shading.Layers;
-import Shading.GBuffer;
+import View.View;
+import Surface.MaterialSurface;
+import DeferredRendering.DepthNormal;
+import DeferredRendering.PbrLighting;
+import DeferredRendering.PbrFunctions;
+import DeferredRendering.Raymarch;
+import DeferredRendering.Layers;
+import DeferredRendering.GBuffer;
 
-// Bevy's ScreenSpaceReflectionsUniform: the twin of ScreenSpaceReflectionsUniform in the gem's Renderer.cs.
+// The twin of ScreenSpaceReflectionsSettings in ScreenSpaceReflectionsSettings.cs: Bevy's
+// ScreenSpaceReflectionsUniform.
 public struct ScreenSpaceReflectionsSettings
 {
     public float min_perceptual_roughness;
@@ -41,7 +46,6 @@ public struct ScreenSpaceReflectionsSettings
     public float max_perceptual_roughness;
     public float thickness;
     public uint linear_steps;
-    public float linear_march_exponent;
     public uint bisection_steps;
 }
 
@@ -49,32 +53,31 @@ public struct ScreenSpaceReflectionsSettings
 static const float2 MISS = float2(1.0, 1.0);
 static const float MAX_HIT_UV = 65534.0 / 65535.0;
 
-// The twin of SsrConstants in the gem's Renderer.cs: what the passes read.
+// The twin of SsrConstants in SsrConstants.cs: what the passes read.
 public struct SsrConstants
 {
     public ScreenSpaceReflectionsSettings ssr_settings;
     public ViewRef view;
-    // The copy of the lit picture that cs_ssr samples at the hits: the source's color_texture.
+    // The copy of the lit picture that AddReflections samples at the hits: the source's color_texture.
     public TextureRef color_texture;
-    // The lit picture, which cs_ssr writes.
+    // The lit picture, which AddReflections writes.
     public uint color_target;
     public DepthInputs depth;
-    public TextureRef normals;
-    public TextureRef surface_base;
-    public TextureRef surface_properties;
+    public TextureRef normal;
+    public TextureRef albedo;
+    public TextureRef metallic;
     // The sampler that lets us sample from the color framebuffer.
     public SamplerRef color_sampler;
-    // Where each pixel's ray hits, as a UV of the picture, or MISS: cs_ssr_rays writes it, and cs_ssr reads it.
+    // Where each pixel's ray hits, as a UV of the picture, or MISS: MarchReflectionRays writes it, and
+    // AddReflections reads it.
     public uint hits;
-    // The part of the sky's light that reaches each surface (SurfaceImages.cs of Core), which cs_ssr_rays
-    // writes.
+    // The part of the sky's light that reaches each surface (SurfaceImages.cs of DeferredRendering), which
+    // MarchReflectionRays writes.
     public ImageRef environment_visibility;
-    // The constants of the transparency's layers (TransparencyLayers in RenderRecords.cs of Core); 0 for none.
+    // The constants of the transparency's layers (GBuffer.Layers in GBuffer.cs of DeferredRendering); 0 for none.
     public uint layers;
-    public uint frame_count;
     // 1 while the ScreenSpaceReflections.Raw debug view shows: the pass writes the reflected light alone.
     public uint is_raw;
-    public uint pad1;
 }
 
 struct BrdfSample
@@ -159,7 +162,7 @@ bool get_ray(SsrConstants constants, GpuView view, uint2 pixel, out SsrRay ray)
         return false;
 
     // pbr_input_from_deferred_gbuffer.
-    MaterialSurface surface = ReadGBuffer(constants.surface_base, constants.surface_properties, constants.normals, int2(pixel));
+    MaterialSurface surface = ReadGBuffer(constants.albedo, constants.metallic, constants.normal, int2(pixel));
     float perceptual_roughness = surface.material.perceptual_roughness;
     float3 world_position = get_world_position(view, int2(pixel), depth);
     float3 V = calculate_view(view, float4(world_position, 1.0), view.is_orthographic());
@@ -210,7 +213,7 @@ bool get_ray(SsrConstants constants, GpuView view, uint2 pixel, out SsrRay ray)
     // We use a XOR-sum of products with large primes to decorrelate the
     // seed from the screen-space coordinates and frame count, avoiding
     // visible "crawling" artifacts.
-    uint state = (pixel.x * 2131358057u) ^ (pixel.y * 3416869721u) ^ (constants.frame_count * 1199786941u);
+    uint state = (pixel.x * 2131358057u) ^ (pixel.y * 3416869721u) ^ (view.frame_count * 1199786941u);
     float2 urand = GetRandomFloat2(state);
     ray.jitter = GetRandomFloat(state);
 
@@ -231,7 +234,7 @@ bool get_ray(SsrConstants constants, GpuView view, uint2 pixel, out SsrRay ray)
 // (1 - (1 - miss) * fade). It writes 1 into the layers of the transparency, which the rays do not cover.
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void cs_ssr_rays(uint3 id : SV_DispatchThreadID)
+public void MarchReflectionRays(uint3 id : SV_DispatchThreadID)
 {
     SsrConstants constants = LoadConstants<SsrConstants>();
     GpuView view = LoadConstants<GpuView>(constants.view.id);
@@ -266,7 +269,7 @@ public void cs_ssr_rays(uint3 id : SV_DispatchThreadID)
 // The second pass, after the light pass: adds the lit picture at each hit, through the BRDF's sample, to the picture.
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void cs_ssr(uint3 id : SV_DispatchThreadID)
+public void AddReflections(uint3 id : SV_DispatchThreadID)
 {
     SsrConstants constants = LoadConstants<SsrConstants>();
     GpuView view = LoadConstants<GpuView>(constants.view.id);

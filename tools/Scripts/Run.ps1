@@ -6,7 +6,8 @@ its time limit. Agents start Magic only through this script and the scripts that
 .DESCRIPTION
 Magic opens the project with --name, the worktree's branch (or its folder and short commit on a detached HEAD), when
 it has a window, so the window shows whose run it is. Then it reads the console lines of -Commands. End -Commands with
-exit to end the run. Without exit, a run with a window goes on until the user closes it. A run still going after -Seconds is killed. With -Headless, the run has no
+exit to end the run. Without exit, a run with a window goes on until the user closes it. A run still going after -Seconds is killed.
+A run still going when the script fails or is stopped is killed too. With -Headless, the run has no
 window and exits 2 at the first error logged. The log is shown as it comes, and the script's output is what Magic
 prints, such as a screenshot's path, also when the run was killed. The script exits with Magic's exit code, or 1 when it
 killed the run. It doesn't build. Runs from any current directory.
@@ -105,6 +106,7 @@ $log = Join-Path $work 'log.txt'
 [System.IO.File]::WriteAllLines($input_, [string[]]$lines)
 # Only a few runs of Magic go at the same time, from all sessions: wait for a free slot, and hold it for the run.
 $slot = & (Join-Path $PSScriptRoot 'Profiling.ps1') -Slot
+$process = $null
 try {
     $process = Start-Process -FilePath $magic -ArgumentList $arguments -NoNewWindow -PassThru `
         -RedirectStandardInput $input_ -RedirectStandardOutput $output -RedirectStandardError $log
@@ -120,8 +122,7 @@ try {
             for (; $shown -lt $text.Count; $shown++) { Write-Host $text[$shown] }
         }
         if (-not $hasEnded -and $ceiling.Elapsed.TotalSeconds -gt $Seconds) {
-            $process.Kill()
-            $null = $process.WaitForExit(10000)
+            Stop-Run $process
             $killed = $true
             break
         }
@@ -131,6 +132,8 @@ try {
     for (; $shown -lt $text.Count; $shown++) { Write-Host $text[$shown] }
     Get-Content $output -ErrorAction SilentlyContinue | ForEach-Object { Write-Output $_ }
 } finally {
+    # A failure or a stop of the script after the run started must not leave the run alive.
+    if ($process) { Stop-Run $process }
     $slot.Dispose()
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }

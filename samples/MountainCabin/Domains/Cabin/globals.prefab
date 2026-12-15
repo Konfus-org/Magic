@@ -26,7 +26,7 @@
         // The look: the sky gives 1.6 times the light of the air itself, which lifts the shadows and the room, and
         // the sun and the moon keep their own light.
         {"name": "Sky", "tags": ["sky"], "components": {"Sky": {"material": {"id": 4569236087865836549}, "brightness": 1.6}}},
-        // The eye: a PostProcessing with no Volume holds in all of the domain.
+        // The eye: a PostProcessing with no shape holds in all of the domain.
         {"name": "Eye", "components": {"PostProcessing": {"effects": [{"id": 300810}]}}},
         // The sun faces west along the door wall, so at noon it stands south, on the door wall's normal, the cabin's -Z:
         // through the middle of the day it shines into the room through the doorway and the door wall's window, and the
@@ -52,7 +52,7 @@
                 // The sky occlusion map takes a roof as thin, so it lets the sky's light into a roofed room. This box
                 // takes that light away: each face is 0.1 m into the shell, past the blend and short of the outside.
                 // It stays while the roof is off, so the leak rows find the sun's and the bounced light, not the sky's.
-                {"name": "Sky volume", "components": {"Transform": {"scale": {"x": 2.2, "y": 2.2, "z": 2.2}}, "Volume": {"blendDistance": 0.05}, "PostProcessing": {"effects": [{"id": 300099}]}}}
+                {"name": "Sky volume", "components": {"Transform": {"scale": {"x": 2.2, "y": 2.2, "z": 2.2}}, "PostProcessing": {"shape": "box", "blendDistance": 0.05, "effects": [{"id": 300099}]}}}
             ]},
         // A cave 8 m from the leak room: a shell of stonework 1 m thick around a tunnel 3 m wide and 2.5 m high. It
         // goes 12 m in from its mouth, which faces -Z, and turns 90 degrees to +X for 8.5 m more, so the sky does not

@@ -1,20 +1,20 @@
 // The part of the sky that each solid surface of the view sees, at half the size of the view. The pass that writes
-// the EnvironmentVisibility image reads it with a depth-aware filter (get_screen_sky_visibility in SkyOcclusion/Occlusion.slang)
-// in place of a march for each pixel. The passes run each frame, after the prepass.
+// the EnvironmentVisibility image reads it with a depth-aware filter (get_screen_sky_visibility in
+// SkyOcclusion/Occlusion.slang) in place of a march for each pixel. The passes run each frame, after the prepass.
 //
-// The normal of the surface comes from the depths (Shading/DepthNormal.slang). The prepass keeps only the
+// The normal of the surface comes from the depths (DeferredRendering/DepthNormal.slang). The prepass keeps only the
 // normal of the normal map, which can point along a wall and move the march past the wall's end.
 module "SkyOcclusion/ScreenVisibility";
 import Core.Heap;
 import Core.Pass;
-import Scene.View;
-import Shading.DepthNormal;
+import View.View;
+import DeferredRendering.DepthNormal;
 import SkyOcclusion.Occlusion;
-import Shading.Layers;
-import Scene.Scene;
-import Shading.GBuffer;
+import DeferredRendering.Layers;
+import World.World;
+import DeferredRendering.GBuffer;
 
-// The twin of ScreenVisibilityConstants in the gem's Renderer.cs.
+// The twin of ScreenVisibilityConstants in Constants.cs.
 public struct ScreenVisibilityConstants
 {
     public ViewRef view;
@@ -24,13 +24,10 @@ public struct ScreenVisibilityConstants
     public uint occlusion;
     // The half-size target: the part of the sky in red, and the depth along the view in green, 0 for none.
     public uint target;
-    // The pixels of the view.
-    public uint width;
-    public uint height;
-    // The normals of the prepass, whose alpha holds the flags of Shading/GBuffer.slang: a porous surface and a
+    // The normal of the prepass, whose alpha holds the flags of DeferredRendering/GBuffer.slang: a porous surface and a
     // stand-in do not read this pass.
-    public TextureRef normals;
-    // The constants of the transparency's layers (TransparencyLayers in RenderRecords.cs of Core); 0 for none.
+    public TextureRef normal;
+    // The constants of the transparency's layers (GBuffer.Layers in GBuffer.cs of DeferredRendering); 0 for none.
     public uint layers;
 }
 
@@ -43,18 +40,19 @@ bool is_sky_left(ImageRef image, uint2 pixel)
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void cs_screen_visibility(uint3 id : SV_DispatchThreadID)
+public void WriteScreenVisibility(uint3 id : SV_DispatchThreadID)
 {
     ScreenVisibilityConstants constants = LoadConstants<ScreenVisibilityConstants>();
     // The pixel of the view that the texel stands for: the first of its 2 by 2.
     int2 pixel = int2(id.xy) * 2;
-    if (pixel.x >= int(constants.width) || pixel.y >= int(constants.height))
+    GpuView view = LoadConstants<GpuView>(constants.view.id);
+    if (any(float2(pixel) >= view.viewport.zw))
         return;
 
     StorageRef target = { constants.target, 0u };
     float depth = constants.depth.Load(pixel, 0).r;
     // The sky has no surface, and a surface that does not read the pass needs no march.
-    if (depth <= 0.0 || is_not_solid_normal_flag(constants.normals.Load(pixel, 0).a))
+    if (depth <= 0.0 || is_not_solid_normal_flag(constants.normal.Load(pixel, 0).a))
     {
         target.Store(id.xy, float4(0.0));
         return;
@@ -62,7 +60,7 @@ public void cs_screen_visibility(uint3 id : SV_DispatchThreadID)
 
     // Where the earlier writes of the image leave none of the sky's light, the surface needs no march. The header's
     // y, z and w are the image's table, slot and write.
-    PassHeader header = GetPassHeader();
+    GpuConstants header = GetPassHeader();
     ImageRef image = { header.y, header.z, header.w, 0u };
     if (!is_sky_left(image, uint2(pixel)))
     {
@@ -70,7 +68,6 @@ public void cs_screen_visibility(uint3 id : SV_DispatchThreadID)
         return;
     }
 
-    GpuView view = LoadConstants<GpuView>(constants.view.id);
     float3 center = get_world_position(view, pixel, depth);
     float view_z = view.depth_ndc_to_view_z(depth);
     SkyOcclusionConstants occlusion = LoadConstants<SkyOcclusionConstants>(constants.occlusion);
@@ -86,54 +83,57 @@ public void cs_screen_visibility(uint3 id : SV_DispatchThreadID)
     target.Store(id.xy, float4(visibility, view_z, 0.0, 0.0));
 }
 
-// The part of the sky that each surface of the view sees, in each channel of the image that the shading reads, where
-// it multiplies into the earlier writes: layer 0 for the opaque surface of the pixel, the layers after it for the
-// transparency's layers. An opaque surface that the earlier writes leave none of the sky's light takes 0, so that a
-// room pays no march. The sky takes 1. The header's x is the constants, and y, z and w the image's table, slot and
-// write.
-[shader("compute")]
-[numthreads(8, 8, 1)]
-public void cs_sky_visibility(uint3 id : SV_DispatchThreadID)
+// What WriteSurfaceLayers writes at each layer of a pixel: the part of the sky that the surface sees, in each channel
+// of the image.
+struct SkyVisibilityWriter : ISurfaceWriter
 {
-    ScreenVisibilityConstants constants = LoadConstants<ScreenVisibilityConstants>();
-    uint2 pixel = id.xy;
-    if (pixel.x >= constants.width || pixel.y >= constants.height)
-        return;
+    ScreenVisibilityConstants constants;
+    SkyOcclusionConstants occlusion;
+    ImageRef image;
 
-    PassHeader header = GetPassHeader();
-    ImageRef image = { header.y, header.z, header.w, 0u };
-    GpuView view = LoadConstants<GpuView>(constants.view.id);
-    SkyOcclusionConstants occlusion = LoadConstants<SkyOcclusionConstants>(constants.occlusion);
-    float depth = constants.depth.Load(pixel, 0).r;
-    float visibility = 1.0;
-    if (depth > 0.0)
+    // An opaque surface that the earlier writes leave none of the sky's light takes 0, so that a room pays no march.
+    void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
-        visibility = 0.0;
+        float visibility = 0.0;
         if (is_sky_left(image, pixel))
         {
             float3 world_position = get_world_position(view, int2(pixel), depth);
-            bool is_porous = is_porous_normal_flag(constants.normals.Load(pixel, 0).a);
+            bool is_porous = is_porous_normal_flag(constants.normal.Load(pixel, 0).a);
             float3 N = get_depth_normal(view, constants.depth, int2(pixel), depth);
             visibility = get_sky_occlusion(occlusion, world_position, N, is_porous, float2(pixel) + 0.5,
                 view.depth_ndc_to_view_z(depth));
         }
+
+        image.Store(pixel, 0u, float4(visibility, visibility, visibility, 1.0));
     }
 
-    image.Store(pixel, 0u, float4(visibility, visibility, visibility, 1.0));
+    // The sky takes 1.
+    void StoreNone(uint2 pixel) { image.Store(pixel, 0u, float4(1.0)); }
 
     // A glass takes the sky's light through it too, so each layer marches whatever the earlier writes left.
-    for (uint layer = 0u; layer < LAYER_COUNT; layer++)
+    void StoreLayer(GpuView view, uint2 pixel, uint layer, float depth, float3 N, uint mesh_flags)
     {
-        float layer_depth;
-        float3 N;
-        uint mesh_flags;
-        if (!LoadLayerPoint(constants.layers, pixel, layer, layer_depth, N, mesh_flags))
-            continue;
-
-        float3 world_position = get_world_position(view, int2(pixel), layer_depth);
-        float layer_visibility = get_sky_occlusion(occlusion, world_position, N,
+        float3 world_position = get_world_position(view, int2(pixel), depth);
+        float visibility = get_sky_occlusion(occlusion, world_position, N,
             (mesh_flags & MESH_FLAGS_POROUS_BIT) != 0u, float2(pixel) + 0.5,
-            view.depth_ndc_to_view_z(layer_depth));
-        image.Store(pixel, layer + 1u, float4(layer_visibility, layer_visibility, layer_visibility, 1.0));
+            view.depth_ndc_to_view_z(depth));
+        image.Store(pixel, layer, float4(visibility, visibility, visibility, 1.0));
     }
+}
+
+// The part of the sky that each surface of the view sees, in each channel of the image that the shading reads, where
+// it multiplies into the earlier writes: layer 0 for the opaque surface of the pixel, the layers after it for the
+// transparency's layers. The header's x is the constants, and y, z and w the image's table, slot and write.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+public void WriteSkyVisibility(uint3 id : SV_DispatchThreadID)
+{
+    ScreenVisibilityConstants constants = LoadConstants<ScreenVisibilityConstants>();
+    GpuConstants header = GetPassHeader();
+    SkyVisibilityWriter writer;
+    writer.constants = constants;
+    writer.occlusion = LoadConstants<SkyOcclusionConstants>(constants.occlusion);
+    writer.image = { header.y, header.z, header.w, 0u };
+    GpuView view = LoadConstants<GpuView>(constants.view.id);
+    WriteSurfaceLayers(writer, view, constants.depth, constants.layers, id.xy);
 }

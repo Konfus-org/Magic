@@ -30,13 +30,13 @@ public sealed class ShadowMapsSettings : ISettings
     public float MaximumDistance { get; set; } = 1000;
 
     /// <summary>
-    /// The point lights that cast shadows with a map, in the order of the scene's lights. The others are unshadowed.
-    /// Each has six faces.
+    /// The point and rect lights that cast shadows with a map, in the order of the world's lights. The others are
+    /// unshadowed. Each has six faces.
     /// </summary>
     public int MaxPointLightShadowMaps { get; set; } = 4;
 
     /// <summary>
-    /// The spot lights that cast shadows with a map, in the order of the scene's lights. The others are unshadowed.
+    /// The spot lights that cast shadows with a map, in the order of the world's lights. The others are unshadowed.
     /// </summary>
     public int MaxSpotLightShadowMaps { get; set; } = 8;
 }

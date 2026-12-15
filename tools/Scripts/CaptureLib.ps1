@@ -83,16 +83,26 @@ function Get-MoveCommand([object] $Scene, [double] $DegreesPerSecond, [double] $
         $Scene.controllerScript)
 }
 
-# The commands that hold the cabin's own moving props where its Cycles reference has them: the fire and the lantern at
-# the strength the prefab gives them, because their Flicker script moves it every frame. Every frame that a row reads holds them there, so the two pictures show the same scene.
-function Get-HeldSceneCommands([object] $Scene, [double] $Floor) {
-    return @(
+# Whether a view is in the domain that holds the moving props of VisualTests.json's scene, the fire and the lantern
+# of the cabin. A command that names a prop is an error in a domain that does not hold it, so a view of another domain
+# gets none.
+function Test-SceneProps([object] $Scene, [object] $ViewJson) {
+    return (Get-ViewDomain $ViewJson) -eq $Scene.propsDomain
+}
+
+# The commands that hold the ambient floor, and with $HasProps the cabin's own moving props where its Cycles reference
+# has them: the fire and the lantern at the strength the prefab gives them, because their Flicker script moves it
+# every frame. Every frame that a row reads holds them there, so the two pictures show the same scene.
+function Get-HeldSceneCommands([object] $Scene, [double] $Floor, [bool] $HasProps) {
+    $commands = @(
         # The ambient floor, white, so the run draws the floor that the leak rows know (tools/Reference/Compare.py): the
         # scene's own floor in nits, or none in a view of leak points alone, whose rows then measure all the light.
         # A fixed floor, as the Cycles reference has no floor that follows the world's light.
         'set Rendering.IsAmbientFloorLit false',
         "set Rendering.AmbientFloor $(Format-Number $Floor)",
-        'set Rendering.AmbientFloorColor ''{"r":1,"g":1,"b":1,"a":1}''',
+        'set Rendering.AmbientFloorColor ''{"r":1,"g":1,"b":1,"a":1}''')
+    if (-not $HasProps) { return $commands }
+    return $commands + @(
         'set fire.scriptcontainer ''[]''',
         "set fire.pointlight.intensity $(Format-Number $Scene.fireIntensity)",
         'set lantern.scriptcontainer ''[]''',
@@ -100,8 +110,9 @@ function Get-HeldSceneCommands([object] $Scene, [double] $Floor) {
 }
 
 # The commands that let the same props move again, for the frames taken in motion: the eye reads those frames and no
-# row does, so they show the scene as a run of Magic shows it.
-function Get-MovingSceneCommands([object] $Scene) {
+# row does, so they show the scene as a run of Magic shows it. None for a view whose domain does not hold the props.
+function Get-MovingSceneCommands([object] $Scene, [bool] $HasProps) {
+    if (-not $HasProps) { return @() }
     return @(
         [string]::Format($script:Invariant, 'set fire.scriptcontainer ''[{{"id":{0},"depth":{1}}}]''',
             $Scene.flickerScript, $Scene.fireFlickerDepth),
@@ -167,12 +178,12 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
         $commands.Add("wait $($waits.beforeMove)")
         $commands.Add($Move)
         $commands.Add("wait $(Format-Number $Seconds)s")
-        Get-MovingSceneCommands $scene | ForEach-Object { $commands.Add($_) }
+        Get-MovingSceneCommands $scene $hasProps | ForEach-Object { $commands.Add($_) }
         Add-Frames $frames.moving "$Label-moving"
         $commands.Add((Get-MoveCommand $scene 0 0))
         $commands.Add($Back)
         $commands.Add('wait 2')
-        Get-HeldSceneCommands $scene $floor | ForEach-Object { $commands.Add($_) }
+        Get-HeldSceneCommands $scene $floor $hasProps | ForEach-Object { $commands.Add($_) }
         Add-Frames $frames.moveHeld "$Label-held"
         $moves.Add(@{ label = $Label; revealed = $Revealed; moving = "$Label-moving"; held = "$Label-held"
             still = 'still' })
@@ -182,6 +193,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     # before any wait. The lights of the hour and the held props follow at once, so that the one settle wait after
     # them settles the picture that the rows read.
     $floor = if (Test-LeakView $ViewJson) { 0 } else { [double] $scene.ambientFloor }
+    $hasProps = Test-SceneProps $scene $ViewJson
     $commands.Add((Get-MoveCommand $scene 0 0))
     $commands.Add((Get-PositionCommand $Pose.position))
     $commands.Add((Get-RotationCommand $Pose.rotation))
@@ -189,7 +201,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
         else { [double] $Settings.fieldOfView }
     $commands.Add("set player.camera.fov $(Format-Number $fieldOfView)")
     $Lights | ForEach-Object { $commands.Add($_) }
-    Get-HeldSceneCommands $scene $floor | ForEach-Object { $commands.Add($_) }
+    Get-HeldSceneCommands $scene $floor $hasProps | ForEach-Object { $commands.Add($_) }
 
     # A view with an opening stops what moves it, opens it while the light floods in, and shuts it before the settle
     # wait, so the rows read the light that is left a few seconds after it shut.
@@ -285,7 +297,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
             $start = @(0, 1, 2 | ForEach-Object { $Pose.position[$_] - $forward[$_] * $metres })
             $commands.Add((Get-PositionCommand $start))
             Add-Wait 'settle'
-            Get-MovingSceneCommands $scene | ForEach-Object { $commands.Add($_) }
+            Get-MovingSceneCommands $scene $hasProps | ForEach-Object { $commands.Add($_) }
             # The glide stops itself after the walk's seconds, so the frames, which take time to write, never carry the
             # camera past the view's pose.
             $commands.Add((Get-MoveCommand $scene 0 0 ($metres / $over) $over))
@@ -296,7 +308,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
             $commands.Add((Get-MoveCommand $scene 0 0))
             $commands.Add((Get-PositionCommand $Pose.position))
             $commands.Add('wait 2')
-            Get-HeldSceneCommands $scene $floor | ForEach-Object { $commands.Add($_) }
+            Get-HeldSceneCommands $scene $floor $hasProps | ForEach-Object { $commands.Add($_) }
             Add-Frames $frames.moveHeld 'walk-held'
             $moves.Add(@{ label = 'walk'; revealed = $null; moving = 'walk-moving'; held = 'walk-held'
                 still = 'still' })

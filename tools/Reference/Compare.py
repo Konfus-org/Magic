@@ -21,7 +21,6 @@
 # camera angle? The pictures get the scene's look (tools/Reference/Photograph.py); the numbers stay the raw light.
 import argparse
 import json
-import math
 import os
 import sys
 
@@ -98,13 +97,15 @@ def angle_lights(view, pose, frames, width, height):
     return lights
 
 
-def angle_rows(view, angles, at_the_view, width, height):
+def angle_rows(view, angles, at_the_view, scale, width, height):
     """One row for each point: how far its light moves over the camera angles the view is measured at. A point on a
     surface that the renderer lights the same way from each side holds still. The capture turns the camera to make
-    its console lines, so it is the one owner of the turn: each angle comes in with its own pose and frames."""
+    its console lines, so it is the one owner of the turn: each angle comes in with its own pose and frames. The
+    light at the view has Magic's exposure taken out, so `scale` takes it out of each angle's light too."""
     by_angle = []
     for angle in angles:
-        by_angle.append(angle_lights(view, angle['pose'], read_frames(angle['frames']), width, height))
+        lights = angle_lights(view, angle['pose'], read_frames(angle['frames']), width, height)
+        by_angle.append([light * scale for light in lights])
     rows = []
     for i, point in enumerate(view['points']):
         lights = [at_the_view[i]] + [angle[i] for angle in by_angle]
@@ -137,7 +138,8 @@ def write_pictures(out, magic, reference, exposure):
 
 
 def pick(view, pose, args):
-    """Prints the world position of the pixel that --pick names, read from a screenshot of the Depth debug view."""
+    """Prints the world position of the pixel that --pick names, read from a screenshot of the Output.Depth debug
+    view."""
     depth_view = Photograph.read_image(args.depth, 'Non-Color')[..., 0]
     height, width = depth_view.shape[:2]
     if not (0 <= args.pick[0] < width and 0 <= args.pick[1] < height):
@@ -145,12 +147,17 @@ def pick(view, pose, args):
     value = float(depth_view[args.pick[1], args.pick[0]])
     if value <= 1 / 255:
         raise SystemExit('The pixel is black in the Depth view: it is the sky, or past View.DepthViewFar.')
-    # The Depth view's log scale, undone (ShowSurface.slang, DebugView.Depth).
-    depth = 2 ** ((1 - value) * math.log2(1 + args.far)) - 1
+    # The view is white at the camera and black at View.DepthViewFar, on a linear scale (Core/Output.slang,
+    # OutputMode.Depth). The window's sRGB target encoded that value, so the curve is undone first.
+    near = float(Photograph.decode_srgb(value))
+    depth = (1 - near) * args.far
     x, y = (args.pick[0] + 0.5) / width, (args.pick[1] + 0.5) / height
     p = Camera.unproject(view, pose, x, y, depth, width, height)
-    step = 2 ** (math.log2(1 + args.far) / 255) - 1
-    print(f'depth     {depth:.3f} m in front of the camera, within {step:.1%} of it')
+    # One step of the picture's 8 bits at this pixel, which is larger where the picture is brighter.
+    brighter = float(Photograph.decode_srgb(min(value + 1 / 255, 1.0)))
+    darker = float(Photograph.decode_srgb(value - 1 / 255))
+    step = max(brighter - near, near - darker) * args.far
+    print(f'depth     {depth:.3f} m in front of the camera, within {step:.3f} m of it')
     print(f'position  "x": {p[0]:.3f}, "y": {p[1]:.3f}, "z": {p[2]:.3f}')
 
 
@@ -267,7 +274,7 @@ def compare(view, pose, args):
 
     if args.angles:
         with open(args.angles, encoding='utf-8') as f:
-            rows += angle_rows(view, json.load(f), point_lights, width, height)
+            rows += angle_rows(view, json.load(f), point_lights, scale, width, height)
     rows += leak_rows(view, pose, leak_magic, width, height)
     return {'rows': rows + term_rows, 'pictures': pictures + term_pictures, 'suspects': suspects}
 
@@ -312,9 +319,10 @@ def main():
                              'VisualTests.json states. Renders nothing and writes nothing.')
     parser.add_argument('--pick', nargs=2, type=int, metavar=('X', 'Y'),
                         help="Prints the world position of this pixel, counted from the picture's top left corner.")
-    parser.add_argument('--depth', help='A screenshot of the Depth debug view, which --pick reads.')
-    parser.add_argument('--far', type=float, default=1000,
-                        help='View.DepthViewFar of the run that took the Depth screenshot.')
+    parser.add_argument('--depth', help='A screenshot of the Output.Depth debug view, which --pick reads.')
+    parser.add_argument('--far', type=float, default=100,
+                        help='View.DepthViewFar of the run that took the Output.Depth screenshot. Its default is '
+                             '100.')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
 
     if args.check_points:
@@ -329,7 +337,7 @@ def main():
 
     if args.pick:
         if not args.depth:
-            raise SystemExit('--pick needs --depth, a screenshot of the Depth debug view of the same view.')
+            raise SystemExit('--pick needs --depth, a screenshot of the Output.Depth debug view of the same view.')
         pick(view, args.pose, args)
         return
     if args.terms and not args.passes:

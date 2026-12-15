@@ -18,13 +18,15 @@
 //   visibility), where the source packs them with XeGTAO_FLOAT4_to_R8G8B8A8_UNORM into one R32_UINT. A write to
 //   UNORM rounds each channel to the same 8 bits, and a read gives the same value divided by 255, so the passes
 //   compute the same numbers. The denoise gathers each channel on its own, where the source gathers the packed word.
-// - GTAOConstants keeps only the members that the shaders read: ViewportSize, CameraTanHalfFOV and Padding0 are not
-//   in it. Its layout is scalar, so it needs no padding.
+// - GTAOConstants keeps only the members that the shaders read: ViewportSize, CameraTanHalfFOV, Padding0 and
+//   ThinOccluderCompensation are not in it. Its layout is scalar, so it needs no padding.
 // - XeGTAO_PrefilterDepths16x16 loads each second pixel of the source depth, where the source gathers 2x2 pixels:
 //   the passes run at half the size of the depth, and a pixel of a pass is the pixel of the depth at 2 times its
 //   place.
 // - XE_GTAO_USE_DEFAULT_CONSTANTS is 0: the heuristics come from the constants, so one shader serves all settings.
-//   With the default settings, it computes the same numbers as the shader that the source builds for them.
+//   With the default settings, it computes the same numbers as the shader that the source builds for them. The thin
+//   occluder compensation alone is the source's default, XE_GTAO_DEFAULT_THIN_OCCLUDER_COMPENSATION: Magic sets no
+//   other value.
 // - Magic's depth is reversed with no far plane, so XeGTAO_ScreenSpaceToViewSpaceDepth is near / depth. The sky, at
 //   depth 0, would divide to -infinity. It is infinitely far, so it gets the largest float, which
 //   XeGTAO_ClampDepth then limits.
@@ -49,7 +51,10 @@ public static const uint XE_GTAO_DEPTH_MIP_LEVELS = 5; // this one is hard-coded
 // for packing in UNORM (because raw, pre-denoised occlusion term can overshoot 1 but will later average out to 1)
 static const float XE_GTAO_OCCLUSION_TERM_SCALE = 1.5;
 
-// The twin of GtaoConstants in Renderer.cs, which XeGTAO::GTAOUpdateConstants fills.
+// Magic: the strength of the thickness heuristic of the main pass, XeGTAO's default. GTAOConstants does not hold it.
+static const float XE_GTAO_DEFAULT_THIN_OCCLUDER_COMPENSATION = 0.0;
+
+// The twin of GTAOConstants in Constants.cs, which Renderer.cs fills as XeGTAO::GTAOUpdateConstants does.
 public struct GTAOConstants
 {
     public float2 ViewportPixelSize; // .zw == 1.0 / ViewportSize.xy
@@ -68,7 +73,6 @@ public struct GTAOConstants
     public float DenoiseBlurBeta;
 
     public float SampleDistributionPower;
-    public float ThinOccluderCompensation;
     public float DepthMIPSamplingOffset;
     public int NoiseIndex; // frameIndex % 64 if using TAA or 0 otherwise
 }
@@ -239,7 +243,7 @@ public void XeGTAO_MainPass(const uint2 pixCoord, lpfloat sliceCount, lpfloat st
 
     const lpfloat effectRadius = (lpfloat)consts.EffectRadius * (lpfloat)consts.RadiusMultiplier;
     const lpfloat sampleDistributionPower = (lpfloat)consts.SampleDistributionPower;
-    const lpfloat thinOccluderCompensation = (lpfloat)consts.ThinOccluderCompensation;
+    const lpfloat thinOccluderCompensation = (lpfloat)XE_GTAO_DEFAULT_THIN_OCCLUDER_COMPENSATION;
     const lpfloat falloffRange = (lpfloat)consts.EffectFalloffRange * effectRadius;
 
     const lpfloat falloffFrom = effectRadius * ((lpfloat)1 - (lpfloat)consts.EffectFalloffRange);

@@ -1,5 +1,6 @@
-// Numbers that many modules need: the constants of a circle, guarded normalisation, an orthonormal basis, and the
-// texel of a downsample thread. GetOrthonormalBasis and GetDownsampleTexel are ports of Bevy v0.20.1, used under MIT
+// Numbers that many modules need: the constants of a circle, guarded normalisation, the luminance and the curves of a
+// colour, the view z of a depth, an orthonormal basis, the rotation of a quaternion, and the texel of a downsample
+// thread. GetOrthonormalBasis, quat_rotate and GetDownsampleTexel are ports of Bevy v0.20.1, used under MIT
 // (THIRD-PARTY-NOTICES.md).
 module "Core/Math";
 
@@ -17,6 +18,37 @@ public float3 NormalizeSafe(float3 v, float3 fallback)
     return length2 > Epsilon * Epsilon ? v * rsqrt(length2) : fallback;
 }
 
+// The luminance of a linear colour, with the coefficients of Rec. 709.
+public float GetLuminance(float3 color)
+{
+    return dot(color, float3(0.2126, 0.7152, 0.0722));
+}
+
+// A linear colour on the gamma curve of 2.2, which is near the sRGB curve, so that 8 bits hold it.
+public float3 EncodeGamma(float3 color)
+{
+    return pow(color, float3(1.0 / 2.2));
+}
+
+// The linear colour that EncodeGamma encoded.
+public float3 DecodeGamma(float3 encoded)
+{
+    return pow(encoded, float3(2.2));
+}
+
+// The linear colour of an sRGB colour: the sRGB curve undone.
+public float3 DecodeSrgb(float3 encoded)
+{
+    return select(encoded <= 0.04045, encoded / 12.92, pow((encoded + 0.055) / 1.055, 2.4));
+}
+
+// The view z of a reversed depth with no far plane: the near plane over the depth. A depth of 0, the far plane, has
+// no view z.
+public float ToViewZ(float depth, float near)
+{
+    return near / depth;
+}
+
 // Bevy's orthonormalize of crates/bevy_render/src/maths.wesl (v0.20.1, MIT or Apache-2.0, used under MIT): a rotation
 // whose rows are an orthonormal basis with z as its third row (Bevy's third column), from Duff et al., "Building an
 // Orthonormal Basis, Revisited", JCGT 2017. mul(v, basis) takes a vector of the basis to the space that z is in, and
@@ -30,6 +62,14 @@ public float3x3 GetOrthonormalBasis(float3 z)
     float3 x = float3(1.0 + sign * z.x * z.x * a, sign * b, -sign * z.x);
     float3 y = float3(b, sign + z.y * z.y * a, -z.y);
     return float3x3(x, y, z);
+}
+
+// Bevy's quat_rotate of crates/bevy_render/src/maths.wesl (v0.20.1, MIT or Apache-2.0, used under MIT): rotates a
+// direction by a rotation quaternion q.
+public float3 quat_rotate(float4 q, float3 dir)
+{
+    float3 t = 2.0 * cross(q.xyz, dir);
+    return dir + q.w * t + cross(q.xyz, t);
 }
 
 // The texel in a 16 by 16 tile that thread `index` of a 256-thread group reads, in the order of FidelityFX SPD's

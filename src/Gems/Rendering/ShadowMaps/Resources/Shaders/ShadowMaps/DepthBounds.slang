@@ -6,12 +6,14 @@
 // Changes from the source:
 // - One pass: each group's min and max go into the result with an atomic min and max, in place of the source's
 //   passes over a smaller texture each time. Positive floats keep their order as unsigned integers.
-// - Magic's depth is reversed and infinite: the view depth is near over the depth, and the far plane, the sky, is 0.
+// - Magic's depth is reversed and infinite: the view depth is near over the depth (ToViewZ of Core/Math.slang), and
+//   the far plane, the sky, is 0.
 // - The result is the view depth in metres, not the depth over the camera's range.
 // - A thread reads each PIXEL_STEP-th pixel of the depth, in each direction. The bounds only place the cascades.
 //   A surface one pixel thin that no sample reads, such as a twig before a far slope, can be outside the bounds.
 module "ShadowMaps/DepthBounds";
 import Core.Heap;
+import Core.Math;
 import Core.Pass;
 
 // The twin of DepthPixelStep in Renderer.cs.
@@ -25,9 +27,9 @@ groupshared float2 depth_samples[THREADS];
 // the largest uint and 0), z the camera's near plane in metres as a float's bits.
 [shader("compute")]
 [numthreads(16, 16, 1)]
-public void cs_depth_bounds(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
+public void ComputeDepthBounds(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 {
-    PassHeader header = GetPassHeader();
+    GpuConstants header = GetPassHeader();
     TextureRef depth = { header.x };
     BufferRef result = { header.y };
     float near = asfloat(header.z);
@@ -42,7 +44,7 @@ public void cs_depth_bounds(uint3 id : SV_DispatchThreadID, uint index : SV_Grou
         // The far plane is left out, so that the sky does not set the bounds.
         if (sample > 0.0)
         {
-            float view_z = near / sample;
+            float view_z = ToViewZ(sample, near);
             bounds = float2(view_z, view_z);
         }
     }

@@ -1,8 +1,14 @@
 using System.Drawing;
-using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
-using Magic.Graphics;
+using Magic.GpuCulling;
+using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Resources;
+using Magic.Graphics.Shaders;
+using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
+using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
@@ -10,24 +16,25 @@ using Magic.Utils;
 namespace Magic.DeferredRendering;
 
 /// <summary>
-/// The transparency list of a view, ported from Bevy's order-independent transparency: the transmissive and transparent
-/// surfaces append their rows to a list for each pixel, and a resolve keeps the two nearest of each pixel as its layers.
-/// After the light of the opaque surfaces, each layer is lit and composed over the picture, the far one first.
+/// The transparency list of a view, ported from Bevy's order-independent transparency: the transmissive and
+/// transparent surfaces append their rows to a list for each pixel, and a resolve keeps the two nearest of each pixel
+/// as its layers. After the light of the opaque surfaces, each layer is lit and composed over the picture, the far one
+/// first.
 /// </summary>
 /// <remarks>
 /// The rows are in one pool for the view, of <see cref="RowsPerPixel"/> rows for each pixel; a fragment past it is
 /// dropped and counted, and the log tells the count. A row past the two nearest of its pixel is not drawn. Render
 /// thread, but for the read of the counts.
 /// </remarks>
-internal sealed class Transparency(Assets assets, IGraphicsApi gpu)
+internal sealed class Transparency(Assets assets, GpuResources gpu)
 {
     /// <summary>
-    /// The rows of the pool for each pixel of the view, the user's choice.
+    /// The rows of the pool for each pixel of the view.
     /// </summary>
     private const int RowsPerPixel = 2;
 
     /// <summary>
-    /// The bytes of a row, <c>ROW_BYTES</c> in Core's <c>Shading/Layers.slang</c>.
+    /// The bytes of a row, <c>ROW_BYTES</c> in <c>DeferredRendering/Layers.slang</c>.
     /// </summary>
     private const int RowBytes = 32;
 
@@ -47,13 +54,7 @@ internal sealed class Transparency(Assets assets, IGraphicsApi gpu)
     /// </summary>
     private const int ReadFrames = 60;
 
-    /// <summary>
-    /// The bit of a draw's first instance that names an instance itself, <c>DIRECT_INSTANCE_BIT</c> in
-    /// <c>Shading/Mesh.slang</c>.
-    /// </summary>
-    private const uint DirectInstanceBit = 0x80000000;
-
-    private readonly ShaderEntry _meshVertex = PassShaders.GetEntry(
+    private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
         assets,
         "Shading/Mesh",
         "DrawMeshVertex",
@@ -62,20 +63,19 @@ internal sealed class Transparency(Assets assets, IGraphicsApi gpu)
 
     private readonly Handle<Shader> _module = assets.Find<Shader>("Shaders/DeferredRendering/Transparency.slang");
 
-    private readonly ShaderEntry _resolve = PassShaders.GetEntry(
+    private readonly ShaderEntry _resolve = ShaderEntry.Create(
         assets,
         "DeferredRendering/Transparency",
         "ResolveLayers"
     );
 
-    private readonly ShaderEntry _layerCount = PassShaders.GetEntry(
+    private readonly DrawShaders _layerCount = DrawShaders.CreateFullscreen(
         assets,
         "DeferredRendering/Transparency",
-        "DrawLayerCountPixel",
-        ShaderStage.Pixel
+        "DrawLayerCountPixel"
     );
 
-    private readonly ShaderEntry _copyFarTiles = PassShaders.GetEntry(
+    private readonly ShaderEntry _copyFarTiles = ShaderEntry.Create(
         assets,
         "DeferredRendering/Transparency",
         "CopyFarTiles"
@@ -85,369 +85,266 @@ internal sealed class Transparency(Assets assets, IGraphicsApi gpu)
     /// The shaders that light a layer over the tiles of its list.
     /// </summary>
     private readonly DrawShaders _layerShaders = new(
-        PassShaders.GetEntry(assets, "DeferredRendering/Transparency", "DrawLayerTileVertex", ShaderStage.Vertex),
-        PassShaders.GetEntry(assets, "DeferredRendering/Transparency", "DrawLayerPixel", ShaderStage.Pixel)
+        ShaderEntry.Create(assets, "DeferredRendering/Transparency", "DrawLayerTileVertex", ShaderStage.Vertex),
+        ShaderEntry.Create(assets, "DeferredRendering/Transparency", "DrawLayerPixel", ShaderStage.Pixel)
     )
     {
         Cull = CullMode.None,
     };
 
-    private readonly Fullscreen _fullscreen = new(assets, gpu);
-
     private readonly Dictionary<(ShaderTypeArgument, bool), DrawShaders> _shaders = [];
 
-    private readonly List<uint> _words = [];
-
     /// <summary>
-    /// The size of each view's heads, by the view's index: a new size empties them.
+    /// The size of each view's heads when the last frame made its list, by the view's index, and empty when it made
+    /// none. Another size empties the heads: a frame without the list does not ask for them, so the next list can get
+    /// new ones, which hold no zeros.
     /// </summary>
     private readonly List<Size> _sizes = [];
 
     /// <summary>
-    /// The layers of each view in this frame, by the view's index, and the tiles' buffer that the compose draws from:
-    /// none when nothing appended.
+    /// Whether a read of the counts is not done yet. The render thread sets it and the thread that ends the read
+    /// clears it, so each of them reads and writes it with <see cref="Volatile"/>.
     /// </summary>
-    private readonly List<(TransparencyLayers Layers, GpuBuffer Tiles)?> _lists = [];
-
-    /// <summary>
-    /// What a pass that reads the layers of each view reads, by the view's index, kept so that a frame makes no new
-    /// array: the list's constants, its rows, the touched tiles, the layers and the tiles' counts.
-    /// </summary>
-    private readonly List<GpuResource[]> _layerReads = [];
-
     private bool _isReading;
 
     private uint _droppedLogged;
 
     /// <summary>
-    /// Records the list and the resolve of the view of <paramref name="gbuffer"/>, after its prepass, with the view's
-    /// draw constants <paramref name="constants"/>. Shows the layer count in the picture when
-    /// <paramref name="isShowingCount"/>.
+    /// Records the list and the resolve of the view of <paramref name="gbuffer"/>, after its prepass, with the
+    /// constants that the prepass read and the draws <paramref name="draws"/> that the culling kept. Shows the layer
+    /// count in the picture when its debug view shows.
     /// </summary>
-    public Result Draw(
+    /// <remarks>
+    /// The view makes no list while a shader of the list is not built. A batch whose shader is not built appends
+    /// nothing. <paramref name="frame"/> is told when a shader failed.
+    /// </remarks>
+    /// <returns>
+    /// The G-buffer with the layers that the view appended, or none when a buffer of the list was not made or not
+    /// sent, which the frame is told.
+    /// </returns>
+    public GBuffer? Draw(
         RenderGraph graph,
+        in RenderFrame frame,
         in GBuffer gbuffer,
-        in GpuScene scene,
-        GpuBuffer constants,
-        ReadOnlySpan<GpuResource> reads,
-        bool isShowingCount
+        in GpuWorld world,
+        in DrawLists draws
     )
     {
         RenderView view = gbuffer.View;
-        while (_lists.Count <= view.Index)
+        while (_sizes.Count <= view.Index)
         {
-            _lists.Add(null);
-            _layerReads.Add(new GpuResource[5]);
+            _sizes.Add(Size.Empty);
         }
 
-        _lists[view.Index] = null;
-        ReadOnlySpan<SceneSortedInstance> instances = scene.SortedInstances.Span;
-        if (instances.IsEmpty && !isShowingCount)
-            return Result.Success();
+        Size emptied = _sizes[view.Index];
+        _sizes[view.Index] = Size.Empty;
+        ReadOnlySpan<DrawBatch> batches = world.Batches.Span;
+        bool isShowingCount = frame.DebugView == DeferredDebugViews.LayerCount;
+        bool hasBatch = false;
+        foreach (DrawBatch batch in batches)
+        {
+            hasBatch |= batch.Phase is BatchPhase.Transmissive or BatchPhase.Transparent;
+        }
+
+        if (!hasBatch && !isShowingCount)
+            return gbuffer;
+
+        // The resolve fills the layers and empties the heads, and the compose draws the layers. Without one of them
+        // the list is not recorded, so no pass reads layers that the resolve did not fill.
+        if (!gpu.IsReady(frame, _resolve, _copyFarTiles, _layerShaders.Vertex, _layerShaders.Pixel))
+            return gbuffer;
 
         int width = view.Size.Width;
         int height = view.Size.Height;
         int tilesX = (width + TileSize - 1) / TileSize;
         int tiles = tilesX * ((height + TileSize - 1) / TileSize);
         long pixels = (long)width * height;
-        Result<GpuBuffer> heads = gpu.GetBuffer(new BufferDescription("Transparency heads", pixels * 4), view.Index);
-        Result<GpuBuffer> rows = gpu.GetBuffer(
-            new BufferDescription("Transparency rows", pixels * RowsPerPixel * RowBytes),
-            view.Index
+        GpuBuffer heads = gpu.GetBuffer(frame, new BufferDescription("Transparency heads", pixels * 4));
+        GpuBuffer rows = gpu.GetBuffer(
+            frame,
+            new BufferDescription("Transparency rows", pixels * RowsPerPixel * RowBytes)
         );
-        Result<GpuBuffer> counters = gpu.GetBuffer(
-            new BufferDescription("Transparency counters", 16, BufferUsages.Storage | BufferUsages.Readback),
-            view.Index
+        GpuBuffer counters = gpu.GetBuffer(
+            frame,
+            new BufferDescription("Transparency counters", 16, BufferUsages.Storage | BufferUsages.Readback)
         );
-        Result<GpuBuffer> tileCounts = gpu.GetBuffer(
-            new BufferDescription("Transparency tile counts", tiles * 4L),
-            view.Index
-        );
-        Result<GpuBuffer> tileList = gpu.GetBuffer(
+        GpuBuffer tileCounts = gpu.GetBuffer(frame, new BufferDescription("Transparency tile counts", tiles * 4L));
+        GpuBuffer tileList = gpu.GetBuffer(
+            frame,
             new BufferDescription(
                 "Transparency tiles",
                 TilesStart + (tiles * 4L * SurfaceImages.TransparentLayers),
                 BufferUsages.Storage | BufferUsages.Indirect
-            ),
-            view.Index
+            )
         );
-        Result<GpuBuffer> layers = gpu.GetBuffer(
-            new BufferDescription("Transparency layers", pixels * SurfaceImages.TransparentLayers * 4),
-            view.Index
+        GpuBuffer layers = gpu.GetBuffer(
+            frame,
+            new BufferDescription("Transparency layers", pixels * SurfaceImages.TransparentLayers * 4)
         );
-        Result<GpuBuffer> listConstants = gpu.GetBuffer(
-            new BufferDescription("Transparency constants", Marshal.SizeOf<TransparencyConstants>()),
-            view.Index
-        );
-        Result found = Result.FindFailure(heads, rows, counters, tileCounts, tileList, layers, listConstants);
-        if (!found.Ok)
-            return Result.Failure(found.Error);
-
-        while (_sizes.Count <= view.Index)
-        {
-            _sizes.Add(Size.Empty);
-        }
-
-        if (_sizes[view.Index] != view.Size)
-        {
-            graph.Clear(heads.Value);
-            _sizes[view.Index] = view.Size;
-        }
-
-        graph.Clear(counters.Value);
-        graph.Clear(tileCounts.Value);
         TransparencyConstants row = new()
         {
             Width = (uint)width,
             Height = (uint)height,
             RowCapacity = (uint)(pixels * RowsPerPixel),
             TilesX = (uint)tilesX,
-            Heads = heads.Value.Id,
-            Rows = rows.Value.Id,
-            Counters = counters.Value.Id,
-            TileCounts = tileCounts.Value.Id,
-            Tiles = tileList.Value.Id,
-            Layers = layers.Value.Id,
+            Heads = heads.Id,
+            Rows = rows.Id,
+            Counters = counters.Id,
+            TileCounts = tileCounts.Id,
+            Tiles = tileList.Id,
+            Layers = layers.Id,
         };
-        if (
-            !graph.Upload(listConstants.Value, [row])
-            || !graph.Upload(
-                tileList.Value,
-                [new UInt4(0, 1, 1, 0), new UInt4(6, 0, 0, 0), new UInt4(6, 0, 0, 0), new UInt4(0, 1, 1, 0)]
-            )
-        )
-            return Result.Failure("the upload ring has no room for the transparency's constants.");
+        GpuBuffer listConstants = gpu.GetConstants(frame, "Transparency constants", row);
+        gpu.Upload(
+            tileList,
+            [new UInt4(0, 1, 1, 0), new UInt4(6, 0, 0, 0), new UInt4(6, 0, 0, 0), new UInt4(0, 1, 1, 0)]
+        );
+        if (frame.LacksResource)
+            return null;
 
-        // What the fragments write: the heads and the rows, the counters, the tiles' counts and the tiles' list.
-        ReadOnlySpan<GpuResource> list = [heads.Value, rows.Value, counters.Value, tileCounts.Value, tileList.Value];
-        if (!instances.IsEmpty)
+        if (emptied != view.Size)
+            graph.Clear(heads);
+
+        _sizes[view.Index] = view.Size;
+
+        graph.Clear(counters);
+        graph.Clear(tileCounts);
+
+        // The transmissive and transparent batches append their surfaces to the list: one pass for each batch, with
+        // the draws of the late list, which hold the batch's instances that the culling kept. The list has no order,
+        // so the batches draw in any order. The fragments write the heads and the rows, the counters, the tiles'
+        // counts and the tiles' list.
+        GpuConstants appendHeader = new(gbuffer.Constants.Id, listConstants.Id);
+        GpuRenderTargets depthOnly = new() { Depth = new GpuTarget { Texture = gbuffer.Depth } };
+        for (int i = 0; i < batches.Length; i++)
         {
-            Result appended = Append(graph, view, scene, constants, listConstants.Value, reads, list);
-            if (!appended.Ok)
-                return appended;
+            DrawBatch batch = batches[i];
+            if (batch.Phase is not (BatchPhase.Transmissive or BatchPhase.Transparent))
+                continue;
 
-            GpuResource[] layerReads = _layerReads[view.Index];
-            layerReads[0] = listConstants.Value;
-            layerReads[1] = rows.Value;
-            layerReads[2] = tileList.Value;
-            layerReads[3] = layers.Value;
-            layerReads[4] = tileCounts.Value;
-            _lists[view.Index] = (new TransparencyLayers(listConstants.Value, layerReads), tileList.Value);
+            DrawShaders shaders = GetShaders(batch);
+            GpuState state = gpu.GetState(shaders.Vertex, shaders.Pixel);
+            if (state == GpuState.Failed)
+                frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its transparency shader was not built.");
+
+            if (state != GpuState.Ready)
+                continue;
+
+            graph
+                .Draw("Append transparency", shaders, depthOnly, appendHeader, DeferredStage.Lighting)
+                .Reads(gbuffer.Constants, view.Row, world.Failures, draws.Slots)
+                .Reads(world.Constants)
+                .Reads(listConstants)
+                .Writes(heads, rows, counters, tileCounts, tileList)
+                .DrawBatch(draws, DrawLists.LateList, i, batch);
         }
 
         graph
-            .Compute("Resolve layers", _resolve, new GpuConstants(listConstants.Value.Id), RenderStage.Lighting)
-            .Reads(listConstants.Value, rows.Value, tileList.Value)
-            .Writes(heads.Value, counters.Value, layers.Value)
-            .DispatchIndirect(tileList.Value, 0);
-        if (isShowingCount && _fullscreen.Prepare(graph))
+            .Compute("Resolve layers", _resolve, new GpuConstants(listConstants.Id), DeferredStage.Lighting)
+            .Reads(listConstants, rows)
+            .Writes(heads, counters, layers, tileList)
+            .DispatchIndirect(tileList, 0);
+
+        // What a pass that reads the layers reads, from here on: the passes before this line write them.
+        graph.Link(listConstants, rows, tileList, layers, tileCounts);
+        if (isShowingCount && gpu.IsReady(frame, _layerCount.Vertex, _layerCount.Pixel))
         {
-            GpuConstants header = new(listConstants.Value.Id);
+            GpuConstants header = new(listConstants.Id);
             graph
                 .Draw(
                     "Show layer count",
-                    _fullscreen.GetShaders(_layerCount, BlendMode.Opaque),
-                    new GpuRenderTargets { Colors = [new GpuTarget { Texture = view.Color }] },
+                    _layerCount,
+                    new GpuRenderTargets { Colors = [new GpuTarget { Texture = gbuffer.Final }] },
                     header,
-                    RenderStage.Resolve
+                    DeferredStage.Resolve
                 )
-                .Reads(listConstants.Value, tileCounts.Value, layers.Value)
-                .DrawIndexed(_fullscreen.Indices, [Fullscreen.GetDraw(new Rectangle(Point.Empty, view.Size), header)]);
+                .Reads(listConstants, tileCounts, layers)
+                .DrawTriangle(new Rectangle(Point.Empty, view.Size));
         }
 
-        if (view.Index == 0 && view.FrameCount % ReadFrames == 0 && !_isReading)
+        if (view.Index == 0 && view.FrameCount % ReadFrames == 0 && !Volatile.Read(ref _isReading))
         {
-            _isReading = true;
-            graph.ReadBack(counters.Value, RenderStage.Lighting);
-            ReadCountsAsync(counters.Value, row.RowCapacity).FireAndForget();
+            Volatile.Write(ref _isReading, true);
+            graph.ReadBack(counters, DeferredStage.Lighting);
+            ReadCountsAsync(counters, row.RowCapacity).FireAndForget();
         }
 
-        return Result.Success();
+        return hasBatch ? gbuffer with { Layers = listConstants, LayerTiles = tileList } : gbuffer;
     }
-
-    /// <summary>
-    /// The layers of the view of <paramref name="viewIndex"/> in this frame, for a gem that writes an image of
-    /// <see cref="SurfaceImages"/>, or none when the view appended nothing.
-    /// </summary>
-    public TransparencyLayers? GetLayers(int viewIndex) => viewIndex < _lists.Count ? _lists[viewIndex]?.Layers : null;
 
     /// <summary>
     /// Records the light of the layers of the view, over the opaque surfaces that <paramref name="lit"/> lit: for each
     /// layer, the far one first, a copy of the picture that the layer refracts, then the pass that lights the layer and
-    /// composes it over the copy. Nothing when the view appended nothing.
+    /// composes it over the copy. Nothing when the view appended nothing, or when what it reads or writes is not made,
+    /// which <paramref name="frame"/> is told.
     /// </summary>
-    public Result Compose(RenderGraph graph, in RenderView view, in LitSurfaces lit)
+    public void Compose(in RenderFrame frame, RenderGraph graph, in GBuffer gbuffer, in LitSurfaces lit)
     {
-        if (
-            view.Index >= _lists.Count
-            || _lists[view.Index] is not { Layers: TransparencyLayers layers, Tiles: GpuBuffer tiles }
-        )
-            return Result.Success();
+        RenderView view = gbuffer.View;
+        GpuBuffer layers = gbuffer.Layers;
+        GpuBuffer tiles = gbuffer.LayerTiles;
+        if (tiles.IsNone)
+            return;
 
-        Result<GpuTexture> background = gpu.GetTransientTexture(
+        // The layers refract the picture behind them, with the depth of the opaque surfaces, which no layer writes.
+        GpuTexture background = gpu.GetTransientTexture(
+            frame,
             new TextureDescription(
                 "Transmission background",
                 view.Size.Width,
                 view.Size.Height,
                 GpuFormat.R16G16B16A16Sfloat,
                 TextureUsages.Sampled | TextureUsages.CopyDestination | TextureUsages.Storage
-            ),
-            view.Index
+            )
         );
-        Result<GpuSampler> sampler = gpu.GetSampler(Samplers.TrilinearClamp);
-        Result<GpuBuffer> buffer = gpu.GetBuffer(
-            new BufferDescription("Layer constants", Marshal.SizeOf<DrawConstants>()),
-            view.Index
-        );
-        Result found = Result.FindFailure(background, sampler, buffer);
-        if (!found.Ok)
-            return Result.Failure(found.Error);
+        ShadingConstants constants = lit.Constants;
+        constants.TransmissionBackground = background.Id;
+        constants.TransmissionDepth = gbuffer.Depth.Id;
+        constants.TransmissionSampler = gpu.GetSampler(frame, Samplers.TrilinearClamp).Id;
+        GpuBuffer buffer = gpu.GetConstants(frame, "Layer constants", constants);
+        if (frame.LacksResource)
+            return;
 
-        // The layers refract the picture behind them, with the depth of the opaque surfaces, which no layer writes.
-        DrawConstants constants = lit.Constants;
-        constants.TransmissionBackground = background.Value.Id;
-        constants.TransmissionDepth = view.Depth.Id;
-        constants.TransmissionSampler = sampler.Value.Id;
-        if (!graph.Upload(buffer.Value, [constants]))
-            return Result.Failure("the upload ring has no room for the layers' constants.");
-
-        // Each layer draws the tiles of its list, with the arguments in its row of the tiles' buffer and the 1 of the
-        // resolve's dispatch as the count. The far layer's list is empty when no pixel has two layers. After it draws,
-        // only its tiles of the background differ from the picture, and only they are copied again.
-        GpuRenderTargets targets = new() { Colors = [new GpuTarget { Texture = view.Color }] };
+        // Each layer draws the tiles of its list, the far layer first, with the arguments in its row of the tiles'
+        // buffer and the 1 of the resolve's dispatch as the count. The far layer's list is empty when no pixel has two
+        // layers. After it draws, only its tiles of the background differ from the picture, and only they are copied
+        // again.
+        GpuRenderTargets targets = new() { Colors = [new GpuTarget { Texture = gbuffer.Final }] };
         ShadingImages images = ShadingImages.Read(graph);
-        graph.Copy(view.Color, background.Value, RenderStage.Transmissive);
-        DrawLayer(graph, lit, layers, tiles, buffer.Value, background.Value, images, view, targets, 1);
-        graph
-            .Compute(
-                "Copy far tiles",
-                _copyFarTiles,
-                new GpuConstants(layers.Constants.Id, view.Color.Id, background.Value.Id),
-                RenderStage.Transmissive
-            )
-            .Reads(layers.Constants, tiles, view.Color)
-            .Writes(background.Value)
-            .DispatchIndirect(tiles, 48);
-        DrawLayer(graph, lit, layers, tiles, buffer.Value, background.Value, images, view, targets, 0);
-
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// Records the draw that lights the layer <paramref name="layer"/>, 0 for the nearest, over the tiles of its list.
-    /// </summary>
-    private void DrawLayer(
-        RenderGraph graph,
-        in LitSurfaces lit,
-        in TransparencyLayers layers,
-        GpuBuffer tiles,
-        GpuBuffer constants,
-        GpuTexture background,
-        in ShadingImages images,
-        in RenderView view,
-        GpuRenderTargets targets,
-        uint layer
-    )
-    {
-        GpuConstants header = new(constants.Id, layers.Constants.Id, layer);
-        IndirectRange range = new(16 + (layer == 0 ? 0ul : 16ul), 4, 1);
-        DrawPass draw = graph
-            .Draw(
-                layer == 0 ? "Light layer 1" : "Light layer 2",
-                _layerShaders,
-                targets,
-                header,
-                RenderStage.Transmissive
-            )
-            .Reads(lit.Reads.Span)
-            .Reads(layers.Reads.Span)
-            .Reads(constants, background, view.Depth);
-        images.DeclareOn(draw).DrawIndirectCount(tiles, tiles, [range]);
-    }
-
-    /// <summary>
-    /// Records the draws that append the transmissive and transparent instances to the list: each instance on its own,
-    /// in any order, a run of one batch in one pass.
-    /// </summary>
-    private Result Append(
-        RenderGraph graph,
-        in RenderView view,
-        in GpuScene scene,
-        GpuBuffer constants,
-        GpuBuffer listConstants,
-        ReadOnlySpan<GpuResource> reads,
-        ReadOnlySpan<GpuResource> list
-    )
-    {
-        ReadOnlySpan<SceneSortedInstance> instances = scene.SortedInstances.Span;
-        ReadOnlySpan<SceneBatch> batches = scene.Batches.Span;
-        ReadOnlySpan<SceneMesh> meshes = scene.MeshList.Span;
-
-        // The arguments of each draw, then a count for each run of one batch.
-        _words.Clear();
-        foreach (SceneSortedInstance instance in instances)
+        graph.Copy(gbuffer.Final, background, DeferredStage.Transmissive);
+        for (int layer = 1; layer >= 0; layer--)
         {
-            SceneMesh mesh = meshes[instance.Mesh];
-            _words.Add((uint)mesh.IndexCount);
-            _words.Add(1);
-            _words.Add((uint)mesh.FirstIndex);
-            _words.Add(unchecked((uint)mesh.VertexOffset));
-            _words.Add((uint)instance.Row | DirectInstanceBit);
-        }
+            DrawPass draw = graph
+                .Draw(
+                    layer == 0 ? "Light layer 1" : "Light layer 2",
+                    _layerShaders,
+                    targets,
+                    new GpuConstants(buffer.Id, layers.Id, (uint)layer),
+                    DeferredStage.Transmissive
+                )
+                .Reads(lit.Shading, layers, buffer, background, gbuffer.Depth);
+            images.DeclareOn(draw).DrawIndirectCount(tiles, tiles, [new IndirectRange(layer == 0 ? 16ul : 32ul, 4, 1)]);
+            if (layer == 0)
+                continue;
 
-        int countsStart = _words.Count;
-        int length = 0;
-        for (int i = 0; i < instances.Length; i++)
-        {
-            length++;
-            if (i + 1 == instances.Length || instances[i + 1].Batch != instances[i].Batch)
-            {
-                _words.Add((uint)length);
-                length = 0;
-            }
-        }
-
-        Result<GpuBuffer> draws = gpu.GetBuffer(
-            new BufferDescription(
-                "Transparency draws",
-                (long)BitOperations.RoundUpToPowerOf2((ulong)Math.Max(_words.Count * sizeof(uint), 256)),
-                BufferUsages.Storage | BufferUsages.Indirect
-            ),
-            view.Index
-        );
-        if (!draws.Ok)
-            return Result.Failure(draws.Error);
-
-        GpuBuffer arguments = draws.Value;
-        if (!graph.Upload(arguments, CollectionsMarshal.AsSpan(_words)))
-            return Result.Failure("the upload ring has no room for the transparency's draws.");
-
-        // A pass for each run, from the counts above.
-        GpuConstants header = new(constants.Id, listConstants.Id);
-        GpuRenderTargets targets = new() { Depth = new GpuTarget { Texture = view.Depth } };
-        int first = 0;
-        for (int run = countsStart; run < _words.Count; run++)
-        {
-            uint count = _words[run];
-            SceneBatch batch = batches[instances[first].Batch];
-            IndirectRange range = new((ulong)first * DrawLists.ArgumentBytes, (ulong)run * sizeof(uint), count);
             graph
-                .Draw("Append transparency", GetShaders(batch), targets, header, RenderStage.Lighting)
-                .Reads(reads)
-                .Reads(listConstants)
-                .Writes(list)
-                .DrawIndexedIndirectCount(scene.Indices, arguments, arguments, [range]);
-            first += (int)count;
+                .Compute(
+                    "Copy far tiles",
+                    _copyFarTiles,
+                    new GpuConstants(layers.Id, gbuffer.Final.Id, background.Id),
+                    DeferredStage.Transmissive
+                )
+                .Reads(layers, tiles, gbuffer.Final)
+                .Writes(background)
+                .DispatchIndirect(tiles, 48);
         }
-
-        return Result.Success();
     }
 
     /// <summary>
     /// The shaders that append a batch's fragments: they test the opaque depth, write none, and draw both sides of a
     /// two-sided material.
     /// </summary>
-    private DrawShaders GetShaders(in SceneBatch batch)
+    private DrawShaders GetShaders(in DrawBatch batch)
     {
         (ShaderTypeArgument, bool) key = (batch.Material, batch.IsDoubleSided);
         if (_shaders.TryGetValue(key, out DrawShaders shaders))

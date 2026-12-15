@@ -1,6 +1,6 @@
 # Third-party notices
 
-The culling's shaders in `Resources/Shaders/GpuCulling/` (`Cull.slang`, `OcclusionCulling.slang` and `DownsampleDepth.slang`) and the order of its passes in `Renderer.cs` are a port of Bevy v0.20.1 (https://github.com/bevyengine/bevy, tag v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97): `crates/bevy_pbr/src/render/mesh_preprocess.wesl`, `occlusion_culling.wesl`, `build_indirect_params.wesl` and `reset_indirect_batch_sets.wesl`, `crates/bevy_render/src/occlusion_culling/mesh_preprocess_types.wesl` and `maths.wesl`, `crates/bevy_core_pipeline/src/mip_generation/experimental/downsample_depth.wesl` and `depth.rs`, and `crates/bevy_pbr/src/render/gpu_preprocess.rs`. Bevy is under MIT or Apache-2.0. Magic uses it under this licence:
+The culling's shaders in `Resources/Shaders/GpuCulling/` (`Cull.slang`, `OcclusionCulling.slang` and `DownsampleDepth.slang`) and the order of its passes in `Renderer.cs` are a port of Bevy v0.20.1 (https://github.com/bevyengine/bevy, tag v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97): `crates/bevy_pbr/src/render/mesh_preprocess.wesl`, `occlusion_culling.wesl`, `build_indirect_params.wesl` and `reset_indirect_batch_sets.wesl`, `crates/bevy_render/src/occlusion_culling/mesh_preprocess_types.wesl`, `crates/bevy_render/src/maths.wesl`, `crates/bevy_core_pipeline/src/mip_generation/experimental/downsample_depth.wesl` and `depth.rs`, and `crates/bevy_pbr/src/render/gpu_preprocess.rs`. Bevy is under MIT or Apache-2.0. Magic uses it under this licence:
 
 ```
 MIT License

@@ -21,8 +21,9 @@ import bpy
 from mathutils import Matrix
 
 from .chunks import BOX, box_of
-from .lights import (SUN_NAME, lamp_illuminance, light_values, lit_by, place_point_light, place_sky, place_sun,
-                     point_light_as_read, point_light_values, reach_node, sky_strength, sky_world, sun_direction,
+from .lights import (SUN_NAME, lamp_illuminance, light_values, lit_by, place_point_light, place_rect_light,
+                     place_sky, place_sun, point_light_as_read, point_light_values, reach_node, rect_lamp_fault,
+                     rect_light_as_read, rect_light_pose, rect_light_values, sky_strength, sky_world, sun_direction,
                      sun_illuminance, sun_light_values, sun_towards)
 from .assets import write_assets
 from .cache import read_cost
@@ -89,15 +90,17 @@ class Report:
 
 
 def object_kinds(placement):
-    """The objects that an entity puts in the scene: one for what it draws, one for its lamp, one for its directional
-    light, one instance of the prefab that it brings in, and an empty for an entity that only stands somewhere. The
-    export asks the same question of the files, so that a missing object is an entity taken away and an extra object
-    is a copy."""
+    """The objects that an entity puts in the scene: one for what it draws, one for its point light, one for its rect
+    light, one for its directional light, one instance of the prefab that it brings in, and an empty for an entity
+    that only stands somewhere. The export asks the same question of the files, so that a missing object is an entity
+    taken away and an extra object is a copy."""
     kinds = []
     if 'Renderer' in placement.components:
         kinds.append('mesh')
     if 'PointLight' in placement.components:
         kinds.append('lamp')
+    if 'RectLight' in placement.components:
+        kinds.append('rect')
     if 'DirectionalLight' in placement.components:
         kinds.append('sun')
     if 'prefab' in placement.entity:
@@ -158,8 +161,13 @@ def renderer_values(o):
 
 def world_of(o):
     """Where an object of Blender stands, in Magic's axes. A mesh's object carries the mirror of the two hands in its
-    points, and an object with no mesh carries it in no place, so the two swap differently."""
-    return swap_axes(o.matrix_world) if o.type == 'MESH' else swap_pose(o.matrix_world)
+    points, and an object with no mesh carries it in no place, so the two swap differently. An area lamp is turned in
+    its entity, because it shines along another axis than a rect light does."""
+    if o.type == 'MESH':
+        return swap_axes(o.matrix_world)
+    if o.type == 'LIGHT' and o.data.type == 'AREA':
+        return rect_light_pose(o)
+    return swap_pose(o.matrix_world)
 
 
 def stamp(o, where, kind):
@@ -290,6 +298,8 @@ class Build:
                                    self.models, self.materials, self.meshes)
             elif kind == 'lamp':
                 o = place_point_light(collection, name, placement.components['PointLight'], placement.world)
+            elif kind == 'rect':
+                o = place_rect_light(collection, name, placement.components['RectLight'], placement.world)
             elif kind == 'sun':
                 o = place_sun(collection, name, placement.components, placement.world)
                 self.suns.append(o)
@@ -326,8 +336,8 @@ class Build:
         self.stage = self.text = 'the component types and the light of Magic'
         yield
         opened = [f'open {domain}', 'wait loaded'] if domain else []
-        printed = run_queries(project_path, [(*opened, 'query components'), ('query Scene.Sun',),
-                                             ('query Scene.SkyBrightness',)])
+        printed = run_queries(project_path, [(*opened, 'query components'), ('query Sky.Sun',),
+                                             ('query Sky.Brightness',)])
         self.schema = read_schema(printed[0])
         keep_schema(self.scene, self.schema)
         self.sun = lit_by(printed[1]['value'])
@@ -401,7 +411,7 @@ def import_domain(project_path, domain=None, scene=None):
 
 def set_hour(domain, sun, brightness, altitude):
     """The light of one hour, in the place of the light that the domain's files hold, from what Magic's
-    `query Scene.Sun` prints at that hour (lights.lit_by): the sun or the moon as a lamp, with the sky that
+    `query Sky.Sun` prints at that hour (lights.lit_by): the sun or the moon as a lamp, with the sky that
     it lights, so many metres over the ground. It gives back which of the two lights the world. A slice that
     exaggerates the look of an hour changes this one function."""
     scene = domain.scene
@@ -531,6 +541,15 @@ def new_record(o):
     if o.type == 'LIGHT':
         if o.name == SUN_NAME:
             return None, 'it is the lamp of the hour, which the hour makes anew'
+        if o.data.type == 'AREA':
+            fault = rect_lamp_fault(o.data)
+            if fault:
+                return None, fault
+            light = rect_light_values(o)
+            # A lamp that a person made holds no field of the panel, so the shadow of the lamp is the value.
+            if not o.data.use_shadow:
+                light['isShadowless'] = True
+            return {'name': o.name, 'components': {'RectLight': light}}, None
         if o.data.type != 'POINT':
             return None, f'Magic has no {o.data.type.lower()} light of its own'
         if reach_node(o.data) is None:
@@ -594,15 +613,26 @@ def changed_sun(export, record, o):
 
 
 def changed_kind(export, record, kind, o):
-    """Writes back what a person changes at the values that Blender holds its own way: a lamp's colour, strength, bulb
-    and reach, the materials in the slots of a mesh, a marker's name and its tags, and the way a directional light was
-    turned with the light that it gives. It gives whether the record changed."""
+    """Writes back what a person changes at the values that Blender holds its own way: a point lamp's colour,
+    strength, bulb and reach, an area lamp's colour, strength, size and reach, the materials in the slots of a mesh, a
+    marker's name and its tags, and the way a directional light was turned with the light that it gives. It gives
+    whether the record changed."""
     if kind == 'lamp':
         was = point_light_as_read(record['components']['PointLight'])
         changed = {key: value for key, value in point_light_values(o).items() if not same_value(value, was[key])}
         if not changed:
             return False
         record['components']['PointLight'].update(changed)
+    elif kind == 'rect':
+        fault = rect_lamp_fault(o.data)
+        if fault:
+            export.skip(o.name, f'the values of its rect light: {fault}')
+            return False
+        was = rect_light_as_read(record['components']['RectLight'])
+        changed = {key: value for key, value in rect_light_values(o).items() if not same_value(value, was[key])}
+        if not changed:
+            return False
+        record['components']['RectLight'].update(changed)
     elif kind == 'sun':
         return changed_sun(export, record, o)
     elif kind == 'mesh':

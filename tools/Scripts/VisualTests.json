@@ -18,6 +18,7 @@
     "glideScript": 100413,
     "controllerScript": 100412,
     "flickerScript": 100330,
+    "propsDomain": "Cabin",
     "fireIntensity": 760,
     "fireFlickerDepth": 0.4,
     "lanternIntensity": 320,

@@ -47,8 +47,9 @@ things:
   needs. It is a `public sealed class EntryPoint` at the gem's root, and its parts.
 - `EntryPoint` implements `IGem` and derives from `Disposable`. Its only state is its parts. It makes each part with
   `new` in its constructor, tracks each disposable part with `Track` when it makes it, and exports the part as a public
-  get-only property. A private field or an `internal` class is not exported. Its hooks call its parts. A gem without
-  hooks still has an `EntryPoint`.
+  get-only property. A private field or an `internal` class is not exported. Its hooks call its parts.
+- A gem whose `EntryPoint` would only make one part has no `EntryPoint`. The part implements `IGem`, keeps its name,
+  such as `Renderer`, and has the one public constructor. Core sets it up as it sets up each other part.
 - A part is a class that does one job. Core sets up each exported part by the Core interfaces that the part
   implements. These interfaces say what the part does: it provides them to the gems that are made after it, it
   renders, it reads assets, or it is a window, platform, ECS or log sink. Name a part for its interface: `Renderer`,
@@ -69,9 +70,9 @@ things:
   - `IRenderFrom<TInput>` takes their output.
   - `IRenderInto<TOutput>` makes its own output.
   - `IRender<TInput, TOutput>` does both.
-- A `Renderer` with more than one step in the frame implements a form for each step, and Core runs each as its own
-  step. An input is a record of the outputs of other gems. An output is one type or a tuple of types, and each type
-  is made for the gems that take it.
+- A `Renderer` with more than one step in the frame implements a form for each step, and Core runs each as its own step.
+  An input is one output of another gem, or a record of the outputs of other gems. A step that takes one output takes
+  its type, without a record for it. An output is one type, made for the gems that take it.
 - Core runs each gem after the gems whose output it takes. Gems pass what they draw to one another in this way, as
   data. They never pass it through a gem in a constructor.
 - A step that takes `RenderViews`, or the output of such a step, runs one time for each view of the frame. It keeps
@@ -154,8 +155,10 @@ things:
 - Return a `Result` for anything that content or the machine can break: I/O, import, compile, readback.
 - Broken content logs `Log.Error` and shows a visible stand-in. It never stops the frame. What still works, but
   worse, logs `Log.Warn`.
-- A step of `Render` that can't draw tells `RenderFrame.Fail`, returns for this frame and tries again in the next. It
-  never logs the failure itself and never stops for the run ([Failures](DEBUGGING.md#report-a-failure-from-a-gem)).
+- A step of `Render` that can't draw returns for this frame and tries again in the next. `GpuResources` tells the
+  frame when an ask or an upload of the step failed (`RenderFrame.LacksResource`), and when a shader of the step
+  failed (`GpuResources.IsReady`). The step tells `RenderFrame.Fail` only for a failure of its own. It never logs the
+  failure itself and never stops for the run ([Failures](DEBUGGING.md#report-a-failure-from-a-gem)).
 - Throw only for a programmer's mistake or a gem that can't exist (no GPU): `ArgumentException`,
   `InvalidOperationException` or `NotSupportedException`, never `Exception` itself. Use the throw helpers
   (`ArgumentNullException.ThrowIfNull`, `ObjectDisposedException.ThrowIf` and their siblings).

@@ -12,22 +12,28 @@ tools/Reference/References holds one reference of each view and hour, with the m
 rendered from. UpdateReferences.ps1 writes them; every other script reads them.
 #>
 
+# Stop-Run, which ends a run of Blender with each process that it started.
+. (Join-Path $PSScriptRoot 'RunLib.ps1')
+
 # The entities that mark a reference view's camera carry this tag.
 $script:ViewTag = 'render-reference'
 
 # The project file hashes that Get-ProjectHash has read, which is the slow part of a reference's hash.
 $script:ProjectHashes = @{}
 
-# The poses that Get-TaggedPoses has asked Magic for, by project: one headless run of Magic a project a run.
+# The poses that Get-TaggedPoses has asked Magic for, by project and domain: one headless run of Magic a domain a run.
 $script:TaggedPoses = @{}
+
+# The name of the domain that each project opens first, which Get-EntryDomain has read.
+$script:EntryDomains = @{}
 
 # The build that the headless runs of Magic use. VisualTests.ps1 sets it to its -Configuration.
 $script:RunConfiguration = 'Debug'
 
-# The scenes that Get-PlacedScene has asked Magic for, by project: one headless run of Magic a project a run.
+# The scenes that Get-PlacedScene has asked Magic for, by project and domain: one headless run of Magic a domain a run.
 $script:PlacedScenes = @{}
 
-# What of its scene reaches each view, by its project, camera and reach (Get-ReachText).
+# What of its scene reaches each view, by its project, domain, camera and reach (Get-ReachText).
 $script:ReachTexts = @{}
 
 # The hash of each file that a scene's hash has read, by its full path.
@@ -135,22 +141,59 @@ function Get-Number([object] $Held, [string] $Field, [double] $Default) {
     return [double] $Held.$Field
 }
 
-# Where each camera of a project's domain stands and how it is turned, by the name of the entity that marks it: every
-# entity that carries the view tag, as the engine itself resolves the world. Magic runs headless one time a project a
-# run and prints them with `query domain --tags`, so no script reads a prefab file and no script holds the tag's hash.
-function Get-TaggedPoses([string] $Project) {
-    if ($script:TaggedPoses.ContainsKey($Project)) { return $script:TaggedPoses[$Project] }
+# The name of the domain that a project opens first, from the id of its entry point and the .meta file that holds that
+# id. `open <name>` loads it again in place of the world, which clears every history that a renderer keeps.
+function Get-EntryDomain([string] $Project) {
+    if ($script:EntryDomains.ContainsKey($Project)) { return $script:EntryDomains[$Project] }
+    $path = Join-Path (Get-RepositoryRoot) $Project
+    $id = (Read-Json $path).entryPoint.id
+    $meta = @(Get-ChildItem (Split-Path -Parent $path) -Recurse -Filter '*.domain.meta' |
+        Where-Object { (Read-Json $_.FullName).id -eq $id })
+    if ($meta.Count -ne 1) { throw "No one domain of $Project has the id $id of its entry point." }
+    $script:EntryDomains[$Project] = $meta[0].Name -replace '\.domain\.meta$', ''
+    return $script:EntryDomains[$Project]
+}
+
+# The domain that holds a view, by the name that `open <name>` takes: the view's 'domain' field of ReferenceViews.json,
+# or the domain that the view's project opens first for a view with no such field. This is the one place that reads
+# the field, so each tool puts a view in the same domain.
+function Get-ViewDomain([object] $ViewJson) {
+    if (Test-Field $ViewJson 'domain') { return [string] $ViewJson.domain }
+    return Get-EntryDomain $ViewJson.project
+}
+
+# The project and the domain of a view as one text. One world holds one domain, so the views of one such text share a
+# check of the tags and a build of the scene in Blender.
+function Get-ViewWorld([object] $ViewJson) { return "$($ViewJson.project)|$(Get-ViewDomain $ViewJson)" }
+
+# The console lines that put a domain in place of the world of a run that holds the domain its project opens first:
+# none for that domain itself, and for another domain the `open` with the wait for it to load.
+function Get-OpenCommands([string] $Project, [string] $Domain) {
+    if ($Domain -eq (Get-EntryDomain $Project)) { return @() }
+    return @("open $Domain", 'wait loaded')
+}
+
+# Where each camera of a domain of a project stands and how it is turned, by the name of the entity that marks it:
+# every entity that carries the view tag, as the engine itself resolves the world. Magic runs headless one time a
+# domain a run, opens the domain when it is not the one the project opens first, and prints them with
+# `query domain --tags`, so no script reads a prefab file and no script holds the tag's hash.
+function Get-TaggedPoses([string] $Project, [string] $Domain) {
+    $key = "$Project|$Domain"
+    if ($script:TaggedPoses.ContainsKey($key)) { return $script:TaggedPoses[$key] }
     $out = Join-Path ([IO.Path]::GetTempPath()) "TaggedPoses-$([guid]::NewGuid()).json"
     try {
         & (Join-Path $PSScriptRoot 'Run.ps1') -Headless -Configuration $script:RunConfiguration -Project $Project `
-            -Seconds 420 -Commands @(
-            'wait loaded', "query domain --tags $script:ViewTag --out $out", 'exit') | Out-Null
+            -Seconds 420 -Commands (@('wait loaded') + @(Get-OpenCommands $Project $Domain) + @(
+            "query domain --tags $script:ViewTag --out $out", 'exit')) | Out-Null
         if (-not (Test-Path $out)) {
-            throw "Magic printed no entity tagged '$script:ViewTag' of ${Project}: see the run's log above."
+            throw ("Magic printed no entity tagged '$script:ViewTag' of the domain $Domain of ${Project}: see the " +
+                "run's log above.")
         }
         $poses = @{}
         foreach ($entity in (Read-Json $out).entities) {
-            if (-not $entity.name) { throw "An entity tagged '$script:ViewTag' in $Project has no name." }
+            if (-not $entity.name) {
+                throw "An entity tagged '$script:ViewTag' in the domain $Domain of $Project has no name."
+            }
             $transform = $entity.components.Transform
             # A member that holds what a new value of its type holds is not in the JSON: a 0 in a position or a
             # rotation that is there, and a whole rotation that is no turn, which is 0 0 0 1.
@@ -163,7 +206,7 @@ function Get-TaggedPoses([string] $Project) {
                 rotation = $rotation
             }
         }
-        $script:TaggedPoses[$Project] = $poses
+        $script:TaggedPoses[$key] = $poses
         return $poses
     }
     finally {
@@ -187,47 +230,44 @@ function Get-ReferencePose([string] $View, [double] $At) {
 # The transform of the entity that one view names: where the camera stands and how it is turned. This is the one place
 # that reads a view's camera by a name: the view's 'entity' field of ReferenceViews.json names it, as ReferenceView
 # and the view's name in upper camel case, so 'cabin-wall' names 'ReferenceView.CabinWall'. Nothing else matches a
-# name: the render script poses its camera from the pose that this function gives.
-function Get-ViewPose([string] $Project, [string] $Entity) {
-    $poses = Get-TaggedPoses $Project
-    if (-not $poses.ContainsKey($Entity)) {
-        throw "No entity '$Entity' tagged '$script:ViewTag' in a globals.prefab of $Project."
+# name: the render script poses its camera from the pose that this function gives. The entity is one of the view's own
+# domain (Get-ViewDomain).
+function Get-ViewPose([object] $ViewJson) {
+    $domain = Get-ViewDomain $ViewJson
+    $poses = Get-TaggedPoses $ViewJson.project $domain
+    if (-not $poses.ContainsKey($ViewJson.entity)) {
+        throw ("No entity '$($ViewJson.entity)' tagged '$script:ViewTag' in a globals.prefab of the domain $domain " +
+            "of $($ViewJson.project).")
     }
-    return $poses[$Entity]
+    return $poses[$ViewJson.entity]
 }
 
-# The name of the domain that a project opens first, from the id of its entry point and the .meta file that holds that
-# id. `open <name>` loads it again in place of the world, which clears every history that a renderer keeps.
-function Get-EntryDomain([string] $Project) {
-    $path = Join-Path (Get-RepositoryRoot) $Project
-    $id = (Read-Json $path).entryPoint.id
-    $meta = @(Get-ChildItem (Split-Path -Parent $path) -Recurse -Filter '*.domain.meta' |
-        Where-Object { (Read-Json $_.FullName).id -eq $id })
-    if ($meta.Count -ne 1) { throw "No one domain of $Project has the id $id of its entry point." }
-    return $meta[0].Name -replace '\.domain\.meta$', ''
-}
-
-# The views of ReferenceViews.json, those of -View alone when it is given. With -CheckTags, each view's entity must
-# carry the view tag and each tagged entity must have a view: a camera that no view reads, or a view whose camera is
-# not tagged, is a fault of the data that would show as a missing reference much later. The check asks Magic for the
-# tagged entities, so only UpdateReferences.ps1 makes it; a test run reads the poses of its references instead.
+# The views of ReferenceViews.json, those of -View alone when it is given. With -CheckTags, in each domain that a view
+# names, each view's entity must carry the view tag and each tagged entity must have a view: a camera that no view
+# reads, or a view whose camera is not tagged, is a fault of the data that would show as a missing reference much
+# later. The check asks Magic for the tagged entities of each such domain, so only UpdateReferences.ps1 makes it; a
+# test run reads the poses of its references instead.
 function Get-ReferenceViews([string[]] $View, [switch] $CheckTags) {
     # Windows PowerShell gives the whole JSON list as one value, which an assignment unwraps and @() would not.
     $views = Read-Json (Join-Path $PSScriptRoot 'ReferenceViews.json')
-    foreach ($project in @(if ($CheckTags) { $views | ForEach-Object { $_.project } | Sort-Object -Unique })) {
-        $poses = Get-TaggedPoses $project
-        $named = @($views | Where-Object { $_.project -eq $project } | ForEach-Object { $_.entity })
+    foreach ($world in @(if ($CheckTags) { $views | ForEach-Object { Get-ViewWorld $_ } | Sort-Object -Unique })) {
+        $here = @($views | Where-Object { (Get-ViewWorld $_) -eq $world })
+        $project = $here[0].project
+        $domain = Get-ViewDomain $here[0]
+        $poses = Get-TaggedPoses $project $domain
+        $named = @($here | ForEach-Object { $_.entity })
         foreach ($entity in $named) {
             if (-not $poses.ContainsKey($entity)) {
-                throw ("The view of '$entity' has no entity of that name tagged '$script:ViewTag' in the domain of " +
-                    "${project}: tag it, or take the view out of ReferenceViews.json.")
+                throw ("The view of '$entity' has no entity of that name tagged '$script:ViewTag' in the domain " +
+                    "$domain of ${project}: tag it, name the domain that holds it in the view's 'domain' field, or " +
+                    'take the view out of ReferenceViews.json.')
             }
         }
         foreach ($entity in $poses.Keys) {
             if ($named -notcontains $entity) {
-                throw ("The entity '$entity' of $project is tagged '$script:ViewTag' and no view of " +
-                    'ReferenceViews.json names it: give it a view with its hours and its points, or take the tag ' +
-                    'off.')
+                throw ("The entity '$entity' of the domain $domain of $project is tagged '$script:ViewTag' and no " +
+                    'view of ReferenceViews.json names it in that domain: give it a view with its hours and its ' +
+                    'points, or take the tag off.')
             }
         }
     }
@@ -243,7 +283,9 @@ function Get-ViewHours([object] $ViewJson, [double[]] $Hours) {
 }
 
 # Runs Blender with a script of tools/Reference and its arguments, within a time limit, and returns what it prints. A
-# script that raises ends the run: the caller never reads a file that the failed script did not write.
+# script that raises ends the run: the caller never reads a file that the failed script did not write. A run that is
+# still going at the time limit, or when the caller fails or is stopped, is ended with each process that it started,
+# such as the Magic that BuildScene.py asks for the light.
 function Invoke-Blender([string] $Blender, [string] $Script, [string[]] $Arguments, [int] $Seconds) {
     $path = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'Reference') $Script
     $out = [IO.Path]::GetTempFileName()
@@ -251,17 +293,23 @@ function Invoke-Blender([string] $Blender, [string] $Script, [string[]] $Argumen
     # Without --python-exit-code, Blender ends with 0 after a script raises, and only its output says so.
     $quoted = @('-b', '--python-exit-code', '1', '--python', "`"$path`"", '--') +
         @($Arguments | ForEach-Object { "`"$_`"" })
-    $process = Start-Process $Blender -ArgumentList $quoted -NoNewWindow -PassThru -RedirectStandardOutput $out `
-        -RedirectStandardError $failed
-    # Touching the handle keeps the exit code of the process, which Windows otherwise lets go as the process ends.
-    $null = $process.Handle
-    if (-not $process.WaitForExit($Seconds * 1000)) {
-        $process.Kill()
-        throw "Blender ran past $Seconds s: $Script $Arguments"
+    $process = $null
+    try {
+        $process = Start-Process $Blender -ArgumentList $quoted -NoNewWindow -PassThru -RedirectStandardOutput $out `
+            -RedirectStandardError $failed
+        # Touching the handle keeps the exit code of the process, which Windows otherwise lets go as the process ends.
+        $null = $process.Handle
+        # The wait is in short parts, so that a stop of the caller reaches the finally at once.
+        $ceiling = [System.Diagnostics.Stopwatch]::StartNew()
+        while (-not $process.WaitForExit(1000)) {
+            if ($ceiling.Elapsed.TotalSeconds -gt $Seconds) { throw "Blender ran past $Seconds s: $Script $Arguments" }
+        }
+        $text = @(Get-Content $out)
+        $errors = @(Get-Content $failed)
+    } finally {
+        if ($process) { Stop-Run $process }
+        Remove-Item $out, $failed -ErrorAction SilentlyContinue
     }
-    $text = @(Get-Content $out)
-    $errors = @(Get-Content $failed)
-    Remove-Item $out, $failed
     if ($process.ExitCode -ne 0) {
         $text | Write-Host
         throw ("Blender failed with exit code $($process.ExitCode): $Script $Arguments`n" +
@@ -312,13 +360,17 @@ function Get-SceneHash([object] $ViewJson, [double] $At, [int] $WithSamples, [st
 }
 
 # What of the scene reaches a view, the same at each hour of it, so it is made one time a view a run (Get-SceneHash).
+# The scene is the view's own domain (Get-ViewDomain).
 function Get-ReachText([object] $ViewJson) {
     $reach = if (Test-Field $ViewJson 'reach') { [double] $ViewJson.reach } else { $script:DefaultReach }
-    $key = "$($ViewJson.project)|$($ViewJson.entity)|$reach"
+    $domain = Get-ViewDomain $ViewJson
+    $key = "$($ViewJson.project)|$domain|$($ViewJson.entity)|$reach"
     if ($script:ReachTexts.ContainsKey($key)) { return $script:ReachTexts[$key] }
-    $scene = Get-PlacedScene $ViewJson.project
+    $scene = Get-PlacedScene $ViewJson.project $domain
     $camera = @(foreach ($entity in $scene.Entities) { if ($entity.Name -eq $ViewJson.entity) { $entity } })
-    if ($camera.Count -ne 1) { throw "No one entity '$($ViewJson.entity)' is in the domain of $($ViewJson.project)." }
+    if ($camera.Count -ne 1) {
+        throw "No one entity '$($ViewJson.entity)' is in the domain $domain of $($ViewJson.project)."
+    }
     $x = $camera[0].X
     $y = $camera[0].Y
     $z = $camera[0].Z
@@ -388,25 +440,30 @@ function Get-ContentHash([string] $File) {
     return $script:FileHashes[$full]
 }
 
-# The domain of a project as its files place it, for the hash of each view (Get-SceneHash), from one headless run of
-# Magic with `query domain --digest`. Magic resolves the prefabs, the transforms and the handles, and prints for each
-# entity its name, its kind, the sphere around what it draws, and a digest of what a render of it reads: its
-# components but its tags, and the bytes of the asset files that they name, with what those depend on. So no script
-# reads a prefab, and a domain of a hundred thousand entities takes seconds. The kinds:
+# A domain of a project as its files place it, for the hash of each view of it (Get-SceneHash), from one headless run
+# of Magic with `query domain --digest`, which opens the domain first when it is not the one the project opens first.
+# Magic resolves the prefabs, the transforms and the handles, and prints for each entity its name, its kind, the
+# sphere around what it draws, and a digest of what a render of it reads: its components but its tags, and the bytes
+# of the asset files that they name, with what those depend on. So no script reads a prefab, and a domain of a hundred
+# thousand entities takes seconds. The kinds:
 #   drawn   it has a Renderer: it reaches a view when its sphere comes within the view's reach.
-#   lamp    it has a PointLight: Cycles' light has no range, so it reaches a view when its place is within the reach.
+#   lamp    it has a PointLight or a RectLight: Cycles' light has no range, so it reaches a view when its place is
+#           within the reach.
 #   marker  it has only a Transform and tags, as a camera of a view: it is in no picture.
 #   global  any other, as the sky or the sun: it reaches each view.
 # The files of the scene that no digest read and no prefab holds count for each view, so that what the digest does not
 # know of still reaches every view.
-function Get-PlacedScene([string] $Project) {
-    if ($script:PlacedScenes.ContainsKey($Project)) { return $script:PlacedScenes[$Project] }
+function Get-PlacedScene([string] $Project, [string] $Domain) {
+    $key = "$Project|$Domain"
+    if ($script:PlacedScenes.ContainsKey($key)) { return $script:PlacedScenes[$key] }
     $out = Join-Path ([IO.Path]::GetTempPath()) "PlacedScene-$([guid]::NewGuid()).json"
     try {
         & (Join-Path $PSScriptRoot 'Run.ps1') -Headless -Configuration $script:RunConfiguration -Project $Project `
-            -Seconds 420 -Commands @(
-            'wait loaded', "query domain --digest --out $out", 'exit') | Out-Null
-        if (-not (Test-Path $out)) { throw "Magic printed no digest of the domain of ${Project}: see the run's log above." }
+            -Seconds 420 -Commands (@('wait loaded') + @(Get-OpenCommands $Project $Domain) + @(
+            "query domain --digest --out $out", 'exit')) | Out-Null
+        if (-not (Test-Path $out)) {
+            throw "Magic printed no digest of the domain $Domain of ${Project}: see the run's log above."
+        }
         $digest = Read-Json $out
     }
     finally {
@@ -438,8 +495,8 @@ function Get-PlacedScene([string] $Project) {
         if ($read.ContainsKey($full)) { continue }
         [void] $text.Append("/$name|$(Get-ContentHash $full)`n")
     }
-    $script:PlacedScenes[$Project] = [pscustomobject]@{ Entities = $entities; Files = $text.ToString() }
-    return $script:PlacedScenes[$Project]
+    $script:PlacedScenes[$key] = [pscustomobject]@{ Entities = $entities; Files = $text.ToString() }
+    return $script:PlacedScenes[$key]
 }
 
 # The manifest of the stored references: for each view and hour the hashes of what it was rendered from, `files`

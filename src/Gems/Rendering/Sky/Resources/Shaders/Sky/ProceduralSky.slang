@@ -1,7 +1,7 @@
 // The sky of Godot's ProceduralSkyMaterial: a port of the sky() function of the shader that
 // ProceduralSkyMaterial::_update_shader writes, in scene/resources/3d/sky_material.cpp of Godot, commit 7c97c297, MIT
-// (THIRD-PARTY-NOTICES.md). A Sky material names this module as its shader. Its params are read on the CPU (Renderer.cs),
-// which computes Godot's uniforms from them as Godot's setters do.
+// (THIRD-PARTY-NOTICES.md). A Sky material names this module as its shader. Its params are read on the CPU
+// (Renderer.cs), which computes Godot's uniforms from them as Godot's setters do.
 //
 // Changes from the source:
 // - The light is in nits. Godot's physical light units multiply the sky by the environment's background intensity, in
@@ -15,15 +15,15 @@
 // - The halo blends towards the light's colour with a luminance of 1, in the units of the sky's colours. In Godot's
 //   units, a light of energy 1 has the same scale as the sky's colours, so the halo is as bright as the sky's
 //   brightest colours.
-// - The EnvironmentCube has no disc (draws_disc false): the directional light already gives the light of the disc, so a disc
+// - The sky cube has no disc (draws_disc false): the directional light already gives the light of the disc, so a disc
 //   in the sky's light would count the sun twice. In the disc, the cube has the halo's colour.
 // - The sky cover texture and the debanding are not ported.
 module "Sky/ProceduralSky";
 import Core.Heap;
 import Core.Pass;
-import Shading.EnvironmentLight;
+import Sky.CubeFaces;
 
-// The twin of SkyConstants in the Sky gem's Renderer.cs: Godot's uniforms of the material, the light, and the cube.
+// The twin of SkyConstants in Constants.cs: Godot's uniforms of the material, the light, and the cube.
 public struct SkyConstants
 {
     // Godot's sky_top_color: the colour times skyEnergyMultiplier, linear.
@@ -51,8 +51,9 @@ public struct SkyConstants
     public float exposure;
     // Nits for a colour of 1.
     public float luminance_multiplier;
-    // The EnvironmentCube texture, written by RenderSkyCube.
+    // The environment that the filter reads (Sky/EnvironmentFilter.slang). RenderSkyCube writes its level 0.
     public uint cube;
+    // Texels along an edge of a face of the sky cube.
     public uint face_size;
 }
 
@@ -92,7 +93,9 @@ public float3 procedural_sky(SkyConstants params, float3 EYEDIR, bool draws_disc
     return lerp(ground, sky, above) * params.exposure * params.luminance_multiplier;
 }
 
-// Draws the sky with no disc into each texel of the EnvironmentCube: six faces side by side, as cubemap_uv reads them.
+// Draws the sky with no disc into each texel of the sky cube: six faces side by side, in the order and with the UVs of
+// dir_to_cube_uv (DeferredRendering/EnvironmentLight.slang), as the filter reads them. So the direction of a texel is
+// that of sample_cube_dir.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void RenderSkyCube(uint3 id : SV_DispatchThreadID)
@@ -103,7 +106,7 @@ void RenderSkyCube(uint3 id : SV_DispatchThreadID)
 
     uint face = id.x / params.face_size;
     float2 face_uv = (float2(id.x % params.face_size, id.y) + 0.5) / float(params.face_size);
-    float3 light = procedural_sky(params, cubemap_direction(face, face_uv), false);
+    float3 light = procedural_sky(params, sample_cube_dir(face_uv, face), false);
     StorageRef cube = { params.cube, 0u };
     cube.Store(id.xy, float4(min(light, HALF_MAX), 1.0));
 }

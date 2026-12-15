@@ -4,11 +4,12 @@
 #   blender -b --python tools/Reference/BuildScene.py -- --jobs jobs.json --magic Build/bin/Debug/Magic.exe
 # --jobs is a JSON list of {"view", "hour", "pose", "out", "mask", "glass", "preview", "passes"}: it builds the scene
 # one time and renders every one of them from that build, which is what tools/Scripts/UpdateReferences.ps1 gives it: the
-# build is most of the time. Each job carries the pose of its camera in Magic's axes, which the engine itself resolved
-# from the entity that carries the view tag, so this script finds no camera of its own. A job with "passes" also writes
-# the light and surface passes of PASSES into that multilayer EXR. A job with no "out" renders no picture: it writes its
-# masks alone, which take seconds. The size of the picture and the Cycles settings come from
-# tools/Scripts/VisualTests.json.
+# build is most of the time. The scene is the domain of the jobs' views: the one that their project opens first, or
+# the one that their "domain" field of ReferenceViews.json names. Each job carries the pose of its camera in Magic's
+# axes, which the engine itself resolved from the entity that carries the view tag, so this script finds no camera of
+# its own. A job with "passes" also writes the light and surface passes of PASSES into that multilayer EXR. A job with
+# no "out" renders no picture: it writes its masks alone, which take seconds. The size of the picture and the Cycles
+# settings come from tools/Scripts/VisualTests.json.
 import argparse
 import json
 import math
@@ -48,6 +49,12 @@ PASSES = ('diffuse_direct', 'diffuse_indirect', 'diffuse_color', 'glossy_direct'
 
 def project_path(view):
     return os.path.join(Settings.ROOT, view['project'])
+
+
+def opened_domain(view):
+    """The console lines that open the domain of a view in a run of Magic: none for a view that names no domain, which
+    is in the domain that its project opens first."""
+    return [f"open {view['domain']}", 'wait loaded'] if view.get('domain') else []
 
 
 def place_camera(scene, view, pose):
@@ -145,11 +152,11 @@ def set_cycles(scene, width, height):
 
 
 def build_world(view, width, height):
-    """The part of the scene that no view and no hour changes: the domain and the Cycles settings. Building it is most
-    of the time of a render, so one build serves every picture."""
+    """The part of the scene that no view and no hour changes: the domain of the view and the Cycles settings.
+    Building it is most of the time of a render, so one build serves every picture."""
     started = time.monotonic()
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    domain = import_domain(project_path(view))
+    domain = import_domain(project_path(view), view.get('domain'))
     set_cycles(domain.scene, width, height)
     drawn = len([o for o in domain.collection.all_objects if o.type != 'EMPTY'])
     print(f'built {drawn} objects over {len(bpy.data.meshes)} meshes and {len(domain.markers)} markers '
@@ -158,19 +165,21 @@ def build_world(view, width, height):
 
 
 def query_light(view, hours):
-    """The light that lights the world at each hour, by the hour, and what the sky's light is multiplied by. Magic
-    holds its day at the hour first (`set Day.Hour`), and waits for the day cycle to turn the lights. For the hour
-    None, the lights are where the world has them once it is loaded. One run of Magic answers every hour."""
+    """The light that lights the world of the view's domain at each hour, by the hour, and what the sky's light is
+    multiplied by. Magic opens the domain when the view names one, holds its day at the hour (`set Day.Hour`), and
+    waits for the day cycle to turn the lights. For the hour None, the lights are where the world has them once it is
+    loaded. One run of Magic answers every hour."""
     held = [[] if hour is None else [f'set Day.Hour {hour:g}', 'wait 2s'] for hour in hours]
+    held[0] = opened_domain(view) + held[0]
     answers = run_queries(project_path(view),
-                          [(*lines, 'query Scene.Sun') for lines in held]
-                          + [('query Scene.SkyBrightness',)])
+                          [(*lines, 'query Sky.Sun') for lines in held]
+                          + [('query Sky.Brightness',)])
     return {hour: lit_by(answers[at]['value']) for at, hour in enumerate(hours)}, answers[-1]['value']
 
 
 def set_view(domain, view, sun, brightness, pose):
     """Everything one picture changes: the camera at the pose of the view, and the light of the hour, from what
-    `query Scene.Sun` prints at it."""
+    `query Sky.Sun` prints at it."""
     if CAMERA_NAME in bpy.data.objects:
         bpy.data.objects.remove(bpy.data.objects[CAMERA_NAME], do_unlink=True)
     position = place_camera(domain.scene, view, pose)
@@ -316,10 +325,11 @@ def main():
     samples = args.samples if args.samples else Settings.TESTS['cycles']['samples']
     with open(args.jobs, encoding='utf-8') as f:
         jobs = json.load(f)
-    projects = sorted({by_name[job['view']]['project'] for job in jobs})
-    if len(projects) > 1:
-        raise SystemExit(f'The jobs name {len(projects)} projects ({", ".join(projects)}). One build holds the world '
-                         'of one project, so give each project a run of its own.')
+    worlds = sorted({(by_name[job['view']]['project'], by_name[job['view']].get('domain', '')) for job in jobs})
+    if len(worlds) > 1:
+        named = ', '.join(f'{project} {domain}'.strip() for project, domain in worlds)
+        raise SystemExit(f'The jobs name {len(worlds)} domains ({named}). One build holds the world of one domain, '
+                         'so give each domain a run of its own.')
     # One run of Magic gives the light of every hour, before the build, which is the long part.
     hours = sorted({job.get('hour') for job in jobs}, key=lambda hour: -1 if hour is None else hour)
     suns, brightness = query_light(by_name[jobs[0]['view']], hours)

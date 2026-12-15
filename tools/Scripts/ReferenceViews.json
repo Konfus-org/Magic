@@ -222,5 +222,17 @@
     "entity": "ReferenceView.TreeUnder",
     "hours": [12],
     "points": []
+  },
+  {
+    "name": "volumes-rect-lights",
+    "project": "samples/MountainCabin/MountainCabin.magic",
+    "domain": "Volumes",
+    "entity": "ReferenceView.VolumesRectLights",
+    "hours": [12, 22],
+    "points": [
+      {"name": "carpet under the narrow strip", "position": {"x": 2.7, "y": 0, "z": -29}},
+      {"name": "back wall behind the panel", "position": {"x": -2.4, "y": 2.5, "z": -34}},
+      {"name": "brushed steel strip", "position": {"x": -1.95, "y": 0.02, "z": -29.5}}
+    ]
   }
 ]

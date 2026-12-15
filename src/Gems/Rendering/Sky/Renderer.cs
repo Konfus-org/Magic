@@ -1,34 +1,28 @@
-using System.Collections.Concurrent;
 using System.Drawing;
 using System.Numerics;
-using System.Runtime.InteropServices;
+using Magic.DeferredRendering;
 using Magic.Ecs.Components;
-using Magic.Graphics;
+using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Resources;
+using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
+using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Threading;
 using Magic.Utils;
 
 namespace Magic.Sky;
 
 /// <summary>
-/// What the sky cube takes once a frame: the scene, for its sky and its sun.
-/// </summary>
-public readonly record struct SkyCubeInputs(GpuScene Scene);
-
-/// <summary>
-/// What the sky behind a view takes: the view, and the scene for its sky and its sun.
-/// </summary>
-public readonly record struct SkyDrawInputs(RenderView View, GpuScene Scene);
-
-/// <summary>
-/// Draws the world's sky with Godot's ProceduralSkyMaterial: once a frame into the sky cube, and behind each view.
+/// Draws the world's sky with Godot's ProceduralSkyMaterial: once a frame into the sky cube, which it filters into the
+/// light that the surfaces get from the sky, and behind each view.
 /// </summary>
 /// <remarks>
 /// <para>
 /// A port of <c>ProceduralSkyMaterial</c> in scene/resources/3d/sky_material.cpp of Godot, commit 7c97c297, MIT
 /// (THIRD-PARTY-NOTICES.md): its setters, which turn the params into the shader's uniforms, and their defaults. The
 /// shader is <c>Sky/ProceduralSky.slang</c>. The sky behind a view is a port of Bevy's skybox,
-/// <c>Sky/Skybox.slang</c>.
+/// <c>Sky/Skybox.slang</c>. The sky cube and its filter are in <see cref="SkyLight"/>.
 /// </para>
 /// <para>
 /// The params of the world's sky material set Godot's fields, by the names of Godot's properties in camel case. A
@@ -38,7 +32,7 @@ public readonly record struct SkyDrawInputs(RenderView View, GpuScene Scene);
 /// <para>
 /// The sky is in nits. A colour of 1 is Godot's background intensity in physical light units, 30 000 nits, times the
 /// Sky component's brightness. At night the sky darkens with the light that lights the world: the sky is multiplied by
-/// the luminance of the scene's directional light over that of the full sun, 120 000 lux. Godot's sky has no day and
+/// the luminance of the world's directional light over that of the full sun, 120 000 lux. Godot's sky has no day and
 /// night of its own. With no directional light, the sky is black.
 /// </para>
 /// <para>
@@ -46,8 +40,13 @@ public readonly record struct SkyDrawInputs(RenderView View, GpuScene Scene);
 /// has no disc, as the directional light gives that light.
 /// </para>
 /// </remarks>
-public sealed class Renderer : IRender<SkyCubeInputs, EnvironmentCube>, IRenderFrom<SkyDrawInputs>
+public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<SkyDrawInputs>
 {
+    /// <summary>
+    /// What a frame lacks when the sky's material does not load or is not a sky: the line of the failure banner.
+    /// </summary>
+    private const string NotDrawn = "The sky is not drawn";
+
     /// <summary>
     /// Godot's default background intensity of an environment in physical light units, in nits.
     /// </summary>
@@ -58,18 +57,7 @@ public sealed class Renderer : IRender<SkyCubeInputs, EnvironmentCube>, IRenderF
     /// </summary>
     private const float FullSunLux = 120000;
 
-    /// <summary>
-    /// The targets that each view keeps: one for each frame in flight, as the GPU provider keeps two.
-    /// </summary>
-    private const int TargetsPerView = 2;
-
-    /// <summary>
-    /// Texels along an edge of a face of the sky cube. The sky's light is filtered from it, so a larger cube costs more
-    /// each time the sky changes.
-    /// </summary>
-    private const int CubeFaceSize = 256;
-
-    private readonly IGraphicsApi _gpu;
+    private readonly GpuResources _gpu;
 
     private readonly Assets _assets;
 
@@ -77,26 +65,13 @@ public sealed class Renderer : IRender<SkyCubeInputs, EnvironmentCube>, IRenderF
 
     private readonly Handle<Material> _defaultMaterial;
 
-    private readonly ShaderEntry _renderCube;
-
-    private readonly ShaderEntry _vertex;
-
-    private readonly ShaderEntry _pixel;
-
     /// <summary>
-    /// The materials whose loads finished on a worker, for the render thread to take.
+    /// The shaders of the sky behind a view. The triangle is at depth 0, so the test lets it draw only where the
+    /// prepass found no surface.
     /// </summary>
-    private readonly ConcurrentQueue<(Handle<Material> Handle, Result<Material> Loaded)> _loaded = new();
+    private readonly DrawShaders _shaders;
 
-    /// <summary>
-    /// The targets of each view's draw, <see cref="TargetsPerView"/> at each view's index, made again when its textures
-    /// change.
-    /// </summary>
-    /// <remarks>
-    /// The view's colour and depth are transient textures, whose ids take turns over the frames in flight, so each
-    /// view keeps the targets of each.
-    /// </remarks>
-    private readonly List<GpuRenderTargets> _targets = [];
+    private readonly SkyLight _light;
 
     /// <summary>
     /// The material whose load was started last.
@@ -104,31 +79,21 @@ public sealed class Renderer : IRender<SkyCubeInputs, EnvironmentCube>, IRenderF
     private Handle<Material> _asked;
 
     /// <summary>
-    /// The load of <see cref="_asked"/>, once it finished.
+    /// The load of <see cref="_asked"/>, or null before the first ask.
     /// </summary>
-    private Result<Material>? _material;
+    private Task<Result<Material>>? _material;
 
-    /// <summary>
-    /// The constants that the sky cube was drawn with.
-    /// </summary>
-    private SkyConstants _cubeConstants;
-
-    /// <summary>
-    /// The scene's frame in which the cube step last ran.
-    /// </summary>
-    private uint _cubeFrame;
-
-    private uint _version;
-
-    internal Renderer(Assets assets, IGraphicsApi gpu)
+    internal Renderer(Assets assets, GpuResources gpu)
     {
         _gpu = gpu;
         _assets = assets;
         _shader = assets.Find<Shader>("Shaders/Sky/ProceduralSky.slang");
         _defaultMaterial = assets.Find<Material>("Materials/Sky.mat");
-        _renderCube = PassShaders.GetEntry(assets, "Sky/ProceduralSky", "RenderSkyCube");
-        _vertex = PassShaders.GetEntry(assets, "Sky/Skybox", "skybox_vertex", ShaderStage.Vertex);
-        _pixel = PassShaders.GetEntry(assets, "Sky/Skybox", "skybox_fragment", ShaderStage.Pixel);
+        _shaders = DrawShaders.CreateFullscreen(assets, "Sky/Skybox", "DrawSkyboxPixel") with
+        {
+            Depth = DepthMode.Test,
+        };
+        _light = new SkyLight(assets, gpu);
     }
 
     /// <summary>
@@ -147,123 +112,46 @@ public sealed class Renderer : IRender<SkyCubeInputs, EnvironmentCube>, IRenderF
     private static Vector3 DefaultGroundBottomColor => new(0.0331f, 0.02425f, 0.01593f);
 
     /// <summary>
-    /// The cube step: the sky in all directions, drawn again only when the sky or its light changed.
+    /// The cube step: the sky in all directions, filtered into the light that the surfaces get from the sky. It draws
+    /// and filters again only when the sky or its light changed.
     /// </summary>
     /// <returns>
-    /// The sky cube, or none without a sky, while its material or shader loads, or when what it writes is not made.
+    /// The sky's light, or none without a sky, while its material or a shader loads, or when what it writes is not
+    /// made.
     /// </returns>
-    public EnvironmentCube? Render(in RenderFrame frame, RenderGraph graph, in SkyCubeInputs input)
-    {
-        GpuState state = _gpu.GetState(_renderCube);
-        if (state == GpuState.Failed)
-            frame.Fail(RenderFailure.Shader, "The sky is not drawn", "Sky/ProceduralSky was not built.");
-
-        if (state != GpuState.Ready || !TryCreateConstants(frame, input.Scene, out SkyConstants constants))
-            return null;
-
-        Result<GpuTexture> cube = _gpu.GetTexture(
-            new TextureDescription("Sky cube", 6 * CubeFaceSize, CubeFaceSize, GpuFormat.R16G16B16A16Sfloat)
-        );
-        Result<GpuBuffer> buffer = _gpu.GetBuffer(
-            new BufferDescription("Sky cube constants", Marshal.SizeOf<SkyConstants>())
-        );
-        Result asked = Result.FindFailure(cube, buffer);
-        if (!asked.Ok)
-        {
-            frame.Fail(RenderFailure.Resource, "The sky is not drawn", asked.Error);
-
-            return null;
-        }
-
-        // The cube keeps what it holds while the sky stays the same and the step ran in the frame before.
-        constants = constants with
-        {
-            Cube = cube.Value.Id,
-            FaceSize = CubeFaceSize,
-        };
-        bool isKept = constants == _cubeConstants && input.Scene.FrameCount == _cubeFrame + 1;
-        _cubeFrame = input.Scene.FrameCount;
-        if (isKept)
-            return new EnvironmentCube(cube.Value, CubeFaceSize, _version);
-
-        if (!graph.Upload(buffer.Value, [constants]))
-        {
-            frame.FailUpload("The sky is not drawn");
-
-            return null;
-        }
-
-        graph
-            .Compute("Render sky cube", _renderCube, new GpuConstants(buffer.Value.Id), RenderStage.Lighting)
-            .Reads(buffer.Value)
-            .Writes(cube.Value)
-            .DispatchOver(6 * CubeFaceSize, CubeFaceSize);
-        _cubeConstants = constants;
-        _version++;
-
-        return new EnvironmentCube(cube.Value, CubeFaceSize, _version);
-    }
+    public EnvironmentLight? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world) =>
+        TryCreateConstants(frame, world, out SkyConstants constants)
+            ? _light.Render(frame, graph, constants, world.FrameCount)
+            : null;
 
     /// <summary>
     /// The draw step: the sky over the view's lit picture, where the prepass found no surface.
     /// </summary>
     public void Render(in RenderFrame frame, RenderGraph graph, in SkyDrawInputs input)
     {
-        if (_gpu.GetState(_vertex, _pixel) == GpuState.Failed)
+        if (!_gpu.IsReady(frame, _shaders.Vertex, _shaders.Pixel))
+            return;
+
+        if (!TryCreateConstants(frame, input.World, out SkyConstants constants))
+            return;
+
+        GBuffer gbuffer = input.GBuffer;
+        RenderView view = gbuffer.View;
+        GpuBuffer buffer = _gpu.GetConstants(frame, "Sky constants", constants);
+        if (frame.LacksResource)
+            return;
+
+        // The lit picture of the view, and its prepass depth to test against.
+        GpuRenderTargets targets = new()
         {
-            frame.Fail(RenderFailure.Shader, "The sky is not drawn", "Sky/Skybox was not built.");
-
-            return;
-        }
-
-        if (!TryCreateConstants(frame, input.Scene, out SkyConstants constants))
-            return;
-
-        RenderView view = input.View;
-        Result<GpuBuffer> buffer = _gpu.GetBuffer(
-            new BufferDescription("Sky constants", Marshal.SizeOf<SkyConstants>()),
-            view.Index
-        );
-        Result<GpuBuffer> indices = _gpu.GetBuffer(
-            new BufferDescription("Sky indices", 16, BufferUsages.Index | BufferUsages.Storage)
-        );
-        Result asked = Result.FindFailure(buffer, indices);
-        if (!asked.Ok)
-        {
-            frame.Fail(RenderFailure.Resource, "The sky is not drawn", asked.Error);
-
-            return;
-        }
-
-        // Bevy's full-screen triangle: three vertices, whose indices are their own.
-        if (!graph.Upload(buffer.Value, [constants]) || !graph.Upload<uint>(indices.Value, [0, 1, 2, 0]))
-        {
-            frame.FailUpload("The sky is not drawn");
-
-            return;
-        }
-
-        GpuConstants header = new(buffer.Value.Id, view.Row.Id);
+            Colors = [new GpuTarget { Texture = gbuffer.Final }],
+            Depth = new GpuTarget { Texture = gbuffer.Depth },
+        };
+        GpuConstants header = new(buffer.Id, view.Row.Id);
         graph
-            .Draw(
-                "Draw sky",
-                new DrawShaders(_vertex, _pixel) { Depth = DepthMode.Test, Cull = CullMode.None },
-                GetTargets(view),
-                header,
-                RenderStage.Background
-            )
-            .Reads(buffer.Value, view.Row)
-            .DrawIndexed(
-                indices.Value,
-                [
-                    new IndexedDraw
-                    {
-                        Scissor = new Rectangle(Point.Empty, view.Size),
-                        Constants = header,
-                        IndexCount = 3,
-                    },
-                ]
-            );
+            .Draw("Draw sky", _shaders, targets, header, DeferredStage.Background)
+            .Reads(buffer, view.Row)
+            .DrawTriangle(new Rectangle(Point.Empty, view.Size));
     }
 
     /// <summary>
@@ -287,7 +175,7 @@ public sealed class Renderer : IRender<SkyCubeInputs, EnvironmentCube>, IRenderF
     /// Godot's uniforms of <paramref name="material"/>, as the setters of <c>ProceduralSkyMaterial</c> write them, and
     /// the light of the sky and of <paramref name="sun"/>.
     /// </summary>
-    private static SkyConstants CreateConstants(Material material, float brightness, SceneSun? sun)
+    private static SkyConstants CreateConstants(Material material, float brightness, Sun? sun)
     {
         float skyEnergy = GetScalar(material, "skyEnergyMultiplier", 1);
         float groundEnergy = GetScalar(material, "groundEnergyMultiplier", 1);
@@ -333,149 +221,55 @@ public sealed class Renderer : IRender<SkyCubeInputs, EnvironmentCube>, IRenderF
     }
 
     /// <summary>
-    /// Takes in the materials that loaded, and gets the load of <paramref name="material"/>, or null while it loads.
-    /// The first ask starts to load it.
-    /// </summary>
-    private Result<Material>? GetMaterial(Handle<Material> material)
-    {
-        while (_loaded.TryDequeue(out (Handle<Material> Handle, Result<Material> Loaded) done))
-        {
-            if (done.Handle == _asked)
-                _material = done.Loaded;
-        }
-
-        if (material == _asked)
-            return _material;
-
-        _asked = material;
-        _material = null;
-        LoadAsync(material).FireAndForget();
-
-        return null;
-    }
-
-    /// <summary>
-    /// The sky's constants for <paramref name="scene"/>, without the cube, or false without a sky and while its
+    /// The sky's constants for <paramref name="world"/>, without the cube, or false without a sky and while its
     /// material loads. A material that failed or is not a procedural sky tells the frame.
     /// </summary>
-    private bool TryCreateConstants(in RenderFrame frame, in GpuScene scene, out SkyConstants constants)
+    private bool TryCreateConstants(in RenderFrame frame, in GpuWorld world, out SkyConstants constants)
     {
         constants = default;
-        if (scene.Frame.Sky is not { } sky)
+        if (world.Frame.Sky is not { } sky)
             return false;
 
-        // With no material, the sky is Godot's default.
+        // With no material, the sky is Godot's default. The first ask of a material starts to load it.
         Handle<Material> handle = sky.Material == Handle<Material>.None ? _defaultMaterial : sky.Material;
-        if (GetMaterial(handle) is not { } loaded)
+        if (_material is null || handle != _asked)
+        {
+            _asked = handle;
+            _material = _assets.LoadAsync(handle, null, CancellationToken.None);
+        }
+
+        Task<Result<Material>> load = _material;
+        if (!load.IsCompleted)
             return false;
+
+        Result<Material> loaded;
+        if (load.IsCompletedSuccessfully)
+            loaded = load.Result;
+        else
+            loaded = Result.Failure($"its load threw: {load.Exception?.GetBaseException().Message}");
 
         if (!loaded.Ok)
         {
-            frame.Fail(RenderFailure.Sky, "The sky is not drawn", loaded.Error);
+            frame.Fail(RenderFailure.Resource, NotDrawn, loaded.Error);
 
             return false;
         }
 
         if (loaded.Value.Shader != _shader)
         {
-            frame.Fail(RenderFailure.Sky, "The sky is not drawn", "its material's shader is not Sky/ProceduralSky.");
+            frame.Fail(RenderFailure.Pass, NotDrawn, "its material's shader is not Sky/ProceduralSky.");
 
             return false;
         }
 
-        constants = CreateConstants(loaded.Value, sky.Brightness, scene.Sun);
+        constants = CreateConstants(loaded.Value, sky.Brightness, world.Sun);
 
         return true;
     }
-
-    /// <summary>
-    /// The targets of <paramref name="view"/>'s draw: its lit picture, and its prepass depth to test against.
-    /// </summary>
-    private GpuRenderTargets GetTargets(in RenderView view)
-    {
-        int first = view.Index * TargetsPerView;
-        while (_targets.Count < first + TargetsPerView)
-        {
-            _targets.Add(default);
-        }
-
-        for (int i = first; i < first + TargetsPerView; i++)
-        {
-            GpuRenderTargets kept = _targets[i];
-            if (
-                !kept.Colors.IsDefaultOrEmpty
-                && kept.Colors[0].Texture == view.Color
-                && kept.Depth is { } depth
-                && depth.Texture == view.Depth
-            )
-                return kept;
-        }
-
-        GpuRenderTargets targets = new()
-        {
-            Colors = [new GpuTarget { Texture = view.Color }],
-            Depth = new GpuTarget { Texture = view.Depth },
-        };
-        _targets[first + (int)(view.FrameCount % TargetsPerView)] = targets;
-
-        return targets;
-    }
-
-    private async Task LoadAsync(Handle<Material> material) =>
-        _loaded.Enqueue(
-            (material, await _assets.LoadAsync(material, null, CancellationToken.None).ConfigureAwait(false))
-        );
 }
 
 /// <summary>
-/// The twin of <c>SkyConstants</c> in <c>Sky/ProceduralSky.slang</c>: Godot's uniforms, the light, and the cube.
+/// What the sky behind a view takes: the G-buffer of the view, which the renderer drew, and the world for its sky and
+/// its sun.
 /// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct SkyConstants
-{
-    public Vector3 SkyTopColor;
-    public float InvSkyCurve;
-    public Vector3 SkyHorizonColor;
-    public float InvGroundCurve;
-    public Vector3 GroundBottomColor;
-
-    /// <summary>
-    /// The cosine of the angle from the light at which its halo starts.
-    /// </summary>
-    public float SunAngleMax;
-
-    public Vector3 GroundHorizonColor;
-    public float InvSunCurve;
-
-    /// <summary>
-    /// The unit direction towards the light.
-    /// </summary>
-    public Vector3 Light0Direction;
-
-    /// <summary>
-    /// The half angle of the light's disc, in radians.
-    /// </summary>
-    public float Light0Size;
-
-    /// <summary>
-    /// The light's colour with a luminance of 1.
-    /// </summary>
-    public Vector3 Light0Color;
-
-    public uint Light0Enabled;
-
-    /// <summary>
-    /// The luminance of the light's disc, in nits.
-    /// </summary>
-    public Vector3 Light0Luminance;
-
-    public float Exposure;
-
-    /// <summary>
-    /// Nits for a colour of 1.
-    /// </summary>
-    public float LuminanceMultiplier;
-
-    public uint Cube;
-    public uint FaceSize;
-}
+public readonly record struct SkyDrawInputs(GBuffer GBuffer, GpuWorld World);

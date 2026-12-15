@@ -1,4 +1,4 @@
-using Magic.Graphics;
+using Magic.Graphics.Graph;
 
 namespace Magic.DeferredRendering;
 
@@ -6,12 +6,12 @@ namespace Magic.DeferredRendering;
 /// The images of <see cref="SurfaceImages"/> that the shading of a view reads.
 /// </summary>
 internal readonly record struct ShadingImages(
-    ImageRef Environment,
+    ImageRef EnvironmentVisibility,
     ImageRef AmbientLight,
     ImageRef AmbientFloor,
     ImageRef DirectionalVisibility,
     ImageRef LocalLightVisibility,
-    ImageRef Occlusion
+    ImageRef SurfaceOcclusion
 )
 {
     public static ShadingImages Read(RenderGraph graph) =>
@@ -29,12 +29,12 @@ internal readonly record struct ShadingImages(
     /// </summary>
     public DrawPass DeclareOn(DrawPass pass)
     {
-        pass.Reads(Environment);
+        pass.Reads(EnvironmentVisibility);
         pass.Reads(AmbientLight);
         pass.Reads(AmbientFloor);
         pass.Reads(DirectionalVisibility);
         pass.Reads(LocalLightVisibility);
-        pass.Reads(Occlusion);
+        pass.Reads(SurfaceOcclusion);
 
         return pass;
     }

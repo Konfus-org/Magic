@@ -65,6 +65,8 @@ far from the mesh's normal on needles and leaves, which the atlas cannot hold at
   Ryan Brucks' octahedral impostors does (shaderbits.com, 2018, which the plugin's README names). Without it, the flat
   quad in a map of the sun shadows the half of the camera's quad behind the pivot.
 - The view's basis has a case for a view from straight above, as the source's has for one from straight below.
+- The grid is over the upper half of the sphere only: the source's `isFullSphere`, with its `VecToSphereOct` and
+  `OctaSphereEnc`, is not ported.
 - The first view of the blend is held one view from the grid's last row and column, so that its third view is on the
   grid.
 - The atlases have mip levels, and the draw picks one from the screen size of a view, where the plugin reads level 0

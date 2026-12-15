@@ -7,7 +7,14 @@ using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
-using Magic.Graphics;
+using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Output;
+using Magic.Graphics.Resources;
+using Magic.Graphics.Shaders;
+using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
+using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Platform;
 using Magic.Utils;
@@ -32,17 +39,17 @@ internal sealed class Gems : Disposable
     // In the order of the project's list, as query gems prints it.
     private readonly JsonArray _started = [];
 
-    private readonly Rendering _rendering;
+    private readonly RenderSteps _renderSteps;
 
     // Each Render records into it, and the GPU provider presents it. Use it only on the render thread.
-    private readonly RenderGraph _graph = new();
+    private readonly RenderGraph _graph;
 
     private readonly LoadedGem? _gpuProvider;
 
     private readonly World _world;
 
-    // Core's scene step, which puts the world on the GPU for the renderers. Null without a GPU provider.
-    private readonly SceneStep? _scene;
+    // Core's world step, which puts the world on the GPU for the renderers. Null without a GPU provider.
+    private readonly WorldStep? _worldStep;
 
     // Core's output, which shows the views that the renderers hand it. Null without a GPU provider.
     private readonly OutputStep? _output;
@@ -67,18 +74,26 @@ internal sealed class Gems : Disposable
         // The debug views that the gems register, which the gems take as a service and the console shows as
         // DebugViews.All and DebugViews.Shown.
         DebugViews debugViews = new();
-        _rendering = new Rendering(debugViews);
+        _renderSteps = new RenderSteps(debugViews);
+        _graph = new RenderGraph(_renderSteps);
         services.AddSingleton(debugViews);
 
-        // The scene's assets on the GPU, made at a renderer's first ask, as they need the gems that provide the GPU and
+        // The world's assets on the GPU, made at a renderer's first ask, as they need the gems that provide the GPU and
         // the shader compiler.
-        services.AddSingleton<GpuModels>();
+        services.AddSingleton(_graph);
+        services.AddSingleton<GpuResources>();
+        services.AddSingleton<GpuMeshes>();
         services.AddSingleton<GpuTextures>();
         services.AddSingleton<GpuFailures>();
-        services.AddSingleton<GpuMaterials>();
-        services.AddSingleton<SceneStep>();
+        services.AddSingleton(static provider => new GpuMaterials(
+            provider.GetRequiredService<Assets>(),
+            provider.GetRequiredService<GpuResources>(),
+            provider.GetRequiredService<IShaderCompiler>(),
+            provider.GetRequiredService<GpuTextures>(),
+            provider.GetRequiredService<GpuFailures>()
+        ));
+        services.AddSingleton<WorldStep>();
         services.AddSingleton<ViewStep>();
-        services.AddSingleton<CameraEffectsStep>();
         services.AddSingleton<OutputStep>();
 
         // The size and the exposure of each view, which the renderer takes as a service and the console shows as View.
@@ -86,7 +101,6 @@ internal sealed class Gems : Disposable
         services.AddSingleton(view);
         Track(settings.Register(view));
         Track(settings.Register(debugViews));
-        Track(settings.Register(new SceneState(world)));
         _world = world;
         List<RegisteredGem> registered = GemRegistry.Register(assemblies, files, listed, services);
 
@@ -116,8 +130,8 @@ internal sealed class Gems : Disposable
             }
             catch (Exception ex)
             {
-                // A missing service, a gem it needs that wasn't made, or a gem that can't start says why in the message;
-                // anything else is a bug in the gem, and its stack says where.
+                // A missing service, a gem it needs that wasn't made, or a gem that can't start says why in the
+                // message; anything else is a bug in the gem, and its stack says where.
                 string why = ex is InvalidOperationException ? ex.Message : ex.ToString();
                 Log.Error($"Gem {gem.Name} was not made: {why}");
                 waits.Dispose();
@@ -132,17 +146,19 @@ internal sealed class Gems : Disposable
                 [new Subscription(() => (made as IDisposable)?.Dispose()), code]
             );
             _loaded.Add(loaded);
-            commands.Add(made);
+
+            // The gem's object is a part too, so a gem with one part can be that part.
+            loaded.Parts.Add(made);
             foreach (PropertyInfo property in gem.Parts)
             {
-                if (property.GetValue(made) is not { } part)
-                {
+                if (property.GetValue(made) is { } value)
+                    loaded.Parts.Add(value);
+                else
                     Log.Error($"Gem {gem.Name}'s part {property.Name} is null, so nothing it would do is set up.");
-                    continue;
-                }
+            }
 
-                loaded.Parts.Add(part);
-
+            foreach (object part in loaded.Parts)
+            {
                 // Set the part up, until the gem ends, as each thing it is.
                 loaded.Ends.Add(assets.RegisterPart(part));
 
@@ -181,7 +197,7 @@ internal sealed class Gems : Disposable
                 // A gem that makes what another makes, or closes a cycle, renders nothing; the others go on.
                 try
                 {
-                    loaded.Ends.Add(_rendering.Register(part));
+                    loaded.Ends.Add(_renderSteps.Register(part));
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -206,16 +222,17 @@ internal sealed class Gems : Disposable
         }
 
         _gpuProvider = _loaded.Find(static gem => gem.Parts.OfType<IGraphicsApi>().Any());
-        _graph.Gpu = _gpuProvider?.Parts.OfType<IGraphicsApi>().First();
-        _graph.Rendering = _rendering;
+        _graph.Gpu = _gpuProvider is null ? null : provider.GetRequiredService<GpuResources>();
+        if (_graph.Gpu is { } resources)
+            commands.Add(resources);
+
         if (_gpuProvider is not null)
         {
-            _scene = MakeStep<SceneStep>(provider, "The world is not put on the GPU");
-            if (_scene is not null)
-                Track(world.Register(_scene));
+            _worldStep = MakeStep<WorldStep>(provider, "The world is not put on the GPU");
+            if (_worldStep is not null)
+                Track(world.Register(_worldStep));
 
             MakeStep<ViewStep>(provider, "The views are not made");
-            MakeStep<CameraEffectsStep>(provider, "The pixel and camera effects are not applied");
             _output = MakeStep<OutputStep>(provider, "The views are not shown");
         }
 
@@ -223,7 +240,7 @@ internal sealed class Gems : Disposable
         // it registers, so it holds no domain's loading back either.
         foreach (LoadedGem loaded in _loaded)
         {
-            if (loaded.Parts.Exists(_rendering.HasMissingInput))
+            if (loaded.Parts.Exists(_renderSteps.HasMissingInput))
                 continue;
 
             foreach (IHookIntoDomainLoading hooks in loaded.Parts.OfType<IHookIntoDomainLoading>())
@@ -242,14 +259,14 @@ internal sealed class Gems : Disposable
     public void LateUpdate(in Frame frame)
     {
         RunHook(Hook.LateUpdate, frame);
-        _scene?.Publish(_world);
+        _worldStep?.Publish(_world);
         _output?.Ask(frame);
     }
 
     // Call it on the render thread. A render frame has no messages.
     public void Render(in Frame frame)
     {
-        _rendering.Pump(frame, _graph);
+        _renderSteps.Pump(frame, _graph);
         if (_gpuProvider is not null)
             RunHook(Hook.Present, frame, _gpuProvider);
 
@@ -272,7 +289,7 @@ internal sealed class Gems : Disposable
         _loaded.Clear();
     }
 
-    // A step of Core's that renders as a gem's part does: the scene, which also holds a domain's loading, the views,
+    // A step of Core's that renders as a gem's part does: the world, which also holds a domain's loading, the views,
     // which the renderers draw, and the output, which shows the pictures that they hand it.
     private T? MakeStep<T>(IServiceProvider provider, string failure)
         where T : class
@@ -292,7 +309,7 @@ internal sealed class Gems : Disposable
         if (step is IDisposable disposable)
             Track(disposable);
 
-        Track(_rendering.Register(step));
+        Track(_renderSteps.Register(step));
 
         return step;
     }

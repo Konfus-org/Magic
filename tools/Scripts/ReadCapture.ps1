@@ -25,7 +25,9 @@ The event id: for event, the event to read; for pixel, the last event of the his
 when not given.
 
 .PARAMETER Texture
-For pixel, a part of the name of the texture to read, as Hdr. The target of the frame's last action when not given.
+For pixel, the name of the texture to read, as Final, or a part of the name that no other name holds. Ask textures
+for the names. When more than one texture has the name, the script reads the one that the frame of the capture writes
+and says which. The target of the frame's last action when not given.
 
 .PARAMETER QRenderDoc
 The path of qrenderdoc.exe. The default install folder of RenderDoc when not given.
@@ -38,6 +40,9 @@ tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask actions
 
 .EXAMPLE
 tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask pixel -X 800 -Y 450
+
+.EXAMPLE
+tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask pixel -X 530 -Y 300 -Texture Metallic
 #>
 [CmdletBinding()]
 param(
@@ -65,6 +70,8 @@ New-Item -ItemType Directory $work | Out-Null
 try {
     $request = Join-Path $work 'request.json'
     $out = Join-Path $work 'out.txt'
+    # RenderDoc.py writes the reason here, and not $out, when the read fails.
+    $failed = "$out.failed"
     $asked = [ordered]@{ capture = (Resolve-Path $Capture).Path; out = $out; ask = $Ask; x = $X; y = $Y
         event = $Event; texture = $Texture }
     [IO.File]::WriteAllText($request, ($asked | ConvertTo-Json))
@@ -72,7 +79,7 @@ try {
     $script = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'Reference') 'RenderDoc.py'
     # A replay can crash, more often while another program uses the GPU. RenderDoc then opens its crash report in a
     # new qrenderdoc, which waits for a person: the read closes it, with RenderDoc's crash handlers, and tries again.
-    for ($try = 1; $try -le 3 -and -not (Test-Path $out); $try++) {
+    for ($try = 1; $try -le 3 -and -not (Test-Path $out) -and -not (Test-Path $failed); $try++) {
         $started = Get-Date
         $process = Start-Process -FilePath $QRenderDoc -ArgumentList @('--ui-python', "`"$script`"") -PassThru
         if (-not $process.WaitForExit($Seconds * 1000)) {
@@ -82,8 +89,11 @@ try {
         $crashed = @(Get-CimInstance Win32_Process -Filter "Name='qrenderdoc.exe' or Name='renderdoccmd.exe'" |
             Where-Object { $_.CreationDate -ge $started -and $_.CommandLine -match '--crash|crashhandle' })
         $crashed | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-        if ($crashed.Count -gt 0 -and -not (Test-Path $out)) { Write-Warning "The replay crashed on try $try." }
+        if ($crashed.Count -gt 0 -and -not (Test-Path $out) -and -not (Test-Path $failed)) {
+            Write-Warning "The replay crashed on try $try."
+        }
     }
+    if (Test-Path $failed) { throw "The read of $Capture failed. $((Get-Content -Raw $failed).Trim())" }
     if (-not (Test-Path $out)) { throw 'qrenderdoc wrote nothing in 3 tries: read its log in %TEMP%\RenderDoc.' }
     Get-Content $out
 }

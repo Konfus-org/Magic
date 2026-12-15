@@ -13,9 +13,9 @@ import Core.Pass;
 // The pass header: x, y and z the heap ids of the albedo, normal and depth, and ORM atlases; w the level to write.
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void cs_impostor_mip(uint3 id : SV_DispatchThreadID)
+public void DownsampleImpostorAtlases(uint3 id : SV_DispatchThreadID)
 {
-    PassHeader header = GetPassHeader();
+    GpuConstants header = GetPassHeader();
     StorageRef albedo_above = { header.x, header.w - 1u };
     StorageRef normal_above = { header.y, header.w - 1u };
     StorageRef orm_above = { header.z, header.w - 1u };

@@ -15,7 +15,7 @@ Filament's TAA.
   Lanczos-2 weight of its distance from the output pixel, with the jitter. A sample that is far from the pixel
   blends in less. This is Filament's upscaling.
 - For each view, it blends the lit picture with the view's history. It finds the history of each pixel with the
-  motion vectors, at the nearest depth of 5 samples.
+  motion, at the nearest depth of 5 samples.
 - It clips the history to the colour variance of the pixel's 3 by 3 neighbours, in YCoCg, after a reversible
   tonemap. So a bright pixel does not leave a halo or a trail.
 - It counts the frames in the history of each pixel, as the temporal accumulation of Falcor's SVGF pass does. A
@@ -33,5 +33,5 @@ Add `TemporalAntiAliasing` to the `gems` of the project. The gem has no settings
 ## Limits
 
 - A still picture is a little softer than a picture drawn at the full size.
-- Each surface must write correct motion vectors. A surface without them leaves a trail.
+- Each surface must write its correct motion. A surface without it leaves a trail.
 - A transparent surface writes no depth and no motion, so its history can smear.

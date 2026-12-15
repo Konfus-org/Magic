@@ -1,5 +1,5 @@
 using System.Numerics;
-using Magic.Graphics;
+using Magic.DeferredRendering;
 
 namespace Magic.ShadowMaps;
 
@@ -19,7 +19,7 @@ namespace Magic.ShadowMaps;
 /// turned around, which makes Bevy's "+z (with left-handed conventions)" face Magic's +Z; a face's right is
 /// up x forward; a spot light's view looks along its direction, not against it; and the matrices are the transposes of
 /// Bevy's.</item>
-/// <item>A spot light's projection takes the outer angle as Core's light row has it, without Bevy's
+/// <item>A spot light's projection takes the outer angle as the renderer's light row has it, without Bevy's
 /// clamp below 90 degrees, so that the map and the row's <c>spot_light_tan_angle</c> agree.</item>
 /// </list>
 /// </remarks>
@@ -41,8 +41,9 @@ internal static class LightViews
     ];
 
     /// <summary>
-    /// The view of one face of a point light's cube. Its rotation ignores the light's, so the faces align with the axes,
-    /// and its scale, so that it does not scale the light's radius and range.
+    /// The view of one face of the cube of a point light, or of a rect light from its centre. Its rotation ignores the
+    /// light's, so the faces align with the axes, and its scale, so that it does not scale the light's radius and
+    /// range.
     /// </summary>
     public static (Matrix4x4 ViewFromWorld, Matrix4x4 ClipFromView) CreateCubeFaceView(Vector3 position, int face)
     {
@@ -50,13 +51,13 @@ internal static class LightViews
         Matrix4x4 worldFromView = LookTo(target, up) with { Translation = position };
         Matrix4x4.Invert(worldFromView, out Matrix4x4 viewFromWorld);
 
-        return (viewFromWorld, CreatePerspectiveInfiniteReverse(MathF.PI / 2, 1, SceneLight.ShadowMapNearZ));
+        return (viewFromWorld, CreatePerspectiveInfiniteReverse(MathF.PI / 2, 1, GpuLight.DefaultShadowMapNearZ));
     }
 
     /// <summary>
     /// The view of a spot light: <c>spot_light_world_from_view</c> and <c>spot_light_clip_from_view</c>.
     /// </summary>
-    public static (Matrix4x4 ViewFromWorld, Matrix4x4 ClipFromView) CreateSpotView(in SceneLight light)
+    public static (Matrix4x4 ViewFromWorld, Matrix4x4 ClipFromView) CreateSpotView(in GpuLight light)
     {
         // the matrix z_local is the direction that the spot shines in
         Matrix4x4 worldFromView = Orthonormalize(light.Direction) with
@@ -66,14 +67,17 @@ internal static class LightViews
         Matrix4x4.Invert(worldFromView, out Matrix4x4 viewFromWorld);
 
         // spot light projection FOV is 2x the angle from spot light center to outer edge
-        return (viewFromWorld, CreatePerspectiveInfiniteReverse(light.OuterAngle * 2, 1, SceneLight.ShadowMapNearZ));
+        return (
+            viewFromWorld,
+            CreatePerspectiveInfiniteReverse(light.OuterAngle * 2, 1, GpuLight.DefaultShadowMapNearZ)
+        );
     }
 
     /// <summary>
     /// Bevy's <c>orthonormalize</c>: a rotation whose rows are an orthonormal basis with <paramref name="zBasis"/> as
     /// its z. Shadows.slang builds the same basis on the GPU.
     /// </summary>
-    public static Matrix4x4 Orthonormalize(Vector3 zBasis)
+    private static Matrix4x4 Orthonormalize(Vector3 zBasis)
     {
         float sign = MathF.CopySign(1, zBasis.Z);
         float a = -1 / (sign + zBasis.Z);
@@ -85,8 +89,8 @@ internal static class LightViews
     }
 
     /// <summary>
-    /// Bevy's <c>perspective_infinite_reverse_rh</c> in Magic's left-handed space: depth is 1 at the near plane and 0 at
-    /// infinity.
+    /// Bevy's <c>perspective_infinite_reverse_rh</c> in Magic's left-handed space: depth is 1 at the near plane and 0
+    /// at infinity.
     /// </summary>
     private static Matrix4x4 CreatePerspectiveInfiniteReverse(float fovYRadians, float aspectRatio, float zNear)
     {

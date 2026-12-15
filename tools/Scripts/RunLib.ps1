@@ -70,6 +70,51 @@ function Set-ValidationLayerPath {
     if ($bin) { $env:VK_ADD_LAYER_PATH = $bin }
 }
 
+# The screenshots that a run of the Magic at $Magic took, in the order of $Lines, which are the lines that the run
+# printed. A run prints what each console command gives back, so a line is a screenshot only when it is the path that
+# the `screenshot` command makes: the Screenshots folder beside Magic, a name of the date and the time, and .png, or
+# .pfm with --hdr. Each other line is left out, such as the JSON of a `query` or a line of the log.
+function Select-ScreenshotPath([string[]] $Lines, [string] $Magic) {
+    $folder = (Join-Path (Split-Path -Parent $Magic) 'Screenshots').Replace('\', '/')
+    $pattern = '^' + [regex]::Escape($folder) + '/\d{8}-\d{6}-\d{7}\.(png|pfm)$'
+    return @($Lines | ForEach-Object { "$_".Trim() } | Where-Object { $_.Replace('\', '/') -match $pattern })
+}
+
+# Ends a run that is still going, with each process that it started, such as the Magic that renderdoccmd starts.
+function Stop-Run([System.Diagnostics.Process] $Process) {
+    if ($Process.HasExited) { return }
+    if ([System.Environment]::OSVersion.Platform -eq 'Win32NT') {
+        # cmd holds the output of taskkill, because PowerShell 5.1 throws on a native error line that it redirects.
+        & cmd /c "taskkill /T /F /PID $($Process.Id) >nul 2>&1"
+    } else {
+        $Process.Kill($true)
+    }
+    $null = $Process.WaitForExit(10000)
+}
+
+# Runs a PowerShell script file in a process of its own and returns the lines that it printed, with its errors after
+# them. $Log keeps the same lines. A failure or a stop of the caller ends the script with each process that it
+# started, such as the Magic of a Screenshot.ps1.
+function Invoke-ScriptFile([string] $Script, [string] $Log) {
+    $failed = "$Log.errors"
+    $process = $null
+    try {
+        $process = Start-Process powershell -NoNewWindow -PassThru -RedirectStandardOutput $Log `
+            -RedirectStandardError $failed `
+            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$Script`"")
+        # The wait is in short parts, so that a stop of the caller reaches the finally at once.
+        while (-not $process.WaitForExit(1000)) { }
+    } finally {
+        if ($process) { Stop-Run $process }
+    }
+    # A program writes to a file in the encoding of the console, which is not the one that Get-Content reads.
+    $encoding = [Console]::OutputEncoding
+    $errors = [IO.File]::ReadAllText($failed, $encoding)
+    Remove-Item $failed -ErrorAction SilentlyContinue
+    if ($errors) { [IO.File]::AppendAllText($Log, $errors, $encoding) }
+    return [IO.File]::ReadAllLines($Log, $encoding)
+}
+
 # The .magic file of a project: -Project as given, or the one .magic file in it when it is a folder. Relative paths
 # start at the repository root.
 function Resolve-ProjectFile([string] $Project, [string] $Root) {

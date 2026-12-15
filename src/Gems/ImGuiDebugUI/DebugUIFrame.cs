@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Magic.ImGuiDebugUI;
 
@@ -42,9 +43,14 @@ internal sealed class DebugUIFrame
             uint vertexBase = (uint)Vertices.Count;
             uint indexBase = (uint)Indices.Count;
             Vertices.AddRange(new ReadOnlySpan<ImDrawVert_t>(list->VtxBuffer.Data, list->VtxBuffer.Size));
-            for (int i = 0; i < list->IdxBuffer.Size; i++)
+
+            // The list's indices, widened into room made for all of them at once.
+            ReadOnlySpan<ushort> listIndices = new(list->IdxBuffer.Data, list->IdxBuffer.Size);
+            CollectionsMarshal.SetCount(Indices, Indices.Count + listIndices.Length);
+            Span<uint> indices = CollectionsMarshal.AsSpan(Indices)[(int)indexBase..];
+            for (int i = 0; i < listIndices.Length; i++)
             {
-                Indices.Add(list->IdxBuffer.Data[i]);
+                indices[i] = listIndices[i];
             }
 
             for (int i = 0; i < list->CmdBuffer.Size; i++)
@@ -69,27 +75,3 @@ internal sealed class DebugUIFrame
         }
     }
 }
-
-/// <summary>
-/// One draw of a <see cref="DebugUIFrame"/>.
-/// </summary>
-/// <remarks>
-/// The clip rectangle is left, top, right and bottom in target pixels. The texture is the id that the UI gave it. The
-/// indices and vertices count from the start of the frame's.
-/// </remarks>
-internal readonly record struct DebugUIDraw(
-    Vector4 Clip,
-    ulong Texture,
-    uint IndexCount,
-    uint FirstIndex,
-    uint FirstVertex
-);
-
-/// <summary>
-/// A change to one of ImGui's textures, queued in the frame that asked for it.
-/// </summary>
-/// <remarks>
-/// The texture is the id that the UI gave it. The pixels are the whole texture as RGBA8, to make it or fill it again,
-/// and null when ImGui let go of it.
-/// </remarks>
-internal readonly record struct DebugUITextureChange(ulong Texture, uint Frame, int Width, int Height, byte[]? Pixels);

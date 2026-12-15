@@ -28,8 +28,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-The part of the sky that a solid point sees (`get_sky_horizons` in `SkyOcclusion/Occlusion.slang`, which this
-gem fills) is a port of two sources. Each is used under the MIT licence, whose text is above.
+The part of the sky that a solid point sees (`get_sky_horizons` in `SkyOcclusion/Occlusion.slang`) is a port of two
+sources. Each is used under the MIT licence, whose text is above.
 
 - xarray-spatial (https://github.com/xarray-contrib/xarray-spatial), commit a796dbf79ec813b682cd45c3899ab41ad89800be,
   Copyright (c) 2020-2026 makepath, MIT: `_svf_cpu` of `xrspatial/sky_view_factor.py`, the march over the heights along
@@ -49,19 +49,20 @@ The rest of the gem holds no third-party code. It is written from these talks, w
   ambient light only.
 - Jean-Francois St-Amour, "Rendering Assassin's Creed III", GDC 2013, which first showed World Ambient Occlusion.
 
-The talks give no numbers and no fade. The size of the map, the offset along the normal and the fade under the
-occluders' height (`SkyOcclusionSettings`) are Magic's.
+The talks give no numbers and no fade. The size of the map (`SkyOcclusionSettings`), the offset along the normal and
+the fade under the occluders' height (`NORMAL_OFFSET` and `FALLOFF` in `SkyOcclusion/Occlusion.slang`) are Magic's.
 
 ## The half-size map of the view
 
 `Resources/Shaders/SkyOcclusion/ScreenVisibility.slang` makes the part of the sky that each solid surface of the view
 sees at half the view's size, and `get_screen_sky_visibility` in `SkyOcclusion/Occlusion.slang` reads it. Each
-is a port:
+uses a port:
 
 - Intel XeGTAO (https://github.com/GameTechDev/XeGTAO), commit e7698f874e90f2516fca26c696ec3cd2c70e505a, Copyright (C)
   2016-2021 Intel Corporation, MIT, whose text is above: `XeGTAO_CalculateEdges`, `XeGTAO_CalculateNormal` and
   `XeGTAO_ComputeViewspaceNormal` of `Source/Rendering/Shaders/XeGTAO.hlsli`, the normal of a surface from the depths
-  around it.
+  around it. The port is `get_depth_normal` in Core's `DeferredRendering/DepthNormal.slang`, which `ScreenVisibility.slang`
+  calls.
 - Google Filament (https://github.com/google/filament), commit 9dd8684df84fe0b4d32a6029a3f0fd9397330395: the
   high-quality upsampling of `evaluateSSAO` in `shaders/src/surface_ambient_occlusion.fs`, the four texels weighed by
   their bilinear weights and by their depths. The edge distance is its `bilateralThreshold` of 0.05

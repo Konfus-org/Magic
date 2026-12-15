@@ -9,7 +9,9 @@ module "Material/IMaterial";
 
 import Surface.Surface;
 
-public interface IMaterial
+// The contract is IDefaultInitializable, so that the renderer can make the struct with its initializers: a param that
+// a .mat leaves out takes the initializer of its field, or 0 with none.
+public interface IMaterial : IDefaultInitializable
 {
     SurfaceOutputs Evaluate(SurfaceInputs inputs);
 }

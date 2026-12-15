@@ -1,0 +1,9 @@
+{
+    // Steel with a brushed face: a metal whose reflection is between that of the polished steel and of the rough iron.
+    "shader": { "id": 10001 },
+    "params": {
+        "color": { "r": 0.56, "g": 0.57, "b": 0.58, "a": 1 },
+        "roughness": { "x": 0.3 },
+        "metalness": { "x": 1 }
+    }
+}

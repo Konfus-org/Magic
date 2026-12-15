@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Magic.SlangShaderCompiler;
 
@@ -124,6 +125,22 @@ internal static unsafe partial class Slang
     public static void* GetBlobPointer(void* blob) => ((delegate* unmanaged<void*, void*>)VTable(blob)[3])(blob);
 
     public static nuint GetBlobSize(void* blob) => ((delegate* unmanaged<void*, nuint>)VTable(blob)[4])(blob);
+
+    /// <summary>
+    /// Takes the diagnostics' text, releases the blob and clears the pointer for the next call; empty when there are
+    /// none.
+    /// </summary>
+    public static string TakeDiagnostics(ref void* diagnostics)
+    {
+        if (diagnostics == null)
+            return string.Empty;
+
+        string text = Encoding.UTF8.GetString((byte*)GetBlobPointer(diagnostics), (int)GetBlobSize(diagnostics));
+        Release(diagnostics);
+        diagnostics = null;
+
+        return text.Trim();
+    }
 
     [LibraryImport(Library)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

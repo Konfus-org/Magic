@@ -7,8 +7,8 @@ The AmbientOcclusion gem contains ports of the code below.
 - Source: https://github.com/GameTechDev/XeGTAO, version 1.30, commit a5b1686c.
 - Files: Source/Rendering/Shaders/XeGTAO.hlsli, Source/Rendering/Shaders/XeGTAO.h,
   Source/Rendering/Shaders/vaGTAO.hlsl and Source/Rendering/Effects/vaGTAO.cpp.
-- Ported into: Resources/Shaders/AmbientOcclusion/XeGTAO.slang, Resources/Shaders/AmbientOcclusion/GTAO.slang and
-  Renderer.cs.
+- Ported into: Resources/Shaders/AmbientOcclusion/XeGTAO.slang, Resources/Shaders/AmbientOcclusion/GTAO.slang,
+  Constants.cs and Renderer.cs.
 - Licence: MIT.
 
 ```text
@@ -35,5 +35,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-The gem writes the image that Core's `Shading/Occlusion.slang` reads. That module's ports of Bevy and
+The gem writes the image that Core's `DeferredRendering/Occlusion.slang` reads. That module's ports of Bevy and
 Filament are in the notices of Core's `Shading` folder.

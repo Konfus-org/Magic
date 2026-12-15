@@ -1,7 +1,7 @@
-// The transparency list of a view, as Bevy's order-independent transparency keeps one (crates/bevy_core_pipeline/src/oit,
-// v0.20.1, MIT or Apache-2.0): each fragment of a transmissive or transparent surface in front of the opaque depth
-// appends its surface row to a list for its pixel, in a pool that all pixels share. A resolve then keeps the two
-// nearest rows of each pixel as its layers.
+// The transparency list of a view, as Bevy's order-independent transparency keeps one
+// (crates/bevy_core_pipeline/src/oit, v0.20.1, MIT or Apache-2.0): each fragment of a transmissive or transparent
+// surface in front of the opaque depth appends its surface row to a list for its pixel, in a pool that all pixels
+// share. A resolve then keeps the two nearest rows of each pixel as its layers.
 //
 // Changes from the source:
 // - A list holds surface rows, not colours, so that the light pass lights each layer.
@@ -9,20 +9,21 @@
 // - The resolve runs only on the tiles of 8 x 8 pixels that a fragment touched, from a list that the fragments append.
 // - The resolve keeps the nearest layers, and does not blend them.
 // - Each layer is lit and composed in a pass of its own, the far one first, over a copy of the picture behind it, which
-//   it refracts with Bevy's transmission (Shading/Transmission.slang).
+//   it refracts with Bevy's transmission (DeferredRendering/Transmission.slang).
 module "DeferredRendering/Transparency";
 import Core.Heap;
+import Core.Math;
 import Core.Pass;
 import Material.IMaterial;
-import Scene.MaterialSurface;
-import Scene.View;
-import Scene.Scene;
+import Surface.MaterialSurface;
+import View.View;
+import World.World;
 import Shading.Mesh;
-import Shading.Failures;
-import Shading.DepthNormal;
-import Scene.Lights;
-import Shading.Layers;
-import Shading.PbrFunctions;
+import DeferredRendering.Shading;
+import DeferredRendering.Failures;
+import DeferredRendering.DepthNormal;
+import DeferredRendering.Lights;
+import DeferredRendering.Layers;
 import DeferredRendering.Lighting;
 
 // The bytes of the tiles' buffer before its first list: four rows of arguments.
@@ -43,7 +44,7 @@ uint2 GetTileCoordinates(TransparencyConstants list, uint tile)
 // The most rows that the resolve walks at one pixel.
 static const uint MAX_WALK = 64u;
 
-// The bit of the row's flags byte for the attenuation, beside the mesh flags' bits of Shading/Layers.slang.
+// The bit of the row's flags byte for the attenuation, beside the mesh flags' bits of DeferredRendering/Layers.slang.
 static const uint ROW_ATTENUATION_BIT = 1u << 3u;
 
 // The most index of refraction that a row holds; 1 is the least.
@@ -83,7 +84,8 @@ float3 UnpackRgb9e5(uint p)
     return float3(p & 511u, (p >> 9u) & 511u, (p >> 18u) & 511u) * scale;
 }
 
-// The octahedral encoding of a unit normal in two 12-bit parts, as UnpackNormal of Shading/Layers.slang reads it.
+// The octahedral encoding of a unit normal in two 12-bit parts, as UnpackNormal of DeferredRendering/Layers.slang reads
+// it.
 uint PackNormal(float3 n)
 {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
@@ -97,9 +99,9 @@ uint PackTop16(float v) { return asuint(v) >> 16u; }
 
 float UnpackTop16(uint p) { return asfloat((p & 65535u) << 16u); }
 
-// The row of a surface that a material gave at a fragment, as the light of its layer reads it: its first four words
-// and the next three. LoadLayerPoint of Shading/Layers.slang reads the depth, the normal and the mesh flags of the
-// first four.
+// The row of a surface that a material gave at a fragment, as the light of its layer reads it: its first four words and
+// the next three. LoadLayerPoint of DeferredRendering/Layers.slang reads the depth, the normal and the mesh flags of
+// the first four.
 void PackRow(float depth, MaterialSurface surface, uint mesh_flags, out uint4 first, out uint3 second)
 {
     StandardMaterial material = surface.material;
@@ -113,7 +115,7 @@ void PackRow(float depth, MaterialSurface surface, uint mesh_flags, out uint4 fi
     uint3 attenuation = uint3(round(saturate(material.attenuation_color.rgb) * float3(31.0, 63.0, 31.0)));
     first = uint4(
         asuint(depth),
-        PackUnorm4(float4(pow(material.base_color.rgb, float3(1.0 / 2.2)), material.base_color.a)),
+        PackUnorm4(float4(EncodeGamma(material.base_color.rgb), material.base_color.a)),
         PackNormal(surface.N) | (ior << 24u),
         PackUnorm4(float4(material.perceptual_roughness, material.metallic, material.reflectance.r, 0.0))
             | (flags << 24u));
@@ -136,7 +138,7 @@ MaterialSurface LoadLayerRow(TransparencyConstants list, uint head, out float de
     uint flags = first.w >> 24u;
     MaterialSurface surface;
     surface.material = standard_material_new();
-    surface.material.base_color = float4(pow(base.rgb, float3(2.2)), base.a);
+    surface.material.base_color = float4(DecodeGamma(base.rgb), base.a);
     surface.material.perceptual_roughness = props.r;
     surface.material.metallic = props.g;
     surface.material.reflectance = float3(props.b);
@@ -163,17 +165,17 @@ MaterialSurface LoadLayerRow(TransparencyConstants list, uint head, out float de
 [earlydepthstencil]
 public void DrawTransparencyPixel<TMaterial : IMaterial>(MeshVaryings in, bool is_front : SV_IsFrontFace)
 {
-    DrawConstants constants = LoadDrawConstants();
+    ShadingConstants constants = LoadShadingConstants();
     TransparencyConstants list = LoadConstants<TransparencyConstants>(GetPassHeader().y);
-    GpuView view = LoadView(constants);
-    SceneConstants scene = LoadScene(constants);
-    GpuInstance instance = scene.instances[in.instance_index];
-    MaterialSurface surface = EvaluateMaterial<TMaterial>(view, scene, instance, in, is_front);
+    GpuView view = LoadView(constants.draw);
+    WorldConstants world = LoadWorld(constants.draw);
+    GpuInstance instance = world.instances[in.instance_index];
+    MaterialSurface surface = EvaluateMaterial<TMaterial>(view, world, instance, in, is_front);
     if (surface.material.base_color.a <= 0.0 && surface.material.specular_transmission <= 0.0)
         return;
 
     // A failure of the instance's model, material or texture flashes over its surface, with its text.
-    ApplyFailure(view, scene, instance, in.position.xy, constants.time_sec, surface);
+    ApplyFailure(view, world, instance, in.position.xy, constants.time_sec, surface);
 
     // Bevy's pbr_input_from_standard_material: the thickness is scaled for a mesh that is squished.
     surface.material.thickness *= length(mul((float3x3)instance.world_from_local, surface.N));
@@ -320,13 +322,14 @@ public float4 DrawLayerTileVertex(uint vertex_index : SV_VertexID, uint instance
     return float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
 }
 
-// Lights one layer of each pixel of a touched tile and composes it over the picture behind it, which the pass reads as the
-// transmission's background: Bevy's forward shading of a sorted surface, with the blend of its alpha mode. The header's
-// x is the view's draw constants with the background, y the transparency constants, z the layer, 0 for the nearest.
+// Lights one layer of each pixel of a touched tile and composes it over the picture behind it, which the pass reads as
+// the transmission's background: Bevy's forward shading of a sorted surface, with the blend of its alpha mode. The
+// header's x is the view's draw constants with the background, y the transparency constants, z the layer, 0 for the
+// nearest.
 [shader("pixel")]
 public float4 DrawLayerPixel(float4 position : SV_Position) : SV_Target0
 {
-    DrawConstants constants = LoadDrawConstants();
+    ShadingConstants constants = LoadShadingConstants();
     TransparencyConstants list = LoadConstants<TransparencyConstants>(GetPassHeader().y);
     uint2 pixel = uint2(position.xy);
     uint2 layers = LoadLayerHeads(list, pixel);
@@ -336,8 +339,8 @@ public float4 DrawLayerPixel(float4 position : SV_Position) : SV_Target0
 
     float depth;
     MaterialSurface surface = LoadLayerRow(list, head, depth);
-    GpuView view = LoadView(constants);
-    Lights lights = LoadLights(constants);
+    GpuView view = LoadView(constants.draw);
+    GpuLights lights = LoadLights(constants);
     float4 frag_coord = float4(position.xy, depth, 1.0);
     float3 world_position = get_world_position(view, int2(pixel), depth);
     float4 color = ShadePoint(constants, view, lights, frag_coord, world_position, surface, GetPassHeader().z + 1u);

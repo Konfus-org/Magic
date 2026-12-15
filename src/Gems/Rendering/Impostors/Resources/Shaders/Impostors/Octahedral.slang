@@ -1,33 +1,18 @@
 // The octahedral grid of an impostor's views: a port of the GLSL functions of wojtekpil and K. S. Ernest (iFire) Lee's
 // Godot-Octahedral-Impostors, addons/octahedral_impostors/materials/shaders/ImpostorShader.shader, MIT
-// (THIRD-PARTY-NOTICES.md): VecToSphereOct, VecToHemiSphereOct, OctaSphereEnc, OctaHemiSphereEnc, FrameXYToRay,
-// SpriteProjection and quadBlendWieghts, and the frame picking and the UVs of its vertex() and blendedColor().
+// (THIRD-PARTY-NOTICES.md): VecToHemiSphereOct, OctaHemiSphereEnc, FrameXYToRay, SpriteProjection and
+// quadBlendWieghts, and the frame picking and the UVs of its vertex() and blendedColor().
 //
 // Changes from the source:
-// - The view's basis is one function, GetFrameBasis, that the bake and the draw both call: SpriteProjection's x and y.
-//   The bake's camera of addons/octahedral_impostors/scripts/impostor_baker.gd looks at the pivot with Godot's
-//   look_at, so its basis is Godot's; here the bake projects with GetFrameBasis, so that a texel of a view and the point
-//   of the quad that shows it agree by construction.
+// - The grid is over the upper half of the sphere only. So the source's isFullSphere uniform, and the VecToSphereOct
+//   and OctaSphereEnc that it picks, are not here.
+// - The view's basis is one function, get_frame_basis, that the bake and the draw both call: SpriteProjection's x and
+//   y. The bake's camera of addons/octahedral_impostors/scripts/impostor_baker.gd looks at the pivot with Godot's
+//   look_at, so its basis is Godot's; here the bake projects with get_frame_basis, so that a texel of a view and the
+//   point of the quad that shows it agree by construction.
 // - Magic's clip space has y up, as Godot's has, and a texture's rows go down: a view's v is 0 at its top, as
 //   SpriteProjection's y points down.
 module "Impostors/Octahedral";
-
-// Godot's VecToSphereOct: a unit direction to the octahedron over the whole sphere, in [-1, 1]^2.
-public float2 vec_to_sphere_oct(float3 pivot_to_camera)
-{
-    float3 octant = sign(pivot_to_camera);
-
-    //  |x| + |y| + |z| = 1
-    float sum = dot(pivot_to_camera, octant);
-    float3 octahedron = pivot_to_camera / sum;
-
-    if (octahedron.y < 0.0)
-    {
-        float3 absolute = abs(octahedron);
-        octahedron.xz = octant.xz * float2(1.0 - absolute.z, 1.0 - absolute.x);
-    }
-    return octahedron.xz;
-}
 
 // Godot's VecToHemiSphereOct: a unit direction to the octahedron over the upper half of the sphere, in [-1, 1]^2.
 public float2 vec_to_hemisphere_oct(float3 pivot_to_camera)
@@ -41,25 +26,6 @@ public float2 vec_to_hemisphere_oct(float3 pivot_to_camera)
     return float2(octahedron.x + octahedron.z, octahedron.z - octahedron.x);
 }
 
-public float2 vector_to_grid(float3 vec, bool is_full_sphere)
-{
-    return is_full_sphere ? vec_to_sphere_oct(vec) : vec_to_hemisphere_oct(vec);
-}
-
-// Godot's OctaSphereEnc.
-public float3 octa_sphere_enc(float2 coord)
-{
-    coord = (coord - 0.5) * 2.0;
-    float3 position = float3(coord.x, 0.0, coord.y);
-    float2 absolute = abs(position.xz);
-    position.y = 1.0 - absolute.x - absolute.y;
-
-    if (position.y < 0.0)
-        position.xz = sign(position.xz) * float2(1.0 - absolute.y, 1.0 - absolute.x);
-
-    return position;
-}
-
 // Godot's OctaHemiSphereEnc.
 public float3 octa_hemisphere_enc(float2 coord)
 {
@@ -70,17 +36,12 @@ public float3 octa_hemisphere_enc(float2 coord)
     return position;
 }
 
-public float3 grid_to_vector(float2 coord, bool is_full_sphere)
-{
-    return is_full_sphere ? octa_sphere_enc(coord) : octa_hemisphere_enc(coord);
-}
-
 // Godot's FrameXYToRay: the unit direction from the pivot to the camera of a view of the grid.
-public float3 frame_xy_to_ray(float2 frame, float2 frame_count_minus_one, bool is_full_sphere)
+public float3 frame_xy_to_ray(float2 frame, float2 frame_count_minus_one)
 {
     // divide frame x y by framecount minus one to get 0-1
     float2 f = frame.xy / frame_count_minus_one;
-    return normalize(grid_to_vector(f, is_full_sphere));
+    return normalize(octa_hemisphere_enc(f));
 }
 
 // The right (x) and the down (y) of the view whose direction from the pivot to the camera is z: SpriteProjection's.

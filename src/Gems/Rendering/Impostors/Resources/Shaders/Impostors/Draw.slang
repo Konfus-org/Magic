@@ -11,7 +11,7 @@
 //   three are blended in the mesh's space. The source blends the three encoded normals and decodes them as Godot's
 //   NORMALMAP in the quad's TANGENT = cross(NORMAL, vec3(0,0,-1)) and BINORMAL = cross(TANGENT, NORMAL), which is not the
 //   basis that the bake wrote them in (THIRD-PARTY-NOTICES.md).
-// - The parallax's view direction is in the basis of the quad, from GetFrameBasis, in place of TANGENT, -BINORMAL and
+// - The parallax's view direction is in the basis of the quad, from get_frame_basis, in place of TANGENT, -BINORMAL and
 //   NORMAL, for the same reason.
 // - Godot's ALBEDO, NORMALMAP, ROUGHNESS and METALLIC become a MaterialSurface that the renderer's prepass and
 //   lighting take, so an impostor is lit and shadowed as a mesh is. Godot's specular uniform is the renderer's
@@ -25,14 +25,16 @@
 module "Impostors/Draw";
 import Core.Heap;
 import Core.Pass;
-import Scene.MaterialSurface;
-import Scene.View;
-import Scene.Scene;
+import Surface.MaterialSurface;
+import View.View;
+import World.World;
 import Shading.Mesh;
-import Shading.GBuffer;
+import DeferredRendering.Shading;
+import DeferredRendering.GBuffer;
 import Impostors.Octahedral;
 
-// The impostor row of a mesh: the twin of GpuImpostor in Rows.cs. A mesh whose frame_texels is 0 has no impostor.
+// The impostor row of a mesh: the twin of GpuImpostor in GpuImpostor.cs. A mesh whose frame_texels is 0 has no
+// impostor.
 public struct GpuImpostor
 {
     // The colour of each view, with its coverage in a.
@@ -57,10 +59,8 @@ static const float DEPTH_SCALE = 0.05;
 public struct ImpostorVaryings
 {
     public float4 position : SV_Position;
-    public float3 world_position : POSITION0;
-    public float3 previous_world_position : POSITION1;
     // The point of the quad in the mesh's space.
-    public float3 local_position : POSITION2;
+    public float3 local_position : POSITION0;
     // The quad's UV, in [0, 1]^2.
     public float2 uv : TEXCOORD0;
     // The first view of the blend, and the weights of the three.
@@ -91,14 +91,13 @@ float3 to_local_direction(GpuInstance instance, float3 world)
 [shader("vertex")]
 public ImpostorVaryings DrawImpostorVertex(uint vertex_index : SV_VulkanVertexID, uint instance_id : SV_VulkanInstanceID)
 {
-    DrawConstants constants = LoadDrawConstants();
-    GpuView view = LoadView(constants);
-    SceneConstants scene = LoadScene(constants);
-    uint instance_index = GetInstanceIndex(constants, instance_id);
-    GpuInstance instance = scene.instances[instance_index];
-    GpuMesh mesh = scene.meshes[instance.mesh];
+    ShadingConstants constants = LoadShadingConstants();
+    GpuView view = LoadView(constants.draw);
+    WorldConstants world = LoadWorld(constants.draw);
+    uint instance_index = GetInstanceIndex(constants.draw, instance_id);
+    GpuInstance instance = world.instances[instance_index];
+    GpuMesh mesh = world.meshes[instance.mesh];
     GpuImpostor impostor = LoadImpostor(instance.mesh);
-    bool is_full_sphere = false;
 
     float2 frames = float2(float(impostor.frames));
     float2 frames_minus_one = frames - 1.0;
@@ -111,7 +110,7 @@ public ImpostorVaryings DrawImpostorVertex(uint vertex_index : SV_VulkanVertexID
         : view.world_position - pivot_world;
     float3 pivot_to_camera_ray = normalize(to_local_direction(instance, to_camera_world));
 
-    float2 grid = vector_to_grid(pivot_to_camera_ray, is_full_sphere);
+    float2 grid = vec_to_hemisphere_oct(pivot_to_camera_ray);
     // bias and scale to 0 to 1
     grid = clamp((grid + 1.0) * 0.5, float2(0.0), float2(1.0));
     grid *= frames_minus_one;
@@ -124,25 +123,25 @@ public ImpostorVaryings DrawImpostorVertex(uint vertex_index : SV_VulkanVertexID
     // radius * 2
     float radius = length(mesh.aabb_half_extents);
     float2 size = float2(2.0 * radius);
-    float3 ray_a = frame_xy_to_ray(grid_floor, frames_minus_one, is_full_sphere);
-    float3 ray_b = frame_xy_to_ray(get_second_frame(grid_floor, weights), frames_minus_one, is_full_sphere);
-    float3 ray_c = frame_xy_to_ray(grid_floor + float2(1.0), frames_minus_one, is_full_sphere);
+    float3 ray_a = frame_xy_to_ray(grid_floor, frames_minus_one);
+    float3 ray_b = frame_xy_to_ray(get_second_frame(grid_floor, weights), frames_minus_one);
+    float3 ray_c = frame_xy_to_ray(grid_floor + float2(1.0), frames_minus_one);
     float3 quad_ray = normalize(ray_a * weights.x + ray_b * weights.y + ray_c * weights.z);
     // The quad stands at the front of the bounds' sphere, so the depth that a pixel writes is never nearer than the
     // quad's, and the depth test still runs before the pixel stage.
     float3 local = sprite_projection(quad_ray, size, uv) + pivot + quad_ray * radius;
 
+    float3 world_position = mul(float4(local, 1.0), instance.world_from_local).xyz;
+
     ImpostorVaryings out;
-    out.world_position = mul(float4(local, 1.0), instance.world_from_local).xyz;
-    out.previous_world_position = mul(float4(local, 1.0), instance.previous_world_from_local).xyz;
-    out.position = view.position_world_to_clip(out.world_position);
+    out.position = view.position_world_to_clip(world_position);
     out.local_position = local;
     out.uv = uv;
     out.grid_floor = grid_floor;
     out.weights = weights;
     get_frame_basis(quad_ray, out.quad_x, out.quad_y);
     out.quad_z = quad_ray;
-    float3 to_camera = view.is_orthographic() ? to_camera_world : view.world_position - out.world_position;
+    float3 to_camera = view.is_orthographic() ? to_camera_world : view.world_position - world_position;
     out.local_to_camera = to_local_direction(instance, to_camera);
     out.instance_index = instance_index;
     return out;
@@ -234,11 +233,11 @@ MaterialSurface impostor_surface(ImpostorVaryings in, GpuInstance instance, GpuM
         discard;
 
     float3 local_normal =
-        view_normal(impostor, base_uv, in.grid_floor, frame_xy_to_ray(in.grid_floor, frames_minus_one, false), level) * in.weights.x
+        view_normal(impostor, base_uv, in.grid_floor, frame_xy_to_ray(in.grid_floor, frames_minus_one), level) * in.weights.x
         + view_normal(impostor, base_uv, get_second_frame(in.grid_floor, in.weights),
-            frame_xy_to_ray(get_second_frame(in.grid_floor, in.weights), frames_minus_one, false), level) * in.weights.y
+            frame_xy_to_ray(get_second_frame(in.grid_floor, in.weights), frames_minus_one), level) * in.weights.y
         + view_normal(impostor, base_uv, in.grid_floor + 1.0,
-            frame_xy_to_ray(in.grid_floor + 1.0, frames_minus_one, false), level) * in.weights.z;
+            frame_xy_to_ray(in.grid_floor + 1.0, frames_minus_one), level) * in.weights.z;
     float3 world_normal = normalize(mul(local_normal, instance.local_from_world_transpose));
 
     local = depth_offset_position(in, gpu_mesh, surface_depth);
@@ -270,16 +269,16 @@ public struct ImpostorPrepassTargets
 [shader("pixel")]
 public ImpostorPrepassTargets DrawImpostorPrepassPixel(ImpostorVaryings in)
 {
-    DrawConstants constants = LoadDrawConstants();
-    GpuView view = LoadView(constants);
-    SceneConstants scene = LoadScene(constants);
-    GpuInstance instance = scene.instances[in.instance_index];
+    ShadingConstants constants = LoadShadingConstants();
+    GpuView view = LoadView(constants.draw);
+    WorldConstants world = LoadWorld(constants.draw);
+    GpuInstance instance = world.instances[in.instance_index];
     MeshVaryings mesh;
     float3 local;
-    MaterialSurface surface = impostor_surface(in, instance, scene.meshes[instance.mesh], mesh, local);
+    MaterialSurface surface = impostor_surface(in, instance, world.meshes[instance.mesh], mesh, local);
     ImpostorPrepassTargets out;
-    out.prepass = WritePrepass(constants, view, scene, instance, mesh, surface);
-    // An impostor is a stand-in, not solid in the depths (the flags of Shading/GBuffer.slang in Core).
+    out.prepass = WritePrepass(constants, view, world, instance, mesh, surface);
+    // An impostor is a stand-in, not solid in the depths (the flags of DeferredRendering/GBuffer.slang).
     out.prepass.normal.a += NORMAL_FLAG_STAND_IN;
     out.depth = write_depth(view, instance, local);
     return out;
@@ -289,15 +288,15 @@ public ImpostorPrepassTargets DrawImpostorPrepassPixel(ImpostorVaryings in)
 [shader("pixel")]
 public float DrawImpostorDepthPixel(ImpostorVaryings in) : SV_DepthLessEqual
 {
-    DrawConstants constants = LoadDrawConstants();
-    GpuView view = LoadView(constants);
-    SceneConstants scene = LoadScene(constants);
-    GpuInstance instance = scene.instances[in.instance_index];
+    ShadingConstants constants = LoadShadingConstants();
+    GpuView view = LoadView(constants.draw);
+    WorldConstants world = LoadWorld(constants.draw);
+    GpuInstance instance = world.instances[in.instance_index];
     GpuImpostor impostor = LoadImpostor(instance.mesh);
     float4 base_tex = blended_color(impostor, impostor.albedo, in.uv, in.grid_floor, in.weights);
     if (clamp(pow(base_tex.a, ALPHA_CLAMP), 0.0, 1.0) - ALPHA_CLAMP < 0.0)
         discard;
 
     float depth = blended_color(impostor, impostor.normal_depth, in.uv, in.grid_floor, in.weights).a;
-    return write_depth(view, instance, depth_offset_position(in, scene.meshes[instance.mesh], depth));
+    return write_depth(view, instance, depth_offset_position(in, world.meshes[instance.mesh], depth));
 }

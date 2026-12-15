@@ -4,7 +4,7 @@
 module "Core/Pass";
 import Core.Heap;
 
-public struct PassHeader
+public struct GpuConstants
 {
     public uint x;
     public uint y;
@@ -12,9 +12,9 @@ public struct PassHeader
     public uint w;
 }
 
-[[vk::push_constant]] ConstantBuffer<PassHeader> pass;
+[[vk::push_constant]] ConstantBuffer<GpuConstants> pass;
 
-public PassHeader GetPassHeader() { return pass; }
+public GpuConstants GetPassHeader() { return pass; }
 
 // The pass's constants struct, which C# wrote at the start of the buffer whose heap id is the header's x.
 public T LoadConstants<T>()

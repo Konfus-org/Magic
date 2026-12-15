@@ -1,6 +1,13 @@
-using Magic.Graphics;
+using System.Runtime.InteropServices;
+using Magic.GpuCulling;
+using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Output;
+using Magic.Graphics.Resources;
+using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
+using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Utils;
 
 namespace Magic.DeferredRendering;
 
@@ -8,17 +15,25 @@ namespace Magic.DeferredRendering;
 /// The deferred renderer: it makes the G-buffer of each of Core's views, draws the surfaces into it and lights them.
 /// </summary>
 /// <remarks>
-/// It has three render steps, once for each of Core's views: the view, which makes the G-buffer; the draw, which draws
-/// the prepass into it with the draws that the culling kept; and the light, which lights what the prepass drew with the
-/// images and the records that other gems made, then lights the transparency's layers over it. The shading draws the
-/// debug view that shows when it has a <see cref="DebugView.Surface"/>. The steps run on the render thread.
+/// It has three render steps: the light rows, once a frame; and, for each of Core's views, the draw, which makes the
+/// G-buffer and draws the prepass and the transparency's layers into it with the draws that the culling kept, and the
+/// light, which lights what the prepass drew with the images and the records that other gems made, then lights the
+/// transparency's layers over it. The shading draws the debug view that shows when it is a
+/// <see cref="SurfaceDebugView"/>. The steps run on the render thread.
 /// </remarks>
 public sealed class Renderer
-    : IRender<DeferredViewInputs, GBuffer>,
-        IRender<SurfaceInputs, DrawnSurfaces>,
-        IRender<LightInputs, LitPicture>
+    : IRender<GpuWorld, WorldLights>,
+        IRender<DrawInputs, GBuffer>,
+        IRender<LightInputs, Picture>
 {
-    private readonly IGraphicsApi _gpu;
+    /// <summary>
+    /// What a frame lacks when the shader of a material's batch failed: the line of the failure banner.
+    /// </summary>
+    internal const string MaterialNotDrawn = "A material is not drawn";
+
+    private readonly GpuResources _gpu;
+
+    private readonly LightRows _lightRows;
 
     private readonly Prepass _prepass;
 
@@ -26,139 +41,151 @@ public sealed class Renderer
 
     private readonly Transparency _transparency;
 
-    internal Renderer(DeferredRenderingSettings settings, IGraphicsApi gpu, Assets assets)
+    internal Renderer(DeferredRenderingSettings settings, GpuResources gpu, Assets assets)
     {
         _gpu = gpu;
+        _lightRows = new LightRows();
         _transparency = new Transparency(assets, gpu);
-        _prepass = new Prepass(assets, gpu, _transparency);
+        _prepass = new Prepass(assets, gpu);
         _lighting = new Lighting(assets, gpu, settings);
     }
 
     /// <summary>
-    /// The view step: the G-buffer of one of Core's views, at its size.
+    /// The light rows step, once a frame: a row for each point, spot and rect light of the world.
     /// </summary>
-    public GBuffer? Render(in RenderFrame frame, RenderGraph graph, in DeferredViewInputs input)
+    public WorldLights? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        RenderView view = input.View;
-        Result<GpuTexture> normals = GetTarget("Normals", GpuFormat.A2B10G10R10Unorm);
-        Result<GpuTexture> motion = GetTarget("Motion", GpuFormat.R16G16Sfloat);
-        Result<GpuTexture> deferredBase = GetTarget("Deferred base", GpuFormat.R8G8B8A8Unorm);
-        Result<GpuTexture> deferredProperties = GetTarget("Deferred properties", GpuFormat.R8G8B8A8Unorm);
-        Result found = Result.FindFailure(normals, motion, deferredBase, deferredProperties);
-        if (!found.Ok)
-        {
-            frame.Fail(RenderFailure.Resource, "A view's G-buffer was not made", found.Error);
+        ReadOnlyMemory<GpuLight> rows = _lightRows.Fill(world.Frame);
 
-            return null;
-        }
+        // The buffer holds at least one row.
+        long size = (long)Math.Max(rows.Length, 1) * Marshal.SizeOf<GpuLight>();
+        GpuBuffer buffer = _gpu.GetBuffer(frame, BufferDescription.CreateGrowing("Lights", size));
+        _gpu.Upload(buffer, rows.Span);
 
-        return new GBuffer
-        {
-            View = view,
-            Normals = normals.Value,
-            Motion = motion.Value,
-            SurfaceBase = deferredBase.Value,
-            SurfaceProperties = deferredProperties.Value,
-        };
-
-        Result<GpuTexture> GetTarget(string name, GpuFormat format) =>
-            _gpu.GetTransientTexture(
-                new TextureDescription(
-                    name,
-                    view.Size.Width,
-                    view.Size.Height,
-                    format,
-                    TextureUsages.ColorTarget | TextureUsages.Sampled
-                ),
-                view.Index
-            );
+        return frame.LacksResource ? null : new WorldLights(buffer, rows);
     }
 
     /// <summary>
-    /// The draw step: the prepass of one view, which draws its surfaces into the G-buffer.
+    /// The draw step: the images of one of Core's views, at its size, and its prepass, which draws its surfaces into
+    /// the G-buffer.
     /// </summary>
-    public DrawnSurfaces? Render(in RenderFrame frame, RenderGraph graph, in SurfaceInputs input)
+    public GBuffer? Render(in RenderFrame frame, RenderGraph graph, in DrawInputs input)
     {
-        RenderView view = input.GBuffer.View;
-        Result<GpuBuffer> drawn = _prepass.Draw(
-            graph,
-            input.GBuffer,
-            input.Scene,
-            input.Draws,
-            GetConstants(frame, view, input.Scene, input.Draws),
-            DeferredDebugViews.IsLayerCount(frame.DebugView)
+        RenderView view = input.View;
+        TextureDescription target = new(
+            "Normal",
+            view.Size.Width,
+            view.Size.Height,
+            GpuFormat.A2B10G10R10Unorm,
+            TextureUsages.ColorTarget | TextureUsages.Sampled
         );
-        if (!drawn.Ok)
+        TextureDescription colour = target with { Format = GpuFormat.R8G8B8A8Unorm };
+        GBuffer gbuffer = new()
         {
-            frame.Fail(RenderFailure.Pass, "A view's surfaces are not drawn", drawn.Error);
-
+            View = view,
+            Normal = _gpu.GetTransientTexture(frame, target),
+            Motion = _gpu.GetTransientTexture(frame, target with { Name = "Motion", Format = GpuFormat.R16G16Sfloat }),
+            Albedo = _gpu.GetTransientTexture(frame, colour with { Name = "Albedo" }),
+            Metallic = _gpu.GetTransientTexture(frame, colour with { Name = "Metallic" }),
+            Emission = _gpu.GetTransientTexture(
+                frame,
+                target with
+                {
+                    Name = "Emission",
+                    Format = GpuFormat.R16G16B16A16Sfloat,
+                }
+            ),
+            Final = _gpu.GetTransientTexture(
+                frame,
+                target with
+                {
+                    Name = "Final",
+                    Format = GpuFormat.R16G16B16A16Sfloat,
+                    Usage = target.Usage | TextureUsages.Storage | TextureUsages.CopySource,
+                }
+            ),
+        };
+        ShadingConstants row = GetConstants(frame, view, input.World, input.Draws);
+        GpuBuffer constants = _prepass.Draw(graph, frame, gbuffer, input.World, input.Draws, row);
+        if (frame.LacksResource)
             return null;
-        }
 
-        return new DrawnSurfaces(drawn.Value, _transparency.GetLayers(view.Index));
+        // The transmissive and transparent surfaces in front of the depth that the prepass drew, as layers.
+        return _transparency.Draw(graph, frame, gbuffer with { Constants = constants }, input.World, input.Draws);
     }
 
     /// <summary>
     /// The light step: the clusters and the lights of one view, the light of the surfaces that the prepass drew, and
     /// the transparency's layers over it.
     /// </summary>
-    public LitPicture? Render(in RenderFrame frame, RenderGraph graph, in LightInputs input)
+    /// <remarks>
+    /// While the shader of the light is not built, the lit picture is black and has no layers.
+    /// </remarks>
+    public Picture? Render(in RenderFrame frame, RenderGraph graph, in LightInputs input)
     {
-        RenderView view = input.GBuffer.View;
-        Result<LitSurfaces> lit = _lighting.Draw(graph, input, GetConstants(frame, view, input.Scene, input.Draws));
-        if (!lit.Ok)
-        {
-            frame.Fail(RenderFailure.Pass, "A view's surfaces are not lit", lit.Error);
-
+        GBuffer gbuffer = input.GBuffer;
+        RenderView view = gbuffer.View;
+        LitSurfaces? lit = _lighting.Draw(frame, graph, input, GetConstants(frame, view, input.World, input.Draws));
+        if (lit is not { } surfaces)
             return null;
-        }
 
-        Result composed = _transparency.Compose(graph, view, lit.Value);
-        if (!composed.Ok)
-            frame.Fail(RenderFailure.Pass, "A view's transparent layers are not drawn", composed.Error);
+        // The frame leaves out the pass of the light and clears the lit picture. No layer is lit over that picture.
+        DrawShaders light = _lighting.Shaders;
+        if (_gpu.IsReady(frame, light.Vertex, light.Pixel))
+            _transparency.Compose(frame, graph, gbuffer, surfaces);
 
-        return new LitPicture(view.Color);
+        // A debug view of data shows as it is: the motion of the prepass, or what the shading drew in place of the
+        // light. A debug view of light goes through the post effects as the picture does.
+        Picture picture = new(gbuffer.Final, view.Size);
+
+        return frame.DebugView switch
+        {
+            SurfaceDebugView { Mode: { } mode } => picture with { Display = gbuffer.Final, Mode = mode },
+            { } shown when shown == DeferredDebugViews.Motion => picture with
+            {
+                Display = gbuffer.Motion,
+                Mode = OutputMode.Motion,
+            },
+            _ => picture,
+        };
     }
 
     /// <summary>
     /// The constants of the view that each pass of the shading reads; a pass sets its own fields over them.
     /// </summary>
-    private static DrawConstants GetConstants(
+    private static ShadingConstants GetConstants(
         in RenderFrame frame,
         in RenderView view,
-        in GpuScene scene,
+        in GpuWorld world,
         in DrawLists draws
     ) =>
         new()
         {
-            View = view.Row.Id,
-            Scene = scene.Constants.Id,
-            DebugView = frame.DebugView?.Surface?.ShaderView ?? 0,
-            FrameCount = view.FrameCount,
+            Draw = new DrawConstants
+            {
+                View = view.Row.Id,
+                World = world.Constants.Id,
+                InstanceSlots = draws.Slots.Id,
+            },
+            DebugView = (frame.DebugView as SurfaceDebugView)?.ShaderView ?? 0,
             TimeSec = (float)frame.AppSec,
-            InstanceSlots = draws.Slots.Id,
         };
 }
 
 /// <summary>
-/// What the view step takes: one of Core's views.
+/// What the draw step takes: one of Core's views, the world, and the draws that the culling kept.
 /// </summary>
-public readonly record struct DeferredViewInputs(RenderView View);
+public readonly record struct DrawInputs(RenderView View, GpuWorld World, DrawLists Draws);
 
 /// <summary>
-/// What the draw step takes: the G-buffer of the view, the scene, and the draws that the culling kept.
-/// </summary>
-public readonly record struct SurfaceInputs(GBuffer GBuffer, GpuScene Scene, DrawLists Draws);
-
-/// <summary>
-/// What the light step takes: the G-buffer of the view, the scene, the draws that the culling kept, the surfaces that
-/// the draw step drew, and the environment light when a gem makes it. Other gems write the images
-/// that the shading reads (<see cref="SurfaceImages"/>).
+/// What the light step takes: the G-buffer of the view, which the draw step drew, the world, its lights, the draws
+/// that the culling kept, and the environment light when a gem makes it. Other gems write the images that the shading
+/// reads (<see cref="SurfaceImages"/>).
 /// </summary>
 public readonly record struct LightInputs(
     GBuffer GBuffer,
-    GpuScene Scene,
+    GpuWorld World,
+    WorldLights Lights,
     DrawLists Draws,
-    DrawnSurfaces Surfaces,
     EnvironmentLight? Environment
 );

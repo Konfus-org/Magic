@@ -7,9 +7,9 @@
 //   GTAOPassConstants, and the denoise pass gets its source and its output in the header's y and z.
 // - XE_GTAO_HILBERT_LUT_AVAILABLE is not set: SpatioTemporalNoise computes HilbertIndex in place, the source's other
 //   path. Magic has no 16-bit integer texture for the source's R16_UINT look-up texture.
-// - LoadNormal decodes Magic's prepass normal: a world normal as n * 0.5 + 0.5 in A2B10G10R10. It turns the normal into
-//   view space with the view matrix, as the source's disabled branch for world-space normals does. Magic's view space
-//   is XeGTAO's: +X right, +Y up and +Z forward.
+// - LoadNormal decodes Magic's prepass normal with DecodeNormal of DeferredRendering/GBuffer.slang: a world normal as
+//   n * 0.5 + 0.5 in A2B10G10R10. It turns the normal into view space with the view matrix, as the source's disabled
+//   branch for world-space normals does. Magic's view space is XeGTAO's: +X right, +Y up and +Z forward.
 // - The main pass has the Medium preset alone, CSGTAOMedium: 2 slices of 2 steps.
 // - The passes run at half the view's size (Renderer.cs). A pixel of a pass is the pixel of the view at 2 times its
 //   place, so the main pass loads the normal there.
@@ -17,13 +17,14 @@
 module "AmbientOcclusion/GTAO";
 import Core.Heap;
 import Core.Pass;
-import Scene.View;
+import View.View;
+import DeferredRendering.GBuffer;
 import AmbientOcclusion.XeGTAO;
 
 public static const uint XE_GTAO_NUMTHREADS_X = 8; // these can be changed
 public static const uint XE_GTAO_NUMTHREADS_Y = 8; // these can be changed
 
-// The twin of GtaoPassConstants in Renderer.cs: XeGTAO's constants and the resources of the passes.
+// The twin of GTAOPassConstants in Constants.cs: XeGTAO's constants and the resources of the passes.
 public struct GTAOPassConstants
 {
     public GTAOConstants consts;
@@ -53,7 +54,7 @@ lpfloat2 SpatioTemporalNoise(uint2 pixCoord, uint temporalIndex) // without TAA,
 lpfloat3 LoadNormal(GTAOPassConstants constants, int2 pos)
 {
     float3 encodedNormal = constants.srcNormalmap.Load(pos, 0).xyz;
-    float3 normal = normalize(encodedNormal * 2.0 - 1.0);
+    float3 normal = DecodeNormal(encodedNormal);
 
     // compute worldspace to viewspace here if your engine stores normals in worldspace
     GpuView view = LoadConstants<GpuView>(constants.view.id);
@@ -94,7 +95,7 @@ public void CSGTAOMedium(const uint2 pixCoord : SV_DispatchThreadID)
 public void CSDenoiseLastPass(const uint2 dispatchThreadID : SV_DispatchThreadID)
 {
     GTAOPassConstants constants = LoadConstants<GTAOPassConstants>();
-    PassHeader header = GetPassHeader();
+    GpuConstants header = GetPassHeader();
     TextureRef srcWorkingAOTerm = { header.y };
     StorageRef outAOTerm = { header.z, 0 };
     const uint2 pixCoordBase = dispatchThreadID * uint2(2, 1); // we're computing 2 horizontal pixels at a time (performance optimization)

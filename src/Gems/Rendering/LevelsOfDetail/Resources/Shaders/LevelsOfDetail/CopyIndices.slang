@@ -1,10 +1,11 @@
-// Copies level 0 of the meshes that came into the scene this frame, a range of the scene's index pool, into the index
+// Copies level 0 of the meshes that came into the world this frame, a range of the world's index pool, into the index
 // pool of the levels of detail. Each mesh then has one level until the levels of its model load.
 module "LevelsOfDetail/CopyIndices";
 import Core.Heap;
 import Core.Pass;
 
-// The pools of the copy, at the start of the buffer whose heap id is the header's x.
+// The twin of CopyIndicesConstants in CopyIndicesConstants.cs: the pools of the copy, at the heap id of the pass
+// header's x.
 public struct CopyIndicesConstants
 {
     public ArrayRef<uint> source;
@@ -19,7 +20,7 @@ static const uint COPY_WIDTH = 65536u;
 [numthreads(64, 1, 1)]
 public void CopyIndices(uint3 thread: SV_DispatchThreadID)
 {
-    PassHeader header = GetPassHeader();
+    GpuConstants header = GetPassHeader();
     uint index = thread.y * COPY_WIDTH + thread.x;
     if (index >= header.w)
         return;

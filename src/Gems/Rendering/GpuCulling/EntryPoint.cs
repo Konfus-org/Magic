@@ -1,4 +1,4 @@
-using Magic.Graphics;
+using Magic.Graphics.Resources;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
@@ -11,7 +11,7 @@ namespace Magic.GpuCulling;
 /// <remarks>
 /// <see cref="Renderer"/> culls the instances of each view and writes the draws that the renderer draws.
 /// </remarks>
-public sealed class EntryPoint(GpuCullingSettings settings, IGraphicsApi gpu, Assets assets) : Disposable, IGem
+public sealed class EntryPoint(GpuCullingSettings settings, GpuResources gpu, Assets assets) : Disposable, IGem
 {
     /// <summary>
     /// The error on screen that a level of detail may have.

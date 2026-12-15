@@ -1,0 +1,43 @@
+using Magic.Graphics.Graph;
+
+namespace Magic.GpuCulling;
+
+/// <summary>
+/// The stages of the culling's phases, between Core's <see cref="RenderStage.Prepare"/> and
+/// <see cref="RenderStage.Output"/>. The renderer's prepass stages lie between them. A gem that records in one of these
+/// phases uses its stage.
+/// </summary>
+public static class CullStage
+{
+    /// <summary>
+    /// The culling of the instances that the last frame's depth showed.
+    /// </summary>
+    public static readonly RenderStage Early = new(10);
+
+    /// <summary>
+    /// The depth pyramid of this frame's early prepass.
+    /// </summary>
+    public static readonly RenderStage DepthPyramid = new(30);
+
+    /// <summary>
+    /// The culling, against this frame's depth pyramid, of the instances that the early culling left out.
+    /// </summary>
+    public static readonly RenderStage Late = new(40);
+
+    /// <summary>
+    /// What makes the views of the lights from this frame's whole prepass: the views written on the GPU from its
+    /// depth, and the culling of each view.
+    /// </summary>
+    public static readonly RenderStage LightViewSetup = new(55);
+
+    /// <summary>
+    /// The draws of the views of the lights, and of the other views of the world.
+    /// </summary>
+    public static readonly RenderStage LightViews = new(60);
+
+    /// <summary>
+    /// The depth pyramid of this frame's whole prepass, which the next frame's early culling reads. It is after the
+    /// picture is drawn.
+    /// </summary>
+    public static readonly RenderStage NextDepthPyramid = new(170);
+}

@@ -110,6 +110,8 @@ The project's name shows in the title bar when the run gives no `--name`.
 ## Screenshot.ps1
 
 Runs a project with a window until its world loads. Then it takes a screenshot and prints the path of the image.
+The output holds only the paths of the screenshots. What a line of `-Commands` gives back that is not a screenshot,
+such as the JSON of a `query`, shows after the log.
 
 The screenshot shows the scene only. To photograph a failure:
 
@@ -130,8 +132,8 @@ tools/Scripts/Screenshot.ps1 -AllowErrors -Window -Commands 'set player.scriptco
 
 ## VisualTests.ps1
 
-Runs the visual tests of the cabin against its Blender Cycles references and prints PASS or FAIL for each view, hour
-and limit, with the paths of the AgX side-by-side pictures and of the report page.
+Runs the visual tests of the views against their Blender Cycles references and prints PASS or FAIL for each view,
+hour and limit, with the paths of the AgX side-by-side pictures and of the report page.
 
 ```pwsh
 tools/Scripts/VisualTests.ps1                                      # every view at each of its hours
@@ -162,6 +164,19 @@ are in `tools/Scripts/VisualTests.json`. It needs Blender. Give its path with `-
 one. What it runs, and how to read each picture and each verdict that it writes, is in
 [Reference views](DEBUGGING.md#reference-views).
 
+A view is in one domain of its project:
+
+- A view with no `domain` field is in the domain that the project opens first.
+- A view with a `domain` field is in the domain of that name, as `"domain": "Volumes"`. The name is the one that the
+  console command `open <name>` takes.
+
+Each script that takes a view reads the field: `VisualTests.ps1`, `UpdateReferences.ps1` and `Capture.ps1`. The run
+opens the domain of a view before it puts the camera at the view. `FrameBudget.ps1` does not read the field: its
+views are in the domain that the project opens first.
+
+`propsDomain` of `scene` in `VisualTests.json` names the domain that holds the fire and the lantern. The run holds
+them still only for a view of that domain.
+
 ## JudgeVisualTests.ps1
 
 Judges the rows of a run of `VisualTests.ps1` against the limits, prints a table of each view and hour, and writes
@@ -178,8 +193,8 @@ It needs no Blender and no Magic.
 
 ## UpdateReferences.ps1
 
-Renders the Blender Cycles reference of each view and hour of the cabin scene and stores it in the repository. This
-is the one script that runs Cycles. Run it by hand after a change to the scene: the materials, the models, the
+Renders the Blender Cycles reference of each view and hour of `ReferenceViews.json` and stores it in the repository.
+This is the one script that runs Cycles. Run it by hand after a change to the scene: the materials, the models, the
 lights, the camera of a view, the hours, or the code that builds the scene in Blender.
 
 ```pwsh
@@ -197,17 +212,17 @@ reference:
 | Hash | What it holds | When it tells the reference current |
 | --- | --- | --- |
 | `files` | The render and every file of the scene. | Nothing in the scene's files changed. No run of Magic. |
-| `scene` | What reaches the view (below), from one headless run of Magic with `query domain --placed`. | Nothing that reaches the view changed. |
+| `scene` | What reaches the view (below), from one headless run of Magic with `query domain --digest` for each domain. | Nothing that reaches the view changed. |
 
-The `scene` hash of a view holds these:
+The `scene` hash of a view holds these, from the domain of the view ([VisualTests.ps1](#visualtestsps1)):
 
 - The render: the view's entry, the hour, the samples, the size, Cycles' settings and `PICTURE_VERSION`.
 - The camera: the transform of the view's entity.
-- Each entity that lights or fills the whole scene, as the sky and the sun: any entity with no `Renderer` and no
-  `PointLight` that is more than a transform and tags.
-- Each entity with a `Renderer` whose model's box comes within the view's reach, and each `PointLight` within the
-  reach. The reach is 1000 m around the camera, or the view's `reach` field in `ReferenceViews.json`. It is wide,
-  because a bounce of light, a shadow and a reflection reach past the frustum.
+- Each entity that lights or fills the whole scene, as the sky and the sun: any entity with no `Renderer`, no
+  `PointLight` and no `RectLight` that is more than a transform and tags.
+- Each entity with a `Renderer` whose model's box comes within the view's reach, and each `PointLight` and
+  `RectLight` within the reach. The reach is 1000 m around the camera, or the view's `reach` field in
+  `ReferenceViews.json`. It is wide, because a bounce of light, a shadow and a reflection reach past the frustum.
 - With each such entity, its name, its components but its tags, and the bytes of each file that it names, with the
   `.meta` of the file: its model, its materials and their textures.
 - Each file of the scene that no entity names and that is no prefab, for each view. So a file that the hash does not
@@ -222,6 +237,15 @@ The cabin views' references (all but `cabin-ceiling`, the cave views and `leak-r
 moved out of the cabin's bounds, and were restamped on a measurement. With the Cave moved, the mean of a frame changes
 by at most 0.08%, and the mean of one sixteenth of a frame by at most 2%. Render them again when that error matters.
 
+One build of the scene in Blender holds one domain. The script renders the views of each domain in a run of Blender
+of its own.
+
+Before it renders, the script asks Magic for the entities with the tag `render-reference` in each domain that a view
+names. It stops with a message that names the entity in these cases:
+
+- A view names an entity that does not have the tag in the view's domain.
+- An entity of such a domain has the tag, and no view of that domain names it.
+
 `tools/Reference/References` holds one reference of each view and hour, and git keeps them with Git LFS. A new clone
 needs `git lfs install` one time, and the checkout step of a CI job needs `lfs: true`. What each stored file holds is
 in [Reference views](DEBUGGING.md#reference-views).
@@ -232,7 +256,8 @@ Blender the program of that build, which Blender starts with no window.
 ## Capture.ps1 and ReadCapture.ps1
 
 `Capture.ps1 -View <view> -Hour <hour>` captures one settled frame of a reference view with RenderDoc and prints the
-path of the capture. `ReadCapture.ps1 -Capture <file.rdc> -Ask actions|textures|pixel|event` prints what the capture
+path of the capture. It opens the view's domain first ([VisualTests.ps1](#visualtestsps1)).
+`ReadCapture.ps1 -Capture <file.rdc> -Ask actions|textures|pixel|event` prints what the capture
 holds, through RenderDoc's own `qrenderdoc.exe`. Both need RenderDoc, which the user installs. What each one tells,
 and the recipe for each fault, are in [RenderDoc capture](DEBUGGING.md#renderdoc-capture).
 

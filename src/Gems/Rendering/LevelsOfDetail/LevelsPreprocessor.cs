@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
-using Magic.Graphics;
+using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Utils;
@@ -227,7 +227,7 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
             // The position is the first 12 bytes of each vertex, as meshoptimizer reads it.
             float* positions = (float*)first;
             float scale = meshopt_simplifyScale(positions, (nuint)vertices.Length, Vertex.Size);
-            for (int level = 1; level < GpuScene.MaxLevels; level++)
+            for (int level = 1; level < GpuWorld.MaxLevels; level++)
             {
                 float levelError;
                 int made;
@@ -285,20 +285,3 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
     /// </summary>
     private readonly record struct Header(int LevelCount, int IndexCount);
 }
-
-/// <summary>
-/// The levels of detail of a model's meshes after level 0, as <see cref="LevelsPreprocessor"/> makes them.
-/// </summary>
-/// <param name="Levels">Each level, by mesh and then from fine to coarse.</param>
-/// <param name="Indices">The indices of all the levels, three for each triangle, into the vertices of their mesh.</param>
-internal sealed record ModelLevels(LevelRange[] Levels, uint[] Indices);
-
-/// <summary>
-/// One level of detail of a mesh.
-/// </summary>
-/// <param name="Mesh">The index of the mesh in its model.</param>
-/// <param name="FirstIndex">Its first index in <see cref="ModelLevels.Indices"/>.</param>
-/// <param name="IndexCount">Its count of indices.</param>
-/// <param name="Error">How far it can be from the mesh, in the mesh's metres.</param>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal readonly record struct LevelRange(int Mesh, int FirstIndex, int IndexCount, float Error);

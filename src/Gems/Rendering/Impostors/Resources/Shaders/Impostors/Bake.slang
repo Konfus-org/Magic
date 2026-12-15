@@ -12,36 +12,31 @@
 //   roughness and the metallic and no occlusion. Its alpha holds the material's diffuse transmission, so an impostor
 //   lets the light through its leaves as its mesh does.
 // - normal_baker.material writes Godot's NORMAL, in the view's space, as NORMAL * vec3(-1.0, 1.0, -1.0) * 0.5 + 0.5.
-//   Godot's view space has y up and z towards the camera; the view's basis here (GetFrameBasis) has y down. So the
+//   Godot's view space has y up and z towards the camera; the view's basis here (get_frame_basis) has y down. So the
 //   normal is written in the view's own basis with the same encoding, and the draw decodes it in the same basis (see
 //   THIRD-PARTY-NOTICES.md for why the source's decode is not kept).
 // - The depth post process writes 1 - depth for an orthographic camera at the bounds' diagonal from the pivot, whose
 //   far plane is twice that: 0.5 + the point's distance towards the camera over 4 times the radius here.
 module "Impostors/Bake";
-import Core.Heap;
 import Core.Pass;
 import Material.IMaterial;
-import Surface.Surface;
-import Scene.MaterialSurface;
-import Scene.View;
-import Scene.Scene;
+import Surface.MaterialSurface;
+import View.View;
+import World.World;
 import Shading.Mesh;
+import DeferredRendering.Shading;
 import Impostors.Octahedral;
 
-// The twin of BakeConstants in Rows.cs.
-public struct BakeConstants
+// The twin of BakeImpostorConstants in BakeImpostorConstants.cs.
+public struct BakeImpostorConstants
 {
     // The view row whose world_position is 0 and mip_bias 0, which EvaluateMaterial reads.
     public uint view;
-    public uint scene;
+    public uint world;
     // The instance whose material the mesh bakes with.
     public uint instance;
     // The views along each side of the grid.
     public uint frames;
-    public uint is_full_sphere;
-    public uint pad0;
-    public uint pad1;
-    public uint pad2;
 }
 
 public struct BakeVaryings
@@ -69,18 +64,17 @@ public struct BakeTargets
 [shader("vertex")]
 public BakeVaryings BakeImpostorVertex(uint vertex_index : SV_VulkanVertexID)
 {
-    BakeConstants constants = LoadConstants<BakeConstants>();
-    SceneConstants scene = LoadConstants<SceneConstants>(constants.scene);
-    GpuInstance instance = scene.instances[constants.instance];
-    GpuMesh mesh = scene.meshes[instance.mesh];
-    Vertex vertex = scene.vertices[uint(int(vertex_index) + mesh.vertex_offset)];
-    bool is_full_sphere = constants.is_full_sphere != 0u;
+    BakeImpostorConstants constants = LoadConstants<BakeImpostorConstants>();
+    WorldConstants world = LoadConstants<WorldConstants>(constants.world);
+    GpuInstance instance = world.instances[constants.instance];
+    GpuMesh mesh = world.meshes[instance.mesh];
+    Vertex vertex = world.vertices[uint(int(vertex_index) + mesh.vertex_offset)];
 
     // impostor_baker.gd's state_camera_placement: the view of the grid point, at the bounds' diagonal from the pivot.
     uint frame = GetPassHeader().y;
     float frames = float(constants.frames);
     float2 grid = float2(float(frame % constants.frames), float(frame / constants.frames));
-    float3 z = frame_xy_to_ray(grid, float2(frames - 1.0), is_full_sphere);
+    float3 z = frame_xy_to_ray(grid, float2(frames - 1.0));
     float3 x;
     float3 y;
     get_frame_basis(z, x, y);
@@ -110,10 +104,10 @@ public BakeVaryings BakeImpostorVertex(uint vertex_index : SV_VulkanVertexID)
 [shader("pixel")]
 public BakeTargets BakeImpostorPixel<TMaterial : IMaterial>(BakeVaryings in, bool is_front : SV_IsFrontFace)
 {
-    BakeConstants constants = LoadConstants<BakeConstants>();
+    BakeImpostorConstants constants = LoadConstants<BakeImpostorConstants>();
     GpuView view = LoadConstants<GpuView>(constants.view);
-    SceneConstants scene = LoadConstants<SceneConstants>(constants.scene);
-    GpuInstance instance = scene.instances[constants.instance];
+    WorldConstants world = LoadConstants<WorldConstants>(constants.world);
+    GpuInstance instance = world.instances[constants.instance];
 
     // The mesh as the material sees it: in its own space, which the view row places at the origin.
     MeshVaryings mesh;
@@ -126,7 +120,7 @@ public BakeTargets BakeImpostorPixel<TMaterial : IMaterial>(BakeVaryings in, boo
     mesh.instance_index = constants.instance;
     // The view's basis has y down and maps x to the atlas's right, which mirrors the mesh as Magic's cameras draw it:
     // its front faces wind the other way.
-    MaterialSurface surface = EvaluateMaterial<TMaterial>(view, scene, instance, mesh, !is_front);
+    MaterialSurface surface = EvaluateMaterial<TMaterial>(view, world, instance, mesh, !is_front);
 
     // A masked material's holes stay empty, as Godot's alpha scissor leaves them.
     if (IsCutOut(surface))

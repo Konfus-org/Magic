@@ -1,39 +1,25 @@
-// The vertex stage of the prepass and of the passes that draw surfaces: a port of the vertex of Bevy's
+// The vertex stage of the passes that draw the world's meshes: a port of the vertex of Bevy's
 // crates/bevy_pbr/src/prepass/prepass.wesl, with crates/bevy_pbr/src/render/mesh.wesl and forward_io.wesl, Bevy v0.20.1,
 // MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md).
 //
-// Changes from the source: the vertex is read from the scene's pool by its index, as Magic has no vertex input; the
-// instance is the draw's first instance, as each indirect draw draws one; and there are no skins or morph targets.
+// Changes from the source:
+// - The vertex is read from the world's pool by its index, as Magic has no vertex input.
+// - The instance is the one in the slot of the culling's lists that the draw's instance id names.
+// - There are no skins or morph targets.
 module "Shading/Mesh";
 import Core.Heap;
 import Core.Pass;
-import Material.IMaterial;
-import Surface.Surface;
-import Scene.MaterialSurface;
-import Scene.View;
-import Scene.Scene;
-import Scene.Lights;
-import Shading.PbrFunctions;
-import Shading.SpecularAntiAliasing;
+import View.View;
+import World.World;
 
 // The twin of DrawConstants in DrawConstants.cs: what each draw of a view reads, at the heap id of the pass header's x.
+// A gem that draws with more constants puts them after these, in the same buffer.
 public struct DrawConstants
 {
     public uint view;
-    public uint lights;
-    public uint scene;
-    // The debug view that the shading draws in place of the light: DebugView of Shading/GBuffer.slang, 0 for none.
-    public uint debug_view;
-    public LightingFeatures features;
-    // The time of the app in seconds, which a failure flashes by.
-    public float time_sec;
+    public uint world;
     // The slots of the view's lists of draws: the index of the instance that each instance id of a draw draws.
     public ArrayRef<uint> instance_slots;
-    // What the prepass wrote of the view, which the shading reads: Bevy's deferred_prepass_texture.
-    public TextureRef depth;
-    public TextureRef normals;
-    public TextureRef surface_base;
-    public TextureRef surface_properties;
 }
 
 public struct MeshVaryings
@@ -51,24 +37,16 @@ public DrawConstants LoadDrawConstants() { return LoadConstants<DrawConstants>()
 
 public GpuView LoadView(DrawConstants constants) { return LoadConstants<GpuView>(constants.view); }
 
-public SceneConstants LoadScene(DrawConstants constants) { return LoadConstants<SceneConstants>(constants.scene); }
+public WorldConstants LoadWorld(DrawConstants constants) { return LoadConstants<WorldConstants>(constants.world); }
 
-// The bit of an instance id that names an instance itself, as a draw that the CPU sorts writes it, not a slot.
-public static const uint DIRECT_INSTANCE_BIT = 0x80000000u;
-
-// The index of the instance that a draw's instance id draws: the instance in that slot of the culling's lists, or the
-// instance itself when the id has DIRECT_INSTANCE_BIT.
+// The index of the instance that a draw's instance id draws: the instance in that slot of the culling's lists.
 public uint GetInstanceIndex(DrawConstants constants, uint instance_id)
 {
-    if ((instance_id & DIRECT_INSTANCE_BIT) != 0u)
-        return instance_id & ~DIRECT_INSTANCE_BIT;
     return constants.instance_slots[instance_id];
 }
 
-public Lights LoadLights(DrawConstants constants) { return LoadConstants<Lights>(constants.lights); }
-
 // The vertex is SV_VulkanVertexID, Vulkan's VertexIndex: the index plus the draw's vertex offset, which is the mesh's
-// place in the scene's vertices. Slang's SV_VertexID subtracts the offset, as D3D's does. The depth-only draws use
+// place in the world's vertices. Slang's SV_VertexID subtracts the offset, as D3D's does. The depth-only draws use
 // this entry too.
 [shader("vertex")]
 public MeshVaryings DrawMeshVertex(uint vertex_index : SV_VulkanVertexID, uint instance_id : SV_VulkanInstanceID)
@@ -82,9 +60,9 @@ public MeshVaryings GetMeshVaryings(uint vertex_index, uint instance_id)
     DrawConstants constants = LoadDrawConstants();
     uint instance_index = GetInstanceIndex(constants, instance_id);
     GpuView view = LoadView(constants);
-    SceneConstants scene = LoadScene(constants);
-    GpuInstance instance = scene.instances[instance_index];
-    Vertex vertex = scene.vertices[vertex_index];
+    WorldConstants world = LoadWorld(constants);
+    GpuInstance instance = world.instances[instance_index];
+    Vertex vertex = world.vertices[vertex_index];
 
     MeshVaryings out;
     float4x3 world_from_local = instance.world_from_local;
@@ -96,42 +74,4 @@ public MeshVaryings GetMeshVaryings(uint vertex_index, uint instance_id)
     out.previous_world_position = mesh_position_local_to_world(instance.previous_world_from_local, float4(vertex.position, 1.0)).xyz;
     out.instance_index = instance_index;
     return out;
-}
-
-// Evaluates the instance's material at a fragment, with the alpha mode and the transmission of its material asset,
-// and the roughness of the geometric specular anti-aliasing. The material gets the position relative to the camera,
-// the normal and tangent in the world, and the uv with its derivatives, which the mip bias of an upscaled picture
-// scales. The normal is Bevy's prepare_world_normal, with its winding_corrected_front_facing: a back face of a
-// double-sided mesh takes the normal turned around, and a mirrored instance turns its faces around.
-public MaterialSurface EvaluateMaterial<TMaterial : IMaterial>(GpuView view, SceneConstants scene, GpuInstance instance, MeshVaryings in, bool is_front)
-{
-    bool is_logically_front = is_front == ((instance.flags & MESH_FLAGS_SIGN_DETERMINANT_MODEL_3X3_BIT) != 0u);
-    SurfaceInputs inputs;
-    inputs.position = in.world_position - view.world_position;
-    inputs.normal = normalize(in.world_normal) * (is_logically_front ? 1.0 : -1.0);
-    inputs.tangent = normalize(in.world_tangent.xyz);
-    inputs.tangentSign = in.world_tangent.w;
-    inputs.uv = in.uv;
-    float scale = exp2(view.mip_bias);
-    inputs.uvDdx = ddx(in.uv) * scale;
-    inputs.uvDdy = ddy(in.uv) * scale;
-
-    TMaterial material = scene.materials.Load<TMaterial>(instance.material);
-    MaterialProperties properties = scene.materials.Load<MaterialProperties>(instance.material - MATERIAL_PROPERTIES_BYTES);
-    SurfaceOutputs outputs = material.Evaluate(inputs);
-    MaterialSurface surface = ToMaterialSurface(outputs, properties);
-
-    // Filament's getRoughnessPixelParams with GEOMETRIC_SPECULAR_AA: the roughness grows where the geometric normal
-    // turns fast across the pixel.
-    surface.material.perceptual_roughness = normal_filtering(
-        compute_kernel_roughness(normalize(in.world_normal)),
-        surface.material.perceptual_roughness);
-    return surface;
-}
-
-// Bevy's alpha_discard for a masked material: below the cutoff the fragment is discarded, else it is opaque.
-public bool IsCutOut(MaterialSurface surface)
-{
-    return (surface.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS) == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MASK
-        && surface.material.base_color.a < surface.material.alpha_cutoff;
 }

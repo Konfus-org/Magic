@@ -1,9 +1,12 @@
-﻿using System.Drawing;
+using System.Drawing;
 using System.Numerics;
-using System.Runtime.InteropServices;
-using Magic.Graphics;
+using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Resources;
+using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
+using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Utils;
 
 namespace Magic.DeferredRendering;
 
@@ -14,83 +17,89 @@ namespace Magic.DeferredRendering;
 /// <remarks>
 /// Render thread.
 /// </remarks>
-internal sealed class Lighting(Assets assets, IGraphicsApi gpu, DeferredRenderingSettings settings)
+internal sealed class Lighting(Assets assets, GpuResources gpu, DeferredRenderingSettings settings)
 {
-    private readonly ShaderEntry _deferredLighting = PassShaders.GetEntry(
+    /// <summary>
+    /// The table that the rect lights read: Bevy's <c>area_light_luts</c>. Its first layer holds the inverse matrix
+    /// of the linearly transformed cosine that fits the GGX lobe, and its second the size of the lobe and its Fresnel
+    /// term. x is the perceptual roughness and y is the square root of 1 - n·v.
+    /// </summary>
+    private readonly GpuLookupTable _areaLightTable = new(
         assets,
-        "DeferredRendering/Lighting",
-        "DrawDeferredLightingPixel",
-        ShaderStage.Pixel
+        gpu,
+        "Luts/ltc.ktx2",
+        "Area light LUTs",
+        "The rect lights give no light"
     );
-
-    private readonly Fullscreen _fullscreen = new(assets, gpu);
 
     private readonly List<Clusters> _clusters = [];
 
     /// <summary>
-    /// What the shading of each view reads, by the view's index, kept so that a frame makes no new array.
+    /// The shaders of the pass that lights the surfaces.
     /// </summary>
-    private readonly List<GpuResource[]> _reads = [];
+    public DrawShaders Shaders { get; } =
+        DrawShaders.CreateFullscreen(assets, "DeferredRendering/Lighting", "DrawDeferredLightingPixel");
 
     /// <summary>
     /// Lights the surfaces of the view of <paramref name="input"/> with the view's constants
     /// <paramref name="constants"/>, and returns what the shading of its other passes reads.
     /// </summary>
-    public Result<LitSurfaces> Draw(RenderGraph graph, in LightInputs input, DrawConstants constants)
+    /// <remarks>
+    /// While the table of the rect lights is not on the GPU, the clusters hold no rect light, and the other lights
+    /// light the view.
+    /// </remarks>
+    /// <returns>None when an ask of the step failed, which the frame is told.</returns>
+    public LitSurfaces? Draw(in RenderFrame frame, RenderGraph graph, in LightInputs input, ShadingConstants constants)
     {
-        RenderView view = input.GBuffer.View;
-        GpuScene scene = input.Scene;
+        GBuffer gbuffer = input.GBuffer;
+        RenderView view = gbuffer.View;
+        GpuWorld world = input.World;
         while (_clusters.Count <= view.Index)
         {
             _clusters.Add(new Clusters());
-            _reads.Add([]);
         }
+
+        // The table of the rect lights, which only a world with a rect light asks for. The rect lights are the last
+        // rows of the list.
+        ReadOnlySpan<GpuLight> lightList = input.Lights.List.Span;
+        bool hasRectLights = !lightList.IsEmpty && lightList[^1].IsRect;
+        GpuTexture? areaLightLuts = hasRectLights ? _areaLightTable.Get(frame) : null;
 
         // The clusters of the view, and its Lights: the directional light, the ambient light and the cluster tables.
         Clusters clusters = _clusters[view.Index];
-        FrustumPlanes frustum = FrustumPlanes.FromClipFromWorld(view.Matrices.ClipFromWorld);
+        GpuFrustum frustum = GpuFrustum.FromClipFromWorld(view.Matrices.ClipFromWorld);
         clusters.Assign(
             view.Matrices.ViewFromWorld,
             view.Matrices.ClipFromView,
             new Vector2(view.Size.Width, view.Size.Height),
             frustum.AsSpan(),
-            scene.LightList.Span
+            lightList,
+            areaLightLuts is not null
         );
-        int clusterCount = Math.Max(clusters.ClusterCount, 1);
+        int clusterCount = clusters.ClusterCount;
         int indexCount = Math.Max(clusters.IndexCount, 1);
-        Result<GpuBuffer> offsets = gpu.GetBuffer(
-            new BufferDescription(
-                "Cluster offsets and counts",
-                (long)BitOperations.RoundUpToPowerOf2((ulong)clusterCount * 2 * 16)
-            ),
-            view.Index
+        GpuBuffer offsets = gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing("Cluster offsets and counts", (long)clusterCount * 2 * 16)
         );
-        Result<GpuBuffer> indices = gpu.GetBuffer(
-            new BufferDescription("Cluster indices", (long)BitOperations.RoundUpToPowerOf2((ulong)indexCount * 4)),
-            view.Index
+        GpuBuffer indices = gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing("Cluster indices", (long)indexCount * 4)
         );
-        Result<GpuBuffer> lights = gpu.GetBuffer(
-            new BufferDescription("View lights", Marshal.SizeOf<GpuLights>()),
-            view.Index
-        );
-        Result<GpuBuffer> buffer = gpu.GetBuffer(
-            new BufferDescription("Draw constants", Marshal.SizeOf<DrawConstants>()),
-            view.Index
-        );
-        Result found = Result.FindFailure(offsets, indices, lights, buffer);
-        if (!found.Ok)
-            return Result.Failure(found.Error);
+        GpuSampler tableSampler = gpu.GetSampler(frame, Samplers.LinearClamp);
+        if (frame.LacksResource)
+            return null;
 
-        Span<UInt4> offsetRows = graph.Upload<UInt4>(offsets.Value, clusterCount * 2);
-        Span<uint> indexRows = graph.Upload<uint>(indices.Value, indexCount);
+        // The clusters write their rows in place, so this upload has its own check.
+        Span<UInt4> offsetRows = gpu.Upload<UInt4>(offsets, clusterCount * 2);
+        Span<uint> indexRows = gpu.Upload<uint>(indices, indexCount);
         if (offsetRows.IsEmpty || indexRows.IsEmpty)
-            return Result.Failure("the upload ring has no room for the clusters.");
+            return null;
 
-        offsetRows.Clear();
         clusters.Write(offsetRows, indexRows);
         UInt3 dimensions = clusters.Dimensions;
         float ambientFloor = settings.IsAmbientFloorLit
-            ? settings.AmbientFloorShare * scene.WorldIlluminance
+            ? settings.AmbientFloorShare * world.Illuminance
             : settings.AmbientFloor;
         float ambient = settings.AmbientLuminance;
         GpuLights lightsRow = new()
@@ -105,108 +114,72 @@ internal sealed class Lighting(Assets assets, IGraphicsApi gpu, DeferredRenderin
             ClusterDimensionsX = dimensions.X,
             ClusterDimensionsY = dimensions.Y,
             ClusterDimensionsZ = dimensions.Z,
-            ClusterCount = (uint)clusters.ClusterCount,
+            ClusterCount = (uint)clusterCount,
             ClusterFactors = clusters.Factors,
-            ClusteredLights = scene.Lights.Id,
-            ClusterOffsetsAndCounts = offsets.Value.Id,
-            ClusterableObjectIndexLists = indices.Value.Id,
+            ClusteredLights = input.Lights.Rows.Id,
+            ClusterOffsetsAndCounts = offsets.Id,
+            ClusterableObjectIndexLists = indices.Id,
+            AreaLightLuts = areaLightLuts?.Id ?? 0,
+            AreaLightLutsSampler = tableSampler.Id,
         };
-        if (scene.Sun is { } sun)
+        if (world.Sun is { } sun)
         {
             lightsRow.DirectionalLight = GpuDirectionalLight.From(sun);
             lightsRow.DirectionalLightCount = 1;
         }
 
-        if (!graph.Upload(lights.Value, [lightsRow]))
-            return Result.Failure("the upload ring has no room for the lights.");
+        GpuBuffer lights = gpu.GetConstants(frame, "View lights", lightsRow);
 
-        GBuffer gbuffer = input.GBuffer;
         ShadingImages images = ShadingImages.Read(graph);
         constants = constants with
         {
-            Lights = lights.Value.Id,
+            Lights = lights.Id,
             Environment = input.Environment?.Constants.Id ?? 0,
-            EnvironmentVisibility = images.Environment,
+            EnvironmentVisibility = images.EnvironmentVisibility,
             AmbientLight = images.AmbientLight,
             AmbientFloor = images.AmbientFloor,
             DirectionalVisibility = images.DirectionalVisibility,
             LocalLightVisibility = images.LocalLightVisibility,
-            SurfaceOcclusion = images.Occlusion,
-            Depth = view.Depth.Id,
-            Normals = gbuffer.Normals.Id,
-            SurfaceBase = gbuffer.SurfaceBase.Id,
-            SurfaceProperties = gbuffer.SurfaceProperties.Id,
+            SurfaceOcclusion = images.SurfaceOcclusion,
+            Depth = gbuffer.Depth.Id,
+            Normal = gbuffer.Normal.Id,
+            Albedo = gbuffer.Albedo.Id,
+            Metallic = gbuffer.Metallic.Id,
+            Emission = gbuffer.Emission.Id,
         };
-        if (!graph.Upload(buffer.Value, [constants]))
-            return Result.Failure("the upload ring has no room for the view's constants.");
+        GpuBuffer buffer = gpu.GetConstants(frame, "Draw constants", constants);
+        if (frame.LacksResource)
+            return null;
 
-        GpuResource[] reads = GetReads(view.Index, input, buffer.Value, lights.Value);
+        // What the shading of a surface reads: the view, the lights, the world and its failures, the slots of the
+        // draws, the table of the rect lights when the view has it, and the environment light.
+        graph.Link(
+            buffer,
+            view.Row,
+            lights,
+            world.Failures,
+            input.Lights.Rows,
+            input.Draws.Slots,
+            world.Constants,
+            input.Environment?.Constants ?? GpuBuffer.None,
+            areaLightLuts ?? GpuTexture.None
+        );
 
-        // Bevy's deferred lighting: one triangle lights each surface that the prepass drew, and adds that light to the
-        // emissive light that the prepass wrote into the picture.
-        if (!_fullscreen.Prepare(graph))
-            return Result.Failure("the upload ring has no room for the indices of the lighting's triangle.");
-
-        GpuConstants header = new(buffer.Value.Id);
+        // Bevy's deferred lighting: one triangle lights each surface that the prepass drew, and adds the emissive
+        // light of the prepass. It is the first draw into the lit picture, so it clears it. While its shaders are not
+        // built, the frame leaves the draw out and still clears the picture.
+        GpuConstants header = new(buffer.Id);
         DrawPass light = graph
             .Draw(
                 "Light surfaces",
-                _fullscreen.GetShaders(_deferredLighting, BlendMode.Additive),
-                new GpuRenderTargets { Colors = [new GpuTarget { Texture = view.Color }] },
+                Shaders,
+                new GpuRenderTargets { Colors = [new GpuTarget { Texture = gbuffer.Final, Load = TargetLoad.Clear }] },
                 header,
-                RenderStage.Opaque
+                DeferredStage.Opaque
             )
-            .Reads(reads)
-            .Reads(view.Depth, gbuffer.Normals, gbuffer.SurfaceBase, gbuffer.SurfaceProperties);
-        images
-            .DeclareOn(light)
-            .DrawIndexed(_fullscreen.Indices, [Fullscreen.GetDraw(new Rectangle(Point.Empty, view.Size), header)]);
+            .Reads(buffer, gbuffer.Depth, gbuffer.Normal, gbuffer.Albedo, gbuffer.Metallic, gbuffer.Emission);
+        images.DeclareOn(light).DrawTriangle(new Rectangle(Point.Empty, view.Size));
 
-        return Result.Success(new LitSurfaces(constants, reads));
-    }
-
-    /// <summary>
-    /// What the shading of a surface reads: the constants, the view, the lights, the scene, the exposure, the slots
-    /// of the draws, and what the environment light reads. It is kept for the view.
-    /// </summary>
-    private GpuResource[] GetReads(int viewIndex, in LightInputs input, GpuBuffer constants, GpuBuffer lights)
-    {
-        GpuScene scene = input.Scene;
-        ReadOnlySpan<GpuResource> own =
-        [
-            constants,
-            input.GBuffer.View.Row,
-            lights,
-            scene.Constants,
-            scene.Vertices,
-            scene.Instances,
-            scene.Meshes,
-            scene.Materials,
-            scene.Failures,
-            scene.Lights,
-            input.Draws.Slots,
-        ];
-        ReadOnlySpan<GpuResource> environment = input.Environment is { } held ? held.Reads.Span : [];
-        GpuResource[] reads = _reads[viewIndex];
-        if (reads.Length != own.Length + environment.Length)
-        {
-            reads = new GpuResource[own.Length + environment.Length];
-            _reads[viewIndex] = reads;
-        }
-
-        own.CopyTo(reads);
-        environment.CopyTo(reads.AsSpan(own.Length));
-
-        return reads;
+        return new LitSurfaces(constants, buffer);
     }
 }
-
-/// <summary>
-/// The surfaces of a view that the renderer lit, with what the shading of a pass that draws more surfaces of
-/// the view reads.
-/// </summary>
-/// <param name="Constants">The view's constants that the shading read. A pass that draws more surfaces uploads them
-/// with its own fields set, such as the transmission's.</param>
-/// <param name="Reads">What the shading reads: the constants, the view, the lights, the scene, and what the gems that
-/// fill its seams said it reads.</param>
-internal readonly record struct LitSurfaces(DrawConstants Constants, ReadOnlyMemory<GpuResource> Reads);

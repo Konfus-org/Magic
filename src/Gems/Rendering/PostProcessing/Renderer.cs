@@ -1,0 +1,561 @@
+using System.Drawing;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Magic.DeferredRendering;
+using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Output;
+using Magic.Graphics.Resources;
+using Magic.Graphics.Shaders;
+using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
+using Magic.Media;
+using Magic.Threading;
+using Magic.Utils;
+
+namespace Magic.PostProcessing;
+
+/// <summary>
+/// The post effects of each view, as Bevy's post-process chain: the eye's adaptation, the bloom and the AgX tonemap,
+/// from the HDR picture to the picture for the display.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The auto exposure meters the picture into a histogram and moves the view's exposure towards its target. The
+/// bloom downsamples the picture into a chain of levels and upsamples them back. The tonemap blends the bloom into
+/// the picture, applies the exposure and the AgX LUT, and writes the display picture.
+/// </para>
+/// <para>
+/// The exposure of each view lasts across frames, and starts again when the view resets. Render thread.
+/// </para>
+/// </remarks>
+public sealed class Renderer : IRender<PostInputs, Picture>
+{
+    private const string LutPath = "Luts/AgX-default_contrast.ktx2";
+
+    /// <summary>
+    /// The frames between two reads of the first view's exposure for the middle grey stat.
+    /// </summary>
+    private const uint MiddleGreyFrames = 16;
+
+    /// <summary>
+    /// The stage of the gem's passes: after the renderer's resolve, and before Core's output.
+    /// </summary>
+    private static readonly RenderStage _stage = new(170);
+
+    /// <summary>
+    /// The darkest colour of the display, #08080A, in the encoding of the tonemap pass: a near black with eigengrau's
+    /// blue, so that no pixel is pure black and a night still reads as black.
+    /// </summary>
+    private static readonly Vector3 _blackLevel = new(
+        EncodeForTonemap(0x08),
+        EncodeForTonemap(0x08),
+        EncodeForTonemap(0x0A)
+    );
+
+    /// <summary>
+    /// The bloom's values where no volume sets them: the defaults of <c>PostProcessing/BloomEffect.slang</c>, Bevy's
+    /// <c>Bloom::OLD_SCHOOL</c>.
+    /// </summary>
+    private static readonly BloomEffect _bloom = new()
+    {
+        Intensity = 0.05f,
+        LowFrequencyBoost = 0.7f,
+        LowFrequencyBoostCurvature = 0.95f,
+        HighPassFrequency = 1,
+        Threshold = 0.6f,
+        ThresholdSoftness = 0.2f,
+    };
+
+    /// <summary>
+    /// The eye's values where no volume sets them: the defaults of <c>PostProcessing/AutoExposureEffect.slang</c>,
+    /// Bevy's <c>AutoExposure::default()</c>.
+    /// </summary>
+    private static readonly AutoExposureEffect _eye = new()
+    {
+        MinEv = -8,
+        MaxEv = 8,
+        FilterLow = 0.1f,
+        FilterHigh = 0.9f,
+        SpeedBrighten = 3,
+        SpeedDarken = 1,
+        TransitionDistance = 1.5f,
+    };
+
+    /// <summary>
+    /// The modules of the camera effects that set the bloom and the eye's adaptation.
+    /// </summary>
+    private readonly Handle<Shader> _bloomEffect;
+
+    private readonly Handle<Shader> _autoExposureEffect;
+
+    private readonly GpuResources _gpu;
+
+    private readonly ShaderEntry _histogram;
+
+    private readonly ShaderEntry _average;
+
+    private readonly ShaderEntry _downsampleFirst;
+
+    private readonly ShaderEntry _downsample;
+
+    private readonly ShaderEntry _upsample;
+
+    private readonly ShaderEntry _tonemap;
+
+    /// <summary>
+    /// The module of the pass that runs a pixel effect.
+    /// </summary>
+    private readonly Handle<Shader> _pixelEffect;
+
+    /// <summary>
+    /// The entry of the pixel effect pass for each effect's struct, and the line of the failure banner for an effect
+    /// whose shader did not build.
+    /// </summary>
+    private readonly Dictionary<ShaderTypeArgument, (ShaderEntry Entry, string Failure)> _pixelEffectEntries = [];
+
+    /// <summary>
+    /// The rows of the pixel effect passes of the view in work.
+    /// </summary>
+    private readonly List<PixelEffectConstants> _pixelEffectRows = [];
+
+    /// <summary>
+    /// The entry of each row of <see cref="_pixelEffectRows"/>.
+    /// </summary>
+    private readonly List<ShaderEntry> _pixelEffectPasses = [];
+
+    /// <summary>
+    /// The frame that each view, by its index, last recorded its passes in: a view whose last frame did not record
+    /// them has no exposure to go on from.
+    /// </summary>
+    private readonly List<LastRun> _recordedFrames = [];
+
+    /// <summary>
+    /// The 3D look-up table of the tonemap, as Bevy's <c>TonemappingLuts</c> hold it. The tonemap reads it at the
+    /// log-encoded colour and gets the colour for the display, linear.
+    /// </summary>
+    private readonly GpuLookupTable _lut;
+
+    /// <summary>
+    /// The light in nits that the first view's adaptation shows as middle grey, as last read back; 0 before the first
+    /// read.
+    /// </summary>
+    private double _middleGrey;
+
+    /// <summary>
+    /// Whether a read of the exposure is not done yet. The render thread sets it and the thread that ends the read
+    /// clears it, so each of them reads and writes it with <see cref="Volatile"/>.
+    /// </summary>
+    private bool _isReadingMiddleGrey;
+
+    internal Renderer(GpuResources gpu, Assets assets)
+    {
+        _gpu = gpu;
+        _histogram = ShaderEntry.Create(assets, "PostProcessing/AutoExposure", "ComputeHistogram");
+        _average = ShaderEntry.Create(assets, "PostProcessing/AutoExposure", "ComputeAverage");
+        _downsampleFirst = ShaderEntry.Create(assets, "PostProcessing/Bloom", "DownsampleFirst");
+        _downsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "Downsample");
+        _upsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "Upsample");
+        _tonemap = ShaderEntry.Create(assets, "PostProcessing/Tonemapping", "Tonemap");
+        _pixelEffect = assets.Find<Shader>("Shaders/PostProcessing/PixelEffect.slang");
+        _bloomEffect = assets.Find<Shader>("Shaders/PostProcessing/BloomEffect.slang");
+        _autoExposureEffect = assets.Find<Shader>("Shaders/PostProcessing/AutoExposureEffect.slang");
+        _lut = new GpuLookupTable(assets, gpu, LutPath, "Tonemapping LUT", "The tonemap's LUT did not load");
+    }
+
+    /// <summary>
+    /// The light in nits that the first view's eye adaptation shows as middle grey, as last read back; 0 before the
+    /// first read. Any thread.
+    /// </summary>
+    internal double MiddleGrey => Volatile.Read(ref _middleGrey);
+
+    public Picture? Render(in RenderFrame frame, RenderGraph graph, in PostInputs input)
+    {
+        // Until the LUT and the shaders are ready, Core's output shows the lit picture.
+        if (_lut.Get(frame) is not { } lut)
+            return null;
+
+        // Each effect whose shaders failed is left out with a line of its own, and the others run.
+        GpuState exposureState = _gpu.GetState(_histogram, _average);
+        GpuState bloomState = _gpu.GetState(_downsampleFirst, _downsample, _upsample);
+        GpuState tonemapState = _gpu.GetState(_tonemap);
+        if (exposureState == GpuState.Loading || bloomState == GpuState.Loading || tonemapState == GpuState.Loading)
+            return null;
+
+        if (exposureState == GpuState.Failed)
+            frame.Fail(RenderFailure.Shader, "Auto exposure is not applied", "its shaders did not build.");
+
+        if (bloomState == GpuState.Failed)
+            frame.Fail(RenderFailure.Shader, "Bloom is not drawn", "its shaders did not build.");
+
+        if (tonemapState == GpuState.Failed)
+        {
+            frame.Fail(RenderFailure.Shader, "The tonemap is not applied", "its shader did not build.");
+
+            return null;
+        }
+
+        // The passes of the view: the auto exposure, the bloom and the tonemap. Without the auto exposure, the exposure
+        // stays at its first value. Without the bloom, the tonemap adds none.
+        bool hasExposure = exposureState == GpuState.Ready;
+        bool hasBloom = bloomState == GpuState.Ready;
+        CameraView camera = input.View;
+        RenderView view = camera.View;
+        int index = view.Index;
+        BloomEffect bloomValues = Blend(camera, _bloomEffect, _bloom);
+        AutoExposureEffect eye = Blend(camera, _autoExposureEffect, _eye);
+
+        GpuTexture source = input.Picture.Hdr;
+        Size sourceSize = input.Picture.Size;
+        if (!TryRecordPixelEffects(graph, frame, camera, sourceSize, ref source))
+            return null;
+
+        (Size bloomSize, int bloomLevels) = Bloom.GetTextureSize(sourceSize);
+
+        // The resources: the sampler is the frame's, the rest each view's own.
+        GpuSampler sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp);
+        GpuTexture compensation = _gpu.GetTexture(
+            frame,
+            new TextureDescription(
+                "Exposure compensation",
+                AutoExposure.LutSize,
+                1,
+                GpuFormat.R8Unorm,
+                TextureUsages.Sampled | TextureUsages.CopyDestination
+            )
+        );
+        GpuTexture bloom = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription(
+                "Bloom",
+                bloomSize.Width,
+                bloomSize.Height,
+                GpuFormat.R16G16B16A16Sfloat,
+                Levels: bloomLevels
+            )
+        );
+        GpuTexture display = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription(
+                "Display picture",
+                view.OutputSize.Width,
+                view.OutputSize.Height,
+                GpuFormat.R16G16B16A16Sfloat
+            )
+        );
+        GpuBuffer histogram = _gpu.GetBuffer(
+            frame,
+            new BufferDescription("Histogram", AutoExposure.HistogramBinCount * sizeof(uint))
+        );
+
+        // The exposure of the view in stops: one float, which lasts across frames and is read back for the middle
+        // grey stat.
+        GpuBuffer exposure = _gpu.GetBuffer(
+            frame,
+            new BufferDescription("Exposure", sizeof(float), BufferUsages.Storage | BufferUsages.Readback)
+        );
+
+        // The constants and the data that each frame sends.
+        AutoExposureConstants exposureRow = AutoExposure.CreateConstants(eye) with
+        {
+            Color = source.Id,
+            Compensation = compensation.Id,
+            Histogram = histogram.Id,
+            Exposure = exposure.Id,
+            DeltaTime = (float)frame.AppDeltaSec,
+        };
+        BloomConstants bloomRow = new()
+        {
+            Source = source.Id,
+            Bloom = bloom.Id,
+            Sampler = sampler.Id,
+            ThresholdPrecomputations = Bloom.GetThresholdPrecomputations(bloomValues),
+            Exposure = exposure.Id,
+        };
+        float bloomConstant = hasBloom ? Bloom.ComputeBlendFactor(bloomValues, 0, bloomLevels - 1) : 0;
+        TonemappingConstants tonemapRow = new()
+        {
+            Source = source.Id,
+            Sampler = sampler.Id,
+            Bloom = bloom.Id,
+            Exposure = exposure.Id,
+            Lut = lut.Id,
+            Display = display.Id,
+            BloomConstant = bloomConstant,
+            Black = _blackLevel,
+        };
+        GpuBuffer exposureConstants = _gpu.GetConstants(frame, "Auto exposure constants", exposureRow);
+        GpuBuffer bloomConstants = _gpu.GetConstants(frame, "Bloom constants", bloomRow);
+        GpuBuffer tonemapConstants = _gpu.GetConstants(frame, "Tonemapping constants", tonemapRow);
+        if (frame.LacksResource)
+            return null;
+
+        // The table never changes. A texture that was made again, after frames that did not ask for it, has no
+        // texels yet.
+        if (!_gpu.IsUploaded(compensation) && !_gpu.Upload(compensation, AutoExposure.CompensationLut))
+            return null;
+
+        // The exposure goes on from the frame before when the view did not reset and recorded its passes in that
+        // frame. A view without that history takes the exposure of its own first frames, from Bevy's initial state.
+        while (_recordedFrames.Count <= index)
+        {
+            _recordedFrames.Add(default);
+        }
+
+        bool hasHistory = !view.IsReset && _recordedFrames[index].IsFrameBefore(view.FrameCount);
+        if (!hasHistory || !hasExposure)
+        {
+            _gpu.Upload(exposure, [AutoExposure.GetInitialState(eye)]);
+            if (frame.LacksResource)
+                return null;
+
+            graph.Clear(histogram);
+        }
+
+        _recordedFrames[index] = new LastRun(view.FrameCount);
+
+        // The auto exposure: the histogram of the source, then its average into the exposure.
+        if (hasExposure)
+        {
+            GpuConstants exposureHeader = new(exposureConstants.Id);
+            graph
+                .Compute("Auto exposure histogram", _histogram, exposureHeader, _stage)
+                .Reads(exposureConstants, source)
+                .Writes(histogram)
+                .DispatchOver(sourceSize.Width, sourceSize.Height);
+            graph
+                .Compute("Auto exposure average", _average, exposureHeader, _stage)
+                .Reads(exposureConstants, compensation)
+                .Writes(histogram, exposure)
+                .Dispatch(1);
+        }
+
+        if (index == 0 && view.FrameCount % MiddleGreyFrames == 0 && !Volatile.Read(ref _isReadingMiddleGrey))
+        {
+            Volatile.Write(ref _isReadingMiddleGrey, true);
+            graph.ReadBack(exposure, _stage);
+            ReadMiddleGreyAsync(exposure, view.Exposure).FireAndForget();
+        }
+
+        // The bloom: the source into level 0, each level into the next, then each level back into the one above.
+        if (hasBloom)
+        {
+            graph
+                .Compute("Bloom downsample first", _downsampleFirst, new GpuConstants(bloomConstants.Id), _stage)
+                .Reads(bloomConstants, source, exposure)
+                .Writes(bloom, 0)
+                .DispatchOver(bloomSize.Width, bloomSize.Height);
+            for (int level = 1; level < bloomLevels; level++)
+            {
+                Size levelSize = GetLevelSize(bloomSize, level);
+                GpuConstants header = new(bloomConstants.Id, (uint)level);
+                graph
+                    .Compute("Bloom downsample", _downsample, header, _stage)
+                    .Reads(bloomConstants)
+                    .Reads(bloom, level - 1)
+                    .Writes(bloom, level)
+                    .DispatchOver(levelSize.Width, levelSize.Height);
+            }
+
+            for (int mip = bloomLevels - 1; mip >= 1; mip--)
+            {
+                float constant = Bloom.ComputeBlendFactor(bloomValues, mip, bloomLevels - 1);
+                Size levelSize = GetLevelSize(bloomSize, mip - 1);
+                GpuConstants header = new(
+                    bloomConstants.Id,
+                    (uint)(mip - 1),
+                    BitConverter.SingleToUInt32Bits(constant)
+                );
+                graph
+                    .Compute("Bloom upsample", _upsample, header, _stage)
+                    .Reads(bloomConstants)
+                    .Reads(bloom, mip)
+                    .Writes(bloom, mip - 1)
+                    .DispatchOver(levelSize.Width, levelSize.Height);
+            }
+        }
+
+        // The tonemap, with the bloom's last upsample.
+        graph
+            .Compute("Tonemap", _tonemap, new GpuConstants(tonemapConstants.Id), _stage)
+            .Reads(tonemapConstants, source, exposure, lut)
+            .Reads(hasBloom ? [bloom] : [])
+            .Writes(display)
+            .DispatchOver(view.OutputSize.Width, view.OutputSize.Height);
+
+        // A display picture that another gem made stays: a debug view of data shows as it is.
+        return input.Picture with
+        {
+            Display = input.Picture.Display ?? display,
+        };
+    }
+
+    /// <summary>
+    /// The values <paramref name="defaults"/>, each moved towards the value of the camera effect
+    /// <paramref name="effect"/> by its weight at the camera of <paramref name="camera"/>. <typeparamref name="T"/>
+    /// holds only floats.
+    /// </summary>
+    private static T Blend<T>(CameraView camera, Handle<Shader> effect, T defaults)
+        where T : unmanaged
+    {
+        if (!camera.CameraEffects.TryGet(effect, out T values, out float weight))
+            return defaults;
+
+        Span<float> blended = MemoryMarshal.Cast<T, float>(new Span<T>(ref defaults));
+        ReadOnlySpan<float> target = MemoryMarshal.Cast<T, float>(new ReadOnlySpan<T>(in values));
+        for (int i = 0; i < blended.Length; i++)
+        {
+            blended[i] = float.Lerp(blended[i], target[i], weight);
+        }
+
+        return defaults;
+    }
+
+    /// <summary>
+    /// A byte of an sRGB colour (IEC 61966-2-1) as the tonemap pass encodes it, with a power of 1 / 2.2.
+    /// </summary>
+    private static float EncodeForTonemap(byte srgb)
+    {
+        float encoded = srgb / 255f;
+        float linear = encoded <= 0.04045f ? encoded / 12.92f : MathF.Pow((encoded + 0.055f) / 1.055f, 2.4f);
+
+        return MathF.Pow(linear, 1 / 2.2f);
+    }
+
+    private static Size GetLevelSize(Size size, int level) =>
+        new(Math.Max(size.Width >> level, 1), Math.Max(size.Height >> level, 1));
+
+    /// <summary>
+    /// Records a pass for each pixel effect of <paramref name="camera"/>, each on the picture that the one before
+    /// wrote. <paramref name="picture"/> is the picture that the first pass reads, and then the last picture: the
+    /// same one when the view has no effect. An effect whose shader is not built is left out.
+    /// </summary>
+    /// <returns>False when the step stops, because an ask of the step failed.</returns>
+    private bool TryRecordPixelEffects(
+        RenderGraph graph,
+        in RenderFrame frame,
+        CameraView camera,
+        Size sourceSize,
+        ref GpuTexture picture
+    )
+    {
+        _pixelEffectRows.Clear();
+        _pixelEffectPasses.Clear();
+        foreach (CameraEffect effect in camera.CameraEffects.Effects)
+        {
+            // A camera effect has params and no code: only a pixel effect has a pass.
+            if (!effect.IsPixel)
+                continue;
+
+            if (!_pixelEffectEntries.TryGetValue(effect.Shader, out (ShaderEntry Entry, string Failure) pass))
+            {
+                pass = (
+                    new ShaderEntry
+                    {
+                        Module = _pixelEffect,
+                        Name = "ApplyPixelEffect",
+                        Stage = ShaderStage.Compute,
+                        TypeArguments = [effect.Shader],
+                    },
+                    $"The pixel effect {effect.Shader.Type} is not applied"
+                );
+                _pixelEffectEntries[effect.Shader] = pass;
+            }
+
+            GpuState state = _gpu.GetState(pass.Entry);
+            if (state == GpuState.Failed)
+                frame.Fail(RenderFailure.Shader, pass.Failure, "its shader did not build.");
+
+            if (state != GpuState.Ready)
+                continue;
+
+            _pixelEffectPasses.Add(pass.Entry);
+            _pixelEffectRows.Add(
+                new PixelEffectConstants
+                {
+                    Params = camera.CameraEffects.Params.Id,
+                    ParamsOffset = effect.ParamsOffset,
+                    Weight = effect.Weight,
+                }
+            );
+        }
+
+        if (_pixelEffectRows.Count == 0)
+            return true;
+
+        // Two pictures in turn: each pass reads the one that the pass before wrote.
+        TextureDescription description = new(
+            "Pixel effects A",
+            sourceSize.Width,
+            sourceSize.Height,
+            GpuFormat.R16G16B16A16Sfloat
+        );
+        ReadOnlySpan<GpuTexture> pictures =
+        [
+            _gpu.GetTransientTexture(frame, description),
+            _gpu.GetTransientTexture(frame, description with { Name = "Pixel effects B" }),
+        ];
+        GpuSampler sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp);
+        Span<PixelEffectConstants> rows = CollectionsMarshal.AsSpan(_pixelEffectRows);
+        GpuTexture read = picture;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            GpuTexture written = pictures[i % 2];
+            rows[i] = rows[i] with { Source = read.Id, Sampler = sampler.Id, Destination = written.Id };
+            read = written;
+        }
+
+        GpuBuffer constants = _gpu.GetRows(frame, "Pixel effect constants", rows);
+        if (frame.LacksResource)
+            return false;
+
+        read = picture;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            GpuTexture written = pictures[i % 2];
+            graph
+                .Compute("Pixel effect", _pixelEffectPasses[i], new GpuConstants(constants.Id, (uint)i), _stage)
+                .Reads(constants, read)
+                .Reads(camera.CameraEffects.Params)
+                .Writes(written)
+                .DispatchOver(sourceSize.Width, sourceSize.Height);
+            read = written;
+        }
+
+        picture = read;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the exposure in stops back, and keeps the light that it shows as middle grey: 0.18 after the camera's
+    /// exposure and those stops.
+    /// </summary>
+    private async Task ReadMiddleGreyAsync(GpuBuffer exposure, float cameraExposure)
+    {
+        try
+        {
+            Result<ReadOnlyMemory<byte>> read = await _gpu.ReadBackAsync(
+                    exposure,
+                    0,
+                    sizeof(float),
+                    CancellationToken.None
+                )
+                .ConfigureAwait(false);
+            if (read.Ok)
+            {
+                float stops = MemoryMarshal.Read<float>(read.Value.Span);
+                Volatile.Write(ref _middleGrey, 0.18 / Math.Max(cameraExposure * Math.Pow(2, stops), 1e-30));
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref _isReadingMiddleGrey, false);
+        }
+    }
+}
+
+/// <summary>
+/// What the post effects take for each view: the view and its picture.
+/// </summary>
+public readonly record struct PostInputs(CameraView View, Picture Picture);

@@ -1,19 +1,21 @@
 <#
 .SYNOPSIS
-Runs every visual test of the cabin against its Blender Cycles references and prints PASS or FAIL for each view, hour
-and limit.
+Runs every visual test of the views of ReferenceViews.json against their Blender Cycles references and prints PASS or
+FAIL for each view, hour and limit.
 
 .DESCRIPTION
 The views, their hours and their points are in ReferenceViews.json beside this script, and the limits are in
 VisualTests.json. Each view is rendered at the pose of the entity it names, which the manifest of the references holds
-and the Blender reference reads too. For each view and hour:
+and the Blender reference reads too, in the view's domain: the one that its project opens first, or the one that its
+'domain' field names. For each view and hour:
 
 1. The stored Cycles reference of each view and hour is read from tools/Reference/References. This run renders
    nothing: a reference that is not there, or that was rendered from a scene that has moved on, ends the run before
    Magic starts, and names the views to render again with tools/Scripts/UpdateReferences.ps1.
 2. Magic loads one time for each project and hour, through Screenshot.ps1, and takes every view of it in that load.
-   Before each view and hour it sets the lights to the hour, puts the camera at the view and waits for the picture
-   to settle. Its window is at the size of VisualTests.json, so that a run on any display measures the same picture.
+   Before each view and hour it opens the view's domain, sets the lights to the hour, puts the camera at the view
+   and waits for the picture to settle. Its window is at the size of VisualTests.json, so that a run on any display
+   measures the same picture.
    The Quick tier takes the still frames at the view and a burst of frames at each of the two camera angles beside
    it. The Full tier takes the frames of a turn at each speed in VisualTests.json, of the strafe a view asks for,
    and of the sun moving to another hour as well. tools/Reference/MeasureDenoise.py measures how the light settles
@@ -262,10 +264,11 @@ function Measure-Job([object] $job) {
 }
 
 # Magic loads one time for each project, hour and repeat, and takes every view of it in that load: the load is most of
-# the time of a run. Each job after the first opens the project's domain again, because the renderer keeps light in
-# world space from frame to frame, and a domain that opens anew starts with none, as a new load does. Each job's
-# commands put the camera at its pose and wait for the picture to settle there. The jobs of a load are measured as
-# soon as it ends, and only their still frames stay, so the frames of one load are all that the disk holds at a time.
+# the time of a run. Each job after the first opens its view's domain again, because the renderer keeps light in
+# world space from frame to frame, and a domain that opens anew starts with none, as a new load does. The first job
+# opens its view's domain only when that is not the domain that the load itself opened. Each job's commands put the
+# camera at its pose and wait for the picture to settle there. The jobs of a load are measured as soon as it ends, and
+# only their still frames stay, so the frames of one load are all that the disk holds at a time.
 $rows = [Collections.Generic.List[object]]::new()
 $results = [Collections.Generic.List[object]]::new()
 $jobs = [Collections.Generic.List[object]]::new()
@@ -275,7 +278,6 @@ for ($pass = 1; $pass -le $Repeat; $pass++) {
     }) | Sort-Object { $_.View.project }, Hour, { $_.View.name }
     foreach ($group in @($planned | Group-Object { "$($_.View.project)|$($_.Hour)" })) {
         $project = $group.Group[0].View.project
-        $domain = Get-EntryDomain $project
         $here = [Collections.Generic.List[object]]::new()
         $lines = [Collections.Generic.List[string]]::new()
         $lastHour = $null
@@ -296,7 +298,10 @@ for ($pass = 1; $pass -le $Repeat; $pass++) {
             $capture = Get-RunCommands $each $poses[$each.name] $settings $Tier $lights `
                 (Join-Path $work 'stats.json') $changed
             # `open` returns before the domain is in, so the job's commands wait for it to load and to draw.
-            if ($null -ne $lastHour) { $lines.AddRange([string[]] @("open $domain", 'wait loaded', 'wait drawn')) }
+            $domain = Get-ViewDomain $each
+            $opens = @(if ($null -ne $lastHour) { "open $domain", 'wait loaded' }
+                else { Get-OpenCommands $project $domain })
+            if ($opens.Count -gt 0) { $lines.AddRange([string[]] ($opens + 'wait drawn')) }
             $lines.AddRange([string[]] @($capture.Commands))
             # The last line of each job writes how many warnings and errors Magic has counted in its log so far.
             $lines.Add("query log --out `"$(Join-Path $work 'log.json')`"")
@@ -331,21 +336,21 @@ for ($pass = 1; $pass -le $Repeat; $pass++) {
             "-Project '$project'$settingsArgument -Commands @($quoted)")
         $log = Join-Path $here[0].Work 'run.log'
         $started = Get-Date
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $runner *>&1 | Tee-Object -FilePath $log | Out-Null
+        $text = @(Invoke-ScriptFile $runner $log)
         $seconds = ((Get-Date) - $started).TotalSeconds
         Write-Output ([string]::Format($script:Invariant, '   the load of Magic took {0:0} s for {1} job(s).',
             $seconds, $here.Count))
 
-        $text = @(Get-Content $log)
         # A run that asked to validate and did not proves nothing about validation: the GPU line names it.
         if ($Validate -and -not ($text | Where-Object { $_ -match 'validating with sync validation' })) {
             throw "The load of '$names' did not validate with sync validation: read the GPU line of $log."
         }
-        $pfms = @($text | ForEach-Object { $_.Trim() } | Where-Object { $_.EndsWith('.pfm') } |
-            Sort-Object { Split-Path -Leaf $_ })
+        # The log holds each line that the run printed. Only the paths that Magic's screenshots have are taken from
+        # it, so a line of the log that ends in the name of a picture is not one of them.
+        $taken = @(Select-ScreenshotPath $text (Get-MagicPath $Configuration))
+        $pfms = @($taken | Where-Object { $_.EndsWith('.pfm') } | Sort-Object { Split-Path -Leaf $_ })
         # The screen pictures of the commands come first, and Screenshot.ps1's own picture of the end comes last.
-        $pngs = @($text | ForEach-Object { $_.Trim() } | Where-Object { $_.EndsWith('.png') -and
-            -not $_.EndsWith('-window.png') } | Sort-Object { Split-Path -Leaf $_ })
+        $pngs = @($taken | Where-Object { $_.EndsWith('.png') } | Sort-Object { Split-Path -Leaf $_ })
         $wantFrames = ($here | ForEach-Object { $_.Capture.Labels.Count } | Measure-Object -Sum).Sum
         $wantPictures = ($here | ForEach-Object { $_.Capture.Pictures.Count } | Measure-Object -Sum).Sum + 1
         $firstError = $text | Where-Object { $_ -match '\[Error\]' } | Select-Object -First 1

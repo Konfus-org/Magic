@@ -19,14 +19,12 @@ The colour tells the kind of thing that failed. The pattern tells how much of it
 | Shader of a material | Purple | Solid | The mesh of the entity |
 | Param of a material | Magenta | Stripes | The mesh of the entity, over its real surface |
 | Texture | Amber | Stripes | The mesh of the entity, over its real surface |
-| Sky | Coral | Solid | The pixels of the sky |
-| Post effect | Blue | Solid | A frame round the window, with a line along the bottom |
 | Render pass, resource or shader of a pass | Red | Solid | A line of the banner at the top of the window |
 
-- The text names the kind and what failed, as `Model failed Trees/Oak.fbx`. A line of the banner names what the
-  frame lacks, as `Shadows are not traced`.
+- The text names the kind and what failed, as `Model failed: Models/Bench.fbx`. A line of the banner names what the
+  frame lacks, as `AmbientOcclusion lacks a shader`.
 - A failed param takes the default of its shader field. A failed texture reads as no texture.
-- The sky also shows as a line of the banner.
+- A sky that failed is not drawn.
 - The doc of the renderer tells more about each one, and how a project replaces the shader of the banner
   ([Failures](RENDERING.md#failures)).
 
@@ -42,15 +40,22 @@ The colour tells the kind of thing that failed. The pattern tells how much of it
   Magic restarts. A file that worked and then fails keeps what loaded before, and the log says so.
 - A file that is removed while Magic runs keeps what loaded from it in the picture, and the log says nothing. Its
   failure shows after the next restart.
-- A failure reads nothing from disk. The renderer builds its failure shaders at the start, and the shader of the
-  banner is in the assembly of the renderer.
+- A failure reads nothing from disk. Core builds its failure shaders at the start, and the shader of the banner is
+  in Core's assembly.
 
 To take a picture of a failure, use `Screenshot.ps1` with `-AllowErrors` and `-Window`
 ([Screenshot.ps1](TOOLS.md#screenshotps1)).
 
 ### Report a failure from a gem
 
-A gem that records passes reports a failure in its `Render`:
+`GpuResources` reports what a step asks it for, so a step does not report these failures again. The step reads
+`RenderFrame.LacksResource` after its asks, and returns for this frame when it is true:
+
+- A resource that was not made shows as `<Gem> lacks a resource`.
+- A shader that failed to build shows as `<Gem> lacks a shader`, from `GpuResources.IsReady`.
+- An upload that the upload ring has no room for shows as `Uploads are dropped`.
+
+A gem that records passes reports a failure of its own in its `Render`, such as a material that it cannot draw:
 
 1. Call `RenderFrame.Fail` with a `RenderFailure` kind, a short constant text for the picture, and the reason for
    the log.
@@ -59,7 +64,7 @@ A gem that records passes reports a failure in its `Render`:
 
 Do not stop the gem for the rest of the run, and do not log the failure yourself. The graph logs it once.
 
-Core reports two failures itself, each as a line of the banner:
+Core reports two more failures itself, each as a line of the banner:
 
 - A gem whose step takes an input that no listed gem makes.
 - A gem that threw in `Render`. Core runs that step again after a pause of a few seconds.
@@ -123,7 +128,7 @@ An agent captures and reads a capture with two scripts, and needs no install but
 tools/Scripts/Capture.ps1 -View cabin-wall -Hour 12                 # prints the path of the .rdc
 tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask actions       # each event id, its name and its targets
 tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask textures      # each texture by Magic's name
-tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask pixel -X 800 -Y 450 -Texture Visibility
+tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask pixel -X 800 -Y 450 -Texture Final
 tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask event -Event <id>
 ```
 
@@ -134,9 +139,16 @@ captures one settled frame. `ReadCapture.ps1` runs `tools/Reference/RenderDoc.py
 What it can and cannot tell:
 
 - The pixel history lists the draws, clears and copies that wrote a pixel, with the value before and after, and the
-  test that rejected a draw (depth, back face, scissor). Magic writes its HDR picture, its GBuffer and most other
-  textures from compute shaders, which the history of RenderDoc on Vulkan does not list. Use it on the `Visibility`
-  buffer, the depth and the swapchain.
+  test that rejected a draw (depth, back face, scissor). The history of RenderDoc on Vulkan does not list a write
+  from a compute shader. Use it on the textures that draws write: the G-buffer (`Normal`, `Motion`, `Albedo`,
+  `Metallic`, `Emission`), `Depth`, `Final` and the swapchain.
+- `-Texture` takes the name of a texture, or a part of a name. A whole name comes before a part, and case does not
+  count: `Depth` reads `Depth`, not `Depth pyramid`. If more than one name holds the part, the script stops and
+  lists those names. `textures` lists all the names.
+- A texture that lives only in a frame, as each of these targets, is in the capture one time for each frame in
+  flight, each time under the same name. The script reads the one that the most events of the captured frame
+  write. Its first line then says which one it read, and how many events write each of the others.
+- For a depth texture, the history shows the depth and not a colour.
 - `event` lists the targets of an event and the descriptors that its shaders use statically. A shader that reads
   the bindless heap reads more than RenderDoc lists.
 
@@ -144,10 +156,10 @@ The recipes, each from the [rendering skill](skills/rendering/SKILL.md)'s Verifi
 
 | Fault | Read |
 | --- | --- |
-| An object that does not show | `pixel` on `Visibility` at the object: no draw is a culling or a missing instance; a rejected draw names the test that failed |
+| An object that does not show | `pixel` on a target of the prepass, as `Metallic`, at the object: no draw is a culling or a missing instance. A rejected draw names the test that failed |
 | A wrong colour or light | `textures`, then `Probe.py` on the HDR frame of the run, and the pass that writes the term: `actions` gives its event, `event` its targets |
 | A shadow that does not fit | `actions` for the passes of the sun's shadow, then `event` on each, to see what it writes |
-| One pixel that is wrong | `pixel` on `Visibility` and on the depth, then the passes after the event that last wrote it |
+| One pixel that is wrong | `pixel` on `Final` and on the depth, then the passes after the event that last wrote it |
 
 ## ImGuiDebugUI
 
@@ -171,7 +183,9 @@ that takes `IDebugUI` after this gem.
 - The setting of the gem, `Debug.UiScale`, is in `ImGuiDebugUISettings`. `query Debug` lists it.
 - Without a gem that provides `IInput`, you cannot click or type in the UI. Without a gem that provides `IClipboard`,
   you cannot copy or paste.
-- The UI draws nothing until its shaders compile.
+- The UI draws nothing while its shaders build. When a shader of the UI or one of its buffers failed, the banner shows
+  `ImGuiDebugUI lacks a shader` or `ImGuiDebugUI lacks a resource`, and the UI tries again in the next frame
+  ([Report a failure from a gem](#report-a-failure-from-a-gem)).
 
 ## DebugTools
 
@@ -215,8 +229,10 @@ second. A gauge shows its last value.
 
 A reference view is a fixed camera in a sample project, with hours and named points, where Magic's light is measured
 against a render of the same scene in Blender Cycles. The hours and the points are in
-`tools/Scripts/ReferenceViews.json`, under the view's name. The cabin of the MountainCabin sample holds every view. The
-faults that these pictures must reject are in the [rendering skill](skills/rendering/SKILL.md).
+`tools/Scripts/ReferenceViews.json`, under the view's name. The Cabin domain of the MountainCabin sample holds each
+view that names no domain. A view of another domain names it in its `domain` field
+([Tools](TOOLS.md#visualtestsps1)). The faults that these pictures must reject are in the
+[rendering skill](skills/rendering/SKILL.md).
 
 The Blender add-on in `tools/Blender/magic_domain` builds the scene from the files that Magic loads: the domain's
 prefabs at their chunk corners, their models, the materials and their textures, the planar texture coordinates that
@@ -254,10 +270,10 @@ File > Import > Magic (.magic), which the reference renders use, and File > Expo
 domain back. How to build its zip and install it, what the import makes and what the export writes and skips, are in
 [its README](../tools/Blender/README.md).
 
-Each view's camera is posed by an entity of the domain's `globals.prefab` with only a `Transform` and the tag
-`render-reference`, named `ReferenceView.<Name>`. Magic finds that entity by its tag, and the Blender scene gets the
-pose that Magic found, so the two cameras stand in the same place. A tagged entity that no view names, and a view whose entity is not tagged, both
-end a run with a message that names it.
+Each view's camera is posed by an entity of the `globals.prefab` of the view's domain, with only a `Transform` and the
+tag `render-reference`, named `ReferenceView.<Name>`. Magic finds that entity by its tag, and the Blender scene gets
+the pose that Magic found, so the two cameras stand in the same place. In each domain that a view names, a tagged
+entity that no view names, and a view whose entity is not tagged, both end a run with a message that names it.
 
 A tool reads the scene from the engine, not from the asset files. The commands that print what the engine knows, and
 how to get their JSON from a headless run, are in
@@ -284,9 +300,9 @@ To run every visual test:
 3. Read the paths it prints. Open the report page, then look at each picture at full size.
 
 Magic loads one time for each project and hour, and each load waits for a free run slot. It takes every view of that
-hour in the load, and the comparison measures them as soon as the load ends. Before each view it opens the domain
-again, which clears the light that the renderer keeps in world space, so no job carries light over from the one
-before. Its window is pinned to the size of `picture` in `tools/Scripts/VisualTests.json`, which is the size the
+hour in the load, and the comparison measures them as soon as the load ends. Before each view it opens the view's
+domain again, which clears the light that the renderer keeps in world space, so no job carries light over from the
+one before. Its window is pinned to the size of `picture` in `tools/Scripts/VisualTests.json`, which is the size the
 references are rendered at, so that a run on any display measures the same picture. Give `-Validate` to run it with
 Vulkan validation and sync validation on: the log row then counts each validation error, and a run that did not
 validate stops.
@@ -398,10 +414,17 @@ opposite it.
 These cannot be the same in the two pictures, so a difference there can come from the tool:
 
 - The flicker of the fire and the lantern. Cycles uses their set intensity.
-- Magic's visible sun disc, which the air dims to a twentieth. The sun lamp's disc is the one that softens Magic's
-  shadow of the sun (`SHADOW_DISC_DEGREES`), so the edges of the shadows are the same width.
-- The moon disc and the stars, which Magic does not draw.
-- A light that asks for no shadow. The renderer casts its shadow anyway, and the tool does the same.
+- The effects of a `PostProcessing`, everywhere or in a volume, such as an ambient light or a volume that keeps the
+  light of the sky out. The tool builds none of them, so the fill light in such a volume differs.
+- The disc of the sun and of the moon, which Magic draws and the tool does not. The sun lamp has the angle across
+  that softens Magic's shadow of the sun (`SHADOW_DISC_DEGREES`).
+- The light of the sun through the air. The tool dims the sun lamp by the transmittance of the air
+  (`air_transmittance`), and Magic does not.
+- The shadow of a pane of glass. The pane of the tool dims the light behind it. A material of Magic that is not
+  opaque or masked casts no shadow, unless its `CastsShadows` says that it does.
+- The stars, which Magic does not draw.
+
+A renderer, a point light or a rect light with `IsShadowless` casts no shadow in the tool, as in Magic.
 
 The window glass is not one of these. The reference's grey frosted pane is what Magic's own `Glass` material asks
 for, and Magic's clear pane is the one that differs.
@@ -412,12 +435,14 @@ To add a view:
    domain's `globals.prefab`. A positive pitch turns the camera down.
 2. Add the view to `ReferenceViews.json`: its name, its project, that entity's name, its hours and its named
    points. The vertical field of view is always 60 degrees.
-3. Render its references: `tools/Scripts/UpdateReferences.ps1 -View <name>`.
+3. If the domain is not the one that the project opens first, add its name to the view as `"domain": "<name>"`.
+4. Render its references: `tools/Scripts/UpdateReferences.ps1 -View <name>`.
 
 A view's data can also hold:
 
 | Key | What it does |
 | --- | --- |
+| `"domain": "<name>"` | The view is in the domain of that name, as `open <name>` takes it, and not in the domain that the project opens first. Each tool opens that domain for the view |
 | `"strafe": {"meters": <m>, "seconds": <s>}` | The camera glides that far along its own right axis in that time, which uncovers what nearer things hid |
 | `"walk": {"meters": <m>, "seconds": <s>, "frames": <n>}` | The camera settles that far behind the view and walks forward to its pose in that time, with the Glide script's forward speed. It takes n frames spread over the walk, for the eye, and then the held frames of a move. A view inside a room walks in through its door |
 | `"jump": {"meters": <m>}` | The camera settles that far in front of the view, then goes back in one frame: the jump's settle row shows what lags a sudden move |
@@ -427,8 +452,11 @@ A view's data can also hold:
 To add a point, add its name and its world position to the view. The tool projects it through the view's camera on
 each run, so the point stays on the same surface at any resolution. Keep a point off the glass and off the doorway. A
 point that falls outside the picture at any of the three camera angles is an error, not a measurement.
-To find the world position of a pixel, take a screenshot with the `Depth` debug view and
-`View.DepthViewFar` set. Then run `tools/Reference/Compare.py` with the view, its pose, `--pick <x> <y>` and `--depth <screenshot>`.
+To find the world position of a pixel, take a screenshot with the `Output.Depth` debug view. Then run
+`tools/Reference/Compare.py` with the view, its pose, `--pick <x> <y>` and `--depth <screenshot>`. The view is linear
+from white at the camera to black at `View.DepthViewFar`, and a picture holds 256 steps of it. Thus a smaller
+`View.DepthViewFar` gives a more accurate position. If the run does not use the default of 100, give the value with
+`--far`.
 
 ## Measuring
 

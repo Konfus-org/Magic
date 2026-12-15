@@ -69,8 +69,7 @@ def keep_passes(path):
 def magic_albedo(png):
     """The linear albedo from a screen picture of Magic's Albedo view, which encodes it for the screen with the sRGB
     curve. A PNG's pixels come in as they are stored, so the curve is undone here."""
-    encoded = Photograph.read_image(png, 'Non-Color')
-    return np.where(encoded <= 0.04045, encoded / 12.92, ((encoded + 0.055) / 1.055) ** 2.4)
+    return Photograph.decode_srgb(Photograph.read_image(png, 'Non-Color'))
 
 
 def magic_normal(png):

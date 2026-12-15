@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A gem: Magic loads it from Gems/PostProcessing/PostProcessing.dll when a project lists PostProcessing. -->
+  <PropertyGroup>
+    <!-- Shown beside the gem as Magic starts it. -->
+    <Description>The effects of the world's volumes and the post effects, ported from Bevy: the point effects of each volume, such as the one that dims the sky's light inside a building, the eye's adaptation from a histogram of the picture's light, the bloom of bright light, and the AgX tonemap, from the HDR picture of each view to the picture for the display.</Description>
+    <Version>1.0.0</Version>
+    <Authors>Konfus</Authors>
+    <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its interfaces. -->
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+    <!-- The G-buffer that the gem reads, and the table of the tonemap, which the renderer gem's importer reads: Magic
+         gives the gem the renderer gem's copy, which the project lists. -->
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/DeferredRendering/DeferredRendering.csproj"
+      Private="false"
+    />
+  </ItemGroup>
+</Project>

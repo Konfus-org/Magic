@@ -10,7 +10,8 @@
    gem that calls a C library, add `--native` and its options
    ([A gem that calls a C library](../../TOOLS.md#a-gem-that-calls-a-c-library)).
 3. **Write the gem** as [Gems, hooks and services](../../CODE_STANDARDS.md#gems-hooks-and-services) says:
-   - A `public sealed class EntryPoint : IGem`, with only the hooks that it needs.
+   - A `public sealed class EntryPoint : IGem`, with only the hooks that it needs. A gem with one part and no
+     other state has no `EntryPoint`: the part implements `IGem`.
    - A constructor that gets what the gem needs and makes its parts.
    - A public get-only property for each part.
    - `Dispose`, which stops the parts.

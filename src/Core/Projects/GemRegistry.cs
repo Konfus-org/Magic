@@ -5,7 +5,7 @@ using System.Reflection;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
-using Magic.Graphics;
+using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Utils;
@@ -116,7 +116,8 @@ internal static class GemRegistry
             );
 
             // Each part is its property's value on the made gem. Settings are the exception: the gem is made with
-            // them, as set before over their defaults.
+            // them, as set before over their defaults. The gem's own class is a part that is already a service.
+            providers[gem.Type] = gem;
             foreach (PropertyInfo part in gem.Parts)
             {
                 Type type = part.PropertyType;
@@ -253,7 +254,8 @@ internal static class GemRegistry
 
         List<PropertyInfo> parts = [.. gem.GetProperties(BindingFlags.Public | BindingFlags.Instance)];
         List<Type> provides = [];
-        foreach (Type contract in parts.SelectMany(part => part.PropertyType.GetInterfaces()))
+        IEnumerable<Type> types = parts.Select(part => part.PropertyType).Prepend(gem);
+        foreach (Type contract in types.SelectMany(type => type.GetInterfaces()))
         {
             if (!_hostContracts.Contains(contract.IsGenericType ? contract.GetGenericTypeDefinition() : contract))
                 provides.Add(contract);

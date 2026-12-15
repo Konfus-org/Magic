@@ -3,22 +3,22 @@
 // Bevy v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source: the material evaluates the normal-mapped normal and the alpha for any material shader, and
-// the normal, the motion vector and Bevy's deferred gbuffer are always written. The gbuffer is
+// the normal, the motion and Bevy's deferred gbuffer are always written. The gbuffer is
 // deferred_gbuffer_from_pbr_input's of crates/bevy_pbr/src/deferred/functions.wesl, unpacked into targets of floats:
-// its first word (the base colour in sRGB and the perceptual roughness), its second (the emissive light, in the
-// view's picture, with the exposure applied) and its third (the reflectance, the metallic and the occlusion), with no
-// clearcoat. Its normal is the normal prepass's, and its one flag, porous, is that target's alpha. A failure
-// flashes over the surface here, as the deferred lighting has no instance. Bevy's MAY_DISCARD shader def is an entry
-// point of its own for a masked material, so that the prepass of an opaque one never discards and keeps the early
-// depth test.
+// its first word (the base colour in sRGB and the perceptual roughness), its second (the emissive light, with the
+// exposure applied) and its third (the reflectance, the metallic and the occlusion, and the diffuse transmission,
+// which Bevy's does not hold), with no clearcoat. Its normal is the normal prepass's, and its one flag, porous, is
+// that target's alpha. A failure flashes over the surface here, as the deferred lighting has no instance. Bevy's
+// MAY_DISCARD shader def is an entry point of its own for a masked material, so that the prepass of an opaque one
+// never discards and keeps the early depth test.
 module "DeferredRendering/Prepass";
-import Core.Heap;
 import Material.IMaterial;
-import Scene.MaterialSurface;
-import Scene.View;
-import Scene.Scene;
+import Surface.MaterialSurface;
+import View.View;
+import World.World;
 import Shading.Mesh;
-import Shading.GBuffer;
+import DeferredRendering.Shading;
+import DeferredRendering.GBuffer;
 
 [shader("pixel")]
 public PrepassTargets DrawPrepassPixel<TMaterial : IMaterial>(MeshVaryings in, bool is_front : SV_IsFrontFace)
@@ -35,15 +35,15 @@ public PrepassTargets DrawMaskedPrepassPixel<TMaterial : IMaterial>(MeshVaryings
 
 PrepassTargets Prepass<TMaterial : IMaterial>(MeshVaryings in, bool is_front, bool may_discard)
 {
-    DrawConstants constants = LoadDrawConstants();
-    GpuView view = LoadView(constants);
-    SceneConstants scene = LoadScene(constants);
-    GpuInstance instance = scene.instances[in.instance_index];
-    MaterialSurface surface = EvaluateMaterial<TMaterial>(view, scene, instance, in, is_front);
+    ShadingConstants constants = LoadShadingConstants();
+    GpuView view = LoadView(constants.draw);
+    WorldConstants world = LoadWorld(constants.draw);
+    GpuInstance instance = world.instances[in.instance_index];
+    MaterialSurface surface = EvaluateMaterial<TMaterial>(view, world, instance, in, is_front);
 
     // Bevy's prepass_alpha_discard of a masked material.
     if (may_discard && IsCutOut(surface))
         discard;
 
-    return WritePrepass(constants, view, scene, instance, in, surface);
+    return WritePrepass(constants, view, world, instance, in, surface);
 }

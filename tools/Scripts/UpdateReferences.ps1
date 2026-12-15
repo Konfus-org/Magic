@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-Renders the Blender Cycles reference of each view of the cabin scene and stores it in the repository. This is the one
-script that runs Cycles.
+Renders the Blender Cycles reference of each view of ReferenceViews.json and stores it in the repository. This is the
+one script that runs Cycles.
 
 .DESCRIPTION
-A view's camera is an entity of the domain with the tag render-reference, and its hours and its named points are in
-ReferenceViews.json beside this script, keyed by the view's name. Magic resolves that entity's pose; this script
+A view's camera is an entity of the view's domain with the tag render-reference, and its hours and its named points
+are in ReferenceViews.json beside this script, keyed by the view's name. The view's domain is the one that its
+project opens first, or the one that its 'domain' field names. Magic resolves that entity's pose; this script
 gives it to Blender with the job and keeps it in the manifest, so the pose has one source. The reference of a view
 and hour is tools/Reference/References/<view>-<hour>.exr, a linear HDR picture, with its mask beside it and a
 preview picture under tools/Reference/Previews. The manifest of that folder holds what each reference was rendered from.
@@ -114,9 +115,10 @@ $manifest = Read-ReferenceManifest
 # With -Masks, the masks of each chosen view, at the pose of its first hour, and no picture. Every hour of a view masks
 # the same pixels.
 if ($Masks) {
-    foreach ($project in @($views | ForEach-Object { $_.project } | Sort-Object -Unique)) {
+    # One build of the scene holds one domain, so the views of each domain get a run of Blender of their own.
+    foreach ($world in @($views | ForEach-Object { Get-ViewWorld $_ } | Sort-Object -Unique)) {
         $list = Join-Path (Get-WorkRoot) 'UpdateReferences-masks.json'
-        Write-JsonList $list @($views | Where-Object { $_.project -eq $project } | ForEach-Object {
+        Write-JsonList $list @($views | Where-Object { (Get-ViewWorld $_) -eq $world } | ForEach-Object {
             $at = @(Get-ViewHours $_ $asked)[0]
             $paths = Get-ReferencePaths $_.name $at
             $pose = Get-ReferencePose $_.name $at
@@ -199,7 +201,7 @@ foreach ($each in $views) {
             WithPasses = $withPasses
             # The pose poses Blender's camera and goes into the manifest, so that a test sets Magic's camera to
             # the pose of its own reference.
-            Pose  = Get-ViewPose $each.project $each.entity
+            Pose  = Get-ViewPose $each
         })
     }
 }
@@ -208,12 +210,12 @@ if ($jobs.Count -eq 0) {
     exit 0
 }
 
-# One build of the scene renders every reference of its project, which is most of the time of a run.
+# One build of the scene renders every reference of its domain, which is most of the time of a run.
 $started = Get-Date
-foreach ($project in @($jobs.View.project | Sort-Object -Unique)) {
-    $here = @($jobs | Where-Object { $_.View.project -eq $project })
-    Write-Output ("Rendering $($here.Count) reference(s) of $project at $($size -join ' x '), $Samples samples, " +
-        'from one build of the scene.')
+foreach ($world in @($jobs | ForEach-Object { Get-ViewWorld $_.View } | Sort-Object -Unique)) {
+    $here = @($jobs | Where-Object { (Get-ViewWorld $_.View) -eq $world })
+    Write-Output ("Rendering $($here.Count) reference(s) of the domain $(Get-ViewDomain $here[0].View) of " +
+        "$($here[0].View.project) at $($size -join ' x '), $Samples samples, from one build of the scene.")
     $list = Join-Path (Get-WorkRoot) 'UpdateReferences-jobs.json'
     # The masks of the sky and of the glass are of the view alone, because every hour of a view masks the same pixels,
     # so the first job of each view writes them and the others read them.

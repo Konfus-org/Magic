@@ -35,7 +35,7 @@ line. A typed option can omit the `--` at its start.
 ### Settings and properties
 
 - A setting of a gem has the path `Category.Member`, as in `set View.Resolution 2560 1440`. The words after it
-  are members of its value, as in `query Scene.Sun.Direction`. A key is not case sensitive.
+  are members of its value, as in `query Sky.Sun.Direction`. A key is not case sensitive.
 - `query settings` lists all the settings, and `query Rendering` lists one category. Each row tells whether the
   setting is read-only and whether it is saved.
 - `save settings` keeps the settings that are not at their defaults, for this user. Magic opens the project with
@@ -58,8 +58,8 @@ run left it.
 - Magic gives the path `App`, with `ShouldExitOnError` and `Verbosity`.
 - The shared gem of the samples gives the path `Day`. `set Day.Hour 12` holds the sun of each day cycle at that
   hour, and the moon 12 hours from it.
-- Magic gives the path `Scene`. `query Scene.Sun` prints the light that lights the world, by the rule of the
-  scene step: the direction towards it, its illuminance in lux, and its mode. `query Scene.SkyBrightness` prints the
+- The `Sky` gem gives the path `Sky`. `query Sky.Sun` prints the light that lights the world, by the rule of the
+  world step: the direction towards it, its illuminance in lux, and its mode. `query Sky.Brightness` prints the
   factor of the light of the sky.
 
 The sun and the brightness are as the world holds them at the call. To read a different hour, first hold the day
@@ -133,6 +133,12 @@ prints the settings of a category or a key, or the value on each entity that the
 - `query world` prints the domains of the world and how many entities it holds.
 - `query gems` prints each gem that the run started.
 - `query gpu` prints the GPU that draws. The GPU provider adds this subject.
+- `query resources` prints what Core keeps on the GPU by name:
+  - `textures`, `buffers` and `samplers`, the count of each.
+  - `frameUploads` and `frameUploadBytes`, the uploads of the last frame.
+  - `uploads`, for each resource that got an upload: `bytes` since it was made, and `frameBytes` in the last frame.
+    A pool, such as `World vertices`, also has `usedBytes`: the bytes of it that hold content. A pool keeps its
+    buffer while a part of it is in use, so `usedBytes` shows what unloaded.
 - `query vram` prints the memory that the GPU resources hold, and the bytes of each resource by name, largest first.
   The GPU provider adds this subject. The memory has these parts:
   - `vramBytes`, the blocks in device-local heaps, and `hostBytes`, the blocks in the heaps of system RAM.

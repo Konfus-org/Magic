@@ -16,23 +16,33 @@
 # lamps, the sun and the sky. These cannot be the same, so a difference at one of them can come from this add-on and
 # not from Magic:
 #
-# - The sun's disc. Magic draws it over its solid angle and then dims it to a twentieth (Atmosphere.slang, "* 0.05"),
-#   which no physical disc does. This add-on draws no disc, so the sun in frame is black here and bright in Magic.
-# - The sky's colour. Magic's sky is its own air, scaled by the light's colour times its intensity. Blender's sky is
-#   Blender's air, and only its brightness can be set, so its tint at a low sun and at night is its own. The brightness
-#   here is the light's brightest channel. Magic scales the sky the camera sees by all three (Atmosphere.slang's
-#   Evaluate) and the sky's light on the ground by the red one alone (Scene/Lights.slang's GetOpenSkyRadiance), which
-#   under the moon's blue light is 1.33 times apart.
-# - A point light near its bulb. Magic takes the distance to the bulb's centre, no nearer than its radius; Cycles
-#   takes the distance to a point on the bulb's face. Past about ten radii the two agree to under a percent.
-# - The soft edge of a shadow. Magic aims every shadow ray through a disc of one degree, about four times the sun's own
-#   (Scene/Lights.slang), and this add-on gives the sun lamp the same two degrees across, for the sun and for the moon.
+# - The disc of the sun and of the moon. Magic draws it in the light's luminance, which is its illuminance over the
+#   solid angle of the disc (Sky/ProceduralSky.slang). This add-on draws no disc, so the sun in frame is black here and
+#   bright in Magic.
+# - The sky's colour and brightness. Magic's sky is the colours of the sky material, times 30 000 nits, the Sky
+#   component's brightness and the luminance of the light over that of the full sun (Renderer.cs of the Sky gem).
+#   Blender's sky is Blender's air, and only its brightness can be set, so its tint is its own. The brightness here is
+#   the light's brightest channel times the Sky component's brightness (lights.sky_strength).
+# - The light of the sun through the air. This add-on dims the sun lamp by the transmittance of the Earth's air
+#   (lights.air_transmittance). Magic does not: its light is the colour of the light times its intensity, and nothing
+#   when the light is below the horizon (Sun.cs, Pick).
+# - A point light near its bulb. Magic takes the distance to the bulb's centre (DeferredRendering/PbrLighting.slang);
+#   Cycles takes the distance to a point on the bulb's face. Past about ten radii the two agree to under a percent.
+# - The reach of a rect light. Magic fades the light of the whole rectangle by the distance from the surface to the
+#   centre of the rectangle (Bevy's getRangeFalloff, DeferredRendering/PbrLighting.slang). Cycles fades each ray of the
+#   area lamp by the ray's own length, from the surface to a point of the rectangle (lights.place_rect_light), so the
+#   fade is not one value for the whole rectangle.
+# - The shadow of a rect light. Magic casts it from the centre of the rectangle, as a point light's, and softens it as a
+#   disc with the area of the rectangle does (LightRows.cs of DeferredRendering, ToRect). Cycles traces a shadow ray to
+#   each point of the rectangle, so its shadow is softer along the long side of the rectangle.
+# - The soft edge of a shadow. Magic draws its shadows with shadow maps, and softens the sun's by the angle of the sun
+#   (ShadowMaps/Shadows.slang). Cycles traces each shadow. This add-on gives the sun lamp the same angle across
+#   (lights.SHADOW_DISC_DEGREES), for the sun and for the moon.
+# - The shadow of a pane of glass. A material of Magic that is not opaque or masked casts no shadow, unless it says
+#   that it does (Material.CastsShadows). The pane here dims the light behind it (materials.build_glass).
 # - The flicker of the fire and the lantern. A script drives it each frame in Magic; the light here is the one in the
 #   prefab.
-# - The moon's disc and the stars. Magic draws neither, although DirectionalLight.cs says the sky draws the moon full,
-#   so neither does this add-on.
-# - The transmittance of the air. Magic reads it from a table of 256 by 64 and interpolates; this add-on integrates it
-#   in the 40 steps that the table's own entries are made in (Atmosphere.slang, GetAirTransmittance).
+# - The stars. Magic draws none, so neither does this add-on.
 import math
 import os
 import sys

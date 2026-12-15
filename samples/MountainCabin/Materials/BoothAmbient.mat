@@ -1,0 +1,12 @@
+{
+    // The ambiance of the Volumes domain's booth: a low fixed floor for the ambient light, so that the rect lights
+    // give most of the light inside.
+    "shader": { "id": 413625582069023753 },
+    "params": {
+        "color": { "r": 1, "g": 1, "b": 1, "a": 1 },
+        "luminance": { "x": 0 },
+        "share": { "x": 0 },
+        "floor": { "x": 150 },
+        "ceiling": { "x": 150 }
+    }
+}

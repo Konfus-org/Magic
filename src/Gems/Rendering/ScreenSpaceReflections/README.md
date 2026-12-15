@@ -7,13 +7,13 @@ The ScreenSpaceReflections gem adds Bevy's screen-space reflections to each view
 
 `Renderer` has two steps. Each runs one time for each view.
 
-- `IRender<SsrRayInputs, SsrRays>` takes the `GBuffer` and the `DrawnSurfaces`. In `RenderStage.Lighting`,
-  before the light pass, `cs_ssr_rays` marches each pixel's ray and keeps where it hits in the `SsrRays` record. It
-  also writes Core's image `SurfaceImages.EnvironmentVisibility`: it scales the specular channel by what the
-  rays miss, Bevy's `1 - (1 - miss) * fade`, and writes 1 in the layers of the transparency.
-- `IRenderFrom<SsrInputs>` takes the view, its `LitPicture` and the `SsrRays`. In `RenderStage.Reflections`, after the
-  opaque surfaces and the sky and before the surfaces that light goes through, `cs_ssr` copies the lit picture and
-  adds the light at each hit to it.
+- `IRender<GBuffer, SsrRays>` takes the `GBuffer`. In `DeferredStage.Lighting`,
+  before the light pass, `MarchReflectionRays` marches each pixel's ray and keeps where it hits in the `SsrRays`
+  record. It also writes the renderer's image `SurfaceImages.EnvironmentVisibility`: it scales the specular channel
+  by what the rays miss, Bevy's `1 - (1 - miss) * fade`, and writes 1 in the layers of the transparency.
+- `IRenderFrom<SsrInputs>` takes the `GBuffer` and the `SsrRays`. In `DeferredStage.Reflections`, after the opaque
+  surfaces and the sky and before the surfaces that light goes through, `AddReflections` copies the lit picture
+  (`GBuffer.Final`) and adds the light at each hit to it.
 
 The prepass writes the fields of Bevy's deferred gbuffer that the pass reads, in two RGBA8 targets: the base colour in
 sRGB and the perceptual roughness, then the reflectance, the metallic and the occlusion.
@@ -41,5 +41,5 @@ The other pixels, and the layers of the transparency, keep the sky's specular li
 
 The gem has no settings. `Renderer` keeps Bevy's defaults as constants: `MinPerceptualRoughness`
 0.08, `MinPerceptualRoughnessFullyActive` 0.12, `MaxPerceptualRoughnessStartsToFade` 0.55, `MaxPerceptualRoughness`
-0.6, `Thickness` 0.25 m, `LinearSteps` 10, `LinearMarchExponent` 1, `BisectionSteps` 5, and the
-secant method. The reflections do not fade at the edges of the screen.
+0.6, `Thickness` 0.25 m, `LinearSteps` 10 and `BisectionSteps` 5. The shader keeps Bevy's other defaults: a march
+with an exponent of 1, and the secant method. The reflections do not fade at the edges of the screen.

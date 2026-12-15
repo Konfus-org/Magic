@@ -3,11 +3,11 @@
 Captures one frame of a reference view at an hour with RenderDoc, and prints the path of the capture file.
 
 .DESCRIPTION
-Starts Magic through RenderDoc (Screenshot.ps1 -RenderDoc), stops the player's own turn, puts the camera at the view
-with the `view` console command, holds the day at the hour, waits for the picture to settle and runs `render-doc`. The
-capture file goes to the Captures folder beside Magic. Read it with tools/Scripts/ReadCapture.ps1, or open it in
-RenderDoc. Needs RenderDoc (renderdoc.org), which the user installs, a build, and a project that lists the RenderDoc
-gem.
+Starts Magic through RenderDoc (Screenshot.ps1 -RenderDoc), opens the view's domain when it is not the one that the
+project opens first, stops the player's own turn, puts the camera at the view with the `view` console command, holds
+the day at the hour, waits for the picture to settle and runs `render-doc`. The capture file goes to the Captures
+folder beside Magic. Read it with tools/Scripts/ReadCapture.ps1, or open it in RenderDoc. Needs RenderDoc
+(renderdoc.org), which the user installs, a build, and a project that lists the RenderDoc gem.
 
 .PARAMETER View
 The reference view, as cabin-wall.
@@ -42,13 +42,17 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'ReferenceLib.ps1')
 . (Join-Path $PSScriptRoot 'CaptureLib.ps1')
+. (Join-Path $PSScriptRoot 'RunLib.ps1')
 
 $settings = Read-Json (Join-Path $PSScriptRoot 'VisualTests.json')
 $viewJson = Get-ReferenceViews @($View)
 $project = $viewJson.project
 # A view's own field of view, else the one of every view, as the visual tests pose it.
 $fieldOfView = if (Test-Field $viewJson 'fieldOfView') { $viewJson.fieldOfView } else { $settings.fieldOfView }
-$commands = @(
+# `open` returns before the domain is in, so the commands wait for it to load and to draw.
+$opens = @(Get-OpenCommands $project (Get-ViewDomain $viewJson))
+if ($opens.Count -gt 0) { $opens += 'wait drawn' }
+$commands = $opens + @(
     (Get-MoveCommand $settings.scene 0 0),
     "view $View",
     "set player.camera.fov $(Format-Number $fieldOfView)",
@@ -62,11 +66,12 @@ $output = & (Join-Path $PSScriptRoot 'Screenshot.ps1') -Configuration $Configura
     -AllowErrors -Size $settings.picture.width, $settings.picture.height -Project $project -RenderDoc $RenderDoc `
     -Commands $commands 6>&1
 # Screenshot.ps1 ends each run with a screen picture, which a capture does not need.
-$output | ForEach-Object { "$_".Trim() } | Where-Object { $_.EndsWith('.png') -and (Test-Path $_) } |
+Select-ScreenshotPath @($output | ForEach-Object { "$_" }) (Get-MagicPath $Configuration) |
     Remove-Item -Force -ErrorAction SilentlyContinue
 $written = @($output | ForEach-Object { "$_" } | Where-Object { $_ -match 'RenderDoc wrote the capture' })
 if ($written.Count -eq 0) {
     $output | ForEach-Object { "$_" } | Where-Object { $_ -match 'RenderDoc|Error' } | Write-Output
     throw 'RenderDoc wrote no capture: see the lines above.'
 }
-$written | ForEach-Object { if ($_ -match '([A-Za-z]:[^ ]+\.rdc)') { Write-Output $Matches[1] } }
+# The line of the log ends with the place in the code that wrote it, in brackets, after the path.
+$written | ForEach-Object { if ($_ -match 'RenderDoc wrote the capture (.+\.rdc) \(') { Write-Output $Matches[1] } }

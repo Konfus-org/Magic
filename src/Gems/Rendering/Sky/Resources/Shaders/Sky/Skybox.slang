@@ -4,6 +4,8 @@
 // where the prepass found no surface.
 //
 // Changes from the source:
+// - The vertex stage is Core's full-screen triangle (DrawFullscreenVertex in Core/Output.slang), which is at depth 0 as
+//   Bevy's skybox_vertex is. The fragment reads only the position of it.
 // - The fragment evaluates Godot's sky (Sky/ProceduralSky.slang) along the ray, with the light's disc, where Bevy
 //   samples a cube texture. So the disc is as sharp as the view's pixels.
 // - Magic's sky has no rotation, so Bevy's skybox transform is left out, and its world directions are those of the sky
@@ -13,9 +15,8 @@
 // - The view and the sky's constants come from the heap: the pass header holds the sky's constants in x and the view's
 //   row in y.
 module "Sky/Skybox";
-import Core.Heap;
 import Core.Pass;
-import Scene.View;
+import View.View;
 import Sky.ProceduralSky;
 
 public struct VertexOutput
@@ -23,32 +24,11 @@ public struct VertexOutput
     public float4 position : SV_Position;
 }
 
-//  3 |  2.
-//  2 |  :  `.
-//  1 |  x-----x.
-//  0 |  |  s  |  `.
-// -1 |  0-----x.....1
-//    +---------------
-//      -1  0  1  2  3
-//
-// The axes are clip-space x and y. The region marked s is the visible region.
-// The digits in the corners of the right-angled triangle are the vertex
-// indices.
-[shader("vertex")]
-VertexOutput skybox_vertex(uint vertex_index : SV_VertexID)
-{
-    // See the explanation above for how this works.
-    float2 clip_position = float2(float(vertex_index & 1u), float((vertex_index >> 1u) & 1u)) * 4.0 - float2(1.0);
-
-    VertexOutput out;
-    out.position = float4(clip_position, 0.0, 1.0);
-    return out;
-}
-
+// Bevy's skybox_fragment.
 [shader("pixel")]
-float4 skybox_fragment(VertexOutput in) : SV_Target0
+float4 DrawSkyboxPixel(VertexOutput in) : SV_Target0
 {
-    PassHeader header = GetPassHeader();
+    GpuConstants header = GetPassHeader();
     SkyConstants sky = LoadConstants<SkyConstants>(header.x);
     GpuView view = LoadConstants<GpuView>(header.y);
     // Bevy's coords_to_ray_direction: in view space the camera is at the origin, so the ray goes along the position of

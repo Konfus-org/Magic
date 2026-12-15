@@ -1,5 +1,5 @@
 using Magic.Files;
-using Magic.Graphics;
+using Magic.Graphics.Shaders;
 using Magic.Platform;
 using Magic.Projects;
 using Magic.Threading;

@@ -246,7 +246,7 @@ Each rule comes from a fault that this project made, and names it. A rule holds 
   ([Noise at the screen's edges](FAULTS.md#noise-at-the-screens-edges)).
 - A history needs a clamp that keeps the mean, and a fast path that follows a change within a few frames
   ([Light that holds after a change](FAULTS.md#light-that-holds-after-a-change)).
-- Read the history where the surface was, by its velocity and the jitter's move. Feed it from the blend before any
+- Read the history where the surface was, by its motion and the jitter's move. Feed it from the blend before any
   filter ([Streaks and dashes in motion](FAULTS.md#streaks-and-dashes-in-motion)).
 - Count a history texel as the same surface by its depth and its normal
   ([Smearing and ghosting](FAULTS.md#smearing-and-ghosting)).

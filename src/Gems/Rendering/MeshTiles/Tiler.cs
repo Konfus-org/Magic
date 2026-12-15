@@ -6,6 +6,7 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -19,9 +20,9 @@ namespace Magic.MeshTiles;
 /// <remarks>
 /// <para>
 /// An entity is static when it has <see cref="Tag.Static"/>: it never moves, so its tiles may hold where it stands. A
-/// mesh whose world bounds fit in one tile is not cut. Each triangle goes to the tile that holds its centre, along the
-/// world's x and z, and each tile becomes a mesh of its own with the vertices that its triangles use. A tile keeps the
-/// material slot of its mesh.
+/// mesh whose triangles all have their centre in one tile is not cut. Each triangle goes to the tile that holds its
+/// centre, along the world's x and z, and each tile becomes a mesh of its own with the vertices that its triangles
+/// use. A tile keeps the material slot of its mesh.
 /// </para>
 /// <para>
 /// The levels of detail of the meshes keep each mesh's border (meshopt_SimplifyLockBorder), so the tiles do not crack
@@ -30,7 +31,7 @@ namespace Magic.MeshTiles;
 /// entity of the world draws it; a domain that loads again cuts its meshes again.
 /// </para>
 /// </remarks>
-public sealed class Tiler : Disposable, IHookIntoDomainLoading
+public sealed class Tiler : Disposable, IGem, IHookIntoDomainLoading
 {
     /// <summary>
     /// The most triangles that a node of tiles holds before it splits into its quarters, down to one tile.
@@ -45,7 +46,7 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
 
     /// <summary>
     /// The tiles along each side of a domain's chunk, so a tile is the chunk's size over this: 4 makes tiles of 32 m.
-    /// A mesh that fits in one tile is not cut.
+    /// A mesh whose triangles all have their centre in one tile is not cut.
     /// </summary>
     private const int TilesPerChunk = 4;
 
@@ -66,7 +67,7 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
     /// </summary>
     private readonly CancellationTokenSource _stop = new();
 
-    internal Tiler(Assets assets, World world, Threads threads)
+    public Tiler(Assets assets, World world, Threads threads)
     {
         _assets = assets;
         _world = world;
@@ -86,7 +87,7 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
         });
     }
 
-    public Task OnDomainReadAsync(ImmutableArray<ImmutableArray<IComponent>> entities, CancellationToken cancel)
+    public async Task OnDomainReadAsync(ImmutableArray<ImmutableArray<IComponent>> entities, CancellationToken cancel)
     {
         // An entity of a save draws its tiled model already, which only a cut in this run registers: the load waits
         // for its cut before the renderer prepares the models.
@@ -108,7 +109,8 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
                 drawnAlready.Add(tiling);
         }
 
-        return WaitForCutsAsync(drawnAlready);
+        // The load goes on when these cuts are done, also when one failed: the arrival logs each failed cut one time.
+        await ((Task)Task.WhenAll(drawnAlready)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     public async Task OnDomainArrivedAsync(CancellationToken cancel)
@@ -172,8 +174,8 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
             used.Add(new TileKey(source, _world.Get<Transform>(entity)));
         }
 
-        // A cut that no entity of the arrived world draws, or that failed, goes, with its tiled model's memory: a domain
-        // that loads again cuts its meshes again.
+        // A cut that no entity of the arrived world draws, or that failed, goes, with its tiled model's memory: a
+        // domain that loads again cuts its meshes again.
         foreach ((TileKey key, Task<Tiled> tiling) in cuts)
         {
             if (used.Contains(key))
@@ -187,12 +189,6 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
                 _tiled.Remove(key);
         }
     }
-
-    /// <summary>
-    /// Returns when <paramref name="cuts"/> are done, also when one failed: the arrival logs each failed cut one time.
-    /// </summary>
-    private static async Task WaitForCutsAsync(List<Task<Tiled>> cuts) =>
-        await ((Task)Task.WhenAll(cuts)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
     /// <summary>
     /// The source model and transform of an entity that is static and draws a model, and whether it draws its tiled
@@ -341,9 +337,9 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
     }
 
     /// <summary>
-    /// The quadtree node of <paramref name="side"/> tiles at <paramref name="x"/>, <paramref name="z"/>: one tile of all
-    /// the triangles of its <paramref name="cells"/> when they are few enough or the node is one tile, else its four
-    /// quarters.
+    /// The quadtree node of <paramref name="side"/> tiles at <paramref name="x"/>, <paramref name="z"/>: one tile of
+    /// all the triangles of its <paramref name="cells"/> when they are few enough or the node is one tile, else its
+    /// four quarters.
     /// </summary>
     private static void Join(
         List<(int X, int Z)> cells,
@@ -440,8 +436,8 @@ public sealed class Tiler : Disposable, IHookIntoDomainLoading
     private readonly record struct TileKey(Handle<Model> Model, Transform Transform);
 
     /// <summary>
-    /// A cut: the tiled model, and its registration, which the game thread disposes when no entity draws it. The default
-    /// is a mesh that needs no cut.
+    /// A cut: the tiled model, and its registration, which the game thread disposes when no entity draws it. The
+    /// default is a mesh that needs no cut.
     /// </summary>
     private readonly record struct Tiled(Handle<Model> Model, Subscription? Registration);
 }

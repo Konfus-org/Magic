@@ -1,7 +1,7 @@
 {
     "cabin-ceiling-12":  {
-                             "files":  "D53C84BCE00F9506",
-                             "scene":  "D0424FDC8D9454F4",
+                             "files":  "D5C6C3DE2FBC08A1",
+                             "scene":  "C46ECA390672EE72",
                              "pose":  {
                                           "position":  [
                                                            -3074.1,
@@ -17,8 +17,8 @@
                                       }
                          },
     "cabin-door-12":  {
-                          "files":  "2774C5F6408DD710",
-                          "scene":  "53CAD01BB9D11478",
+                          "files":  "CEBAFC77F87E60B1",
+                          "scene":  "23DE6C062EB62883",
                           "pose":  {
                                        "position":  [
                                                         -3075.731,
@@ -34,8 +34,8 @@
                                    }
                       },
     "cabin-fireplace-12":  {
-                               "files":  "DB74A366E18B18A2",
-                               "scene":  "50A9AAEAF34B2DFE",
+                               "files":  "B5D0C88EA0757299",
+                               "scene":  "863162BF3F919FE0",
                                "pose":  {
                                             "position":  [
                                                              -3073.889,
@@ -51,8 +51,8 @@
                                         }
                            },
     "cabin-fireplace-16":  {
-                               "files":  "06243E9DE47CC420",
-                               "scene":  "E409B3694DC70D77",
+                               "files":  "ADD3B1F1594B9AE2",
+                               "scene":  "98D679BA4257B5C3",
                                "pose":  {
                                             "position":  [
                                                              -3073.889,
@@ -68,8 +68,8 @@
                                         }
                            },
     "cabin-fireplace-22":  {
-                               "files":  "95F847B8B1686D0E",
-                               "scene":  "05A395F9D749909C",
+                               "files":  "51A3950D241F94D8",
+                               "scene":  "67B92C6283BEB9F7",
                                "pose":  {
                                             "position":  [
                                                              -3073.889,
@@ -85,8 +85,8 @@
                                         }
                            },
     "cabin-fireplace-8":  {
-                              "files":  "AEEB87EF411B139A",
-                              "scene":  "819000447EE13615",
+                              "files":  "1D26B39EA24CADA6",
+                              "scene":  "EBF2C6442F949230",
                               "pose":  {
                                            "position":  [
                                                             -3073.889,
@@ -102,8 +102,8 @@
                                        }
                           },
     "cabin-lantern-12":  {
-                             "files":  "14E293C09F771727",
-                             "scene":  "11C3D6A8E69B92CF",
+                             "files":  "07AC5F2B2BA67406",
+                             "scene":  "F337F2434DBE3DB8",
                              "pose":  {
                                           "position":  [
                                                            -3073.212,
@@ -119,8 +119,8 @@
                                       }
                          },
     "cabin-lantern-22":  {
-                             "files":  "45242AD717647E8A",
-                             "scene":  "BC2A1183FCA0C704",
+                             "files":  "602CB8E46FE179B0",
+                             "scene":  "DE109E1EB7FF5613",
                              "pose":  {
                                           "position":  [
                                                            -3073.212,
@@ -136,8 +136,8 @@
                                       }
                          },
     "cabin-outside-12":  {
-                             "files":  "CDC7437F71949F76",
-                             "scene":  "0811184DF7FB8BC5",
+                             "files":  "3DD1B0E376EF26B9",
+                             "scene":  "7D7CEAA6C0FEFC68",
                              "pose":  {
                                           "position":  [
                                                            -3067.484,
@@ -153,8 +153,8 @@
                                       }
                          },
     "cabin-outside-16":  {
-                             "files":  "56A278052D402A96",
-                             "scene":  "6F5CE5D7E9F1F3D8",
+                             "files":  "DECB832E65FBD170",
+                             "scene":  "18875E5CA70D096C",
                              "pose":  {
                                           "position":  [
                                                            -3067.484,
@@ -170,8 +170,8 @@
                                       }
                          },
     "cabin-outside-22":  {
-                             "files":  "0FABED369660C9A2",
-                             "scene":  "BCC6564D2B765F9D",
+                             "files":  "B047D16D973B6B16",
+                             "scene":  "0F2AB050160267E4",
                              "pose":  {
                                           "position":  [
                                                            -3067.484,
@@ -187,8 +187,8 @@
                                       }
                          },
     "cabin-outside-8":  {
-                            "files":  "B111C8771EADE248",
-                            "scene":  "D1B90261EA2F9D00",
+                            "files":  "C82840214E562C50",
+                            "scene":  "7E0D3396889CDF92",
                             "pose":  {
                                          "position":  [
                                                           -3067.484,
@@ -204,8 +204,8 @@
                                      }
                         },
     "cabin-room-12":  {
-                          "files":  "EE73B0801CB99613",
-                          "scene":  "3EEC147DF8D00C14",
+                          "files":  "B1EE18FB30AF3AD8",
+                          "scene":  "13CB720CA9B75AB0",
                           "pose":  {
                                        "position":  [
                                                         -3076.191,
@@ -221,8 +221,8 @@
                                    }
                       },
     "cabin-room-16":  {
-                          "files":  "B87B622E6D8A050D",
-                          "scene":  "DF18C109E1080E48",
+                          "files":  "B3FAFC6D3D9B3BC6",
+                          "scene":  "FC903D01FC282A8D",
                           "pose":  {
                                        "position":  [
                                                         -3076.191,
@@ -238,8 +238,8 @@
                                    }
                       },
     "cabin-room-22":  {
-                          "files":  "96C28581C11F2BCD",
-                          "scene":  "05E7746832279B14",
+                          "files":  "B6341B2898EA83F9",
+                          "scene":  "591010A03597EFEF",
                           "pose":  {
                                        "position":  [
                                                         -3076.191,
@@ -255,8 +255,8 @@
                                    }
                       },
     "cabin-room-8":  {
-                         "files":  "473193B9F135E18A",
-                         "scene":  "675461E00B2B8F1C",
+                         "files":  "B17CB589F0E9FF64",
+                         "scene":  "9179E7F54275426B",
                          "pose":  {
                                       "position":  [
                                                        -3076.191,
@@ -272,8 +272,8 @@
                                   }
                      },
     "cabin-surfaces-12":  {
-                              "files":  "C344EAB6D0A7FACE",
-                              "scene":  "9BC611F76D9E2EB1",
+                              "files":  "AB561FACB5A6D464",
+                              "scene":  "32B33D2F4E2B2A2E",
                               "pose":  {
                                            "position":  [
                                                             -3074.876,
@@ -289,8 +289,8 @@
                                        }
                           },
     "cabin-surfaces-16":  {
-                              "files":  "A7C5B475E968C3CA",
-                              "scene":  "7D6296A9D1F83268",
+                              "files":  "5294B0D057959185",
+                              "scene":  "AED12E388811F315",
                               "pose":  {
                                            "position":  [
                                                             -3074.876,
@@ -306,8 +306,8 @@
                                        }
                           },
     "cabin-surfaces-22":  {
-                              "files":  "88489D85498E10E5",
-                              "scene":  "6744FA3D02252A04",
+                              "files":  "D16994052397CA91",
+                              "scene":  "5C100D09C2085586",
                               "pose":  {
                                            "position":  [
                                                             -3074.876,
@@ -323,8 +323,8 @@
                                        }
                           },
     "cabin-surfaces-8":  {
-                             "files":  "C4C501408354D5A7",
-                             "scene":  "C63BCEC92CE31EE7",
+                             "files":  "8C61CAC4E76B3F31",
+                             "scene":  "04E5C5FCF4208963",
                              "pose":  {
                                           "position":  [
                                                            -3074.876,
@@ -340,8 +340,8 @@
                                       }
                          },
     "cabin-surfaces-close-12":  {
-                                    "files":  "46A9625A4E1C65EC",
-                                    "scene":  "F3BB1C13C137DDA1",
+                                    "files":  "55255D75429D7248",
+                                    "scene":  "45DE3D82A37872A8",
                                     "pose":  {
                                                  "position":  [
                                                                   -3075.13,
@@ -357,8 +357,8 @@
                                              }
                                 },
     "cabin-surfaces-close-22":  {
-                                    "files":  "31AAE6DD884035B6",
-                                    "scene":  "883EF9E5C622ECBB",
+                                    "files":  "09896F77F7A67203",
+                                    "scene":  "487A69ED5924F2D9",
                                     "pose":  {
                                                  "position":  [
                                                                   -3075.13,
@@ -374,8 +374,8 @@
                                              }
                                 },
     "cabin-trees-12":  {
-                           "files":  "B2F666E5137D5A89",
-                           "scene":  "361FD016A7B3A4E3",
+                           "files":  "DBB2476A6A53D399",
+                           "scene":  "71C346351AEAFEF0",
                            "pose":  {
                                         "position":  [
                                                          -3046.1,
@@ -391,8 +391,8 @@
                                     }
                        },
     "cabin-trees-16":  {
-                           "files":  "81BE36D7A00F0116",
-                           "scene":  "98C323ED252C3F60",
+                           "files":  "AA0361ACCA037F70",
+                           "scene":  "19D924CBE5367E91",
                            "pose":  {
                                         "position":  [
                                                          -3046.1,
@@ -408,8 +408,8 @@
                                     }
                        },
     "cabin-trees-22":  {
-                           "files":  "6EC5096B9E66F7B8",
-                           "scene":  "9E86F04715B06EEF",
+                           "files":  "42A134290C622923",
+                           "scene":  "91C8E0EEA5DFA0C5",
                            "pose":  {
                                         "position":  [
                                                          -3046.1,
@@ -425,8 +425,8 @@
                                     }
                        },
     "cabin-trees-8":  {
-                          "files":  "4D058A668EA113F5",
-                          "scene":  "465F80CB130FB517",
+                          "files":  "E0A84066649FF684",
+                          "scene":  "92C320BD84FB8CFF",
                           "pose":  {
                                        "position":  [
                                                         -3046.1,
@@ -442,8 +442,8 @@
                                    }
                       },
     "cabin-walk-12":  {
-                          "files":  "69BA3981227C2D89",
-                          "scene":  "E3DCD2858210BAFB",
+                          "files":  "35B94271778FC534",
+                          "scene":  "E626ADF577B62919",
                           "pose":  {
                                        "position":  [
                                                         -3074.553,
@@ -459,8 +459,8 @@
                                    }
                       },
     "cabin-wall-12":  {
-                          "files":  "BB76EEDD5B81219A",
-                          "scene":  "041100AAAEA23C04",
+                          "files":  "6B1812C14FC83BC3",
+                          "scene":  "2609E4442B7B95D2",
                           "pose":  {
                                        "position":  [
                                                         -3071.406,
@@ -476,8 +476,8 @@
                                    }
                       },
     "cabin-wall-16":  {
-                          "files":  "251A8B2357632AE5",
-                          "scene":  "DA843924D0DC8D3D",
+                          "files":  "A141A61122E659B4",
+                          "scene":  "B8F690AB7AB61EE9",
                           "pose":  {
                                        "position":  [
                                                         -3071.406,
@@ -493,8 +493,8 @@
                                    }
                       },
     "cabin-wall-22":  {
-                          "files":  "D5D48D2D7773363F",
-                          "scene":  "7668AD3EAF710021",
+                          "files":  "DB093ADEFB988F34",
+                          "scene":  "B07D493D971DBBC4",
                           "pose":  {
                                        "position":  [
                                                         -3071.406,
@@ -510,8 +510,8 @@
                                    }
                       },
     "cabin-wall-8":  {
-                         "files":  "EFB65248232D027B",
-                         "scene":  "4664B4FBBD61FFED",
+                         "files":  "DC8EE1CB400EF4AD",
+                         "scene":  "0810887D2B8E4027",
                          "pose":  {
                                       "position":  [
                                                        -3071.406,
@@ -527,8 +527,8 @@
                                   }
                      },
     "cabin-window-glow-12":  {
-                                 "files":  "26F5B201B1B45CB3",
-                                 "scene":  "36CE00D3F0EA5CAA",
+                                 "files":  "601C781AEF476E4D",
+                                 "scene":  "0C398B0B0AE31C49",
                                  "pose":  {
                                               "position":  [
                                                                -3073.152,
@@ -544,8 +544,8 @@
                                           }
                              },
     "cabin-window-glow-16":  {
-                                 "files":  "96E0EAC182FF553B",
-                                 "scene":  "BE1629F40F0731A6",
+                                 "files":  "EA50C6C12167FFE8",
+                                 "scene":  "B1DBBA3F78BE0098",
                                  "pose":  {
                                               "position":  [
                                                                -3073.152,
@@ -561,8 +561,8 @@
                                           }
                              },
     "cabin-window-glow-22":  {
-                                 "files":  "3CE588A02E1D4009",
-                                 "scene":  "61ABDAFDEA85A915",
+                                 "files":  "A8941E2EB6E72F4E",
+                                 "scene":  "10BE6C4F556A9885",
                                  "pose":  {
                                               "position":  [
                                                                -3073.152,
@@ -578,8 +578,8 @@
                                           }
                              },
     "cabin-window-glow-8":  {
-                                "files":  "D853D231C8CD9905",
-                                "scene":  "CAECD6B42B8DBCB8",
+                                "files":  "D93695644EB0FFB9",
+                                "scene":  "17F8131EAAF8106B",
                                 "pose":  {
                                              "position":  [
                                                               -3073.152,
@@ -595,8 +595,8 @@
                                          }
                             },
     "cave-deep-12":  {
-                         "files":  "F0B253EE496475CB",
-                         "scene":  "3BDDC97A6272C71C",
+                         "files":  "AEB0672B0BF6A791",
+                         "scene":  "882FFA7FAB1E3E3A",
                          "pose":  {
                                       "position":  [
                                                        -20000,
@@ -612,8 +612,8 @@
                                   }
                      },
     "cave-deep-22":  {
-                         "files":  "19DBE0C3D70B555C",
-                         "scene":  "5A3B244AC5C72049",
+                         "files":  "C432569D3F652677",
+                         "scene":  "F97C55340247C70B",
                          "pose":  {
                                       "position":  [
                                                        -20000,
@@ -629,8 +629,8 @@
                                   }
                      },
     "cave-mouth-12":  {
-                          "files":  "0831DC215988438E",
-                          "scene":  "8FFBC19ECADA2F15",
+                          "files":  "5EC14FF9567DF8A3",
+                          "scene":  "949DE19459C25A66",
                           "pose":  {
                                        "position":  [
                                                         -20000,
@@ -646,8 +646,8 @@
                                    }
                       },
     "cave-mouth-22":  {
-                          "files":  "DD440EE72CA3D79C",
-                          "scene":  "F4960DAEB4D666F9",
+                          "files":  "CFB9F9F7375BC5DD",
+                          "scene":  "8D0F9D382B675D24",
                           "pose":  {
                                        "position":  [
                                                         -20000,
@@ -663,8 +663,8 @@
                                    }
                       },
     "leak-room-12":  {
-                         "files":  "0AE5585F5EB32274",
-                         "scene":  "EDFC6D578716BE01",
+                         "files":  "E0C75FA387A541E6",
+                         "scene":  "C968BF00AEE4C930",
                          "pose":  {
                                       "position":  [
                                                        20000,
@@ -680,8 +680,8 @@
                                   }
                      },
     "leak-room-16":  {
-                         "files":  "26E960135DDEE663",
-                         "scene":  "8C8FCA628B1707E2",
+                         "files":  "C909913B65A6B728",
+                         "scene":  "7DA5825743909A5B",
                          "pose":  {
                                       "position":  [
                                                        20000,
@@ -697,8 +697,8 @@
                                   }
                      },
     "leak-room-22":  {
-                         "files":  "036ED54353457BEB",
-                         "scene":  "9A33602F8ADFBD2A",
+                         "files":  "FB42E533F9EB31A7",
+                         "scene":  "B0D54455DA6A955A",
                          "pose":  {
                                       "position":  [
                                                        20000,
@@ -714,8 +714,8 @@
                                   }
                      },
     "leak-room-8":  {
-                        "files":  "6FADED39EB04F11E",
-                        "scene":  "5C841F0AE1E8943A",
+                        "files":  "8BFD1275AD45E094",
+                        "scene":  "53493B6878D29480",
                         "pose":  {
                                      "position":  [
                                                       20000,
@@ -731,8 +731,8 @@
                                  }
                     },
     "mountains-12":  {
-                         "files":  "4BC091545EDD954B",
-                         "scene":  "99B670559A81CB7E",
+                         "files":  "5A98D9C7E5505DBA",
+                         "scene":  "DE33C90BBAA4252D",
                          "pose":  {
                                       "position":  [
                                                        -3046.1,
@@ -748,8 +748,8 @@
                                   }
                      },
     "tree-under-12":  {
-                          "files":  "BA70A0343816E7B2",
-                          "scene":  "3948D21109D40741",
+                          "files":  "DDF13AACC742272C",
+                          "scene":  "46ED87C0FE1F580D",
                           "pose":  {
                                        "position":  [
                                                         -3043.838,
@@ -763,5 +763,39 @@
                                                         0.067481
                                                     ]
                                    }
-                      }
+                      },
+    "volumes-rect-lights-12":  {
+                                   "files":  "D523624ED7B7A255",
+                                   "scene":  "D28C90B46A60201A",
+                                   "pose":  {
+                                                "position":  [
+                                                                 0,
+                                                                 2.3,
+                                                                 -24.8
+                                                             ],
+                                                "rotation":  [
+                                                                 0,
+                                                                 0.991445,
+                                                                 -0.130526,
+                                                                 0
+                                                             ]
+                                            }
+                               },
+    "volumes-rect-lights-22":  {
+                                   "files":  "5F6B27F36098229D",
+                                   "scene":  "F1E87B2CB31BFE63",
+                                   "pose":  {
+                                                "position":  [
+                                                                 0,
+                                                                 2.3,
+                                                                 -24.8
+                                                             ],
+                                                "rotation":  [
+                                                                 0,
+                                                                 0.991445,
+                                                                 -0.130526,
+                                                                 0
+                                                             ]
+                                            }
+                               }
 }

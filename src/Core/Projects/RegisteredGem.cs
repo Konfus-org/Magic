@@ -12,7 +12,7 @@ namespace Magic.Projects;
 /// <param name="Version">Its version; 1.0.0 when its project says nothing.</param>
 /// <param name="Type">Its one <see cref="IGem"/> class.</param>
 /// <param name="Parts">The public instance properties of its class, each a part the class makes.</param>
-/// <param name="Provides">The interfaces it provides to other gems, by its parts.</param>
+/// <param name="Provides">The interfaces it provides to other gems, by its class and its parts.</param>
 /// <param name="References">The listed gems its code references, which it loads after.</param>
 /// <param name="Resources">The folder of its own assets; null when it has none.</param>
 /// <param name="Folder">The folder its assemblies load from.</param>
@@ -29,5 +29,8 @@ internal sealed record RegisteredGem(
     string Folder
 )
 {
-    public IEnumerable<Type> PartTypes => Parts.Select(part => part.PropertyType);
+    /// <summary>
+    /// The types of its parts: its class first, then each property's type.
+    /// </summary>
+    public IEnumerable<Type> PartTypes => Parts.Select(part => part.PropertyType).Prepend(Type);
 }

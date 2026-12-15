@@ -30,9 +30,10 @@ namespace Magic.CommandLine.Commands;
 /// </para>
 /// <para>
 /// The kinds: <c>drawn</c> has a <see cref="Renderer"/>, with the sphere around its model's box; <c>lamp</c> has a
-/// <see cref="PointLight"/>, with a radius of 0; <c>marker</c> holds only a <see cref="Transform"/> and tags, as the
-/// camera of a view; <c>global</c> is any other, as the sky and the sun, and a drawn entity whose model does not load.
-/// The <c>files</c> list holds each file that a digest read, so a tool can tell the files that no entity names.
+/// <see cref="PointLight"/> or a <see cref="RectLight"/>, with a radius of 0; <c>marker</c> holds only a
+/// <see cref="Transform"/> and tags, as the camera of a view; <c>global</c> is any other, as the sky and the sun, and
+/// a drawn entity whose model does not load. The <c>files</c> list holds each file that a digest read, so a tool can
+/// tell the files that no entity names.
 /// </para>
 /// </remarks>
 internal sealed class DomainDigest(App app, IFileSystem files, Assets assets, World world)
@@ -134,7 +135,7 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets, Wo
             text.Append(type.Name).Append('=').Append(written.Value.GetRawText()).Append('|');
             FindIds(JsonNode.Parse(written.Value.GetRawText()), ids);
             isDrawn |= component is Renderer;
-            isLamp |= component is PointLight;
+            isLamp |= component is PointLight or RectLight;
             isMarker &= component is Transform;
             if (component is Renderer renderer)
                 model = renderer.Model;

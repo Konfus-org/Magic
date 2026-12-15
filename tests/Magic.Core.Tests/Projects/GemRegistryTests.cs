@@ -71,7 +71,9 @@ public sealed class GemRegistryTests
 
         List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Lender", "Borrower"], []);
 
-        Type lender = Assert.Single(gems.Single(gem => gem.Name == "Lender").PartTypes);
+        // The class of a gem is its first part, so the lender has its class and its one property.
+        RegisteredGem lending = gems.Single(gem => gem.Name == "Lender");
+        Type lender = Assert.Single(lending.PartTypes, type => type != lending.Type);
         Type borrower = gems.Single(gem => gem.Name == "Borrower").Type;
         Assert.Same(lender, borrower.GetConstructors()[0].GetParameters()[0].ParameterType);
     }

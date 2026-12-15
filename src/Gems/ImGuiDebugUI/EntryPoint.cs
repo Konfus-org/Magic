@@ -1,5 +1,5 @@
 using Magic.Ecs;
-using Magic.Graphics;
+using Magic.Graphics.Resources;
 using Magic.Input;
 using Magic.Media;
 using Magic.Platform;
@@ -23,7 +23,7 @@ public sealed class EntryPoint : Disposable, IGem
         App app,
         Assets assets,
         IEcs ecs,
-        IGraphicsApi gpu,
+        GpuResources gpu,
         IInput? input = null,
         IClipboard? clipboard = null
     )

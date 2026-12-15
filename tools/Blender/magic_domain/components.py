@@ -15,6 +15,8 @@ SHOWN = {
     'Transform': ('the place of the object (Object Properties > Transform)', ('position', 'rotation', 'scale')),
     'Renderer': ('the mesh of the object and its material slots', ('model', 'materials')),
     'PointLight': ('the lamp of the object (Object Data Properties)', ('color', 'intensity', 'range', 'radius')),
+    'RectLight': ('the lamp of the object (Object Data Properties)',
+                  ('color', 'intensity', 'width', 'height', 'range')),
     'DirectionalLight': ('the way the object is turned, and the lamp of the object', ('color', 'intensity')),
     'Sky': ("the strength of the world's background", ('brightness',)),
     'Tags': ('the tags property of the object', ()),

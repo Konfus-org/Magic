@@ -121,6 +121,9 @@ says each stage on the console.
 | A chunk of the world | One collection named for the chunk, under the domain's, with that chunk's own objects |
 | An entity that draws a model | One object that links the model's mesh, with its materials on the object's slots |
 | An entity that brings a prefab in | One empty whose instance collection is that prefab's collection |
+| An entity with a `PointLight` | One point lamp |
+| An entity with a `RectLight` | One area lamp of the shape Rectangle ([A rect light in Blender](#a-rect-light-in-blender)) |
+| An entity with a `DirectionalLight` | One sun lamp |
 
 The import puts the domain under one collection of the domain's name. In it, the objects of each chunk of the world
 stand in a collection of the chunk's name, and the objects of the prefabs that are no chunk stand in `Globals`.
@@ -197,6 +200,33 @@ them:
 | The alpha of the colour image in Alpha | Nothing: Magic multiplies the alpha of its colour map into the colour already, so the alpha of the material's own file stands |
 | A Mapping node and a Texture Coordinate node before an image | Nothing, while the mapping moves, turns and scales nothing: Magic reads every map at the UVs of the mesh |
 
+## A rect light in Blender
+
+One rect light of Magic is one area lamp of the shape Rectangle. The import and the export use the same conversions,
+so the two directions give the same value.
+
+| Magic | Blender |
+| --- | --- |
+| `color` | Color |
+| `intensity`, in candela | Power, in watts: pi times the intensity, divided by 683 |
+| `width` and `height`, in metres | Size X and Size Y |
+| The scale of the entity | The scale of the object, which multiplies the size of the lamp as Magic multiplies the width and the height |
+| `range` | A node of the lamp, which fades its light to nothing at the metres that the light reaches |
+| `isShadowless` | The Shadow switch of the lamp, and a field of Object Properties > Magic |
+| The +Z of the entity, along which the light shines | The -Z of the lamp |
+| The X and the Y of the entity, along which the width and the height are | The X and the Y of the lamp |
+
+The power comes from the radiance. Magic's rectangle has a radiance of its intensity divided by its area, in candela
+for each square metre. An area lamp of Blender with a Spread of 180 degrees has a radiance of its power divided by pi
+and by its area. The area is the same in both, so the power does not change with the size or with the scale.
+
+The import sets Spread to 180 degrees, at which the lamp narrows nothing. A lamp with a different Spread is no rect
+light.
+
+A person adds a rect light with Add > Light > Area. The export reads its shape Square as a rect light with the same
+width and height. The lamp of a person has no node for its reach, so the export writes no `range`, and Magic then takes
+the reach from the intensity. The export writes `isShadowless` for such a lamp when its Shadow switch is off.
+
 ## Object Properties > Magic
 
 The panel holds the components of the entity that the object stands for. Each component is a box that folds, with its
@@ -212,8 +242,12 @@ answer: a file that opens again runs Magic no more.
 A value that Blender holds its own way is not in the panel a second time. The box of such a component names where
 Blender holds it: the place of the object, its mesh and material slots, its lamp, its tags, and the strength of the
 world's background. The box holds a field for each member of that component which Blender holds nowhere, such as the
-material of the sky, the sun or the moon of a directional light, and whether a renderer or a point light casts no
-shadow. The export writes those fields as it writes the fields of any other component.
+material of the sky, the sun or the moon of a directional light, and whether a renderer, a point light or a rect light
+casts no shadow. The export writes those fields as it writes the fields of any other component.
+
+The import also makes a renderer, a point light or a rect light that casts no shadow in Magic cast none in Blender:
+it turns off the shadow ray visibility of the object, or the shadow of the lamp. A change of the field in the panel
+does not change these. Change both, or import the domain again.
 
 A vector stands in Magic's own axes, which are left-handed with Y up, and not in Blender's: the panel shows the
 numbers that the file holds.
@@ -239,8 +273,11 @@ It writes:
   a prefab for each copy of an instance.
 - A new entity with a Transform, a name and the tags of the `tags` property for each new empty. A new prefab gets its
   `.meta` from Magic (`import`).
-- A lamp's colour, strength, bulb and reach, a marker's name and its tags, the way that a sun lamp was turned with
-  the colour and the intensity of the light that it gives, and the brightness of the domain's sky.
+- A point lamp's colour, strength, bulb and reach, an area lamp's colour, strength, size and reach, a marker's name
+  and its tags, the way that a sun lamp was turned with the colour and the intensity of the light that it gives, and
+  the brightness of the domain's sky.
+- A new entity with a `RectLight` for each area lamp of the shape Rectangle or Square that a person added
+  ([A rect light in Blender](#a-rect-light-in-blender)).
 - Each value of a component that a person changed in Object Properties > Magic, each component that a person added,
   with the values of its type, and the components that a person took away.
 - A change inside a prefab's collection, as one write of that prefab's own file. Every instance follows, and the
@@ -303,6 +340,11 @@ It does not write, and names each in its report:
   not written at all.
 - The colour and the intensity of a directional light whose lamp is no sun lamp of Blender any more. The report names
   the object, and the way that the lamp points is written.
+- An area lamp of the shape Disk or Ellipse, and an area lamp whose Spread is not 180 degrees. Magic has no light of
+  that shape, and its rect light narrows nothing. Such a lamp that a person added is no entity. Such a lamp of an
+  import keeps the values of its rect light as they were read, and its place is written.
+- A point lamp, a spot lamp or a sun lamp that a person added with Add > Light. The export makes a new entity of an
+  area lamp alone.
 - A model whose file is of another format than FBX, which is the format that Blender writes here, and a model whose
   file stands outside the project, as a model of another sample does.
 - The lamp of an hour and Blender's sky, which `set_hour` makes anew.

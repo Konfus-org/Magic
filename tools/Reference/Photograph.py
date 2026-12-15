@@ -52,6 +52,12 @@ def read_image(path, colorspace, channels=3):
     return np.flipud(flat.reshape(height, width, 4)[..., :channels].astype(np.float64))
 
 
+def decode_srgb(encoded):
+    """The linear values of values that the sRGB curve encoded, from 0 to 1. A screen picture of Magic holds its
+    pixels with that curve, and read_image with 'Non-Color' gives them as they are stored."""
+    return np.where(encoded <= 0.04045, encoded / 12.92, ((encoded + 0.055) / 1.055) ** 2.4)
+
+
 def write_png(path, rgb):
     """Writes colour from 0 to 1, already encoded for the screen, top row first."""
     import bpy
