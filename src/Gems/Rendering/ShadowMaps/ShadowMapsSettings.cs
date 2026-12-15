@@ -11,9 +11,11 @@ namespace Magic.ShadowMaps;
 public sealed class ShadowMapsSettings : ISettings
 {
     /// <summary>
-    /// Texels along an edge of each cascade of the sun and of each spot light's map, as Bevy's
-    /// <c>DirectionalLightShadowMap</c>. A power of two keeps the cascades stable as the camera moves. Bevy's default
-    /// is 2048: 1024 draws the cascades in half the time, and the penumbra filter hides the larger texels.
+    /// Texels along an edge of the second cascade of the sun and of each spot light's map, as Bevy's
+    /// <c>DirectionalLightShadowMap</c>. The first cascade has two times as many, and the later cascades and the far
+    /// caster maps have fewer (<see cref="Renderer"/>). A power of two keeps the cascades stable as the camera moves.
+    /// Bevy's default is 2048: 1024 draws the cascades in half the time, and the penumbra filter hides the larger
+    /// texels of each cascade but the first.
     /// </summary>
     public int DirectionalShadowMapSize { get; set; } = 1024;
 

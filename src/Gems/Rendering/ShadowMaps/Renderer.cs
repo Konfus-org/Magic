@@ -105,6 +105,14 @@ public sealed class Renderer
     private const int FirstFarCascade = 2;
 
     /// <summary>
+    /// How many times more texels an edge of the first cascade's map has than
+    /// <see cref="ShadowMapsSettings.DirectionalShadowMapSize"/>. The first cascade holds the surfaces nearest the
+    /// camera, where a texel of the map covers the most pixels: with the setting's texels, the edge of a sun patch on
+    /// a floor near the camera showed the texels as a comb of steps.
+    /// </summary>
+    private const int FirstCascadeMapGrowth = 2;
+
+    /// <summary>
     /// Metres towards the sun, from the receivers of a cascade, within which a caster keeps its own depth in the map,
     /// as Godot's <c>directional_shadow_pancake_size</c>. A caster farther towards the sun clamps to the near plane,
     /// and its penumbra is as narrow as that of a caster at this distance.
@@ -118,8 +126,9 @@ public sealed class Renderer
     private const float SunFarCasterReach = 120;
 
     /// <summary>
-    /// How many times fewer texels an edge of a far caster map has than an edge of its cascade's map. The penumbra of a
-    /// far caster is wide, so its map needs fewer texels, and a whole number keeps the texels of the two maps in line.
+    /// How many times fewer texels an edge of a far caster map has than
+    /// <see cref="ShadowMapsSettings.DirectionalShadowMapSize"/>. The penumbra of a far caster is wide, so its map
+    /// needs fewer texels, and a whole number keeps the texels of a far caster map and of its cascade's map in line.
     /// </summary>
     private const int FarCasterMapShrink = 2;
 
@@ -633,7 +642,12 @@ public sealed class Renderer
     /// The texels along an edge of the map of the <paramref name="index"/>th cascade.
     /// </summary>
     private int GetCascadeSize(int index) =>
-        index >= FirstFarCascade ? FarCascadeShadowMapSize : _settings.DirectionalShadowMapSize;
+        index switch
+        {
+            0 => _settings.DirectionalShadowMapSize * FirstCascadeMapGrowth,
+            < FirstFarCascade => _settings.DirectionalShadowMapSize,
+            _ => FarCascadeShadowMapSize,
+        };
 
     /// <summary>
     /// The texels along an edge of a far caster map.

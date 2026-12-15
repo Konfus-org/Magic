@@ -30,6 +30,7 @@ switches are in [VALUES.md](VALUES.md).
 | [Light that ignores what is off screen](#light-that-ignores-what-is-off-screen) | Light that drops when its source leaves the screen | The point at three angles, the inside view against the outside view | Any light term that reads only the screen fails |
 | [Soft or lit contact](#soft-or-lit-contact) | A gap of light where an object meets the floor | The side-by-side picture at full size, close up and far | A lit gap or an outline at a contact fails |
 | [A far blocker that blurs a near edge](#a-far-blocker-that-blurs-a-near-edge) | A sun patch with a round soft outline, where the window's frame must give a straight edge | The sun patch of an inside view against Cycles, `ShadowMaps.SunVisibility` with a small sun | A patch edge from a near caster that is as soft as the shade of a far caster fails |
+| [Texel steps on the edge of a sun patch](#texel-steps-on-the-edge-of-a-sun-patch) | A comb of small teeth along a straight edge of a sun patch near the camera | The edge at full size in a screenshot, as it is and with a small sun, and the same with `ShadowMaps.DirectionalShadowMapSize` at two times the value | Teeth that the eye sees at full size with the normal sun fail |
 | [A bright rim at a silhouette](#a-bright-rim-at-a-silhouette) | A one-pixel bright line along a mesh's edge | The side-by-side picture at full size | Any rim fails |
 | [Shadow acne and peter-panning](#shadow-acne-and-peter-panning) | Stripes on a lit surface, or a shadow that stands off its caster | The side-by-side picture, close up | Acne stripes, or a shadow off its caster, fail |
 | [Streaks and dashes in motion](#streaks-and-dashes-in-motion) | Lit lines in a shadow while the camera turns | The turn frames of the visual tests | Any streak or dash fails |
@@ -323,6 +324,28 @@ The user's rule: light and shadows must not depend on where the camera looks. On
   ShadowMaps gem).
 - **Still open:** two casters that are both within 20 m towards the sun share one mean distance. The third and the
   fourth cascade have one map.
+
+### Texel steps on the edge of a sun patch
+
+- **Looks like:** a comb of small, even teeth along a straight edge of a sun patch on a floor near the camera. The
+  edge of the frame is straight, and the teeth are all the same size.
+- **Example:** `cabin-room` at hour 16, the left edge of the sun patch, 1.6 m from the camera. At 2560 x 1440 a
+  tooth was 14 rows long, about 22 mm in the map. The patch is in the first cascade, whose texel was 7 mm or less,
+  so the edge made one step each 3 texels. With 2048 texels for the first cascade, the teeth of 14 rows are gone, and
+  teeth of 7 rows stay that are a quarter to a sixth as deep.
+- **Test:** a screenshot of the edge at full size, as it is and with a small sun
+  (`set sun.transform.scale '{"x":0.01,"y":0.01,"z":0.01}'`), in the finished picture and in the debug view
+  `ShadowMaps.SunVisibility`. Then the same with `ShadowMaps.DirectionalShadowMapSize` at two times the value: teeth
+  that get half as long are the texels of the map. `ShadowMaps.Cascades` shows which cascade holds the edge.
+- **Reject rule:** teeth that the eye sees at full size with the normal sun fail. Teeth that show only with the
+  small sun do not fail.
+- **Cause proved:** the map holds an edge that crosses its texels at a small angle as a stair. The soft filter is a
+  disc of taps, and at the dark foot of the penumbra the first lit tap follows the stair. In a dark room the
+  exposure makes that foot the edge that the eye sees. A wider filter does not help: with the normal sun the filter
+  was about 6 texels wide and the teeth stayed. The first cascade got two times the texels along an edge (the
+  README of the ShadowMaps gem).
+- **Still open:** the same teeth at half the size, which the small sun shows. An edge in the second cascade has the
+  texels of before.
 
 ### A bright rim at a silhouette
 

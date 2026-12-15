@@ -97,8 +97,9 @@ flowchart LR
 
 - **The cascade's map** clips at its near plane, `SunCasterReach` (20 m) towards the sun from its receivers. It has
   no depth clamp, so a caster before that plane is not in it.
-- **The far caster map** has half the texels along an edge. Its near plane is `SunFarCasterReach` (120 m) towards the
-  sun, and it clamps what is before that plane. Its row holds the depth of the split plane: the cascade's near plane,
+- **The far caster map** has half the texels of `DirectionalShadowMapSize` along an edge, which is a quarter of the
+  first cascade's and half of the second's. Its near plane is `SunFarCasterReach` (120 m) towards the sun, and it
+  clamps what is before that plane. Its row holds the depth of the split plane: the cascade's near plane,
   and 1 m past it. A texel is a blocker when its depth is above that depth. The culling keeps only the casters with a
   part before the split plane for it.
 - **The overlap of 1 m** is there because the texels of the far caster map are the larger. With no overlap, a
@@ -134,17 +135,27 @@ the surface behind it.
 ## Settings
 
 The category is `ShadowMaps`. The defaults are Bevy's, but the sizes of the maps and `MaximumDistance`. Bevy's
-`DirectionalLightShadowMap` is 2048, and 1024 draws the cascades in half the time with the same picture. Bevy's
-`PointLightShadowMap` is 1024: the 16 taps of a soft shadow read a map of 512 faster, which takes 0.3 ms from the
-lighting of a room with 2 lights at 1920 x 1080, and the penumbra filter hides the larger texels.
+`DirectionalLightShadowMap` is 2048, and 1024 draws the cascades in half the time. Only the first cascade shows the
+difference, so it alone has 2048. Bevy's `PointLightShadowMap` is 1024: the 16 taps of a soft shadow read a map of
+512 faster, which takes 0.3 ms from the lighting of a room with 2 lights at 1920 x 1080, and the penumbra filter
+hides the larger texels.
 
-`Renderer` keeps the rest as constants: 4 cascades, the first from 0.1 m to 10 m, maps of 512 texels from the third
-cascade on, a caster reach of 20 m towards the sun, a far caster map for each of the first two cascades with half
-the texels along an edge and a reach of 120 m, and Unreal Engine's radius threshold of 0.01.
+`Renderer` keeps the rest as constants: 4 cascades, the first from 0.1 m to 10 m, two times the texels along an edge
+for the first cascade, maps of 512 texels from the third cascade on, a caster reach of 20 m towards the sun, a far
+caster map for each of the first two cascades with half the setting's texels along an edge and a reach of 120 m, and
+Unreal Engine's radius threshold of 0.01.
+
+The first cascade has 2048 texels along an edge because it holds the surfaces nearest the camera. There a texel of
+1024 covered about 6 pixels of a view 2560 pixels wide, and the edge of a sun patch on a floor showed the texels as a
+comb of steps, the fault
+[texel steps](../../../../docs/skills/rendering/FAULTS.md#texel-steps-on-the-edge-of-a-sun-patch).
+Measured in Optimize at 1920 x 1080 at hour 12, as the mean of two runs, the larger map adds 0.17 ms of GPU time in
+the cabin's room, 0.12 ms outside at the door and 0.55 ms among the trees. Most of it is the depth draw of the
+foliage into the map.
 
 | Setting | Default | What it sets |
 | --- | --- | --- |
-| `DirectionalShadowMapSize` | 1024 | Texels along an edge of a cascade and of a spot light's map |
+| `DirectionalShadowMapSize` | 1024 | Texels along an edge of a cascade (the first: 2 times as many) and of a spot light's map |
 | `PointShadowMapSize` | 512 | Texels along an edge of a face of a point light's cube |
 | `MaximumDistance` | 1000 | Metres to the far bound of the last cascade |
 | `MaxPointLightShadowMaps` | 4 | The point and rect lights that get a cube, in the order of the world's lights |
