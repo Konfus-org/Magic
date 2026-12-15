@@ -5,7 +5,7 @@ Follow the [Code of Conduct](CODE_OF_CONDUCT.md) in every space of the project.
 ## Make a change
 
 1. Read the [README](../README.md) for the requirements and the build.
-2. Once for each clone, run `git config core.hooksPath .githooks` ([Git hooks](TOOLS.md#git-hooks)).
+2. Once for each clone, set up the git hooks ([Git hooks](TOOLS.md#git-hooks)).
 3. Make a branch from `dev`.
 4. Before you change an area, read its doc in `docs/`, such as [Rendering](RENDERING.md) or [Shaders](SHADERS.md).
 5. Make the change.
@@ -19,20 +19,11 @@ Code follows the [Code Standards](CODE_STANDARDS.md). Tests follow [Tests](TESTS
 
 ## Pull requests
 
-- Keep a branch short. The pull request from `dev` into `main` merges with a merge commit.
+- Keep a branch short.
 - A maintainer reviews the pull request. The maintainer approves it when each comment has an answer.
-- All the builds and all the tests must pass before a merge into `main` ([CI](CI.md)). A merge into `main` publishes a
-  release.
-
-The reviewer checks that the change:
-
-- Follows the Code Standards.
-- Is the smallest change that does the job.
-- Fixes each copy of the code that it fixes.
-- Adds no private or internal code without a caller.
-- Edits no code that the build generates.
-- Commits no secret.
-- Leaves the code that it touches cleaner, with the cleanup kept apart from the fix.
+- The reviewer checks that the change follows the Code Standards, and the rules in
+  [Implement](skills/PROJECT.md#implement) and [Simplest First](skills/PROJECT.md#simplest-first).
+- The rules of the merge into `main`, and the release that it publishes, are in [CI](CI.md).
 
 ## AI-assisted work
 

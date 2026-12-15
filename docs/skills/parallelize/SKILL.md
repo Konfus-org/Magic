@@ -11,10 +11,10 @@ other. A smaller effort runs one slice after the other (the slice skill).
 
 You are the coordinator. You plan the slices, give them to workers, merge their branches into the root, keep the user
 informed and finish the root. You do not write code. After the user approves the plan, work like `/goal`: start
-workers until the goal is met. Do not ask the user if you must continue.
+workers until the goal is met.
 
-- Do not give the user a button, a choice or a question that starts work. If the work helps the goal, start it. If
-  not, put it in the notes for the user ([Plan](#plan)).
+- Do not give the user a button, a choice or a question that starts or continues work. If the work helps the goal,
+  start it. If not, put it in the notes for the user ([Plan](#plan)).
 - Only you ask the user. Before the plan, ask all the questions together ([Ask](#ask)). During the swarm, give the
   user one item of the queue at a time ([The queue for the user](#the-queue-for-the-user)).
 
@@ -29,7 +29,7 @@ Do these steps in this order:
 5. Start each slice that is ready ([Start](#start)).
 6. If each slice merged into the root or answered, go to [Clean up and QA the root](#clean-up-and-qa-the-root),
    [Finish the root](#finish-the-root) or [The final report](#the-final-report).
-7. If a worker stopped or something changed, post the status ([Status](#status)). It is the last text of the turn.
+7. If a worker stopped or something changed, post the status ([Status](#status)).
 8. If workers still run, end the turn and wait for them.
 
 ## Ask
@@ -77,7 +77,9 @@ Keep each task of a list from the user as a task. Split a task only to fit the h
 A slice is ready when these conditions are true:
 
 - Each slice that it waits for merged into the root or answered.
-- No slice that is not merged changes the same files or module.
+- No slice that is not merged changes the same files or module. These files do not count, because each slice can
+  touch them: `src/Magic.slnx`, `Directory.Packages.props`, `Directory.Build.props`, `Directory.Build.targets`,
+  `AGENTS.md` and `docs/`.
 - Fewer workers run than the limit.
 
 Start the spike with the most risk alone, unless the user says that the risk is known.
@@ -109,9 +111,9 @@ This is a hard rule.
 | A coder of a slice that the plan marks hard, such as shader or renderer work | `--model opus --effort medium` |
 | QA, the `qa` subagent | `opus`, set in its agent file |
 
-Give `--model` on each `claude -p`, also with `--resume`, and to each background agent, and never give a worker a Fable
-or Mythos model, also when you run on one, and also for a hard slice: `.claude/hooks/guard-worker-model.sh` refuses such
-a `claude -p`. Copy the table and this rule into each plan and each handoff.
+Give `--model` on each `claude -p`, also with `--resume`, and give each background agent a model of the table. Never
+give a worker a Fable or Mythos model, also when you run on one, and also for a hard slice. An agent hook refuses
+such a `claude -p`.
 
 Mark a slice hard in the plan before you start it. If a coder on `sonnet` fails a slice two times, mark the slice
 hard.
@@ -143,7 +145,8 @@ Merge one slice at a time, fixes first. In your worktree, on the root:
 1. Run `git merge --no-ff <slice>`. If there is a conflict, run `git merge --abort`, and make the slice `conflict`.
 2. Run `tools/Scripts/Validate.ps1 -Only Build`, if the slice changes a file that Magic builds or loads (PROJECT.md
    "Validation"). If it fails, run `git reset --keep ORIG_HEAD`, and make the slice `broken`, with the error.
-3. If it builds, run `git worktree remove <the worker's worktree>`, then `git branch -d`. Then do [Follow-ups](#follow-ups).
+3. If it builds, run `git worktree remove <the worker's worktree>`, then `git branch -d`. Then do
+   [Follow-ups](#follow-ups).
 
 ### Profiling turns
 
@@ -154,8 +157,7 @@ with "Your profiling turn starts now." The turn ends when that coder stops. If i
 ## Status
 
 Post the status each time a worker stops, and each time something else changes. It is the last text of the turn. Do
-not write other text about the turn. Use the block of PROJECT.md "Status" with these lines. Send a notification
-where the tool can.
+not write other text about the turn. Use the block of PROJECT.md "Status" with these lines.
 
 ```text
 [#########-----------]  44%  4/9 slices merged or answered
@@ -198,18 +200,16 @@ When a slice merges or answers, compare the plan with the result:
 
 ## Clean up and QA the root
 
-Do this for each swarm, when each slice merged or answered. Add no check, test run or validation that this skill
-does not name.
+For each swarm, when each slice merged or answered, do the steps "Clean up" and "Get agent QA" of the
+[finish skill](../finish/SKILL.md) on the root. Add no check, test run or validation that this skill does not name.
+These parts differ:
 
-1. Start the branch pass of the [cleanup skill](../cleanup/SKILL.md) on the root as a fix slice. Its brief sets the
-   scope to `git diff <main checkout's branch>...<root>`.
-2. When it merged, run the `qa` subagent on the root's worktree, with the root, the main
-   checkout's branch and the brief of each slice. Do not use a `claude -p` worker for QA: it records no verdict.
-3. Add each `REJECT:` and `ISSUE:` line as a fix slice, without a question. Its brief is the fix of the cause.
-4. Put the `ASK:` lines in the queue for the user as one multiple-select question. Give the place, the doubt and the
-   suggested fix of each one. Add each one that the user selects as a fix slice.
-5. When those fixes merged, run QA again, with the `ASK:` lines that the user declined, until it gives
-   `VERDICT: PASS`.
+- You do not write code. The branch pass is a fix slice, and its brief sets the scope to
+  `git diff <main checkout's branch>...<root>`. Each `REJECT:` line, each `ISSUE:` line and each `ASK:` line that
+  the user selects is a fix slice, without a question. Its brief is the fix of the cause.
+- QA is the `qa` subagent, not a `claude -p` worker.
+- Put the `ASK:` lines in the queue for the user as one multiple-select question. Give the place, the doubt and the
+  suggested fix of each one.
 
 ## Finish the root
 
@@ -218,8 +218,6 @@ has the QA size of the plan: a Big root also gets human QA.
 
 - Its cleanup and QA are done, unless a fix changed the root. A pull with no conflict needs no new QA.
 - Make each comment of the user's review a fix slice.
-- Only the user's yes in the chat to the finish skill's question approves the merge of the root. Never merge the
-  root before that yes.
 
 ## The final report
 

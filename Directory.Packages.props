@@ -23,7 +23,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.6.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0" />
   </ItemGroup>
-  <!-- Tests (docs/TOOLS.md, Tests). -->
+  <!-- Tests (docs/TESTS.md). -->
   <ItemGroup>
     <PackageVersion Include="xunit.v3" Version="4.0.2" />
   </ItemGroup>

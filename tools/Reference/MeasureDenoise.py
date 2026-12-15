@@ -17,10 +17,12 @@
 # brought into view, in the held frames, over the noise of the same area when it is settled. A turn brings in one
 # edge of the picture; a strafe uncovers what nearer things hid all over it, so its area is the whole picture.
 # It writes the moving and the held frames as PNGs into the out folder, at one exposure and the same look as the
-# comparison's pictures, which the report page shows, and leaves the HDR frames where they are.
+# comparison's pictures, which the report page shows, and leaves the HDR frames where they are. The pictures are most
+# of its time, so it starts copies of itself with --part that write them, and measures the rows while they do.
 import argparse
 import json
 import os
+import subprocess
 import sys
 
 import numpy as np
@@ -90,28 +92,50 @@ def read_light(paths):
     return [Metrics.luminance(Metrics.read_pfm(path)) for path in paths]
 
 
-def write_frames(moves, out):
-    """Writes the moving and the held frames of every move as PNGs, which the report page links, at one exposure and
-    the same look as the comparison's own pictures: the scene's grade and the AgX curve. The still frames hold the
-    same picture as the held ones, so no row and no page reads a picture of them. The exposure comes from the first
-    frame and holds for all of them, so the frames can be compared."""
-    pictures, exposure = [], None
+# How many copies of this script write the frame pictures at the same time.
+PARTS = 4
+
+
+def frame_pictures(moves):
+    """The moving and the held frames of every move as the PNGs that the report page links, in the order the run
+    took them. The still frames hold the same picture as the held ones, so no row and no page reads a picture of
+    them."""
+    pictures = []
     for move in moves:
         for kind in ('moving', 'held'):
             for path in move.get(kind, []):
-                rgb = Metrics.read_pfm(path)
-                if exposure is None:
-                    exposure = Photograph.exposure_for(Metrics.luminance(rgb))
-                name = f'{len(pictures):03d}-{move["label"]}-{kind}.png'
-                Photograph.write_photograph(os.path.join(out, name), Photograph.grade(rgb, exposure))
-                pictures.append({'file': name, 'caption': f'{move["label"]}, {kind}'})
+                pictures.append({'path': path, 'file': f'{len(pictures):03d}-{move["label"]}-{kind}.png',
+                                 'caption': f'{move["label"]}, {kind}'})
     return pictures
 
 
-def measure(moves, out, floor, count):
+def write_frames(moves, out, part):
+    """Writes one part of the frame pictures, each PARTS-th of them from the one that part counts, at one exposure
+    and the same look as the comparison's own pictures: the scene's grade and the AgX curve. The exposure comes from
+    the first frame of the run and holds for all of them, so the frames can be compared."""
+    pictures = frame_pictures(moves)
+    if not pictures:
+        return
+    exposure = Photograph.exposure_for(Metrics.luminance(Metrics.read_pfm(pictures[0]['path'])))
+    for picture in pictures[part::PARTS]:
+        rgb = Metrics.read_pfm(picture['path'])
+        Photograph.write_photograph(os.path.join(out, picture['file']), Photograph.grade(rgb, exposure))
+
+
+def start_writers(moves_path, out):
+    """Starts the copies of this script that write the frame pictures, one for each part."""
+    import bpy
+    # Without --python-exit-code, Blender ends with 0 after a script raises.
+    return [subprocess.Popen([bpy.app.binary_path, '-b', '--python-exit-code', '1', '--python',
+                              os.path.abspath(__file__), '--', '--moves', moves_path, '--out', out,
+                              '--part', str(part)],
+                             stdout=subprocess.DEVNULL)
+            for part in range(PARTS)]
+
+
+def measure(moves, floor, count):
     """The rows and the pictures of every move of one run."""
     rows = []
-    pictures = write_frames(moves, out)
     for move in moves:
         label = move['label']
         held, stills = read_light(move['held']), read_light(move['still'])
@@ -126,6 +150,7 @@ def measure(moves, out, floor, count):
         after, still, ratio = move_noise(held, stills, side, floor, count)
         rows.append({'name': f'{label} {"whole picture" if side is None else "edge"} noise', 'value': ratio,
                      'limit': 'edgeNoise', 'note': f'{after:.4f} held against {still:.4f} settled'})
+    pictures = [{'file': picture['file'], 'caption': picture['caption']} for picture in frame_pictures(moves)]
     return {'rows': rows, 'pictures': pictures}
 
 
@@ -136,12 +161,26 @@ def main():
                              'took them.')
     parser.add_argument('--out', required=True, help='The folder the frame pictures are written to.')
     parser.add_argument('--json', help='Writes the rows and the pictures that a test runner reads to this path.')
+    parser.add_argument('--part', type=int,
+                        help='Writes only this part of the frame pictures, from 0, and no rows: the script gives it '
+                             'to the copies of itself that it starts.')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
     os.makedirs(args.out, exist_ok=True)
     edge = Settings.TESTS['edgeNoise']
     with open(args.moves, encoding='utf-8') as f:
         moves = json.load(f)
-    measured = measure(moves, args.out, edge['stillFloor'], edge['heldFrames'])
+    if args.part is not None:
+        write_frames(moves, args.out, args.part)
+        return
+    writers = start_writers(args.moves, args.out)
+    try:
+        measured = measure(moves, edge['stillFloor'], edge['heldFrames'])
+        failed = [writer.args[-1] for writer in writers if writer.wait() != 0]
+    finally:
+        for writer in writers:
+            writer.kill()
+    if failed:
+        raise SystemExit(f'The frame pictures of part {", ".join(failed)} were not written: see the errors above.')
     print(f'{"row":<34} {"value":>11}  {"limit":<14} {"note"}')
     for row in measured['rows']:
         print(f'{row["name"]:<34} {row["value"]:11.4g}  {row["limit"]:<14} {row.get("note", "")}')

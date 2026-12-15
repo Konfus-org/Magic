@@ -6,11 +6,11 @@ ending in a screenshot of each to look at.
 .DESCRIPTION
 The steps run in order and the first failure ends the run with that step's exit code; a run that passes exits 0.
 The build is incremental, so what is built already is reused, and the native libraries are built once per machine,
-shared by every checkout (docs/GEMS.md, Native libraries). The build makes every warning but a TODO's an
-error, so a clean build is one that exits 0. It logs with MSBuild's plain console logger, so the native libraries'
-progress shows as it happens, which the terminal logger holds back until each project ends. Formatting is not checked
-here: tools/Scripts/Format.ps1 formats a change before it is validated, and the build fails on every rule it applies that a
-build can see.
+shared by every checkout (docs/GEMS.md, Native libraries). The build makes every warning an error, but those of
+unused code and unreachable code (Directory.Build.props), so a clean build is one that exits 0. It logs with MSBuild's
+plain console logger, so the native libraries' progress shows as it happens, which the terminal logger holds back
+until each project ends. The build also fails on a file that CSharpier would change: tools/Scripts/Format.ps1 formats
+a change before it is validated.
 The tests run against that build, so running them alone (-Only Test) needs one. The Headless step runs every project at
 once without a window under --fail-on-error and with the Vulkan validation layer on (Debug.IsValidationOn), each waiting for its world before it types exit, and
 passes when each ends with 0; an error logged during a run exits 2, a run still going after -Seconds is killed and

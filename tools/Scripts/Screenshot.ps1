@@ -24,6 +24,10 @@ light to settle. Frames, not seconds: a GPU that other runs share draws fewer fr
 several times the longest history of a gem (14 to 18 frames) and of a light change (15 to 31). -Seconds is the time
 limit.
 
+.PARAMETER WriteSeconds
+How many seconds the run waits after each screenshot of its own, for the worker that writes the picture. 10 when not
+given. A caller that only needs the pictures of its own -Commands gives fewer.
+
 .PARAMETER Seconds
 The longest the run may last for each world it loads, in seconds: a ceiling, not a wait. A run that has not loaded
 its worlds by then fails.
@@ -89,6 +93,8 @@ param(
     [ValidateRange(0, [int]::MaxValue)]
     [int] $Settle = 120,
     [ValidateRange(1, [int]::MaxValue)]
+    [int] $WriteSeconds = 10,
+    [ValidateRange(1, [int]::MaxValue)]
     [int] $Seconds = 600,
     [string] $Project = 'samples/MountainCabin/MountainCabin.magic',
     [string[]] $Commands = @(),
@@ -131,9 +137,10 @@ $projectPath = Resolve-ProjectFile $Project $root
 
 # A screenshot is written by a worker, which takes seconds for a window-sized picture, so the run waits seconds after
 # each, not frames, before it goes on or quits.
-$lines = @('wait loaded', 'wait drawn', "wait $Settle") + $Commands + @('wait 60', 'screenshot', 'wait 10s')
+$lines = @('wait loaded', 'wait drawn', "wait $Settle") + $Commands +
+    @('wait 60', 'screenshot', "wait ${WriteSeconds}s")
 foreach ($domain in $Domains) {
-    $lines += @("open $domain", "wait $Settle", 'screenshot', 'wait 10s')
+    $lines += @("open $domain", "wait $Settle", 'screenshot', "wait ${WriteSeconds}s")
 }
 $lines += 'exit'
 $arguments = @('open', "`"$projectPath`"")

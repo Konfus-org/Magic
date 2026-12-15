@@ -6,8 +6,8 @@ Measures the frame time of the cabin sample at held views, and compares it with 
 One run of Magic at 1920x1080 with no frame cap. The run holds the camera and the hour, and for each view of -Views it
 goes to the view, waits -Settle seconds and measures -Seconds seconds with `query stats all`. For each view the script
 prints the mean, the 99th percentile and the worst frame, the GPU time of a frame, and the passes that take the most
-GPU time in a frame. The budget is 5.0 ms in Debug and 2.5 ms in the other configurations (the rendering skill, Hard
-rules). The script exits 1 when the 99th percentile frame of a view is over the budget.
+GPU time in a frame. The budget is 5.0 ms in Debug and 2.5 ms in the other configurations (the rendering skill, The
+ranked rules). The script exits 1 when the 99th percentile frame of a view is over the budget.
 
 Take a profiling turn first (tools/Scripts/Profiling.ps1), so that no other run shares the GPU. The script does not
 build. Needs a display and a GPU. Runs from any current directory.

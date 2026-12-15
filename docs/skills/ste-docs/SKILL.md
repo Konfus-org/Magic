@@ -5,9 +5,6 @@ native speaker understands on the first read.
 
 Do not apply it to code, identifiers, quoted text or quoted error messages.
 
-The examples in this skill are generic. Do not copy their names or facts into real docs. Get names and facts only
-from the real code.
-
 ## Steps
 
 1. Find the reader and the purpose. Ask: "What must the reader do or know after this text?"
@@ -23,10 +20,10 @@ from the real code.
 
 ### Content: what it does, not what it uses
 
-- Say what the thing does and how to use it. This is the most important rule.
+- Say what the thing does and how to use it.
 - Do not say what it uses inside: libraries, patterns, frameworks, internal types or algorithms. Add one only if the
   reader must know it to use the thing correctly.
-- Do not add fluff: no praise, no marketing words, no history.
+- Do not add fluff: no praise and no marketing words.
   - Bad: "A service that uses `HttpClient` and a retry policy built on the decorator pattern."
   - Good: "Sends an HTTP request. If the request fails, it tries again up to 3 times."
 
@@ -124,7 +121,8 @@ simple and common word that has the correct meaning.
 
 ## Code comments
 
-A `<summary>` says what the member does. A remark or an inline comment says why.
+Write a limit, such as one for performance or threads, as a clear rule: "Do not allocate here. This method runs in
+a hot loop."
 
 ### XML doc comments
 
@@ -135,14 +133,11 @@ A `<summary>` says what the member does. A remark or an inline comment says why.
 - `<remarks>`: use it only when the reader needs more than the summary to use the member. Say why there. Follow the
   rules for descriptions.
 - `<exception>`: start with "If": "If `path` is empty."
-- Write a limit for performance or threads as a clear rule: "Do not call this method from more than one thread at a
-  time."
 
 ### Inline comments
 
 - Write a comment only when the code does not show the reason. Say why, not what.
 - Write one or two short sentences. Follow the rules for descriptions.
-- Write a limit as a clear rule: "Do not allocate here. This method runs in a hot loop."
 - Start a `TODO` or `HACK` comment with the tag. Then write one sentence about the problem.
 
 ## Diagrams
@@ -154,8 +149,7 @@ Use a diagram when it shows a flow, a sequence, states or a structure better tha
   states.
 - Keep each label to a few words in STE. Use the names from the code.
 - Keep a diagram to about 12 nodes. Split a larger one.
-- Use `flowchart TD` (top to bottom) when the flow has more than 4 nodes. A wide `LR` diagram shrinks to fit the
-  page, and then the reader cannot read the labels.
+- Use `flowchart TD` (top to bottom) when the flow has more than 4 nodes.
 - Do not put subgraphs side by side. Stack them from top to bottom.
 - Write one sentence before the diagram that says what it shows.
 

@@ -250,7 +250,7 @@ dotnet_diagnostic.VSTHRD003.severity = none
 dotnet_diagnostic.RS0030.severity = warning
 
 # The house rules (tools/Analyzers): members in order (MG0001, CODESTANDARDS Type layout), no null-forgiving !
-# (MG0002, CODESTANDARDS Null) and disposable fields disposed (MG0003, CODESTANDARDS Classes). The analyzer ships its
+# (MG0002, CODESTANDARDS Failures and null) and disposable fields disposed (MG0003, CODESTANDARDS Classes). The analyzer ships its
 # fix in its own assembly: the compiler makes only the rules, by attribute, and the editor and dotnet format, which
 # make the fix, bring the Workspaces it needs.
 dotnet_diagnostic.MG0001.severity = warning

@@ -1,5 +1,5 @@
-# The build on every OS Magic targets, in Release: tools/Scripts/Validate.ps1's Build step, which makes every warning but a
-# TODO's an error, then the headless samples on what it built. Every job packages Magic's folder, so a build is there
+# The build on every OS Magic targets, in Release: tools/Scripts/Validate.ps1's Build step, which makes every warning but those of
+# unused and unreachable code an error, then the headless samples on what it built. Every job packages Magic's folder, so a build is there
 # to download from any run, and a push to main publishes the packages as one GitHub release once every build passed:
 # what ships is what was checked, built once. The weekly run keeps main's native-library caches alive, which every
 # branch falls back to.

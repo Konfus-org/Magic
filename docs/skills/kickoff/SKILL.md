@@ -1,6 +1,8 @@
 # Kickoff
 
-1. Enter plan mode. Read [PROJECT.md](../PROJECT.md) and the README.
+The sections that this skill names are in [PROJECT.md](../PROJECT.md).
+
+1. Enter plan mode.
 2. **Understand the problem.** Do this before you ask or plan anything. Do not skip it.
    - Write the problem in your own words: what is wrong or missing now, for whom, and how it shows.
    - Find what exists now in the code and the docs: the code that the effort touches, how it works, and a tool or
@@ -25,13 +27,10 @@
    - Each slice is within the slice size limit (Slices).
    - Write each slice as `Verb + result (prototype; check: <command or sample>)`, with its mode and its check.
    - Give about the first five slices in full. Write the later work in one line.
-   - Give the QA size of the root branch (QA size, in PROJECT.md).
+   - Give the QA size of the root branch (QA size).
 6. **Get the yes.** If the effort is a swarm, use the [parallelize skill](../parallelize/SKILL.md), which says when
-   it is one. If not, write the problem, the goal and the slices in the plan file, tell the user these two things in
-   it, and exit plan mode for the yes:
-   - A yes to the list lets each slice start without a new approval.
-   - The slices are commits on one root branch, each with only the fast check (Slices). The slow checks and the
-     reviews run one time, when the user says "finish". The root then merges into the main checkout's branch one
-     time, after the user's yes (Branches and Merges).
-7. **Make the root branch** after the yes: rename the session's branch with `git branch -m <type>/<effort>`
-   (Worktrees). Then start the first slice with the [slice skill](../slice/SKILL.md).
+   it is one. If not, write the problem, the goal and the slices in the plan file, and exit plan mode for the yes.
+   Say in the plan that a yes lets each slice start with no new approval, and that the checks, the reviews and the
+   one merge come when the user says "finish" (Slices, Branches and Merges).
+7. **Make the root branch** after the yes: rename the session's branch to `<type>/<effort>` (Worktrees). Then start
+   the first slice with the [slice skill](../slice/SKILL.md).

@@ -148,7 +148,7 @@ Unreal Engine's radius threshold of 0.01.
 The first cascade has 2048 texels along an edge because it holds the surfaces nearest the camera. There a texel of
 1024 covered about 6 pixels of a view 2560 pixels wide, and the edge of a sun patch on a floor showed the texels as a
 comb of steps, the fault
-[texel steps](../../../../docs/skills/rendering/FAULTS.md#texel-steps-on-the-edge-of-a-sun-patch).
+"Texel steps on the edge of a sun patch" in [the faults](../../../../docs/skills/rendering/FAULTS.md).
 Measured in Optimize at 1920 x 1080 at hour 12, as the mean of two runs, the larger map adds 0.17 ms of GPU time in
 the cabin's room, 0.12 ms outside at the door and 0.55 ms among the trees. Most of it is the depth draw of the
 foliage into the map.

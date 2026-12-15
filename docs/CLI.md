@@ -1,8 +1,8 @@
 # Command Line
 
 Magic takes commands on its command line and from the terminal while it runs. This doc gives the commands of a run,
-the output of Magic and its exit codes. `--help` lists the commands and the options of the command line
-([Build and run](../README.md#build-and-run)).
+the output of Magic and its exit codes. `Magic --help` lists the commands and the options of the command line, and
+`help` in a run lists the commands of the run.
 
 ## Supported Commands and Options
 
@@ -15,9 +15,8 @@ line. A typed option can omit the `--` at its start.
 - `exit` ends the run.
 - `save <name>` saves the game, and `load <name>` puts the game back as that save holds it. The save gem adds them
   ([SaveFiles](GEMS.md#savefiles)). A project that does not list the gem has neither.
-- `render-doc [--frames <n>]` captures the next frame, or the next `n` frames, with RenderDoc into `Captures/` beside
-  Magic, when RenderDoc started Magic. The project must list the RenderDoc gem
-  ([RenderDoc capture](DEBUGGING.md#renderdoc-capture)).
+- `render-doc [--frames <n>]` captures the next frame, or the next `n` frames, with RenderDoc. The RenderDoc gem adds
+  it ([RenderDoc](GEMS.md#renderdoc)).
 
 ### Entities
 
@@ -44,27 +43,19 @@ line. A typed option can omit the `--` at its start.
   `--configure Window.Mode=windowed View.Resolution="1280 720"`.
 
 Magic keeps the saved settings of a project under the local application data folder, in
-`Magic/<project>/Settings.json`. The file holds each setting that is not at its default, by key. Magic does not read the
-older files in `Magic/<project>/Settings/`.
-The save gem keeps the saves in `Magic/<project>/Saves/`.
+`Magic/<project>/Settings.json`.
 
-A part that a gem makes, such as the window, can give its properties a path too. They are settings that Magic does not
-save. When the run restarts, as after a build of the code of the run, each value that `set` can write comes back as the
-run left it.
+A part that a gem makes, such as the window, can give its properties a path too
+([Console commands](GEMS.md#console-commands)). Magic does not save these values. `query settings` lists them with
+the settings.
 
-- The window gives the path `Window`. `set Window.Title "my run"` names the window while the run goes on, and
-  `query Window.Width` reads its width.
-- Magic gives the path `World`, with `IsPaused` and `TimeScale`, as in `set World.TimeScale 0.5`.
-- Magic gives the path `App`, with `ShouldExitOnError` and `Verbosity`.
+- The window gives the path `Window`, as in `set Window.Title "my run"`.
+- Magic gives the paths `World` and `App`, as in `set World.TimeScale 0.5`.
 - The shared gem of the samples gives the path `Day`. `set Day.Hour 12` holds the sun of each day cycle at that
   hour, and the moon 12 hours from it.
-- The `Sky` gem gives the path `Sky`. `query Sky.Sun` prints the light that lights the world, by the rule of the
-  world step: the direction towards it, its illuminance in lux, and its mode. `query Sky.Brightness` prints the
-  factor of the light of the sky.
-
-The sun and the brightness are as the world holds them at the call. To read a different hour, first hold the day
-cycle at it (`set Day.Hour 12`), or set the rotation of each light. The lights are entities: `query domain` and
-`query <tag>.DirectionalLight` print them.
+- The `Sky` gem gives the path `Sky`. `query Sky.Sun` prints the light that lights the world at the call: the
+  direction towards it, its illuminance in lux, and its mode. To read it at a different hour, first hold the day
+  cycle at that hour with `set Day.Hour 12`.
 
 ### The world
 
@@ -132,30 +123,19 @@ prints the settings of a category or a key, or the value on each entity that the
 - `query log` prints the path of the log file of the run, and how many warnings and errors the run logged.
 - `query world` prints the domains of the world and how many entities it holds.
 - `query gems` prints each gem that the run started.
-- `query gpu` prints the GPU that draws. The GPU provider adds this subject.
-- `query resources` prints what Core keeps on the GPU by name:
-  - `textures`, `buffers` and `samplers`, the count of each.
-  - `frameUploads` and `frameUploadBytes`, the uploads of the last frame.
-  - `uploads`, for each resource that got an upload: `bytes` since it was made, and `frameBytes` in the last frame.
-    A pool, such as `World vertices`, also has `usedBytes`: the bytes of it that hold content. A pool keeps its
-    buffer while a part of it is in use, so `usedBytes` shows what unloaded.
+- `query gpu` prints the GPU that draws.
+- `query resources` prints what Core keeps on the GPU by name, and the uploads of each resource.
 - `query vram` prints the memory that the GPU resources hold, and the bytes of each resource by name, largest first.
-  The GPU provider adds this subject. The memory has these parts:
-  - `vramBytes`, the blocks in device-local heaps, and `hostBytes`, the blocks in the heaps of system RAM.
-  - `blocks`, the number of blocks in all heaps.
-  - `driverUsageBytes` and `driverBudgetBytes`, the VRAM that the driver says that the process holds, and the VRAM
-    that it can hold. They are null if the driver does not have `VK_EXT_memory_budget`.
-  - `memoryBytes`, the device memory of the GPU.
 - `query components` prints each component type that the run knows, from Magic and from each loaded gem. It gives
-  the name, the type and the default value of each field, and the same for a material and its params. A tool reads
-  the defaults from here, because `query domain` omits them.
+  the name, the type and the default value of each field, and the same for a material and its params. `query domain`
+  omits the defaults.
 - `query asset <path>` prints the id, the path and the type of an asset, by its path under its project or by the
   name of its file. `query asset --id 300124` prints the same from an id.
 
 #### `query domain`
 
-`query domain [--names <name>...] [--tags <tag>...] [--placed]` prints the open domain as the engine resolves it. A tool that
-draws the same scene reads this file, not the asset files. The JSON has:
+`query domain [--names <name>...] [--tags <tag>...] [--placed] [--digest]` prints the open domain as the engine
+resolves it. A tool that draws the same scene reads this JSON, not the asset files. The JSON has:
 
 - The project.
 - Each entity with its id, its name, its components and the material of each slot of its renderer.
@@ -169,14 +149,17 @@ These rules apply to the values:
 - `base` holds what the prefab of the entity has, where the live world has a different value. An example is a value
   that a script moves.
 
-These options select the entities:
+The options:
 
 - `--names` keeps only the entities whose name starts with one of the names, as in
   `query domain --names ReferenceView Cabin --out world.json`.
 - `--tags` keeps only the entities that hold one of the tags, as in `query domain --tags render-reference`.
 - `--placed` prints each entity as the domain's files place it: the components of its prefab part, at its place in
   the world. It keeps only the entities that the files place, and gives no `base`. A gem that changes an entity as it
-  runs then changes nothing that it prints. `UpdateReferences.ps1` hashes the scene of each view from it.
+  runs then changes nothing that it prints.
+- `--digest` prints one short row for each entity that the domain's files place, in place of the JSON above: its
+  kind, a sphere around it and a digest of what draws it. `UpdateReferences.ps1` hashes the scene of each view from
+  it.
 
 ## Output and exit codes
 
@@ -186,5 +169,5 @@ These options select the entities:
   does not open. It is `2` at the first error that Magic logs under `--fail-on-error`.
 - Each run writes its log to a file of its own, `Logs/<time>_<process id>.log` next to the program. The file has
   each line that the terminal shows. Thus it has the verbose lines only with `--verbosity verbose`. The folder
-  keeps the files of the last 20 runs.
+  keeps only the files of the last runs.
 - After a crash, Magic writes `Logs/<time>.crash` next to the program.

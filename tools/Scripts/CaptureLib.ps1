@@ -232,10 +232,11 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     # The terms that tools/Reference/Terms.py compares with the reference's Cycles passes one at a time, at the view's
     # pose: the indirect diffuse light as HDR frames, and the albedo and the normals as the screen pictures of their
     # debug views. They come after the angles, so the debug views change nothing that the rows of the picture read,
-    # and the camera first goes back to the view and settles there again.
+    # and the camera first goes back to the view. It waits there as long as at an angle, and not as long as at the
+    # start: the light and the eye settled at this pose before the angles, and the turn back is as small as they are.
     if ($places.Count -gt 1) {
         $commands.Add((Get-RotationCommand $Pose.rotation))
-        Add-Wait 'settle'
+        Add-Wait 'angle'
     }
     $commands.Add('set DebugViews.Shown DeferredRendering.IndirectDiffuse')
     $commands.Add("wait $($waits.term)")

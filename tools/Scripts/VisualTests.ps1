@@ -42,12 +42,16 @@ The names of the views in ReferenceViews.json to test. All views when not given.
 The hours to test each view at. Each view's own hours when not given.
 
 .PARAMETER Tier
-Full takes every frame and judges every row. Quick leaves out the turns, the strafe and the light change, which is
-about half the time of a run. Full when not given.
+Quick takes the still frames and the two camera angles beside the view. Full takes the turns, the strafe and the
+light change as well, and judges every row. Quick when not given.
 
 .PARAMETER Repeat
 Runs each view and hour this many times and prints the spread of each row, which is what the tolerances are set from.
-It judges no control.
+It is for the control: a run of more than one time gets no verdict against a control.
+
+.PARAMETER Serial
+Runs one load of Magic at a time. Without it, the loads of a run go at the same time, as many as MAGIC_RUN_SLOTS lets
+and 3 at most, and a load that shared the GPU has no row of the GPU time of a frame.
 
 .PARAMETER Validate
 Runs Magic with Vulkan validation and sync validation on (Debug.IsSyncValidationOn). A validation error is an error in
@@ -68,7 +72,8 @@ Compares with a stored reference that the scene has moved on from, which the tab
 knows that their change to the scene does not reach the picture.
 
 .PARAMETER Configuration
-The build configuration whose Magic runs.
+The build configuration whose Magic runs. Optimize when not given: the waits count frames, and a Debug build draws
+about a third of them in the same time.
 
 .PARAMETER Blender
 The path of blender.exe.
@@ -88,16 +93,17 @@ param(
     [string[]] $View,
     [string[]] $Hour,
     [ValidateSet('Quick', 'Full')]
-    [string] $Tier = 'Full',
+    [string] $Tier = 'Quick',
     [ValidateRange(1, 10)]
     [int] $Repeat = 1,
     [string] $Against,
+    [switch] $Serial,
     [switch] $Validate,
     [switch] $Stale,
     [ValidateRange(1, 100000)]
     [int] $Samples,
     [ValidateSet('Debug', 'Optimize', 'Release')]
-    [string] $Configuration = 'Debug',
+    [string] $Configuration = 'Optimize',
     [string] $Blender,
     [string[]] $Configure = @()
 )
@@ -173,11 +179,11 @@ Invoke-Blender $Blender 'Compare.py' @('--check-points', $list) 300 |
 # and the moon opposite it.
 function Get-LightCommands([double] $At) { return @("set Day.Hour $(Format-Number $At)") }
 
-# Magic against its reference, with the frames of the two camera angles beside the view in the same call, then the
-# settling and the noise of each move. Each measure writes its rows and the pictures it wrote; this script judges
-# none of them.
-function Measure-Job([object] $job) {
-    $pictures = [Collections.Generic.List[object]]::new()
+# Starts the measures of a job, each in a Blender of its own, and returns them for Complete-Measure: Magic against
+# its reference, with the frames of the two camera angles beside the view in the same call, and the settling and the
+# noise of each move. Each measure writes its rows and the pictures it wrote; this script judges none of them.
+function Start-Measure([object] $job) {
+    $notes = @()
     $pose = @($job.Pose.position + $job.Pose.rotation | ForEach-Object { Format-Number $_ })
     $metrics = Join-Path $job.Paths.Out 'metrics.json'
     $angles = Join-Path $job.Work 'angles.json'
@@ -190,25 +196,25 @@ function Measure-Job([object] $job) {
     [IO.File]::WriteAllText($terms, ($job.Terms | ConvertTo-Json))
     $withTerms = @()
     if (-not (Test-Path $job.Paths.Passes)) {
-        Write-Output ("   no Cycles passes of $($job.Paths.Name), so no term rows: render them with " +
-            'tools/Scripts/UpdateReferences.ps1 -Passes.')
+        $notes += "   no Cycles passes of $($job.Paths.Name), so no term rows: render them with " +
+            'tools/Scripts/UpdateReferences.ps1 -Passes.'
     }
     elseif (-not (Test-Path $job.Paths.Glass)) {
-        Write-Output ("   no glass mask of $($job.View.name), so no term rows: write it with " +
-            'tools/Scripts/UpdateReferences.ps1 -Masks.')
+        $notes += "   no glass mask of $($job.View.name), so no term rows: write it with " +
+            'tools/Scripts/UpdateReferences.ps1 -Masks.'
     }
     else { $withTerms = @('--terms', $terms, '--passes', $job.Paths.Passes, '--glass', $job.Paths.Glass) }
     # The measurements of a job go before the measure writes them, so that no run reads the rows of an older run.
     Remove-Item -Force -ErrorAction Ignore $metrics
-    Invoke-Blender $Blender 'Compare.py' (@('--view', $job.View.name, '--pose') + $pose +
+    $compare = Start-Blender $Blender 'Compare.py' (@('--view', $job.View.name, '--pose') + $pose +
         @('--reference', $job.Paths.Picture, '--mask', $job.Paths.Mask, '--out', $job.Paths.Out,
             '--json', $metrics) +
         @(if ($job.Places.Count -gt 1) { @('--angles', $angles) }) + $withTerms +
-        @('--magic') + @($job.Frames['still'])) 900 |
-        Where-Object { $_ -match '^(ratio|side|preview|flip|metrics|terms|noise|suspects|exposure)' } | Write-Output
-    $measured = @(Read-Json $metrics)
+        @('--magic') + @($job.Frames['still'])) 900
 
     # The Quick tier makes no move, so nothing measures the settling or the noise of one.
+    $denoise = $null
+    $settled = $null
     if ($job.Moves.Count -gt 0) {
         $list = Join-Path $job.Work 'moves.json'
         Write-JsonList $list @($job.Moves | ForEach-Object {
@@ -218,12 +224,28 @@ function Measure-Job([object] $job) {
         })
         # The frames of the moves take the same look as the comparison's pictures, and AgX is Blender's own curve,
         # so this measure runs under Blender too.
-        $denoise = Join-Path $job.Paths.Out 'denoise.json'
-        Remove-Item -Force -ErrorAction Ignore $denoise
-        Invoke-Blender $Blender 'MeasureDenoise.py' @('--moves', $list, '--out', $job.Paths.Out,
-            '--json', $denoise) 1800 | Out-Null
-        if (-not (Test-Path $denoise)) { throw "MeasureDenoise.py wrote no measurements for '$($job.Name)'." }
-        $measured += @(Read-Json $denoise)
+        $settled = Join-Path $job.Paths.Out 'denoise.json'
+        Remove-Item -Force -ErrorAction Ignore $settled
+        $denoise = Start-Blender $Blender 'MeasureDenoise.py' @('--moves', $list, '--out', $job.Paths.Out,
+            '--json', $settled) 1800
+    }
+    return [pscustomobject]@{ Job = $job; Notes = $notes; Metrics = $metrics; Compare = $compare; Settled = $settled
+        Denoise = $denoise }
+}
+
+# Waits for the measures of a job that Start-Measure started, and adds their rows and the two rows that Magic
+# measures itself to the rows of the run.
+function Complete-Measure([object] $started) {
+    $job = $started.Job
+    $pictures = [Collections.Generic.List[object]]::new()
+    $started.Notes | Write-Output
+    Wait-Blender $started.Compare |
+        Where-Object { $_ -match '^(ratio|side|preview|flip|metrics|terms|noise|suspects|exposure)' } | Write-Output
+    $measured = @(Read-Json $started.Metrics)
+    if ($started.Denoise) {
+        Wait-Blender $started.Denoise | Out-Null
+        if (-not (Test-Path $started.Settled)) { throw "MeasureDenoise.py wrote no measurements for '$($job.Name)'." }
+        $measured += @(Read-Json $started.Settled)
     }
 
     foreach ($written in $measured) {
@@ -242,10 +264,11 @@ function Measure-Job([object] $job) {
         limit = 'logWarnings'; value = [double] $job.Warnings; note = '' })
     if ($job.Warnings -gt 0) { Write-Output "    see $(Join-Path $job.Paths.Out 'magic.log')" }
 
-    # The GPU time of a frame, the mean of one second at the view before the first screenshot.
+    # The GPU time of a frame, the mean of one second at the view before the first screenshot. A load that went at
+    # the same time as another load of the run shared the GPU with it, so it has no such row.
     $stats = (Get-Content -Raw (Join-Path $job.Work 'stats.json') | ConvertFrom-Json).stats
     $frame = @($stats | Where-Object { $_ -like '*gpu.frame.duration: *' })
-    if ($frame.Count -gt 0) {
+    if ($frame.Count -gt 0 -and $job.Alone) {
         $rows.Add([pscustomobject]@{ job = $job.Name; run = $job.Run; name = 'GPU time of a frame in ms'
             limit = 'gpuFrameMs'; value = [double] (($frame[0] -split ': ')[1] -split ' ')[0]; note = '' })
     }
@@ -263,187 +286,253 @@ function Measure-Job([object] $job) {
         Where-Object { $kept -notcontains $_ } | Remove-Item -Force -ErrorAction SilentlyContinue
 }
 
+# Waits for the first load of Magic that ends, of the loads that the loop below started, and returns it with the lines
+# that it printed. A load that ended does not wait for an older load that still runs.
+function Wait-Load {
+    while ($true) {
+        $load = $pending | Where-Object { $_.Run.Process.HasExited } | Select-Object -First 1
+        if ($load) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    $null = $pending.Remove($load)
+    $load.Text = @(Wait-ScriptFile $load.Run)
+    return $load
+}
+
+# Gives each job of a load of Magic that ended its frames and its pictures, and measures the jobs. $isAlone is false
+# when other loads of this run went at the same time.
+function Complete-Load([object] $load, [bool] $isAlone) {
+    $here = $load.Here
+    $names = $load.Names
+    $log = $load.Log
+    $pass = $load.Pass
+    $text = $load.Text
+    $seconds = ($load.Run.Process.ExitTime - $load.Run.Process.StartTime).TotalSeconds
+    Write-Output ([string]::Format($script:Invariant, '   the load of Magic took {0:0} s for {1} job(s).',
+        $seconds, $here.Count))
+
+    # A run that asked to validate and did not proves nothing about validation: the GPU line names it.
+    if ($Validate -and -not ($text | Where-Object { $_ -match 'validating with sync validation' })) {
+        throw "The load of '$names' did not validate with sync validation: read the GPU line of $log."
+    }
+    # The log holds each line that the run printed. Only the paths that Magic's screenshots have are taken from
+    # it, so a line of the log that ends in the name of a picture is not one of them.
+    $taken = @(Select-ScreenshotPath $text (Get-MagicPath $Configuration))
+    $pfms = @($taken | Where-Object { $_.EndsWith('.pfm') } | Sort-Object { Split-Path -Leaf $_ })
+    # The screen pictures of the commands come first. Screenshot.ps1's own picture of the end comes last, when Magic
+    # wrote it before it quit: the run does not wait for it, because it belongs to no job.
+    $pngs = @($taken | Where-Object { $_.EndsWith('.png') } | Sort-Object { Split-Path -Leaf $_ })
+    $wantFrames = ($here | ForEach-Object { $_.Capture.Labels.Count } | Measure-Object -Sum).Sum
+    $wantPictures = ($here | ForEach-Object { $_.Capture.Pictures.Count } | Measure-Object -Sum).Sum
+    $firstError = $text | Where-Object { $_ -match '\[Error\]' } | Select-Object -First 1
+    if ($firstError) {
+        throw "The load of '$names' stopped at an error in Magic's log: $($firstError.Trim()) See $log."
+    }
+    if ($pfms.Count -ne $wantFrames) {
+        throw "The load of '$names' wrote $($pfms.Count) HDR frames, not $wantFrames; see $log."
+    }
+    if ($pngs.Count -ne $wantPictures -and $pngs.Count -ne $wantPictures + 1) {
+        throw "The load of '$names' wrote $($pngs.Count) screen pictures, not $wantPictures; see $log."
+    }
+
+    # Each job takes its frames and pictures in the order the load took them, and the warnings and errors that
+    # Magic logged since the job before it.
+    $nextFrame = 0
+    $nextPicture = 0
+    $counted = 0
+    $loaded = [Collections.Generic.List[object]]::new()
+    foreach ($taken in $here) {
+        $capture = $taken.Capture
+        $each = $taken.View
+        $at = $taken.Hour
+        $name = "$($each.name) at $at"
+        $frames = @{}
+        for ($i = 0; $i -lt $capture.Labels.Count; $i++) {
+            $label = $capture.Labels[$i]
+            if (-not $frames.ContainsKey($label)) { $frames[$label] = [Collections.Generic.List[string]]::new() }
+            $frames[$label].Add($pfms[$nextFrame + $i])
+        }
+        $nextFrame += $capture.Labels.Count
+        $terms = @{ indirect = @($frames['indirect']) }
+        for ($i = 0; $i -lt $capture.Pictures.Count; $i++) {
+            $terms[$capture.Pictures[$i]] = $pngs[$nextPicture + $i]
+        }
+        $nextPicture += $capture.Pictures.Count
+
+        # Each run keeps its own folder beside Magic's screenshots, and each view and hour a folder in it with its
+        # measurements, its pictures and its frames, so an earlier run stays to be compared with.
+        if (-not $script:runRoot) {
+            $script:runRoot = Join-Path (Join-Path (Split-Path -Parent $pfms[0]) 'Reference') $runName
+        }
+        $paths = Get-ReferencePaths $each.name $at $script:runRoot $pass
+        New-Item -ItemType Directory -Force $paths.Out | Out-Null
+        $kept = Join-Path $paths.Out 'frames'
+        New-Item -ItemType Directory -Force $kept | Out-Null
+        foreach ($label in @($frames.Keys)) {
+            $frames[$label] = [Collections.Generic.List[string]] @($frames[$label] | ForEach-Object {
+                Move-Item $_ $kept -PassThru | ForEach-Object { $_.FullName }
+            })
+        }
+        foreach ($term in @($terms.Keys)) {
+            $terms[$term] = @($terms[$term] | ForEach-Object {
+                if (Test-Path $_) { Move-Item $_ $kept -PassThru | ForEach-Object { $_.FullName } }
+                else { Join-Path $kept (Split-Path -Leaf $_) }
+            })
+            if ($term -ne 'indirect') { $terms[$term] = $terms[$term][0] }
+        }
+        # Magic keeps only its last log files, so the log of the load is kept with each job's measurements.
+        $logged = Get-Content -Raw (Join-Path $taken.Work 'log.json') | ConvertFrom-Json
+        Copy-Item $logged.path (Join-Path $paths.Out 'magic.log')
+        $warnings = $logged.warnings + $logged.errors - $counted
+        $counted = $logged.warnings + $logged.errors
+
+        # Magic's picture must be the size the references were rendered at, because the two are compared pixel
+        # by pixel.
+        $size = (Get-Content $frames['still'][0] -TotalCount 2)[1] -split ' '
+        if (($size -join 'x') -ne ($picture -join 'x')) {
+            throw ("The run of '$name' wrote a picture of $($size -join ' x '), and the references are of " +
+                "$($picture -join ' x '): set picture in VisualTests.json to the size the window writes, and " +
+                'render the references again with tools/Scripts/UpdateReferences.ps1.')
+        }
+        $jobs.Add([pscustomobject]@{
+            Name = $name
+            Run = $pass
+            View = $each
+            Hour = $at
+            Pose = $poses[$each.name]
+            Places = $capture.Places
+            Moves = $capture.Moves
+            Frames = $frames
+            Terms = $terms
+            Work = $taken.Work
+            Paths = $paths
+            Seconds = $seconds / $here.Count
+            Warnings = $warnings
+            Stale = $states[$paths.Name] -eq 'stale'
+            Alone = $isAlone
+        })
+        $loaded.Add($jobs[$jobs.Count - 1])
+    }
+
+    # A job of the Full tier runs two measures, so fewer of its jobs go at the same time.
+    $atOnce = if ($Tier -eq 'Full') { 3 } else { 5 }
+    $measuring = Get-Date
+    for ($first = 0; $first -lt $loaded.Count; $first += $atOnce) {
+        $last = [Math]::Min($first + $atOnce, $loaded.Count) - 1
+        $measures = @($loaded[$first..$last] | ForEach-Object { Start-Measure $_ })
+        try { foreach ($measure in $measures) { Complete-Measure $measure } }
+        finally {
+            # A measure that failed leaves the others of its group to stop here.
+            $measures | ForEach-Object { $_.Compare, $_.Denoise } | Where-Object { $_ } |
+                ForEach-Object { Stop-Run $_.Process }
+        }
+    }
+    Write-Output ([string]::Format($script:Invariant, '   the measures took {0:0} s for {1} job(s).',
+        ((Get-Date) - $measuring).TotalSeconds, $loaded.Count))
+    # Screenshot.ps1's own picture of the end of the load belongs to no job.
+    if ($pngs.Count -gt $wantPictures) { Remove-Item -Force -ErrorAction SilentlyContinue $pngs[$wantPictures] }
+}
+
 # Magic loads one time for each project, hour and repeat, and takes every view of it in that load: the load is most of
 # the time of a run. Each job after the first opens its view's domain again, because the renderer keeps light in
 # world space from frame to frame, and a domain that opens anew starts with none, as a new load does. The first job
 # opens its view's domain only when that is not the domain that the load itself opened. Each job's commands put the
-# camera at its pose and wait for the picture to settle there. The jobs of a load are measured as soon as it ends, and
-# only their still frames stay, so the frames of one load are all that the disk holds at a time.
+# camera at its pose and wait for the picture to settle there. The loads of a run go a few at the same time, the
+# repeats of a load too. The jobs of a load are measured as soon as it ends, a few at the same time, and only their
+# still frames stay, so the disk holds the frames of the loads that go at the same time, and no more.
 $rows = [Collections.Generic.List[object]]::new()
 $results = [Collections.Generic.List[object]]::new()
 $jobs = [Collections.Generic.List[object]]::new()
-for ($pass = 1; $pass -le $Repeat; $pass++) {
-    $planned = @(foreach ($each in $views) {
-        foreach ($at in Get-ViewHours $each $asked) { [pscustomobject]@{ View = $each; Hour = $at } }
-    }) | Sort-Object { $_.View.project }, Hour, { $_.View.name }
-    foreach ($group in @($planned | Group-Object { "$($_.View.project)|$($_.Hour)" })) {
-        $project = $group.Group[0].View.project
-        $here = [Collections.Generic.List[object]]::new()
-        $lines = [Collections.Generic.List[string]]::new()
-        $lastHour = $null
-        foreach ($planning in $group.Group) {
-            $each = $planning.View
-            $at = $planning.Hour
-            $changed = if ($Tier -eq 'Full') {
-                Get-LightCommands (($at + $settings.lightChangeHours) % 24)
-            } else { @() }
-            $work = Join-Path (Get-WorkRoot) "VisualTests-$($each.name)-$at-$pass"
-            New-Item -ItemType Directory -Force $work | Out-Null
-            $lights = @(Get-LightCommands $at)
-            # A job after a Full job, whose light change moved the hour, waits for the light to settle before its own
-            # settle wait.
-            if ($null -ne $lastHour -and $Tier -eq 'Full') {
-                $lights += @("wait $($settings.waitFrames.light)", "wait $(Format-Number $settings.waitSeconds.light)s")
+# The loads of a run go at the same time, as many as the machine lets runs of Magic go (MAGIC_RUN_SLOTS, 1 when not
+# set), and 3 at most: each load keeps the frames of its jobs on the disk and has its own part of the GPU's memory.
+$slots = 1
+if ($env:MAGIC_RUN_SLOTS -and -not $Serial) { $slots = [Math]::Max(1, [Math]::Min(3, [int] $env:MAGIC_RUN_SLOTS)) }
+$pending = [Collections.Generic.List[object]]::new()
+try {
+    for ($pass = 1; $pass -le $Repeat; $pass++) {
+        $planned = @(foreach ($each in $views) {
+            foreach ($at in Get-ViewHours $each $asked) { [pscustomobject]@{ View = $each; Hour = $at } }
+        }) | Sort-Object { $_.View.project }, Hour, { $_.View.name }
+        $groups = @($planned | Group-Object { "$($_.View.project)|$($_.Hour)" })
+        $isAlone = $slots -eq 1 -or ($groups.Count * $Repeat) -eq 1
+        foreach ($group in $groups) {
+            $project = $group.Group[0].View.project
+            $here = [Collections.Generic.List[object]]::new()
+            $lines = [Collections.Generic.List[string]]::new()
+            $lastHour = $null
+            foreach ($planning in $group.Group) {
+                $each = $planning.View
+                $at = $planning.Hour
+                $changed = if ($Tier -eq 'Full') {
+                    Get-LightCommands (($at + $settings.lightChangeHours) % 24)
+                } else { @() }
+                $work = Join-Path (Get-WorkRoot) "VisualTests-$($each.name)-$at-$pass"
+                New-Item -ItemType Directory -Force $work | Out-Null
+                $lights = @(Get-LightCommands $at)
+                # A job after a Full job, whose light change moved the hour, waits for the light to settle before its
+                # own settle wait.
+                if ($null -ne $lastHour -and $Tier -eq 'Full') {
+                    $lights += @("wait $($settings.waitFrames.light)",
+                        "wait $(Format-Number $settings.waitSeconds.light)s")
+                }
+                $capture = Get-RunCommands $each $poses[$each.name] $settings $Tier $lights `
+                    (Join-Path $work 'stats.json') $changed
+                # `open` returns before the domain is in, so the job's commands wait for it to load and to draw.
+                $domain = Get-ViewDomain $each
+                $opens = @(if ($null -ne $lastHour) { "open $domain", 'wait loaded' }
+                    else { Get-OpenCommands $project $domain })
+                if ($opens.Count -gt 0) { $lines.AddRange([string[]] ($opens + 'wait drawn')) }
+                $lines.AddRange([string[]] @($capture.Commands))
+                # The last line of each job writes how many warnings and errors Magic has counted in its log so far.
+                $lines.Add("query log --out `"$(Join-Path $work 'log.json')`"")
+                $here.Add([pscustomobject]@{ View = $each; Hour = $at; Work = $work; Capture = $capture })
+                $lastHour = $at
             }
-            $capture = Get-RunCommands $each $poses[$each.name] $settings $Tier $lights `
-                (Join-Path $work 'stats.json') $changed
-            # `open` returns before the domain is in, so the job's commands wait for it to load and to draw.
-            $domain = Get-ViewDomain $each
-            $opens = @(if ($null -ne $lastHour) { "open $domain", 'wait loaded' }
-                else { Get-OpenCommands $project $domain })
-            if ($opens.Count -gt 0) { $lines.AddRange([string[]] ($opens + 'wait drawn')) }
-            $lines.AddRange([string[]] @($capture.Commands))
-            # The last line of each job writes how many warnings and errors Magic has counted in its log so far.
-            $lines.Add("query log --out `"$(Join-Path $work 'log.json')`"")
-            $here.Add([pscustomobject]@{ View = $each; Hour = $at; Work = $work; Capture = $capture })
-            $lastHour = $at
-        }
-        $names = ($here | ForEach-Object { "$($_.View.name) at $($_.Hour)" }) -join ', '
-        Write-Output "== $names$(if ($Repeat -gt 1) { ", run $pass" })"
+            $names = ($here | ForEach-Object { "$($_.View.name) at $($_.Hour)" }) -join ', '
+            Write-Output "== $names$(if ($Repeat -gt 1) { ", run $pass" })"
 
-        # Every frame of the load is on the disk at the same time, as floats, before any is measured.
-        $frameBytes = [long] $settings.picture.width * $settings.picture.height * 12
-        $needed = ($here | ForEach-Object { $_.Capture.Labels.Count } | Measure-Object -Sum).Sum * $frameBytes + 2GB
-        $free = ([IO.DriveInfo] (Split-Path -Qualifier (Get-RepositoryRoot))).AvailableFreeSpace
-        if ($free -lt $needed) {
-            throw ([string]::Format($script:Invariant,
-                'The load of {0} needs {1:0.0} GB of disk and {2:0.0} GB is free.', $names, $needed / 1GB, $free / 1GB))
-        }
-
-        # Screenshot.ps1 runs in a process of its own, so that what the run prints is kept in a file. Magic stops at
-        # the first error it logs, such as a shader that does not compile, and the run stops with it: a picture drawn
-        # with a part left out measures nothing. -Settle 0: the run settles after the commands have put the camera at a
-        # view, not before them. The time limit grows with the jobs of the load.
-        $quoted = ($lines | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
-        $runner = Join-Path $here[0].Work 'run.ps1'
-        # Not $configure: PowerShell's names ignore case, so it would be the parameter itself.
-        $settingsAsked = @($Configure) + @(if ($Validate) { 'Debug.IsSyncValidationOn=true' })
-        $settingsArgument = if ($settingsAsked.Count -gt 0) {
-            " -Configure @(" + (($settingsAsked | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', ') + ")"
-        } else { '' }
-        Set-Content $runner ("& '$(Join-Path $scripts 'Screenshot.ps1')' -Configuration $Configuration " +
-            "-Settle 0 -Seconds $(600 + 600 * $here.Count) -Size $($picture -join ',') " +
-            "-Project '$project'$settingsArgument -Commands @($quoted)")
-        $log = Join-Path $here[0].Work 'run.log'
-        $started = Get-Date
-        $text = @(Invoke-ScriptFile $runner $log)
-        $seconds = ((Get-Date) - $started).TotalSeconds
-        Write-Output ([string]::Format($script:Invariant, '   the load of Magic took {0:0} s for {1} job(s).',
-            $seconds, $here.Count))
-
-        # A run that asked to validate and did not proves nothing about validation: the GPU line names it.
-        if ($Validate -and -not ($text | Where-Object { $_ -match 'validating with sync validation' })) {
-            throw "The load of '$names' did not validate with sync validation: read the GPU line of $log."
-        }
-        # The log holds each line that the run printed. Only the paths that Magic's screenshots have are taken from
-        # it, so a line of the log that ends in the name of a picture is not one of them.
-        $taken = @(Select-ScreenshotPath $text (Get-MagicPath $Configuration))
-        $pfms = @($taken | Where-Object { $_.EndsWith('.pfm') } | Sort-Object { Split-Path -Leaf $_ })
-        # The screen pictures of the commands come first, and Screenshot.ps1's own picture of the end comes last.
-        $pngs = @($taken | Where-Object { $_.EndsWith('.png') } | Sort-Object { Split-Path -Leaf $_ })
-        $wantFrames = ($here | ForEach-Object { $_.Capture.Labels.Count } | Measure-Object -Sum).Sum
-        $wantPictures = ($here | ForEach-Object { $_.Capture.Pictures.Count } | Measure-Object -Sum).Sum + 1
-        $firstError = $text | Where-Object { $_ -match '\[Error\]' } | Select-Object -First 1
-        if ($firstError) {
-            throw "The load of '$names' stopped at an error in Magic's log: $($firstError.Trim()) See $log."
-        }
-        if ($pfms.Count -ne $wantFrames) {
-            throw "The load of '$names' wrote $($pfms.Count) HDR frames, not $wantFrames; see $log."
-        }
-        if ($pngs.Count -ne $wantPictures) {
-            throw "The load of '$names' wrote $($pngs.Count) screen pictures, not $wantPictures; see $log."
-        }
-
-        # Each job takes its frames and pictures in the order the load took them, and the warnings and errors that
-        # Magic logged since the job before it.
-        $nextFrame = 0
-        $nextPicture = 0
-        $counted = 0
-        $loaded = [Collections.Generic.List[object]]::new()
-        foreach ($taken in $here) {
-            $capture = $taken.Capture
-            $each = $taken.View
-            $at = $taken.Hour
-            $name = "$($each.name) at $at"
-            $frames = @{}
-            for ($i = 0; $i -lt $capture.Labels.Count; $i++) {
-                $label = $capture.Labels[$i]
-                if (-not $frames.ContainsKey($label)) { $frames[$label] = [Collections.Generic.List[string]]::new() }
-                $frames[$label].Add($pfms[$nextFrame + $i])
+            # Every frame of the load is on the disk at the same time, as floats, before any is measured, and so
+            # are the frames of the loads that still go.
+            $frameBytes = [long] $settings.picture.width * $settings.picture.height * 12
+            $going = @($here) + @($pending | ForEach-Object { $_.Here })
+            $frameCount = ($going | ForEach-Object { $_.Capture.Labels.Count } | Measure-Object -Sum).Sum
+            $needed = $frameCount * $frameBytes + 2GB
+            $free = ([IO.DriveInfo] (Split-Path -Qualifier (Get-RepositoryRoot))).AvailableFreeSpace
+            if ($free -lt $needed) {
+                throw ([string]::Format($script:Invariant,
+                    'The load of {0} needs {1:0.0} GB of disk and {2:0.0} GB is free.', $names, $needed / 1GB,
+                    $free / 1GB))
             }
-            $nextFrame += $capture.Labels.Count
-            $terms = @{ indirect = @($frames['indirect']) }
-            for ($i = 0; $i -lt $capture.Pictures.Count; $i++) {
-                $terms[$capture.Pictures[$i]] = $pngs[$nextPicture + $i]
-            }
-            $nextPicture += $capture.Pictures.Count
 
-            # Each run keeps its own folder beside Magic's screenshots, and each view and hour a folder in it with its
-            # measurements, its pictures and its frames, so an earlier run stays to be compared with.
-            if (-not $runRoot) { $runRoot = Join-Path (Join-Path (Split-Path -Parent $pfms[0]) 'Reference') $runName }
-            $paths = Get-ReferencePaths $each.name $at $runRoot $pass
-            New-Item -ItemType Directory -Force $paths.Out | Out-Null
-            $kept = Join-Path $paths.Out 'frames'
-            New-Item -ItemType Directory -Force $kept | Out-Null
-            foreach ($label in @($frames.Keys)) {
-                $frames[$label] = [Collections.Generic.List[string]] @($frames[$label] | ForEach-Object {
-                    Move-Item $_ $kept -PassThru | ForEach-Object { $_.FullName }
-                })
-            }
-            foreach ($term in @($terms.Keys)) {
-                $terms[$term] = @($terms[$term] | ForEach-Object {
-                    if (Test-Path $_) { Move-Item $_ $kept -PassThru | ForEach-Object { $_.FullName } }
-                    else { Join-Path $kept (Split-Path -Leaf $_) }
-                })
-                if ($term -ne 'indirect') { $terms[$term] = $terms[$term][0] }
-            }
-            # Magic keeps only its last log files, so the log of the load is kept with each job's measurements.
-            $logged = Get-Content -Raw (Join-Path $taken.Work 'log.json') | ConvertFrom-Json
-            Copy-Item $logged.path (Join-Path $paths.Out 'magic.log')
-            $warnings = $logged.warnings + $logged.errors - $counted
-            $counted = $logged.warnings + $logged.errors
-
-            # Magic's picture must be the size the references were rendered at, because the two are compared pixel
-            # by pixel.
-            $size = (Get-Content $frames['still'][0] -TotalCount 2)[1] -split ' '
-            if (($size -join 'x') -ne ($picture -join 'x')) {
-                throw ("The run of '$name' wrote a picture of $($size -join ' x '), and the references are of " +
-                    "$($picture -join ' x '): set picture in VisualTests.json to the size the window writes, and " +
-                    'render the references again with tools/Scripts/UpdateReferences.ps1.')
-            }
-            $jobs.Add([pscustomobject]@{
-                Name = $name
-                Run = $pass
-                View = $each
-                Hour = $at
-                Pose = $poses[$each.name]
-                Places = $capture.Places
-                Moves = $capture.Moves
-                Frames = $frames
-                Terms = $terms
-                Work = $taken.Work
-                Paths = $paths
-                Seconds = $seconds / $here.Count
-                Warnings = $warnings
-                Stale = $states[$paths.Name] -eq 'stale'
-            })
-            $loaded.Add($jobs[$jobs.Count - 1])
+            # Screenshot.ps1 runs in a process of its own, so that what the run prints is kept in a file. Magic stops
+            # at the first error it logs, such as a shader that does not compile, and the run stops with it: a picture
+            # drawn with a part left out measures nothing. -WriteSeconds 2: the picture that Screenshot.ps1 takes at
+            # its end belongs to no job. -Settle 0: the run settles after the commands have put the camera at a view,
+            # not before them. The time limit grows with the jobs of the load.
+            $quoted = ($lines | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
+            $runner = Join-Path $here[0].Work 'run.ps1'
+            # Not $configure: PowerShell's names ignore case, so it would be the parameter itself.
+            $settingsAsked = @($Configure) + @(if ($Validate) { 'Debug.IsSyncValidationOn=true' })
+            $settingsArgument = if ($settingsAsked.Count -gt 0) {
+                $asked = ($settingsAsked | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
+                " -Configure @($asked)"
+            } else { '' }
+            Set-Content $runner ("& '$(Join-Path $scripts 'Screenshot.ps1')' -Configuration $Configuration " +
+                "-Settle 0 -WriteSeconds 2 -Seconds $(600 + 600 * $here.Count) -Size $($picture -join ',') " +
+                "-Project '$project'$settingsArgument -Commands @($quoted)")
+            # When as many loads go as the machine lets, the next load starts as soon as one of them ends, and the
+            # jobs of the load that ended are measured while Magic runs the next.
+            $ended = if ($pending.Count -ge $slots) { Wait-Load }
+            $pending.Add([pscustomobject]@{ Here = $here; Names = $names; Pass = $pass; Text = $null
+                Log = (Join-Path $here[0].Work 'run.log')
+                Run = (Start-ScriptFile $runner (Join-Path $here[0].Work 'run.log')) })
+            if ($ended) { Complete-Load $ended $isAlone }
         }
-
-        foreach ($job in $loaded) { Measure-Job $job }
-        # Screenshot.ps1's own picture of the end of the load belongs to no job.
-        Remove-Item -Force -ErrorAction SilentlyContinue $pngs[$pngs.Count - 1]
     }
+    while ($pending.Count -gt 0) { Complete-Load (Wait-Load) $isAlone }
+} finally {
+    # A load or a measure that failed leaves the other loads to stop here.
+    $pending | ForEach-Object { Stop-Run $_.Run.Process }
 }
 
 # Every row of the run in one file, which the judge reads. A person judges the same file again after a change to a

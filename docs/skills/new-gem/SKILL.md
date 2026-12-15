@@ -9,17 +9,9 @@
    ([Templates](../../TOOLS.md#templates)). Only its csproj gives its `Description`, `Version` and `Authors`. For a
    gem that calls a C library, add `--native` and its options
    ([A gem that calls a C library](../../TOOLS.md#a-gem-that-calls-a-c-library)).
-3. **Write the gem** as [Gems, hooks and services](../../CODE_STANDARDS.md#gems-hooks-and-services) says:
-   - A `public sealed class EntryPoint : IGem`, with only the hooks that it needs. A gem with one part and no
-     other state has no `EntryPoint`: the part implements `IGem`.
-   - A constructor that gets what the gem needs and makes its parts.
-   - A public get-only property for each part.
-   - `Dispose`, which stops the parts.
-
-   Each part is a class with the name of the Core interface that it implements, such as `Importer` or `Renderer`. A
-   C# binding to a C library follows the [native libraries](../../GEMS.md#native-libraries) rules.
-4. **Write its section** in [Gems](../../GEMS.md). Do not write a README. Say what a user of the gem must know, and
-   the services and assets that it uses, by role ([PROJECT.md](../PROJECT.md#documentation-rules)).
+3. **Write the gem** as [Gems, hooks and services](../../CODE_STANDARDS.md#gems-hooks-and-services) says. A C#
+   binding to a C library follows the [native libraries](../../GEMS.md#native-libraries) rules.
+4. **Write its section** in [Gems](../../GEMS.md). Do not write a README. Say what a user of the gem must know
+   ([PROJECT.md](../PROJECT.md#documentation-rules)).
 5. **Run it.** Add it to the `.magic` file of a sample that shows it. Or make a sample for it:
-   `Magic new project <Name> -o samples/<Name>`. Then validation runs it. A gem that draws is a `Visual` change. Any
-   other gem is a `Code` change.
+   `Magic new project <Name> -o samples/<Name>`. Then validation runs it.

@@ -2,8 +2,8 @@
 
 The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers the C# that shares their structs.
 
-- Slang 2026, warnings as errors. One module in each file, named by its path (`module "Core/Heap";`). The gem that
-  provides `IShaderCompiler` compiles shaders and loads their imports from the assets.
+- Slang 2026, warnings as errors. One module in each file, named by its path: `Core/Heap.slang` starts with
+  `module "Core/Heap";`, and another module imports it with `import Core.Heap;`.
 - Read every resource through the heap's references in `Core/Heap.slang`. Never declare one.
 - Name a pass for its job, a verb and what it acts on (`ResolveLayers`, `CopyFarTiles`), in its feature's module. Its
   constants are uniform parameters: the pass header, then one struct.
@@ -25,8 +25,7 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
   structs. Its C# twin is sequential with `Pack = 4` and names the Slang struct and its module in its summary. It can
   hold a heap reference as its handle (`GpuTexture`, `GpuSampler`). Nothing checks that the two match, so change them
   together.
-- A contract between shaders is an interface (`IMaterial`, `IPointEffect`, `IPixelEffect`, `ICameraEffect`,
-  `ISurfaceWriter`), and a pass that works with any is generic over it.
+- A contract between shaders is an interface, and a pass that works with any implementation is generic over it.
 - Totals across a dispatch run in a one-thread pass after it (`ComputeAverage`).
 - Use wave intrinsics only where the result can't depend on wave size (32 or 64) or the order is already arbitrary. No
   16-bit types, and no runtime-indexed resource arrays but the heap's.
@@ -39,9 +38,10 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
   helper that allows zero, and use `SampleGrad` or `SampleLevel` inside a branch.
 - A compute pass has no implicit derivatives. Code it may run takes them as inputs, as `SurfaceInputs` does.
 - Few variants: a generic for what changes the pipeline, a `[branch]` on a draw-wide value for the rest.
-- The material contract and the shading models live once in the shared shader library in `src/Core/Resources/Shaders/`.
-  Every renderer shades with them. A renderer's own tables and techniques go in its gem.
-- Write a technique from its paper and name the paper in a comment. Third-party shader code is allowed only when it is a
-  reference port under a permissive licence: keep its licence in a `THIRD-PARTY-NOTICES.md` beside the file, name the
-  source and its licence in a comment at the top of the file, and change it to these standards. GTAO (XeGTAO, MIT) is
-  one such port.
+- The material contract lives once, in Core's part of the shader library (`src/Core/Resources/Shaders/Material/`).
+  The shading models and the materials are in the gem of the renderer
+  (`src/Gems/Rendering/DeferredRendering/Resources/Shaders/`), with its own tables and techniques.
+- The first comment of a ported file names the source, its version and its licence, and lists each change from the
+  source under "Changes from the source". The `THIRD-PARTY-NOTICES.md` of the gem, or the one beside the file in
+  Core's part of the library, lists the source. Which sources a port can have, and what it keeps of its source, is
+  rule 6 of the [rendering skill](skills/rendering/SKILL.md).

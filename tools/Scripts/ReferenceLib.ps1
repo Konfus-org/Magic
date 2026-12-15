@@ -33,6 +33,9 @@ $script:RunConfiguration = 'Debug'
 # The scenes that Get-PlacedScene has asked Magic for, by project and domain: one headless run of Magic a domain a run.
 $script:PlacedScenes = @{}
 
+# The file of each digest that Get-PlacedSceneFile has found or made, by project and domain.
+$script:PlacedSceneFiles = @{}
+
 # What of its scene reaches each view, by its project, domain, camera and reach (Get-ReachText).
 $script:ReachTexts = @{}
 
@@ -282,40 +285,53 @@ function Get-ViewHours([object] $ViewJson, [double[]] $Hours) {
     return @(if ($Hours.Count -gt 0) { $Hours } else { $ViewJson.hours })
 }
 
-# Runs Blender with a script of tools/Reference and its arguments, within a time limit, and returns what it prints. A
-# script that raises ends the run: the caller never reads a file that the failed script did not write. A run that is
-# still going at the time limit, or when the caller fails or is stopped, is ended with each process that it started,
-# such as the Magic that BuildScene.py asks for the light.
-function Invoke-Blender([string] $Blender, [string] $Script, [string[]] $Arguments, [int] $Seconds) {
+# Starts Blender with a script of tools/Reference and its arguments, and returns the run. Wait-Blender ends each run
+# that this function starts. Runs can go at the same time: each is one Blender, on one core.
+function Start-Blender([string] $Blender, [string] $Script, [string[]] $Arguments, [int] $Seconds) {
     $path = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'Reference') $Script
     $out = [IO.Path]::GetTempFileName()
     $failed = [IO.Path]::GetTempFileName()
     # Without --python-exit-code, Blender ends with 0 after a script raises, and only its output says so.
     $quoted = @('-b', '--python-exit-code', '1', '--python', "`"$path`"", '--') +
         @($Arguments | ForEach-Object { "`"$_`"" })
-    $process = $null
+    $process = Start-Process $Blender -ArgumentList $quoted -NoNewWindow -PassThru -RedirectStandardOutput $out `
+        -RedirectStandardError $failed
+    # Touching the handle keeps the exit code of the process, which Windows otherwise lets go as the process ends.
+    $null = $process.Handle
+    return [pscustomobject]@{ Process = $process; Out = $out; Failed = $failed; Script = $Script
+        Arguments = $Arguments; Seconds = $Seconds; Clock = [System.Diagnostics.Stopwatch]::StartNew() }
+}
+
+# Waits for a run of Start-Blender within its time limit, and returns what it printed. A script that raises ends the
+# run: the caller never reads a file that the failed script did not write. A run that is still going at the time
+# limit, or when the caller fails or is stopped, is ended with each process that it started, such as the Magic that
+# BuildScene.py asks for the light.
+function Wait-Blender([object] $Run) {
+    $process = $Run.Process
     try {
-        $process = Start-Process $Blender -ArgumentList $quoted -NoNewWindow -PassThru -RedirectStandardOutput $out `
-            -RedirectStandardError $failed
-        # Touching the handle keeps the exit code of the process, which Windows otherwise lets go as the process ends.
-        $null = $process.Handle
         # The wait is in short parts, so that a stop of the caller reaches the finally at once.
-        $ceiling = [System.Diagnostics.Stopwatch]::StartNew()
         while (-not $process.WaitForExit(1000)) {
-            if ($ceiling.Elapsed.TotalSeconds -gt $Seconds) { throw "Blender ran past $Seconds s: $Script $Arguments" }
+            if ($Run.Clock.Elapsed.TotalSeconds -gt $Run.Seconds) {
+                throw "Blender ran past $($Run.Seconds) s: $($Run.Script) $($Run.Arguments)"
+            }
         }
-        $text = @(Get-Content $out)
-        $errors = @(Get-Content $failed)
+        $text = @(Get-Content $Run.Out)
+        $errors = @(Get-Content $Run.Failed)
     } finally {
-        if ($process) { Stop-Run $process }
-        Remove-Item $out, $failed -ErrorAction SilentlyContinue
+        Stop-Run $process
+        Remove-Item $Run.Out, $Run.Failed -ErrorAction SilentlyContinue
     }
     if ($process.ExitCode -ne 0) {
         $text | Write-Host
-        throw ("Blender failed with exit code $($process.ExitCode): $Script $Arguments`n" +
+        throw ("Blender failed with exit code $($process.ExitCode): $($Run.Script) $($Run.Arguments)`n" +
             (@($errors | Select-Object -Last 20) -join "`n"))
     }
     return $text
+}
+
+# Runs Blender with a script of tools/Reference and its arguments, within a time limit, and returns what it prints.
+function Invoke-Blender([string] $Blender, [string] $Script, [string[]] $Arguments, [int] $Seconds) {
+    return Wait-Blender (Start-Blender $Blender $Script $Arguments $Seconds)
 }
 
 # What a render of a view and an hour is, apart from the scene: the view's entry, the hour, the samples, the size,
@@ -366,6 +382,14 @@ function Get-ReachText([object] $ViewJson) {
     $domain = Get-ViewDomain $ViewJson
     $key = "$($ViewJson.project)|$domain|$($ViewJson.entity)|$reach"
     if ($script:ReachTexts.ContainsKey($key)) { return $script:ReachTexts[$key] }
+    # The text stays in a file beside the digest that it was made from, because a read of the digest of a hundred
+    # thousand entities takes many seconds.
+    $digest = [IO.Path]::GetFileNameWithoutExtension((Get-PlacedSceneFile $ViewJson.project $domain))
+    $held = Join-Path (Get-WorkRoot) "Reach-$(Get-TextHash "$digest|$key").txt"
+    if (Test-Path $held) {
+        $script:ReachTexts[$key] = [IO.File]::ReadAllText($held)
+        return $script:ReachTexts[$key]
+    }
     $scene = Get-PlacedScene $ViewJson.project $domain
     $camera = @(foreach ($entity in $scene.Entities) { if ($entity.Name -eq $ViewJson.entity) { $entity } })
     if ($camera.Count -ne 1) {
@@ -388,6 +412,7 @@ function Get-ReachText([object] $ViewJson) {
         [void] $text.Append("$($entity.Kind) $($entity.Text)`n")
     }
     $script:ReachTexts[$key] = $text.ToString()
+    [IO.File]::WriteAllText($held, $script:ReachTexts[$key])
     return $script:ReachTexts[$key]
 }
 # Every folder whose files the scene is built from: the project's own folder, and the folder of each gem of the
@@ -440,6 +465,41 @@ function Get-ContentHash([string] $File) {
     return $script:FileHashes[$full]
 }
 
+# The file that holds the digest of a domain, which one headless run of Magic writes (Get-PlacedScene). The file
+# stays for the next runs while the files of the project and the build of Magic are the same, because the run of
+# Magic that makes it takes most of a minute. A file of this function or of Get-ReachText that is more than a week
+# old goes.
+function Get-PlacedSceneFile([string] $Project, [string] $Domain) {
+    $key = "$Project|$Domain"
+    if ($script:PlacedSceneFiles.ContainsKey($key)) { return $script:PlacedSceneFiles[$key] }
+    # The build is the assemblies of Magic and of its gems: the folder also holds the pictures of each run.
+    $bin = Join-Path (Join-Path (Join-Path (Get-RepositoryRoot) 'Build') 'bin') $script:RunConfiguration
+    $built = (@(Get-ChildItem $bin -File -Filter '*.dll') +
+        @(Get-ChildItem (Join-Path $bin 'Gems') -Recurse -File -Filter '*.dll') | Sort-Object LastWriteTimeUtc |
+        Select-Object -Last 1).LastWriteTimeUtc.Ticks
+    $name = Get-TextHash "$key|$built|$(Get-ProjectHash $Project)"
+    $kept = Join-Path (Get-WorkRoot) "PlacedScene-$name.json"
+    Get-ChildItem (Get-WorkRoot) -File | Where-Object { $_.Name -match '^(PlacedScene|Reach)-' } |
+        Where-Object { $_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-7) } | Remove-Item -Force
+    if (-not (Test-Path $kept)) {
+        $out = Join-Path ([IO.Path]::GetTempPath()) "PlacedScene-$([guid]::NewGuid()).json"
+        try {
+            & (Join-Path $PSScriptRoot 'Run.ps1') -Headless -Configuration $script:RunConfiguration -Project $Project `
+                -Seconds 420 -Commands (@('wait loaded') + @(Get-OpenCommands $Project $Domain) + @(
+                "query domain --digest --out $out", 'exit')) | Out-Null
+            if (-not (Test-Path $out)) {
+                throw "Magic printed no digest of the domain $Domain of ${Project}: see the run's log above."
+            }
+            Move-Item $out $kept -Force
+        }
+        finally {
+            Remove-Item $out -ErrorAction SilentlyContinue
+        }
+    }
+    $script:PlacedSceneFiles[$key] = $kept
+    return $kept
+}
+
 # A domain of a project as its files place it, for the hash of each view of it (Get-SceneHash), from one headless run
 # of Magic with `query domain --digest`, which opens the domain first when it is not the one the project opens first.
 # Magic resolves the prefabs, the transforms and the handles, and prints for each entity its name, its kind, the
@@ -456,19 +516,7 @@ function Get-ContentHash([string] $File) {
 function Get-PlacedScene([string] $Project, [string] $Domain) {
     $key = "$Project|$Domain"
     if ($script:PlacedScenes.ContainsKey($key)) { return $script:PlacedScenes[$key] }
-    $out = Join-Path ([IO.Path]::GetTempPath()) "PlacedScene-$([guid]::NewGuid()).json"
-    try {
-        & (Join-Path $PSScriptRoot 'Run.ps1') -Headless -Configuration $script:RunConfiguration -Project $Project `
-            -Seconds 420 -Commands (@('wait loaded') + @(Get-OpenCommands $Project $Domain) + @(
-            "query domain --digest --out $out", 'exit')) | Out-Null
-        if (-not (Test-Path $out)) {
-            throw "Magic printed no digest of the domain $Domain of ${Project}: see the run's log above."
-        }
-        $digest = Read-Json $out
-    }
-    finally {
-        Remove-Item $out -ErrorAction SilentlyContinue
-    }
+    $digest = Read-Json (Get-PlacedSceneFile $Project $Domain)
 
     $entities = [Collections.Generic.List[object]]::new()
     foreach ($row in @($digest.entities)) {

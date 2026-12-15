@@ -12,8 +12,8 @@ A gem can use the types of another gem. To do this:
 2. List both gems in the `.magic` file of the project.
 
 With `Private="false"`, the build does not copy the assembly of the other gem next to yours. Magic loads the other gem
-first and gives your gem that copy. If the project does not list the other gem, Magic refuses your gem and names the
-other gem.
+first and gives your gem that copy. If the project does not list the other gem, Magic does not make your gem, and
+the log names the other gem.
 
 ## Console commands
 
@@ -41,8 +41,7 @@ To let a tool read values, put `[ConsoleQuery]` on a method that returns a `Json
 internal JsonObject Describe()
 ```
 
-`query gpu` then prints the JSON, and `query gpu --out <file>` writes it to a file. The GPU provider adds `gpu` this way
-(see the console commands in the [README](../README.md)).
+`query gpu` then prints the JSON, and `query gpu --out <file>` writes it to a file ([Queries](CLI.md#queries)).
 
 Give a command or a subject a name that no other has. The first that Magic adds keeps the name. A gem's command can
 take the name of a word on the way to another command: a gem's `save` takes the subcommand `settings` of Magic's.
@@ -129,10 +128,9 @@ How a script runs:
   the handle goes from the `ScriptContainer`.
 - The hooks of the behaviours run on the game thread, in the order that the copies started, after the hooks of the
   gems listed before this gem.
-- A behaviour far from each camera of the player updates less often: every frame within 64 m, then one frame in n at
-  n times that distance, up to one frame in 32. Its frame then gives the time since its last update as the deltas.
-  `FixedUpdate` runs at each step. A behaviour on an entity tagged `global`, or on an entity without a `Transform`,
-  updates each frame.
+- A behaviour far from each camera of the player updates less often, by the constants of `Pacing`. Its frame then
+  gives the time since its last update as the deltas. `FixedUpdate` runs at each step. A behaviour on an entity
+  tagged `global`, or on an entity without a `Transform`, updates each frame.
 - A system runs in `Update`, each frame, wherever its own entity is. `ISystem<T1>` and `ISystem<T1, T2>` give it the
   entities that have those components, and it can change them. Give a system an entity of its own.
 - A system whose work on each entity reads and writes only that entity's chunk can be an `IParallelSystem<T1>` or an
@@ -180,8 +178,8 @@ Reads `.prefab` files into prefabs, and writes a prefab as a `.prefab` file. Pro
 
 ### SaveFiles
 
-Writes the saves of the game as files, and reads them. Provides `ISaveSerializer`. It adds `save <name>` and `load <name>`
-to the console ([CLI](CLI.md#the-run)).
+Writes the saves of the game as files, and reads them. Provides `ISaveSerializer`. It adds `save <name>` and
+`load <name>` to the console ([CLI](CLI.md#the-run)).
 
 - A save is the open domains and what the world changed in them: only the components that differ from what the files
   of the domains make. It names the types of its components and holds no instance. A restart of the run keeps the
@@ -189,31 +187,13 @@ to the console ([CLI](CLI.md#the-run)).
 - A save file starts with a header: the bytes `MSAV` and the version of the format. A file that has another version, or
   no header, is refused, and the log tells why.
 - A save is `Magic/<project>/Saves/<name>.save` under the local application data of the user.
-- Core holds only the seam: it takes the snapshot of the world and has the serializer write it, while the script state
-  that the snapshot refers to cannot free. Without this gem, the console has no `save <name>` or `load <name>`, and a
-  restart of the run keeps no world state: the log says so and the entry point opens again.
+- Without this gem, a restart of the run keeps no world state. The log says so, and the entry point opens again.
 - Format changes are a new version. Old saves do not load.
-
-### MeshTiles
-
-Cuts each large mesh of an entity tagged `static` into tiles on its domain's grid as the domain loads, so the culling
-and the shadow maps keep only the tiles that a view sees ([README](../src/Gems/Rendering/MeshTiles/README.md)).
-
-- A tile is the chunk size over the constant `TilesPerChunk` of `Tiler` (32 m), and the tiles join into a quadtree of nodes of at
-  most 8192 triangles. A mesh in one tile stays whole.
-- The tiled model is registered in memory, and each static entity gets it when the domain arrived.
 
 ### ErrorReport
 
 Writes an error report: one zip that holds what a person needs to see a fault again. It adds `report [note]` to the
 console, and a key that opens the report window ([README](../src/Gems/ErrorReport/README.md)).
-
-- F8 (`ErrorReport.Key`) takes the screenshots, then opens the window. Type a note and click Create.
-- A report is `Error_<domain>_<x>_<y>_<z>_<yyyyMMdd-HHmmss>.zip`, by default in `Magic/Bug Reports` under the local
-  application data of the user (`ErrorReport.Folder`).
-- The zip holds `screenshot.png`, `screenshot.pfm` (the light before the exposure), the log of the run, `note.txt` and
-  `report.json`. `report.json` holds the player's transform, the domains, the gems, each setting (`Day.Hour`
-  and `Window.Title` among them) and the OS. The log names the GPU and its driver.
 
 ### AssimpModelImporter
 
@@ -230,13 +210,14 @@ Reads FBX, glTF and OBJ files into models. Provides `IAssetImporter<Model>`.
 
 ### RenderDoc
 
-Captures frames with RenderDoc, when RenderDoc started Magic, on Windows. It adds the console command
-`render-doc [--frames <n>]`, which captures the next frames that the window presents into `Captures/` beside Magic, and
-logs the path of each capture file that RenderDoc writes. A run that RenderDoc did not start logs that, and captures
-nothing. It works with any GPU provider, because RenderDoc starts and ends a capture at the presents of the window, so
-a headless run captures nothing and logs an error. `RenderDocApi.cs` binds by
-hand the calls that the gem makes, by their indices in the function table of `renderdoc_app.h`
+Captures frames with RenderDoc. It adds the console command `render-doc [--frames <n>]`, which captures the next
+frames that the window presents into `Captures/` beside Magic, and logs the path of each capture file
 ([RenderDoc capture](DEBUGGING.md#renderdoc-capture)).
+
+- A capture needs Windows, a run with a window, and RenderDoc to start Magic. A headless run, and a run that
+  RenderDoc did not start, capture nothing and log that.
+- `RenderDocApi.cs` binds by hand the calls that the gem makes, by their indices in the function table of
+  `renderdoc_app.h`.
 
 ### SdlBindings
 
@@ -278,11 +259,7 @@ Without a window, the gem needs no display. Only gamepads give input. The text o
 #### Memory
 
 The gem publishes the RAM that only this process holds, as `process.memory.usage` on its `Magic.Gems.SdlPlatform`
-meter. This is the same number that the tools of the OS show:
-
-- On Windows, the private working set.
-- On Linux, the anonymous resident pages (`RssAnon`).
-- On macOS, the physical footprint.
+meter. This is the same number that the tools of the OS show.
 
 ### SdlTextureImporter
 
@@ -310,17 +287,6 @@ Compiles Slang entry points to SPIR-V for the GPU provider. Provides `IShaderCom
 - The settings of the gem are in `SlangShaderCompilerSettings`. `query Rendering` lists them.
 - Warnings are errors. Matrices are row-major. Entry points keep their names.
 
-`ShaderCompiler` is the part that Core calls. Each other type of the gem has one job:
-
-| Type | Job |
-| --- | --- |
-| `ShaderModules` | Reads a module and all the modules that it imports from the assets, in the order of their imports |
-| `ShaderCache` | Makes the key and the version of a cache entry, and writes and reads the entries |
-| `SlangWorkers` | Runs each compile on a free worker. It starts a worker when none is free, and releases the workers that are idle |
-| `SlangWorker` | One instance of the compiler, with a session for each optimization level. A session keeps the modules that it loaded |
-| `SlangProgram` | Links an entry point with its modules and its type arguments, and gets the SPIR-V |
-| `Reflection` | Reads the fields, a constant or a conformance of a type from a loaded module |
-
 > **Note:** The bindings generator cannot bind the C++ interfaces of the compiler. `Slang.cs` binds by hand the calls
 > that the gem makes, by their indices in `slang.h` at the tag that the project builds.
 
@@ -332,26 +298,14 @@ resources.
 In the `.magic` file of a project, list it after the gems that provide the window and the shader compiler. The
 settings of the gem are in `VulkanGraphicsSettings`. `query Window`, `query Rendering` and `query Debug` list them.
 
-`GraphicsApi` is the part that Core calls. Each folder of the gem is an area, with the namespace
-`Magic.VulkanGraphics.<Folder>`:
-
-| Folder | Holds |
-| --- | --- |
-| `Device/` | The GPU that the gem picked, its limits, and what translates Core's formats and usages into Vulkan's |
-| `Memory/` | The memory of the buffers and textures, and the gauges of the memory |
-| `Heap/` | The bindless heap, the buffers, textures and samplers in it by their ids, and the transient textures |
-| `Pipelines/` | The shaders of the passes, the pipelines that the gem builds from them, and the pipeline cache |
-| `Frames/` | The frames in flight, their staging rings, readbacks and timestamps, and the recorder of a frame |
-| `Output/` | The surface of the window and the window's images |
-
 #### Resources
 
 - A shader reads each resource by the id in its handle.
 - Core's `GpuResources` has the gem make a texture or a buffer at the first frame that asks for it by name. It keeps the
   resource while frames ask for that name with the same description. A different description makes the resource again.
 - A buffer that a frame asks for at a different size keeps its contents, as much as fits.
-- `GpuResources` has the gem destroy a texture or a buffer that no frame asked for in 3 frames. A gem must ask each
-  frame for all the resources that it reads.
+- `GpuResources` has the gem destroy a texture or a buffer that no frame asked for in its last `UnusedFrames` frames.
+  A gem must ask each frame for all the resources that it reads.
 - `GpuResources` has the gem make a sampler at the first ask for its description. A sampler lives until the gem shuts
   down.
 - Use the resources and frames only on the render thread. On other threads, the members throw.
@@ -379,21 +333,13 @@ settings of the gem are in `VulkanGraphicsSettings`. `query Window`, `query Rend
 
 #### Debug and measurements
 
-- With the setting `Debug.IsValidationOn` or `Debug.IsSyncValidationOn`, the gem turns on the Khronos validation layer if
-  the Vulkan loader finds it. It logs what the layer reports ([Vulkan validation](DEBUGGING.md#vulkan-validation)).
+- With the setting `Debug.IsValidationOn` or `Debug.IsSyncValidationOn`, the gem turns on the Khronos validation
+  layer if the Vulkan loader finds it. It logs what the layer reports
+  ([Vulkan validation](DEBUGGING.md#vulkan-validation)).
 - The gem publishes the GPU time of each pass and each frame, and the memory, on its `Magic.Gems.VulkanGraphics` meter.
   The tags of the meter name the Vulkan version, the GPU, its kind and its driver.
-- The gem splits the memory of the allocator's blocks by the kind of heap. The blocks include their free space. Thus
-  they can be more than the bytes of the resources, which `query vram` gives.
-  - `gpu.memory.usage` is the VRAM: the blocks in the heaps that are device-local.
-  - `gpu.memory.host` is the system RAM that the GPU can read, such as the upload memory: the blocks in the other
-    heaps.
-  - `gpu.memory.blocks` counts the blocks in all heaps.
-- On most GPUs with unified memory, each heap is device-local. Thus all of their memory is VRAM, and the host gauge
-  is 0. Some, such as AMD's APUs, also have a heap of system RAM, which the host gauge counts.
-- If the driver has `VK_EXT_memory_budget`, the gem also publishes what the driver says of the device-local heaps:
-  - `gpu.memory.driver_usage` is the VRAM that the process holds. It includes the window's images and the driver's
-    own memory, so it can be more than the VRAM gauge.
-  - `gpu.memory.driver_budget` is the VRAM that the process can hold before the driver moves memory to system RAM.
-- The memory of each buffer and texture comes from AMD's Vulkan Memory Allocator, which puts many resources in one
-  block. `query vram` prints the bytes of each resource by its name.
+- The memory gauges count the blocks of memory that the gem holds, with their free space. Thus they can be more than
+  the bytes of the resources, which `query vram` prints by name.
+  - `gpu.memory.usage` is the VRAM, and `gpu.memory.host` is the system RAM that the GPU can read.
+  - `gpu.memory.driver_usage` and `gpu.memory.driver_budget` are the VRAM that the driver says that the process
+    holds and can hold. The gem publishes them only if the driver has `VK_EXT_memory_budget`.

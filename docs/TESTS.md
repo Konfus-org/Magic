@@ -2,9 +2,11 @@
 
 The unit tests check one class at a time, in Core and in the gems.
 
+An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENTS.md)).
+
 ## Run the tests
 
-- To run all the tests, run `dotnet test --solution src/Magic.slnx`.
+- To run all the tests, run `tools/Scripts/Validate.ps1 -Only Test`. It runs them against the last build.
 - To run one test project, run `dotnet test --project tests/<Name>/<Name>.csproj`.
 
 ## Test projects
@@ -16,12 +18,9 @@ Each tested project has one xunit test project in `tests/`:
 | `src/Core`     | `tests/Magic.Core.Tests/`  | `Magic.Tests`       |
 | A gem          | `tests/<Gem>.Tests/`       | `Magic.<Gem>.Tests` |
 
-- A test project references the project that it tests with a plain `<ProjectReference>`.
 - A gem gets a test project only when it has types with behaviour.
-- The tests must pass on all supported operating systems. Make paths with `IFileSystem.Combine`. Do not write Windows
-  paths, for example `C:\` or `\\`.
-
-> **Note:** An agent writes a new test only when the user asks for one ([Structure](skills/PROJECT.md#structure)).
+- A test project references the project that it tests with a plain `<ProjectReference>`.
+- The tests must pass on all supported operating systems ([Cross platform](CODE_STANDARDS.md#cross-platform)).
 
 ## What a test covers
 
@@ -32,7 +31,8 @@ Each tested project has one xunit test project in `tests/`:
 - **Tested project only:** Check what the tested project can see: a return value, an event, or a call that a fake
   received. A test project can use the internal members of the project that it tests, through `InternalsVisibleTo` in
   the csproj of that project. Do not use reflection or private state.
-- **Nothing added for a test:** Do not add a member, or make a member more visible, only so that a test can get to it.
+- **Nothing added for a test:** Do not add a member or an interface, or make a member more visible, only so that a
+  test can get to it.
 - **Our code only:** Do not test framework code or third-party code. Test the code that we wrote on top of it.
 - **No shared state:** Do not use static mutable state. A test must not leave state for the next test. A test must not
   depend on the test order.
@@ -47,7 +47,7 @@ Each tested project has one xunit test project in `tests/`:
   tests.
 - **Arrange, act, assert:** A test has one arrange part, one act part and one assert part, in that order. Put a blank
   line between the parts.
-- **Fails first:** Before you write a fix, write a test for it. Make sure that the test fails without the fix.
+- **Fails first:** When a test is asked for with a fix, write it first. Make sure that it fails without the fix.
 - **A sentence as the name:** The name of a test is a sentence that says the behaviour, for example
   `A_failure_says_why`.
 - **`[Theory]` for many inputs:** To check one behaviour with different inputs, use `[Theory]` with `[InlineData]`. Do

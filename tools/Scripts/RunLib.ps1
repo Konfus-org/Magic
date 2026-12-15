@@ -45,8 +45,8 @@ function Assert-BuildCurrent([string] $Configuration = 'Debug') {
         if ($built.Count -eq 0) { continue }
         if ($newest[$project.FullName].LastWriteTimeUtc -gt $built[0].LastWriteTimeUtc) {
             throw ("VisualTests: the build is older than the sources, run Build first " +
-                "(tools/Scripts/Validate.ps1 -Only Build): $($newest[$project.FullName].FullName) is newer than " +
-                "$($built[0].FullName).")
+                "(tools/Scripts/Validate.ps1 -Only Build -Configuration $Configuration): " +
+                "$($newest[$project.FullName].FullName) is newer than $($built[0].FullName).")
         }
     }
 }
@@ -92,27 +92,34 @@ function Stop-Run([System.Diagnostics.Process] $Process) {
     $null = $Process.WaitForExit(10000)
 }
 
-# Runs a PowerShell script file in a process of its own and returns the lines that it printed, with its errors after
-# them. $Log keeps the same lines. A failure or a stop of the caller ends the script with each process that it
-# started, such as the Magic of a Screenshot.ps1.
-function Invoke-ScriptFile([string] $Script, [string] $Log) {
+# Starts a PowerShell script file in a process of its own, and returns the run for Wait-ScriptFile. $Log keeps the
+# lines that the script prints. Runs can go at the same time.
+function Start-ScriptFile([string] $Script, [string] $Log) {
     $failed = "$Log.errors"
-    $process = $null
+    $process = Start-Process powershell -NoNewWindow -PassThru -RedirectStandardOutput $Log `
+        -RedirectStandardError $failed `
+        -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$Script`"")
+    # Touching the handle keeps the times and the exit code of the process, which Windows otherwise lets go as the
+    # process ends.
+    $null = $process.Handle
+    return [pscustomobject]@{ Process = $process; Log = $Log; Failed = $failed }
+}
+
+# Waits for a run of Start-ScriptFile, and returns the lines that it printed, with its errors after them. A failure or
+# a stop of the caller ends the script with each process that it started, such as the Magic of a Screenshot.ps1.
+function Wait-ScriptFile([object] $Run) {
     try {
-        $process = Start-Process powershell -NoNewWindow -PassThru -RedirectStandardOutput $Log `
-            -RedirectStandardError $failed `
-            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$Script`"")
         # The wait is in short parts, so that a stop of the caller reaches the finally at once.
-        while (-not $process.WaitForExit(1000)) { }
+        while (-not $Run.Process.WaitForExit(1000)) { }
     } finally {
-        if ($process) { Stop-Run $process }
+        Stop-Run $Run.Process
     }
     # A program writes to a file in the encoding of the console, which is not the one that Get-Content reads.
     $encoding = [Console]::OutputEncoding
-    $errors = [IO.File]::ReadAllText($failed, $encoding)
-    Remove-Item $failed -ErrorAction SilentlyContinue
-    if ($errors) { [IO.File]::AppendAllText($Log, $errors, $encoding) }
-    return [IO.File]::ReadAllLines($Log, $encoding)
+    $errors = [IO.File]::ReadAllText($Run.Failed, $encoding)
+    Remove-Item $Run.Failed -ErrorAction SilentlyContinue
+    if ($errors) { [IO.File]::AppendAllText($Run.Log, $errors, $encoding) }
+    return [IO.File]::ReadAllLines($Run.Log, $encoding)
 }
 
 # The .magic file of a project: -Project as given, or the one .magic file in it when it is a folder. Relative paths

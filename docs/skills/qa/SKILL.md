@@ -13,8 +13,9 @@ a full validation. The sections that this skill names are in [PROJECT.md](../PRO
    - The rules: Slices, Modes, Simplest First and Implement, and the standards for each type of file that changed.
 
    For a root branch, also judge the whole: how its slices fit together, and what no slice owned.
-3. Run the check of each slice, its "Works when", with `tools/Scripts/Run.ps1`. Add `-Headless` when the check draws
-   nothing. A slice of docs or comments alone has no check: compare the docs with the code.
+3. Run the check of each slice, its "Works when": its command, or its sample with `tools/Scripts/Run.ps1`. Add
+   `-Headless` when the check draws nothing. Do not run a check that is a test name: read the test against the brief.
+   A slice of docs or comments alone has no check: compare the docs with the code.
 4. Reject each hack. A hack is a fix that treats the symptom and not its cause, a shortcut that skips the work that
    the brief asks for, or a change that hides an issue. For each fix, find the cause from the brief and the code, and
    make sure that the change removes the cause. These are hacks:
@@ -45,10 +46,9 @@ a full validation. The sections that this skill names are in [PROJECT.md](../PRO
      and Merges), an abstraction or general system that its mode does not allow, or more than one logical change in
      a single slice. The number of lines is not a fault.
    - **Rules:** a broken agent rule, such as a suppressed warning or edited generated code.
-   - **Simpler:** the same result with clearly less code or a clearly more elegant design. Before you write it, ask:
-     "Is there a more elegant solution?", and think of the version that an expert of this code would write. Use
-     "The changes" of the [cleanup skill](../cleanup/SKILL.md). Show the better version in a few lines. Report it
-     only when it is smaller or clearly cleaner and does the same job.
+   - **Simpler:** the same result with clearly less code or a clearly cleaner design. Use "The changes" of the
+     [cleanup skill](../cleanup/SKILL.md). Show the better version in a few lines. Report it only when it is smaller
+     or clearly cleaner and does the same job.
 
    Do not report style, taste, names outside Simplest First, or ideas to make the code stronger or more general. A
    good branch gets no findings.
@@ -59,8 +59,8 @@ a full validation. The sections that this skill names are in [PROJECT.md](../PRO
 9. Write the `REJECT:` lines first, then one line for each issue, then one line for each finding that is not clear:
    `ISSUE: <slice> | <file:line> | <what goes wrong> | <how to see it> | <the fix you suggest>`
    `ASK: <slice> | <file:line> | <what can go wrong> | <why it is not clear that it is an issue> | <the fix you suggest>`
-10. End your report with these lines exactly. An agent hook reads them from your last message, or from the report
-    that you hand back, to record the verdict. `PASS` means no `REJECT:`, `ISSUE:` or `ASK:` line.
+10. End your last message, or the report that you hand back, with these lines exactly. `PASS` means no `REJECT:`,
+    `ISSUE:` or `ASK:` line.
 
     ```text
     WORKTREE: <the worktree's absolute path>

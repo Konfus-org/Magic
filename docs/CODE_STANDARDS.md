@@ -1,9 +1,11 @@
 # Code Standards
 
 The rules for C# and build files in Magic. [Shader Standards](SHADER_STANDARDS.md) has the rules for Slang.
-`.editorconfig` and `BannedSymbols.txt` enforce the rules that a tool can check. This page has the other rules. Each
-warning, except the warning of a TODO comment, fails the build. New code follows these rules. Old code changes to
-follow them when you change it.
+`.editorconfig` and `BannedSymbols.txt` enforce the rules that a tool can check. This page has the other rules. New
+code follows these rules. Old code changes to follow them when you change it.
+
+Each warning fails the build. The exceptions are the warnings of unused code and of unreachable code, which stay
+warnings (`Directory.Build.props`).
 
 ## How we write code
 
@@ -16,35 +18,32 @@ things:
 - **Steps:** work done in an order, as named methods that take values and return values. `Program` and
   `AssetIndex.Create` read this way.
 
-- **Nothing glued in.** Almost everything is a gem that a project can replace.
 - **Direct calls, not webs.** Data moves from A to B to C, and the whole flow reads from top to bottom in one place.
   Call a thing by its name, so that go-to-definition and a stack trace lead to it. No events that fire into handlers
   that fire more events.
 - **Stateless by default.** A function takes what it needs and returns a result.
-- **Testable.** Each piece is modular. You can test it on its own, and it is easy to debug.
 - **Functions over objects.** Records, plain data and static functions. No objects that guard their own fields.
 - **Composition over inheritance.** If you use inheritance, keep it shallow.
-- **Async for anything slow.** Work that can take longer than a frame is an `Async` method.
 - **Shallow.** Flat methods, flat folders, short call chains.
-- **Simple and small.** No abstraction before a second real use, and no guesses about edge cases.
+
+[Simplest First](skills/PROJECT.md#simplest-first) has the rules that keep a change small.
 
 ## Ground rules
 
-- When two places do the same thing, one function does it. No helper with a single caller.
-- Delete dead code. Do not comment it out. No unused private or internal member, parameter or overload. Keep public
-  API that a gem or game can use, also when it has no caller.
+- When two places do the same thing, one function does it.
+- Delete dead code. Do not comment it out. No unused private or internal member, parameter or overload.
 - Use a known pattern only for the problem it solves, and name it in a comment (a pool, a fold).
 - These rules come first, then .NET's Framework Design Guidelines. Use current C# and .NET. Use one word for one thing
   in all the code base.
-- Managed dependencies come from NuGet. A package with a known vulnerability, direct or transitive, fails the restore.
+- Managed dependencies come from NuGet. A package with a high or critical vulnerability, direct or transitive, fails
+  the restore.
 - Build a native library from source, or download it as its author publishes it. No third-party wrapper, package,
   binary or copied code. Write a binding by hand only where the generator cannot, and say so in the gem's docs.
 - No keys, tokens or passwords in code, configuration or workflows. CI reads its own from the repository's secrets.
 
 ## Gems, hooks and services
 
-- A gem is a plugin: a decoupled, hot-reloadable, modular piece of logic that a project adds or replaces to meet its
-  needs. It is a `public sealed class EntryPoint` at the gem's root, and its parts.
+- A gem is a `public sealed class EntryPoint` at the gem's root, and its parts.
 - `EntryPoint` implements `IGem` and derives from `Disposable`. Its only state is its parts. It makes each part with
   `new` in its constructor, tracks each disposable part with `Track` when it makes it, and exports the part as a public
   get-only property. A private field or an `internal` class is not exported. Its hooks call its parts.
@@ -59,9 +58,8 @@ things:
 - The constructor of `EntryPoint` takes everything that the gem depends on: Core's services and the parts of other
   gems. Only code that builds objects from constructors takes `IServiceProvider`. Gems are made in the order of their
   dependencies, then in the order that the project lists them. They are disposed in the reverse order.
-- A hook is what the engine calls on a gem each frame. `IGem`'s `Update`, `FixedUpdate` and `LateUpdate` run in that
-  order over the gems, on the game thread. Then the `Render` of each gem that renders runs on the render thread, which
-  owns the GPU.
+- The hooks `Update`, `FixedUpdate` and `LateUpdate` of `IGem` run in that order over the gems, on the game thread.
+  Then the `Render` of each gem that renders runs on the render thread, which owns the GPU.
 - The platform thread is the first thread of the process. It pumps the OS's window and events through the part that
   implements `IPlatform`. That part gives the game thread the input from them as data.
 - `Render` records into the frame's `RenderGraph`, each pass in its `RenderStage`. When every gem has recorded, Core
@@ -174,8 +172,9 @@ things:
 
 ## Performance
 
-- Outside the frame loop, write the simple version first. Optimise only after you measure, in an `Optimize` build and
-  never in a `Debug` build.
+- Outside the frame loop, write the simple version first. Optimise only after you measure.
+- Measure in an `Optimize` build. The one exception is `tools/Scripts/FrameBudget.ps1`, which also holds a budget for
+  a `Debug` build.
 - Nothing that runs every frame uses LINQ, closures or string formatting. Use plain loops and delegates made once.
 - Pass `Span<T>` and `ReadOnlySpan<T>`, not array slices. A type that must stay on the stack is a `ref struct`.
 - Return `ValueTask` from a method that usually finishes synchronously.
@@ -186,11 +185,10 @@ things:
 ### Visibility
 
 - Public is for what a gem or game script uses, also when nothing calls it yet. Everything else is `internal` or
-  private. Container and host plumbing are never public, and nothing is public for a test's sake.
+  private. Container and host plumbing are never public.
 - A type that only one gem uses lives in that gem, internal. Core holds the types that gems share.
-- Add an interface only to swap a gem or to reach outside the process (disk, GPU, window), never for a test.
+- Add an interface only to swap a gem or to reach outside the process (disk, GPU, window).
 - No type that only forwards calls to another.
-- Give each type and member the lowest visibility that fits: private, then `internal`, then public.
 
 ### Classes
 
@@ -247,9 +245,9 @@ things:
 
 CSharpier decides the layout from the `[*]` block of `.editorconfig`: each line break, indent and blank line.
 
-- The editor's extension prints a file when you save it.
-- `tools/Scripts/Format.ps1` prints the files that a change touches ([Format.ps1](TOOLS.md#formatps1)).
-- A local build prints what is left.
+- The editor's extension formats a file when you save it.
+- `tools/Scripts/Format.ps1` formats the files that a change touches ([Format.ps1](TOOLS.md#formatps1)).
+- A local build formats what is left.
 - `Validate.ps1` refuses a file that CSharpier would change.
 
 [tools/Analyzers](TOOLS.md#analyzers) checks the rules below that no built-in rule checks.
@@ -257,11 +255,7 @@ CSharpier decides the layout from the `[*]` block of `.editorconfig`: each line 
 ### Type layout
 
 - The members of a type go in order of their kind, with fields first and nested types last. MG0001 checks the order
-  and `Format.ps1` puts members in it. The code of MG0001 has the exact order of the kinds. Also:
-  - In a kind, public members go before private members.
-  - Constants go before other fields.
-  - Static members go before instance members.
-  - `Dispose` goes before the other methods.
+  and `Format.ps1` puts members in it. The code of MG0001 has the exact order.
 
 ### Methods
 
@@ -323,7 +317,6 @@ by what the caller does:
   permitted. A local keeps one meaning and never shadows a type.
 - A reusable buffer has one purpose and is named for it.
 - Keep .NET's idioms: static factories (`Result.Success`) and the shapes in [API shape](#api-shape).
-- Test methods read as the sentence they check.
 
 ### Comments
 
@@ -346,19 +339,19 @@ All code runs on Windows, Linux and macOS.
   into an OS path.
 - **Case.** File names in code, assets, `#include`s, csproj and `.meta` files match the disk exactly. Two files never
   differ only by case.
-- **Disk.** All disk access goes through `IFileSystem`, never `File` or `Directory`. Only `Debugging` is exempt.
-  Engine output goes next to Magic in a folder for each kind (`Logs`, `Screenshots`), never a temp, home or AppData
-  path. The exceptions are the cache, the error reports under `Magic/Bug Reports`, and the settings and saves of each
-  project under `Magic/<project>` in the user's local application data. Treat a file watch event as "something changed here": collect the events in one place and
-  check what exists.
+- **Disk.** All disk access goes through `IFileSystem`, never `File` or `Directory`. Only the `Debugging` folder of
+  Core is exempt. Engine output goes next to Magic in a folder for each kind (`Logs`, `Screenshots`), never a temp,
+  home or AppData path. The exceptions are the cache, the error reports under `Magic/Bug Reports`, and the settings
+  and saves of each project under `Magic/<project>` in the user's local application data. Treat a file watch event
+  as "something changed here": collect the events in one place and check what exists.
 - **Text.** Write files and generated shader source with `\n`, never `Environment.NewLine`, as UTF-8 without a BOM.
   Accept `\r\n` and a BOM when you read. Parse and format numbers and dates culture-invariantly.
 - **Platform code.** No OS APIs in Core: no P/Invoke, registry, `.exe`/`.so`/`.dylib` names or `OperatingSystem.Is*`.
   Platform code lives in a gem behind a Core interface, guarded by `OperatingSystem.IsWindows()` and its siblings.
 - **Native libraries.** Reference one by its logical name (`"name"`, never `"name.dll"`). One gem declares it and ships
   its binary under `runtimes/<rid>/native/`. No csproj names a runtime identifier.
-- **Scripts.** A repository script is one PowerShell file, for `pwsh` and Windows PowerShell 5.1, or a `dotnet`
-  command. No `.bat`/`.sh` pairs.
+- **Scripts.** A repository script is one PowerShell file ([Scripts](TOOLS.md#scripts)), or a `dotnet` command. No
+  `.bat`/`.sh` pairs.
 - **Graphics.** Draw through Core's `RenderGraph`. A gem records commands as plain data, and the GPU provider turns
   them into API calls. Only the GPU provider has backend code. Draw into a render target (a `GpuTexture`), and ask
   for its format and size. Never assume a window. Use a GPU feature only if Vulkan 1.3 has it on every GPU that Magic

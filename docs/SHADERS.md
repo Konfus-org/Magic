@@ -2,20 +2,18 @@
 
 The shader library is the Slang code that each renderer and each game shader imports. Core's part is in
 `src/Core/Resources/Shaders/`. A rendering gem adds the modules of what it makes, in its `Resources/Shaders/` folder.
-The rules for shader code are in [Shader Standards](SHADER_STANDARDS.md).
+The rules for shader code, and the form of a file that is a port, are in [Shader Standards](SHADER_STANDARDS.md).
 
 ## Modules
-
-A module is one file, and its path is its name. `Core/Math.slang` starts with `module "Core/Math";`. Another module
-imports it with `import Core.Math;`.
 
 The shader compiler loads a module and its imports from the assets. A module in the `Shaders/` folder of a game adds
 to the library.
 
 - `Core/` has what each module needs: the heap that each resource is read through (`Heap`), the data of a pass
   (`Pass`), math (`Math`), the noise that more than one pass reads (`Noise`), the full-screen triangle and the last
-  passes of a frame (`Output`), and the font of a failure's text (`Font`, which is in Core's assembly with the failure banner, not in the folder). Its third-party code has its licence in the
-  `THIRD-PARTY-NOTICES.md` beside it.
+  passes of a frame (`Output`), and the font of a failure's text (`Font`). `Font` is not in the folder: it is
+  `Embedded/Font.slang` in Core's assembly, with the failure banner, so the banner builds when no shader file is
+  found.
 - `Surface/` has the data that a material gets for a pixel and the data that it gives back (`Surface`), and the
   surface that a renderer lights, which is made from that data (`MaterialSurface`).
 - `Material/` has the material contract, `IMaterial`. `Materials` writes the row of a material that sets no param,
@@ -30,16 +28,13 @@ to the library.
   transparency's layers, the lights of a view and their clusters (`Lights`), and the shading of a surface
   ([The shading modules](#the-shading-modules)).
 - `GpuCulling/`, in that gem, has the rows that the culling reads from other gems (`MeshLods`, `CullView`).
-- `Effect/` has the three effect contracts of a `PostProcessing` component. `IPointEffect`, with `GetPointEffect`,
-  gives a shader the params of an effect at a point of the world. `IPixelEffect` is an
-  effect that changes the picture of a view, pixel by pixel. `ICameraEffect` is an effect whose params hold at the
-  camera of a view, for the gem that owns the effect to read (`CameraView.CameraEffects.TryGet`), such as the
-  bloom's values. The three are in the PostProcessing gem.
-- A material shader declares a trait as a constant of its struct, which the renderer reads by reflection:
-  - `static const uint Translucent = 1;` draws it over the lit picture, letting what is behind through, as `Glass`.
-  - `static const uint Porous = 1;` lets the sky's light through the gaps between its leaves, as `Foliage`: a sky
-    occlusion gem fades the sky through it, from the solid surfaces under it to the top of what covers it. Every
-    other material is solid, and what covers it hides the sky.
+- `Effect/`, in the PostProcessing gem, has the three effect contracts of a `PostProcessing` component:
+  `IPointEffect` with `GetPointEffect`, `IPixelEffect` and `ICameraEffect`. What each kind of effect does is in
+  [The gems](RENDERING.md#the-gems), and how to add one is in [Contracts](#contracts).
+- A material shader declares a trait as a constant of its struct, which the renderer reads by reflection. What each
+  trait does to the picture is in [Materials](RENDERING.md#materials):
+  - `static const uint Translucent = 1;` makes the material transmissive, as `Glass`.
+  - `static const uint Porous = 1;` makes the material porous, as `Foliage`. Each other material is solid.
 
 A module is in the folder of its concept. A module that holds the twin of a C# struct is in the folder that matches
 the folder of that struct: `View/` for `Graphics/Views/`, `World/` for `Graphics/Worlds/`, and the folder of a gem
@@ -90,9 +85,6 @@ Call the helper. Do not write its maths again in a module.
 
 ## Contracts
 
-A contract between shaders is an interface, named `I` and a noun. A pass that works with each implementation is
-generic over the interface.
-
 The struct of a material shader gives each param its default as the initializer of the field, such as
 `public float intensity = 0.05;`. A param that a `.mat` leaves out takes it, or 0 with no initializer. The contracts
 of the material shaders are `IDefaultInitializable` for that.
@@ -126,10 +118,3 @@ To add a pixel effect, which changes the picture and fades in as the camera goes
 Nothing else is necessary. The PostProcessing gem tells the kinds apart by the contract that the struct implements, and
 runs each pixel effect in a pass of its own
 ([PostProcessing](../src/Gems/Rendering/PostProcessing/README.md#pixel-effects)).
-
-## Post effects
-
-The post effects, the sky and the temporal anti-aliasing are gems of their own, each with its shaders in its
-`Resources/Shaders/` folder ([Rendering](RENDERING.md#the-gems)). They have no contract in the library.
-
-Code from another engine keeps its licence, in the `THIRD-PARTY-NOTICES.md` beside it: the library's, or its gem's.
