@@ -32,7 +32,6 @@ public enum DebugView : uint
     // The views of the images of SurfaceImages.cs, which the gems that write them register.
     EnvironmentVisibility = 10,
     SurfaceOcclusion = 12,
-    BentNormal = 13,
     // The part of the directional light that reaches each surface (DirectionalVisibility).
     DirectionalVisibility = 15,
 }

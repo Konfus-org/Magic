@@ -106,6 +106,11 @@ internal record struct ShadowConstants
     /// casts no shadow.
     /// </summary>
     public uint FittedCount;
+
+    /// <summary>
+    /// How many of the first cascades have a far caster map: none in a capture view.
+    /// </summary>
+    public uint FarCasterCount;
 }
 
 /// <summary>

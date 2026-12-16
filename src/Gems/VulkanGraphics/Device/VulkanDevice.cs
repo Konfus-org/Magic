@@ -457,7 +457,6 @@ internal sealed unsafe class VulkanDevice : Disposable
             || !core.vertexPipelineStoresAndAtomics
             || !core.shaderClipDistance
             || !core.depthClamp
-            || !core.shaderImageGatherExtended
             || !core.shaderStorageImageReadWithoutFormat
             || !core.shaderStorageImageWriteWithoutFormat
             || !core.textureCompressionBC
@@ -648,8 +647,6 @@ internal sealed unsafe class VulkanDevice : Disposable
                 shaderClipDistance = true,
                 // The cascades of the sun clamp the depth of the casters in front of their near planes.
                 depthClamp = true,
-                // XeGTAO's denoise gathers with an offset that is not a constant.
-                shaderImageGatherExtended = true,
                 shaderStorageImageReadWithoutFormat = true,
                 shaderStorageImageWriteWithoutFormat = true,
                 textureCompressionBC = true,

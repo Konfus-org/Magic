@@ -21,7 +21,7 @@
 // - remap_for_wave_reduction, with the offsets that its callers add, is GetDownsampleTexel of Core/Math.
 // - The pass header holds Bevy's constants: x the heap id of the texture, y mips (the levels after level 0), and z the
 //   texels along a face's edge in level 0, in place of inverse_input_size.
-module "Sky/Downsample";
+module "DeferredRendering/Downsample";
 import Core.Heap;
 import Core.Math;
 import Core.Pass;

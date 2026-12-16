@@ -30,6 +30,5 @@ public sealed record SurfaceDebugView(string Owner, string Name, string Summary,
     public const uint LightingOnly = 9;
     public const uint EnvironmentVisibility = 10;
     public const uint SurfaceOcclusion = 12;
-    public const uint BentNormal = 13;
     public const uint DirectionalVisibility = 15;
 }

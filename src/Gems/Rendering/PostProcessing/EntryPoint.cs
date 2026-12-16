@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using System.Linq;
 using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Media;
@@ -24,9 +25,13 @@ public sealed class EntryPoint : Disposable, IGem
         Renderer = new Renderer(gpu, assets);
         _meter.CreateObservableGauge(
             "magic.gems.post_processing.middle_grey",
-            () => Renderer.MiddleGrey,
+            () =>
+                Renderer.MiddleGreys.Select(view => new Measurement<double>(
+                    view.Value,
+                    new KeyValuePair<string, object?>("magic.gems.post_processing.view", $"view {view.Key}")
+                )),
             "nit",
-            "The light that the first view's eye adaptation shows as middle grey."
+            "The light that the eye adaptation of each view shows as middle grey."
         );
         Track(_meter);
     }

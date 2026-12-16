@@ -74,6 +74,21 @@ public record struct ShadingConstants
     public ImageRef SurfaceOcclusion;
 
     /// <summary>
+    /// The constants of the light of the reflections of smooth surfaces (<see cref="ReflectionLight"/>), 0 for none.
+    /// </summary>
+    public uint Reflections;
+
+    /// <summary>
+    /// The perceptual roughness at which the light of the reflections starts to fade into the sky's.
+    /// </summary>
+    public float ReflectionsFadeRoughness;
+
+    /// <summary>
+    /// The perceptual roughness from which a surface takes the sky's light alone.
+    /// </summary>
+    public float ReflectionsMaxRoughness;
+
+    /// <summary>
     /// The time of the app in seconds, which a failure flashes by.
     /// </summary>
     public float TimeSec;
@@ -121,4 +136,21 @@ public record struct TransparencyConstants
     public uint TileCounts;
     public uint Tiles;
     public uint Layers;
+}
+
+/// <summary>
+/// The twin of <c>FilteringConstants</c> in <c>DeferredRendering/EnvironmentFilter.slang</c>: Bevy's
+/// <c>FilteringConstants</c>, with the heap ids and the sizes of the filter's input and output.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+internal record struct FilteringConstants
+{
+    public uint SampleCount;
+    public float Roughness;
+    public uint InputTexture;
+    public uint InputSampler;
+    public uint InputFaceSize;
+    public uint InputLevels;
+    public uint OutputTexture;
+    public uint OutputFaceSize;
 }

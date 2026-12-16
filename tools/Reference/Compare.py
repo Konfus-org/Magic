@@ -64,10 +64,10 @@ def leak_rows(view, pose, magic, width, height):
     and so may a point of any view that must stay dark. The number of the field is the mark alone; the limit holds the
     value.
 
-    The floor is the light in nits that no occlusion takes away (Rendering.AmbientFloor). A view of leak points alone,
-    as the sealed room, runs with no floor, so its rows measure all the light. In another view the run sets the floor
-    white to the scene's ambientFloor. A surface reflects at most all of it, so the row takes away the whole floor, and
-    a leak above it still shows."""
+    The floor is the least light in nits of a surface (Rendering.AmbientFloor). A view of leak points alone, as the
+    sealed room, runs with no floor, so its rows measure all the light. In another view the run sets the floor white to
+    the scene's ambientFloor. A surface reflects at most all of it, and less where the ambient occlusion darkens it. The
+    row takes away the whole floor, so a leak above it still shows."""
     is_leak_view = bool(view['points']) and all('maxNits' in point for point in view['points'])
     rows = []
     floor = None

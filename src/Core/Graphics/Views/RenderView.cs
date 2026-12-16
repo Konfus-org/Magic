@@ -40,7 +40,8 @@ public readonly record struct RenderView
     public required float Exposure { get; init; }
 
     /// <summary>
-    /// Whether the view has no history: its first frame, or one after a cut, so what gems keep for it starts again.
+    /// Whether the view has no history: its first frame, one after a cut, or one whose <see cref="Index"/> was another
+    /// camera's in the frame before, so what gems keep for it starts again.
     /// </summary>
     public required bool IsReset { get; init; }
 
@@ -55,4 +56,15 @@ public readonly record struct RenderView
     /// The view's part of the window; empty for a view of a render texture.
     /// </summary>
     public required Rectangle Section { get; init; }
+
+    /// <summary>
+    /// For a <see cref="CaptureView"/>, the index of the camera's view whose shadows and light it uses; null for the
+    /// view of a camera.
+    /// </summary>
+    /// <remarks>
+    /// A step that makes sense only for a picture that someone sees, such as a resolve, a post effect or a reflection
+    /// of the screen, does nothing for a capture view, and a step that keeps a map around the camera gives it the map
+    /// of that view.
+    /// </remarks>
+    public int? CaptureOf { get; init; }
 }

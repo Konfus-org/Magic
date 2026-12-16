@@ -73,13 +73,22 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
     );
 
-    private readonly List<GpuTexture> _viewOutputs = [];
+    /// <summary>
+    /// What this frame shows in the window, in the order that it draws: each view's light, its output and its part of
+    /// the window, for the screenshots. The light is the picture after a gem that resolves it, before the post effects:
+    /// what the viewer sees. Without a gem that resolves it, it is the lit picture.
+    /// </summary>
+    private readonly List<(GpuTexture Light, GpuTexture Output, Rectangle Section)> _windowViews = [];
 
     /// <summary>
-    /// The first view's picture after a gem that resolves it, before the post effects, and its exposure, for an HDR
-    /// screenshot: what the viewer sees, in nits. Without a gem that resolves it, the lit picture.
+    /// The size of the picture that the sections of <see cref="_windowViews"/> are parts of.
     /// </summary>
-    private (GpuTexture Color, float Exposure) _firstLit;
+    private Size _windowSize;
+
+    /// <summary>
+    /// What the light of each view of the window is multiplied by, which an HDR screenshot takes out again.
+    /// </summary>
+    private float _exposure;
 
     private float _coverOpacity;
 
@@ -137,31 +146,12 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
         }
 
         _coverOpacity = world.Frame.CoverOpacity;
-        _viewOutputs.Clear();
+        _windowViews.Clear();
         _window = _gpu.WindowTarget;
         if (_window.IsNone)
             return;
 
-        TextureDescription window = _gpu.GetDescription(_window);
-        GpuBuffer black = _gpu.GetBuffer(frame, new BufferDescription("Window black", 16));
-
-        // The colour never changes. A buffer that was made again has no colour yet.
-        if (!_gpu.IsUploaded(black))
-            _gpu.Upload(black, [new Vector4(0, 0, 0, 1)]);
-
-        if (frame.LacksResource)
-            return;
-
-        graph
-            .Draw(
-                "Window black",
-                _cover,
-                new GpuRenderTargets { Colors = [new GpuTarget { Texture = _window, Load = TargetLoad.Discard }] },
-                new GpuConstants(black.Id),
-                RenderStage.Prepare
-            )
-            .Reads(black)
-            .DrawTriangle(new Rectangle(0, 0, window.Width, window.Height));
+        FillBlack(frame, graph, _window, RenderStage.Prepare);
     }
 
     /// <summary>
@@ -172,8 +162,11 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
     public void Render(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
     {
         RenderView view = input.View;
+        // The gem that asked for a capture view takes its picture: nothing shows it.
+        if (view.CaptureOf is not null)
+            return;
 
-        // The light of the picture before the post effects, which an HDR screenshot of the first view saves.
+        // The light of the picture before the post effects, which an HDR screenshot saves.
         GpuTexture light = input.Picture.Hdr;
         (GpuTexture picture, OutputMode mode) = input.Picture switch
         {
@@ -218,12 +211,14 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
             )
             .Reads(picture, constants)
             .DrawTriangle(new Rectangle(Point.Empty, view.OutputSize));
-        _viewOutputs.Add(into);
-        if (view.Index == 0)
-            _firstLit = (light, view.Exposure);
-
-        if (!_window.IsNone && view.RenderTexture.IsNone)
-            graph.Blit(into, _window, view.Section, RenderStage.Output);
+        if (view.RenderTexture.IsNone)
+        {
+            _windowViews.Add((light, into, view.Section));
+            _windowSize = input.Views.Window;
+            _exposure = view.Exposure;
+            if (!_window.IsNone)
+                graph.Blit(into, _window, view.Section, RenderStage.Output);
+        }
 
         // The console's wait holds until the first view is shown.
         if (!_hasShown)
@@ -295,8 +290,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
 
         // The pictures of this frame may be transient textures, which no later frame can read, also when a later
         // frame does not prepare.
-        _firstLit = default;
-        _viewOutputs.Clear();
+        _windowViews.Clear();
         if (!_window.IsNone && _coverOpacity > 0)
         {
             // The cover is an off-white while the light that lights the world is a sun or a light alone above the
@@ -329,8 +323,9 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
     }
 
     /// <summary>
-    /// Copies the window, or the first view's picture without a window, for each screenshot asked for, and writes
-    /// it once the GPU is done.
+    /// Copies the window for each screenshot asked for, and writes it once the GPU is done. An HDR screenshot, and one
+    /// without a window, puts the views of the window together itself. A screenshot that the frame cannot take goes
+    /// behind the others, so a later frame tries it again and it holds none of them up.
     /// </summary>
     private void SaveScreenshots(in RenderFrame frame, RenderGraph graph)
     {
@@ -338,19 +333,16 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
             return;
 
         string path = _screenshots[0];
-        bool isHdr = path.EndsWith(".pfm", StringComparison.OrdinalIgnoreCase);
-        GpuTexture shot = GpuTexture.None;
-        if (isHdr)
-            shot = _firstLit.Color;
-        else if (!_window.IsNone)
-            shot = _window;
-        else if (_viewOutputs.Count > 0)
-            shot = _viewOutputs[0];
-
-        if (shot.IsNone)
-            return;
-
         _screenshots.RemoveAt(0);
+        bool isHdr = path.EndsWith(".pfm", StringComparison.OrdinalIgnoreCase);
+        GpuTexture shot = isHdr || _window.IsNone ? ComposeWindow(frame, graph, isHdr) : _window;
+        if (shot.IsNone)
+        {
+            _screenshots.Add(path);
+
+            return;
+        }
+
         TextureDescription description = _gpu.GetDescription(shot);
         int texelBytes = isHdr ? 8 : 4;
         GpuBuffer readback = _gpu.GetBuffer(
@@ -362,10 +354,77 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
             )
         );
         if (frame.LacksResource)
+        {
+            _screenshots.Add(path);
+
             return;
+        }
 
         graph.ReadBack(shot, readback, RenderStage.Cover);
-        SaveAsync(readback, path, description, isHdr, _firstLit.Exposure).FireAndForget();
+        SaveAsync(readback, path, description, isHdr, _exposure).FireAndForget();
+    }
+
+    /// <summary>
+    /// Fills <paramref name="texture"/> with black, so a part that no view draws is black. It is also cleared, for the
+    /// frames in which the shaders are not built.
+    /// </summary>
+    private void FillBlack(in RenderFrame frame, RenderGraph graph, GpuTexture texture, RenderStage stage)
+    {
+        GpuBuffer black = _gpu.GetBuffer(frame, new BufferDescription("Window black", 16));
+
+        // The colour never changes. A buffer that was made again has no colour yet.
+        if (!_gpu.IsUploaded(black))
+            _gpu.Upload(black, [new Vector4(0, 0, 0, 1)]);
+
+        if (frame.LacksResource)
+            return;
+
+        TextureDescription size = _gpu.GetDescription(texture);
+        graph
+            .Draw(
+                "Window black",
+                _cover,
+                new GpuRenderTargets { Colors = [new GpuTarget { Texture = texture, Load = TargetLoad.Clear }] },
+                new GpuConstants(black.Id),
+                stage
+            )
+            .Reads(black)
+            .DrawTriangle(new Rectangle(0, 0, size.Width, size.Height));
+    }
+
+    /// <summary>
+    /// Puts the light of each view of the window, or its output, in its part of one picture, as the window shows them.
+    /// A part that no view draws is black.
+    /// </summary>
+    /// <returns>The picture, or none when no view draws into the window or it was not made.</returns>
+    private GpuTexture ComposeWindow(in RenderFrame frame, RenderGraph graph, bool isHdr)
+    {
+        if (_windowViews.Count == 0)
+            return GpuTexture.None;
+
+        GpuTexture composed = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription(
+                isHdr ? "HDR window" : "Composed window",
+                _windowSize.Width,
+                _windowSize.Height,
+                isHdr ? GpuFormat.R16G16B16A16Sfloat : GpuFormat.R8G8B8A8Srgb,
+                TextureUsages.ColorTarget | TextureUsages.CopySource | TextureUsages.CopyDestination
+            )
+        );
+        if (frame.LacksResource)
+            return GpuTexture.None;
+
+        FillBlack(frame, graph, composed, RenderStage.Cover);
+        if (frame.LacksResource)
+            return GpuTexture.None;
+
+        foreach ((GpuTexture light, GpuTexture output, Rectangle section) in _windowViews)
+        {
+            graph.Blit(isHdr ? light : output, composed, section, RenderStage.Cover);
+        }
+
+        return composed;
     }
 
     /// <summary>
@@ -404,6 +463,6 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
 }
 
 /// <summary>
-/// What the output's show takes for one view: the view and its picture.
+/// What the output's show takes for one view: the frame's views, the view and its picture.
 /// </summary>
-internal readonly record struct ShowInputs(RenderView View, Picture Picture);
+internal readonly record struct ShowInputs(RenderViews Views, RenderView View, Picture Picture);

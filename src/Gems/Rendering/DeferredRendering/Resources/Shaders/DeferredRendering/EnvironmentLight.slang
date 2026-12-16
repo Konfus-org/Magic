@@ -196,10 +196,16 @@ EnvironmentMapRadiances compute_radiances(EnvironmentLightConstants constants, L
 
     float intensity = constants.intensity_for_view;
 
-    // A world direction is a direction of the cube as it is (see the top of the file).
-    radiances.irradiance = constants.diffuse_environment_map
-        .SampleLevel(constants.environment_map_sampler, get_bordered_cube_uv(irradiance_N, constants.diffuse_face_size), 0.0)
-        .rgb * intensity;
+    // A world direction is a direction of the cube as it is (see the top of the file). Magic: a light with no diffuse
+    // map has no irradiance (EnvironmentFilter.cs).
+    radiances.irradiance = float3(0.0);
+    if (constants.diffuse_environment_map.id != 0u)
+    {
+        float2 irradiance_uv = get_bordered_cube_uv(irradiance_N, constants.diffuse_face_size);
+        radiances.irradiance = constants.diffuse_environment_map
+            .SampleLevel(constants.environment_map_sampler, irradiance_uv, 0.0)
+            .rgb * intensity;
+    }
 
     float3 radiance_sample_dir = radiance_sample_direction(N, R, roughness);
     radiances.radiance = sample_specular_environment_map(constants, radiance_sample_dir, radiance_level) * intensity;

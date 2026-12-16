@@ -141,6 +141,9 @@ internal sealed class Lighting(Assets assets, GpuResources gpu, DeferredRenderin
             DirectionalVisibility = images.DirectionalVisibility,
             LocalLightVisibility = images.LocalLightVisibility,
             SurfaceOcclusion = images.SurfaceOcclusion,
+            Reflections = input.Reflections?.Light.Constants.Id ?? 0,
+            ReflectionsFadeRoughness = input.Reflections?.FadePerceptualRoughness ?? 0,
+            ReflectionsMaxRoughness = input.Reflections?.MaxPerceptualRoughness ?? 0,
             Depth = gbuffer.Depth.Id,
             Normal = gbuffer.Normal.Id,
             Albedo = gbuffer.Albedo.Id,
@@ -162,6 +165,7 @@ internal sealed class Lighting(Assets assets, GpuResources gpu, DeferredRenderin
             input.Draws.Slots,
             world.Constants,
             input.Environment?.Constants ?? GpuBuffer.None,
+            input.Reflections?.Light.Constants ?? GpuBuffer.None,
             areaLightLuts ?? GpuTexture.None
         );
 

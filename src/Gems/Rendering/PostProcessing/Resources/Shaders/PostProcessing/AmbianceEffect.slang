@@ -1,5 +1,5 @@
 // The point effect that sets the ambiance inside a volume, or everywhere with no volume: the light that reaches every
-// surface from all around, and the floor that no occlusion takes away. Outside every volume, the renderer's settings
+// surface from all around, and the floor, which is the least light. Outside every volume, the renderer's settings
 // give both. A value that a material leaves out takes its initializer here. A ceiling of 0 gives no floor, so a
 // material sets it.
 module "PostProcessing/AmbianceEffect";

@@ -25,21 +25,25 @@ Each pixel whose perceptual roughness lies between `MinPerceptualRoughness` and 
 1. Draws a direction from its GGX BRDF with PCG noise, and marches it through the prepass depth: `LinearSteps`
    steps, `BisectionSteps` steps of bisection and the secant method, over surfaces `Thickness` metres thick.
 2. Where the ray hits, takes the lit picture there, times the BRDF's weight, faded at the ends of the roughness range.
-3. Where it misses, keeps the sky's specular light. The light pass adds it for every surface, scaled by the sky's
-   visibility, so it is also dimmed by the sky's occlusion and the bent-normal specular occlusion, and a ray that hits
-   takes its part away.
+3. Where it misses, keeps the light that the renderer gives without it. That is the `ReflectionLight` of a
+   reflections gem when one gives it, or else the sky's specular light. The light pass adds it for every surface,
+   and a ray that hits takes its part away.
 
-The other pixels, and the layers of the transparency, keep the sky's specular light whole.
+The other pixels, and the layers of the transparency, keep that light whole.
 
 ## Limits
 
 - It reflects only what is on the screen.
-- There are no local reflection probes: a miss falls back to the sky.
+- There are no local reflection probes: a miss falls back to the light of a reflections gem when one gives it, else
+  to the sky.
 - Bevy's defaults leave out surfaces under a perceptual roughness of 0.08, such as still water and polished steel.
 
 ## Settings
 
-The gem has no settings. `Renderer` keeps Bevy's defaults as constants: `MinPerceptualRoughness`
-0.08, `MinPerceptualRoughnessFullyActive` 0.12, `MaxPerceptualRoughnessStartsToFade` 0.55, `MaxPerceptualRoughness`
-0.6, `Thickness` 0.25 m, `LinearSteps` 10 and `BisectionSteps` 5. The shader keeps Bevy's other defaults: a march
-with an exponent of 1, and the secant method. The reflections do not fade at the edges of the screen.
+The gem has no settings. `Renderer` keeps Bevy's defaults as constants: `MinPerceptualRoughness` 0.08,
+`MinPerceptualRoughnessFullyActive` 0.12, `Thickness` 0.25 m, `LinearSteps` 10 and `BisectionSteps` 5. The shader
+keeps Bevy's other defaults: a march with an exponent of 1, and the secant method. The reflections do not fade at the
+edges of the screen.
+
+While a reflections gem gives a `ReflectionLight`, the reflections fade from a perceptual roughness of 0.25 and end at
+0.3. Otherwise they keep Bevy's range, which ends at 0.6.

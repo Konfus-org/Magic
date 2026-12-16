@@ -92,6 +92,35 @@ public bool LoadLayerPoint(uint list_id, uint2 pixel, uint layer, out float dept
     depth = 0.0;
     N = float3(0.0, 1.0, 0.0);
     mesh_flags = 0u;
+    uint4 first;
+    if (!LoadLayerFirstWords(list_id, pixel, layer, first))
+        return false;
+
+    depth = asfloat(first.x);
+    N = UnpackNormal(first.z);
+    mesh_flags = DecodeRowMeshFlags(first.w >> 24u);
+    return true;
+}
+
+// The perceptual roughness of the layer at a pixel, 0 for the nearest, or false when the pixel has no such layer.
+public bool LoadLayerRoughness(uint list_id, uint2 pixel, uint layer, out float perceptual_roughness)
+{
+    perceptual_roughness = 1.0;
+    uint4 first;
+    if (!LoadLayerFirstWords(list_id, pixel, layer, first))
+        return false;
+
+    // The roughness is the low byte of the last word, as PackUnorm4 writes it.
+    perceptual_roughness = float(first.w & 255u) / 255.0;
+    return true;
+}
+
+// The first words of the row of the layer at a pixel: the depth, the base colour, the normal in the low 24 bits, then
+// the roughness, the metallic and the reflectance with the flags in the top byte. False when the pixel has no such
+// layer.
+bool LoadLayerFirstWords(uint list_id, uint2 pixel, uint layer, out uint4 first)
+{
+    first = uint4(0u);
     if (list_id == 0u)
         return false;
 
@@ -104,11 +133,7 @@ public bool LoadLayerPoint(uint list_id, uint2 pixel, uint layer, out float dept
     if (head == 0u)
         return false;
 
-    // The first words of the row: the depth, the normal in the low 24 bits, and the flags in the top byte of the last.
-    uint4 first = list.rows.Load<uint4>((head - 1u) * ROW_BYTES);
-    depth = asfloat(first.x);
-    N = UnpackNormal(first.z);
-    mesh_flags = DecodeRowMeshFlags(first.w >> 24u);
+    first = list.rows.Load<uint4>((head - 1u) * ROW_BYTES);
     return true;
 }
 

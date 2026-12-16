@@ -6,8 +6,8 @@
 // v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
-// - The visibility and XeGTAO's bent normal come from the image: rgb the bent normal in the world and a the
-//   visibility. Bevy has no bent normals.
+// - The visibility and the bent normal come from the image: rgb the bent normal in the world, which is the normal of
+//   the surface when the gem that writes it finds none, and a the visibility. Bevy has no bent normals.
 // - get_surface_occlusion returns the diffuse and the specular occlusion of the ambient occlusion alone. The caller
 //   combines them with the occlusion of the material's texture.
 // - Where no pass writes the image, its bent normal is 0 and it returns no occlusion, as Bevy does without

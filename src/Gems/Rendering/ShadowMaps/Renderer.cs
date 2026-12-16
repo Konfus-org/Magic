@@ -137,6 +137,12 @@ public sealed class Renderer
     /// </summary>
     private const int SunViewCount = CascadeCount + FarCasterMapCount;
 
+    /// <summary>
+    /// Texels along an edge of the one cascade of a capture view. Its picture is small, so a smaller map gives it as
+    /// many texels for each pixel as the camera's first cascade.
+    /// </summary>
+    private const int CaptureCascadeMapSize = 512;
+
     private readonly ShadowMapsSettings _settings;
 
     private readonly GpuResources _gpu;
@@ -205,8 +211,23 @@ public sealed class Renderer
         if (input.World.IsNew)
             shadows.Generation++;
         shadows.Fitted = default;
+        // A capture view fits one cascade of its own to its own depth: the camera's cascades hold only the surfaces
+        // that the camera sees, and the sun lights a surface outside them unshadowed. It shares the camera's maps of
+        // the lights, which do not follow the view (the draw step).
+        bool isCapture = input.View.CaptureOf is not null;
         if (input.World.Sun is { } sun)
-            AddCascades(frame, graph, shadows, input.View, sun);
+            AddCascades(
+                frame,
+                graph,
+                shadows,
+                input.View,
+                sun,
+                isCapture ? 1 : CascadeCount,
+                isCapture ? 0 : FarCasterMapCount
+            );
+
+        if (isCapture)
+            return CreateCasterViews(shadows);
 
         // Bevy's point_light_shadow_maps_count and spot_light_shadow_maps_count: the first lights of each kind that
         // cast shadows have a map. A point light has the six cube faces, in Bevy's order, and a spot light one view at
@@ -261,28 +282,7 @@ public sealed class Renderer
                 points++;
         }
 
-        if (shadows.ClipFromWorld.Length < shadows.Views.Count)
-        {
-            int capacity = (int)BitOperations.RoundUpToPowerOf2((uint)shadows.Views.Count);
-            shadows.ClipFromWorld = new Matrix4x4[capacity];
-            shadows.Frustums = new GpuFrustum[capacity];
-            shadows.TexelSizes = new float[capacity];
-        }
-
-        for (int i = 0; i < shadows.Views.Count; i++)
-        {
-            shadows.ClipFromWorld[i] = shadows.Views[i].ClipFromWorld;
-            shadows.Frustums[i] = shadows.Views[i].Frustum;
-            shadows.TexelSizes[i] = shadows.Views[i].TexelSize;
-        }
-
-        return new CasterViews(
-            shadows.ClipFromWorld.AsMemory(0, shadows.Views.Count),
-            shadows.Frustums.AsMemory(0, shadows.Views.Count),
-            shadows.TexelSizes.AsMemory(0, shadows.Views.Count),
-            shadows.Fitted,
-            shadows.SunViewCount
-        );
+        return CreateCasterViews(shadows);
     }
 
     /// <summary>
@@ -292,11 +292,18 @@ public sealed class Renderer
     {
         ViewShadows shadows = _views[frame.View];
         ReadOnlySpan<GpuLight> lights = input.Lights.List.Span;
+        // The maps of the lights: a capture view's are those of its camera's view, which drew them before it. When
+        // the camera's view did not draw them all in this frame, the capture view's lights are unshadowed.
+        bool isCapture = input.View.CaptureOf is not null;
+        ViewShadows? lightMaps =
+            input.View.CaptureOf is not { } owner ? shadows
+            : _views[owner].DrawnFrame == frame.Index ? _views[owner]
+            : null;
 
         // With no map of a light, or nothing that casts a shadow, every light is unshadowed. A kept map has no view
         // in a frame that does not draw it, so the views of the frame do not tell whether there is a map.
         int sunViewCount = shadows.SunViewCount;
-        int mapCount = sunViewCount + shadows.Faces.Count;
+        int mapCount = sunViewCount + (lightMaps?.Faces.Count ?? 0);
         if (mapCount == 0 || !HasCasters(input.World.Batches.Span))
             return null;
 
@@ -311,12 +318,21 @@ public sealed class Renderer
         shadows.Maps.Clear();
         for (int i = 0; i < mapCount; i++)
         {
+            if (isCapture && i >= sunViewCount && lightMaps is { } camera)
+            {
+                shadows.Maps.Add(camera.Maps[camera.SunViewCount + i - sunViewCount]);
+
+                continue;
+            }
+
             LightFace face = i < sunViewCount ? new LightFace(shadows.Views[i], i) : shadows.Faces[i - sunViewCount];
             if (!TryDrawShadowView(frame, graph, input, face.View, face.DrawIndex, out GpuTexture map))
                 return null;
 
             shadows.Maps.Add(map);
         }
+
+        shadows.DrawnFrame = frame.Index;
 
         // The kept maps now hold what the views step asked for, when each of their passes ran: a pass whose shaders
         // still build is left out, so its map is drawn again in the next frame. A map that was drawn without the
@@ -347,13 +363,14 @@ public sealed class Renderer
             Lights = lightRows,
             FittedViews = shadows.Fitted,
             FittedCount = (uint)shadows.FittedCount,
+            FarCasterCount = (uint)shadows.FarCasterCount,
         };
         for (int i = 0; i < sunViewCount; i++)
         {
-            if (i < CascadeCount)
+            if (i < shadows.FittedCount)
                 row.Cascades[i] = shadows.Maps[i];
             else
-                row.FarCasters[i - CascadeCount] = shadows.Maps[i];
+                row.FarCasters[i - shadows.FittedCount] = shadows.Maps[i];
         }
 
         GpuBuffer constants = _gpu.GetConstants(frame, "Shadow constants", row);
@@ -363,7 +380,7 @@ public sealed class Renderer
         for (int i = 0; i < lights.Length; i++)
         {
             rows[i] = default;
-            int first = shadows.FirstFaces[i];
+            int first = lightMaps is not null && i < lightMaps.FirstFaces.Count ? lightMaps.FirstFaces[i] : -1;
             if (first < 0)
                 continue;
 
@@ -398,6 +415,35 @@ public sealed class Renderer
     /// </summary>
     public void Render(in RenderFrame frame, RenderGraph graph, in SurfaceShadowInputs input) =>
         _surfaceShadows.Draw(frame, graph, input);
+
+    /// <summary>
+    /// The <see cref="CasterViews"/> of the views that <paramref name="shadows"/> draws in this frame.
+    /// </summary>
+    private static CasterViews CreateCasterViews(ViewShadows shadows)
+    {
+        if (shadows.ClipFromWorld.Length < shadows.Views.Count)
+        {
+            int capacity = (int)BitOperations.RoundUpToPowerOf2((uint)shadows.Views.Count);
+            shadows.ClipFromWorld = new Matrix4x4[capacity];
+            shadows.Frustums = new GpuFrustum[capacity];
+            shadows.TexelSizes = new float[capacity];
+        }
+
+        for (int i = 0; i < shadows.Views.Count; i++)
+        {
+            shadows.ClipFromWorld[i] = shadows.Views[i].ClipFromWorld;
+            shadows.Frustums[i] = shadows.Views[i].Frustum;
+            shadows.TexelSizes[i] = shadows.Views[i].TexelSize;
+        }
+
+        return new CasterViews(
+            shadows.ClipFromWorld.AsMemory(0, shadows.Views.Count),
+            shadows.Frustums.AsMemory(0, shadows.Views.Count),
+            shadows.TexelSizes.AsMemory(0, shadows.Views.Count),
+            shadows.Fitted,
+            shadows.SunViewCount
+        );
+    }
 
     private static bool HasCasters(ReadOnlySpan<DrawBatch> batches)
     {
@@ -511,16 +557,21 @@ public sealed class Renderer
     /// the depth of this frame's whole prepass, as MJP's Shadows sample fits them in <c>Shadows/SetupShadows.hlsl</c>:
     /// the depth reduction of Sample Distribution Shadow Maps, then each cascade and its view row from it. The culling,
     /// the maps and the surfaces step read what it writes in the same frame, so a sudden move of the camera finds
-    /// every surface in a cascade. Before its passes are ready, the sun has no cascades and casts no shadow.
+    /// every surface in a cascade. Before its passes are ready, the sun has no cascades and casts no shadow. A capture
+    /// view has <paramref name="cascadeCount"/> 1, with a smaller map, and no far caster maps.
     /// </summary>
     private void AddCascades(
         in RenderFrame frame,
         RenderGraph graph,
         ViewShadows shadows,
         in RenderView view,
-        in Sun sun
+        in Sun sun,
+        int cascadeCount,
+        int farCasterCount
     )
     {
+        bool isCapture = view.CaptureOf is not null;
+        int sunViewCount = cascadeCount + farCasterCount;
         if (!_gpu.IsReady(frame, _depthBounds, _setupCascades, _partitionBounds, _tightenCascades))
             return;
 
@@ -543,7 +594,7 @@ public sealed class Renderer
             TanHalfFov = MathF.Tan(view.Matrices.VerticalFieldOfView / 2),
             AspectRatio = view.Size.Width / (float)view.Size.Height,
             MaximumDistance = _settings.MaximumDistance,
-            CascadeCount = CascadeCount,
+            CascadeCount = (uint)cascadeCount,
             OverlapProportion = OverlapProportion,
             Exposure = view.Exposure,
             FrameCount = view.FrameCount,
@@ -554,25 +605,25 @@ public sealed class Renderer
             ShadowNormalBias = GpuDirectionalLight.DefaultShadowNormalBias,
             CasterReach = SunCasterReach,
             FarCasterTextureSize = GetFarCasterMapSize(),
-            FarCasterMapCount = FarCasterMapCount,
+            FarCasterMapCount = (uint)farCasterCount,
             FarCasterReach = SunFarCasterReach,
         };
-        Span<GpuResource> written = stackalloc GpuResource[SunViewCount + 1];
+        Span<GpuResource> written = stackalloc GpuResource[sunViewCount + 1];
         written[0] = fitted;
-        for (int i = 0; i < SunViewCount; i++)
+        for (int i = 0; i < sunViewCount; i++)
         {
             // The same buffer as the one that the view's map draws with (TryDrawShadowView).
             GpuBuffer viewRow = GetViewRow(frame, i);
             written[i + 1] = viewRow;
-            if (i >= CascadeCount)
+            if (i >= cascadeCount)
             {
-                row.FarCasterViewRows[i - CascadeCount] = viewRow;
+                row.FarCasterViewRows[i - cascadeCount] = viewRow;
 
                 continue;
             }
 
             row.ViewRows[i] = viewRow;
-            row.TextureSizes[i] = GetCascadeSize(i);
+            row.TextureSizes[i] = isCapture ? CaptureCascadeMapSize : GetCascadeSize(i);
         }
 
         // Each partition's box starts empty: its min at the largest order-keeping uint and its max at the least.
@@ -616,23 +667,26 @@ public sealed class Renderer
             .Writes(written)
             .Dispatch(1);
         shadows.Fitted = fitted;
+        shadows.CascadeCount = cascadeCount;
+        shadows.FarCasterCount = farCasterCount;
 
         // The GPU writes each view's matrices into its view row, the culling's rows and the surfaces step's rows, so
         // the view here holds only its map.
-        for (int i = 0; i < SunViewCount; i++)
+        for (int i = 0; i < sunViewCount; i++)
         {
-            bool isCascade = i < CascadeCount;
+            bool isCascade = i < cascadeCount;
+            int size = isCapture ? CaptureCascadeMapSize : GetCascadeSize(i);
             shadows.Views.Add(
                 new ShadowView(
                     default,
                     default,
                     default,
-                    isCascade ? GetCascadeSize(i) : GetFarCasterMapSize(),
+                    isCascade ? size : GetFarCasterMapSize(),
                     true,
-                    i >= FarCasterMapCount,
+                    i >= farCasterCount,
                     isCascade
                         ? GetName(_cascadeNames, "Cascade shadow map", i)
-                        : GetName(_farCasterNames, "Far caster shadow map", i - CascadeCount)
+                        : GetName(_farCasterNames, "Far caster shadow map", i - cascadeCount)
                 )
             );
         }
@@ -903,6 +957,21 @@ public sealed class Renderer
         public bool HadProxies;
 
         /// <summary>
+        /// How many cascades the sun has in this view: <see cref="Renderer.CascadeCount"/>, or 1 in a capture view.
+        /// </summary>
+        public int CascadeCount;
+
+        /// <summary>
+        /// How many far caster maps the sun has in this view: <see cref="FarCasterMapCount"/>, or 0 in a capture view.
+        /// </summary>
+        public int FarCasterCount;
+
+        /// <summary>
+        /// The frame in which the draw step drew all of <see cref="Maps"/>, which a capture view shares; none before.
+        /// </summary>
+        public uint DrawnFrame = uint.MaxValue;
+
+        /// <summary>
         /// How many cascades <see cref="Fitted"/> holds.
         /// </summary>
         public int FittedCount => Fitted.IsNone ? 0 : CascadeCount;
@@ -910,7 +979,7 @@ public sealed class Renderer
         /// <summary>
         /// How many views of the sun <see cref="Fitted"/> holds: its cascades, then the far caster maps.
         /// </summary>
-        public int SunViewCount => Fitted.IsNone ? 0 : Renderer.SunViewCount;
+        public int SunViewCount => Fitted.IsNone ? 0 : CascadeCount + FarCasterCount;
 
         /// <summary>
         /// The views that are drawn in this frame, in the order of <see cref="CasterViews"/>.

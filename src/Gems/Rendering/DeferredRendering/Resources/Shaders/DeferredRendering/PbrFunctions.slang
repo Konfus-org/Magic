@@ -13,6 +13,8 @@
 // - A rect light takes its shadow from the LocalLightVisibility image, as a point light does. Bevy's rect light has no
 //   shadow, so this is Magic's own.
 // - The sky's diffuse light is scaled by how much of the sky the point sees.
+// - A gem's light of the reflections (ReflectionLight.cs) replaces the sky's specular light on smooth surfaces. The
+//   sky occlusion does not dim it, as it holds what covers the sky.
 // - The view, the lights and the features are passed in, as Magic reads them from the heap.
 module "DeferredRendering/PbrFunctions";
 import Core.Heap;
@@ -60,6 +62,11 @@ public struct LightingFeatures
     public ImageRef local_light_visibility;
     // The ambient occlusion of each surface (the SurfaceOcclusion image, SurfaceImages.cs).
     public ImageRef surface_occlusion;
+    // The light of the reflections of smooth surfaces, and the perceptual roughness at which it starts to fade into
+    // the sky's and at which it is gone (ReflectionLight.cs).
+    public EnvironmentMapRef reflections;
+    public float reflections_fade_roughness;
+    public float reflections_max_roughness;
 }
 
 public float3 calculate_view(GpuView view, float4 world_position, bool is_orthographic)
@@ -116,6 +123,27 @@ public float3 get_environment_visibility(LightingFeatures features, PbrInput in)
     return features.environment_visibility.Load(uint2(in.frag_coord.xy), in.layer).rgb;
 }
 
+// The part of the light of the reflections that reaches the surface of a fragment: what the screen-space reflections
+// leave of it, which the sky occlusion does not dim (the alpha of the EnvironmentVisibility image).
+float get_reflections_visibility(LightingFeatures features, PbrInput in)
+{
+    return features.environment_visibility.Load(uint2(in.frag_coord.xy), in.layer).a;
+}
+
+// The weight of the light of the reflections at a perceptual roughness: 1 up to the roughness at which it starts to
+// fade, 0 from the roughness at which it is gone, and 0 when no gem makes it.
+float get_reflections_weight(LightingFeatures features, float perceptual_roughness)
+{
+    if (features.reflections.id == 0u)
+        return 0.0;
+
+    float fade = features.reflections_max_roughness - features.reflections_fade_roughness;
+    if (fade <= 0.0)
+        return step(perceptual_roughness, features.reflections_max_roughness);
+
+    return saturate((features.reflections_max_roughness - perceptual_roughness) / fade);
+}
+
 // What a white diffuse surface reflects at a fragment of the light that reaches it indirectly: the indirect diffuse
 // terms of apply_pbr_lighting with a diffuse colour of 1, which the IndirectDiffuse debug view shows.
 public float3 indirect_diffuse_light(GpuView view, GpuLights lights, LightingFeatures features, PbrInput in)
@@ -142,7 +170,7 @@ public float3 indirect_diffuse_light(GpuView view, GpuLights lights, LightingFea
     light += environment_light.diffuse * in.diffuse_occlusion * environment_visibility.r;
     Ambient ambient = get_ambient(lights, features, in);
     light += EnvBRDFApprox(white, F_AB(1.0, NdotV)) * ambient.color * in.diffuse_occlusion;
-    light = max(light, ambient.floor);
+    light = max(light, ambient.floor * in.diffuse_occlusion);
     return light * view.exposure;
 }
 
@@ -314,7 +342,20 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     // Magic: Bevy leaves the specular part to its SSR shader where the reflections cover the roughness. Here the
     // specular channel of the EnvironmentVisibility image holds what the reflections leave of the sky, so the light
     // adds it for every surface.
-    indirect_light += environment_light.specular * specular_occlusion * environment_visibility.g;
+    float3 environment_specular = environment_light.specular * environment_visibility.g;
+
+    // Magic: on a smooth surface, the light of the reflections replaces the sky's specular light by its weight. The
+    // ambient occlusion's specular occlusion dims both: the reflections come from one point, so they do not hold the
+    // contacts of each surface. It leaves a surface as smooth as a mirror as it is (SpecularAO_Cones).
+    float reflections_weight = get_reflections_weight(features, lighting_input.layers[LAYER_BASE].perceptual_roughness);
+    if (reflections_weight > 0.0)
+    {
+        EnvironmentMapLight reflections_light = environment_map_light(features.reflections, lighting_input, in.N);
+        float3 reflections_specular = reflections_light.specular * get_reflections_visibility(features, in);
+        environment_specular = lerp(environment_specular, reflections_specular, reflections_weight);
+    }
+
+    indirect_light += environment_specular * specular_occlusion;
 
     // Ambient light: Bevy's ambient_light, which it adds to the environment map light. Unlike Bevy's, it keeps its
     // diffuse part apart, which the ambient floor counts. No real world material has specular values under 0.02, so
@@ -339,10 +380,11 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     transmitted_light += EnvBRDFApprox(diffuse_transmissive_color, F_AB(1.0, 1.0)) * ambient.color;
 
     // The ambient floor: the diffuse indirect light, with the ambient light's diffuse part, is at least the diffuse
-    // colour times the floor's light, which no occlusion takes away, so no surface is pitch black. As the Source engine's
-    // env_ambient_light, it lifts only what is darker than it.
+    // colour times the floor's light. As the Source engine's env_ambient_light, it lifts only what is darker than it.
+    // The ambient occlusion dims the floor too, so corners and contacts show where the floor is all the light there is.
+    // The sky occlusion does not: it would leave a closed room black.
     indirect_light += indirect_diffuse
-        + max(diffuse_color * ambient.floor - indirect_diffuse - ambient_diffuse, float3(0.0));
+        + max(diffuse_color * ambient.floor * diffuse_occlusion - indirect_diffuse - ambient_diffuse, float3(0.0));
 
     // we'll use the specular component of the transmitted environment light in the call to
     // `specular_transmissive_light()` below

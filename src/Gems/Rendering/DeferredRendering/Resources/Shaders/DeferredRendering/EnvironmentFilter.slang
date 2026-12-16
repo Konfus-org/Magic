@@ -3,7 +3,7 @@
 // crates/bevy_pbr/src/render/utils.wesl, and ggx_vndf_pdf of crates/bevy_pbr/src/render/pbr_lighting.wesl. Bevy
 // v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md). The cube helpers, D_GGX, G_Smith,
 // perceptualRoughnessToRoughness and sample_visible_ggx are the ports in DeferredRendering/EnvironmentLight.slang,
-// Sky/CubeFaces.slang and DeferredRendering/PbrLighting.slang, Bevy's orthonormalize with its copysign is
+// DeferredRendering/CubeFaces.slang and DeferredRendering/PbrLighting.slang, Bevy's orthonormalize with its copysign is
 // GetOrthonormalBasis of Core/Math.slang, and rand_f and rand_vec2f are those of Core/Noise.slang.
 //
 // Changes from the source:
@@ -18,14 +18,16 @@
 //   path is not ported, nor the noise_size_bits and the mip_level that the shader does not read.
 // - The constants are rows of a buffer from the heap: the pass header holds the buffer in x and the row in y. A row
 //   adds the heap ids of the input and the output and the sizes of their faces to Bevy's FilteringConstants.
-module "Sky/EnvironmentFilter";
+// - A dispatch can filter some of the faces: the pass header holds the first in z, and the dispatch's z counts them,
+//   so a gem can spread the filter over frames (EnvironmentFilter.cs).
+module "DeferredRendering/EnvironmentFilter";
 import Core.Noise;
 import Core.Math;
 import Core.Heap;
 import Core.Pass;
 import DeferredRendering.PbrLighting;
 import DeferredRendering.EnvironmentLight;
-import Sky.CubeFaces;
+import DeferredRendering.CubeFaces;
 
 // The twin of FilteringConstants in Constants.cs.
 struct FilteringConstants
@@ -151,7 +153,7 @@ void GenerateRadianceMap(uint3 global_id : SV_DispatchThreadID)
     float source_width = float(constants.input_face_size);
 
     uint2 coords = global_id.xy;
-    uint face = global_id.z;
+    uint face = global_id.z + GetPassHeader().z;
 
     if (any(coords >= size))
         return;
@@ -241,7 +243,7 @@ void GenerateIrradianceMap(uint3 global_id : SV_DispatchThreadID)
     uint size = constants.output_face_size + 2u;
 
     uint2 coords = global_id.xy;
-    uint face = global_id.z;
+    uint face = global_id.z + GetPassHeader().z;
 
     if (any(coords >= size))
         return;

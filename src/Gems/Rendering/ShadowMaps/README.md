@@ -7,6 +7,9 @@ the sun, of the point lights, of the spot lights and of the rect lights each fra
   cascade blends over the last one in their overlap.
 - **A point light:** a cube of six depth maps, one for each face.
 - **A spot light:** one depth map, at the size of a cascade.
+- **A capture view** (`RenderView.CaptureOf`): one cascade of the sun of its own, with a smaller map and no far
+  caster maps. It shares the maps of the lights of its camera's view when that view drew them in the frame. Else its
+  lights are unshadowed.
 - **A rect light:** the cube of a point light at the centre of the rectangle. Bevy's rect light has no shadow, so
   this shadow is Magic's own and not a port.
 - **Filter:** Bevy's default filter, `ShadowFilteringMethod::Gaussian`: Castano '13 for the sun and the spot lights,

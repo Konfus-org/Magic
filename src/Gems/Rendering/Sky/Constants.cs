@@ -4,23 +4,6 @@ using System.Runtime.InteropServices;
 namespace Magic.Sky;
 
 /// <summary>
-/// The twin of <c>FilteringConstants</c> in <c>Sky/EnvironmentFilter.slang</c>: Bevy's
-/// <c>FilteringConstants</c>, with the heap ids and the sizes of the filter's input and output.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct FilteringConstants
-{
-    public uint SampleCount;
-    public float Roughness;
-    public uint InputTexture;
-    public uint InputSampler;
-    public uint InputFaceSize;
-    public uint InputLevels;
-    public uint OutputTexture;
-    public uint OutputFaceSize;
-}
-
-/// <summary>
 /// The twin of <c>SkyConstants</c> in <c>Sky/ProceduralSky.slang</c>: Godot's uniforms, the light, and the cube.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]

@@ -23,7 +23,7 @@ namespace Magic.CSharpScripting;
 /// copy the values of its slot that changed since it took them. Each hook ends the copies whose entity or handle went.
 /// A script in another language is left to the gem for that language. If a script's class is not found, cannot be
 /// made or started, or a hook throws, the error is logged and the handle is taken off the entity. A behaviour far from
-/// the player's cameras updates less often (<see cref="Pacing"/>), unless its entity is global. Game thread.
+/// the cameras updates less often (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
 public sealed class Runner(World world, Assets assets, IServiceProvider services) : Disposable, IHookIntoWorldSave
 {
@@ -44,7 +44,7 @@ public sealed class Runner(World world, Assets assets, IServiceProvider services
     private readonly List<(Entity Entity, ScriptSlot Slot)> _matching = [];
 
     /// <summary>
-    /// Where the cameras of the player are, as of this frame's <see cref="Update"/>.
+    /// Where the cameras are, as of this frame's <see cref="Update"/>.
     /// </summary>
     private readonly List<Vector3> _cameras = [];
 
@@ -209,8 +209,7 @@ public sealed class Runner(World world, Assets assets, IServiceProvider services
     }
 
     /// <summary>
-    /// Finds where the cameras of the player are: the entities tagged <see cref="Tag.Player"/> that have a
-    /// <see cref="Camera"/>.
+    /// Finds where each <see cref="Camera"/> is.
     /// </summary>
     private void FindCameras()
     {
@@ -219,16 +218,14 @@ public sealed class Runner(World world, Assets assets, IServiceProvider services
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
-                Entity camera = chunk.Entities[i];
-                if (world.Has<Tags>(camera) && world.Get<Tags>(camera).Has(Tag.Player))
-                    _cameras.Add(chunk.First[i].Position);
+                _cameras.Add(chunk.First[i].Position);
             }
         }
     }
 
     /// <summary>
     /// Gets the frames between two updates of the behaviour of <paramref name="entity"/>: 1 for a global entity or one
-    /// with no place, else by its distance from the cameras of the player.
+    /// with no place, else by its distance from the nearest camera.
     /// </summary>
     private int GetIntervalFrames(Entity entity)
     {

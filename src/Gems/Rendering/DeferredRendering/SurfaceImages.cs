@@ -24,7 +24,9 @@ public static class SurfaceImages
     /// <summary>
     /// The part of the environment's light (<see cref="EnvironmentLight"/>) that reaches the surface, from 0 to 1: of
     /// its diffuse light in red, of its specular light in green, and in blue of the light that a surface lets through
-    /// from behind it. All of it reaches a surface while no gem writes the image.
+    /// from behind it. In alpha, the part of the specular light that the screen-space reflections leave, which the sky
+    /// occlusion does not dim: the light of the reflections (<see cref="ReflectionLight"/>) reads it. All of it reaches
+    /// a surface while no gem writes the image.
     /// </summary>
     public static readonly ImageKey EnvironmentVisibility = Create(
         "Environment visibility",
@@ -44,8 +46,8 @@ public static class SurfaceImages
     );
 
     /// <summary>
-    /// The floor of the ambient light of the surface, which no occlusion takes away: in red, green and blue the floor
-    /// in nits, and in alpha the weight that moves the renderer's own floor towards the larger of the two. A gem
+    /// The floor of the ambient light of the surface, which the ambient occlusion darkens: in red, green and blue the
+    /// floor in nits, and in alpha the weight that moves the renderer's own floor towards the larger of the two. A gem
     /// writes it. The renderer's own floor holds while no gem writes it.
     /// </summary>
     public static readonly ImageKey AmbientFloor = Create("Ambient floor", GpuFormat.R16G16B16A16Sfloat, Vector4.Zero);

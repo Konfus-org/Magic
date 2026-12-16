@@ -8,7 +8,7 @@
 // - Magic's world is left-handed, with +Y up and +Z forward: the axes of a cube texture. So the direction is a world
 //   direction as it is.
 // - get_bordered_cube_dir is not in Bevy. It gives the direction of a texel of a map whose faces have a border.
-module "Sky/CubeFaces";
+module "DeferredRendering/CubeFaces";
 
 // Convert UV and face index to direction vector. A UV past 0 to 1 gives a direction past the face's edge.
 public float3 sample_cube_dir(float2 uv, uint face)

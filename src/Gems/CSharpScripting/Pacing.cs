@@ -5,7 +5,7 @@ namespace Magic.CSharpScripting;
 
 /// <summary>
 /// Tells how often a behaviour runs its <see cref="IBehavior.Update"/> and <see cref="IBehavior.LateUpdate"/>, by its
-/// distance from the nearest camera of the player: the farther, the less often.
+/// distance from the nearest camera: the farther, the less often.
 /// </summary>
 internal static class Pacing
 {

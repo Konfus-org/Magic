@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Numerics;
+using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
@@ -18,7 +19,7 @@ namespace Magic.Graphics.Views;
 /// a gem provides the GPU.
 /// </remarks>
 internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSettings settings)
-    : IRender<GpuWorld, RenderViews>,
+    : IRender<ViewsInputs, RenderViews>,
         IRender<ViewInputs, RenderView>
 {
     /// <summary>
@@ -32,13 +33,16 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
     private readonly List<ViewHistory> _histories = [];
 
     /// <summary>
-    /// The views step: finds the views of the frame.
+    /// The views step: finds the views of the frame, then adds the views that gems asked for.
     /// </summary>
-    public RenderViews? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public RenderViews? Render(in RenderFrame frame, RenderGraph graph, in ViewsInputs input)
     {
-        FindViews(world.Frame);
+        Size window = GetWindowSize();
+        FindViews(input.World.Frame, window);
+        if (input.Captures is { } captures)
+            AddCaptureViews(captures.Views.Span);
 
-        return new RenderViews(_views.Count);
+        return new RenderViews(_views.Count, window);
     }
 
     /// <summary>
@@ -53,13 +57,16 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
         }
 
         uint frameCount = input.World.FrameCount;
-        float scale = input.Jitter?.RenderScale ?? GetRenderScale(target.Size);
+        // A capture view draws at its own size, with no jitter: nothing resolves it.
+        bool isCapture = target.CaptureOf is not null;
+        TemporalJitter? jitterInput = isCapture ? null : input.Jitter;
+        float scale = isCapture ? 1 : jitterInput?.RenderScale ?? GetRenderScale(target.Size);
         Size size = new(
             Math.Max((int)MathF.Round(target.Size.Width * scale), 1),
             Math.Max((int)MathF.Round(target.Size.Height * scale), 1)
         );
-        Vector2 jitter = input.Jitter?.Offset ?? Vector2.Zero;
-        float mipBias = input.Jitter?.MipBias ?? 0;
+        Vector2 jitter = jitterInput?.Offset ?? Vector2.Zero;
+        float mipBias = jitterInput?.MipBias ?? 0;
         GpuTexture depth = gpu.GetTransientTexture(
             frame,
             new TextureDescription(
@@ -74,7 +81,13 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             return null;
 
         ViewHistory history = _histories[frame.View];
-        bool isReset = history.Size != size || input.World.IsNew || !history.Run.IsFrameBefore(frameCount);
+        // The index of a view moves when a camera before it comes or goes, so the history can be another camera's.
+        bool isReset =
+            history.Size != size
+            || history.Entity != target.Entity
+            || history.IsCapture != isCapture
+            || input.World.IsNew
+            || !history.Run.IsFrameBefore(frameCount);
         ViewMatrices matrices = target.GetMatrices(size, jitter);
         // The jitter moves the projection by its pixels, right and down for a positive offset. With row vectors, the
         // third row multiplies the view z, which is the clip w: so this moves the NDC.
@@ -87,6 +100,8 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
         Matrix4x4.Invert(clipFromView, out Matrix4x4 viewFromClip);
         ViewHistory current = new(
             size,
+            target.Entity,
+            isCapture,
             matrices.ViewFromWorld,
             clipFromWorld,
             unjitteredClipFromWorld,
@@ -135,6 +150,7 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             FrameCount = frameCount,
             RenderTexture = target.RenderTexture,
             Section = target.Section,
+            CaptureOf = target.CaptureOf,
         };
     }
 
@@ -165,14 +181,13 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
 
     /// <summary>
     /// Finds the views of the frame: each camera that draws into a render texture, then each that draws into the
-    /// window, the full window first, so a part of the window draws over it. With no camera for the window, one at
-    /// the origin draws into it.
+    /// window, whose size is <paramref name="window"/>, the full window first, so a part of the window draws over it.
+    /// With no camera for the window, one at the origin draws into it.
     /// </summary>
-    private void FindViews(WorldFrame worldFrame)
+    private void FindViews(WorldFrame worldFrame, Size window)
     {
         _views.Clear();
-        Size window = GetWindowSize();
-        foreach ((Transform transform, Camera camera) in worldFrame.Cameras)
+        foreach ((Entity entity, Transform transform, Camera camera) in worldFrame.Cameras)
         {
             if (camera.Target.IsWindow)
                 continue;
@@ -180,40 +195,27 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             (GpuTexture texture, TextureDescription description) = textures.GetRenderTarget(camera.Target.Texture);
             if (!texture.IsNone)
                 _views.Add(
-                    new ViewTarget(transform, camera, new Size(description.Width, description.Height), texture, default)
+                    new ViewTarget(
+                        entity,
+                        transform,
+                        camera,
+                        new Size(description.Width, description.Height),
+                        texture,
+                        default
+                    )
                 );
         }
 
         int windowViews = 0;
-        int halfWidth = window.Width / 2;
-        int halfHeight = window.Height / 2;
         for (int pass = 0; pass < 2; pass++)
         {
-            foreach ((Transform transform, Camera camera) in worldFrame.Cameras)
+            foreach ((Entity entity, Transform transform, Camera camera) in worldFrame.Cameras)
             {
                 if (!camera.Target.IsWindow || camera.Target.Section == ScreenSection.Full != (pass == 0))
                     continue;
 
-                // The pixels of the window that the camera's section covers.
-                Rectangle section = camera.Target.Section switch
-                {
-                    ScreenSection.TopLeft => new Rectangle(0, 0, halfWidth, halfHeight),
-                    ScreenSection.TopRight => new Rectangle(halfWidth, 0, window.Width - halfWidth, halfHeight),
-                    ScreenSection.BottomLeft => new Rectangle(0, halfHeight, halfWidth, window.Height - halfHeight),
-                    ScreenSection.BottomRight => new Rectangle(
-                        halfWidth,
-                        halfHeight,
-                        window.Width - halfWidth,
-                        window.Height - halfHeight
-                    ),
-                    ScreenSection.Top => new Rectangle(0, 0, window.Width, halfHeight),
-                    ScreenSection.Bottom => new Rectangle(0, halfHeight, window.Width, window.Height - halfHeight),
-                    ScreenSection.Left => new Rectangle(0, 0, halfWidth, window.Height),
-                    ScreenSection.Right => new Rectangle(halfWidth, 0, window.Width - halfWidth, window.Height),
-                    ScreenSection.Full => new Rectangle(Point.Empty, window),
-                    _ => new Rectangle(Point.Empty, window),
-                };
-                _views.Add(new ViewTarget(transform, camera, section.Size, GpuTexture.None, section));
+                Rectangle section = camera.Target.GetWindowPart(window);
+                _views.Add(new ViewTarget(entity, transform, camera, section.Size, GpuTexture.None, section));
                 windowViews++;
             }
         }
@@ -222,6 +224,7 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
         {
             _views.Add(
                 new ViewTarget(
+                    default,
                     new Transform(),
                     new Camera(),
                     window,
@@ -233,15 +236,39 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
     }
 
     /// <summary>
-    /// A view of the frame as the views step found it: its camera, the size it goes out at, and its render texture or
-    /// its part of the window.
+    /// Adds each view that a gem asked for after the views of the cameras, so that the camera's view whose shadows it
+    /// uses draws first. A view of a camera that the frame does not draw is left out.
+    /// </summary>
+    private void AddCaptureViews(ReadOnlySpan<CaptureView> captures)
+    {
+        int cameraViews = _views.Count;
+        foreach (CaptureView capture in captures)
+        {
+            if (capture.OfView < 0 || capture.OfView >= cameraViews || capture.Size.IsEmpty)
+                continue;
+
+            Transform transform = new() { Position = capture.Position, Rotation = capture.Rotation };
+            ViewTarget owner = _views[capture.OfView];
+            Camera camera = new() { FieldOfView = capture.FieldOfView, Near = owner.Camera.Near };
+            _views.Add(
+                new ViewTarget(owner.Entity, transform, camera, capture.Size, GpuTexture.None, default, capture.OfView)
+            );
+        }
+    }
+
+    /// <summary>
+    /// A view of the frame as the views step found it: its camera and the entity of that camera, the size it goes out
+    /// at, its render texture or its part of the window, and for a capture view the camera's view whose shadows and
+    /// light it uses. A capture view has the entity of that view's camera.
     /// </summary>
     private readonly record struct ViewTarget(
+        Entity Entity,
         Transform Transform,
         Camera Camera,
         Size Size,
         GpuTexture RenderTexture,
-        Rectangle Section
+        Rectangle Section,
+        int? CaptureOf = null
     )
     {
         public ViewMatrices GetMatrices(Size size, Vector2 jitter)
@@ -274,10 +301,13 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
     }
 
     /// <summary>
-    /// What a view keeps from its last frame: its size, its matrices for the motion, and the frame it drew.
+    /// What a view keeps from its last frame: its size, the camera it was of, its matrices for the motion, and the
+    /// frame it drew.
     /// </summary>
     private readonly record struct ViewHistory(
         Size Size,
+        Entity Entity,
+        bool IsCapture,
         Matrix4x4 ViewFromWorld,
         Matrix4x4 ClipFromWorld,
         Matrix4x4 UnjitteredClipFromWorld,
@@ -285,6 +315,11 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
         LastRun Run
     );
 }
+
+/// <summary>
+/// What the views step takes: the frame's world, and the views that gems ask for.
+/// </summary>
+internal readonly record struct ViewsInputs(GpuWorld World, CaptureViews? Captures);
 
 /// <summary>
 /// What the view step takes: the frame's views and world, and the jitter that a gem that resolves asks for.

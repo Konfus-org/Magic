@@ -11,7 +11,8 @@ Effects", Ubisoft, 2014, slides 41 to 43). The talk gives no code, so the gem is
 - `IRender<SkyOcclusionViewInputs, AuxiliaryViews>` takes the `RenderView` and the `GpuWorld`. It returns one
   orthographic view from above, centred on the camera at whole texels. The GPU culling gem culls the opaque and
   masked instances for it, after the views of the shadows. When the map keeps what it drew, the step returns no
-  view, and the culling and the draws of the map do not run.
+  view, and the culling and the draws of the map do not run. A capture view (`RenderView.CaptureOf`) gets no view
+  of its own: it reads the map of its camera's view.
 - `IRenderFrom<SkyOcclusionInputs>` draws the depth of that view, turns it into heights and blurs them. Then it
   multiplies into the `EnvironmentVisibility` image of the renderer (`SurfaceImages.cs`): for each pixel, the part of
   the sky that the opaque surface sees, in each channel, and the same for each transparency layer. It takes the

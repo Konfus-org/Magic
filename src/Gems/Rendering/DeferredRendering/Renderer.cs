@@ -187,5 +187,6 @@ public readonly record struct LightInputs(
     GpuWorld World,
     WorldLights Lights,
     DrawLists Draws,
-    EnvironmentLight? Environment
+    EnvironmentLight? Environment,
+    ReflectionLight? Reflections
 );

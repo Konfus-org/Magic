@@ -26,6 +26,7 @@
     <Project Path="Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
     <Project Path="Gems/DebugTools/DebugTools.csproj" />
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
+    <Project Path="Gems/Rendering/SSCMReflections/SSCMReflections.csproj" />
     <Project Path="Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
     <Project Path="Gems/Rendering/GpuCulling/GpuCulling.csproj" />
     <Project Path="Gems/RenderDoc/RenderDoc.csproj" />

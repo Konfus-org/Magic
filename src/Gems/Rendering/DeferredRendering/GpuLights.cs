@@ -13,8 +13,8 @@ public record struct GpuLights
     public Vector4 AmbientColor;
 
     /// <summary>
-    /// The light that no occlusion takes away, in nits for each channel, as the renderer sets it. W is 1 for a fixed
-    /// floor, which the floor of an ambiance image does not replace, and 0 for one that it does.
+    /// The ambient floor, which the ambient occlusion darkens, in nits for each channel, as the renderer sets it. W is
+    /// 1 for a fixed floor, which the floor of an ambiance image does not replace, and 0 for one that it does.
     /// </summary>
     public Vector4 AmbientFloor;
     public uint ClusterDimensionsX;

@@ -66,7 +66,8 @@ public sealed class Renderer(GpuResources gpu, Assets assets)
     /// </returns>
     public Picture? Render(in RenderFrame frame, RenderGraph graph, in TaaInputs input)
     {
-        if (!_gpu.IsReady(frame, _resolve))
+        // A capture view has no jitter, and the gem that asked for it keeps its picture as it is.
+        if (input.GBuffer.View.CaptureOf is not null || !_gpu.IsReady(frame, _resolve))
             return null;
 
         GBuffer gbuffer = input.GBuffer;

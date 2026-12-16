@@ -70,8 +70,8 @@ The blend is inside the shape, so place the boxes of `SkyOcclusionEffect` by the
   sky through, and the parts multiply: two half weights leave a quarter of the sky's light.
 - No face comes out through a roof or a wall, or the outside loses the sky's light.
 
-`AmbianceEffect` sets the ambiance inside a volume, or everywhere with no volume: a `color`, a `luminance` in nits
-that occlusion takes away, and a floor in nits that no occlusion takes away. The floor is `share` nits for each lux
+`AmbianceEffect` sets the ambiance inside a volume, or everywhere with no volume: a `color`, a `luminance` in nits,
+and a floor in nits, the least light. The ambient occlusion darkens both. The floor is `share` nits for each lux
 that the world's light gives the ground, clamped from `floor` to `ceiling`: a `share` of 0 gives a fixed floor, and a
 room that the sun lights only through its door and windows takes a small share. The gem writes it into
 `AmbientLight` and `AmbientFloor`, which the renderer's light reads. At a point, both take the place of the

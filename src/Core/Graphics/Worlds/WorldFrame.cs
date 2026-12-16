@@ -16,7 +16,7 @@ namespace Magic.Graphics.Worlds;
 /// </remarks>
 public sealed class WorldFrame
 {
-    private readonly List<(Transform Transform, Camera Camera)> _cameras = [];
+    private readonly List<(Entity Entity, Transform Transform, Camera Camera)> _cameras = [];
 
     private readonly List<(Transform Transform, PointLight Light)> _pointLights = [];
 
@@ -28,7 +28,11 @@ public sealed class WorldFrame
 
     private readonly List<(PostProcessing Effects, Transform? Transform)> _postProcessings = [];
 
-    public ReadOnlySpan<(Transform Transform, Camera Camera)> Cameras => CollectionsMarshal.AsSpan(_cameras);
+    /// <summary>
+    /// Each <see cref="Camera"/>, with its entity, which tells it from the other cameras from frame to frame.
+    /// </summary>
+    public ReadOnlySpan<(Entity Entity, Transform Transform, Camera Camera)> Cameras =>
+        CollectionsMarshal.AsSpan(_cameras);
 
     public ReadOnlySpan<(Transform Transform, PointLight Light)> PointLights => CollectionsMarshal.AsSpan(_pointLights);
 
@@ -81,7 +85,14 @@ public sealed class WorldFrame
         _directionalLights.Clear();
         _postProcessings.Clear();
         Sky = null;
-        AddPlaced(world, _cameras);
+        foreach (EcsChunk<Transform, Camera> chunk in world.Query<Transform, Camera>())
+        {
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                _cameras.Add((chunk.Entities[i], chunk.First[i], chunk.Second[i]));
+            }
+        }
+
         AddPlaced(world, _pointLights);
         AddPlaced(world, _spotLights);
         AddPlaced(world, _rectLights);

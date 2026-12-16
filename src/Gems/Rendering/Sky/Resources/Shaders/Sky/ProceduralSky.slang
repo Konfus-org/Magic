@@ -21,7 +21,7 @@
 module "Sky/ProceduralSky";
 import Core.Heap;
 import Core.Pass;
-import Sky.CubeFaces;
+import DeferredRendering.CubeFaces;
 
 // The twin of SkyConstants in Constants.cs: Godot's uniforms of the material, the light, and the cube.
 public struct SkyConstants
@@ -51,7 +51,8 @@ public struct SkyConstants
     public float exposure;
     // Nits for a colour of 1.
     public float luminance_multiplier;
-    // The environment that the filter reads (Sky/EnvironmentFilter.slang). RenderSkyCube writes its level 0.
+    // The environment that the filter reads (DeferredRendering/EnvironmentFilter.slang). RenderSkyCube writes its
+    // level 0.
     public uint cube;
     // Texels along an edge of a face of the sky cube.
     public uint face_size;

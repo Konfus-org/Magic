@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -6,7 +7,6 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Input;
-using Magic.Media;
 using Magic.Platform;
 using Magic.Projects;
 using Magic.Utils;
@@ -23,6 +23,7 @@ using static Magic.ImGuiDebugUI.ImGuiTableColumnFlags_;
 using static Magic.ImGuiDebugUI.ImGuiTableFlags_;
 using static Magic.ImGuiDebugUI.ImGuiTreeNodeFlags_;
 using static Magic.ImGuiDebugUI.ImGuiWindowFlags_;
+using Color = Magic.Media.Color;
 
 namespace Magic.ImGuiDebugUI;
 
@@ -100,6 +101,12 @@ public sealed class DebugUI : Disposable, IDebugUI
     private readonly TextArena _text = new();
     private readonly List<TextLine> _lines = [];
     private readonly List<WorldText> _inWorld = [];
+
+    /// <summary>
+    /// The cameras that draw into the window in this frame, each with where it stands and its part of the window, in
+    /// the order that the renderer draws them.
+    /// </summary>
+    private readonly List<(Transform Eye, Camera Camera, Rectangle Part)> _windowCameras = [];
 
     /// <summary>
     /// The one-line field's text as the NUL-terminated UTF-8 ImGui edits.
@@ -588,9 +595,10 @@ public sealed class DebugUI : Disposable, IDebugUI
     /// Draws each text over the game on a dark plate: text in the world, and the lines down the left of the picture.
     /// </summary>
     /// <remarks>
-    /// Text in the world shows where the window's camera sees it within <see cref="WorldTextDistance"/>, and shows its
-    /// tooltip while the mouse rests on its plate and on no window. The lines show oldest first, as many of the last as
-    /// fit. ImGui draws its background under every window, so the windows stay readable over the text.
+    /// Text in the world shows where each camera of the window sees it within <see cref="WorldTextDistance"/>, in the
+    /// camera's part of the window, and shows its tooltip while the mouse rests on its plate and on no window. The lines
+    /// show oldest first, as many of the last as fit. ImGui draws its background under every window, so the windows
+    /// stay readable over the text.
     /// </remarks>
     private unsafe void DrawText()
     {
@@ -603,14 +611,39 @@ public sealed class DebugUI : Disposable, IDebugUI
         Vector2 padding = _platePadding * scale;
         Vector2 margin = _linesMargin * scale;
 
-        // Text in the world, as the renderer frames the window's view: the field of view is vertical, and the width
-        // follows the target's shape.
-        if (_inWorld.Count > 0 && FindWindowCamera() is (Transform eye, Camera camera))
+        if (_inWorld.Count > 0)
         {
+            FindWindowCameras(new Size((int)size.X, (int)size.Y));
             bool canHover = !ImGui_IsWindowHovered((int)ImGuiHoveredFlags_AnyWindow);
+            for (int i = 0; i < _windowCameras.Count; i++)
+            {
+                DrawWorldText(i, canHover);
+            }
+        }
+
+        // The lines.
+        float lineHeight = ImGui_GetTextLineHeightWithSpacing();
+        int fitting = Math.Max(1, (int)((size.Y - (2 * margin.Y)) / lineHeight));
+        Vector2 at = margin;
+        for (int i = Math.Max(0, _lines.Count - fitting); i < _lines.Count; i++)
+        {
+            byte* label = _text.Add(_lines[i].Text);
+            DrawPlate(at, ImGui_CalcTextSize(label).Vector, label, _lines[i].Color);
+            at.Y += lineHeight;
+        }
+
+        // The text in the world that one camera sees, as the renderer frames its view: the field of view is vertical,
+        // and the width follows the shape of its part of the window.
+        void DrawWorldText(int view, bool canHover)
+        {
+            (Transform eye, Camera camera, Rectangle part) = _windowCameras[view];
+            Vector2 partMin = new(part.Left, part.Top);
+            Vector2 partMax = new(part.Right, part.Bottom);
+            Vector2 partSize = partMax - partMin;
             Quaternion inverse = Quaternion.Conjugate(eye.Rotation);
             float tanY = MathF.Tan(camera.FieldOfView * (MathF.PI / 360));
-            Vector2 tangents = new(tanY * size.X / size.Y, tanY);
+            Vector2 tangents = new(tanY * partSize.X / partSize.Y, tanY);
+            ImDrawList_PushClipRect(under, partMin.Im, partMax.Im, false);
             foreach (WorldText text in _inWorld)
             {
                 // Within reach and in front of the camera, which looks along its +Z with +Y up.
@@ -628,27 +661,22 @@ public sealed class DebugUI : Disposable, IDebugUI
                 if (MathF.Abs(ndc.X) > 1 || MathF.Abs(ndc.Y) > 1)
                     continue;
 
-                Vector2 center = new Vector2((ndc.X * 0.5f) + 0.5f, 0.5f - (ndc.Y * 0.5f)) * size;
+                Vector2 center = partMin + (new Vector2((ndc.X * 0.5f) + 0.5f, 0.5f - (ndc.Y * 0.5f)) * partSize);
+                if (IsCovered(view, center))
+                    continue;
+
                 byte* label = _text.Add(text.Text);
                 Vector2 extent = ImGui_CalcTextSize(label).Vector;
                 (Vector2 min, Vector2 max) = DrawPlate(center - (extent * 0.5f), extent, label, text.Color);
+                (min, max) = (Vector2.Max(min, partMin), Vector2.Min(max, partMax));
                 if (text.Tooltip is { } tooltip && canHover && ImGui_IsMouseHoveringRect(min.Im, max.Im))
                 {
                     ImGui_BeginTooltip();
                     WriteTooltip(tooltip);
                 }
             }
-        }
 
-        // The lines.
-        float lineHeight = ImGui_GetTextLineHeightWithSpacing();
-        int fitting = Math.Max(1, (int)((size.Y - (2 * margin.Y)) / lineHeight));
-        Vector2 at = margin;
-        for (int i = Math.Max(0, _lines.Count - fitting); i < _lines.Count; i++)
-        {
-            byte* label = _text.Add(_lines[i].Text);
-            DrawPlate(at, ImGui_CalcTextSize(label).Vector, label, _lines[i].Color);
-            at.Y += lineHeight;
+            ImDrawList_PopClipRect(under);
         }
 
         (Vector2 Min, Vector2 Max) DrawPlate(Vector2 corner, Vector2 extent, byte* label, Color color)
@@ -663,20 +691,42 @@ public sealed class DebugUI : Disposable, IDebugUI
     }
 
     /// <summary>
-    /// The camera that draws into the window, as the renderer picks it: the first there is, with where it stands; none
-    /// when no camera does.
+    /// Finds the cameras that draw into the window, whose size is <paramref name="window"/>: the full window first, so
+    /// a part of the window draws over it, as the renderer draws them.
     /// </summary>
-    private (Transform Eye, Camera Camera)? FindWindowCamera()
+    private void FindWindowCameras(Size window)
     {
+        _windowCameras.Clear();
+        int fullCount = 0;
         foreach (EcsChunk<Transform, Camera> chunk in _ecs.Query<Transform, Camera>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
-                if (chunk.Second[i].Target.IsWindow)
-                    return (chunk.First[i], chunk.Second[i]);
+                Camera camera = chunk.Second[i];
+                if (!camera.Target.IsWindow)
+                    continue;
+
+                bool isFull = camera.Target.Section == ScreenSection.Full;
+                _windowCameras.Insert(
+                    isFull ? fullCount++ : _windowCameras.Count,
+                    (chunk.First[i], camera, camera.Target.GetWindowPart(window))
+                );
             }
         }
+    }
 
-        return null;
+    /// <summary>
+    /// Whether a camera that draws after the camera <paramref name="view"/> of <see cref="_windowCameras"/> draws over
+    /// <paramref name="pixel"/>.
+    /// </summary>
+    private bool IsCovered(int view, Vector2 pixel)
+    {
+        for (int i = view + 1; i < _windowCameras.Count; i++)
+        {
+            if (_windowCameras[i].Part.Contains((int)pixel.X, (int)pixel.Y))
+                return true;
+        }
+
+        return false;
     }
 }

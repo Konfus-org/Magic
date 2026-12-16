@@ -114,9 +114,6 @@ public float4 ShadePoint(
     case DebugView.SurfaceOcclusion:
         color = float4(occlusion.diffuse, 1.0);
         break;
-    case DebugView.BentNormal:
-        color = float4(occlusion.bent_normal * 0.5 + 0.5, 1.0);
-        break;
     case DebugView.LightingOnly:
     {
         PbrInput white = pbr_input;

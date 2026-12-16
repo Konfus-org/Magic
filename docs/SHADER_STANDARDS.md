@@ -17,7 +17,7 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
     `enum`.
   - A struct shared with C# has the same type name as its C# twin: `<Pass>Constants` for the constants of a pass
     (`SetupCascadesConstants`), and `Gpu<Thing>` for a row of a buffer (`GpuLight`). A struct of a port can keep the
-    name of its source (`GTAOConstants`), and the struct of a material or an effect has the name of its file
+    name of its source (`CacaoConstants`), and the struct of a material or an effect has the name of its file
     (`BloomEffect`): the C# twin then takes that name.
 - Put what a struct does on it as extensions (`view.position_world_to_clip(position)`), so a struct shared with C# keeps
   only its fields. Return a struct rather than `out` parameters.

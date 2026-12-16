@@ -24,6 +24,7 @@ flowchart LR
     LOD[LevelsOfDetail] --> GC
     AO[AmbientOcclusion] --> DR
     SSR[ScreenSpaceReflections] --> DR
+    CR[SSCMReflections] --> DR
     TAA[TemporalAntiAliasing] --> DR
     SKY[Sky] --> DR
     PP[PostProcessing] --> DR
@@ -68,6 +69,8 @@ flowchart LR
     World -- GpuWorld --> Lod[LevelsOfDetail]
     World -- GpuWorld --> Imp[Impostors]
     World -- GpuWorld --> Cube[Sky cube]
+    World -- GpuWorld --> Faces[SSCMReflections capture]
+    Faces -- CaptureViews --> Views
     CoreView -- RenderView --> CasterViews[ShadowMaps views]
     Lights -- WorldLights --> CasterViews
     CoreView -- RenderView --> Above[SkyOcclusion view]
@@ -90,13 +93,18 @@ flowchart LR
     Surfaces -- GBuffer --> Vol[PostProcessing surfaces]
     Effects -- CameraView --> Vol
     Vol -. Environment visibility and ambient images .-> Light
-    Surfaces -- GBuffer --> Gtao[AmbientOcclusion]
-    Gtao -. Surface occlusion image .-> Light
+    Surfaces -- GBuffer --> Cacao[AmbientOcclusion]
+    Cacao -. Surface occlusion image .-> Light
     Surfaces -- GBuffer --> Heights
     Heights -. Environment visibility image .-> Light
     Surfaces -- GBuffer --> SsrRays[ScreenSpaceReflections rays]
     SsrRays -. Environment visibility image .-> Light
     Cube -- EnvironmentLight --> Light
+    Surfaces -- GBuffer --> Count[SSCMReflections face and count]
+    Count -. Cube faces .-> Refl[SSCMReflections light]
+    CoreView -- RenderView --> Refl
+    Refl -- ReflectionLight --> Light
+    Refl -- ReflectionLight --> SsrRays
     Surfaces -- GBuffer --> Ssr[ScreenSpaceReflections pass]
     SsrRays -- SsrRays --> Ssr
     Surfaces -- GBuffer --> SkyDraw[Sky draw]
@@ -114,6 +122,10 @@ flowchart LR
   newest one, in the order of the project's gems. Without TemporalAntiAliasing, PostProcessing takes the picture of the
   lighting, and without PostProcessing the output shows the HDR picture.
 - An input with a nullable type is optional. Without the gem that makes it, the step that takes it runs without it.
+- A gem that gives `CaptureViews` asks Core for capture views: views at a place, a turn and a size that the gem
+  picks, after the camera's views. `RenderView.CaptureOf` names the camera's view whose shadows and light a capture
+  view uses. A step that needs a camera, such as TemporalAntiAliasing, ScreenSpaceReflections, the SkyOcclusion map
+  and PostProcessing, does nothing for a capture view.
 - A `RenderStage` gives the order of the passes in a frame. Core names the stages of its own passes: prepare, output,
   cover and the overlay, which holds the debug UI and the failure banner. A gem names the stages of its phases between
   them, as `CullStage` of GpuCulling and `DeferredStage` of DeferredRendering. The graph orders the passes by stage,
@@ -138,8 +150,8 @@ flowchart LR
   - `LocalLightVisibility`: the shadows of the first four shadowed point, spot and rect lights whose range holds the
     surface, a channel for each, in the order of the world's lights (`DeferredRendering/LightVisibility.slang`). A
     shadow gem writes it, and the light reads it.
-  - `SurfaceOcclusion`: the bent normal in the world and the visibility of the ambient light. An ambient occlusion gem
-    writes it, and the light reads it.
+  - `SurfaceOcclusion`: the visibility of the ambient light, and the direction in the world that this light comes
+    along. An ambient occlusion gem writes it, and the light reads it.
 - The settings of a gem are in its `<Gem>Settings` class, under the category of the class. `query` with the category
   lists them, as `query ShadowMaps`, and `set` changes one, as `set ShadowMaps.MaximumDistance 200`. The category of
   the deferred renderer's settings is `Rendering`. The category of Core's view settings is `View`.
@@ -172,9 +184,10 @@ view, and the renderer makes the other targets. Each target lives only in the fr
 | `LevelsOfDetail` | Levels of detail of each mesh, picked by their error on the screen | meshoptimizer |
 | `Impostors` | Octahedral impostors of the meshes that many instances draw, baked on the GPU, in place of an instance small on the screen | Godot-Octahedral-Impostors (MIT) |
 | `ShadowMaps` | Cascades of the sun, and maps of point, spot and rect lights | Bevy `bevy_pbr` shadows |
-| `AmbientOcclusion` | Ambient occlusion from the depth and the normal | Intel XeGTAO |
+| `AmbientOcclusion` | Ambient occlusion from the depth and the normal | AMD FidelityFX CACAO |
 | `Sky` | The sky of the sun's direction, behind the world and as a cube, and the diffuse and specular light of the sky cube | Godot `ProceduralSkyMaterial`, Bevy `generate.rs` |
 | `ScreenSpaceReflections` | Reflections of what is on the screen, with the sky's light where a ray misses | Bevy SSR |
+| `SSCMReflections` | A cube of light drawn around each camera, one face a frame, that smooth surfaces reflect where a screen-space ray misses | Godot `ReflectionProbe` (MIT), Bevy's environment filter |
 | `SkyOcclusion` | The part of the sky's light that a point sees, from the world's heights seen from above | Assassin's Creed 4 World Ambient Occlusion (talk), xarray-spatial's sky-view factor, XeGTAO's slice integral |
 | `TemporalAntiAliasing` | Anti-aliasing over frames, and upscaling of a picture that the views draw smaller | Bevy TAA, Filament TAA upscaling |
 | `PostProcessing` | The effects of the volumes: the point effects at each surface, the pixel effects on the picture, and auto exposure, bloom and the AgX tonemap | Magic, Bevy |
@@ -194,9 +207,10 @@ its luminance in nits is its intensity over its area
 port: `ShadowMaps` casts it from the centre of the rectangle, as the shadow of a point light
 ([ShadowMaps](../src/Gems/Rendering/ShadowMaps/README.md#limits)). `IsShadowless` turns the shadow off.
 
-No shadow is pitch black: the deferred renderer has an ambient floor. The indirect diffuse light of a surface is at
-least its diffuse colour times the floor, and no occlusion takes the floor away. The floor lifts only what is darker
-than it, so a lit surface does not change.
+No open shadow is pitch black: the deferred renderer has an ambient floor. The indirect diffuse light of a surface is
+at least its diffuse colour times the floor. The ambient occlusion darkens the floor, so corners and contacts show in a
+room that no sky lights. The sky occlusion does not change it. The floor lifts only what is darker than it, so a lit
+surface does not change.
 
 - With `Rendering.IsAmbientFloorLit` on, the floor follows the light that the brightest directional light gives the
   ground. A shadow thus shows as a dark shade by day, and the night stays dark.
@@ -304,10 +318,10 @@ place of the picture, and `Final` shows the finished frame:
 | `DeferredRendering.LayerCount` | Data | The transparency layers of each pixel: none black, one green, two red |
 | `ShadowMaps.Cascades` | Data | The sun's cascade of each surface, a hue for each, as Bevy's cascade view |
 | `ShadowMaps.SunVisibility` | Data | The part of the sun's or the moon's light that its map and its contact shadows leave |
-| `AmbientOcclusion.Raw` | Data | The visibility that XeGTAO gives each pixel, before the material |
-| `AmbientOcclusion.BentNormal` | Data | XeGTAO's bent normal in the world |
+| `AmbientOcclusion.Raw` | Data | The visibility that CACAO gives each pixel, before the material |
 | `SkyOcclusion.Visibility` | Data | The part of the sky's diffuse light that reaches each surface, after each gem that writes it: black for none, white for all |
 | `ScreenSpaceReflections.Raw` | Light | The light that the screen-space reflections add at their hits, alone |
+| `SSCMReflections.Faces` | Light | The six faces of the cube of light around each camera, over its picture |
 | `Output.BannerFont` | Light | The picture, with one line of the failure banner's font |
 | `Output.Depth` | Data | The distance to the nearest surface, black at `View.DepthViewFar` |
 | `DeferredRendering.Motion` | Data | The motion of each pixel |
@@ -321,8 +335,8 @@ place of the picture, and `Final` shows the finished frame:
   and the post effects as the picture does.
 
 To measure the light against a path tracer, use the reference views ([Debugging](DEBUGGING.md#reference-views)).
-`screenshot --hdr` also saves the first view's picture after the temporal gem and before the post effects, in nits,
-as a PFM: what the viewer sees, before the exposure and the tonemap.
+`screenshot --hdr` also saves the window after the temporal gem and before the post effects, in nits, as a PFM: what
+the viewer sees, before the exposure and the tonemap, with each camera in its part of the window.
 
 ## Change the renderer
 

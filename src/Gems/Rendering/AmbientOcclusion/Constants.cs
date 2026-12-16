@@ -5,69 +5,75 @@ using Magic.Graphics.Graph;
 namespace Magic.AmbientOcclusion;
 
 /// <summary>
-/// XeGTAO's <c>GTAOConstants</c> of XeGTAO.h: the twin of <c>GTAOConstants</c> in <c>AmbientOcclusion/XeGTAO.slang</c>.
+/// The twin of <c>CacaoConstants</c> in <c>AmbientOcclusion/CACAO.slang</c>: what its passes need of
+/// <c>FfxCacaoConstants</c> in ffx_cacao.h, and the heap ids of what they read and write.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct GTAOConstants
+internal record struct CacaoConstants
 {
-    /// <summary>
-    /// 1 / the viewport's size.
-    /// </summary>
-    public Vector2 ViewportPixelSize;
-
     public Vector2 DepthUnpackConsts;
 
     public Vector2 NdcToViewMul;
 
     public Vector2 NdcToViewAdd;
 
-    public Vector2 NdcToViewMulXPixelSize;
-
-    /// <summary>
-    /// The world (view space) maximum size of the shadow.
-    /// </summary>
     public float EffectRadius;
 
-    public float EffectFalloffRange;
+    public float EffectShadowStrength;
 
-    public float RadiusMultiplier;
+    public float EffectShadowPow;
 
-    public float FinalValuePower;
+    public float EffectShadowClamp;
 
-    public float DenoiseBlurBeta;
+    public float EffectFadeOutMul;
 
-    public float SampleDistributionPower;
+    public float EffectFadeOutAdd;
 
-    public float DepthMipSamplingOffset;
+    public float EffectHorizonAngleThreshold;
+
+    public float EffectSamplingRadiusNearLimitRec;
+
+    public float DepthPrecisionOffsetMod;
+
+    public float NegRecEffectRadius;
+
+    public float InvSharpness;
+
+    public float DetailAOStrength;
+
+    public uint ViewWidth;
+
+    public uint ViewHeight;
 
     /// <summary>
-    /// frameIndex % 64 if using TAA or 0 otherwise.
+    /// The pixels of one of the four layers.
     /// </summary>
-    public int NoiseIndex;
-}
+    public uint LayerWidth;
 
-/// <summary>
-/// The twin of <c>GTAOPassConstants</c> in <c>AmbientOcclusion/GTAO.slang</c>: XeGTAO's constants and the heap ids of
-/// what its passes read and write.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct GTAOPassConstants
-{
-    public GTAOConstants Consts;
+    public uint LayerHeight;
+
+    /// <summary>
+    /// The pixels from a layer to the next in the textures that hold the four.
+    /// </summary>
+    public uint LayerStrideX;
+
+    public uint LayerStrideY;
 
     public uint View;
 
-    public uint SrcRawDepth;
+    public uint DepthIn;
 
-    public uint SrcNormalmap;
+    public uint NormalIn;
 
-    public uint WorkingDepth;
+    public uint DeinterleavedDepth;
 
-    public uint WorkingAOTerm;
+    public uint SsaoBufferPing;
 
-    public uint WorkingEdges;
+    public uint SsaoBufferPong;
 
-    public uint SamplerPointClamp;
+    public uint Output;
+
+    public uint LinearClampSampler;
 }
 
 /// <summary>
@@ -78,9 +84,12 @@ internal record struct SurfaceOcclusionConstants
 {
     public uint View;
     public uint Depth;
+    public uint Normal;
     public uint Layers;
     public uint Occlusion;
-    public uint OcclusionDepth;
+    public uint DeinterleavedDepth;
+    public uint LayerStrideX;
+    public uint LayerStrideY;
     public uint OcclusionWidth;
     public uint OcclusionHeight;
     public ImageRef SurfaceOcclusion;

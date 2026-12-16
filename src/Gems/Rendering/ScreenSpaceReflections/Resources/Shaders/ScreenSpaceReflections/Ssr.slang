@@ -17,7 +17,9 @@
 // - Where a ray misses, Bevy adds the environment map's specular light, scaled by (1 - (1 - miss) * fade). Here the
 //   light pass adds that light for every surface, and MarchReflectionRays multiplies that scale into the specular
 //   channel of the EnvironmentVisibility image. So the light pass also takes the sky's occlusion and the ambient
-//   occlusion's specular occlusion, as before, and every layer of the transparency gets the sky's reflection.
+//   occlusion's specular occlusion, as before, and every layer of the transparency gets the sky's reflection. The same
+//   scale goes into the alpha, which the sky occlusion leaves at 1, for a light of the reflections that the sky
+//   occlusion must not dim (DeferredRendering/ReflectionLight.cs).
 // - A pixel outside the roughness that the reflections cover gets no hits and keeps the sky's specular light whole.
 // - ScreenSpaceReflectionsSettings has only the members that the passes read. The exponent of the march is 1, the
 //   default of DeferredRendering/Raymarch.slang and of Bevy's linear_march_exponent, and the secant method is always
@@ -230,8 +232,8 @@ bool get_ray(SsrConstants constants, GpuView view, uint2 pixel, out SsrRay ray)
 }
 
 // The first pass, before the light pass: marches each pixel's ray through the depth, keeps where it hits, and scales
-// the specular channel of the sky's visibility by the part of the sky that the reflection still sees, Bevy's
-// (1 - (1 - miss) * fade). It writes 1 into the layers of the transparency, which the rays do not cover.
+// the specular channel and the alpha of the sky's visibility by the part of the sky that the reflection still sees,
+// Bevy's (1 - (1 - miss) * fade). It writes 1 into the layers of the transparency, which the rays do not cover.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 public void MarchReflectionRays(uint3 id : SV_DispatchThreadID)
@@ -254,7 +256,7 @@ public void MarchReflectionRays(uint3 id : SV_DispatchThreadID)
     }
 
     hits.Store(id.xy, float4(hit, 0.0, 1.0));
-    constants.environment_visibility.Store(id.xy, 0u, float4(1.0, sky, 1.0, 1.0));
+    constants.environment_visibility.Store(id.xy, 0u, float4(1.0, sky, 1.0, sky));
 
     for (uint layer = 0u; layer < LAYER_COUNT; layer++)
     {

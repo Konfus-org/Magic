@@ -24,7 +24,7 @@ namespace Magic.ScreenSpaceReflections;
 /// and adds the light at each hit in <see cref="DeferredStage.Reflections"/>, after the opaque surfaces and the sky,
 /// before the surfaces that light goes through, as Bevy's SSR node runs after its opaque pass. Render thread.
 /// </remarks>
-public sealed class Renderer : Disposable, IGem, IRender<GBuffer, SsrRays>, IRenderFrom<SsrInputs>
+public sealed class Renderer : Disposable, IGem, IRender<SsrRayInputs, SsrRays>, IRenderFrom<SsrInputs>
 {
     /// <summary>
     /// The gem's debug view: the reflected light of the hits alone, which the pass writes in place of the lit picture.
@@ -51,6 +51,17 @@ public sealed class Renderer : Disposable, IGem, IRender<GBuffer, SsrRays>, IRen
         BisectionSteps = 5,
     };
 
+    /// <summary>
+    /// <see cref="_settings"/> while a reflection light lights the smooth surfaces: the reflections fade from 0.25 and
+    /// end at 0.3. One ray a pixel on a rougher surface hits or misses at random, and the grain shows against the
+    /// reflection light, which lights the rougher surfaces with no grain.
+    /// </summary>
+    private static readonly ScreenSpaceReflectionsSettings _settingsWithReflections = _settings with
+    {
+        MaxPerceptualRoughnessStartsToFade = 0.25f,
+        MaxPerceptualRoughness = 0.3f,
+    };
+
     private readonly GpuResources _gpu;
 
     private readonly ShaderEntry _rays;
@@ -73,9 +84,12 @@ public sealed class Renderer : Disposable, IGem, IRender<GBuffer, SsrRays>, IRen
     /// The first step: marches the rays, and scales the sky's specular visibility by what they miss.
     /// </summary>
     /// <returns>The rays, or none while the shaders build or when what the step writes is not made.</returns>
-    public SsrRays? Render(in RenderFrame frame, RenderGraph graph, in GBuffer gbuffer)
+    public SsrRays? Render(in RenderFrame frame, RenderGraph graph, in SsrRayInputs input)
     {
-        if (!_gpu.IsReady(frame, _rays, _ssr))
+        GBuffer gbuffer = input.GBuffer;
+        bool hasReflectionLight = input.Reflections is not null;
+        // A capture view keeps the light of its environment: a reflection within a reflection costs more than it shows.
+        if (gbuffer.View.CaptureOf is not null || !_gpu.IsReady(frame, _rays, _ssr))
             return null;
 
         RenderView view = gbuffer.View;
@@ -86,7 +100,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GBuffer, SsrRays>, IRen
         GpuSampler linear = _gpu.GetSampler(frame, Samplers.LinearClamp);
         GpuSampler nearest = _gpu.GetSampler(frame, Samplers.NearestClamp);
         ImageRef environmentVisibility = graph.Write(SurfaceImages.EnvironmentVisibility, view.Size);
-        SsrConstants row = CreateRayConstants(gbuffer, linear, nearest) with
+        SsrConstants row = CreateRayConstants(gbuffer, hasReflectionLight, linear, nearest) with
         {
             Hits = hits.Id,
             EnvironmentVisibility = environmentVisibility,
@@ -105,7 +119,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GBuffer, SsrRays>, IRen
             .Writes(environmentVisibility)
             .DispatchOver(view.Size.Width, view.Size.Height);
 
-        return new SsrRays(hits);
+        return new SsrRays(hits, hasReflectionLight);
     }
 
     /// <summary>
@@ -127,7 +141,12 @@ public sealed class Renderer : Disposable, IGem, IRender<GBuffer, SsrRays>, IRen
             )
         );
         GpuSampler linear = _gpu.GetSampler(frame, Samplers.LinearClamp);
-        SsrConstants row = CreateRayConstants(gbuffer, linear, _gpu.GetSampler(frame, Samplers.NearestClamp)) with
+        SsrConstants row = CreateRayConstants(
+            gbuffer,
+            input.Rays.HasReflectionLight,
+            linear,
+            _gpu.GetSampler(frame, Samplers.NearestClamp)
+        ) with
         {
             ColorTexture = source.Id,
             ColorTarget = lit.Id,
@@ -154,13 +173,18 @@ public sealed class Renderer : Disposable, IGem, IRender<GBuffer, SsrRays>, IRen
     /// Creates the constants with what the ray of a pixel is drawn from: the settings, the view, the depth and the
     /// G-buffer. The two passes get the same values, so each draws the same ray.
     /// </summary>
-    private static SsrConstants CreateRayConstants(in GBuffer gbuffer, GpuSampler linear, GpuSampler nearest)
+    private static SsrConstants CreateRayConstants(
+        in GBuffer gbuffer,
+        bool hasReflectionLight,
+        GpuSampler linear,
+        GpuSampler nearest
+    )
     {
         RenderView view = gbuffer.View;
 
         return new SsrConstants
         {
-            Settings = _settings,
+            Settings = hasReflectionLight ? _settingsWithReflections : _settings,
             View = view.Row.Id,
             DepthPrepassTexture = gbuffer.Depth.Id,
             DepthLinearSampler = linear.Id,
@@ -171,6 +195,12 @@ public sealed class Renderer : Disposable, IGem, IRender<GBuffer, SsrRays>, IRen
         };
     }
 }
+
+/// <summary>
+/// What the first step takes for each view: its G-buffer, and the light of a reflections gem when one lights the
+/// smooth surfaces.
+/// </summary>
+public readonly record struct SsrRayInputs(GBuffer GBuffer, ReflectionLight? Reflections);
 
 /// <summary>
 /// What the second step takes for each view: its G-buffer and the rays of the first step.

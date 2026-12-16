@@ -24,8 +24,8 @@ The gem has two render steps:
   where the depth is 0, where no surface is. It evaluates the sky along each pixel's ray, with the disc, and
   multiplies it by the view's exposure.
 
-`Renderer` has the two steps, the sky's material and the sky behind a view. `SkyLight` has the sky cube and its
-filter.
+`Renderer` has the two steps, the sky's material and the sky behind a view. `SkyLight` has the sky cube. It filters
+the cube with the renderer's `EnvironmentFilter`.
 
 ## The material
 
@@ -123,8 +123,9 @@ direction before it samples a cube. Magic's world is left-handed, with +X right,
 axes of a cube texture: from the cube's centre, the +Z face has +X to the right and +Y up. So the gem samples the maps
 with the world direction as it is. Magic's sky has no rotation, so Bevy's view rotation is left out.
 
-The sky cube has the layout of the maps. `sample_cube_dir` in `Sky/CubeFaces.slang` gives the world direction of a
-texel of a face, as Bevy's `sample_cube_dir` does. The sky cube pass draws the sky of that direction into the texel.
+The sky cube has the layout of the maps. `sample_cube_dir` in `DeferredRendering/CubeFaces.slang` gives the world
+direction of a texel of a face, as Bevy's `sample_cube_dir` does. The sky cube pass draws the sky of that direction
+into the texel.
 
 ## Settings
 

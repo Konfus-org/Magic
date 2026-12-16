@@ -16,13 +16,13 @@ transparency of Bevy v0.20.1 (MIT or Apache-2.0). The notices name each file.
   records the prepass and the transparency list. It gives the `GBuffer`: the targets, the constants of the view, and
   its transparency layers when a surface appended one. The targets live only in the frame.
 - `IRender<LightInputs, Picture>` takes the `GBuffer`, the `GpuWorld`, the `WorldLights` and the `DrawLists`. It
-  also takes the `EnvironmentLight` when a gem makes it. It lights the surfaces and the layers into `GBuffer.Final`,
-  and gives the `Picture`.
+  also takes the `EnvironmentLight` and the `ReflectionLight` when gems make them. It lights the surfaces and the
+  layers into `GBuffer.Final`, and gives the `Picture`.
 
 A gem that reads or writes one of the renderer's images takes the `GBuffer` and references this gem. The gem also
 has what those gems share: the surface images (`SurfaceImages`), the depth-only shaders of a caster
-(`DepthShaders`), the lookup table of an asset (`LookupTable`, `GpuLookupTable`) and the stages of the renderer
-(`DeferredStage`).
+(`DepthShaders`), the lookup table of an asset (`LookupTable`, `GpuLookupTable`), the filter of a cube of light by
+roughness (`EnvironmentFilter`) and the stages of the renderer (`DeferredStage`).
 
 The light step reads the images of the surfaces, which other gems write: `EnvironmentVisibility`, `AmbientLight`,
 `AmbientFloor`, `DirectionalVisibility`, `LocalLightVisibility` and `SurfaceOcclusion`.
@@ -76,7 +76,7 @@ Passes 2 to 5 of the light step run in `DeferredStage.Transmissive`, and only fo
 ## Transparency
 
 - The list has a pool of 2 rows for each pixel of the view. A fragment that finds the pool full is dropped. The gem
-  reads the count of the first view each 60 frames, and logs a warning when the count of dropped fragments changes.
+  reads the count of each view each 60 frames, and logs a warning when the count of dropped fragments changes.
 - A row past the two nearest of its pixel is not drawn.
 - The transmissive and transparent surfaces write no depth and no motion.
 - The culling keeps the instances of these batches that are in the frustum and that the depth of the early prepass

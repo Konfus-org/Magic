@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/AmbientOcclusion/AmbientOcclusion.dll when a project lists AmbientOcclusion. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>Ambient occlusion: Intel's XeGTAO, ported. It finds how much of the light from all around reaches each pixel of each view, from the prepass depth and normal.</Description>
+    <Description>Ambient occlusion: AMD's CACAO, ported. It finds how much of the light from all around reaches each pixel of each view, from the prepass depth and normal.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->

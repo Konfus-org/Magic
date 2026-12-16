@@ -73,6 +73,12 @@ public readonly record struct RenderFrame
     public RenderFrame ForAllViews() => new(_frame, 0, DebugView, _renderSteps);
 
     /// <summary>
+    /// This frame for the view <paramref name="view"/>: an ask with it gives that view's resource, such as a map around
+    /// the camera that a capture view shares (<see cref="Views.RenderView.CaptureOf"/>).
+    /// </summary>
+    public RenderFrame ForView(int view) => new(_frame, view, DebugView, _renderSteps);
+
+    /// <summary>
     /// Tells that <paramref name="what"/> failed in this frame, so that it shows in the picture.
     /// </summary>
     /// <remarks>

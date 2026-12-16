@@ -106,6 +106,8 @@ public struct ShadowConstants
     // its far bound in extra; none when fitted_count is 0.
     public ArrayRef<GpuCullView> fitted;
     public uint fitted_count;
+    // How many of the first cascades have a far caster map: none in a capture view.
+    public uint far_caster_count;
 }
 
 static const float SQRT_2 = 1.4142135623730951;
@@ -818,7 +820,7 @@ float sample_directional_cascade(ShadowConstants constants, GpuDirectionalLight 
         return 1.0;
 
     float visibility = sample_directional_view(get_cascade_map(constants, cascade_index), constants.sampler, light, cascade, light_local.xyz, light_local.z, frag_coord_xy, frame);
-    if (cascade_index >= FAR_CASTER_MAP_COUNT || visibility == 0.0)
+    if (cascade_index >= min(constants.far_caster_count, FAR_CASTER_MAP_COUNT) || visibility == 0.0)
         return visibility;
 
     // Magic: the casters farther towards the light than the cascade's near plane are in its far caster map alone. Each

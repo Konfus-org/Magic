@@ -95,6 +95,10 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     /// </summary>
     public AuxiliaryViews? Render(in RenderFrame frame, RenderGraph graph, in SkyOcclusionViewInputs input)
     {
+        // A capture view stands at its camera and reads the camera's map (the draw step).
+        if (input.View.CaptureOf is not null)
+            return default(AuxiliaryViews);
+
         ViewState state = GetState(frame.View);
         float extent = _settings.Extent;
         float texel = extent / _settings.Size;
@@ -149,12 +153,16 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
 
     /// <summary>
     /// The draw step: the depth from above, its heights blurred and their horizons, and the part of the sky that each
-    /// surface of the view sees, in the image that the shading reads.
+    /// surface of the view sees, in the image that the shading reads. A capture view draws no map: it reads the map of
+    /// its camera's view, which drew before it.
     /// </summary>
     public void Render(in RenderFrame frame, RenderGraph graph, in SkyOcclusionInputs input)
     {
         DrawShaders depthShaders = GetShaders(default);
-        ViewState state = GetState(frame.View);
+        int? owner = input.GBuffer.View.CaptureOf;
+        ViewState state = GetState(owner ?? frame.View);
+        RenderFrame mapFrame = owner is { } ownerView ? frame.ForView(ownerView) : frame;
+        bool isRedrawn = state.IsRedrawn && owner is null;
         if (
             !_gpu.IsReady(
                 frame,
@@ -168,10 +176,14 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             )
         )
         {
-            state.Drawn = default;
+            if (owner is null)
+                state.Drawn = default;
 
             return;
         }
+
+        if (owner is not null && state.Drawn == default)
+            return;
 
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
@@ -189,18 +201,18 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         TextureDescription horizonMap = new("Sky occlusion horizons first", size, size, GpuFormat.R16G16B16A16Sfloat);
         GpuTexture depth = _gpu.GetTransientTexture(frame, depthMap);
         GpuTexture across = _gpu.GetTransientTexture(frame, heightMap with { Name = "Sky occlusion heights across" });
-        GpuTexture heights = _gpu.GetTexture(frame, heightMap);
+        GpuTexture heights = _gpu.GetTexture(mapFrame, heightMap);
         GpuTexture solidDepth = _gpu.GetTransientTexture(frame, depthMap with { Name = "Sky occlusion solid depth" });
-        GpuTexture solidHeights = _gpu.GetTexture(frame, heightMap with { Name = "Sky occlusion solid heights" });
+        GpuTexture solidHeights = _gpu.GetTexture(mapFrame, heightMap with { Name = "Sky occlusion solid heights" });
         GpuTexture rawSolidHeights = _gpu.GetTexture(
-            frame,
+            mapFrame,
             heightMap with
             {
                 Name = "Sky occlusion raw solid heights",
             }
         );
-        GpuTexture horizonsFirst = _gpu.GetTexture(frame, horizonMap);
-        GpuTexture horizonsLast = _gpu.GetTexture(frame, horizonMap with { Name = "Sky occlusion horizons last" });
+        GpuTexture horizonsFirst = _gpu.GetTexture(mapFrame, horizonMap);
+        GpuTexture horizonsLast = _gpu.GetTexture(mapFrame, horizonMap with { Name = "Sky occlusion horizons last" });
 
         // A texel of the half-size map stands for 2 by 2 pixels of the view.
         int screenWidth = (view.Size.Width + 1) / 2;
@@ -261,7 +273,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         ];
 
         // A map that is drawn again sends the constants of its draws. A map that is kept sends none.
-        if (state.IsRedrawn)
+        if (isRedrawn)
         {
             DrawConstants constants = new()
             {
@@ -305,12 +317,13 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
 
         if (frame.LacksResource)
         {
-            state.Drawn = default;
+            if (owner is null)
+                state.Drawn = default;
 
             return;
         }
 
-        if (state.IsRedrawn)
+        if (isRedrawn)
         {
             // The heights of everything, and of the solid surfaces alone: a porous surface fades from the solid
             // surfaces to everything, and the march reads the solid surfaces before the blur.
@@ -340,7 +353,8 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             state.DrawnCamera = state.Camera;
         }
 
-        state.DrawnFrame = new LastRun(view.FrameCount);
+        if (owner is null)
+            state.DrawnFrame = new LastRun(view.FrameCount);
 
         // The half-size map of the part of the sky that each solid surface of the view sees, from the depths of the
         // prepass and the maps. Then the part of the sky that each surface of the view sees, the transparency's layers

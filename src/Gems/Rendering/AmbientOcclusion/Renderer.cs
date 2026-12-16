@@ -15,72 +15,99 @@ using Magic.Utils;
 namespace Magic.AmbientOcclusion;
 
 /// <summary>
-/// The gem: it finds how much of the ambient light reaches each pixel of each view, with Intel's XeGTAO (Jimenez et
-/// al., "Practical Real-Time Strategies for Accurate Indirect Occlusion", 2016), and writes it at each surface into the
-/// renderer's <see cref="SurfaceImages.SurfaceOcclusion"/>, which its shading reads.
+/// The gem: it finds how much of the ambient light reaches each pixel of each view, with AMD's CACAO, and writes it at
+/// each surface into the renderer's <see cref="SurfaceImages.SurfaceOcclusion"/>, which its shading reads.
 /// </summary>
 /// <remarks>
-/// A port of <c>vaGTAO::Compute</c> in XeGTAO's Source/Rendering/Effects/vaGTAO.cpp, version 1.30, commit a5b1686c,
-/// MIT (THIRD-PARTY-NOTICES.md). Its passes run in the lighting stage, after the prepass: the depths to view space in
-/// 5 levels, the main pass with the Medium preset, and the one pass of the blur that keeps to the edges. Changes from
-/// the source: the main pass has the Medium preset alone; the working AO terms are R8G8B8A8_UNORM with the bent
-/// normals of XE_GTAO_COMPUTE_BENT_NORMALS, not R32_UINT; the depths are 32-bit; there are no normals from the depth
-/// and no ray traced reference. The passes run at half the view's size, as Filament's default
-/// <c>AmbientOcclusionOptions::resolution</c> of 0.5, and the pass of the surfaces brings the result to each pixel
-/// with the depth of each pixel of the passes.
+/// A port of <c>cacaoDispatch</c> and <c>ffxCacaoUpdateConstants</c> in sdk/src/components/cacao/ffx_cacao.cpp of the
+/// FidelityFX SDK, version 1.1.4, commit c6efa6bf (CACAO 1.4), MIT (THIRD-PARTY-NOTICES.md). Its passes run in the
+/// lighting stage, after the prepass: the depths of four layers in 4 levels, the generation with quality level High,
+/// the blur that keeps to the edges, and the pass that puts the layers together. They run at half the view's size, as
+/// the source's downsampled mode. Changes from the source: the pass of the surfaces brings the result to each pixel,
+/// in place of the bilateral upscale, and the generation reads the normals of the prepass, so no pass prepares them.
+/// The sample pattern is the same in each frame, so the result does not need a temporal gem.
 /// </remarks>
-public sealed class Renderer : Disposable, IGem, IRenderFrom<OcclusionInputs>
+public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
 {
     /// <summary>
-    /// XeGTAO's <c>XE_GTAO_DEPTH_MIP_LEVELS</c>.
+    /// The levels of the depth that the generation reads.
     /// </summary>
-    private const int DepthMipLevels = 5;
+    private const int DepthMipLevels = 4;
 
     /// <summary>
-    /// XeGTAO's <c>GTAOSettings</c> defaults: the metres of the sphere around a point in which a surface occludes its
-    /// ambient light, in view space.
+    /// The layers that hold each a pixel of each 2 by 2 pixels.
     /// </summary>
-    private const float Radius = 0.5f;
+    private const int LayerCount = 4;
+
+    // FFX_CACAO_DEFAULT_SETTINGS of ffx_cacao.h, but for the radius, the strength and the power: at the defaults of 1.2,
+    // 1 and 1.5, corners are black. These values give about the mean visibility of Intel's XeGTAO in the views of
+    // the cabin.
 
     /// <summary>
-    /// What <see cref="Radius"/> is multiplied by, against the biases of the screen. XeGTAO tuned it against a ray
-    /// traced reference.
+    /// The metres of the sphere around a point in which a surface occludes its ambient light.
     /// </summary>
-    private const float RadiusMultiplier = 1.457f;
+    private const float Radius = 0.55f;
 
     /// <summary>
-    /// The part of the radius, at its outer edge, over which a sample counts less and less.
+    /// The strength of the occlusion, as the host multiplies it: <c>shadowMultiplier</c> times 4.3.
     /// </summary>
-    private const float FalloffRange = 0.615f;
+    private const float ShadowStrength = 0.6f * 4.3f;
 
     /// <summary>
-    /// How the samples along a slice spread: more puts more of them near the centre, where small crevices are.
+    /// The power that the visibility is raised to before the blur.
     /// </summary>
-    private const float SampleDistributionPower = 2;
+    private const float ShadowPower = 1;
 
     /// <summary>
-    /// The power that the visibility is raised to.
+    /// The most occlusion, before <see cref="ShadowPower"/>.
     /// </summary>
-    private const float FinalValuePower = 2.2f;
+    private const float ShadowClamp = 0.98f;
 
     /// <summary>
-    /// How soon the samples read smaller levels of the depth: more is faster, but less stable.
+    /// Limits the occlusion of a surface by itself.
     /// </summary>
-    private const float DepthMipSamplingOffset = 3.3f;
+    private const float HorizonAngleThreshold = 0.06f;
+
+    /// <summary>
+    /// The metres from the camera at which the occlusion starts to fade out.
+    /// </summary>
+    private const float FadeOutFrom = 50;
+
+    /// <summary>
+    /// The metres from the camera at which no occlusion is left.
+    /// </summary>
+    private const float FadeOutTo = 300;
+
+    /// <summary>
+    /// How well the blur keeps to the edges, from 0 to 1.
+    /// </summary>
+    private const float Sharpness = 0.98f;
+
+    /// <summary>
+    /// The strength of the occlusion by the pixels side by side.
+    /// </summary>
+    private const float DetailShadowStrength = 0.5f;
+
+    /// <summary>
+    /// <c>blurPassCount</c>: how many times the one dispatch of the blur blurs, as <c>EdgeSensitiveBlur2</c>.
+    /// </summary>
+    private const int BlurPassCount = 2;
 
     private readonly GpuResources _gpu;
 
-    private readonly ShaderEntry _prefilterDepths;
+    private readonly ShaderEntry _prepareDepths;
 
-    private readonly ShaderEntry _mainPass;
+    private readonly ShaderEntry _generate;
 
-    private readonly ShaderEntry _denoiseLastPass;
+    private readonly ShaderEntry _blur;
+
+    private readonly ShaderEntry _apply;
 
     private readonly ShaderEntry _surfaces;
 
     /// <summary>
-    /// Makes the gem, and registers its debug views, <c>AmbientOcclusion.Raw</c> and
-    /// <c>AmbientOcclusion.BentNormal</c>, which a renderer's shading draws from the image that the gem writes.
+    /// Makes the gem, and registers its debug view, <c>AmbientOcclusion.Raw</c>, which a renderer's shading draws from
+    /// the image that the gem writes.
     /// </summary>
     public Renderer(Assets assets, GpuResources gpu, DebugViews debugViews)
     {
@@ -90,26 +117,16 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<OcclusionInputs>
                 new SurfaceDebugView(
                     "AmbientOcclusion",
                     "Raw",
-                    "The visibility that XeGTAO gives each pixel, before the material.",
+                    "The visibility that CACAO gives each pixel, before the material.",
                     SurfaceDebugView.SurfaceOcclusion,
                     OutputMode.RawValue
                 )
             )
         );
-        Track(
-            debugViews.Register(
-                new SurfaceDebugView(
-                    "AmbientOcclusion",
-                    "BentNormal",
-                    "XeGTAO's bent normal in the world, each axis from -1 to 1 as 0 to 1.",
-                    SurfaceDebugView.BentNormal,
-                    OutputMode.RawValue
-                )
-            )
-        );
-        _prefilterDepths = ShaderEntry.Create(assets, "AmbientOcclusion/GTAO", "CSPrefilterDepths16x16");
-        _mainPass = ShaderEntry.Create(assets, "AmbientOcclusion/GTAO", "CSGTAOMedium");
-        _denoiseLastPass = ShaderEntry.Create(assets, "AmbientOcclusion/GTAO", "CSDenoiseLastPass");
+        _prepareDepths = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "PrepareDownsampledDepthsAndMips");
+        _generate = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "GenerateQ2");
+        _blur = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "EdgeSensitiveBlur2");
+        _apply = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "Apply");
         _surfaces = ShaderEntry.Create(assets, "AmbientOcclusion/Surfaces", "WriteSurfaceOcclusion");
     }
 
@@ -119,93 +136,107 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<OcclusionInputs>
     /// <remarks>
     /// Nothing is occluded while its shaders build, or when what it reads or writes is not made.
     /// </remarks>
-    public void Render(in RenderFrame frame, RenderGraph graph, in OcclusionInputs input)
+    public void Render(in RenderFrame frame, RenderGraph graph, in GBuffer gbuffer)
     {
-        if (!_gpu.IsReady(frame, _prefilterDepths, _mainPass, _denoiseLastPass, _surfaces))
+        if (!_gpu.IsReady(frame, _prepareDepths, _generate, _blur, _apply, _surfaces))
             return;
 
-        GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
-        int width = (view.Size.Width + 1) / 2;
-        int height = (view.Size.Height + 1) / 2;
 
-        // vaGTAO::UpdateTexturesAndShaders: the working textures, with the 32-bit depths.
-        GpuTexture workingDepths = _gpu.GetTransientTexture(
-            frame,
-            new TextureDescription("XeGTAO working depths", width, height, GpuFormat.R32Sfloat, Levels: DepthMipLevels)
-        );
-        GpuTexture workingEdges = _gpu.GetTransientTexture(
-            frame,
-            new TextureDescription("XeGTAO working edges", width, height, GpuFormat.R8Unorm)
-        );
-        GpuTexture workingAOTerm = _gpu.GetTransientTexture(
-            frame,
-            new TextureDescription("XeGTAO working AO term", width, height, GpuFormat.R8G8B8A8Unorm)
-        );
-        GpuTexture outputAO = _gpu.GetTransientTexture(
-            frame,
-            new TextureDescription("Ambient occlusion", width, height, GpuFormat.R8G8B8A8Unorm)
-        );
-        GpuSampler samplerPointClamp = _gpu.GetSampler(frame, Samplers.NearestClamp);
+        // ffxCacaoUpdateBufferSizeInfo: the passes run at half the view's size, and a layer is half of that.
+        Size half = new((view.Size.Width + 1) / 2, (view.Size.Height + 1) / 2);
+        Size layer = new((half.Width + 1) / 2, (half.Height + 1) / 2);
 
-        // vaGTAO::UpdateConstants: the frame counter turns the noise only when a temporal gem blends the frames.
-        uint frameCounter = input.Jitter is null ? 0 : view.FrameCount % 256;
-        GTAOPassConstants row = new()
+        // The layers lie side by side in one texture. A multiple of 8 keeps them apart in each level of the depths.
+        Size stride = new((layer.Width + 7) / 8 * 8, (layer.Height + 7) / 8 * 8);
+        GpuTexture depths = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription(
+                "CACAO deinterleaved depths",
+                stride.Width * 2,
+                stride.Height * 2,
+                GpuFormat.R32Sfloat,
+                Levels: DepthMipLevels
+            )
+        );
+        GpuTexture ping = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription("CACAO SSAO ping", stride.Width * 2, stride.Height * 2, GpuFormat.R16G16Unorm)
+        );
+        GpuTexture pong = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription("CACAO SSAO pong", stride.Width * 2, stride.Height * 2, GpuFormat.R16G16Unorm)
+        );
+        GpuTexture output = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription("Ambient occlusion", half.Width, half.Height, GpuFormat.R8Unorm)
+        );
+        CacaoConstants row = CreateConstants(view.Matrices.ClipFromView) with
         {
-            Consts = CreateGTAOConstants(new Size(width, height), view.Matrices.ClipFromView, frameCounter),
+            ViewWidth = (uint)view.Size.Width,
+            ViewHeight = (uint)view.Size.Height,
+            LayerWidth = (uint)layer.Width,
+            LayerHeight = (uint)layer.Height,
+            LayerStrideX = (uint)stride.Width,
+            LayerStrideY = (uint)stride.Height,
             View = view.Row.Id,
-            SrcRawDepth = gbuffer.Depth.Id,
-            SrcNormalmap = gbuffer.Normal.Id,
-            WorkingDepth = workingDepths.Id,
-            WorkingAOTerm = workingAOTerm.Id,
-            WorkingEdges = workingEdges.Id,
-            SamplerPointClamp = samplerPointClamp.Id,
+            DepthIn = gbuffer.Depth.Id,
+            NormalIn = gbuffer.Normal.Id,
+            DeinterleavedDepth = depths.Id,
+            SsaoBufferPing = ping.Id,
+            SsaoBufferPong = pong.Id,
+            Output = output.Id,
+            LinearClampSampler = _gpu.GetSampler(frame, Samplers.LinearClamp).Id,
         };
         ImageRef surfaceOcclusion = graph.Write(SurfaceImages.SurfaceOcclusion, view.Size);
         SurfaceOcclusionConstants occlusion = new()
         {
             View = view.Row.Id,
             Depth = gbuffer.Depth.Id,
+            Normal = gbuffer.Normal.Id,
             Layers = gbuffer.Layers.Id,
-            Occlusion = outputAO.Id,
-            OcclusionDepth = workingDepths.Id,
-            OcclusionWidth = (uint)width,
-            OcclusionHeight = (uint)height,
+            Occlusion = output.Id,
+            DeinterleavedDepth = depths.Id,
+            LayerStrideX = (uint)stride.Width,
+            LayerStrideY = (uint)stride.Height,
+            OcclusionWidth = (uint)half.Width,
+            OcclusionHeight = (uint)half.Height,
             SurfaceOcclusion = surfaceOcclusion,
         };
-        GpuBuffer passConstants = _gpu.GetConstants(frame, "XeGTAO constants", row);
+        GpuBuffer passConstants = _gpu.GetConstants(frame, "CACAO constants", row);
         GpuBuffer occlusionConstants = _gpu.GetConstants(frame, "Surface occlusion constants", occlusion);
         if (frame.LacksResource)
             return;
 
         GpuConstants header = new(passConstants.Id);
-
-        // Each thread group of CSPrefilterDepths16x16 handles a 16x16 block, each of its threads a 2x2 block.
         graph
-            .Compute("XeGTAO prefilter depths", _prefilterDepths, header, DeferredStage.Lighting)
+            .Compute("CACAO prepare depths", _prepareDepths, header, DeferredStage.Lighting)
             .Reads(passConstants, gbuffer.Depth)
-            .Writes(workingDepths)
-            .DispatchOver((width + 1) / 2, (height + 1) / 2);
+            .Writes(depths)
+            .DispatchOver(layer.Width, layer.Height);
         graph
-            .Compute("XeGTAO main pass", _mainPass, header, DeferredStage.Lighting)
-            .Reads(passConstants, view.Row, gbuffer.Normal, workingDepths)
-            .Writes(workingAOTerm, workingEdges)
-            .DispatchOver(width, height);
+            .Compute("CACAO generate", _generate, header, DeferredStage.Lighting)
+            .Reads(passConstants, view.Row, gbuffer.Normal, depths)
+            .Writes(ping)
+            .DispatchOver(layer.Width, layer.Height, LayerCount);
 
-        // XeGTAO's one denoise pass, the last, blurs the term, keeps to the edges and writes the output. Each thread
-        // writes 2 pixels side by side.
+        // A group of the blur reads 64 by 48 pixels. Its outer pixels miss what is past them, so it writes fewer.
         graph
-            .Compute(
-                "XeGTAO denoise last pass",
-                _denoiseLastPass,
-                new GpuConstants(passConstants.Id, workingAOTerm.Id, outputAO.Id),
-                DeferredStage.Lighting
-            )
-            .Reads(passConstants, workingAOTerm, workingEdges)
-            .Writes(outputAO)
-            .DispatchOver((width + 1) / 2, height);
+            .Compute("CACAO blur", _blur, header, DeferredStage.Lighting)
+            .Reads(passConstants, ping)
+            .Writes(pong)
+            .Dispatch(
+                CountGroups(layer.Width, 64 - (2 * BlurPassCount)),
+                CountGroups(layer.Height, 48 - (2 * BlurPassCount)),
+                LayerCount
+            );
+        graph
+            .Compute("CACAO apply", _apply, header, DeferredStage.Lighting)
+            .Reads(passConstants, pong)
+            .Writes(output)
+            .DispatchOver(half.Width, half.Height);
 
-        // The term at each surface, into the image that the shading reads.
+        // The visibility at each surface, into the image that the shading reads.
         graph
             .Compute(
                 "Occlusion of the surfaces",
@@ -213,60 +244,52 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<OcclusionInputs>
                 new GpuConstants(occlusionConstants.Id),
                 DeferredStage.Lighting
             )
-            .Reads(occlusionConstants, view.Row, gbuffer.Depth, outputAO, workingDepths)
+            .Reads(occlusionConstants, view.Row, gbuffer.Depth, gbuffer.Normal, output, depths)
             .Reads(gbuffer.Layers)
             .Writes(surfaceOcclusion)
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
 
+    private static uint CountGroups(int pixels, int pixelsOfGroup) =>
+        (uint)((pixels + pixelsOfGroup - 1) / pixelsOfGroup);
+
     /// <summary>
-    /// XeGTAO's constants for a view of <paramref name="viewport"/> with the projection
-    /// <paramref name="projMatrix"/>: a port of <c>XeGTAO::GTAOUpdateConstants</c> in XeGTAO.h, with a row-major
-    /// matrix.
+    /// CACAO's constants for a view with the projection <paramref name="proj"/>: a port of
+    /// <c>ffxCacaoUpdateConstants</c> in ffx_cacao.cpp, without the sizes and the resources.
     /// </summary>
     /// <remarks>
     /// Magic's projection is reversed with no far plane, so the depth unpacks to <c>near / depth</c>: the first
-    /// constant is <c>-near</c> and the second 0. Its view space is XeGTAO's, so the rest applies as it is.
+    /// constant is <c>-near</c> and the second 0. Its view space is CACAO's, so the rest applies as it is.
     /// </remarks>
-    private static GTAOConstants CreateGTAOConstants(Size viewport, in Matrix4x4 projMatrix, uint frameCounter)
+    private static CacaoConstants CreateConstants(in Matrix4x4 proj)
     {
-        Vector2 viewportPixelSize = new(1f / viewport.Width, 1f / viewport.Height);
+        float tanHalfFovY = 1 / proj.M22;
+        float tanHalfFovX = 1 / proj.M11;
 
-        // float depthLinearizeMul = ( clipFar * clipNear ) / ( clipFar - clipNear );
-        float depthLinearizeMul = -projMatrix.M43;
+        // 1.2 seems to be around the best trade off - 1.0 means on-screen radius will stop/slow growing when the
+        // camera is at 1.0 distance, so, depending on FOV, basically filling up most of the screen
+        float effectSamplingRadiusNearLimit = Radius * 1.2f / tanHalfFovY; // to keep the effect same regardless of FOV
 
-        // float depthLinearizeAdd = clipFar / ( clipFar - clipNear );
-        float depthLinearizeAdd = projMatrix.M33;
-
-        // correct the handedness issue. need to make sure this below is correct, but I think it is.
-        if (depthLinearizeMul * depthLinearizeAdd < 0)
-            depthLinearizeAdd = -depthLinearizeAdd;
-
-        float tanHalfFovY = 1 / projMatrix.M22;
-        float tanHalfFovX = 1 / projMatrix.M11;
-        Vector2 ndcToViewMul = new(tanHalfFovX * 2, tanHalfFovY * -2);
-
-        return new GTAOConstants
+        return new CacaoConstants
         {
-            ViewportPixelSize = viewportPixelSize,
-            DepthUnpackConsts = new Vector2(depthLinearizeMul, depthLinearizeAdd),
-            NdcToViewMul = ndcToViewMul,
+            DepthUnpackConsts = new Vector2(-proj.M43, proj.M33),
+            NdcToViewMul = new Vector2(tanHalfFovX * 2, tanHalfFovY * -2),
             NdcToViewAdd = new Vector2(tanHalfFovX * -1, tanHalfFovY * 1),
-            NdcToViewMulXPixelSize = ndcToViewMul * viewportPixelSize,
             EffectRadius = Radius,
-            EffectFalloffRange = FalloffRange,
-            DenoiseBlurBeta = 1.2f,
-            RadiusMultiplier = RadiusMultiplier,
-            SampleDistributionPower = SampleDistributionPower,
-            FinalValuePower = FinalValuePower,
-            DepthMipSamplingOffset = DepthMipSamplingOffset,
-            NoiseIndex = (int)(frameCounter % 64),
+            EffectShadowStrength = ShadowStrength,
+            EffectShadowPow = ShadowPower,
+            EffectShadowClamp = ShadowClamp,
+            EffectFadeOutMul = -1 / (FadeOutTo - FadeOutFrom),
+            EffectFadeOutAdd = (FadeOutFrom / (FadeOutTo - FadeOutFrom)) + 1,
+            EffectHorizonAngleThreshold = HorizonAngleThreshold,
+            EffectSamplingRadiusNearLimitRec = 1 / effectSamplingRadiusNearLimit,
+
+            // if the depth precision is switched to 32bit float, this can be set to something closer to 1
+            // (0.9999 is fine)
+            DepthPrecisionOffsetMod = 0.9999f,
+            NegRecEffectRadius = -1 / Radius,
+            InvSharpness = 1 - Sharpness,
+            DetailAOStrength = DetailShadowStrength,
         };
     }
 }
-
-/// <summary>
-/// What the ambient occlusion takes for each view: the G-buffer of the view, which the renderer drew, and the jitter
-/// of a temporal gem, if one blends the frames.
-/// </summary>
-public readonly record struct OcclusionInputs(GBuffer GBuffer, TemporalJitter? Jitter);

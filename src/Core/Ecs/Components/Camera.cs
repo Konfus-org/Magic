@@ -1,3 +1,4 @@
+using System.Drawing;
 using Magic.Media;
 
 namespace Magic.Ecs.Components;
@@ -68,4 +69,30 @@ public record struct CameraTarget
     public ScreenSection Section;
 
     public readonly bool IsWindow => Texture == Handle<RenderTexture>.None;
+
+    /// <summary>
+    /// The pixels that the <see cref="Section"/> covers of a window of the size <paramref name="window"/>, from its top
+    /// left.
+    /// </summary>
+    public readonly Rectangle GetWindowPart(Size window)
+    {
+        int halfWidth = window.Width / 2;
+        int halfHeight = window.Height / 2;
+        int restWidth = window.Width - halfWidth;
+        int restHeight = window.Height - halfHeight;
+
+        return Section switch
+        {
+            ScreenSection.TopLeft => new Rectangle(0, 0, halfWidth, halfHeight),
+            ScreenSection.TopRight => new Rectangle(halfWidth, 0, restWidth, halfHeight),
+            ScreenSection.BottomLeft => new Rectangle(0, halfHeight, halfWidth, restHeight),
+            ScreenSection.BottomRight => new Rectangle(halfWidth, halfHeight, restWidth, restHeight),
+            ScreenSection.Top => new Rectangle(0, 0, window.Width, halfHeight),
+            ScreenSection.Bottom => new Rectangle(0, halfHeight, window.Width, restHeight),
+            ScreenSection.Left => new Rectangle(0, 0, halfWidth, window.Height),
+            ScreenSection.Right => new Rectangle(halfWidth, 0, restWidth, window.Height),
+            ScreenSection.Full => new Rectangle(Point.Empty, window),
+            _ => new Rectangle(Point.Empty, window),
+        };
+    }
 }

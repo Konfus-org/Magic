@@ -1,39 +1,38 @@
 # Third-party notices
 
-The AmbientOcclusion gem contains ports of the code below.
+The AmbientOcclusion gem contains a port of the code below.
 
-## XeGTAO
+## AMD FidelityFX CACAO
 
-- Source: https://github.com/GameTechDev/XeGTAO, version 1.30, commit a5b1686c.
-- Files: Source/Rendering/Shaders/XeGTAO.hlsli, Source/Rendering/Shaders/XeGTAO.h,
-  Source/Rendering/Shaders/vaGTAO.hlsl and Source/Rendering/Effects/vaGTAO.cpp.
-- Ported into: Resources/Shaders/AmbientOcclusion/XeGTAO.slang, Resources/Shaders/AmbientOcclusion/GTAO.slang,
-  Constants.cs and Renderer.cs.
+- Source: https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK, version 1.1.4, commit
+  c6efa6bf7f2027b3ec94f28578bb5965eabb9e55 (CACAO 1.4).
+- Files: ffx_cacao_prepare.h, ffx_cacao_ssao_generation.h, ffx_cacao_edge_sensitive_blur.h, ffx_cacao_apply.h,
+  ffx_cacao_utils.h and ffx_cacao_callbacks_glsl.h of sdk/include/FidelityFX/gpu/cacao/, ffx_cacao.h of
+  sdk/include/FidelityFX/host/, and sdk/src/components/cacao/ffx_cacao.cpp.
+- Ported into: Resources/Shaders/AmbientOcclusion/CACAO.slang, Constants.cs and Renderer.cs.
 - Licence: MIT.
 
 ```text
-MIT License
-
-Copyright (C) 2016-2021, Intel Corporation
+Copyright (C) 2024 Advanced Micro Devices, Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
+of this software and associated documentation files(the "Software"), to deal
 in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+to use, copy, modify, merge, publish, distribute, sublicense, and /or sell
 copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+furnished to do so, subject to the following conditions :
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
-The gem writes the image that Core's `DeferredRendering/Occlusion.slang` reads. That module's ports of Bevy and
-Filament are in the notices of Core's `Shading` folder.
+The gem writes the image that `DeferredRendering/Occlusion.slang` reads. The ports of that module and of
+`DeferredRendering/HalfSize.slang` are in the notices of the DeferredRendering gem.

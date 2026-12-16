@@ -104,9 +104,9 @@ public struct GpuLights
 {
     public GpuDirectionalLight directional_lights[MAX_DIRECTIONAL_LIGHTS];
     public float4 ambient_color;
-    // The light that no occlusion takes away, in nits for each channel: the indirect diffuse light of a surface is at
-    // least its diffuse colour times that light (get_ambient, apply_pbr_lighting). a is 1 for a fixed floor, which
-    // the floor of an ambiance image does not replace, and 0 for one that it does.
+    // The ambient floor, which the ambient occlusion darkens, in nits for each channel: the indirect diffuse light of
+    // a surface is at least its diffuse colour times that light (get_ambient, apply_pbr_lighting). a is 1 for a fixed
+    // floor, which the floor of an ambiance image does not replace, and 0 for one that it does.
     public float4 ambient_floor;
     public uint4 cluster_dimensions;
     // xy: cluster_dimensions.xy / the view's size; z: cluster_dimensions.z / log(far / near); w:

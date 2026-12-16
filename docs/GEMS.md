@@ -128,9 +128,9 @@ How a script runs:
   the handle goes from the `ScriptContainer`.
 - The hooks of the behaviours run on the game thread, in the order that the copies started, after the hooks of the
   gems listed before this gem.
-- A behaviour far from each camera of the player updates less often, by the constants of `Pacing`. Its frame then
-  gives the time since its last update as the deltas. `FixedUpdate` runs at each step. A behaviour on an entity
-  tagged `global`, or on an entity without a `Transform`, updates each frame.
+- A behaviour far from each camera updates less often, by the constants of `Pacing`. Its frame then gives the time
+  since its last update as the deltas. `FixedUpdate` runs at each step. A behaviour on an entity tagged `global`, or
+  on an entity without a `Transform`, updates each frame.
 - A system runs in `Update`, each frame, wherever its own entity is. `ISystem<T1>` and `ISystem<T1, T2>` give it the
   entities that have those components, and it can change them. Give a system an entity of its own.
 - A system whose work on each entity reads and writes only that entity's chunk can be an `IParallelSystem<T1>` or an

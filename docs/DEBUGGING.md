@@ -174,7 +174,8 @@ that takes `IDebugUI` after this gem.
 - The UI draws over the window image, so it shows over the world. It is not in screenshots. A headless run has no
   window, so it draws no UI.
 - Lines that gems show always show.
-- Text in the world shows only within 50 metres of the camera. Its tooltip shows while the mouse is on it.
+- Text in the world shows in each camera's part of the window, only within 50 metres of that camera. Its tooltip shows
+  while the mouse is on it. The text does not show in a render texture.
 - `IDebugUI.IsEnabled = false` hides all of the UI: its windows, its text and the lines of the log. The UI then takes
   no clicks or keys, and the key of the error report does nothing. Set it to `true` to show the UI again.
 - Lines logged with `onScreen` show at all times, for 5 seconds or the `showForSec` of the log call.

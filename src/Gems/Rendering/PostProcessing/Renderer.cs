@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -34,7 +35,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     private const string LutPath = "Luts/AgX-default_contrast.ktx2";
 
     /// <summary>
-    /// The frames between two reads of the first view's exposure for the middle grey stat.
+    /// The frames between two reads of a view's exposure for the middle grey stat.
     /// </summary>
     private const uint MiddleGreyFrames = 16;
 
@@ -125,10 +126,9 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     private readonly List<ShaderEntry> _pixelEffectPasses = [];
 
     /// <summary>
-    /// The frame that each view, by its index, last recorded its passes in: a view whose last frame did not record
-    /// them has no exposure to go on from.
+    /// What each view keeps of its exposure from frame to frame, by the view's index.
     /// </summary>
-    private readonly List<LastRun> _recordedFrames = [];
+    private readonly List<ViewExposure> _exposures = [];
 
     /// <summary>
     /// The 3D look-up table of the tonemap, as Bevy's <c>TonemappingLuts</c> hold it. The tonemap reads it at the
@@ -137,16 +137,9 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     private readonly GpuLookupTable _lut;
 
     /// <summary>
-    /// The light in nits that the first view's adaptation shows as middle grey, as last read back; 0 before the first
-    /// read.
+    /// The light in nits that the adaptation of each view shows as middle grey, as last read back, by the view's index.
     /// </summary>
-    private double _middleGrey;
-
-    /// <summary>
-    /// Whether a read of the exposure is not done yet. The render thread sets it and the thread that ends the read
-    /// clears it, so each of them reads and writes it with <see cref="Volatile"/>.
-    /// </summary>
-    private bool _isReadingMiddleGrey;
+    private readonly ConcurrentDictionary<int, double> _middleGreys = [];
 
     internal Renderer(GpuResources gpu, Assets assets)
     {
@@ -164,15 +157,16 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     }
 
     /// <summary>
-    /// The light in nits that the first view's eye adaptation shows as middle grey, as last read back; 0 before the
-    /// first read. Any thread.
+    /// The light in nits that the eye adaptation of each view shows as middle grey, as last read back, by the view's
+    /// index. A view has none before its first read. Any thread.
     /// </summary>
-    internal double MiddleGrey => Volatile.Read(ref _middleGrey);
+    internal IEnumerable<KeyValuePair<int, double>> MiddleGreys => _middleGreys;
 
     public Picture? Render(in RenderFrame frame, RenderGraph graph, in PostInputs input)
     {
-        // Until the LUT and the shaders are ready, Core's output shows the lit picture.
-        if (_lut.Get(frame) is not { } lut)
+        // Until the LUT and the shaders are ready, Core's output shows the lit picture. A capture view keeps its light,
+        // which the gem that asked for it reads.
+        if (input.View.View.CaptureOf is not null || _lut.Get(frame) is not { } lut)
             return null;
 
         // Each effect whose shaders failed is left out with a line of its own, and the others run.
@@ -297,12 +291,13 @@ public sealed class Renderer : IRender<PostInputs, Picture>
 
         // The exposure goes on from the frame before when the view did not reset and recorded its passes in that
         // frame. A view without that history takes the exposure of its own first frames, from Bevy's initial state.
-        while (_recordedFrames.Count <= index)
+        while (_exposures.Count <= index)
         {
-            _recordedFrames.Add(default);
+            _exposures.Add(new ViewExposure());
         }
 
-        bool hasHistory = !view.IsReset && _recordedFrames[index].IsFrameBefore(view.FrameCount);
+        ViewExposure kept = _exposures[index];
+        bool hasHistory = !view.IsReset && kept.Recorded.IsFrameBefore(view.FrameCount);
         if (!hasHistory || !hasExposure)
         {
             _gpu.Upload(exposure, [AutoExposure.GetInitialState(eye)]);
@@ -312,7 +307,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             graph.Clear(histogram);
         }
 
-        _recordedFrames[index] = new LastRun(view.FrameCount);
+        kept.Recorded = new LastRun(view.FrameCount);
 
         // The auto exposure: the histogram of the source, then its average into the exposure.
         if (hasExposure)
@@ -330,11 +325,21 @@ public sealed class Renderer : IRender<PostInputs, Picture>
                 .Dispatch(1);
         }
 
-        if (index == 0 && view.FrameCount % MiddleGreyFrames == 0 && !Volatile.Read(ref _isReadingMiddleGrey))
+        if (view.FrameCount % MiddleGreyFrames == 0)
         {
-            Volatile.Write(ref _isReadingMiddleGrey, true);
-            graph.ReadBack(exposure, _stage);
-            ReadMiddleGreyAsync(exposure, view.Exposure).FireAndForget();
+            // A view that no longer draws shows no middle grey.
+            for (int i = 0; i < _exposures.Count; i++)
+            {
+                if (_exposures[i].Recorded.FrameCount + 1 < view.FrameCount)
+                    _middleGreys.TryRemove(i, out _);
+            }
+
+            if (!Volatile.Read(ref kept.IsReading))
+            {
+                Volatile.Write(ref kept.IsReading, true);
+                graph.ReadBack(exposure, _stage);
+                ReadMiddleGreyAsync(exposure, view.Exposure, index, kept).FireAndForget();
+            }
         }
 
         // The bloom: the source into level 0, each level into the next, then each level back into the one above.
@@ -528,10 +533,10 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     }
 
     /// <summary>
-    /// Reads the exposure in stops back, and keeps the light that it shows as middle grey: 0.18 after the camera's
-    /// exposure and those stops.
+    /// Reads the exposure of the view <paramref name="view"/> in stops back, and keeps the light that it shows as
+    /// middle grey: 0.18 after the camera's exposure and those stops.
     /// </summary>
-    private async Task ReadMiddleGreyAsync(GpuBuffer exposure, float cameraExposure)
+    private async Task ReadMiddleGreyAsync(GpuBuffer exposure, float cameraExposure, int view, ViewExposure kept)
     {
         try
         {
@@ -545,13 +550,31 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             if (read.Ok)
             {
                 float stops = MemoryMarshal.Read<float>(read.Value.Span);
-                Volatile.Write(ref _middleGrey, 0.18 / Math.Max(cameraExposure * Math.Pow(2, stops), 1e-30));
+                _middleGreys[view] = 0.18 / Math.Max(cameraExposure * Math.Pow(2, stops), 1e-30);
             }
         }
         finally
         {
-            Volatile.Write(ref _isReadingMiddleGrey, false);
+            Volatile.Write(ref kept.IsReading, false);
         }
+    }
+
+    /// <summary>
+    /// What a view keeps of its exposure from frame to frame.
+    /// </summary>
+    private sealed class ViewExposure
+    {
+        /// <summary>
+        /// The frame that last recorded the view's passes: a view whose last frame did not record them has no exposure
+        /// to go on from.
+        /// </summary>
+        public LastRun Recorded;
+
+        /// <summary>
+        /// Whether a read of the exposure is not done yet. The render thread sets it and the thread that ends the read
+        /// clears it, so each of them reads and writes it with <see cref="Volatile"/>.
+        /// </summary>
+        public bool IsReading;
     }
 }
 

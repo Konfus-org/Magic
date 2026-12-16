@@ -95,19 +95,9 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
     private readonly Dictionary<(ShaderTypeArgument, bool), DrawShaders> _shaders = [];
 
     /// <summary>
-    /// The size of each view's heads when the last frame made its list, by the view's index, and empty when it made
-    /// none. Another size empties the heads: a frame without the list does not ask for them, so the next list can get
-    /// new ones, which hold no zeros.
+    /// What each view keeps of its list from frame to frame, by the view's index.
     /// </summary>
-    private readonly List<Size> _sizes = [];
-
-    /// <summary>
-    /// Whether a read of the counts is not done yet. The render thread sets it and the thread that ends the read
-    /// clears it, so each of them reads and writes it with <see cref="Volatile"/>.
-    /// </summary>
-    private bool _isReading;
-
-    private uint _droppedLogged;
+    private readonly List<ViewList> _lists = [];
 
     /// <summary>
     /// Records the list and the resolve of the view of <paramref name="gbuffer"/>, after its prepass, with the
@@ -131,13 +121,14 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
     )
     {
         RenderView view = gbuffer.View;
-        while (_sizes.Count <= view.Index)
+        while (_lists.Count <= view.Index)
         {
-            _sizes.Add(Size.Empty);
+            _lists.Add(new ViewList());
         }
 
-        Size emptied = _sizes[view.Index];
-        _sizes[view.Index] = Size.Empty;
+        ViewList list = _lists[view.Index];
+        Size emptied = list.Size;
+        list.Size = Size.Empty;
         ReadOnlySpan<DrawBatch> batches = world.Batches.Span;
         bool isShowingCount = frame.DebugView == DeferredDebugViews.LayerCount;
         bool hasBatch = false;
@@ -205,7 +196,7 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
         if (emptied != view.Size)
             graph.Clear(heads);
 
-        _sizes[view.Index] = view.Size;
+        list.Size = view.Size;
 
         graph.Clear(counters);
         graph.Clear(tileCounts);
@@ -262,11 +253,11 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
                 .DrawTriangle(new Rectangle(Point.Empty, view.Size));
         }
 
-        if (view.Index == 0 && view.FrameCount % ReadFrames == 0 && !Volatile.Read(ref _isReading))
+        if (view.FrameCount % ReadFrames == 0 && !Volatile.Read(ref list.IsReading))
         {
-            Volatile.Write(ref _isReading, true);
+            Volatile.Write(ref list.IsReading, true);
             graph.ReadBack(counters, DeferredStage.Lighting);
-            ReadCountsAsync(counters, row.RowCapacity).FireAndForget();
+            ReadCountsAsync(counters, row.RowCapacity, view.Index, list).FireAndForget();
         }
 
         return hasBatch ? gbuffer with { Layers = listConstants, LayerTiles = tileList } : gbuffer;
@@ -368,10 +359,10 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
     }
 
     /// <summary>
-    /// Reads the counts of the first view's list after the GPU finishes the frame, and logs the fragments that the
-    /// pool dropped when they change.
+    /// Reads the counts of the list of the view <paramref name="view"/> after the GPU finishes the frame, and logs the
+    /// fragments that the pool dropped when they change.
     /// </summary>
-    private async Task ReadCountsAsync(GpuBuffer counters, uint capacity)
+    private async Task ReadCountsAsync(GpuBuffer counters, uint capacity, int view, ViewList list)
     {
         try
         {
@@ -382,18 +373,42 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
 
             ReadOnlySpan<uint> words = MemoryMarshal.Cast<byte, uint>(read.Value.Span);
             uint dropped = words[1];
-            if (dropped != 0 && dropped != _droppedLogged)
+            if (dropped != 0 && dropped != list.DroppedLogged)
             {
                 Log.Warn(
-                    $"The transparency list dropped {dropped} fragments in a frame: its pool of {capacity} rows was full. The most rows at one pixel were {words[2]}."
+                    $"The transparency list of view {view} dropped {dropped} fragments in a frame: its pool of {capacity} rows was full. The most rows at one pixel were {words[2]}."
                 );
             }
 
-            _droppedLogged = dropped;
+            list.DroppedLogged = dropped;
         }
         finally
         {
-            Volatile.Write(ref _isReading, false);
+            Volatile.Write(ref list.IsReading, false);
         }
+    }
+
+    /// <summary>
+    /// What a view keeps of its list from frame to frame.
+    /// </summary>
+    private sealed class ViewList
+    {
+        /// <summary>
+        /// The size of the heads when the last frame made the list, and empty when it made none. Another size empties
+        /// the heads: a frame without the list does not ask for them, so the next list can get new ones, which hold no
+        /// zeros.
+        /// </summary>
+        public Size Size;
+
+        /// <summary>
+        /// Whether a read of the counts is not done yet. The render thread sets it and the thread that ends the read
+        /// clears it, so each of them reads and writes it with <see cref="Volatile"/>.
+        /// </summary>
+        public bool IsReading;
+
+        /// <summary>
+        /// The dropped fragments of the last read. Only the task of the read uses it, one at a time.
+        /// </summary>
+        public uint DroppedLogged;
     }
 }

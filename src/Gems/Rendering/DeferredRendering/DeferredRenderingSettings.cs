@@ -18,9 +18,9 @@ public sealed class DeferredRenderingSettings : ISettings
 
     /// <summary>
     /// The least light that reaches every surface from all around, in nits, when <see cref="IsAmbientFloorLit"/> is
-    /// off: a diffuse surface reflects at least its colour times this light, and no occlusion takes it away. As the
-    /// Source engine's env_ambient_light, it lifts what is darker than it and leaves what is brighter as it is. An
-    /// ambiance that a gem writes takes its place where there is one.
+    /// off: a diffuse surface reflects at least its colour times this light, which only the ambient occlusion darkens.
+    /// As the Source engine's env_ambient_light, it lifts what is darker than it and leaves what is brighter as it is.
+    /// An ambiance that a gem writes takes its place where there is one.
     /// </summary>
     /// <remarks>
     /// The default is 0.05 of the light that the eye shows as middle grey when its adaptation is at its dark limit

@@ -1,3 +1,5 @@
+using System.Drawing;
+
 namespace Magic.Graphics.Steps;
 
 /// <summary>
@@ -6,4 +8,6 @@ namespace Magic.Graphics.Steps;
 /// view, in the views' order, and tells its view by <see cref="RenderFrame.View"/>. Every other step runs once a frame.
 /// A frame in which no step makes it has one view.
 /// </summary>
-internal readonly record struct RenderViews(int Count);
+/// <param name="Count">How many views the frame draws.</param>
+/// <param name="Window">The size of the picture that the views of the window are parts of.</param>
+internal readonly record struct RenderViews(int Count, Size Window);
