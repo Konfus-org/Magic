@@ -54,6 +54,9 @@ internal sealed class WorldStep(
 
     private int _settledFrames;
 
+    // Set by a flush on any thread. The render thread takes it at the next frame of the world.
+    private bool _isUnloadAsked;
+
     /// <summary>
     /// Hands the world as it is after this frame's hooks to the render thread. Game thread.
     /// </summary>
@@ -63,6 +66,12 @@ internal sealed class WorldStep(
         _frames.Publish();
         _publisher.Publish(world);
     }
+
+    /// <summary>
+    /// Makes the next frame unload the copy on the GPU of each model, texture and material row that the frame before
+    /// did not ask for. Call it on any thread.
+    /// </summary>
+    public void UnloadUnused() => Volatile.Write(ref _isUnloadAsked, true);
 
     public async Task OnDomainLoadingAsync(
         ImmutableArray<ImmutableArray<IComponent>> entities,
@@ -104,9 +113,14 @@ internal sealed class WorldStep(
         _frameCount++;
         bool isNew = !worldFrame.Domains.AsSpan().SequenceEqual(_domains.AsSpan());
         _domains = worldFrame.Domains;
-        textures.Update();
-        meshes.Update(frame);
-        materials.Update(frame, graph);
+        // What the renderers keep from the frames before shows the world that is gone.
+        if (isNew)
+            gpu.Flush();
+
+        uint unusedFrames = Interlocked.Exchange(ref _isUnloadAsked, false) ? 1 : GpuResources.AssetUnusedFrames;
+        textures.Update(unusedFrames);
+        meshes.Update(frame, unusedFrames);
+        materials.Update(frame, graph, unusedFrames);
         if (frame.LacksResource)
             return null;
 
@@ -117,7 +131,7 @@ internal sealed class WorldStep(
         }
 
         _instances.Prepare();
-        if (!TryUpload(frame, out GpuWorld gpuWorld, worldFrame, isNew))
+        if (!TryUpload(frame, out GpuWorld gpuWorld, worldFrame))
             return null;
 
         // A pass that draws the world's meshes reads the constants, and with them the buffers that they name.
@@ -166,7 +180,7 @@ internal sealed class WorldStep(
             settled.TrySetResult();
     }
 
-    private bool TryUpload(in RenderFrame frame, out GpuWorld world, WorldFrame worldFrame, bool isNew)
+    private bool TryUpload(in RenderFrame frame, out GpuWorld world, WorldFrame worldFrame)
     {
         world = default;
         GpuBuffer instances = GetRows(frame, "Instances", _instances.Rows);
@@ -221,7 +235,6 @@ internal sealed class WorldStep(
             Sun = Sun.Pick(worldFrame.DirectionalLights),
             Illuminance = Sun.GetGroundIlluminance(worldFrame.DirectionalLights),
             FrameCount = _frameCount,
-            IsNew = isNew,
             MeshUses = ToMemory(_instances.MeshUses, ref _meshUseArray),
             InstancesVersion = _instances.Version,
             MovedVersion = _instances.MovedVersion,

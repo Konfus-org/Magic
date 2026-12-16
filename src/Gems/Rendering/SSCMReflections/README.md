@@ -28,8 +28,8 @@ capture view does not read the cube, so the cube does not reflect itself.
 - A capture view draws at twice the size of a face, and the copy takes the mean of each block of 2 by 2 texels.
 - Each active camera has its own cube. A frame draws one face of each, so each whole cube is new each 6 frames.
 - When the last face is new, the filter starts. It spreads its work over the next 6 frames.
-- The gem gives no light before the first filter ends. A cube starts over when its view has no history: its camera
-  appears, the size of its view changes, or a camera that draws before it comes or goes.
+- The gem gives no light before the first filter ends. A cube starts over when the render graph does not hold it: its
+  camera appears, a camera that draws before it comes or goes, the world is replaced, or a `flush` runs.
 
 ## What a surface reflects
 

@@ -18,7 +18,7 @@ namespace Magic.ShadowMaps;
 /// <see cref="SurfaceImages.DirectionalVisibility"/> and <see cref="SurfaceImages.LocalLightVisibility"/>. Render
 /// thread.
 /// </summary>
-internal sealed class SurfaceShadows(Assets assets, GpuResources gpu)
+internal sealed class SurfaceShadows(Assets assets)
 {
     private readonly ShaderEntry _contactShadows = ShaderEntry.Create(
         assets,
@@ -55,7 +55,7 @@ internal sealed class SurfaceShadows(Assets assets, GpuResources gpu)
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
         GpuWorld world = input.World;
-        if (!gpu.IsReady(frame, _surfaceShadows))
+        if (!graph.IsReady(frame, _surfaceShadows))
             return;
 
         if (!TryDrawContactShadows(frame, graph, gbuffer, world.Sun, out GpuTexture contact))
@@ -68,14 +68,14 @@ internal sealed class SurfaceShadows(Assets assets, GpuResources gpu)
             return;
 
         // The shader reads a row also when no light casts a shadow.
-        GpuBuffer shadowed = gpu.GetBuffer(
+        GpuBuffer shadowed = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Shadowed lights", _shadowed.Count * sizeof(uint))
         );
         if (_shadowed.Count > 0)
-            gpu.Upload(shadowed, CollectionsMarshal.AsSpan(_shadowed));
+            graph.Upload(shadowed, CollectionsMarshal.AsSpan(_shadowed));
         else
-            gpu.Upload(shadowed, [0u]);
+            graph.Upload(shadowed, [0u]);
 
         ImageRef directionalVisibility = hasSun
             ? graph.Write(SurfaceImages.DirectionalVisibility, view.Size)
@@ -99,7 +99,7 @@ internal sealed class SurfaceShadows(Assets assets, GpuResources gpu)
             DirectionalVisibility = directionalVisibility,
             LocalLightVisibility = localLightVisibility,
         };
-        GpuBuffer buffer = gpu.GetConstants(frame, "Surface shadows constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, "Surface shadows constants", constants);
         if (frame.LacksResource)
             return;
 
@@ -156,17 +156,17 @@ internal sealed class SurfaceShadows(Assets assets, GpuResources gpu)
         mask = GpuTexture.None;
 
         // While the shader builds, the surfaces get their other shadows. A shader that failed stops the step.
-        if (sun is not { } light || gpu.GetState(_contactShadows) == GpuState.Loading)
+        if (sun is not { } light || graph.GetState(_contactShadows) == GpuState.Loading)
             return true;
 
-        if (!gpu.IsReady(frame, _contactShadows))
+        if (!graph.IsReady(frame, _contactShadows))
             return false;
 
         // The mask has half the view's size: the light and the depth of each second pixel.
         RenderView view = gbuffer.View;
         int width = (view.Size.Width + 1) / 2;
         int height = (view.Size.Height + 1) / 2;
-        GpuTexture drawn = gpu.GetTransientTexture(
+        GpuTexture drawn = graph.GetTexture(
             frame,
             new TextureDescription("Contact shadows", width, height, GpuFormat.R16G16Sfloat)
         );
@@ -174,12 +174,12 @@ internal sealed class SurfaceShadows(Assets assets, GpuResources gpu)
         {
             View = view.Row.Id,
             Depth = gbuffer.Depth.Id,
-            DepthLinearSampler = gpu.GetSampler(frame, Samplers.LinearClamp).Id,
-            DepthNearestSampler = gpu.GetSampler(frame, Samplers.NearestClamp).Id,
+            DepthLinearSampler = graph.GetSampler(frame, Samplers.LinearClamp).Id,
+            DepthNearestSampler = graph.GetSampler(frame, Samplers.NearestClamp).Id,
             Mask = drawn.Id,
             DirectionToLight = light.DirectionToLight,
         };
-        GpuBuffer constants = gpu.GetConstants(frame, "Contact shadow constants", row);
+        GpuBuffer constants = graph.GetConstants(frame, "Contact shadow constants", row);
         if (frame.LacksResource)
             return false;
 

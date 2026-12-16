@@ -27,7 +27,6 @@ public sealed class Renderer : IRender
 {
     private const int MinBufferBytes = 16 * 1024;
 
-    private readonly GpuResources _gpu;
     private readonly DrawShaders _shaders;
 
     /// <summary>
@@ -39,19 +38,17 @@ public sealed class Renderer : IRender
     );
 
     /// <summary>
-    /// By the id the UI gave it, each of ImGui's textures the UI holds: what it is made to and the texture made.
-    /// Render thread.
+    /// By the id the UI gave it, what each of ImGui's textures the UI holds is made to. Render thread.
     /// </summary>
-    private readonly Dictionary<ulong, (TextureDescription Description, GpuTexture Made)> _textures = [];
+    private readonly Dictionary<ulong, TextureDescription> _textures = [];
 
     /// <summary>
     /// The id the last of ImGui's textures was given. Game thread.
     /// </summary>
     private ulong _lastTextureId;
 
-    internal Renderer(Assets assets, GpuResources gpu)
+    internal Renderer(Assets assets)
     {
-        _gpu = gpu;
         _shaders = new DrawShaders(
             ShaderEntry.Create(assets, "ImGuiDebugUI/DrawDebugUI", "DrawDebugUIVertex", ShaderStage.Vertex),
             ShaderEntry.Create(assets, "ImGuiDebugUI/DrawDebugUI", "DrawDebugUIPixel", ShaderStage.Pixel)
@@ -74,23 +71,23 @@ public sealed class Renderer : IRender
         // The textures are asked for and the texture changes taken whether or not there is a window to draw over, so
         // none are let go of and none wait for good. Asking keeps each texture, and hands back the same one. The asks
         // come first, so that a change that lacks a resource does not let go of the textures that are made.
-        foreach ((TextureDescription description, GpuTexture _) in _textures.Values)
+        foreach (TextureDescription description in _textures.Values)
         {
-            _ = _gpu.GetTexture(frame, description);
+            _ = graph.GetKept(frame, description);
         }
 
-        TakeTextureChanges(frame, ui.Index);
+        TakeTextureChanges(frame, graph, ui.Index);
 
-        GpuTexture target = _gpu.WindowTarget;
+        GpuTexture target = graph.WindowTarget;
         if (target.IsNone || ui.Indices.Count == 0)
             return;
 
-        if (!_gpu.IsReady(frame, _shaders.Vertex, _shaders.Pixel))
+        if (!graph.IsReady(frame, _shaders.Vertex, _shaders.Pixel))
             return;
 
         ReadOnlySpan<ImDrawVert_t> vertexRows = CollectionsMarshal.AsSpan(ui.Vertices);
         ReadOnlySpan<uint> indexRows = CollectionsMarshal.AsSpan(ui.Indices);
-        GpuBuffer vertices = _gpu.GetBuffer(
+        GpuBuffer vertices = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
                 "Debug UI vertices",
@@ -98,7 +95,7 @@ public sealed class Renderer : IRender
                 minBytes: MinBufferBytes
             )
         );
-        GpuBuffer indices = _gpu.GetBuffer(
+        GpuBuffer indices = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
                 "Debug UI indices",
@@ -107,21 +104,21 @@ public sealed class Renderer : IRender
                 MinBufferBytes
             )
         );
-        TextureDescription size = _gpu.GetDescription(target);
-        GpuBuffer constants = _gpu.GetConstants(
+        TextureDescription size = graph.GetDescription(target);
+        GpuBuffer constants = graph.GetConstants(
             frame,
             "Debug UI constants",
             new DrawDebugUIConstants
             {
                 InverseSize = new Vector2(1f / size.Width, 1f / size.Height),
                 Vertices = vertices,
-                Sampler = _gpu.GetSampler(frame, Samplers.LinearClamp),
+                Sampler = graph.GetSampler(frame, Samplers.LinearClamp),
             }
         );
 
         // A frame whose rows were not staged draws no UI; the next frame sends its own.
-        _gpu.Upload(vertices, vertexRows);
-        _gpu.Upload(indices, indexRows);
+        graph.Upload(vertices, vertexRows);
+        graph.Upload(indices, indexRows);
         if (frame.LacksResource)
             return;
 
@@ -134,9 +131,9 @@ public sealed class Renderer : IRender
                 RenderStage.Overlay
             )
             .Reads(constants, vertices);
-        foreach ((TextureDescription _, GpuTexture texture) in _textures.Values)
+        foreach (TextureDescription description in _textures.Values)
         {
-            pass.Reads(texture);
+            pass.Reads(graph.GetKept(frame, description).Resource);
         }
 
         // Each draw clipped to the target in whole pixels, rounded out. A draw with nothing left, or whose texture is
@@ -149,11 +146,7 @@ public sealed class Renderer : IRender
             int top = Math.Max((int)MathF.Floor(draw.Clip.Y), 0);
             int right = Math.Min((int)MathF.Ceiling(draw.Clip.Z), size.Width);
             int bottom = Math.Min((int)MathF.Ceiling(draw.Clip.W), size.Height);
-            if (
-                right <= left
-                || bottom <= top
-                || !_textures.TryGetValue(draw.Texture, out (TextureDescription, GpuTexture Made) texture)
-            )
+            if (right <= left || bottom <= top || !_textures.TryGetValue(draw.Texture, out TextureDescription texture))
             {
                 continue;
             }
@@ -161,7 +154,7 @@ public sealed class Renderer : IRender
             draws[count++] = new IndexedDraw
             {
                 Scissor = Rectangle.FromLTRB(left, top, right, bottom),
-                Constants = new GpuConstants(constants.Id, draw.FirstVertex, texture.Made.Id),
+                Constants = new GpuConstants(constants.Id, draw.FirstVertex, graph.GetKept(frame, texture).Resource.Id),
                 IndexCount = draw.IndexCount,
                 FirstIndex = draw.FirstIndex,
             };
@@ -220,14 +213,14 @@ public sealed class Renderer : IRender
     /// <remarks>
     /// Later changes wait, because a texture let go of in a later frame can still draw in this one.
     /// </remarks>
-    private void TakeTextureChanges(in RenderFrame frame, uint index)
+    private void TakeTextureChanges(in RenderFrame frame, RenderGraph graph, uint index)
     {
         while (_textureChanges.Reader.TryPeek(out DebugUITextureChange change) && change.Frame <= index)
         {
             // A fill that was not made or not staged waits, with the changes after it, for the next frame.
             if (change.Pixels is not { } pixels)
                 _textures.Remove(change.Texture);
-            else if (!FillTexture(frame, change, pixels))
+            else if (!FillTexture(frame, graph, change, pixels))
                 return;
 
             _textureChanges.Reader.TryRead(out _);
@@ -238,7 +231,7 @@ public sealed class Renderer : IRender
     /// Asks for the texture at the change's size, under a name of its own, and fills it with <paramref name="pixels"/>.
     /// </summary>
     /// <returns>False while the texture is not made, or the ring has no room for the pixels.</returns>
-    private bool FillTexture(in RenderFrame frame, in DebugUITextureChange change, byte[] pixels)
+    private bool FillTexture(in RenderFrame frame, RenderGraph graph, in DebugUITextureChange change, byte[] pixels)
     {
         TextureDescription description = new(
             $"Debug UI texture {change.Texture}",
@@ -247,12 +240,12 @@ public sealed class Renderer : IRender
             GpuFormat.R8G8B8A8Unorm,
             TextureUsages.Sampled | TextureUsages.CopyDestination
         );
-        GpuTexture made = _gpu.GetTexture(frame, description);
+        GpuTexture made = graph.GetKept(frame, description).Resource;
         if (frame.LacksResource)
             return false;
 
-        _textures[change.Texture] = (description, made);
+        _textures[change.Texture] = description;
 
-        return _gpu.Upload(made, pixels);
+        return graph.Upload(made, pixels);
     }
 }

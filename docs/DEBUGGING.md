@@ -46,11 +46,11 @@ To take a picture of a failure, use `Screenshot.ps1` with `-AllowErrors` and `-W
 
 ### Report a failure from a gem
 
-`GpuResources` reports what a step asks it for, so a step does not report these failures again. The step reads
+The render graph reports what a step asks it for, so a step does not report these failures again. The step reads
 `RenderFrame.LacksResource` after its asks, and returns for this frame when it is true:
 
 - A resource that was not made shows as `<Gem> lacks a resource`.
-- A shader that failed to build shows as `<Gem> lacks a shader`, from `GpuResources.IsReady`.
+- A shader that failed to build shows as `<Gem> lacks a shader`, from `RenderGraph.IsReady`.
 - An upload that the upload ring has no room for shows as `Uploads are dropped`.
 
 A gem that records passes reports a failure of its own in its `Render`, such as a material that it cannot draw:
@@ -291,8 +291,9 @@ What a run does:
   the scene has moved on from. The table of that view then says STALE.
 - It holds the day at the hour with `set Day.Hour`, so each `DayCycle` keeps the sun at the hour and the moon
   opposite it.
-- Before each view, it opens the domain of the view again. This clears each history that a renderer keeps, so no
-  view carries light over from the view before.
+- Before each view, it sends `flush`. This clears each history that a renderer keeps, so no view carries light over
+  from the view before. It opens the domain of a view only when the load does not hold that domain. The world is
+  thus not made again between two views of one domain: what a view changes in the world stays for the next view.
 - Its window has the size of `picture` in `VisualTests.json`, which is the size of the references. A run on any
   display thus measures the same picture.
 

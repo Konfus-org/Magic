@@ -22,6 +22,8 @@
 // - ComputeAverage writes the exposure into its own buffer, which the tonemap pass reads. The source adds it to the
 //   view's color_grading.exposure, and Magic's view has no color grading.
 // - The time step is the frame's real time, from the constants, in place of Bevy's globals.delta_time.
+// - A step ends at the target at most. The source goes past it after a long frame, by many stops after a frame of
+//   seconds, so the picture is black or white until the eye adapts again.
 module "PostProcessing/AutoExposure";
 import Core.Heap;
 import Core.Pass;
@@ -179,13 +181,13 @@ public void ComputeAverage()
     {
         float speed_down = settings.speed_down * settings.delta_time;
         float exp_down = speed_down / settings.exponential_transition_distance;
-        exposure = exposure + min(speed_down, delta * exp_down);
+        exposure = exposure + min(speed_down, delta * min(exp_down, 1.0));
     }
     else
     {
         float speed_up = settings.speed_up * settings.delta_time;
         float exp_up = speed_up / settings.exponential_transition_distance;
-        exposure = exposure + max(-speed_up, delta * exp_up);
+        exposure = exposure + max(-speed_up, delta * min(exp_up, 1.0));
     }
 
     // Keep the exposure for the tonemap pass and the next frame.

@@ -1,5 +1,5 @@
 using System.Numerics;
-using Magic.Graphics.Resources;
+using Magic.Graphics.Graph;
 
 namespace Magic.Graphics.Api;
 
@@ -32,7 +32,7 @@ public enum BufferUsages : byte
     Upload = 1 << 3,
 
     /// <summary>
-    /// Copied into and read by the CPU through <see cref="GpuResources.ReadBackAsync"/>: host memory the GPU writes.
+    /// Copied into and read by the CPU through <see cref="RenderGraph.ReadBackAsync"/>: host memory the GPU writes.
     /// </summary>
     Readback = 1 << 4,
 }
@@ -47,7 +47,7 @@ public readonly record struct BufferDescription(string Name, long Bytes, BufferU
     /// <paramref name="bytes"/> and <paramref name="minBytes"/>, so that the buffer seldom grows.
     /// </summary>
     /// <remarks>
-    /// When it grows, <see cref="GpuResources"/> copies the old contents into the new buffer.
+    /// When it grows, Core copies the old contents into the new buffer.
     /// </remarks>
     public static BufferDescription CreateGrowing(
         string name,

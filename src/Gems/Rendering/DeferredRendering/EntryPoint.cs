@@ -1,5 +1,4 @@
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
@@ -18,10 +17,10 @@ public sealed class EntryPoint : Disposable, IGem
     /// <summary>
     /// Makes the renderer, and registers the debug views of its shading (<see cref="DeferredDebugViews"/>).
     /// </summary>
-    public EntryPoint(DeferredRenderingSettings settings, GpuResources gpu, Assets assets, DebugViews debugViews)
+    public EntryPoint(DeferredRenderingSettings settings, Assets assets, DebugViews debugViews)
     {
         Settings = settings;
-        Renderer = new Renderer(settings, gpu, assets);
+        Renderer = new Renderer(settings, assets);
         Importer = new Importer();
         foreach (DebugView view in DeferredDebugViews.Views)
         {

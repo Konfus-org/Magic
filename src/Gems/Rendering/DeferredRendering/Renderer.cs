@@ -3,7 +3,6 @@ using Magic.GpuCulling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
@@ -31,8 +30,6 @@ public sealed class Renderer
     /// </summary>
     internal const string MaterialNotDrawn = "A material is not drawn";
 
-    private readonly GpuResources _gpu;
-
     private readonly LightRows _lightRows;
 
     private readonly Prepass _prepass;
@@ -41,13 +38,12 @@ public sealed class Renderer
 
     private readonly Transparency _transparency;
 
-    internal Renderer(DeferredRenderingSettings settings, GpuResources gpu, Assets assets)
+    internal Renderer(DeferredRenderingSettings settings, Assets assets)
     {
-        _gpu = gpu;
         _lightRows = new LightRows();
-        _transparency = new Transparency(assets, gpu);
-        _prepass = new Prepass(assets, gpu);
-        _lighting = new Lighting(assets, gpu, settings);
+        _transparency = new Transparency(assets);
+        _prepass = new Prepass(assets);
+        _lighting = new Lighting(assets, settings);
     }
 
     /// <summary>
@@ -59,8 +55,8 @@ public sealed class Renderer
 
         // The buffer holds at least one row.
         long size = (long)Math.Max(rows.Length, 1) * Marshal.SizeOf<GpuLight>();
-        GpuBuffer buffer = _gpu.GetBuffer(frame, BufferDescription.CreateGrowing("Lights", size));
-        _gpu.Upload(buffer, rows.Span);
+        GpuBuffer buffer = graph.GetBuffer(frame, BufferDescription.CreateGrowing("Lights", size));
+        graph.Upload(buffer, rows.Span);
 
         return frame.LacksResource ? null : new WorldLights(buffer, rows);
     }
@@ -83,11 +79,11 @@ public sealed class Renderer
         GBuffer gbuffer = new()
         {
             View = view,
-            Normal = _gpu.GetTransientTexture(frame, target),
-            Motion = _gpu.GetTransientTexture(frame, target with { Name = "Motion", Format = GpuFormat.R16G16Sfloat }),
-            Albedo = _gpu.GetTransientTexture(frame, colour with { Name = "Albedo" }),
-            Metallic = _gpu.GetTransientTexture(frame, colour with { Name = "Metallic" }),
-            Emission = _gpu.GetTransientTexture(
+            Normal = graph.GetTexture(frame, target),
+            Motion = graph.GetTexture(frame, target with { Name = "Motion", Format = GpuFormat.R16G16Sfloat }),
+            Albedo = graph.GetTexture(frame, colour with { Name = "Albedo" }),
+            Metallic = graph.GetTexture(frame, colour with { Name = "Metallic" }),
+            Emission = graph.GetTexture(
                 frame,
                 target with
                 {
@@ -95,7 +91,7 @@ public sealed class Renderer
                     Format = GpuFormat.R16G16B16A16Sfloat,
                 }
             ),
-            Final = _gpu.GetTransientTexture(
+            Final = graph.GetTexture(
                 frame,
                 target with
                 {
@@ -131,7 +127,7 @@ public sealed class Renderer
 
         // The frame leaves out the pass of the light and clears the lit picture. No layer is lit over that picture.
         DrawShaders light = _lighting.Shaders;
-        if (_gpu.IsReady(frame, light.Vertex, light.Pixel))
+        if (graph.IsReady(frame, light.Vertex, light.Pixel))
             _transparency.Compose(frame, graph, gbuffer, surfaces);
 
         // A debug view of data shows as it is: the motion of the prepass, or what the shading drew in place of the

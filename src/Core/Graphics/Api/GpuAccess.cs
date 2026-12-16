@@ -1,4 +1,4 @@
-using Magic.Graphics.Resources;
+using Magic.Graphics.Graph;
 
 namespace Magic.Graphics.Api;
 
@@ -53,7 +53,7 @@ public enum GpuAccess : byte
     Present,
 
     /// <summary>
-    /// Read by the CPU, through <see cref="GpuResources.ReadBackAsync"/>.
+    /// Read by the CPU, through <see cref="RenderGraph.ReadBackAsync"/>.
     /// </summary>
     HostRead,
 }
@@ -69,4 +69,10 @@ public static class GpuAccessExtensions
     /// </remarks>
     public static bool IsSharedRead(this GpuAccess access) =>
         access is GpuAccess.ShaderRead or GpuAccess.Indirect or GpuAccess.Index or GpuAccess.CopySource;
+
+    /// <summary>
+    /// Whether a use of a resource as <paramref name="access"/> can change its contents.
+    /// </summary>
+    public static bool IsWrite(this GpuAccess access) =>
+        access is GpuAccess.ShaderWrite or GpuAccess.ColorTarget or GpuAccess.DepthTarget or GpuAccess.CopyDestination;
 }

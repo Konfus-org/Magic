@@ -42,6 +42,8 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
         if (input.Captures is { } captures)
             AddCaptureViews(captures.Views.Span);
 
+        ForgetOtherCameras();
+
         return new RenderViews(_views.Count, window);
     }
 
@@ -51,11 +53,6 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
     public RenderView? Render(in RenderFrame frame, RenderGraph graph, in ViewInputs input)
     {
         ViewTarget target = _views[frame.View];
-        while (_histories.Count <= frame.View)
-        {
-            _histories.Add(default);
-        }
-
         uint frameCount = input.World.FrameCount;
         // A capture view draws at its own size, with no jitter: nothing resolves it.
         bool isCapture = target.CaptureOf is not null;
@@ -81,13 +78,9 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             return null;
 
         ViewHistory history = _histories[frame.View];
-        // The index of a view moves when a camera before it comes or goes, so the history can be another camera's.
-        bool isReset =
-            history.Size != size
-            || history.Entity != target.Entity
-            || history.IsCapture != isCapture
-            || input.World.IsNew
-            || !history.Run.IsFrameBefore(frameCount);
+        // The view has no frame before after a new size, a frame that did not draw it, a replaced world, a flush, and
+        // when its index was another camera's, whose history the views step forgot.
+        bool isReset = history.Size != size || !gpu.IsFrameBefore(history.Frame);
         ViewMatrices matrices = target.GetMatrices(size, jitter);
         // The jitter moves the projection by its pixels, right and down for a positive offset. With row vectors, the
         // third row multiplies the view z, which is the clip w: so this moves the NDC.
@@ -106,7 +99,7 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             clipFromWorld,
             unjitteredClipFromWorld,
             clipFromView,
-            new LastRun(frameCount)
+            gpu.Frame
         );
         ViewHistory previous = isReset ? current : history;
         // Bevy's Exposure::exposure: what the light is multiplied by at the EV100.
@@ -146,7 +139,6 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             Depth = depth,
             Matrices = matrices,
             Exposure = exposure,
-            IsReset = isReset,
             FrameCount = frameCount,
             RenderTexture = target.RenderTexture,
             Section = target.Section,
@@ -237,7 +229,8 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
 
     /// <summary>
     /// Adds each view that a gem asked for after the views of the cameras, so that the camera's view whose shadows it
-    /// uses draws first. A view of a camera that the frame does not draw is left out.
+    /// uses draws first. A view of a camera that the frame does not draw is left out, and so is a view whose camera's
+    /// index was another camera's in the frame before: the gem asked for it at that camera.
     /// </summary>
     private void AddCaptureViews(ReadOnlySpan<CaptureView> captures)
     {
@@ -247,12 +240,38 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             if (capture.OfView < 0 || capture.OfView >= cameraViews || capture.Size.IsEmpty)
                 continue;
 
-            Transform transform = new() { Position = capture.Position, Rotation = capture.Rotation };
             ViewTarget owner = _views[capture.OfView];
+            if (capture.OfView >= _histories.Count || _histories[capture.OfView].Entity != owner.Entity)
+                continue;
+
+            Transform transform = new() { Position = capture.Position, Rotation = capture.Rotation };
             Camera camera = new() { FieldOfView = capture.FieldOfView, Near = owner.Camera.Near };
             _views.Add(
                 new ViewTarget(owner.Entity, transform, camera, capture.Size, GpuTexture.None, default, capture.OfView)
             );
+        }
+    }
+
+    /// <summary>
+    /// Forgets what is kept for each view whose index was another camera's in the last frame that drew it. The index
+    /// of a view moves when a camera before it comes or goes, and the gems keep what they hold for a view by its index.
+    /// </summary>
+    private void ForgetOtherCameras()
+    {
+        for (int i = 0; i < _views.Count; i++)
+        {
+            if (i == _histories.Count)
+                _histories.Add(default);
+
+            ViewHistory history = _histories[i];
+            if (history == default)
+                continue;
+
+            if (history.Entity == _views[i].Entity && history.IsCapture == (_views[i].CaptureOf is not null))
+                continue;
+
+            _histories[i] = default;
+            gpu.Flush(i);
         }
     }
 
@@ -301,8 +320,8 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
     }
 
     /// <summary>
-    /// What a view keeps from its last frame: its size, the camera it was of, its matrices for the motion, and the
-    /// frame it drew.
+    /// What a view keeps from its last frame: its size, its camera, whether it was a capture view, its matrices for the
+    /// motion, and the frame that it drew in, as <see cref="GpuResources.Frame"/> counts it.
     /// </summary>
     private readonly record struct ViewHistory(
         Size Size,
@@ -312,7 +331,7 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
         Matrix4x4 ClipFromWorld,
         Matrix4x4 UnjitteredClipFromWorld,
         Matrix4x4 ClipFromView,
-        LastRun Run
+        ulong Frame
     );
 }
 

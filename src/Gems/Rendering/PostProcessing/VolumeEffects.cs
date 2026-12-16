@@ -89,8 +89,6 @@ public sealed class VolumeEffects
     private readonly Dictionary<ShaderTypeArgument, (Task<Result<bool>> Point, Task<Result<bool>> Pixel)> _contracts =
     [];
 
-    private readonly GpuResources _gpu;
-
     private readonly GpuMaterials _materials;
 
     private readonly IShaderCompiler _compiler;
@@ -107,9 +105,8 @@ public sealed class VolumeEffects
 
     private readonly ShaderEntry _surfaceVolumes;
 
-    internal VolumeEffects(GpuResources gpu, GpuMaterials materials, IShaderCompiler compiler, Assets assets)
+    internal VolumeEffects(GpuMaterials materials, IShaderCompiler compiler, Assets assets)
     {
-        _gpu = gpu;
         _materials = materials;
         _compiler = compiler;
         _skyOcclusionEffect = assets.Find<Shader>("Shaders/PostProcessing/SkyOcclusionEffect.slang");
@@ -220,7 +217,7 @@ public sealed class VolumeEffects
             list[index] = effect with { Weight = total };
         }
 
-        cameraEffects.Params = _gpu.GetRows(frame, "View camera effects", CollectionsMarshal.AsSpan(bytes));
+        cameraEffects.Params = graph.GetRows(frame, "View camera effects", CollectionsMarshal.AsSpan(bytes));
         if (frame.LacksResource)
             cameraEffects.Clear();
 
@@ -275,7 +272,7 @@ public sealed class VolumeEffects
             firstOfShader = pointEffects.Shaders.Count;
         }
 
-        pointEffects.Rows = _gpu.GetRows(frame, "View point effects", CollectionsMarshal.AsSpan(pointEffects.Bytes));
+        pointEffects.Rows = graph.GetRows(frame, "View point effects", CollectionsMarshal.AsSpan(pointEffects.Bytes));
         if (frame.LacksResource)
             pointEffects.Clear();
 
@@ -301,7 +298,7 @@ public sealed class VolumeEffects
 
         // The check comes before the step writes an image. An image that no step writes has its default in the
         // shading.
-        if (!_gpu.IsReady(frame, _surfaceVolumes))
+        if (!graph.IsReady(frame, _surfaceVolumes))
             return;
 
         ImageRef environmentVisibility =
@@ -328,7 +325,7 @@ public sealed class VolumeEffects
             AmbientFloor = ambientFloor,
             WorldIlluminance = input.World.Illuminance,
         };
-        GpuBuffer buffer = _gpu.GetConstants(frame, "Surface volumes constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, "Surface volumes constants", constants);
         if (frame.LacksResource)
             return;
 

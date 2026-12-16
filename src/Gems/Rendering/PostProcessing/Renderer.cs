@@ -90,8 +90,6 @@ public sealed class Renderer : IRender<PostInputs, Picture>
 
     private readonly Handle<Shader> _autoExposureEffect;
 
-    private readonly GpuResources _gpu;
-
     private readonly ShaderEntry _histogram;
 
     private readonly ShaderEntry _average;
@@ -126,7 +124,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     private readonly List<ShaderEntry> _pixelEffectPasses = [];
 
     /// <summary>
-    /// What each view keeps of its exposure from frame to frame, by the view's index.
+    /// What the gem holds for the middle grey stat of each view, by the view's index.
     /// </summary>
     private readonly List<ViewExposure> _exposures = [];
 
@@ -141,9 +139,8 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     /// </summary>
     private readonly ConcurrentDictionary<int, double> _middleGreys = [];
 
-    internal Renderer(GpuResources gpu, Assets assets)
+    internal Renderer(Assets assets)
     {
-        _gpu = gpu;
         _histogram = ShaderEntry.Create(assets, "PostProcessing/AutoExposure", "ComputeHistogram");
         _average = ShaderEntry.Create(assets, "PostProcessing/AutoExposure", "ComputeAverage");
         _downsampleFirst = ShaderEntry.Create(assets, "PostProcessing/Bloom", "DownsampleFirst");
@@ -153,7 +150,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         _pixelEffect = assets.Find<Shader>("Shaders/PostProcessing/PixelEffect.slang");
         _bloomEffect = assets.Find<Shader>("Shaders/PostProcessing/BloomEffect.slang");
         _autoExposureEffect = assets.Find<Shader>("Shaders/PostProcessing/AutoExposureEffect.slang");
-        _lut = new GpuLookupTable(assets, gpu, LutPath, "Tonemapping LUT", "The tonemap's LUT did not load");
+        _lut = new GpuLookupTable(assets, LutPath, "Tonemapping LUT", "The tonemap's LUT did not load");
     }
 
     /// <summary>
@@ -166,13 +163,13 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     {
         // Until the LUT and the shaders are ready, Core's output shows the lit picture. A capture view keeps its light,
         // which the gem that asked for it reads.
-        if (input.View.View.CaptureOf is not null || _lut.Get(frame) is not { } lut)
+        if (input.View.View.CaptureOf is not null || _lut.Get(frame, graph) is not { } lut)
             return null;
 
         // Each effect whose shaders failed is left out with a line of its own, and the others run.
-        GpuState exposureState = _gpu.GetState(_histogram, _average);
-        GpuState bloomState = _gpu.GetState(_downsampleFirst, _downsample, _upsample);
-        GpuState tonemapState = _gpu.GetState(_tonemap);
+        GpuState exposureState = graph.GetState(_histogram, _average);
+        GpuState bloomState = graph.GetState(_downsampleFirst, _downsample, _upsample);
+        GpuState tonemapState = graph.GetState(_tonemap);
         if (exposureState == GpuState.Loading || bloomState == GpuState.Loading || tonemapState == GpuState.Loading)
             return null;
 
@@ -207,8 +204,8 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         (Size bloomSize, int bloomLevels) = Bloom.GetTextureSize(sourceSize);
 
         // The resources: the sampler is the frame's, the rest each view's own.
-        GpuSampler sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp);
-        GpuTexture compensation = _gpu.GetTexture(
+        GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
+        Kept<GpuTexture> keptCompensation = graph.GetKept(
             frame,
             new TextureDescription(
                 "Exposure compensation",
@@ -218,7 +215,8 @@ public sealed class Renderer : IRender<PostInputs, Picture>
                 TextureUsages.Sampled | TextureUsages.CopyDestination
             )
         );
-        GpuTexture bloom = _gpu.GetTransientTexture(
+        GpuTexture compensation = keptCompensation.Resource;
+        GpuTexture bloom = graph.GetTexture(
             frame,
             new TextureDescription(
                 "Bloom",
@@ -228,7 +226,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
                 Levels: bloomLevels
             )
         );
-        GpuTexture display = _gpu.GetTransientTexture(
+        GpuTexture display = graph.GetTexture(
             frame,
             new TextureDescription(
                 "Display picture",
@@ -237,17 +235,18 @@ public sealed class Renderer : IRender<PostInputs, Picture>
                 GpuFormat.R16G16B16A16Sfloat
             )
         );
-        GpuBuffer histogram = _gpu.GetBuffer(
+        GpuBuffer histogram = graph.GetBuffer(
             frame,
             new BufferDescription("Histogram", AutoExposure.HistogramBinCount * sizeof(uint))
         );
 
         // The exposure of the view in stops: one float, which lasts across frames and is read back for the middle
         // grey stat.
-        GpuBuffer exposure = _gpu.GetBuffer(
+        Kept<GpuBuffer> keptExposure = graph.GetKept(
             frame,
             new BufferDescription("Exposure", sizeof(float), BufferUsages.Storage | BufferUsages.Readback)
         );
+        GpuBuffer exposure = keptExposure.Resource;
 
         // The constants and the data that each frame sends.
         AutoExposureConstants exposureRow = AutoExposure.CreateConstants(eye) with
@@ -278,36 +277,27 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             BloomConstant = bloomConstant,
             Black = _blackLevel,
         };
-        GpuBuffer exposureConstants = _gpu.GetConstants(frame, "Auto exposure constants", exposureRow);
-        GpuBuffer bloomConstants = _gpu.GetConstants(frame, "Bloom constants", bloomRow);
-        GpuBuffer tonemapConstants = _gpu.GetConstants(frame, "Tonemapping constants", tonemapRow);
+        GpuBuffer exposureConstants = graph.GetConstants(frame, "Auto exposure constants", exposureRow);
+        GpuBuffer bloomConstants = graph.GetConstants(frame, "Bloom constants", bloomRow);
+        GpuBuffer tonemapConstants = graph.GetConstants(frame, "Tonemapping constants", tonemapRow);
         if (frame.LacksResource)
             return null;
 
-        // The table never changes. A texture that was made again, after frames that did not ask for it, has no
-        // texels yet.
-        if (!_gpu.IsUploaded(compensation) && !_gpu.Upload(compensation, AutoExposure.CompensationLut))
+        // The table never changes, so its texels go to the GPU only while the texture is stale.
+        if (keptCompensation.IsStale && !graph.Upload(compensation, AutoExposure.CompensationLut))
             return null;
 
-        // The exposure goes on from the frame before when the view did not reset and recorded its passes in that
-        // frame. A view without that history takes the exposure of its own first frames, from Bevy's initial state.
-        while (_exposures.Count <= index)
+        // The exposure goes on from the frames before while its buffer holds what the passes wrote. A view without
+        // that, such as a new view or a view after a flush, takes the exposure of its own first frames, from Bevy's
+        // initial state.
+        if (keptExposure.IsStale || !hasExposure)
         {
-            _exposures.Add(new ViewExposure());
-        }
-
-        ViewExposure kept = _exposures[index];
-        bool hasHistory = !view.IsReset && kept.Recorded.IsFrameBefore(view.FrameCount);
-        if (!hasHistory || !hasExposure)
-        {
-            _gpu.Upload(exposure, [AutoExposure.GetInitialState(eye)]);
+            graph.Upload(exposure, [AutoExposure.GetInitialState(eye)]);
             if (frame.LacksResource)
                 return null;
 
             graph.Clear(histogram);
         }
-
-        kept.Recorded = new LastRun(view.FrameCount);
 
         // The auto exposure: the histogram of the source, then its average into the exposure.
         if (hasExposure)
@@ -327,18 +317,26 @@ public sealed class Renderer : IRender<PostInputs, Picture>
 
         if (view.FrameCount % MiddleGreyFrames == 0)
         {
+            while (_exposures.Count <= index)
+            {
+                _exposures.Add(new ViewExposure());
+            }
+
+            ViewExposure read = _exposures[index];
+            read.LastFrame = view.FrameCount;
+
             // A view that no longer draws shows no middle grey.
             for (int i = 0; i < _exposures.Count; i++)
             {
-                if (_exposures[i].Recorded.FrameCount + 1 < view.FrameCount)
+                if (view.FrameCount - _exposures[i].LastFrame > MiddleGreyFrames)
                     _middleGreys.TryRemove(i, out _);
             }
 
-            if (!Volatile.Read(ref kept.IsReading))
+            if (!Volatile.Read(ref read.IsReading))
             {
-                Volatile.Write(ref kept.IsReading, true);
+                Volatile.Write(ref read.IsReading, true);
                 graph.ReadBack(exposure, _stage);
-                ReadMiddleGreyAsync(exposure, view.Exposure, index, kept).FireAndForget();
+                ReadMiddleGreyAsync(graph, exposure, view.Exposure, index, read).FireAndForget();
             }
         }
 
@@ -467,7 +465,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
                 _pixelEffectEntries[effect.Shader] = pass;
             }
 
-            GpuState state = _gpu.GetState(pass.Entry);
+            GpuState state = graph.GetState(pass.Entry);
             if (state == GpuState.Failed)
                 frame.Fail(RenderFailure.Shader, pass.Failure, "its shader did not build.");
 
@@ -497,10 +495,10 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         );
         ReadOnlySpan<GpuTexture> pictures =
         [
-            _gpu.GetTransientTexture(frame, description),
-            _gpu.GetTransientTexture(frame, description with { Name = "Pixel effects B" }),
+            graph.GetTexture(frame, description),
+            graph.GetTexture(frame, description with { Name = "Pixel effects B" }),
         ];
-        GpuSampler sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp);
+        GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
         Span<PixelEffectConstants> rows = CollectionsMarshal.AsSpan(_pixelEffectRows);
         GpuTexture read = picture;
         for (int i = 0; i < rows.Length; i++)
@@ -510,7 +508,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             read = written;
         }
 
-        GpuBuffer constants = _gpu.GetRows(frame, "Pixel effect constants", rows);
+        GpuBuffer constants = graph.GetRows(frame, "Pixel effect constants", rows);
         if (frame.LacksResource)
             return false;
 
@@ -536,16 +534,18 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     /// Reads the exposure of the view <paramref name="view"/> in stops back, and keeps the light that it shows as
     /// middle grey: 0.18 after the camera's exposure and those stops.
     /// </summary>
-    private async Task ReadMiddleGreyAsync(GpuBuffer exposure, float cameraExposure, int view, ViewExposure kept)
+    private async Task ReadMiddleGreyAsync(
+        RenderGraph graph,
+        GpuBuffer exposure,
+        float cameraExposure,
+        int view,
+        ViewExposure kept
+    )
     {
         try
         {
-            Result<ReadOnlyMemory<byte>> read = await _gpu.ReadBackAsync(
-                    exposure,
-                    0,
-                    sizeof(float),
-                    CancellationToken.None
-                )
+            Result<ReadOnlyMemory<byte>> read = await graph
+                .ReadBackAsync(exposure, 0, sizeof(float), CancellationToken.None)
                 .ConfigureAwait(false);
             if (read.Ok)
             {
@@ -560,15 +560,14 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     }
 
     /// <summary>
-    /// What a view keeps of its exposure from frame to frame.
+    /// What the gem holds for the middle grey stat of one view: the state of the reads of its exposure.
     /// </summary>
     private sealed class ViewExposure
     {
         /// <summary>
-        /// The frame that last recorded the view's passes: a view whose last frame did not record them has no exposure
-        /// to go on from.
+        /// The world's frame of the last turn to read the view's exposure.
         /// </summary>
-        public LastRun Recorded;
+        public uint LastFrame;
 
         /// <summary>
         /// Whether a read of the exposure is not done yet. The render thread sets it and the thread that ends the read

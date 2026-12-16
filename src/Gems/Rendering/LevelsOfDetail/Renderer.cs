@@ -48,8 +48,6 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
 
     private readonly Assets _assets;
 
-    private readonly GpuResources _gpu;
-
     private readonly LevelsPreprocessor _preprocessor = new();
 
     private readonly ShaderEntry _copy;
@@ -104,17 +102,16 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
     /// </summary>
     private readonly List<(int First, int Count)> _changed = [];
 
-    public Renderer(Assets assets, GpuResources gpu)
+    public Renderer(Assets assets)
     {
         _assets = assets;
-        _gpu = gpu;
         _copy = ShaderEntry.Create(assets, "LevelsOfDetail/CopyIndices", "CopyIndices");
         Track(assets.Register(_preprocessor));
     }
 
     public MeshLods? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        if (!_gpu.IsReady(frame, _copy))
+        if (!graph.IsReady(frame, _copy))
             return null;
 
         TakeLoaded();
@@ -133,7 +130,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
             indices += levels.Indices.Length;
         }
 
-        GpuBuffer pool = _gpu.GetBuffer(
+        GpuBuffer pool = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
                 "Level indices",
@@ -142,24 +139,24 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
                 MinPoolBytes
             )
         );
-        GpuBuffer rows = _gpu.GetBuffer(
+        GpuBuffer rows = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Mesh levels", (long)_rows.Count * _rowBytes, minBytes: MinPoolBytes)
         );
         if (frame.LacksResource)
             return null;
 
-        _gpu.ReportUse(pool, (long)_indexRanges.UsedCount * sizeof(uint));
+        graph.ReportUse(pool, (long)_indexRanges.UsedCount * sizeof(uint));
 
         // A failed upload has told the frame already. The rows of this frame's meshes must reach the GPU before the
         // culling reads them.
-        bool isSent = (_uncopied.Count == 0 || CopyBaseLevels(frame, graph, world, pool)) && SendRows(rows);
+        bool isSent = (_uncopied.Count == 0 || CopyBaseLevels(frame, graph, world, pool)) && SendRows(graph, rows);
         if (!isSent)
             return null;
 
         // A row that is not sent here keeps its old levels on the GPU, which still hold, and is sent next frame.
-        SendLevels(pool);
-        SendRows(rows);
+        SendLevels(graph, pool);
+        SendRows(graph, rows);
 
         return new MeshLods(rows, pool);
     }
@@ -193,7 +190,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
     private bool CopyBaseLevels(in RenderFrame frame, RenderGraph graph, in GpuWorld world, GpuBuffer pool)
     {
         CopyIndicesConstants row = new() { Source = world.Indices.Id, Destination = pool.Id };
-        GpuBuffer constants = _gpu.GetConstants(frame, "Level copy", row);
+        GpuBuffer constants = graph.GetConstants(frame, "Level copy", row);
         if (frame.LacksResource)
             return false;
 
@@ -352,7 +349,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
     /// Copies the levels that wait into the pool, as many as the upload ring holds, and adds them to their meshes'
     /// rows.
     /// </summary>
-    private void SendLevels(GpuBuffer pool)
+    private void SendLevels(RenderGraph graph, GpuBuffer pool)
     {
         while (_waiting.TryPeek(out (int FirstMesh, uint Version, ModelLevels Levels) next))
         {
@@ -365,7 +362,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
             }
 
             int levelFirst = _indexRanges.Allocate(next.Levels.Indices.Length);
-            if (!_gpu.Upload(pool, next.Levels.Indices.AsSpan(), (ulong)levelFirst * sizeof(uint)))
+            if (!graph.Upload(pool, next.Levels.Indices.AsSpan(), (ulong)levelFirst * sizeof(uint)))
             {
                 _indexRanges.Free(levelFirst, next.Levels.Indices.Length);
 
@@ -397,13 +394,13 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
     /// Sends the rows that changed.
     /// </summary>
     /// <returns>False when the upload ring has no room; the rows that were not sent are sent next frame.</returns>
-    private bool SendRows(GpuBuffer rows)
+    private bool SendRows(RenderGraph graph, GpuBuffer rows)
     {
         while (_changed.Count > 0)
         {
             (int first, int count) = _changed[^1];
             if (
-                !_gpu.Upload(
+                !graph.Upload(
                     rows,
                     CollectionsMarshal.AsSpan(_rows).Slice(first * GpuWorld.MaxLevels, count * GpuWorld.MaxLevels),
                     (ulong)first * GpuWorld.MaxLevels * (ulong)_rowBytes

@@ -17,7 +17,8 @@ The gem has two render steps:
 | The sky behind a view | Once for each view | `SkyDrawInputs(RenderView, GpuWorld)` | Nothing |
 
 - The sky cube is the sky in all directions, with no disc. The gem draws it and filters it again only when the sky
-  or its light changes, or when the step did not run in the frame before. Between, the maps keep their light
+  or its light changes, after a flush, and after a frame that left out one of its passes. Between, the maps keep
+  their light
   ([The filter](#the-filter)). The step makes the renderer's `EnvironmentLight` record, which a renderer's light step takes.
 - The sky behind a view is a port of Bevy's skybox (Bevy v0.20.1). It is Core's full-screen triangle
   (`DrawShaders.CreateFullscreen`) with the skybox's pixel shader, in the stage `DeferredStage.Background`. It tests the prepass depth and draws only

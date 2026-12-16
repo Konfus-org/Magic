@@ -153,9 +153,9 @@ things:
 - Return a `Result` for anything that content or the machine can break: I/O, import, compile, readback.
 - Broken content logs `Log.Error` and shows a visible stand-in. It never stops the frame. What still works, but
   worse, logs `Log.Warn`.
-- A step of `Render` that can't draw returns for this frame and tries again in the next. `GpuResources` tells the
+- A step of `Render` that can't draw returns for this frame and tries again in the next. The render graph tells the
   frame when an ask or an upload of the step failed (`RenderFrame.LacksResource`), and when a shader of the step
-  failed (`GpuResources.IsReady`). The step tells `RenderFrame.Fail` only for a failure of its own. It never logs the
+  failed (`RenderGraph.IsReady`). The step tells `RenderFrame.Fail` only for a failure of its own. It never logs the
   failure itself and never stops for the run ([Failures](DEBUGGING.md#report-a-failure-from-a-gem)).
 - Throw only for a programmer's mistake or a gem that can't exist (no GPU): `ArgumentException`,
   `InvalidOperationException` or `NotSupportedException`, never `Exception` itself. Use the throw helpers

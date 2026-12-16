@@ -164,12 +164,17 @@ foliage into the map.
 | `MaxPointLightShadowMaps` | 4 | The point and rect lights that get a cube, in the order of the world's lights |
 | `MaxSpotLightShadowMaps` | 8 | The spot lights that get a map, in the order of the world's lights |
 
-The map of a point, spot or rect light is kept from frame to frame. It is drawn again only when one of these changes:
+The map of a point, spot or rect light is kept from frame to frame. It is drawn again only when one of these is true:
 
-- The light's place, direction, range or angle, or the size of its map.
-- The world's instances, or an instance that moved within the light's range.
-- The world, or whether there are proxies to draw.
-- The map was not asked for in the frame before, or a shader of one of its passes was not built yet.
+- The light's place, direction, range or angle, or the size of its map changed.
+- The world's instances changed, or an instance moved within the light's range.
+- An instance moved in a frame in which the views step did not run, as the step does not know where it moved.
+- The proxies to draw came or went.
+- A flush came after the last draw of the map. A new world flushes.
+- The last frame that drew the map left out one of its passes, because a shader was not built yet.
+
+A map that no caster draws into is cleared one time, and shows no shadow. When nothing in the world casts a shadow,
+no light gets a map.
 
 A kept map holds each caster in the light's range at its finest level of detail, and the culling gives it no
 receiver mask: it outlasts the camera's place. So its shadows are those of the meshes themselves.

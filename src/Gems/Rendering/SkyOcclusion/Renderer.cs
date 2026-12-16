@@ -24,10 +24,10 @@ namespace Magic.SkyOcclusion;
 /// The talk renders the depth from above offline, for a static world. Here it is drawn around the camera, through the
 /// culling, as the sun's cascades are, and drawn again when the camera moves <see cref="RedrawDistance"/> from where
 /// it was drawn, when the world's instances are replaced or change in count, when an instance moves within the map,
-/// or when the map was not drawn in the frame before. Between redraws the map keeps its heights, and the views step
-/// gives the culling no view. The talk gives no numbers, so they are Magic's: the size of the map is a setting, the
-/// redraw distance a constant here, and the offset along the normal and the fade constants of
-/// <c>SkyOcclusion/Occlusion.slang</c>.
+/// or when the render graph tells that the map does not hold its heights, such as after a flush. Between redraws the
+/// map keeps its heights, and the views step gives the culling no view. The talk gives no numbers, so they are
+/// Magic's: the size of the map is a setting, the redraw distance a constant here, and the offset along the normal and
+/// the fade constants of <c>SkyOcclusion/Occlusion.slang</c>.
 /// </remarks>
 public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, IRenderFrom<SkyOcclusionInputs>
 {
@@ -55,8 +55,6 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
 
     private readonly SkyOcclusionSettings _settings;
 
-    private readonly GpuResources _gpu;
-
     private readonly DepthShaders _depthShaders;
 
     private readonly ShaderEntry _blurX;
@@ -74,10 +72,9 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     /// </summary>
     private readonly List<ViewState> _views = [];
 
-    internal Renderer(SkyOcclusionSettings settings, Assets assets, GpuResources gpu)
+    internal Renderer(SkyOcclusionSettings settings, Assets assets)
     {
         _settings = settings;
-        _gpu = gpu;
         _depthShaders = new DepthShaders(
             assets,
             ShaderEntry.Create(assets, "SkyOcclusion/DrawHeights", "DrawHeightVertex", ShaderStage.Vertex)
@@ -107,27 +104,35 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         // An instance that moved outside the map leaves its heights as they are.
         if (world.MovedVersion != state.MovedVersion)
         {
+            // The world tells only where the last move was. A move in a frame that this step missed can be anywhere.
+            bool isMoveMissed = world.MovedVersion - state.MovedVersion > 1;
             state.MovedVersion = world.MovedVersion;
-            Vector2 mapMax = state.WorldMin + new Vector2(state.Drawn.Extent);
+            Vector2 mapMax = state.WorldMin + new Vector2(state.Extent);
             bool isInMap =
                 world.MovedMax.X >= state.WorldMin.X
                 && world.MovedMin.X <= mapMax.X
                 && world.MovedMax.Z >= state.WorldMin.Y
                 && world.MovedMin.Z <= mapMax.Y;
-            if (isInMap)
+            if (isMoveMissed || isInMap)
                 state.MovesInMap++;
         }
 
-        DrawnMap map = new(_settings.Size, extent, world.InstanceCount, world.InstancesVersion, state.MovesInMap);
-        state.IsRedrawn =
-            state.Drawn != map
-            || world.IsNew
-            || !state.DrawnFrame.IsFrameBefore(input.View.FrameCount)
-            || Vector3.Distance(camera, state.DrawnCamera) >= RedrawDistance;
-        state.Camera = camera;
-        if (!state.IsRedrawn)
+        if (Vector3.Distance(camera, state.DrawnCamera) >= RedrawDistance)
+            state.Recentres++;
+
+        state.Map = new DrawnMap(
+            _settings.Size,
+            extent,
+            world.InstanceCount,
+            world.InstancesVersion,
+            state.MovesInMap,
+            state.Recentres
+        );
+        if (!GetMaps(frame, graph, state.Map).IsStale)
             return default(AuxiliaryViews);
 
+        // A map that is drawn again is centred on the camera, also while its draws wait for a shader.
+        state.DrawnCamera = camera;
         Vector2 center = new(MathF.Floor(camera.X / texel) * texel, MathF.Floor(camera.Z / texel) * texel);
         float top = camera.Y + Above;
 
@@ -146,6 +151,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         state.Frustums[0] = GpuFrustum.FromClipFromWorld(clipFromWorld).WithoutNear();
         state.TexelSizes[0] = texel;
         state.WorldMin = center - new Vector2(extent / 2);
+        state.Extent = extent;
         state.Top = top;
 
         return new AuxiliaryViews(state.ClipFromWorld, state.Frustums, state.TexelSizes);
@@ -161,10 +167,8 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         DrawShaders depthShaders = GetShaders(default);
         int? owner = input.GBuffer.View.CaptureOf;
         ViewState state = GetState(owner ?? frame.View);
-        RenderFrame mapFrame = owner is { } ownerView ? frame.ForView(ownerView) : frame;
-        bool isRedrawn = state.IsRedrawn && owner is null;
         if (
-            !_gpu.IsReady(
+            !graph.IsReady(
                 frame,
                 depthShaders.Vertex,
                 depthShaders.Pixel,
@@ -175,14 +179,9 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                 _skyVisibility
             )
         )
-        {
-            if (owner is null)
-                state.Drawn = default;
-
             return;
-        }
 
-        if (owner is not null && state.Drawn == default)
+        if (owner is not null && state.MappedFrame != frame.Index)
             return;
 
         GBuffer gbuffer = input.GBuffer;
@@ -197,43 +196,41 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             GpuFormat.D32Sfloat,
             TextureUsages.DepthTarget | TextureUsages.Sampled
         );
-        TextureDescription heightMap = new("Sky occlusion heights", size, size, GpuFormat.R32Sfloat);
-        TextureDescription horizonMap = new("Sky occlusion horizons first", size, size, GpuFormat.R16G16B16A16Sfloat);
-        GpuTexture depth = _gpu.GetTransientTexture(frame, depthMap);
-        GpuTexture across = _gpu.GetTransientTexture(frame, heightMap with { Name = "Sky occlusion heights across" });
-        GpuTexture heights = _gpu.GetTexture(mapFrame, heightMap);
-        GpuTexture solidDepth = _gpu.GetTransientTexture(frame, depthMap with { Name = "Sky occlusion solid depth" });
-        GpuTexture solidHeights = _gpu.GetTexture(mapFrame, heightMap with { Name = "Sky occlusion solid heights" });
-        GpuTexture rawSolidHeights = _gpu.GetTexture(
-            mapFrame,
-            heightMap with
-            {
-                Name = "Sky occlusion raw solid heights",
-            }
-        );
-        GpuTexture horizonsFirst = _gpu.GetTexture(mapFrame, horizonMap);
-        GpuTexture horizonsLast = _gpu.GetTexture(mapFrame, horizonMap with { Name = "Sky occlusion horizons last" });
+        TextureDescription heightMap = new("Sky occlusion heights across", size, size, GpuFormat.R32Sfloat);
+        GpuTexture depth = graph.GetTexture(frame, depthMap);
+        GpuTexture across = graph.GetTexture(frame, heightMap);
+        GpuTexture solidDepth = graph.GetTexture(frame, depthMap with { Name = "Sky occlusion solid depth" });
+
+        // The same maps as the views step got in this frame, so the map is stale here when that step gave its view. A
+        // capture view gets the maps of its camera's view, which that view drew.
+        Maps maps = GetMaps(owner is { } ownerView ? frame.ForView(ownerView) : frame, graph, state.Map);
+        bool isRedrawn = maps.IsStale && owner is null;
+        GpuTexture heights = maps.Heights;
+        GpuTexture solidHeights = maps.SolidHeights;
+        GpuTexture rawSolidHeights = maps.RawSolidHeights;
+        GpuTexture horizonsFirst = maps.HorizonsFirst;
+        GpuTexture horizonsLast = maps.HorizonsLast;
 
         // A texel of the half-size map stands for 2 by 2 pixels of the view.
         int screenWidth = (view.Size.Width + 1) / 2;
         int screenHeight = (view.Size.Height + 1) / 2;
-        GpuTexture screenVisibility = _gpu.GetTransientTexture(
+        GpuTexture screenVisibility = graph.GetTexture(
             frame,
             new TextureDescription("Sky occlusion screen visibility", screenWidth, screenHeight, GpuFormat.R16G16Sfloat)
         );
-        GpuBuffer viewRow = _gpu.GetBuffer(
+        GpuBuffer viewRow = graph.GetBuffer(
             frame,
             new BufferDescription("Sky occlusion view", Marshal.SizeOf<GpuView>())
         );
-        GpuBuffer drawConstants = _gpu.GetBuffer(
+        GpuBuffer drawConstants = graph.GetBuffer(
             frame,
             new BufferDescription("Sky occlusion draw constants", Marshal.SizeOf<DrawConstants>())
         );
-        GpuBuffer blurConstants = _gpu.GetBuffer(
+        GpuBuffer blurConstants = graph.GetBuffer(
             frame,
             new BufferDescription("Sky occlusion blur constants", Marshal.SizeOf<BlurHeightsConstants>())
         );
-        GpuBuffer solidBlurConstants = _gpu.GetBuffer(
+        GpuBuffer solidBlurConstants = graph.GetBuffer(
             frame,
             new BufferDescription("Sky occlusion solid blur constants", Marshal.SizeOf<BlurHeightsConstants>())
         );
@@ -241,7 +238,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         {
             Heights = heights.Id,
             SolidHeights = solidHeights.Id,
-            HeightFilter = _gpu.GetSampler(frame, Samplers.LinearClamp).Id,
+            HeightFilter = graph.GetSampler(frame, Samplers.LinearClamp).Id,
             WorldMin = state.WorldMin,
             InverseExtent = 1 / _settings.Extent,
             RawSolidHeights = rawSolidHeights.Id,
@@ -250,7 +247,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             HorizonsLast = horizonsLast.Id,
             ScreenVisibility = screenVisibility.Id,
         };
-        GpuBuffer occlusionConstants = _gpu.GetConstants(frame, "Sky occlusion constants", occlusion);
+        GpuBuffer occlusionConstants = graph.GetConstants(frame, "Sky occlusion constants", occlusion);
         ScreenVisibilityConstants screen = new()
         {
             View = view.Row.Id,
@@ -260,7 +257,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             Normal = gbuffer.Normal.Id,
             Layers = gbuffer.Layers.Id,
         };
-        GpuBuffer screenConstants = _gpu.GetConstants(frame, "Sky visibility constants", screen);
+        GpuBuffer screenConstants = graph.GetConstants(frame, "Sky visibility constants", screen);
         ReadOnlySpan<GpuResource> reads =
         [
             occlusionConstants,
@@ -297,7 +294,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                 Heights = solidHeights.Id,
                 Raw = rawSolidHeights.Id,
             };
-            _gpu.Upload(
+            graph.Upload(
                 viewRow,
                 [
                     GpuView.CreateStill(
@@ -310,18 +307,13 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                     ),
                 ]
             );
-            _gpu.Upload(drawConstants, [constants]);
-            _gpu.Upload(blurConstants, [blur]);
-            _gpu.Upload(solidBlurConstants, [solidBlur]);
+            graph.Upload(drawConstants, [constants]);
+            graph.Upload(blurConstants, [blur]);
+            graph.Upload(solidBlurConstants, [solidBlur]);
         }
 
         if (frame.LacksResource)
-        {
-            if (owner is null)
-                state.Drawn = default;
-
             return;
-        }
 
         if (isRedrawn)
         {
@@ -342,19 +334,10 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                 .Reads(occlusionConstants, rawSolidHeights)
                 .Writes(horizonsFirst, horizonsLast)
                 .DispatchOver(size, size);
-
-            state.Drawn = new DrawnMap(
-                size,
-                _settings.Extent,
-                world.InstanceCount,
-                world.InstancesVersion,
-                state.MovesInMap
-            );
-            state.DrawnCamera = state.Camera;
         }
 
         if (owner is null)
-            state.DrawnFrame = new LastRun(view.FrameCount);
+            state.MappedFrame = frame.Index;
 
         // The half-size map of the part of the sky that each solid surface of the view sees, from the depths of the
         // prepass and the maps. Then the part of the sky that each surface of the view sees, the transparency's layers
@@ -486,6 +469,56 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     /// </summary>
     private DrawShaders GetShaders(in DrawBatch batch) => _depthShaders.Get(batch, CullMode.None, true);
 
+    /// <summary>
+    /// Gets the maps that stay between redraws, made from <paramref name="map"/>. They are stale when one of them does
+    /// not hold what the passes make from it.
+    /// </summary>
+    private Maps GetMaps(in RenderFrame frame, RenderGraph graph, in DrawnMap map)
+    {
+        int size = _settings.Size;
+        TextureDescription heightMap = new("Sky occlusion heights", size, size, GpuFormat.R32Sfloat);
+        TextureDescription horizonMap = new("Sky occlusion horizons first", size, size, GpuFormat.R16G16B16A16Sfloat);
+        Kept<GpuTexture> heights = graph.GetKept(frame, heightMap, map);
+        Kept<GpuTexture> solidHeights = graph.GetKept(
+            frame,
+            heightMap with
+            {
+                Name = "Sky occlusion solid heights",
+            },
+            map
+        );
+        Kept<GpuTexture> rawSolidHeights = graph.GetKept(
+            frame,
+            heightMap with
+            {
+                Name = "Sky occlusion raw solid heights",
+            },
+            map
+        );
+        Kept<GpuTexture> horizonsFirst = graph.GetKept(frame, horizonMap, map);
+        Kept<GpuTexture> horizonsLast = graph.GetKept(
+            frame,
+            horizonMap with
+            {
+                Name = "Sky occlusion horizons last",
+            },
+            map
+        );
+
+        return new Maps(
+            heights.Resource,
+            solidHeights.Resource,
+            rawSolidHeights.Resource,
+            horizonsFirst.Resource,
+            horizonsLast.Resource,
+            heights.IsStale
+                || solidHeights.IsStale
+                || rawSolidHeights.IsStale
+                || horizonsFirst.IsStale
+                || horizonsLast.IsStale
+        );
+    }
+
     private ViewState GetState(int view)
     {
         while (_views.Count <= view)
@@ -497,15 +530,29 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     }
 
     /// <summary>
-    /// The settings and the instances that a map was drawn with: a change to any of them, or an instance that moved
-    /// within the map, draws it again.
+    /// What a map is made from: the settings, the instances, the count of the frames in which an instance moved
+    /// within the map, and the count of the times that the camera moved far from where the map was drawn. A change
+    /// to any of them draws the map again.
     /// </summary>
     private readonly record struct DrawnMap(
         int Size,
         float Extent,
         int InstanceCount,
         uint InstancesVersion,
-        uint MovesInMap
+        uint MovesInMap,
+        uint Recentres
+    );
+
+    /// <summary>
+    /// The maps that stay between redraws, and whether one of them is stale.
+    /// </summary>
+    private readonly record struct Maps(
+        GpuTexture Heights,
+        GpuTexture SolidHeights,
+        GpuTexture RawSolidHeights,
+        GpuTexture HorizonsFirst,
+        GpuTexture HorizonsLast,
+        bool IsStale
     );
 
     /// <summary>
@@ -523,26 +570,35 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
 
         public Matrix4x4 ClipFromView;
 
+        /// <summary>
+        /// The corner of the map with the least x and z, and the metres along its side, as the views step last set
+        /// them for a draw.
+        /// </summary>
         public Vector2 WorldMin;
+
+        public float Extent;
 
         public float Top;
 
         /// <summary>
-        /// Whether the views step asked for the map to be drawn again this frame.
+        /// What the views step made the map from this frame.
         /// </summary>
-        public bool IsRedrawn;
+        public DrawnMap Map;
 
         /// <summary>
-        /// The camera's position this frame.
+        /// The frame in which the draw step last had its maps, which a capture view of the frame shares; none before.
         /// </summary>
-        public Vector3 Camera;
+        public uint MappedFrame = uint.MaxValue;
 
         /// <summary>
-        /// What the map was last drawn with; the default before the first draw, and after a frame that did not draw it.
+        /// The camera's position when the views step last gave the view of a draw.
         /// </summary>
-        public DrawnMap Drawn;
-
         public Vector3 DrawnCamera;
+
+        /// <summary>
+        /// Counts the times that the camera moved <see cref="RedrawDistance"/> from <see cref="DrawnCamera"/>.
+        /// </summary>
+        public uint Recentres;
 
         /// <summary>
         /// The world's count of the frames in which an instance moved, as of the last frame.
@@ -553,11 +609,6 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         /// Counts the frames in which an instance moved within the map.
         /// </summary>
         public uint MovesInMap;
-
-        /// <summary>
-        /// The last frame that drew the map or kept it.
-        /// </summary>
-        public LastRun DrawnFrame;
     }
 }
 

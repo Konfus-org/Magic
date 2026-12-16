@@ -19,13 +19,10 @@ namespace Magic.TemporalAntiAliasing;
 /// </summary>
 /// <remarks>
 /// The jitter step runs once a frame, before the views, and asks them to draw <see cref="Upscaling"/> times smaller
-/// than their output. The resolve step runs for each view, and keeps two history textures for each view: it reads one
-/// and writes the other, in turn each frame. Render thread.
+/// than their output. The resolve step runs for each view. It writes the view's history, and reads the history that
+/// the frame before wrote, which the render graph keeps. Render thread.
 /// </remarks>
-public sealed class Renderer(GpuResources gpu, Assets assets)
-    : IGem,
-        IRenderInto<TemporalJitter>,
-        IRender<TaaInputs, Picture>
+public sealed class Renderer(Assets assets) : IGem, IRenderInto<TemporalJitter>, IRender<TaaInputs, Picture>
 {
     /// <summary>
     /// Bevy's <c>MipBias</c> default, which a camera with temporal anti-aliasing requires.
@@ -38,15 +35,7 @@ public sealed class Renderer(GpuResources gpu, Assets assets)
     /// </summary>
     private const float Upscaling = 1.5f;
 
-    private readonly GpuResources _gpu = gpu;
-
     private readonly ShaderEntry _resolve = ShaderEntry.Create(assets, "TemporalAntiAliasing/Taa", "ResolveTaa");
-
-    /// <summary>
-    /// The frame in which each view last resolved, by the view's index. The history of a view holds its picture only
-    /// when the view resolved in the frame before.
-    /// </summary>
-    private readonly List<LastRun> _resolvedFrames = [];
 
     /// <summary>
     /// The jitter step: Bevy's <c>prepare_taa_jitter</c>, the offset of this frame from the sequence.
@@ -67,17 +56,18 @@ public sealed class Renderer(GpuResources gpu, Assets assets)
     public Picture? Render(in RenderFrame frame, RenderGraph graph, in TaaInputs input)
     {
         // A capture view has no jitter, and the gem that asked for it keeps its picture as it is.
-        if (input.GBuffer.View.CaptureOf is not null || !_gpu.IsReady(frame, _resolve))
+        if (input.GBuffer.View.CaptureOf is not null || !graph.IsReady(frame, _resolve))
             return null;
 
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
         Size size = view.OutputSize;
-        TextureDescription history = new("TAA history 1", size.Width, size.Height, GpuFormat.R16G16B16A16Sfloat);
-        GpuTexture history1 = _gpu.GetTexture(frame, history);
-        GpuTexture history2 = _gpu.GetTexture(frame, history with { Name = "TAA history 2" });
+        TextureDescription history = new("TAA history", size.Width, size.Height, GpuFormat.R16G16B16A16Sfloat);
+        // None after a frame that did not resolve. Then the pass starts again from the lit picture.
+        GpuTexture read = graph.GetPrevious(frame, history);
+        GpuTexture write = graph.GetTexture(frame, history);
         // The output's picture is also read back, as the HDR screenshot of the view.
-        GpuTexture output = _gpu.GetTransientTexture(
+        GpuTexture output = graph.GetTexture(
             frame,
             history with
             {
@@ -86,30 +76,21 @@ public sealed class Renderer(GpuResources gpu, Assets assets)
             }
         );
 
-        // On an even frame the pass writes the first history and reads the second, as Bevy's do.
-        (GpuTexture read, GpuTexture write) = view.FrameCount % 2 == 0 ? (history2, history1) : (history1, history2);
-        while (_resolvedFrames.Count <= view.Index)
-        {
-            _resolvedFrames.Add(default);
-        }
-
-        // After a frame that did not resolve, the history that the pass reads does not hold the frame before.
-        bool hasHistory = !view.IsReset && _resolvedFrames[view.Index].IsFrameBefore(view.FrameCount);
         TaaConstants constants = new()
         {
             ViewTarget = input.Picture.Hdr,
             History = read,
             Motion = gbuffer.Motion,
             Depth = gbuffer.Depth,
-            NearestSampler = _gpu.GetSampler(frame, Samplers.NearestClamp),
-            LinearSampler = _gpu.GetSampler(frame, Samplers.LinearClamp),
+            NearestSampler = graph.GetSampler(frame, Samplers.NearestClamp),
+            LinearSampler = graph.GetSampler(frame, Samplers.LinearClamp),
             OutViewTarget = output,
             OutHistory = write,
-            Reset = hasHistory ? 0u : 1u,
+            Reset = read.IsNone ? 1u : 0u,
             Jitter = view.Matrices.Jitter,
             Scale = size.Width / (float)view.Size.Width,
         };
-        GpuBuffer buffer = _gpu.GetConstants(frame, "TAA constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, "TAA constants", constants);
         if (frame.LacksResource)
             return null;
 
@@ -118,7 +99,6 @@ public sealed class Renderer(GpuResources gpu, Assets assets)
             .Reads(buffer, input.Picture.Hdr, read, gbuffer.Motion, gbuffer.Depth)
             .Writes(output, write)
             .DispatchOver(size.Width, size.Height);
-        _resolvedFrames[view.Index] = new LastRun(view.FrameCount);
 
         return input.Picture with
         {

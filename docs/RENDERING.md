@@ -38,7 +38,7 @@ Core's part is in `src/Core/Graphics/`. Each folder is an area, with the namespa
 | Folder | Holds |
 | --- | --- |
 | `Api/` | What a GPU provider gives and gets: `IGraphicsApi`, the handles, the descriptions, the commands of a frame |
-| `Resources/` | The resources of the GPU by name (`GpuResources`), and the meshes, textures and materials of the assets on the GPU |
+| `Resources/` | The resources of the GPU by name, which the render graph gives to the gems, and the meshes, textures and materials of the assets on the GPU |
 | `Shaders/` | `IShaderCompiler` and the entries that it compiles |
 | `Graph/` | The `RenderGraph` that the steps record their passes into, Core's stages, and the images of a view |
 | `Steps/` | The forms of a render step (`IRender`), the frame that a step gets, and the order of the steps |
@@ -344,9 +344,9 @@ the viewer sees, before the exposure and the tonemap, with each camera in its pa
 - `GpuMeshes`, `GpuTextures` and `GpuMaterials` read an asset when a frame first asks for it. `Instances` keeps a row
   for each mesh of each renderer, and writes again only the rows of what moved. A mesh gets its row only when its
   material and the material's textures are on the GPU, so nothing draws a material without its textures.
-- A model, a texture or a material's row that no frame asked for in `GpuResources.AssetUnusedFrames` frames
-  unloads. Ask for an asset in each frame that draws with it. `Instances` asks for the models and the materials of
-  its rows, and an ask for a material's row is an ask for its textures.
+- A model, a texture or a material's row that no frame asked for in many frames unloads. After a `flush`, each one
+  that the frame before did not ask for unloads. Ask for an asset in each frame that draws with it. `Instances` asks
+  for the models and the materials of its rows, and an ask for a material's row is an ask for its textures.
 - The meshes, the levels of detail and the material rows are in pools. An asset that unloads gives its range of the
   pool back, and the next asset takes the first free range that is large enough (`RangeAllocator`). Nothing moves
   an asset that stays. A pool ends earlier when its last range is free, and its buffer then becomes smaller.
@@ -372,25 +372,38 @@ the viewer sees, before the exposure and the tonemap, with each camera in its pa
 - A draw over the whole target is one triangle at depth 0, with the pixel shader of the step:
   `DrawShaders.CreateFullscreen` makes its shaders, and `DrawPass.DrawTriangle` draws it with no buffers. Change the
   depth mode of its shaders with `with` for a draw that tests the depth, as the sky's draw does.
-- A step draws nothing until each shader entry point that it runs is built. `GpuResources.IsReady` tells if they
+- A gem works only through the render graph, which its step gets with the frame. Core owns each resource of the GPU:
+  no gem holds a texture, a buffer or a sampler from frame to frame.
+- A step draws nothing until each shader entry point that it runs is built. `RenderGraph.IsReady` tells if they
   are, and tells the frame when one of them failed. A step calls it first, and returns for this frame on false.
-- A step asks `GpuResources` with its frame: `GetTexture`, `GetTransientTexture`, `GetBuffer` and `GetSampler` give the
-  handle, `GetConstants` gives a buffer with the constants of a pass in it, and `GetRows` a buffer with rows in it. A
-  name is the view's own in a step that runs for each view (`RenderFrame.ForAllViews` gives the one that the views
+- A step asks the render graph with its frame: `GetTexture`, `GetBuffer` and `GetSampler` give the handle,
+  `GetConstants` gives a buffer with the constants of a pass in it, and `GetRows` a buffer with rows in it. A name
+  is the view's own in a step that runs for each view (`RenderFrame.ForAllViews` gives the one that the views
   share). A step makes its asks, reads `RenderFrame.LacksResource` one time before it records its passes, and
-  returns when it is true. `GpuResources` reports the failed ask
+  returns when it is true. The render graph reports the failed ask
   ([Report a failure from a gem](DEBUGGING.md#report-a-failure-from-a-gem)).
-- A step that keeps something from frame to frame keeps the `LastRun` of the work that made it. When
-  `LastRun.IsFrameBefore` is false, the work did not run in the frame before, and the step makes the thing again.
-- Each frame, a step asks Core's `GpuResources` for its textures, buffers and samplers by name and description. The
-  same name and description give the same resource. `GpuResources` makes and destroys each one through the GPU
-  provider, and destroys a texture or a buffer that no frame asked for in `UnusedFrames` frames, a constant of
-  `GpuResources`. A frame that leaves out a step that threw does not count, so what that step keeps is there when it
-  runs again. A sampler lives until the GPU provider shuts down. A resource that each view has of its own takes the
-  view's index. A transient texture (`GetTransientTexture`) is the exception: it keeps nothing from the last frame,
-  so the first use of it in each frame must write all of it.
+- A step says how long a resource lives when it asks the render graph for it. It keeps no record of the frames in
+  which it ran, and no handle from frame to frame:
+  - `RenderGraph.GetTexture` gives a texture of this frame. It keeps nothing from the frame before, so the first
+    use of it in each frame must write all of it.
+  - `RenderGraph.GetPrevious` gives what the frame before wrote under the same name, or none. A step that reads a
+    history asks for the two with one description, reads the previous one and writes the one of this frame.
+  - `RenderGraph.GetKept` gives a texture or a buffer that stays, and tells if it is stale. The step fills it in each
+    frame that gives it as stale. It is stale when it is new, and when the value that the step gave as `madeFrom`
+    changed.
+- Core knows which passes of a frame ran. A frame that left out a pass that writes a resource, such as a pass whose
+  shader builds, gives no previous texture in the next frame and leaves a kept resource stale.
+- A flush makes each previous texture none and each kept resource stale: the console command `flush`, and a
+  replaced world. A kept resource that an upload filled last is not stale after a flush.
+- The index of a view can move to another camera, when a camera before it comes or goes. Core then flushes what it
+  keeps for that view alone. What the views share stays.
+- Each frame, a step asks for its textures, buffers and samplers by name and description. The same name and
+  description give the same buffer, kept resource or sampler. Core makes and destroys each one through the GPU
+  provider, and destroys a texture or a buffer that no frame asked for in a few frames. A frame that leaves out a
+  step that threw does not count, so what that step keeps is there when it runs again. A sampler lives until the
+  GPU provider shuts down. A resource that each view has of its own takes the view's index.
 - A buffer whose rows come and go takes its description from `BufferDescription.CreateGrowing`. Its size is a power
   of two with a minimum, so that the buffer seldom grows, and a buffer that grows keeps its contents.
-- A step uploads through `GpuResources.Upload`, which counts what each resource got (`query resources`).
+- A step uploads through `RenderGraph.Upload`, which counts what each resource got (`query resources`).
 - A C# struct that a shader reads is the twin of a Slang struct. Change both together
   ([Shader Standards](SHADER_STANDARDS.md)).

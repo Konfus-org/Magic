@@ -15,11 +15,11 @@ public readonly record struct RenderFrame
 
     private readonly RenderSteps _renderSteps;
 
-    internal RenderFrame(in Frame frame, int view, DebugView? debugView, RenderSteps renderSteps)
+    internal RenderFrame(in Frame frame, int? view, DebugView? debugView, RenderSteps renderSteps)
     {
         _frame = frame;
         _renderSteps = renderSteps;
-        View = view;
+        OwnView = view;
         DebugView = debugView;
     }
 
@@ -38,7 +38,7 @@ public readonly record struct RenderFrame
     /// <remarks>
     /// A gem keeps what it holds for each view by this.
     /// </remarks>
-    public int View { get; }
+    public int View => OwnView ?? 0;
 
     /// <summary>
     /// The debug view that the window shows in place of the finished picture; null for the finished picture.
@@ -61,16 +61,21 @@ public readonly record struct RenderFrame
     /// Whether an ask or an upload of this step failed in this run, so that the step lacks what it uses.
     /// </summary>
     /// <remarks>
-    /// <see cref="Resources.GpuResources"/> sets it and tells the frame: a failed ask with the name of the gem, and a
-    /// failed upload as uploads that are dropped. A step reads it after its asks and before it records its passes, and
-    /// returns when it is true.
+    /// The render graph sets it and tells the frame: a failed ask with the name of the gem, and a failed upload as
+    /// uploads that are dropped. A step reads it after its asks and before it records its passes, and returns when it
+    /// is true.
     /// </remarks>
     public bool LacksResource => _renderSteps.LacksResource;
 
     /// <summary>
+    /// The view that an ask with this frame gives a resource of its own, or none for what the views share.
+    /// </summary>
+    internal int? OwnView { get; }
+
+    /// <summary>
     /// This frame with no view: an ask with it gives the one resource that the views share.
     /// </summary>
-    public RenderFrame ForAllViews() => new(_frame, 0, DebugView, _renderSteps);
+    public RenderFrame ForAllViews() => new(_frame, null, DebugView, _renderSteps);
 
     /// <summary>
     /// This frame for the view <paramref name="view"/>: an ask with it gives that view's resource, such as a map around

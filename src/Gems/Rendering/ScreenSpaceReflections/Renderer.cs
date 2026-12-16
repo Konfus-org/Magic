@@ -62,8 +62,6 @@ public sealed class Renderer : Disposable, IGem, IRender<SsrRayInputs, SsrRays>,
         MaxPerceptualRoughness = 0.3f,
     };
 
-    private readonly GpuResources _gpu;
-
     private readonly ShaderEntry _rays;
 
     private readonly ShaderEntry _ssr;
@@ -72,9 +70,8 @@ public sealed class Renderer : Disposable, IGem, IRender<SsrRayInputs, SsrRays>,
     /// Makes the gem, and registers its debug view, <c>ScreenSpaceReflections.Raw</c>: the reflected light alone,
     /// which its pass writes in place of the lit picture.
     /// </summary>
-    public Renderer(Assets assets, GpuResources gpu, DebugViews debugViews)
+    public Renderer(Assets assets, DebugViews debugViews)
     {
-        _gpu = gpu;
         Track(debugViews.Register(_rawView));
         _rays = ShaderEntry.Create(assets, "ScreenSpaceReflections/Ssr", "MarchReflectionRays");
         _ssr = ShaderEntry.Create(assets, "ScreenSpaceReflections/Ssr", "AddReflections");
@@ -89,16 +86,16 @@ public sealed class Renderer : Disposable, IGem, IRender<SsrRayInputs, SsrRays>,
         GBuffer gbuffer = input.GBuffer;
         bool hasReflectionLight = input.Reflections is not null;
         // A capture view keeps the light of its environment: a reflection within a reflection costs more than it shows.
-        if (gbuffer.View.CaptureOf is not null || !_gpu.IsReady(frame, _rays, _ssr))
+        if (gbuffer.View.CaptureOf is not null || !graph.IsReady(frame, _rays, _ssr))
             return null;
 
         RenderView view = gbuffer.View;
-        GpuTexture hits = _gpu.GetTransientTexture(
+        GpuTexture hits = graph.GetTexture(
             frame,
             new TextureDescription("SSR hits", view.Size.Width, view.Size.Height, GpuFormat.R16G16Unorm)
         );
-        GpuSampler linear = _gpu.GetSampler(frame, Samplers.LinearClamp);
-        GpuSampler nearest = _gpu.GetSampler(frame, Samplers.NearestClamp);
+        GpuSampler linear = graph.GetSampler(frame, Samplers.LinearClamp);
+        GpuSampler nearest = graph.GetSampler(frame, Samplers.NearestClamp);
         ImageRef environmentVisibility = graph.Write(SurfaceImages.EnvironmentVisibility, view.Size);
         SsrConstants row = CreateRayConstants(gbuffer, hasReflectionLight, linear, nearest) with
         {
@@ -106,7 +103,7 @@ public sealed class Renderer : Disposable, IGem, IRender<SsrRayInputs, SsrRays>,
             EnvironmentVisibility = environmentVisibility,
             Layers = gbuffer.Layers.Id,
         };
-        GpuBuffer constants = _gpu.GetConstants(frame, "SSR ray constants", row);
+        GpuBuffer constants = graph.GetConstants(frame, "SSR ray constants", row);
         if (frame.LacksResource)
             return null;
 
@@ -130,7 +127,7 @@ public sealed class Renderer : Disposable, IGem, IRender<SsrRayInputs, SsrRays>,
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
         GpuTexture lit = gbuffer.Final;
-        GpuTexture source = _gpu.GetTransientTexture(
+        GpuTexture source = graph.GetTexture(
             frame,
             new TextureDescription(
                 "SSR color",
@@ -140,12 +137,12 @@ public sealed class Renderer : Disposable, IGem, IRender<SsrRayInputs, SsrRays>,
                 TextureUsages.Sampled | TextureUsages.CopyDestination
             )
         );
-        GpuSampler linear = _gpu.GetSampler(frame, Samplers.LinearClamp);
+        GpuSampler linear = graph.GetSampler(frame, Samplers.LinearClamp);
         SsrConstants row = CreateRayConstants(
             gbuffer,
             input.Rays.HasReflectionLight,
             linear,
-            _gpu.GetSampler(frame, Samplers.NearestClamp)
+            graph.GetSampler(frame, Samplers.NearestClamp)
         ) with
         {
             ColorTexture = source.Id,
@@ -154,7 +151,7 @@ public sealed class Renderer : Disposable, IGem, IRender<SsrRayInputs, SsrRays>,
             Hits = input.Rays.Hits.Id,
             IsRaw = frame.DebugView == _rawView ? 1u : 0u,
         };
-        GpuBuffer constants = _gpu.GetConstants(frame, "SSR constants", row);
+        GpuBuffer constants = graph.GetConstants(frame, "SSR constants", row);
         if (frame.LacksResource)
             return;
 

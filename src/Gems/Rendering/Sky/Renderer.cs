@@ -4,7 +4,6 @@ using Magic.DeferredRendering;
 using Magic.Ecs.Components;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
@@ -57,8 +56,6 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
     /// </summary>
     private const float FullSunLux = 120000;
 
-    private readonly GpuResources _gpu;
-
     private readonly Assets _assets;
 
     private readonly Handle<Shader> _shader;
@@ -83,9 +80,8 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
     /// </summary>
     private Task<Result<Material>>? _material;
 
-    internal Renderer(Assets assets, GpuResources gpu)
+    internal Renderer(Assets assets)
     {
-        _gpu = gpu;
         _assets = assets;
         _shader = assets.Find<Shader>("Shaders/Sky/ProceduralSky.slang");
         _defaultMaterial = assets.Find<Material>("Materials/Sky.mat");
@@ -93,7 +89,7 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
         {
             Depth = DepthMode.Test,
         };
-        _light = new SkyLight(assets, gpu);
+        _light = new SkyLight(assets);
     }
 
     /// <summary>
@@ -120,16 +116,14 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
     /// made.
     /// </returns>
     public EnvironmentLight? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world) =>
-        TryCreateConstants(frame, world, out SkyConstants constants)
-            ? _light.Render(frame, graph, constants, world.FrameCount)
-            : null;
+        TryCreateConstants(frame, world, out SkyConstants constants) ? _light.Render(frame, graph, constants) : null;
 
     /// <summary>
     /// The draw step: the sky over the view's lit picture, where the prepass found no surface.
     /// </summary>
     public void Render(in RenderFrame frame, RenderGraph graph, in SkyDrawInputs input)
     {
-        if (!_gpu.IsReady(frame, _shaders.Vertex, _shaders.Pixel))
+        if (!graph.IsReady(frame, _shaders.Vertex, _shaders.Pixel))
             return;
 
         if (!TryCreateConstants(frame, input.World, out SkyConstants constants))
@@ -137,7 +131,7 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
 
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
-        GpuBuffer buffer = _gpu.GetConstants(frame, "Sky constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, "Sky constants", constants);
         if (frame.LacksResource)
             return;
 

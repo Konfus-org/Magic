@@ -26,7 +26,7 @@ namespace Magic.DeferredRendering;
 /// dropped and counted, and the log tells the count. A row past the two nearest of its pixel is not drawn. Render
 /// thread, but for the read of the counts.
 /// </remarks>
-internal sealed class Transparency(Assets assets, GpuResources gpu)
+internal sealed class Transparency(Assets assets)
 {
     /// <summary>
     /// The rows of the pool for each pixel of the view.
@@ -142,7 +142,7 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
 
         // The resolve fills the layers and empties the heads, and the compose draws the layers. Without one of them
         // the list is not recorded, so no pass reads layers that the resolve did not fill.
-        if (!gpu.IsReady(frame, _resolve, _copyFarTiles, _layerShaders.Vertex, _layerShaders.Pixel))
+        if (!graph.IsReady(frame, _resolve, _copyFarTiles, _layerShaders.Vertex, _layerShaders.Pixel))
             return gbuffer;
 
         int width = view.Size.Width;
@@ -150,17 +150,17 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
         int tilesX = (width + TileSize - 1) / TileSize;
         int tiles = tilesX * ((height + TileSize - 1) / TileSize);
         long pixels = (long)width * height;
-        GpuBuffer heads = gpu.GetBuffer(frame, new BufferDescription("Transparency heads", pixels * 4));
-        GpuBuffer rows = gpu.GetBuffer(
+        GpuBuffer heads = graph.GetBuffer(frame, new BufferDescription("Transparency heads", pixels * 4));
+        GpuBuffer rows = graph.GetBuffer(
             frame,
             new BufferDescription("Transparency rows", pixels * RowsPerPixel * RowBytes)
         );
-        GpuBuffer counters = gpu.GetBuffer(
+        GpuBuffer counters = graph.GetBuffer(
             frame,
             new BufferDescription("Transparency counters", 16, BufferUsages.Storage | BufferUsages.Readback)
         );
-        GpuBuffer tileCounts = gpu.GetBuffer(frame, new BufferDescription("Transparency tile counts", tiles * 4L));
-        GpuBuffer tileList = gpu.GetBuffer(
+        GpuBuffer tileCounts = graph.GetBuffer(frame, new BufferDescription("Transparency tile counts", tiles * 4L));
+        GpuBuffer tileList = graph.GetBuffer(
             frame,
             new BufferDescription(
                 "Transparency tiles",
@@ -168,7 +168,7 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
                 BufferUsages.Storage | BufferUsages.Indirect
             )
         );
-        GpuBuffer layers = gpu.GetBuffer(
+        GpuBuffer layers = graph.GetBuffer(
             frame,
             new BufferDescription("Transparency layers", pixels * SurfaceImages.TransparentLayers * 4)
         );
@@ -185,8 +185,8 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
             Tiles = tileList.Id,
             Layers = layers.Id,
         };
-        GpuBuffer listConstants = gpu.GetConstants(frame, "Transparency constants", row);
-        gpu.Upload(
+        GpuBuffer listConstants = graph.GetConstants(frame, "Transparency constants", row);
+        graph.Upload(
             tileList,
             [new UInt4(0, 1, 1, 0), new UInt4(6, 0, 0, 0), new UInt4(6, 0, 0, 0), new UInt4(0, 1, 1, 0)]
         );
@@ -214,7 +214,7 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
                 continue;
 
             DrawShaders shaders = GetShaders(batch);
-            GpuState state = gpu.GetState(shaders.Vertex, shaders.Pixel);
+            GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
             if (state == GpuState.Failed)
                 frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its transparency shader was not built.");
 
@@ -238,7 +238,7 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
 
         // What a pass that reads the layers reads, from here on: the passes before this line write them.
         graph.Link(listConstants, rows, tileList, layers, tileCounts);
-        if (isShowingCount && gpu.IsReady(frame, _layerCount.Vertex, _layerCount.Pixel))
+        if (isShowingCount && graph.IsReady(frame, _layerCount.Vertex, _layerCount.Pixel))
         {
             GpuConstants header = new(listConstants.Id);
             graph
@@ -257,7 +257,7 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
         {
             Volatile.Write(ref list.IsReading, true);
             graph.ReadBack(counters, DeferredStage.Lighting);
-            ReadCountsAsync(counters, row.RowCapacity, view.Index, list).FireAndForget();
+            ReadCountsAsync(graph, counters, row.RowCapacity, view.Index, list).FireAndForget();
         }
 
         return hasBatch ? gbuffer with { Layers = listConstants, LayerTiles = tileList } : gbuffer;
@@ -278,7 +278,7 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
             return;
 
         // The layers refract the picture behind them, with the depth of the opaque surfaces, which no layer writes.
-        GpuTexture background = gpu.GetTransientTexture(
+        GpuTexture background = graph.GetTexture(
             frame,
             new TextureDescription(
                 "Transmission background",
@@ -291,8 +291,8 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
         ShadingConstants constants = lit.Constants;
         constants.TransmissionBackground = background.Id;
         constants.TransmissionDepth = gbuffer.Depth.Id;
-        constants.TransmissionSampler = gpu.GetSampler(frame, Samplers.TrilinearClamp).Id;
-        GpuBuffer buffer = gpu.GetConstants(frame, "Layer constants", constants);
+        constants.TransmissionSampler = graph.GetSampler(frame, Samplers.TrilinearClamp).Id;
+        GpuBuffer buffer = graph.GetConstants(frame, "Layer constants", constants);
         if (frame.LacksResource)
             return;
 
@@ -332,6 +332,43 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
     }
 
     /// <summary>
+    /// Reads the counts of the list of the view <paramref name="view"/> after the GPU finishes the frame, and logs the
+    /// fragments that the pool dropped when they change.
+    /// </summary>
+    private static async Task ReadCountsAsync(
+        RenderGraph graph,
+        GpuBuffer counters,
+        uint capacity,
+        int view,
+        ViewList list
+    )
+    {
+        try
+        {
+            Result<ReadOnlyMemory<byte>> read = await graph
+                .ReadBackAsync(counters, 0, 12, CancellationToken.None)
+                .ConfigureAwait(false);
+            if (!read.Ok)
+                return;
+
+            ReadOnlySpan<uint> words = MemoryMarshal.Cast<byte, uint>(read.Value.Span);
+            uint dropped = words[1];
+            if (dropped != 0 && dropped != list.DroppedLogged)
+            {
+                Log.Warn(
+                    $"The transparency list of view {view} dropped {dropped} fragments in a frame: its pool of {capacity} rows was full. The most rows at one pixel were {words[2]}."
+                );
+            }
+
+            list.DroppedLogged = dropped;
+        }
+        finally
+        {
+            Volatile.Write(ref list.IsReading, false);
+        }
+    }
+
+    /// <summary>
     /// The shaders that append a batch's fragments: they test the opaque depth, write none, and draw both sides of a
     /// two-sided material.
     /// </summary>
@@ -356,36 +393,6 @@ internal sealed class Transparency(Assets assets, GpuResources gpu)
         _shaders[key] = shaders;
 
         return shaders;
-    }
-
-    /// <summary>
-    /// Reads the counts of the list of the view <paramref name="view"/> after the GPU finishes the frame, and logs the
-    /// fragments that the pool dropped when they change.
-    /// </summary>
-    private async Task ReadCountsAsync(GpuBuffer counters, uint capacity, int view, ViewList list)
-    {
-        try
-        {
-            Result<ReadOnlyMemory<byte>> read = await gpu.ReadBackAsync(counters, 0, 12, CancellationToken.None)
-                .ConfigureAwait(false);
-            if (!read.Ok)
-                return;
-
-            ReadOnlySpan<uint> words = MemoryMarshal.Cast<byte, uint>(read.Value.Span);
-            uint dropped = words[1];
-            if (dropped != 0 && dropped != list.DroppedLogged)
-            {
-                Log.Warn(
-                    $"The transparency list of view {view} dropped {dropped} fragments in a frame: its pool of {capacity} rows was full. The most rows at one pixel were {words[2]}."
-                );
-            }
-
-            list.DroppedLogged = dropped;
-        }
-        finally
-        {
-            Volatile.Write(ref list.IsReading, false);
-        }
     }
 
     /// <summary>

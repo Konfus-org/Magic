@@ -13,6 +13,10 @@ line. A typed option can omit the `--` at its start.
 
 - `open <path>` opens a project and `headless false` shows a window. Each of them restarts the run.
 - `exit` ends the run.
+- `flush` forgets what the renderers keep from the frames before, such as the history of the anti-aliasing, so that
+  the picture starts again in the next frame. It also frees the memory that the run holds and does not use: the next
+  frame unloads the models, textures and materials on the GPU that the world does not draw with, and then one full
+  garbage collection runs. `wait loaded` waits for it. `query resources` counts the flushes.
 - `save <name>` saves the game, and `load <name>` puts the game back as that save holds it. The save gem adds them
   ([SaveFiles](GEMS.md#savefiles)). A project that does not list the gem has neither.
 - `render-doc [--frames <n>]` captures the next frame, or the next `n` frames, with RenderDoc. The RenderDoc gem adds
@@ -124,7 +128,9 @@ prints the settings of a category or a key, or the value on each entity that the
 - `query world` prints the domains of the world and how many entities it holds.
 - `query gems` prints each gem that the run started.
 - `query gpu` prints the GPU that draws.
-- `query resources` prints what Core keeps on the GPU by name, and the uploads of each resource.
+- `query resources` prints what Core keeps on the GPU by name, the uploads of each resource, for each history if
+  the next frame can read what the last frame wrote (`hasPrevious`), and for each kept texture if its step must fill
+  it again (`isStale`).
 - `query vram` prints the memory that the GPU resources hold, and the bytes of each resource by name, largest first.
 - `query components` prints each component type that the run knows, from Magic and from each loaded gem. It gives
   the name, the type and the default value of each field, and the same for a material and its params. `query domain`

@@ -1,5 +1,4 @@
 using Magic.Ecs;
-using Magic.Graphics.Resources;
 using Magic.Input;
 using Magic.Media;
 using Magic.Platform;
@@ -23,7 +22,6 @@ public sealed class EntryPoint : Disposable, IGem
         App app,
         Assets assets,
         IEcs ecs,
-        GpuResources gpu,
         IInput? input = null,
         IClipboard? clipboard = null
     )
@@ -32,7 +30,7 @@ public sealed class EntryPoint : Disposable, IGem
         ScreenText = new ScreenText();
         DebugUI = new DebugUI(settings, app, ecs, ScreenText, input, clipboard);
         Track(DebugUI);
-        Renderer = new Renderer(assets, gpu);
+        Renderer = new Renderer(assets);
     }
 
     /// <summary>

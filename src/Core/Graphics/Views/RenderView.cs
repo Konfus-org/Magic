@@ -39,12 +39,6 @@ public readonly record struct RenderView
     /// </summary>
     public required float Exposure { get; init; }
 
-    /// <summary>
-    /// Whether the view has no history: its first frame, one after a cut, or one whose <see cref="Index"/> was another
-    /// camera's in the frame before, so what gems keep for it starts again.
-    /// </summary>
-    public required bool IsReset { get; init; }
-
     public required uint FrameCount { get; init; }
 
     /// <summary>

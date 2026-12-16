@@ -112,16 +112,16 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu)
     }
 
     /// <summary>
-    /// Unloads the models that nothing asks for, asks for the pools, and copies the meshes that loaded into them, as
-    /// many as the upload ring holds.
+    /// Unloads each model that nothing asked for in <paramref name="unusedFrames"/> frames, asks for the pools, and
+    /// copies the meshes that loaded into them, as many as the upload ring holds.
     /// </summary>
     /// <remarks>
     /// When a pool was not made, <paramref name="frame"/> lacks a resource, and then draws nothing.
     /// </remarks>
-    public void Update(in RenderFrame frame)
+    public void Update(in RenderFrame frame, uint unusedFrames)
     {
         _frame++;
-        UnloadUnused();
+        UnloadUnused(unusedFrames);
         while (_loaded.TryDequeue(out (ulong Id, Result<LoadedModel> Loaded) done))
         {
             if (done.Loaded.Ok)
@@ -287,15 +287,15 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu)
     }
 
     /// <summary>
-    /// Unloads each model that nothing asked for in <see cref="GpuResources.AssetUnusedFrames"/> frames. A model that
-    /// loads stays until it has loaded.
+    /// Unloads each model that nothing asked for in <paramref name="unusedFrames"/> frames. A model that loads stays
+    /// until it has loaded.
     /// </summary>
-    private void UnloadUnused()
+    private void UnloadUnused(uint unusedFrames)
     {
         _unused.Clear();
         foreach ((ulong id, ModelEntry entry) in _models)
         {
-            if (entry.State != GpuState.Loading && _frame - _asked[id] > GpuResources.AssetUnusedFrames)
+            if (entry.State != GpuState.Loading && _frame - _asked[id] > unusedFrames)
                 _unused.Add(id);
         }
 

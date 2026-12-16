@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
@@ -145,8 +146,6 @@ public sealed class Renderer
 
     private readonly ShadowMapsSettings _settings;
 
-    private readonly GpuResources _gpu;
-
     private readonly DepthShaders _depthShaders;
 
     private readonly ShaderEntry _depthBounds;
@@ -160,6 +159,14 @@ public sealed class Renderer
     private readonly SurfaceShadows _surfaceShadows;
 
     private readonly List<IndirectRange> _proxyRanges = [];
+
+    /// <summary>
+    /// Whether the depth shader of each batch of the world failed, by the index of the batch, as the draw step found
+    /// it in this frame, and whether the depth shaders of the proxies failed.
+    /// </summary>
+    private readonly List<bool> _isFailed = [];
+
+    private bool _isProxyFailed;
 
     /// <summary>
     /// What each view holds of its shadows this frame, by its index.
@@ -179,11 +186,10 @@ public sealed class Renderer
 
     private readonly List<string> _drawConstantNames = [];
 
-    internal Renderer(ShadowMapsSettings settings, Assets assets, GpuResources gpu)
+    internal Renderer(ShadowMapsSettings settings, Assets assets)
     {
         _settings = settings;
-        _gpu = gpu;
-        _surfaceShadows = new SurfaceShadows(assets, gpu);
+        _surfaceShadows = new SurfaceShadows(assets);
         _depthShaders = new DepthShaders(
             assets,
             ShaderEntry.Create(assets, "Shading/Mesh", "DrawMeshVertex", ShaderStage.Vertex)
@@ -208,9 +214,12 @@ public sealed class Renderer
         shadows.Views.Clear();
         shadows.FirstFaces.Clear();
         shadows.Faces.Clear();
-        if (input.World.IsNew)
-            shadows.Generation++;
         shadows.Fitted = default;
+
+        // With nothing that casts a shadow, no light needs a map.
+        if (!HasCasters(input.World.Batches.Span))
+            return default(CasterViews);
+
         // A capture view fits one cascade of its own to its own depth: the camera's cascades hold only the surfaces
         // that the camera sees, and the sun lights a surface outside them unshadowed. It shares the camera's maps of
         // the lights, which do not follow the view (the draw step).
@@ -251,8 +260,19 @@ public sealed class Renderer
             int size = isSpot ? _settings.DirectionalShadowMapSize : _settings.PointShadowMapSize;
             Vector3 position = light.Position;
             float range = light.Range;
-            bool isDrawn = IsDrawn(shadows, slot, light, size, input);
             int faces = isSpot ? 1 : LightViews.CubeFaceCount;
+
+            // The maps of a light are drawn in this frame when one of them does not hold the light as it is now.
+            LightKey key = GetKey(shadows, slot, light, size, input.World);
+            bool isDrawn = false;
+            for (int face = 0; face < faces; face++)
+            {
+                string name = isSpot
+                    ? GetName(_spotNames, "Spot shadow map", index)
+                    : GetName(_pointNames, "Point shadow map", (index * faces) + face);
+                isDrawn |= graph.GetKept(frame, CreateMap(name, size), key).IsStale;
+            }
+
             for (int face = 0; face < faces; face++)
             {
                 (Matrix4x4 viewFromWorld, Matrix4x4 clipFromView) = isSpot
@@ -271,7 +291,7 @@ public sealed class Renderer
                 );
 
                 // The culling gets the view only when its kept map is drawn in this frame.
-                shadows.Faces.Add(new LightFace(view, isDrawn ? shadows.Views.Count : -1));
+                shadows.Faces.Add(new LightFace(view, isDrawn ? shadows.Views.Count : -1, key));
                 if (isDrawn)
                     shadows.Views.Add(view);
             }
@@ -300,21 +320,22 @@ public sealed class Renderer
             : _views[owner].DrawnFrame == frame.Index ? _views[owner]
             : null;
 
-        // With no map of a light, or nothing that casts a shadow, every light is unshadowed. A kept map has no view
-        // in a frame that does not draw it, so the views of the frame do not tell whether there is a map.
+        // With no map of a light, every light is unshadowed. A kept map has no view in a frame that does not draw it,
+        // so the views of the frame do not tell whether there is a map.
         int sunViewCount = shadows.SunViewCount;
         int mapCount = sunViewCount + (lightMaps?.Faces.Count ?? 0);
-        if (mapCount == 0 || !HasCasters(input.World.Batches.Span))
+        if (mapCount == 0)
             return null;
 
-        RenderView view = input.View;
-        GpuSampler sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp);
-        GpuBuffer lightRows = _gpu.GetBuffer(
+        GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
+        GpuBuffer lightRows = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Shadow lights", (long)lights.Length * Marshal.SizeOf<GpuShadowLight>())
         );
 
-        // The maps of the sun's views, the first views, then the map of each face of the lights.
+        // The maps of the sun's views, the first views, then the map of each face of the lights. A kept map whose
+        // pass waits for a shader is drawn again in the next frame, which the render graph tells.
+        FindFailedShaders(frame, graph, input);
         shadows.Maps.Clear();
         for (int i = 0; i < mapCount; i++)
         {
@@ -325,8 +346,9 @@ public sealed class Renderer
                 continue;
             }
 
-            LightFace face = i < sunViewCount ? new LightFace(shadows.Views[i], i) : shadows.Faces[i - sunViewCount];
-            if (!TryDrawShadowView(frame, graph, input, face.View, face.DrawIndex, out GpuTexture map))
+            LightFace face =
+                i < sunViewCount ? new LightFace(shadows.Views[i], i, default) : shadows.Faces[i - sunViewCount];
+            if (!TryDrawShadowView(frame, graph, input, face, out GpuTexture map))
                 return null;
 
             shadows.Maps.Add(map);
@@ -334,29 +356,11 @@ public sealed class Renderer
 
         shadows.DrawnFrame = frame.Index;
 
-        // The kept maps now hold what the views step asked for, when each of their passes ran: a pass whose shaders
-        // still build is left out, so its map is drawn again in the next frame. A map that was drawn without the
-        // proxies, or with them, is drawn again when that changes.
-        bool isWhole = !IsShaderBuilding(frame, input);
-        foreach (ref KeptLight kept in CollectionsMarshal.AsSpan(shadows.Kept))
-        {
-            if (kept.IsAsked && isWhole)
-            {
-                kept.Key = kept.Asked;
-                kept.Frame = new LastRun(view.FrameCount);
-            }
-
-            kept.IsAsked = false;
-        }
-
-        if (shadows.HadProxies != input.Proxies.HasValue)
-        {
-            shadows.HadProxies = input.Proxies.HasValue;
-            shadows.Generation++;
-        }
+        // A map that was drawn without the proxies, or with them, is drawn again when that changes.
+        shadows.HadProxies = input.Proxies.HasValue;
 
         // The row of each clustered light: its cube faces or its spot map, or none.
-        Span<GpuShadowLight> rows = _gpu.Upload<GpuShadowLight>(lightRows, lights.Length);
+        Span<GpuShadowLight> rows = graph.Upload<GpuShadowLight>(lightRows, lights.Length);
         ShadowConstants row = new()
         {
             Sampler = sampler,
@@ -373,7 +377,7 @@ public sealed class Renderer
                 row.FarCasters[i - shadows.FittedCount] = shadows.Maps[i];
         }
 
-        GpuBuffer constants = _gpu.GetConstants(frame, "Shadow constants", row);
+        GpuBuffer constants = graph.GetConstants(frame, "Shadow constants", row);
         if (frame.LacksResource)
             return null;
 
@@ -469,12 +473,15 @@ public sealed class Renderer
         return names[index];
     }
 
+    private static TextureDescription CreateMap(string name, int size) =>
+        new(name, size, size, GpuFormat.D32Sfloat, TextureUsages.DepthTarget | TextureUsages.Sampled);
+
     /// <summary>
-    /// Whether the map of the light in <paramref name="slot"/> is drawn in this frame: when the light, the map's
-    /// size or the instances changed, an instance moved within the light's range, or the map was not asked for in the
-    /// frame before.
+    /// What the map of the light in <paramref name="slot"/> is made from in this frame: the light, the map's size,
+    /// the instances, the count of the frames in which an instance moved within the light's range, and whether the
+    /// proxies are drawn.
     /// </summary>
-    private static bool IsDrawn(ViewShadows shadows, int slot, in GpuLight light, int size, in ShadowInputs input)
+    private static LightKey GetKey(ViewShadows shadows, int slot, in GpuLight light, int size, in GpuWorld world)
     {
         while (shadows.Kept.Count <= slot)
         {
@@ -482,18 +489,19 @@ public sealed class Renderer
         }
 
         ref KeptLight kept = ref CollectionsMarshal.AsSpan(shadows.Kept)[slot];
-        GpuWorld world = input.World;
         Vector3 position = light.Position;
         float range = light.Range;
         if (kept.MovedVersion != world.MovedVersion)
         {
+            // The world tells only where the last move was. A move in a frame that this step missed can be anywhere.
+            bool isMoveMissed = world.MovedVersion - kept.MovedVersion > 1;
             kept.MovedVersion = world.MovedVersion;
             Vector3 nearest = Vector3.Clamp(position, world.MovedMin, world.MovedMax);
-            if (Vector3.DistanceSquared(nearest, position) <= range * range)
+            if (isMoveMissed || Vector3.DistanceSquared(nearest, position) <= range * range)
                 kept.Moves++;
         }
 
-        kept.Asked = new LightKey(
+        return new LightKey(
             position,
             light.Direction,
             range,
@@ -502,43 +510,38 @@ public sealed class Renderer
             world.InstanceCount,
             world.InstancesVersion,
             kept.Moves,
-            shadows.Generation
+            shadows.HadProxies
         );
-        kept.IsAsked = true;
-
-        return kept.Asked != kept.Key || !kept.Frame.IsFrameBefore(input.View.FrameCount);
     }
+
+    private static bool IsFailed(RenderGraph graph, in DrawShaders shaders) =>
+        graph.GetState(shaders.Vertex, shaders.Pixel) == GpuState.Failed;
 
     /// <summary>
     /// The buffer of the view row of the <paramref name="index"/>th shadow view of the step's view. The passes that
     /// fit a cascade write it, and the shadow view's map draws with it.
     /// </summary>
-    private GpuBuffer GetViewRow(in RenderFrame frame, int index) =>
-        _gpu.GetBuffer(
+    private GpuBuffer GetViewRow(in RenderFrame frame, RenderGraph graph, int index) =>
+        graph.GetBuffer(
             frame,
             new BufferDescription(GetName(_viewRowNames, "Shadow view", index), Marshal.SizeOf<GpuView>())
         );
 
     /// <summary>
-    /// Whether a shader of a pass that draws a light's map still builds, so that the frame leaves the pass out of the
-    /// map for now.
+    /// Finds each batch whose depth shader failed, and tells <paramref name="frame"/> that it casts no shadow.
     /// </summary>
     /// <remarks>
-    /// A shader that failed does not build again, so its pass stays out of each map and no map waits for it. It tells
-    /// <paramref name="frame"/> that the batch of that shader casts no shadow.
+    /// A shader that failed does not build again. The draw step records no pass for it, so that no kept map waits for
+    /// a pass that the frame leaves out each time.
     /// </remarks>
-    private bool IsShaderBuilding(in RenderFrame frame, in ShadowDrawInputs input)
+    private void FindFailedShaders(in RenderFrame frame, RenderGraph graph, in ShadowDrawInputs input)
     {
-        bool isBuilding = false;
+        _isFailed.Clear();
         foreach (DrawBatch batch in input.World.Batches.Span)
         {
-            if (!batch.CastsShadows)
-                continue;
-
-            DrawShaders shaders = GetShaders(batch, false);
-            GpuState state = _gpu.GetState(shaders.Vertex, shaders.Pixel);
-            isBuilding |= state == GpuState.Loading;
-            if (state == GpuState.Failed)
+            bool isFailed = batch.CastsShadows && IsFailed(graph, GetShaders(batch, false));
+            _isFailed.Add(isFailed);
+            if (isFailed)
             {
                 frame.Fail(
                     RenderFailure.Shader,
@@ -548,8 +551,8 @@ public sealed class Renderer
             }
         }
 
-        return isBuilding
-            || (input.Proxies is { } proxies && _gpu.GetState(proxies.Vertex, proxies.DepthPixel) == GpuState.Loading);
+        _isProxyFailed =
+            input.Proxies is { } proxies && graph.GetState(proxies.Vertex, proxies.DepthPixel) == GpuState.Failed;
     }
 
     /// <summary>
@@ -572,15 +575,15 @@ public sealed class Renderer
     {
         bool isCapture = view.CaptureOf is not null;
         int sunViewCount = cascadeCount + farCasterCount;
-        if (!_gpu.IsReady(frame, _depthBounds, _setupCascades, _partitionBounds, _tightenCascades))
+        if (!graph.IsReady(frame, _depthBounds, _setupCascades, _partitionBounds, _tightenCascades))
             return;
 
-        GpuBuffer bounds = _gpu.GetBuffer(frame, new BufferDescription("Shadow depth bounds", 2 * sizeof(uint)));
-        GpuBuffer fitted = _gpu.GetBuffer(
+        GpuBuffer bounds = graph.GetBuffer(frame, new BufferDescription("Shadow depth bounds", 2 * sizeof(uint)));
+        GpuBuffer fitted = graph.GetBuffer(
             frame,
             new BufferDescription("Fitted cascades", SunViewCount * Marshal.SizeOf<GpuCullView>())
         );
-        GpuBuffer partitions = _gpu.GetBuffer(
+        GpuBuffer partitions = graph.GetBuffer(
             frame,
             new BufferDescription("Cascade partition bounds", CascadeCount * 6 * sizeof(uint))
         );
@@ -613,7 +616,7 @@ public sealed class Renderer
         for (int i = 0; i < sunViewCount; i++)
         {
             // The same buffer as the one that the view's map draws with (TryDrawShadowView).
-            GpuBuffer viewRow = GetViewRow(frame, i);
+            GpuBuffer viewRow = GetViewRow(frame, graph, i);
             written[i + 1] = viewRow;
             if (i >= cascadeCount)
             {
@@ -633,9 +636,9 @@ public sealed class Renderer
             empty[i] = i % 6 < 3 ? uint.MaxValue : 0u;
         }
 
-        _gpu.Upload(bounds, [uint.MaxValue, 0u]);
-        _gpu.Upload(partitions, empty);
-        GpuBuffer setup = _gpu.GetConstants(frame, "Cascade setup", row);
+        graph.Upload(bounds, [uint.MaxValue, 0u]);
+        graph.Upload(partitions, empty);
+        GpuBuffer setup = graph.GetConstants(frame, "Cascade setup", row);
         if (frame.LacksResource)
             return;
 
@@ -709,38 +712,35 @@ public sealed class Renderer
     private int GetFarCasterMapSize() => _settings.DirectionalShadowMapSize / FarCasterMapShrink;
 
     /// <summary>
-    /// Draws the casters that the culling kept for the <paramref name="index"/>th shadow view into its map: each batch
-    /// that casts shadows with its material's depth, the first clearing the map, then the proxies of the casters, as
-    /// their atlases cut them out, in one pass over the proxy draws of the batches that cast shadows. A kept map
-    /// carries from frame to frame, and with an <paramref name="index"/> of -1 it is not drawn. A map of the sun
-    /// is drawn each frame, with the view row that the GPU wrote (<see cref="AddCascades"/>).
+    /// Draws the casters that the culling kept for the shadow view of <paramref name="face"/> into its map: each
+    /// batch that casts shadows with its material's depth, the first clearing the map, then the proxies of the
+    /// casters, as their atlases cut them out, in one pass over the proxy draws of the batches that cast shadows. A
+    /// kept map carries from frame to frame, and with a draw index of -1 it is not drawn. A map of the sun is drawn
+    /// each frame, with the view row that the GPU wrote (<see cref="AddCascades"/>).
     /// </summary>
     /// <returns>False when the step stops, because an ask of the step failed.</returns>
     private bool TryDrawShadowView(
         in RenderFrame frame,
         RenderGraph graph,
         in ShadowDrawInputs input,
-        in ShadowView shadowView,
-        int index,
+        in LightFace face,
         out GpuTexture map
     )
     {
+        ShadowView shadowView = face.View;
+        int index = face.DrawIndex;
         RenderView view = input.View;
         GpuWorld world = input.World;
         DrawLists draws = input.Draws;
-        TextureDescription description = new(
-            shadowView.Name,
-            shadowView.Size,
-            shadowView.Size,
-            GpuFormat.D32Sfloat,
-            TextureUsages.DepthTarget | TextureUsages.Sampled
-        );
-        map = shadowView.IsSunView ? _gpu.GetTransientTexture(frame, description) : _gpu.GetTexture(frame, description);
+        TextureDescription description = CreateMap(shadowView.Name, shadowView.Size);
+        map = shadowView.IsSunView
+            ? graph.GetTexture(frame, description)
+            : graph.GetKept(frame, description, face.Key).Resource;
         if (index < 0)
             return !frame.LacksResource;
 
         // The draws read the shadow view as their view, and the world; the material's depth needs nothing else.
-        GpuBuffer viewRow = GetViewRow(frame, index);
+        GpuBuffer viewRow = GetViewRow(frame, graph, index);
         DrawConstants constants = new()
         {
             View = viewRow.Id,
@@ -749,7 +749,7 @@ public sealed class Renderer
         };
         if (!shadowView.IsSunView)
         {
-            _gpu.Upload(
+            graph.Upload(
                 viewRow,
                 [
                     GpuView.CreateStill(
@@ -764,7 +764,7 @@ public sealed class Renderer
             );
         }
 
-        GpuBuffer drawConstants = _gpu.GetConstants(
+        GpuBuffer drawConstants = graph.GetConstants(
             frame,
             GetName(_drawConstantNames, "Shadow draw constants", index),
             constants
@@ -779,7 +779,7 @@ public sealed class Renderer
         for (int i = 0; i < batches.Length; i++)
         {
             DrawBatch batch = batches[i];
-            if (!batch.CastsShadows)
+            if (!batch.CastsShadows || _isFailed[i])
                 continue;
 
             TargetLoad load = isCleared ? TargetLoad.Keep : TargetLoad.Clear;
@@ -800,9 +800,6 @@ public sealed class Renderer
                 .DrawBatch(draws, DrawLists.FirstCasterList + index, i, batch);
         }
 
-        if (input.Proxies is not { } proxies)
-            return true;
-
         _proxyRanges.Clear();
         for (int i = 0; i < batches.Length; i++)
         {
@@ -810,30 +807,48 @@ public sealed class Renderer
                 _proxyRanges.Add(draws.GetProxyRange(DrawLists.FirstCasterList + index, i));
         }
 
-        if (_proxyRanges.Count == 0)
-            return true;
-
-        DrawShaders shaders = new(proxies.Vertex, proxies.DepthPixel)
+        if (input.Proxies is { } proxies && !_isProxyFailed && _proxyRanges.Count > 0)
         {
-            Depth = DepthMode.TestAndWrite,
-            Cull = CullMode.None,
-            DepthClamp = shadowView.IsDepthClamped,
-        };
-        graph
-            .Draw(
-                "Shadow map proxies",
-                shaders,
-                new GpuRenderTargets
-                {
-                    Depth = new GpuTarget { Texture = map, Load = isCleared ? TargetLoad.Keep : TargetLoad.Clear },
-                },
-                new GpuConstants(drawConstants.Id, proxies.Table.Id),
-                CullStage.LightViews
-            )
-            .Reads(reads)
-            .Reads(world.Constants)
-            .Reads(proxies.Table)
-            .DrawIndirectCount(draws.ProxyArguments, draws.ProxyCounts, CollectionsMarshal.AsSpan(_proxyRanges));
+            DrawShaders shaders = new(proxies.Vertex, proxies.DepthPixel)
+            {
+                Depth = DepthMode.TestAndWrite,
+                Cull = CullMode.None,
+                DepthClamp = shadowView.IsDepthClamped,
+            };
+            graph
+                .Draw(
+                    "Shadow map proxies",
+                    shaders,
+                    new GpuRenderTargets
+                    {
+                        Depth = new GpuTarget { Texture = map, Load = isCleared ? TargetLoad.Keep : TargetLoad.Clear },
+                    },
+                    new GpuConstants(drawConstants.Id, proxies.Table.Id),
+                    CullStage.LightViews
+                )
+                .Reads(reads)
+                .Reads(world.Constants)
+                .Reads(proxies.Table)
+                .DrawIndirectCount(draws.ProxyArguments, draws.ProxyCounts, CollectionsMarshal.AsSpan(_proxyRanges));
+            isCleared = true;
+        }
+
+        // A map with no caster is cleared with no draw, so that it shows no shadow and a kept map is not stale.
+        if (!isCleared)
+        {
+            graph
+                .Draw(
+                    "Shadow map empty",
+                    GetShaders(default, shadowView.IsDepthClamped),
+                    new GpuRenderTargets
+                    {
+                        Depth = new GpuTarget { Texture = map, Load = TargetLoad.Clear },
+                    },
+                    header,
+                    CullStage.LightViews
+                )
+                .DrawTriangle(Rectangle.Empty);
+        }
 
         return true;
     }
@@ -874,13 +889,13 @@ public sealed class Renderer
     }
 
     /// <summary>
-    /// A face of a point or rect light or the view of a spot light, and its index in the views that the culling gets;
-    /// -1 when its kept map is not drawn in this frame.
+    /// A face of a point or rect light or the view of a spot light, its index in the views that the culling gets,
+    /// which is -1 when its kept map is not drawn in this frame, and what its kept map is made from.
     /// </summary>
-    private readonly record struct LightFace(ShadowView View, int DrawIndex);
+    private readonly record struct LightFace(ShadowView View, int DrawIndex, LightKey Key);
 
     /// <summary>
-    /// What a kept map of a light was drawn with: a change to any of it draws the map again.
+    /// What a kept map of a light is made from: a change to any of it draws the map again.
     /// </summary>
     private readonly record struct LightKey(
         Vector3 Position,
@@ -891,34 +906,14 @@ public sealed class Renderer
         int InstanceCount,
         uint InstancesVersion,
         uint Moves,
-        uint Generation
+        bool HasProxies
     );
 
     /// <summary>
-    /// The kept map of one light.
+    /// What the step counts for the kept map of one light.
     /// </summary>
     private struct KeptLight
     {
-        /// <summary>
-        /// What the map holds; the default before the first draw.
-        /// </summary>
-        public LightKey Key;
-
-        /// <summary>
-        /// What the views step asked the map to hold in this frame.
-        /// </summary>
-        public LightKey Asked;
-
-        /// <summary>
-        /// Whether the views step asked for the map in this frame.
-        /// </summary>
-        public bool IsAsked;
-
-        /// <summary>
-        /// The last frame whose draw step asked for the map.
-        /// </summary>
-        public LastRun Frame;
-
         /// <summary>
         /// The world's count of the frames in which an instance moved, as of the last frame.
         /// </summary>
@@ -945,11 +940,6 @@ public sealed class Renderer
         /// The rows of the sun's cascades that the GPU fits in this frame; none before its pass is ready.
         /// </summary>
         public GpuBuffer Fitted;
-
-        /// <summary>
-        /// Counts what makes each kept map out of date at once: a new world, and proxies that came or went.
-        /// </summary>
-        public uint Generation;
 
         /// <summary>
         /// Whether the last draw step had proxies to draw.

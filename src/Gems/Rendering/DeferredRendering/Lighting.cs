@@ -17,7 +17,7 @@ namespace Magic.DeferredRendering;
 /// <remarks>
 /// Render thread.
 /// </remarks>
-internal sealed class Lighting(Assets assets, GpuResources gpu, DeferredRenderingSettings settings)
+internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings)
 {
     /// <summary>
     /// The table that the rect lights read: Bevy's <c>area_light_luts</c>. Its first layer holds the inverse matrix
@@ -26,7 +26,6 @@ internal sealed class Lighting(Assets assets, GpuResources gpu, DeferredRenderin
     /// </summary>
     private readonly GpuLookupTable _areaLightTable = new(
         assets,
-        gpu,
         "Luts/ltc.ktx2",
         "Area light LUTs",
         "The rect lights give no light"
@@ -63,7 +62,7 @@ internal sealed class Lighting(Assets assets, GpuResources gpu, DeferredRenderin
         // rows of the list.
         ReadOnlySpan<GpuLight> lightList = input.Lights.List.Span;
         bool hasRectLights = !lightList.IsEmpty && lightList[^1].IsRect;
-        GpuTexture? areaLightLuts = hasRectLights ? _areaLightTable.Get(frame) : null;
+        GpuTexture? areaLightLuts = hasRectLights ? _areaLightTable.Get(frame, graph) : null;
 
         // The clusters of the view, and its Lights: the directional light, the ambient light and the cluster tables.
         Clusters clusters = _clusters[view.Index];
@@ -78,21 +77,21 @@ internal sealed class Lighting(Assets assets, GpuResources gpu, DeferredRenderin
         );
         int clusterCount = clusters.ClusterCount;
         int indexCount = Math.Max(clusters.IndexCount, 1);
-        GpuBuffer offsets = gpu.GetBuffer(
+        GpuBuffer offsets = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Cluster offsets and counts", (long)clusterCount * 2 * 16)
         );
-        GpuBuffer indices = gpu.GetBuffer(
+        GpuBuffer indices = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Cluster indices", (long)indexCount * 4)
         );
-        GpuSampler tableSampler = gpu.GetSampler(frame, Samplers.LinearClamp);
+        GpuSampler tableSampler = graph.GetSampler(frame, Samplers.LinearClamp);
         if (frame.LacksResource)
             return null;
 
         // The clusters write their rows in place, so this upload has its own check.
-        Span<UInt4> offsetRows = gpu.Upload<UInt4>(offsets, clusterCount * 2);
-        Span<uint> indexRows = gpu.Upload<uint>(indices, indexCount);
+        Span<UInt4> offsetRows = graph.Upload<UInt4>(offsets, clusterCount * 2);
+        Span<uint> indexRows = graph.Upload<uint>(indices, indexCount);
         if (offsetRows.IsEmpty || indexRows.IsEmpty)
             return null;
 
@@ -128,7 +127,7 @@ internal sealed class Lighting(Assets assets, GpuResources gpu, DeferredRenderin
             lightsRow.DirectionalLightCount = 1;
         }
 
-        GpuBuffer lights = gpu.GetConstants(frame, "View lights", lightsRow);
+        GpuBuffer lights = graph.GetConstants(frame, "View lights", lightsRow);
 
         ShadingImages images = ShadingImages.Read(graph);
         constants = constants with
@@ -150,7 +149,7 @@ internal sealed class Lighting(Assets assets, GpuResources gpu, DeferredRenderin
             Metallic = gbuffer.Metallic.Id,
             Emission = gbuffer.Emission.Id,
         };
-        GpuBuffer buffer = gpu.GetConstants(frame, "Draw constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, "Draw constants", constants);
         if (frame.LacksResource)
             return null;
 

@@ -26,10 +26,7 @@ namespace Magic.Impostors;
 /// model is on the GPU. The culling then sends an instance to its impostor when its bounding sphere is small enough
 /// on screen for the texels of a view of the atlas.
 /// </remarks>
-public sealed class Renderer(Assets assets, GpuResources gpu)
-    : IGem,
-        IRender<GpuWorld, MeshProxies>,
-        IRenderFrom<ImpostorDrawInputs>
+public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxies>, IRenderFrom<ImpostorDrawInputs>
 {
     /// <summary>
     /// The views across the grid: impostor_baker.gd's default frames_root_number.
@@ -58,8 +55,6 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
     /// atlases in the same frame.
     /// </summary>
     private static readonly RenderStage _prepareDraws = new(5);
-
-    private readonly GpuResources _gpu = gpu;
 
     private readonly ShaderEntry _bakeVertex = ShaderEntry.Create(
         assets,
@@ -110,10 +105,13 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
     private readonly List<float> _texels = [];
 
     /// <summary>
-    /// The atlases of each mesh that has them, by the index of the mesh.
+    /// What asks for the atlases of each mesh that has them, by the index of the mesh.
     /// </summary>
-    private readonly Dictionary<int, Atlases> _atlases = [];
+    private readonly Dictionary<int, AtlasDescriptions> _atlases = [];
 
+    /// <summary>
+    /// The atlases of this frame, which each pass that draws an impostor reads.
+    /// </summary>
     private readonly List<GpuResource> _reads = [];
 
     /// <summary>
@@ -129,43 +127,21 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
     private int _meshesVersion = -1;
 
     /// <summary>
-    /// Whether <see cref="_rows"/> changed since they were sent: a bake ended, a mesh came or left, or atlases were
-    /// lost.
+    /// Counts the changes of <see cref="_rows"/>: a bake ended, a mesh came or left, or atlases were lost. The buffers
+    /// of the rows are made from it, so a change sends the rows again.
     /// </summary>
-    private bool _isTableUnsent = true;
+    private int _rowsVersion;
 
     /// <summary>
     /// Bakes the atlases of one mesh that needs them, and gives the table and the draw shaders. Runs once a frame.
     /// </summary>
     public MeshProxies? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        if (!_gpu.IsReady(frame, _drawVertex, _prepassPixel, _depthPixel, _bakeVertex, _mip))
+        if (!graph.IsReady(frame, _drawVertex, _prepassPixel, _depthPixel, _bakeVertex, _mip))
             return null;
 
-        // A new world has other meshes at the indices.
-        if (world.IsNew)
-        {
-            _atlases.Clear();
-            _rows.Clear();
-            _versions.Clear();
-            _meshesVersion = -1;
-            _isTableUnsent = true;
-        }
-
         int meshCount = world.MeshList.Length;
-        GpuBuffer table = _gpu.GetBuffer(
-            frame,
-            BufferDescription.CreateGrowing(
-                "Impostor table",
-                (long)meshCount * Marshal.SizeOf<GpuImpostor>(),
-                minBytes: 64 * Marshal.SizeOf<GpuImpostor>()
-            )
-        );
-        GpuBuffer texels = _gpu.GetBuffer(
-            frame,
-            BufferDescription.CreateGrowing("Impostor texels", (long)meshCount * sizeof(float))
-        );
-        GpuSampler sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp);
+        GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
         if (frame.LacksResource)
             return null;
 
@@ -178,7 +154,7 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
             }
 
             _rows.RemoveRange(meshCount, _rows.Count - meshCount);
-            _isTableUnsent = true;
+            _rowsVersion++;
         }
 
         if (_meshesVersion != world.MeshesVersion)
@@ -189,37 +165,56 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
 
         // Each frame asks for each atlas, so that it is kept. The asks come before the bake, so that a bake that
         // lacks a resource does not let go of the atlases that are baked.
-        foreach ((int mesh, Atlases atlases) in _atlases)
+        _reads.Clear();
+        foreach ((int mesh, AtlasDescriptions descriptions) in _atlases)
         {
-            Atlases kept = GetAtlases(frame, atlases.Descriptions);
+            Atlases atlases = GetAtlases(frame, graph, descriptions);
             if (frame.LacksResource)
                 return null;
 
-            if (kept == atlases)
-                continue;
+            if (!atlases.IsStale && mesh < meshCount)
+            {
+                AddReads(atlases);
 
-            frame.Fail(RenderFailure.Resource, "An impostor's atlases were lost", "they were made again.");
+                continue;
+            }
+
+            // The atlases do not hold their bake, such as after a flush or in a new world, or their mesh is gone.
+            // A mesh that still needs an impostor is baked again.
             _atlases.Remove(mesh);
-            _rows[mesh] = default;
-            _isTableUnsent = true;
+            if (mesh < meshCount)
+                _rows[mesh] = default;
+
+            _rowsVersion++;
         }
 
-        // The bake comes before the reads, so that they hold the atlases that it bakes in this frame: the prepass and
-        // the shadow maps of this frame read them, and the graph orders a pass only by the uses that it declares.
+        // The reads also hold the atlases that the bake makes in this frame: the prepass and the shadow maps of this
+        // frame read them, and the graph orders a pass only by the uses that it declares.
         BakeNext(frame, graph, world, sampler);
         if (frame.LacksResource)
             return null;
 
-        _reads.Clear();
-        foreach (Atlases atlases in _atlases.Values)
-        {
-            _reads.Add(atlases.Albedo);
-            _reads.Add(atlases.NormalDepth);
-            _reads.Add(atlases.Orm);
-        }
+        // The rows go to the GPU while a buffer is stale: when the rows changed, and when a buffer holds none.
+        Kept<GpuBuffer> keptTable = graph.GetKept(
+            frame,
+            BufferDescription.CreateGrowing(
+                "Impostor table",
+                (long)meshCount * Marshal.SizeOf<GpuImpostor>(),
+                minBytes: 64 * Marshal.SizeOf<GpuImpostor>()
+            ),
+            _rowsVersion
+        );
+        Kept<GpuBuffer> keptTexels = graph.GetKept(
+            frame,
+            BufferDescription.CreateGrowing("Impostor texels", (long)meshCount * sizeof(float)),
+            _rowsVersion
+        );
+        if (frame.LacksResource)
+            return null;
 
-        // The rows go to the GPU when they changed, and when a buffer was made again and holds none.
-        if (_isTableUnsent || !_gpu.IsUploaded(table) || !_gpu.IsUploaded(texels))
+        GpuBuffer table = keptTable.Resource;
+        GpuBuffer texels = keptTexels.Resource;
+        if (keptTable.IsStale || keptTexels.IsStale)
         {
             _texels.Clear();
             foreach (GpuImpostor row in _rows)
@@ -227,12 +222,10 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
                 _texels.Add(row.FrameTexels);
             }
 
-            _gpu.Upload(table, CollectionsMarshal.AsSpan(_rows));
-            _gpu.Upload(texels, CollectionsMarshal.AsSpan(_texels));
+            graph.Upload(table, CollectionsMarshal.AsSpan(_rows));
+            graph.Upload(texels, CollectionsMarshal.AsSpan(_texels));
             if (frame.LacksResource)
                 return null;
-
-            _isTableUnsent = false;
         }
 
         // A pass that draws proxies reads the table, and with it the atlases that its rows name.
@@ -300,6 +293,31 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
         );
 
     /// <summary>
+    /// Gets the three atlases of <paramref name="descriptions"/>: the same ones while each frame asks for them. They
+    /// are stale when one of them does not hold its bake.
+    /// </summary>
+    private static Atlases GetAtlases(in RenderFrame frame, RenderGraph graph, in AtlasDescriptions descriptions)
+    {
+        Kept<GpuTexture> albedo = graph.GetKept(frame, descriptions.Albedo);
+        Kept<GpuTexture> normalDepth = graph.GetKept(frame, descriptions.NormalDepth);
+        Kept<GpuTexture> orm = graph.GetKept(frame, descriptions.Orm);
+
+        return new Atlases(
+            albedo.Resource,
+            normalDepth.Resource,
+            orm.Resource,
+            albedo.IsStale || normalDepth.IsStale || orm.IsStale
+        );
+    }
+
+    private void AddReads(in Atlases atlases)
+    {
+        _reads.Add(atlases.Albedo);
+        _reads.Add(atlases.NormalDepth);
+        _reads.Add(atlases.Orm);
+    }
+
+    /// <summary>
     /// Puts the impostor draw of each opaque and masked batch in list <paramref name="list"/> into <c>_ranges</c>.
     /// Returns false when there is none.
     /// </summary>
@@ -334,7 +352,7 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
                 continue;
 
             ShaderEntry pixel = _bakePixel with { TypeArguments = [batch.Material] };
-            GpuState state = _gpu.GetState(pixel);
+            GpuState state = graph.GetState(pixel);
             if (state == GpuState.Failed)
             {
                 // The mesh keeps its own draws, and the meshes after it still bake.
@@ -351,19 +369,18 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
             // version. The names are made here one time, and each frame asks for the atlases with them.
             WorldMesh loaded = world.MeshList.Span[mesh];
             string name = $"{loaded.Version}.{loaded.Index}";
-            Atlases atlases = GetAtlases(
-                frame,
-                new AtlasDescriptions(
-                    CreateAtlasDescription($"Impostor albedo {name}"),
-                    CreateAtlasDescription($"Impostor normal depth {name}"),
-                    CreateAtlasDescription($"Impostor ORM {name}")
-                )
+            AtlasDescriptions descriptions = new(
+                CreateAtlasDescription($"Impostor albedo {name}"),
+                CreateAtlasDescription($"Impostor normal depth {name}"),
+                CreateAtlasDescription($"Impostor ORM {name}")
             );
+            Atlases atlases = GetAtlases(frame, graph, descriptions);
             Bake(frame, graph, world, loaded, use, pixel, atlases);
             if (frame.LacksResource)
                 return;
 
-            _atlases[mesh] = atlases;
+            _atlases[mesh] = descriptions;
+            AddReads(atlases);
             _rows[mesh] = new GpuImpostor
             {
                 Albedo = atlases.Albedo.Id,
@@ -373,7 +390,7 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
                 Frames = Frames,
                 FrameTexels = FrameTexels,
             };
-            _isTableUnsent = true;
+            _rowsVersion++;
 
             return;
         }
@@ -393,7 +410,7 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
         in Atlases atlases
     )
     {
-        GpuTexture depth = _gpu.GetTexture(
+        GpuTexture depth = graph.GetTexture(
             frame,
             new TextureDescription(
                 "Impostor bake depth",
@@ -413,7 +430,7 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
             exposure: 1,
             frameCount: 0
         );
-        GpuBuffer viewRow = _gpu.GetConstants(frame, "Impostor bake view", view);
+        GpuBuffer viewRow = graph.GetConstants(frame, "Impostor bake view", view);
         BakeImpostorConstants row = new()
         {
             View = viewRow.Id,
@@ -421,7 +438,7 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
             Instance = (uint)use.FirstInstance,
             Frames = Frames,
         };
-        GpuBuffer constants = _gpu.GetConstants(frame, "Impostor bake constants", row);
+        GpuBuffer constants = graph.GetConstants(frame, "Impostor bake constants", row);
         if (frame.LacksResource)
             return;
 
@@ -479,17 +496,6 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
     }
 
     /// <summary>
-    /// Gets the three atlases of <paramref name="descriptions"/>: the same ones while each frame asks for them.
-    /// </summary>
-    private Atlases GetAtlases(in RenderFrame frame, in AtlasDescriptions descriptions) =>
-        new(
-            descriptions,
-            _gpu.GetTexture(frame, descriptions.Albedo),
-            _gpu.GetTexture(frame, descriptions.NormalDepth),
-            _gpu.GetTexture(frame, descriptions.Orm)
-        );
-
-    /// <summary>
     /// Forgets the impostor of each index that holds a different mesh than before, or none: the atlases are of the
     /// mesh that left. No frame asks for them again, so they are destroyed.
     /// </summary>
@@ -511,7 +517,7 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
                 continue;
 
             _rows[mesh] = default;
-            _isTableUnsent = true;
+            _rowsVersion++;
         }
     }
 
@@ -525,14 +531,9 @@ public sealed class Renderer(Assets assets, GpuResources gpu)
     );
 
     /// <summary>
-    /// The atlases of one mesh, and the descriptions that ask for them each frame.
+    /// The atlases of one mesh in this frame, and whether one of them does not hold its bake.
     /// </summary>
-    private readonly record struct Atlases(
-        AtlasDescriptions Descriptions,
-        GpuTexture Albedo,
-        GpuTexture NormalDepth,
-        GpuTexture Orm
-    );
+    private readonly record struct Atlases(GpuTexture Albedo, GpuTexture NormalDepth, GpuTexture Orm, bool IsStale);
 }
 
 /// <summary>

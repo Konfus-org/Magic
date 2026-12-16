@@ -102,11 +102,6 @@ public readonly record struct GpuWorld
     public required uint FrameCount { get; init; }
 
     /// <summary>
-    /// Whether the world was replaced, so that what gems keep across frames starts again.
-    /// </summary>
-    public required bool IsNew { get; init; }
-
-    /// <summary>
     /// How each mesh of <see cref="MeshList"/> is drawn, by the index of the mesh: its count of instances, the first of
     /// them, and that instance's batch. Empty for a mesh past the end, which no instance draws.
     /// </summary>

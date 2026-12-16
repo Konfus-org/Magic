@@ -14,7 +14,8 @@
 // - The textures and samplers come from the bindless heap, through the pass's TaaConstants.
 // - TONEMAP is always on. Bevy sets it for an HDR camera, and Magic's lit picture is always HDR.
 // - RESET is a branch on TaaConstants.reset, not a shader def. The shader standards ask for few variants, and the
-//   value is the same for the whole pass.
+//   value is the same for the whole pass. With a reset the view has no history texture, so the size of the history
+//   is read from the target that the pass writes it to.
 // - The depth texture is read as the red channel of a float texture: the heap has no depth texture type.
 // - The reversible tonemap weighs by luminance (GetLuminance of Core/Math.slang), c / (1 + luma), as Karis' "High
 //   Quality Temporal Supersampling" (SIGGRAPH 2014, slide 20) does, which the source cites, not by the largest
@@ -55,6 +56,7 @@ static const float MIN_HISTORY_BLEND_RATE = 0.015; // Minimum blend rate allowed
 public struct TaaConstants
 {
     public TextureRef view_target;
+    // The history that the frame before wrote. No texture when reset is 1.
     public TextureRef history;
     public TextureRef motion;
     public TextureRef depth;
@@ -159,7 +161,8 @@ Output resolve(TaaConstants bindings, float2 uv)
     // the size that the world draws at, which is smaller when the pass upscales.
     let input_size = float2(bindings.view_target.GetSize(0u));
     let texel_size = 1.0 / input_size;
-    let texture_size = float2(bindings.history.GetSize(0u));
+    StorageRef out_history = { bindings.out_history, 0u };
+    let texture_size = float2(out_history.GetSize());
     let is_upscaling = bindings.scale > 1.0;
 
     // Filament's upscaling: the pixel of view_target that holds this pixel of the output. It does not change with
@@ -337,14 +340,14 @@ Output resolve(TaaConstants bindings, float2 uv)
 void ResolveTaa(uint3 thread : SV_DispatchThreadID)
 {
     TaaConstants bindings = LoadConstants<TaaConstants>();
-    uint2 size = bindings.history.GetSize(0u);
+    StorageRef history = { bindings.out_history, 0u };
+    uint2 size = history.GetSize();
     if (any(thread.xy >= size))
         return;
 
     let uv = (float2(thread.xy) + 0.5) / float2(size);
     Output out = resolve(bindings, uv);
     StorageRef view_target = { bindings.out_view_target, 0u };
-    StorageRef history = { bindings.out_history, 0u };
     view_target.Store(thread.xy, out.view_target);
     history.Store(thread.xy, out.history);
 }

@@ -159,10 +159,10 @@ public sealed class GpuMaterials
     }
 
     /// <summary>
-    /// Takes in what loaded, unloads the rows that nothing asks for, writes the default rows of new material shaders,
-    /// packs the rows that changed, and asks for the materials buffer.
+    /// Takes in what loaded, unloads each row that nothing asked for in <paramref name="unusedFrames"/> frames, writes
+    /// the default rows of new material shaders, packs the rows that changed, and asks for the materials buffer.
     /// </summary>
-    internal void Update(in RenderFrame frame, RenderGraph graph)
+    internal void Update(in RenderFrame frame, RenderGraph graph, uint unusedFrames)
     {
         _frame++;
         while (_loaded.TryDequeue(out (ulong Id, Result<Material> Loaded) done))
@@ -186,7 +186,7 @@ public sealed class GpuMaterials
             info = done.Row is null ? ShaderInfo.Failed : info with { Defaults = done.Row };
         }
 
-        UnloadUnused();
+        UnloadUnused(unusedFrames);
         int pending = 0;
         foreach ((MaterialInstance instance, RowEntry row) in _rows)
         {
@@ -532,16 +532,16 @@ public sealed class GpuMaterials
     }
 
     /// <summary>
-    /// Unloads each row that nothing asked for in <see cref="GpuResources.AssetUnusedFrames"/> frames, and each
-    /// material that no row is of. The rows of the failures stay.
+    /// Unloads each row that nothing asked for in <paramref name="unusedFrames"/> frames, and each material that no row
+    /// is of. The rows of the failures stay.
     /// </summary>
-    private void UnloadUnused()
+    private void UnloadUnused(uint unusedFrames)
     {
         _unusedRows.Clear();
         foreach ((MaterialInstance instance, RowEntry row) in _rows)
         {
             bool isFailure = FailureMaterialIds.Contains(instance.Handle.Id);
-            if (!isFailure && _frame - row.Asked > GpuResources.AssetUnusedFrames)
+            if (!isFailure && _frame - row.Asked > unusedFrames)
                 _unusedRows.Add(instance);
         }
 

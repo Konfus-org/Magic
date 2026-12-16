@@ -5,7 +5,6 @@ using Magic.DeferredRendering;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -30,8 +29,8 @@ namespace Magic.SSCMReflections;
 /// view into its face of the cube, in nits; for a camera, it keeps where the camera is, draws the
 /// <c>SSCMReflections.Faces</c> debug view, and counts the pixels that read the cube when no count is on its way. It
 /// reads the count back a few frames later with no stall: while no pixel reads a cube, the gem asks for no capture view
-/// of it and gives no light, so the frame pays nothing for the cube. When pixels need it again, the cube starts over,
-/// so an old cube never shows. Render thread.
+/// of it and gives no light, so the frame pays nothing for the cube. The cube starts over when pixels need it again, and
+/// when the render graph tells that it does not hold the faces, so an old cube never shows. Render thread.
 /// </remarks>
 public sealed class Renderer
     : Disposable,
@@ -100,8 +99,6 @@ public sealed class Renderer
         CreateFaceRotation(-Vector3.UnitX, Vector3.UnitY, -Vector3.UnitZ),
     ];
 
-    private readonly GpuResources _gpu;
-
     private readonly ShaderEntry _copy;
 
     private readonly ShaderEntry _show;
@@ -136,14 +133,13 @@ public sealed class Renderer
     /// <summary>
     /// Makes the gem, and registers its debug view, <c>SSCMReflections.Faces</c>.
     /// </summary>
-    public Renderer(Assets assets, GpuResources gpu, DebugViews debugViews)
+    public Renderer(Assets assets, DebugViews debugViews)
     {
-        _gpu = gpu;
         Track(debugViews.Register(_facesView));
         _copy = ShaderEntry.Create(assets, "SSCMReflections/Cube", "CopyCubeFace");
         _show = ShaderEntry.Create(assets, "SSCMReflections/Cube", "ShowCubeFaces");
         _count = ShaderEntry.Create(assets, "SSCMReflections/Cube", "CountReflectingPixels");
-        _filter = new EnvironmentFilter(assets, gpu, "SSCM reflections", CubeFaceSize, false);
+        _filter = new EnvironmentFilter(assets, "SSCM reflections", CubeFaceSize, false);
         _schedule = CreateSchedule(_filter.Levels);
     }
 
@@ -155,7 +151,7 @@ public sealed class Renderer
     /// </returns>
     public CaptureViews? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        if (!_gpu.IsReady(frame, _copy))
+        if (!graph.IsReady(frame, _copy))
             return null;
 
         if (_captures.Length < _cubes.Count)
@@ -166,7 +162,10 @@ public sealed class Renderer
         {
             CameraCube cube = _cubes[view];
             // A camera that the last frame did not draw is gone.
-            if (!cube.Drawn.IsFrameBefore(world.FrameCount) || !IsNeeded(cube))
+            bool isDrawn = cube.IsDrawn;
+            cube.IsDrawn = false;
+            cube.CapturedFace = -1;
+            if (!isDrawn || !IsNeeded(cube))
                 continue;
 
             cube.CapturedFace = cube.NextFace;
@@ -196,7 +195,7 @@ public sealed class Renderer
         RenderView view = input.View;
         int camera = view.CaptureOf ?? view.Index;
         CameraCube cube = GetCube(camera);
-        GpuTexture environment = _filter.GetEnvironment(frame.ForView(camera));
+        GpuTexture environment = _filter.GetEnvironment(frame.ForView(camera), graph).Resource;
         if (frame.LacksResource)
             return null;
 
@@ -208,9 +207,9 @@ public sealed class Renderer
         }
 
         cube.Position = view.Matrices.Position;
-        cube.Drawn = new LastRun(view.FrameCount);
+        cube.IsDrawn = true;
         Count(frame, graph, input.GBuffer, cube);
-        if (frame.DebugView != _facesView || !_gpu.IsReady(frame, _show))
+        if (frame.DebugView != _facesView || !graph.IsReady(frame, _show))
             return null;
 
         return ShowFaces(frame, graph, view, input.Picture, environment);
@@ -255,12 +254,14 @@ public sealed class Renderer
         );
 
     /// <summary>
-    /// Starts a cube over from its first face: it gives no light until it is whole.
+    /// Starts a cube over from its first face: it gives no light until it is whole. A first face that this frame
+    /// already draws stays.
     /// </summary>
     private static void Restart(CameraCube cube)
     {
-        cube.NextFace = 0;
-        cube.CapturedFace = -1;
+        bool hasFirstFace = cube.CapturedFace == 0;
+        cube.NextFace = hasFirstFace ? 1 : 0;
+        cube.CapturedFace = hasFirstFace ? 0 : -1;
         cube.IsNew = false;
         cube.IsFiltered = false;
         cube.FilterStep = -1;
@@ -282,6 +283,34 @@ public sealed class Renderer
     }
 
     /// <summary>
+    /// Reads the count of <paramref name="pixels"/> after its frame finishes on the GPU.
+    /// </summary>
+    private static async Task ReadCountAsync(RenderGraph graph, CameraCube cube, GpuBuffer pixels)
+    {
+        try
+        {
+            Result<ReadOnlyMemory<byte>> read = await graph
+                .ReadBackAsync(pixels, 0, 4, CancellationToken.None)
+                .ConfigureAwait(false);
+            if (read.Ok)
+            {
+                // Some pixels turn the cube on at once; it turns off only after counts of none in a row, so a view at
+                // the edge does not start the cube over and over.
+                bool hasPixels = MemoryMarshal.Read<uint>(read.Value.Span) > 0;
+                cube.EmptyCounts = hasPixels ? 0 : cube.EmptyCounts + 1;
+                Volatile.Write(
+                    ref cube.IsNeeded,
+                    hasPixels || (Volatile.Read(ref cube.IsNeeded) && cube.EmptyCounts < EmptyCountsToStop)
+                );
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref cube.IsReading, false);
+        }
+    }
+
+    /// <summary>
     /// The light step: the filter of the camera's cube when its last face is new, and the filtered light.
     /// </summary>
     /// <returns>
@@ -299,14 +328,16 @@ public sealed class Renderer
             return null;
 
         CameraCube cube = GetCube(view.Index);
-        if (view.IsReset)
-            Restart(cube);
-
-        if (!IsNeeded(cube) || !_filter.IsReady(frame))
+        if (!IsNeeded(cube))
             return null;
 
-        GpuTexture environment = _filter.GetEnvironment(frame);
-        if (frame.LacksResource)
+        // The graph holds no face after a flush, for a new camera and before the first copy, so the cube starts over,
+        // also while the shaders of the filter build. It also starts over when the filtered light is gone.
+        Kept<GpuTexture> environment = _filter.GetEnvironment(frame, graph);
+        if (environment.IsStale || (cube.IsFiltered && _filter.IsLightStale(frame, graph)))
+            Restart(cube);
+
+        if (!_filter.IsReady(frame, graph) || frame.LacksResource)
             return null;
 
         // A filter that runs ends first; a new cube starts the next.
@@ -317,7 +348,7 @@ public sealed class Renderer
         EnvironmentLight? light = _filter.Render(
             frame,
             graph,
-            environment,
+            environment.Resource,
             step == 0,
             step >= 0 ? _schedule[step] : [],
             DeferredStage.Lighting
@@ -355,14 +386,14 @@ public sealed class Renderer
     private void Count(in RenderFrame frame, RenderGraph graph, in GBuffer gbuffer, CameraCube cube)
     {
         // The buffer holds the count until the host reads it, so a frame counts only when no readback is on its way.
-        if (Volatile.Read(ref cube.IsReading) || !_gpu.IsReady(frame, _count))
+        if (Volatile.Read(ref cube.IsReading) || !graph.IsReady(frame, _count))
             return;
 
-        GpuBuffer pixels = _gpu.GetBuffer(
+        GpuBuffer pixels = graph.GetBuffer(
             frame,
             new BufferDescription("SSCM reflections pixels", 4, BufferUsages.Storage | BufferUsages.Readback)
         );
-        GpuBuffer constants = _gpu.GetConstants(
+        GpuBuffer constants = graph.GetConstants(
             frame,
             "SSCM reflections count constants",
             new NeedConstants
@@ -393,34 +424,7 @@ public sealed class Renderer
             .DispatchOver(gbuffer.View.Size.Width, gbuffer.View.Size.Height);
         Volatile.Write(ref cube.IsReading, true);
         graph.ReadBack(pixels, DeferredStage.Resolve);
-        ReadCountAsync(cube, pixels).FireAndForget();
-    }
-
-    /// <summary>
-    /// Reads the count of <paramref name="pixels"/> after its frame finishes on the GPU.
-    /// </summary>
-    private async Task ReadCountAsync(CameraCube cube, GpuBuffer pixels)
-    {
-        try
-        {
-            Result<ReadOnlyMemory<byte>> read = await _gpu.ReadBackAsync(pixels, 0, 4, CancellationToken.None)
-                .ConfigureAwait(false);
-            if (read.Ok)
-            {
-                // Some pixels turn the cube on at once; it turns off only after counts of none in a row, so a view at
-                // the edge does not start the cube over and over.
-                bool hasPixels = MemoryMarshal.Read<uint>(read.Value.Span) > 0;
-                cube.EmptyCounts = hasPixels ? 0 : cube.EmptyCounts + 1;
-                Volatile.Write(
-                    ref cube.IsNeeded,
-                    hasPixels || (Volatile.Read(ref cube.IsNeeded) && cube.EmptyCounts < EmptyCountsToStop)
-                );
-            }
-        }
-        finally
-        {
-            Volatile.Write(ref cube.IsReading, false);
-        }
+        ReadCountAsync(graph, cube, pixels).FireAndForget();
     }
 
     private void CopyFace(
@@ -464,7 +468,7 @@ public sealed class Renderer
         GpuTexture environment
     )
     {
-        GpuTexture shown = _gpu.GetTransientTexture(
+        GpuTexture shown = graph.GetTexture(
             frame,
             new TextureDescription(
                 "SSCM reflections faces",
@@ -504,9 +508,9 @@ public sealed class Renderer
         public Vector3 Position;
 
         /// <summary>
-        /// The last frame that drew the camera.
+        /// Whether a frame drew the camera since the last capture step.
         /// </summary>
-        public LastRun Drawn;
+        public bool IsDrawn;
 
         /// <summary>
         /// The face that the next frame draws.
@@ -514,7 +518,8 @@ public sealed class Renderer
         public int NextFace;
 
         /// <summary>
-        /// The face of the capture view that the last frame asked for, or -1 after the face step copied it.
+        /// The face of the capture view that the last capture step asked for, or -1 for none and after the face step
+        /// copied it.
         /// </summary>
         public int CapturedFace = -1;
 

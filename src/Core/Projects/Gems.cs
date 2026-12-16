@@ -277,6 +277,20 @@ internal sealed class Gems : Disposable
     [ConsoleQuery("gems", "Prints each gem that the run started, with its version, its author and what it provides")]
     public JsonObject DescribeGems() => new() { ["gems"] = _started.DeepClone() };
 
+    // The renderers forget what they keep, the next frame unloads what the world does not use on the GPU, and the
+    // world frees what it holds and does not use.
+    [ConsoleCommand(
+        "flush",
+        "Forgets what the renderers keep from the frames before, and frees the memory that the run holds and does not use"
+    )]
+    public Task FlushAsync()
+    {
+        _graph.Gpu?.Flush();
+        _worldStep?.UnloadUnused();
+
+        return _world.FlushAsync(CancellationToken.None);
+    }
+
     // Stop the render thread first, so that the gems end on the thread that is the render thread from then on.
     protected override void OnDispose()
     {

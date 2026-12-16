@@ -204,13 +204,16 @@ public sealed class World : Disposable, IEcs, IWorldClock
         if (_serializer is not { } serializer)
             return Result.Failure(NoSaveSerializer);
 
+        long restoreStart = Metrics.WorldLoadDurations.Start();
+
+        // The read makes the script values of the save, which no entity holds until the world is in. It is in the
+        // turn, so that no save and no flush frees them before that.
+        using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         Result<SaveData> read = serializer.Read(bytes);
         if (!read.Ok)
             return Result.Failure(read.Error);
 
         SaveData saved = read.Value;
-        long restoreStart = Metrics.WorldLoadDurations.Start();
-        using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         await _threads.Enter(EngineThread.Game);
         if (_ecs is null)
         {
@@ -586,6 +589,28 @@ public sealed class World : Disposable, IEcs, IWorldClock
         Result second = await OpenAsync(fallback, progress, cancel).ConfigureAwait(false);
         if (!second.Ok)
             Log.Error($"The default domain does not open either: {second.Error}");
+    }
+
+    /// <summary>
+    /// Frees the memory that the run holds and does not use: the script values that no entity holds, then what one
+    /// collection that compacts gives back. Any thread.
+    /// </summary>
+    /// <remarks>
+    /// The script values wait for a load or a save that runs, because no entity holds yet what a load brings. The
+    /// collection waits for the next frame that the render thread draws, which unloads what a flush asked it to
+    /// unload.
+    /// </remarks>
+    internal async Task FlushAsync(CancellationToken cancel)
+    {
+        using (await EnterTurnAsync(cancel).ConfigureAwait(false))
+        {
+            await _threads.Enter(EngineThread.Game);
+            FreeKeptScriptState();
+        }
+
+        await WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
+        await _threads.Enter(EngineThread.Game);
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
 
     private static void RecordLoad(long start, string phase) =>

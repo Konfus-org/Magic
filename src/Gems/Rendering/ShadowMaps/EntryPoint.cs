@@ -1,5 +1,4 @@
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
@@ -20,10 +19,10 @@ public sealed class EntryPoint : Disposable, IGem
     /// shading's base colour, and <c>ShadowMaps.SunVisibility</c>, which the shading draws from the image that the gem
     /// writes.
     /// </summary>
-    public EntryPoint(ShadowMapsSettings settings, Assets assets, GpuResources gpu, DebugViews debugViews)
+    public EntryPoint(ShadowMapsSettings settings, Assets assets, DebugViews debugViews)
     {
         Settings = settings;
-        Renderer = new Renderer(settings, assets, gpu);
+        Renderer = new Renderer(settings, assets);
         Track(debugViews.Register(Renderer.CascadesView));
         Track(debugViews.Register(Renderer.SunVisibilityView));
     }

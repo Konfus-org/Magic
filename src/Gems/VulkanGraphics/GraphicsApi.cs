@@ -215,14 +215,21 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
         return await _readbacks.ReadAsync(buffer.Id, read, offset, bytes, _frames.Current.Serial).ConfigureAwait(false);
     }
 
-    public void Present(in GpuCommands commands)
+    public void Present(in GpuCommands commands, Span<bool> isLeftOut)
     {
         ThrowIfNotOnRender();
         VulkanFrame frame = _frames.Current;
 
         // The frames before used the transient block too, so the frame's first use of it waits for all their work.
-        if (_transients.Place(commands, frame.Index, _recorder.Prepare(commands)))
+        Span<Recording> recordings = _recorder.Prepare(commands);
+        if (_transients.Place(commands, frame.Index, recordings))
             _recorder.WaitForAll(frame.CommandBuffer);
+
+        // A pass that only clears its targets does not write what its draws make.
+        for (int i = 0; i < recordings.Length; i++)
+        {
+            isLeftOut[i] = recordings[i] != Recording.Recorded;
+        }
 
         _barrierCalls.Record(_recorder.Record(frame, commands));
         // The window's image is shown whatever the passes left it as.

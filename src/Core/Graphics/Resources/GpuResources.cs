@@ -18,11 +18,12 @@ namespace Magic.Graphics.Resources;
 /// upload into them.
 /// </summary>
 /// <remarks>
-/// Gems and Core's steps ask it for what they use, in each frame that uses it, and upload through it. It makes and
-/// destroys the resources through the <see cref="IGraphicsApi"/> of the GPU provider, and keeps what each one got.
+/// Core's steps ask it for what they use, in each frame that uses it, and upload through it. The gems ask the
+/// <see cref="RenderGraph"/>, which asks it. It makes and destroys the resources through the
+/// <see cref="IGraphicsApi"/> of the GPU provider, and keeps what each one got.
 /// Call members on the render thread, unless a member says otherwise.
 /// </remarks>
-public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph graph)
+internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph graph)
 {
     /// <summary>
     /// The frames in a row that a copy of an asset on the GPU, such as a model, a texture or a material's row, can go
@@ -32,7 +33,7 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
     /// It is long, so that an asset that leaves the view for a moment does not load again. What asks for an asset
     /// counts the frames in which it could ask.
     /// </remarks>
-    public const int AssetUnusedFrames = 600;
+    public const uint AssetUnusedFrames = 600;
 
     // The frames in a row that a named resource can go unasked for before it is destroyed. They are the frames in
     // which each step could ask.
@@ -52,13 +53,36 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
 
     private readonly Dictionary<uint, Uploads> _textureUploads = [];
 
+    // The histories by name: each texture that a step writes in one frame and reads in the next.
+    private readonly Dictionary<string, History> _histories = [];
+
+    // What each texture that outlives its frame holds, by the id of its handle: the textures of the histories, and
+    // the textures that GetKept gave.
+    private readonly Dictionary<uint, Fill> _fills = [];
+
+    // What each buffer that GetKept gave holds, by the id of its handle.
+    private readonly Dictionary<uint, Fill> _bufferFills = [];
+
     // Held while a resource is made or destroyed, which adds or removes its uploads, and while the query reads the
     // uploads, which can be on a different thread. The render thread changes the counts of a resource without it,
     // because each upload changes them. So the query can read a count of one frame beside a count of the next.
     private readonly Lock _made = new();
 
-    // The count of the frames presented, which is the name of the frame that records now.
-    private ulong _frame;
+    // Whether the GPU provider left out each pass of the frame that is presented, by the index of the pass. It grows
+    // to the most passes of a frame.
+    private bool[] _leftOut = [];
+
+    // The frame of the last flush. What a pass wrote in a frame before it is forgotten.
+    private ulong _flushFrame;
+
+    // The frame of the last flush of each view alone, by the index of the view. It grows to the most views flushed.
+    private ulong[] _viewFlushFrames = [];
+
+    // The count of the flushes, for the query.
+    private int _flushes;
+
+    // Set by a flush that another thread asked for. The render thread flushes before the next frame records.
+    private bool _isFlushAsked;
 
     // The count of the frames presented in which each step could ask for what it keeps.
     private ulong _askFrame;
@@ -70,6 +94,11 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
 
     /// <inheritdoc cref="IGraphicsApi.WindowTarget"/>
     public GpuTexture WindowTarget => api.WindowTarget;
+
+    /// <summary>
+    /// The count of the frames presented, which names the frame that records now.
+    /// </summary>
+    internal ulong Frame { get; private set; }
 
     public TextureDescription GetDescription(GpuTexture texture) => api.GetDescription(texture);
 
@@ -251,13 +280,6 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
     public bool Upload(GpuTexture to, ReadOnlySpan<byte> pixels, int level = 0) => Upload(to, pixels, level, false);
 
     /// <summary>
-    /// Whether an upload went into <paramref name="texture"/> since it was made. A texture that was made again has
-    /// none, so its owner uploads its contents again.
-    /// </summary>
-    public bool IsUploaded(GpuTexture texture) =>
-        _textureUploads.TryGetValue(texture.Id, out Uploads uploads) && uploads.Bytes > 0;
-
-    /// <summary>
     /// Whether an upload went into <paramref name="buffer"/> since it was made. A buffer that was made again, after
     /// frames that did not ask for it, has none, so its owner uploads its contents again.
     /// </summary>
@@ -282,22 +304,54 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
         into = into with { UsedBytes = usedBytes };
     }
 
+    // Gives what an ask made, or tells the frame why its step lacks it.
+    internal static T Take<T>(in RenderFrame frame, Result<T> made)
+        where T : struct
+    {
+        if (made.Ok)
+            return made.Value;
+
+        frame.FailAsk(made.Error);
+
+        return default;
+    }
+
     /// <summary>
     /// What Core keeps on the GPU, as <c>query resources</c> prints it: the count of the named textures, buffers and
-    /// samplers, the uploads of the last frame, and for each resource that got an upload, the bytes of all of them, the
-    /// bytes in the last frame, and for a pool the bytes of it that are in use.
+    /// samplers, the uploads of the last frame, for each resource that got an upload, the bytes of all of them, the
+    /// bytes in the last frame, and for a pool the bytes of it that are in use, and for each history, whether the
+    /// last frame wrote it, so that the next frame can read it.
     /// </summary>
     [ConsoleQuery(
         "resources",
-        "Prints the count of the GPU's named resources, the last frame's uploads, and the bytes that each resource got"
+        "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history"
     )]
     internal JsonObject Describe()
     {
         JsonObject uploads = [];
+        JsonObject histories = [];
+        JsonObject kept = [];
         lock (_made)
         {
             Add(uploads, _bufferUploads);
             Add(uploads, _textureUploads);
+            foreach ((string name, History history) in _histories)
+            {
+                // The frame that records now may have swapped the two already, so the last frame's is either of them.
+                bool isWritten = IsWrittenInFrameBefore(history.Current) || IsWrittenInFrameBefore(history.Previous);
+                histories[name] = new JsonObject { ["hasPrevious"] = isWritten };
+            }
+
+            foreach (Fill fill in _fills.Values)
+            {
+                if (fill.From is not null)
+                    kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
+            }
+
+            foreach (Fill fill in _bufferFills.Values)
+            {
+                kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
+            }
 
             return new JsonObject
             {
@@ -307,6 +361,9 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
                 ["frameUploads"] = _stagedBefore.Count,
                 ["frameUploadBytes"] = _stagedBefore.Bytes,
                 ["uploads"] = uploads,
+                ["histories"] = histories,
+                ["kept"] = kept,
+                ["flushes"] = _flushes,
             };
         }
 
@@ -320,7 +377,7 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
                 JsonObject resource = new()
                 {
                     ["bytes"] = got.Bytes,
-                    ["frameBytes"] = got.Frame + 1 == _frame ? got.FrameBytes : 0,
+                    ["frameBytes"] = got.Frame + 1 == Frame ? got.FrameBytes : 0,
                 };
                 if (got.UsedBytes >= 0)
                     resource["usedBytes"] = got.UsedBytes;
@@ -350,6 +407,64 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
 
     internal Result<GpuTexture> GetTransientTexture(in TextureDescription description, int view) =>
         api.GetTransientTexture(description with { Name = ViewNames.Get(description.Name, view) });
+
+    // The texture of this frame under the name: the one that a history keeps for the next frame, when a step asked
+    // for the previous of the name, else a transient texture.
+    internal Result<GpuTexture> GetFrameTexture(in TextureDescription description, int? view)
+    {
+        string name = ViewNames.Get(description.Name, view ?? 0);
+        if (!_histories.ContainsKey(name))
+            return GetTransientTexture(description, view ?? 0);
+
+        Result<History> history = GetHistory(description with { Name = name }, view);
+
+        return history.Ok ? Result.Success(history.Value.Current) : Result.Failure(history.Error);
+    }
+
+    // The texture under the name, which stays, and whether it lacks what a step makes from madeFrom: it is new, no
+    // pass that ran wrote it since madeFrom changed, or a flush came after the write.
+    internal Result<Kept<GpuTexture>> GetKept<TFrom>(in TextureDescription description, int? view, in TFrom madeFrom)
+        where TFrom : struct, IEquatable<TFrom>
+    {
+        Result<GpuTexture> texture = GetTexture(description, view ?? 0);
+        if (!texture.Ok)
+            return Result.Failure(texture.Error);
+
+        string name = ViewNames.Get(description.Name, view ?? 0);
+        bool isStale = IsStale(_fills, texture.Value.Id, name, view, madeFrom);
+
+        return Result.Success(new Kept<GpuTexture>(texture.Value, isStale));
+    }
+
+    // The buffer under the name, which stays, and whether it lacks what a step makes from madeFrom, as for a texture.
+    internal Result<Kept<GpuBuffer>> GetKept<TFrom>(in BufferDescription description, int? view, in TFrom madeFrom)
+        where TFrom : struct, IEquatable<TFrom>
+    {
+        Result<GpuBuffer> buffer = GetBuffer(description, view ?? 0);
+        if (!buffer.Ok)
+            return Result.Failure(buffer.Error);
+
+        string name = ViewNames.Get(description.Name, view ?? 0);
+        bool isStale = IsStale(_bufferFills, buffer.Value.Id, name, view, madeFrom);
+
+        return Result.Success(new Kept<GpuBuffer>(buffer.Value, isStale));
+    }
+
+    // What the frame before wrote under the name, or none. The first ask makes the history, so the texture of a frame
+    // is kept from that ask on.
+    internal Result<GpuTexture> GetPrevious(in TextureDescription description, int? view)
+    {
+        string name = ViewNames.Get(description.Name, view ?? 0);
+        Result<History> history = GetHistory(description with { Name = name }, view);
+        if (!history.Ok)
+            return Result.Failure(history.Error);
+
+        // The previous texture was the texture of the last frame that asked. It holds that frame's picture only when
+        // that frame is the frame before, and a pass that ran wrote it there.
+        GpuTexture previous = history.Value.Previous;
+
+        return Result.Success(IsWrittenInFrameBefore(previous) ? previous : GpuTexture.None);
+    }
 
     internal Result<GpuBuffer> GetBuffer(in BufferDescription asked, int view = 0)
     {
@@ -407,6 +522,7 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
             return [];
 
         graph.Copy(upload, to, offset, bytes);
+        KeepUpload(_bufferFills, to.Id);
 
         return MemoryMarshal.Cast<byte, T>(upload.Bytes[..bytes]);
     }
@@ -419,8 +535,43 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
 
         pixels.CopyTo(upload.Bytes);
         graph.Copy(upload, to, level);
+        KeepUpload(_fills, to.Id);
 
         return true;
+    }
+
+    /// <summary>
+    /// Forgets what the passes of the frames before drew, so that each step starts again: each ask for a previous
+    /// texture gives none until a frame writes it again. Any thread.
+    /// </summary>
+    /// <remarks>
+    /// On the render thread it holds for the asks that come after it in the frame that records. From another thread
+    /// it holds from the next frame that records.
+    /// </remarks>
+    internal void Flush()
+    {
+        if (!threads.IsCurrent(EngineThread.Render))
+        {
+            Volatile.Write(ref _isFlushAsked, true);
+
+            return;
+        }
+
+        _flushFrame = Frame;
+        _flushes++;
+    }
+
+    /// <summary>
+    /// Forgets what the passes of the frames before drew for the view <paramref name="view"/>, as <see cref="Flush()"/>
+    /// does for all of them, because its index is another camera's from this frame on. What the views share stays.
+    /// </summary>
+    internal void Flush(int view)
+    {
+        ThrowIfNotOnRender();
+        if (_viewFlushFrames.Length <= view)
+            Array.Resize(ref _viewFlushFrames, Math.Max(view + 1, _viewFlushFrames.Length * 2));
+
+        _viewFlushFrames[view] = Frame;
     }
 
     /// <summary>
@@ -433,28 +584,180 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
     /// </remarks>
     internal void Present(in GpuCommands commands)
     {
-        api.Present(commands);
+        int passes = commands.Passes.Length;
+        if (_leftOut.Length < passes)
+            _leftOut = new bool[Math.Max(passes, _leftOut.Length * 2)];
+
+        Span<bool> isLeftOut = _leftOut.AsSpan(0, passes);
+        isLeftOut.Clear();
+        api.Present(commands, isLeftOut);
+        KeepWrites(commands, isLeftOut);
         _stagedBefore = _staged;
         _staged = default;
-        _frame++;
+        Frame++;
+        if (Interlocked.Exchange(ref _isFlushAsked, false))
+            Flush();
+
         if (graph.RenderSteps.HasPausedStep)
             return;
 
         DestroyUnasked(_textures, static (resources, texture) => resources.Destroy(texture));
         DestroyUnasked(_buffers, static (resources, buffer) => resources.Destroy(buffer));
+        foreach ((string name, History history) in _histories)
+        {
+            if (_askFrame - history.Asked >= UnusedFrames)
+                Destroy(name, history);
+        }
+
         _askFrame++;
     }
 
-    // Gives what an ask made, or tells the frame why its step lacks it.
-    private static T Take<T>(in RenderFrame frame, Result<T> made)
-        where T : struct
+    // Whether what a step kept in the frame goes on in this frame: the frame is the one before, with no flush since.
+    internal bool IsFrameBefore(ulong frame) => frame + 1 == Frame && frame >= _flushFrame;
+
+    // Whether a pass that ran wrote the texture of a history in the frame before, with no flush after it.
+    private bool IsWrittenInFrameBefore(GpuTexture texture)
     {
-        if (made.Ok)
-            return made.Value;
+        Fill fill = _fills.GetValueOrDefault(texture.Id);
 
-        frame.FailAsk(made.Error);
+        return !IsStale(fill) && fill.Written + 1 == Frame;
+    }
 
-        return default;
+    // Whether the resource lacks what its step makes: no pass that ran wrote it since its step last changed what it
+    // is made from, a flush came after the write, or the frame of the write left out a pass that writes it. What an
+    // upload gave last holds over a flush: it is the step's own data, which no frame before made.
+    private bool IsStale(in Fill fill)
+    {
+        if (fill.Written is not { } written || fill.Missed >= written)
+            return true;
+
+        ulong flushed = _flushFrame;
+        if (fill.View is { } view && view < _viewFlushFrames.Length)
+            flushed = Math.Max(flushed, _viewFlushFrames[view]);
+
+        return written < flushed && fill.Uploaded != written;
+    }
+
+    // Keeps this frame as the last upload into the kept resource. The copy of the upload is a pass of the frame, so
+    // the frame is also the last write when the pass runs.
+    private void KeepUpload(Dictionary<uint, Fill> fills, uint id)
+    {
+        ref Fill fill = ref CollectionsMarshal.GetValueRefOrNullRef(fills, id);
+        if (!Unsafe.IsNullRef(ref fill))
+            fill.Uploaded = Frame;
+    }
+
+    // Whether the kept resource with the id lacks what a step makes from madeFrom. It keeps madeFrom for the next
+    // ask, and a changed one forgets the write.
+    private bool IsStale<TFrom>(Dictionary<uint, Fill> fills, uint id, string name, int? view, in TFrom madeFrom)
+        where TFrom : struct, IEquatable<TFrom>
+    {
+        if (!fills.ContainsKey(id))
+        {
+            lock (_made)
+            {
+                fills[id] = new Fill(name, view);
+            }
+        }
+
+        // The holder is made one time for each resource, so a frame that changes madeFrom allocates nothing.
+        ref Fill fill = ref CollectionsMarshal.GetValueRefOrNullRef(fills, id);
+        if (fill.From is not MadeFrom<TFrom> from)
+            fill = fill with
+            {
+                From = new MadeFrom<TFrom> { Value = madeFrom },
+                Written = null,
+            };
+        else if (!from.Value.Equals(madeFrom))
+        {
+            from.Value = madeFrom;
+            fill.Written = null;
+        }
+
+        return IsStale(fill);
+    }
+
+    // Keeps this frame as the last write of each resource that outlives its frame and that a pass of the frame wrote,
+    // and as its last missed write when the provider left out a pass that writes it.
+    private void KeepWrites(in GpuCommands commands, ReadOnlySpan<bool> isLeftOut)
+    {
+        if (_fills.Count + _bufferFills.Count == 0)
+            return;
+
+        ReadOnlySpan<GpuPass> passes = commands.Passes.Span;
+        for (int i = 0; i < passes.Length; i++)
+        {
+            foreach (GpuUse use in passes[i].Uses.Span)
+            {
+                if (use.Access.IsWrite())
+                    KeepWrite(use.IsTexture ? _fills : _bufferFills, use.Id, isLeftOut[i]);
+            }
+        }
+    }
+
+    private void KeepWrite(Dictionary<uint, Fill> fills, uint id, bool isLeftOut)
+    {
+        ref Fill fill = ref CollectionsMarshal.GetValueRefOrNullRef(fills, id);
+        if (Unsafe.IsNullRef(ref fill))
+            return;
+
+        if (isLeftOut)
+            fill.Missed = Frame;
+        else
+            fill.Written = Frame;
+    }
+
+    // Gets the history under the description's name, made on the first ask or when the description changes. The
+    // first ask of each frame swaps its two textures, so the texture of the last frame that asked is the previous.
+    private Result<History> GetHistory(in TextureDescription description, int? view)
+    {
+        ThrowIfNotOnRender();
+        string name = description.Name;
+        ref History kept = ref CollectionsMarshal.GetValueRefOrNullRef(_histories, name);
+        if (!Unsafe.IsNullRef(ref kept) && kept.Description == description)
+        {
+            if (kept.Swapped != Frame)
+                kept = kept with { Current = kept.Previous, Previous = kept.Current, Swapped = Frame };
+
+            kept.Asked = _askFrame;
+
+            return Result.Success(kept);
+        }
+
+        if (!Unsafe.IsNullRef(ref kept))
+            Destroy(name, kept);
+
+        // The two swap, so neither name says which one is the previous.
+        Result<GpuTexture> first = Create(description with { Name = $"{name} 1" });
+        Result<GpuTexture> second = first.Ok ? Create(description with { Name = $"{name} 2" }) : first;
+        if (!second.Ok)
+        {
+            if (first.Ok)
+                Destroy(first.Value);
+
+            return Result.Failure($"the {name} was not made: {second.Error}");
+        }
+
+        History made = new(description, first.Value, second.Value, Frame, _askFrame);
+        lock (_made)
+        {
+            _histories[name] = made;
+            _fills[first.Value.Id] = new Fill(name, view);
+            _fills[second.Value.Id] = new Fill(name, view);
+        }
+
+        return Result.Success(made);
+    }
+
+    // The history is a copy, as the entry of its name is gone before the last read of it.
+    private void Destroy(string name, History history)
+    {
+        Destroy(history.Current);
+        Destroy(history.Previous);
+        lock (_made)
+        {
+            _histories.Remove(name);
+        }
     }
 
     // The copy runs before this frame's passes. The provider destroys the old buffer after the frame runs.
@@ -466,8 +769,16 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
             return Result.Failure($"the {description.Name} was not made: {created.Error}");
 
         api.Copy(named.Made, created.Value, Math.Min(named.Description.Bytes, description.Bytes));
-        // The new buffer holds what the old one got, so its uploads carry over.
+        // The new buffer holds what the old one got, so its uploads carry over, and what it holds as a kept buffer.
         _bufferUploads[created.Value.Id] = _bufferUploads[named.Made.Id];
+        if (_bufferFills.TryGetValue(named.Made.Id, out Fill fill))
+        {
+            lock (_made)
+            {
+                _bufferFills[created.Value.Id] = fill;
+            }
+        }
+
         Destroy(named.Made);
         named = new Named<BufferDescription, GpuBuffer>(description, created.Value, _askFrame);
 
@@ -557,6 +868,7 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
         lock (_made)
         {
             _textureUploads.Remove(texture.Id);
+            _fills.Remove(texture.Id);
         }
     }
 
@@ -566,6 +878,7 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
         lock (_made)
         {
             _bufferUploads.Remove(buffer.Id);
+            _bufferFills.Remove(buffer.Id);
         }
     }
 
@@ -586,8 +899,8 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
         if (Unsafe.IsNullRef(ref into))
             return upload;
 
-        if (into.Frame != _frame)
-            into = into with { Frame = _frame, FrameBytes = 0 };
+        if (into.Frame != Frame)
+            into = into with { Frame = Frame, FrameBytes = 0 };
 
         into = into with { Bytes = into.Bytes + bytes, FrameBytes = into.FrameBytes + bytes };
 
@@ -607,6 +920,34 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
     private record struct Named<TDescription, T>(TDescription Description, T Made, ulong Asked);
 
     /// <summary>
+    /// What a texture or a buffer that outlives its frame holds: the view that it is of, or null when the views share
+    /// it, and for a kept one, what its step said that it is made from. Then the last frame in which a pass that ran
+    /// wrote it, or null when none did since that changed, the last frame that left out a pass that writes it, and the
+    /// last frame that uploaded into it.
+    /// </summary>
+    private record struct Fill(
+        string Name,
+        int? View,
+        object? From = null,
+        ulong? Written = null,
+        ulong? Missed = null,
+        ulong? Uploaded = null
+    );
+
+    /// <summary>
+    /// A texture that a step writes in one frame and reads in the next: the texture of the frame that asked last, the
+    /// texture of the frame that asked before it, the frame of their last swap, and the frame that last asked, as a
+    /// count of the frames in which each step could ask.
+    /// </summary>
+    private record struct History(
+        TextureDescription Description,
+        GpuTexture Current,
+        GpuTexture Previous,
+        ulong Swapped,
+        ulong Asked
+    );
+
+    /// <summary>
     /// What a named resource got since it was made: the bytes of all its uploads, the bytes of those of the last
     /// frame that uploaded into it, and for a pool the bytes of it that are in use, else -1.
     /// </summary>
@@ -617,4 +958,13 @@ public sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph 
         long FrameBytes = 0,
         long UsedBytes = -1
     );
+
+    /// <summary>
+    /// Holds what a kept resource is made from, so that the value is compared and set with no boxing.
+    /// </summary>
+    private sealed class MadeFrom<T>
+        where T : struct
+    {
+        public T Value { get; set; }
+    }
 }

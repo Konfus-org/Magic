@@ -62,8 +62,6 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
 
     private readonly GpuCullingSettings _settings;
 
-    private readonly GpuResources _gpu;
-
     private readonly ShaderEntry _cullEarly;
 
     private readonly ShaderEntry _cullLate;
@@ -82,10 +80,9 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
 
     private readonly ShaderEntry _reduceReceivers;
 
-    internal Renderer(GpuCullingSettings settings, GpuResources gpu, Assets assets)
+    internal Renderer(GpuCullingSettings settings, Assets assets)
     {
         _settings = settings;
-        _gpu = gpu;
         _cullEarly = ShaderEntry.Create(assets, "GpuCulling/Cull", "CullInstancesEarly");
         _cullLate = ShaderEntry.Create(assets, "GpuCulling/Cull", "CullInstancesLate");
         _cullLightViews = ShaderEntry.Create(assets, "GpuCulling/Cull", "CullLightViews");
@@ -103,7 +100,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
     public DrawLists? Render(in RenderFrame frame, RenderGraph graph, in CullInputs input)
     {
         if (
-            !_gpu.IsReady(
+            !graph.IsReady(
                 frame,
                 _cullEarly,
                 _cullLate,
@@ -134,7 +131,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         Size pyramidSize = new(GetPreviousPowerOfTwo(view.Size.Width), GetPreviousPowerOfTwo(view.Size.Height));
         int pyramidLevels = TextureDescription.GetFullLevels(pyramidSize.Width, pyramidSize.Height);
         const BufferUsages Indirect = BufferUsages.Storage | BufferUsages.Indirect;
-        GpuBuffer arguments = _gpu.GetBuffer(
+        GpuBuffer arguments = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
                 "Draw arguments",
@@ -142,11 +139,11 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
                 Indirect
             )
         );
-        GpuBuffer counts = _gpu.GetBuffer(
+        GpuBuffer counts = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Draw counts", (long)listCount * batchCount * sizeof(uint), Indirect)
         );
-        GpuBuffer proxyArguments = _gpu.GetBuffer(
+        GpuBuffer proxyArguments = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
                 "Proxy draw arguments",
@@ -154,7 +151,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
                 Indirect
             )
         );
-        GpuBuffer proxyCounts = _gpu.GetBuffer(
+        GpuBuffer proxyCounts = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Proxy draw counts", (long)listCount * batchCount * sizeof(uint), Indirect)
         );
@@ -162,42 +159,43 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
 
         // The keys of a list: one for each draw, then one proxy key for each batch.
         long listKeys = (long)listCount * Math.Max(world.DrawCount + batchCount, 1);
-        GpuBuffer keyCounts = _gpu.GetBuffer(
+        GpuBuffer keyCounts = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Draw key counts", listKeys * sizeof(uint))
         );
-        GpuBuffer keyBases = _gpu.GetBuffer(
+        GpuBuffer keyBases = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Draw key bases", listKeys * sizeof(uint))
         );
-        GpuBuffer kept = _gpu.GetBuffer(
+        GpuBuffer kept = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Kept instances", listSlots * 2 * sizeof(uint))
         );
-        GpuBuffer slots = _gpu.GetBuffer(
+        GpuBuffer slots = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Instance slots", listSlots * sizeof(uint))
         );
-        GpuBuffer workItems = _gpu.GetBuffer(
+        GpuBuffer workItems = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Late work items", ((long)world.InstanceCount + 1) * sizeof(uint))
         );
-        GpuBuffer lateDispatch = _gpu.GetBuffer(
+        GpuBuffer lateDispatch = graph.GetBuffer(
             frame,
             new BufferDescription("Late dispatch", Marshal.SizeOf<LatePreprocessWorkItemIndirectParameters>(), Indirect)
         );
-        GpuBuffer lightFrustums = _gpu.GetBuffer(
+        GpuBuffer lightFrustums = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
                 "Light frustums",
                 (long)Math.Max(lightViewCount, 1) * Marshal.SizeOf<GpuFrustum>()
             )
         );
-        GpuBuffer lightTexels = _gpu.GetBuffer(
+        GpuBuffer lightTexels = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing("Light texels", (long)Math.Max(lightViewCount, 1) * sizeof(float))
         );
-        GpuTexture pyramid = _gpu.GetTexture(
+        // The pyramid stays for the next frame's early culling. It is stale while it does not hold a frame's depth.
+        Kept<GpuTexture> keptPyramid = graph.GetKept(
             frame,
             new TextureDescription(
                 "Depth pyramid",
@@ -208,7 +206,8 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
                 pyramidLevels
             )
         );
-        GpuSampler sampler = _gpu.GetSampler(frame, Samplers.NearestClamp);
+        GpuTexture pyramid = keptPyramid.Resource;
+        GpuSampler sampler = graph.GetSampler(frame, Samplers.NearestClamp);
         if (frame.LacksResource)
             return null;
 
@@ -254,11 +253,11 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         graph.Clear(keyCounts);
         graph.Clear(counts);
 
-        Span<GpuFrustum> frustums = _gpu.Upload<GpuFrustum>(lightFrustums, lightViewCount);
-        Span<float> texels = _gpu.Upload<float>(lightTexels, lightViewCount);
-        GpuBuffer constants = _gpu.GetConstants(frame, "Cull constants", row);
-        _gpu.Upload(workItems, [0u]);
-        _gpu.Upload(lateDispatch, [new LatePreprocessWorkItemIndirectParameters(0, 1, 1)]);
+        Span<GpuFrustum> frustums = graph.Upload<GpuFrustum>(lightFrustums, lightViewCount);
+        Span<float> texels = graph.Upload<float>(lightTexels, lightViewCount);
+        GpuBuffer constants = graph.GetConstants(frame, "Cull constants", row);
+        graph.Upload(workItems, [0u]);
+        graph.Upload(lateDispatch, [new LatePreprocessWorkItemIndirectParameters(0, 1, 1)]);
         if (frame.LacksResource)
             return null;
 
@@ -287,12 +286,12 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         // One group builds the draws of each batch of a list, and one at least.
         uint batchGroups = (uint)Math.Max(batchCount, 1);
 
-        // The early culling, against the last frame's pyramid: none after a reset, so that it occludes nothing.
+        // The early culling, against the last frame's pyramid: none while it is stale, so that it occludes nothing.
         graph
             .Compute(
                 "Cull instances early",
                 _cullEarly,
-                new GpuConstants(constants.Id, view.IsReset ? 0 : pyramid.Id),
+                new GpuConstants(constants.Id, keptPyramid.IsStale ? 0 : pyramid.Id),
                 CullStage.Early
             )
             .Reads(reads)
@@ -418,17 +417,17 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         if (casterViews.IsEmpty)
             return null;
 
-        if (!_gpu.IsReady(frame, _markReceivers, _reduceReceivers))
+        if (!graph.IsReady(frame, _markReceivers, _reduceReceivers))
             return null;
 
-        GpuBuffer masks = _gpu.GetBuffer(
+        GpuBuffer masks = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
                 "Receiver masks",
                 (long)casterViews.Length * ReceiverMaskTexels * sizeof(uint)
             )
         );
-        GpuBuffer matrices = _gpu.GetRows(frame, "Caster view matrices", casterViews);
+        GpuBuffer matrices = graph.GetRows(frame, "Caster view matrices", casterViews);
         ReceiverMaskConstants row = new()
         {
             View = view.Row.Id,
@@ -440,7 +439,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             ViewCount = (uint)casterViews.Length,
             PixelStep = ReceiverPixelStep,
         };
-        GpuBuffer constants = _gpu.GetConstants(frame, "Receiver mask constants", row);
+        GpuBuffer constants = graph.GetConstants(frame, "Receiver mask constants", row);
         if (frame.LacksResource)
             return null;
 

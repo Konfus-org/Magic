@@ -292,7 +292,7 @@ Compiles Slang entry points to SPIR-V for the GPU provider. Provides `IShaderCom
 
 ### VulkanGraphics
 
-The GPU through Vulkan 1.3. Provides `IGraphicsApi`, which only Core calls: a gem asks Core's `GpuResources` for its
+The GPU through Vulkan 1.3. Provides `IGraphicsApi`, which only Core calls: a gem asks the render graph for its
 resources.
 
 In the `.magic` file of a project, list it after the gems that provide the window and the shader compiler. The
@@ -301,12 +301,13 @@ settings of the gem are in `VulkanGraphicsSettings`. `query Window`, `query Rend
 #### Resources
 
 - A shader reads each resource by the id in its handle.
-- Core's `GpuResources` has the gem make a texture or a buffer at the first frame that asks for it by name. It keeps the
-  resource while frames ask for that name with the same description. A different description makes the resource again.
+- Core has the gem make a texture or a buffer at the first frame that asks the render graph for it by name. It keeps
+  the resource while frames ask for that name with the same description. A different description makes the resource
+  again.
 - A buffer that a frame asks for at a different size keeps its contents, as much as fits.
-- `GpuResources` has the gem destroy a texture or a buffer that no frame asked for in its last `UnusedFrames` frames.
-  A gem must ask each frame for all the resources that it reads.
-- `GpuResources` has the gem make a sampler at the first ask for its description. A sampler lives until the gem shuts
+- Core has the gem destroy a texture or a buffer that no frame asked for in a few frames. A gem must ask each frame
+  for all the resources that it reads.
+- Core has the gem make a sampler at the first ask for its description. A sampler lives until the gem shuts
   down.
 - Use the resources and frames only on the render thread. On other threads, the members throw.
 

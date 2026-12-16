@@ -1,5 +1,5 @@
 using Magic.Graphics.Api;
-using Magic.Graphics.Resources;
+using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Utils;
@@ -12,16 +12,15 @@ namespace Magic.DeferredRendering;
 /// <remarks>
 /// A table of layers is 3D too, as Magic's textures have no array kind. A shader reads a layer at the centre of its
 /// slice, where the filter gives the texels of that layer alone. The table loads from the first frame on. The texels
-/// go to the GPU one time, and again only after the texture was made again. Render thread.
+/// go to the GPU one time, and again only when the texture is stale, such as after it was made again. Render thread.
 /// </remarks>
 /// <param name="assets">The assets, which load the table.</param>
-/// <param name="gpu">The resources of the GPU, which hold the texture of the table.</param>
 /// <param name="path">The asset path of the table. Its load starts at once.</param>
 /// <param name="name">The name of the texture of the table.</param>
 /// <param name="failure">
 /// What a frame without the table tells, as <see cref="RenderFrame.Fail"/> takes it.
 /// </param>
-public sealed class GpuLookupTable(Assets assets, GpuResources gpu, string path, string name, string failure)
+public sealed class GpuLookupTable(Assets assets, string path, string name, string failure)
 {
     /// <summary>
     /// The load of the table: the table, or why it did not load.
@@ -38,7 +37,7 @@ public sealed class GpuLookupTable(Assets assets, GpuResources gpu, string path,
     /// <returns>
     /// Null while the table loads, and when the frame cannot have it. The frame then has the failure.
     /// </returns>
-    public GpuTexture? Get(in RenderFrame frame)
+    public GpuTexture? Get(in RenderFrame frame, RenderGraph graph)
     {
         Task<Result<LookupTable>> load = _table;
         if (!load.IsCompleted)
@@ -58,7 +57,7 @@ public sealed class GpuLookupTable(Assets assets, GpuResources gpu, string path,
         }
 
         LookupTable asset = table.Value;
-        GpuTexture texture = gpu.GetTexture(
+        Kept<GpuTexture> texture = graph.GetKept(
             frame.ForAllViews(),
             new TextureDescription(
                 name,
@@ -72,9 +71,9 @@ public sealed class GpuLookupTable(Assets assets, GpuResources gpu, string path,
                 Depth = asset.Depth,
             }
         );
-        if (frame.LacksResource || (!gpu.IsUploaded(texture) && !gpu.Upload(texture, asset.Texels.Span)))
+        if (frame.LacksResource || (texture.IsStale && !graph.Upload(texture.Resource, asset.Texels.Span)))
             return null;
 
-        return texture;
+        return texture.Resource;
     }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -36,6 +37,8 @@ public sealed class RenderGraph
 
     // The most writes of one image in a view: a bit of a uint for each, from 1.
     private const uint MaxWrites = 31;
+
+    private const string NoProvider = "there is no GPU provider.";
 
     // This view's passes in stage order, and in the order recorded inside a stage.
     private readonly List<GpuPass> _passes = [];
@@ -88,7 +91,12 @@ public sealed class RenderGraph
 
     internal RenderGraph(RenderSteps renderSteps) => RenderSteps = renderSteps;
 
-    // The GPU provider whose upload ring the graph uses. Null while no gem provides the GPU.
+    /// <summary>
+    /// The image that the frame shows in the window, or none without a GPU provider.
+    /// </summary>
+    public GpuTexture WindowTarget => Gpu?.WindowTarget ?? default;
+
+    // The resources of the GPU, which the asks of the gems go to. Null while no gem provides the GPU.
     internal GpuResources? Gpu { get; set; }
 
     // The gems' steps, which keep what failed in the frame.
@@ -152,6 +160,254 @@ public sealed class RenderGraph
 
         return new DrawPass(this);
     }
+
+    /// <summary>
+    /// Gets the texture of this frame under the description's name, for the frame's view.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Its contents do not carry from the frame before, so the frame's first pass that uses it writes it. Ask in each
+    /// frame that uses it. The heap id is known at once, to write into constants. Each pass that reads or writes it
+    /// must declare the use.
+    /// </para>
+    /// <para>
+    /// A step that reads in the next frame what it writes now asks for <see cref="GetPrevious"/> of the same
+    /// description. Core then keeps the texture for one more frame.
+    /// </para>
+    /// </remarks>
+    /// <returns>
+    /// No texture when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
+    /// </returns>
+    public GpuTexture GetTexture(in RenderFrame frame, in TextureDescription description) =>
+        TryGetGpu(frame, out GpuResources? gpu)
+            ? GpuResources.Take(frame, gpu.GetFrameTexture(description, frame.OwnView))
+            : default;
+
+    /// <summary>
+    /// Gets what the passes of the frame before wrote into the texture that <see cref="GetTexture"/> gave under the
+    /// description's name, for the frame's view. It gives none when the frame before wrote nothing there.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It gives none for a new name and after a changed description, such as a new size. It also gives none after a
+    /// frame that did not ask, and after a frame that left out a pass that writes the texture, such as a pass whose
+    /// shader builds. A step that gets none starts again from what this frame holds.
+    /// </para>
+    /// <para>
+    /// Core keeps the texture of each frame for the next frame, and tells from the passes that ran if it holds what
+    /// the step wrote. So the step keeps no texture, no swap of two textures and no count of frames.
+    /// </para>
+    /// </remarks>
+    /// <returns>
+    /// No texture when there is none to read, and when it was not made, which it tells the frame
+    /// (<see cref="RenderFrame.LacksResource"/>).
+    /// </returns>
+    public GpuTexture GetPrevious(in RenderFrame frame, in TextureDescription description) =>
+        TryGetGpu(frame, out GpuResources? gpu)
+            ? GpuResources.Take(frame, gpu.GetPrevious(description, frame.OwnView))
+            : default;
+
+    /// <summary>
+    /// Gets the texture under the description's name that stays from frame to frame, for the frame's view, and
+    /// whether the step must fill it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <paramref name="madeFrom"/> is the value that the step makes the contents from, such as the constants of the
+    /// sky for the sky's light. The texture is stale when it is new, after a changed description, when
+    /// <paramref name="madeFrom"/> is not equal to that of the ask before, and after a flush. It stays stale until a
+    /// frame in which each pass that writes it ran. So a step fills the texture in each frame that gives it as stale,
+    /// and a pass that the frame left out, such as a pass whose shader builds, is recorded again in the next frame.
+    /// </para>
+    /// <para>
+    /// An upload fills the texture as a pass does. What an upload gave last is not stale after a flush: it is the
+    /// step's own data, which no frame before made.
+    /// </para>
+    /// <para>
+    /// Ask in each frame that uses the texture. One that no frame asked for in a few frames is destroyed. The step
+    /// keeps no copy of <paramref name="madeFrom"/> and no count of frames.
+    /// </para>
+    /// </remarks>
+    /// <returns>
+    /// No texture, as stale, when it was not made, which it tells the frame
+    /// (<see cref="RenderFrame.LacksResource"/>).
+    /// </returns>
+    public Kept<GpuTexture> GetKept<TFrom>(in RenderFrame frame, in TextureDescription description, in TFrom madeFrom)
+        where TFrom : struct, IEquatable<TFrom>
+    {
+        Result<Kept<GpuTexture>> kept = Gpu is { } gpu
+            ? gpu.GetKept(description, frame.OwnView, madeFrom)
+            : Result.Failure(NoProvider);
+        if (kept.Ok)
+            return kept.Value;
+
+        frame.FailAsk(kept.Error);
+
+        return new Kept<GpuTexture>(default, true);
+    }
+
+    /// <summary>
+    /// Gets a kept texture that is made from nothing that changes while its description stays the same. See
+    /// <see cref="GetKept{TFrom}(in RenderFrame, in TextureDescription, in TFrom)"/>.
+    /// </summary>
+    public Kept<GpuTexture> GetKept(in RenderFrame frame, in TextureDescription description) =>
+        GetKept(frame, description, 0);
+
+    /// <summary>
+    /// Gets the buffer under the description's name that stays from frame to frame, for the frame's view, and whether
+    /// the step must fill it. See <see cref="GetKept{TFrom}(in RenderFrame, in TextureDescription, in TFrom)"/>.
+    /// </summary>
+    /// <remarks>
+    /// An upload fills the buffer as a pass does. A buffer that only changed its size keeps its contents.
+    /// </remarks>
+    /// <returns>
+    /// No buffer, as stale, when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
+    /// </returns>
+    public Kept<GpuBuffer> GetKept<TFrom>(in RenderFrame frame, in BufferDescription description, in TFrom madeFrom)
+        where TFrom : struct, IEquatable<TFrom>
+    {
+        Result<Kept<GpuBuffer>> kept = Gpu is { } gpu
+            ? gpu.GetKept(description, frame.OwnView, madeFrom)
+            : Result.Failure(NoProvider);
+        if (kept.Ok)
+            return kept.Value;
+
+        frame.FailAsk(kept.Error);
+
+        return new Kept<GpuBuffer>(default, true);
+    }
+
+    /// <summary>
+    /// Gets a kept buffer that is made from nothing that changes while its description stays the same. See
+    /// <see cref="GetKept{TFrom}(in RenderFrame, in BufferDescription, in TFrom)"/>.
+    /// </summary>
+    public Kept<GpuBuffer> GetKept(in RenderFrame frame, in BufferDescription description) =>
+        GetKept(frame, description, 0);
+
+    /// <summary>
+    /// Gets the buffer under the description's name, for the frame's view, made on the first ask.
+    /// </summary>
+    /// <remarks>
+    /// While each frame asks with the same description, each ask gives the same buffer. When only the size changes,
+    /// the new buffer gets as much of the old contents as fits, before the frame's passes. A buffer that no frame
+    /// asked for in a few frames is destroyed. A step that must know if the buffer still holds what it filled asks
+    /// for <see cref="GetKept{TFrom}(in RenderFrame, in BufferDescription, in TFrom)"/>.
+    /// </remarks>
+    /// <returns>
+    /// No buffer when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
+    /// </returns>
+    public GpuBuffer GetBuffer(in RenderFrame frame, in BufferDescription description) =>
+        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetBuffer(frame, description) : default;
+
+    /// <summary>
+    /// Gets the sampler for <paramref name="description"/>: the same one for each ask with the same description, in
+    /// each view. It lives until the GPU provider shuts down.
+    /// </summary>
+    /// <returns>
+    /// No sampler when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
+    /// </returns>
+    public GpuSampler GetSampler(in RenderFrame frame, in SamplerDescription description) =>
+        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetSampler(frame, description) : default;
+
+    /// <summary>
+    /// Gets the buffer <paramref name="name"/> of the frame's view with <paramref name="constants"/> in it: the
+    /// constants of a pass.
+    /// </summary>
+    /// <returns>
+    /// No buffer on a failure, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
+    /// </returns>
+    public GpuBuffer GetConstants<T>(in RenderFrame frame, string name, in T constants)
+        where T : unmanaged =>
+        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetConstants(frame, name, constants) : default;
+
+    /// <summary>
+    /// Gets the buffer <paramref name="name"/> of the frame's view with <paramref name="rows"/> in it. The buffer
+    /// grows to hold them. No rows give no buffer.
+    /// </summary>
+    /// <returns>
+    /// No buffer on a failure, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
+    /// </returns>
+    public GpuBuffer GetRows<T>(in RenderFrame frame, string name, ReadOnlySpan<T> rows)
+        where T : unmanaged => TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetRows(frame, name, rows) : default;
+
+    /// <summary>
+    /// Gets the state of all <paramref name="shaders"/>: failed if any failed, loading while any loads, else ready.
+    /// Without a GPU provider, they are failed.
+    /// </summary>
+    /// <remarks>
+    /// Each is asked, so the first ask starts all of their builds.
+    /// </remarks>
+    public GpuState GetState(params ReadOnlySpan<ShaderEntry> shaders) => Gpu?.GetState(shaders) ?? GpuState.Failed;
+
+    /// <summary>
+    /// Whether each of <paramref name="shaders"/> is built, so that a step can record the passes that run them. When
+    /// one of them failed, it tells <paramref name="frame"/> that the gem lacks a shader.
+    /// </summary>
+    /// <remarks>
+    /// A step asks it first, and returns for this frame when the answer is false. The first ask starts the builds.
+    /// While a shader builds, it tells nothing. A step that must tell a shader that builds from one that failed asks
+    /// <see cref="GetState"/>.
+    /// </remarks>
+    public bool IsReady(in RenderFrame frame, params ReadOnlySpan<ShaderEntry> shaders) =>
+        TryGetGpu(frame, out GpuResources? gpu) && gpu.IsReady(frame, shaders);
+
+    /// <summary>
+    /// Copies <paramref name="rows"/> into <paramref name="to"/> at <paramref name="offset"/> bytes, before the
+    /// frame's passes.
+    /// </summary>
+    /// <returns>
+    /// False when the frame has no room for the upload, which it tells the frame
+    /// (<see cref="RenderFrame.LacksResource"/>). Then nothing is copied, and the caller keeps the rows as not sent.
+    /// </returns>
+    public bool Upload<T>(GpuBuffer to, ReadOnlySpan<T> rows, ulong offset = 0)
+        where T : unmanaged => Gpu?.Upload(to, rows, offset) ?? false;
+
+    /// <summary>
+    /// Gets <paramref name="rows"/> rows to write, which are copied into <paramref name="to"/> at
+    /// <paramref name="offset"/> bytes before the frame's passes.
+    /// </summary>
+    /// <remarks>
+    /// Write them before the frame is presented. Zero rows record nothing. When the frame has no room for the upload,
+    /// it gives an empty span and tells the frame (<see cref="RenderFrame.LacksResource"/>), and the caller keeps the
+    /// rows as not sent. A buffer that was not made gets nothing: its ask told the frame.
+    /// </remarks>
+    public Span<T> Upload<T>(GpuBuffer to, int rows, ulong offset = 0)
+        where T : unmanaged => Gpu is { } gpu ? gpu.Upload<T>(to, rows, offset) : [];
+
+    /// <summary>
+    /// Copies <paramref name="pixels"/>, a whole level of the first layer tightly packed, into <paramref name="to"/>'s
+    /// <paramref name="level"/>, before the frame's passes.
+    /// </summary>
+    /// <returns>
+    /// False when the frame has no room for the upload. Then nothing is copied, and the caller keeps the pixels as
+    /// not sent.
+    /// </returns>
+    public bool Upload(GpuTexture to, ReadOnlySpan<byte> pixels, int level = 0) =>
+        Gpu?.Upload(to, pixels, level) ?? false;
+
+    /// <summary>
+    /// Tells how many bytes of <paramref name="pool"/> hold content, for <c>query resources</c>. A pool keeps its
+    /// buffer while a part of it is in use, so the size of the buffer does not show what unloaded.
+    /// </summary>
+    public void ReportUse(GpuBuffer pool, long usedBytes) => Gpu?.ReportUse(pool, usedBytes);
+
+    /// <summary>
+    /// Reads <paramref name="bytes"/> bytes of <paramref name="buffer"/> at <paramref name="offset"/>, as the frame
+    /// that last recorded <see cref="ReadBack(GpuBuffer, RenderStage)"/> of it left them.
+    /// </summary>
+    public Task<Result<ReadOnlyMemory<byte>>> ReadBackAsync(
+        GpuBuffer buffer,
+        long offset,
+        int bytes,
+        CancellationToken cancel
+    ) =>
+        Gpu?.ReadBackAsync(buffer, offset, bytes, cancel)
+        ?? Task.FromResult<Result<ReadOnlyMemory<byte>>>(Result.Failure(NoProvider));
+
+    /// <summary>
+    /// Gets the description that <paramref name="texture"/> was made with.
+    /// </summary>
+    public TextureDescription GetDescription(GpuTexture texture) => Gpu?.GetDescription(texture) ?? default;
 
     /// <summary>
     /// Gets the image of <paramref name="key"/> in this view for a pass to read. Declare it on the pass with
@@ -477,6 +733,18 @@ public sealed class RenderGraph
             Level = level,
         };
 
+    // Gives the GPU's resources, or tells the frame that its step lacks what it asks for.
+    private bool TryGetGpu(in RenderFrame frame, [NotNullWhen(true)] out GpuResources? gpu)
+    {
+        gpu = Gpu;
+        if (gpu is not null)
+            return true;
+
+        frame.FailAsk(NoProvider);
+
+        return false;
+    }
+
     private ImageRef AddWrite(in ImageKey key, Size view, bool isStoring)
     {
         int index = FindImage(key);
@@ -540,7 +808,7 @@ public sealed class RenderGraph
         {
             Result<GpuBuffer> table = Gpu is { } gpu
                 ? gpu.GetBuffer(new BufferDescription("Image table", TableRows * Unsafe.SizeOf<ImageRow>()))
-                : Result.Failure("there is no GPU provider.");
+                : Result.Failure(NoProvider);
             if (!table.Ok)
             {
                 RenderSteps.Fail(RenderFailure.Resource, "Images are not made", table.Error);
@@ -749,13 +1017,7 @@ public sealed class RenderGraph
 
         foreach (GpuUse use in _uses.GetFrom(_openUses).Span)
         {
-            bool isWrite =
-                use.Access
-                is GpuAccess.ShaderWrite
-                    or GpuAccess.ColorTarget
-                    or GpuAccess.DepthTarget
-                    or GpuAccess.CopyDestination;
-            if (isWrite)
+            if (use.Access.IsWrite())
                 return;
         }
 

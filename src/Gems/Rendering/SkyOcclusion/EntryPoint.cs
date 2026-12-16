@@ -1,6 +1,5 @@
 using Magic.DeferredRendering;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
@@ -18,10 +17,10 @@ public sealed class EntryPoint : Disposable, IGem
     /// Makes the gem's parts, and registers its debug view, <c>SkyOcclusion.Visibility</c>, which a renderer's shading
     /// draws from the image that the gem writes.
     /// </summary>
-    public EntryPoint(SkyOcclusionSettings settings, Assets assets, GpuResources gpu, DebugViews debugViews)
+    public EntryPoint(SkyOcclusionSettings settings, Assets assets, DebugViews debugViews)
     {
         Settings = settings;
-        Renderer = new Renderer(settings, assets, gpu);
+        Renderer = new Renderer(settings, assets);
         Track(
             debugViews.Register(
                 new SurfaceDebugView(

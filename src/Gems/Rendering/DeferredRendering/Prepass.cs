@@ -1,7 +1,6 @@
 using Magic.GpuCulling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -17,7 +16,7 @@ namespace Magic.DeferredRendering;
 /// <remarks>
 /// Each batch is one pass of indirect draws, with the draws that the culling kept. Render thread.
 /// </remarks>
-internal sealed class Prepass(Assets assets, GpuResources gpu)
+internal sealed class Prepass(Assets assets)
 {
     private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
         assets,
@@ -56,7 +55,7 @@ internal sealed class Prepass(Assets assets, GpuResources gpu)
     )
     {
         RenderView view = gbuffer.View;
-        GpuBuffer buffer = gpu.GetConstants(frame, "Prepass constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, "Prepass constants", constants);
         if (frame.LacksResource)
             return GpuBuffer.None;
 
@@ -78,7 +77,7 @@ internal sealed class Prepass(Assets assets, GpuResources gpu)
                     continue;
 
                 (DrawShaders shaders, string name) = GetShaders(batch);
-                GpuState state = gpu.GetState(shaders.Vertex, shaders.Pixel);
+                GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
                 if (state == GpuState.Failed)
                     frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its prepass shader was not built.");
 

@@ -39,10 +39,10 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
     public int PendingCount { get; private set; }
 
     /// <summary>
-    /// Takes in what loaded, unloads the textures that nothing asks for, copies the textures that wait, and asks for
-    /// every texture held.
+    /// Takes in what loaded, unloads each texture that nothing asked for in <paramref name="unusedFrames"/> frames,
+    /// copies the textures that wait, and asks for every texture held.
     /// </summary>
-    public void Update()
+    public void Update(uint unusedFrames)
     {
         _frame++;
         while (_loaded.TryDequeue(out (ulong Id, Result<Texture> Loaded) done))
@@ -65,7 +65,7 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
             _renderTextures[done.Id] = (description, GpuTexture.None, _frame);
         }
 
-        UnloadUnused();
+        UnloadUnused(unusedFrames);
         int pending = 0;
         foreach ((ulong id, TextureEntry entry) in _textures)
         {
@@ -189,16 +189,16 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
     }
 
     /// <summary>
-    /// Forgets each texture that nothing asked for in <see cref="GpuResources.AssetUnusedFrames"/> frames. No frame
-    /// then asks <see cref="GpuResources"/> for it, which destroys it. A texture that loads stays until it has loaded.
+    /// Forgets each texture that nothing asked for in <paramref name="unusedFrames"/> frames. No frame then asks
+    /// <see cref="GpuResources"/> for it, which destroys it. A texture that loads stays until it has loaded.
     /// </summary>
-    private void UnloadUnused()
+    private void UnloadUnused(uint unusedFrames)
     {
         _unused.Clear();
         foreach ((ulong id, TextureEntry entry) in _textures)
         {
             bool isLoading = entry.State == GpuState.Loading && entry.Pixels is null;
-            if (!isLoading && _frame - entry.Asked > GpuResources.AssetUnusedFrames)
+            if (!isLoading && _frame - entry.Asked > unusedFrames)
                 _unused.Add(id);
         }
 
@@ -210,7 +210,7 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
         _unused.Clear();
         foreach ((ulong id, (TextureDescription description, GpuTexture _, uint asked)) in _renderTextures)
         {
-            if (description.Name is not null && _frame - asked > GpuResources.AssetUnusedFrames)
+            if (description.Name is not null && _frame - asked > unusedFrames)
                 _unused.Add(id);
         }
 

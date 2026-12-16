@@ -161,7 +161,7 @@ internal sealed class RenderSteps(DebugViews debugViews)
 
         // The debug view is read once, so each step of the frame draws the same one.
         DebugView? debugView = debugViews.ShownView;
-        RenderFrame once = new(frame, 0, debugView, this);
+        RenderFrame once = new(frame, null, debugView, this);
         (int first, int count) = _viewSteps.GetOffsetAndLength(_steps.Count);
         for (int i = 0; i < first; i++)
         {

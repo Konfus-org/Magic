@@ -95,8 +95,10 @@ The talk draws the map one time, offline. The gem draws it again only when one o
 - The camera moved `RedrawDistance` metres or more from where the map was drawn.
 - The world's instances were replaced, their count changed, or one of them moved within the map. An instance that
   moves outside the map, however often, draws nothing again.
+- An instance moved in a frame in which the views step did not run, as the step does not know where it moved.
 - `Size` or `Extent` changed.
-- The map was not drawn or kept in the frame before.
+- A flush came after the last draw of the map. A new world flushes.
+- The last frame that drew the map left out one of its passes, because a shader was not built yet.
 
 Between redraws, the map keeps its heights and its centre.
 

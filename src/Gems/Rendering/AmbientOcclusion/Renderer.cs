@@ -93,8 +93,6 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
     /// </summary>
     private const int BlurPassCount = 2;
 
-    private readonly GpuResources _gpu;
-
     private readonly ShaderEntry _prepareDepths;
 
     private readonly ShaderEntry _generate;
@@ -109,9 +107,8 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
     /// Makes the gem, and registers its debug view, <c>AmbientOcclusion.Raw</c>, which a renderer's shading draws from
     /// the image that the gem writes.
     /// </summary>
-    public Renderer(Assets assets, GpuResources gpu, DebugViews debugViews)
+    public Renderer(Assets assets, DebugViews debugViews)
     {
-        _gpu = gpu;
         Track(
             debugViews.Register(
                 new SurfaceDebugView(
@@ -138,7 +135,7 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
     /// </remarks>
     public void Render(in RenderFrame frame, RenderGraph graph, in GBuffer gbuffer)
     {
-        if (!_gpu.IsReady(frame, _prepareDepths, _generate, _blur, _apply, _surfaces))
+        if (!graph.IsReady(frame, _prepareDepths, _generate, _blur, _apply, _surfaces))
             return;
 
         RenderView view = gbuffer.View;
@@ -149,7 +146,7 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
 
         // The layers lie side by side in one texture. A multiple of 8 keeps them apart in each level of the depths.
         Size stride = new((layer.Width + 7) / 8 * 8, (layer.Height + 7) / 8 * 8);
-        GpuTexture depths = _gpu.GetTransientTexture(
+        GpuTexture depths = graph.GetTexture(
             frame,
             new TextureDescription(
                 "CACAO deinterleaved depths",
@@ -159,15 +156,15 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
                 Levels: DepthMipLevels
             )
         );
-        GpuTexture ping = _gpu.GetTransientTexture(
+        GpuTexture ping = graph.GetTexture(
             frame,
             new TextureDescription("CACAO SSAO ping", stride.Width * 2, stride.Height * 2, GpuFormat.R16G16Unorm)
         );
-        GpuTexture pong = _gpu.GetTransientTexture(
+        GpuTexture pong = graph.GetTexture(
             frame,
             new TextureDescription("CACAO SSAO pong", stride.Width * 2, stride.Height * 2, GpuFormat.R16G16Unorm)
         );
-        GpuTexture output = _gpu.GetTransientTexture(
+        GpuTexture output = graph.GetTexture(
             frame,
             new TextureDescription("Ambient occlusion", half.Width, half.Height, GpuFormat.R8Unorm)
         );
@@ -186,7 +183,7 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
             SsaoBufferPing = ping.Id,
             SsaoBufferPong = pong.Id,
             Output = output.Id,
-            LinearClampSampler = _gpu.GetSampler(frame, Samplers.LinearClamp).Id,
+            LinearClampSampler = graph.GetSampler(frame, Samplers.LinearClamp).Id,
         };
         ImageRef surfaceOcclusion = graph.Write(SurfaceImages.SurfaceOcclusion, view.Size);
         SurfaceOcclusionConstants occlusion = new()
@@ -203,8 +200,8 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
             OcclusionHeight = (uint)half.Height,
             SurfaceOcclusion = surfaceOcclusion,
         };
-        GpuBuffer passConstants = _gpu.GetConstants(frame, "CACAO constants", row);
-        GpuBuffer occlusionConstants = _gpu.GetConstants(frame, "Surface occlusion constants", occlusion);
+        GpuBuffer passConstants = graph.GetConstants(frame, "CACAO constants", row);
+        GpuBuffer occlusionConstants = graph.GetConstants(frame, "Surface occlusion constants", occlusion);
         if (frame.LacksResource)
             return;
 

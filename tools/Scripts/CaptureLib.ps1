@@ -203,6 +203,12 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     $Lights | ForEach-Object { $commands.Add($_) }
     Get-HeldSceneCommands $scene $floor $hasProps | ForEach-Object { $commands.Add($_) }
 
+    # The renderers forget what they keep from the frames before, so that no view carries light over from the view
+    # before it, as in a new load. The camera, the lights and the props are set first, so that each history starts at
+    # the view. `wait loaded` waits for the flush to end.
+    $commands.Add('flush')
+    $commands.Add('wait loaded')
+
     # A view with an opening stops what moves it, opens it while the light floods in, and shuts it before the settle
     # wait, so the rows read the light that is left a few seconds after it shut.
     if (Test-Field $ViewJson 'opening') {

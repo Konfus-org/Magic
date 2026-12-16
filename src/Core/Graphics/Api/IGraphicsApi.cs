@@ -1,5 +1,4 @@
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Utils;
 
@@ -10,9 +9,9 @@ namespace Magic.Graphics.Api;
 /// <see cref="GpuCommands"/> a frame, submitted whole.
 /// </summary>
 /// <remarks>
-/// Only Core calls it. Gems record their work on <see cref="RenderGraph"/> and ask <see cref="GpuResources"/> for
-/// their resources, which keeps each one by name and destroys it when no frame asks for it. Call members on the render
-/// thread, unless a member says otherwise.
+/// Only Core calls it. Gems record their work on <see cref="RenderGraph"/> and ask it for their resources. Core keeps
+/// each one by name and destroys it when no frame asks for it. Call members on the render thread, unless a member says
+/// otherwise.
 /// </remarks>
 public interface IGraphicsApi
 {
@@ -101,5 +100,11 @@ public interface IGraphicsApi
     /// <remarks>
     /// The next frame waits for the frame two before it.
     /// </remarks>
-    void Present(in GpuCommands commands);
+    /// <param name="commands">The frame's passes.</param>
+    /// <param name="isLeftOut">
+    /// Where the provider tells Core which passes wrote nothing, by the index of each pass in
+    /// <paramref name="commands"/>. Each is false at the call. The provider sets true for a pass that it left out of
+    /// the frame, such as a pass whose shaders are not built, and for a draw pass that only cleared its targets.
+    /// </param>
+    void Present(in GpuCommands commands, Span<bool> isLeftOut);
 }

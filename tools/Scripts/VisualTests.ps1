@@ -13,8 +13,8 @@ and the Blender reference reads too, in the view's domain: the one that its proj
    nothing: a reference that is not there, or that was rendered from a scene that has moved on, ends the run before
    Magic starts, and names the views to render again with tools/Scripts/UpdateReferences.ps1.
 2. Magic loads one time for each project and hour, through Screenshot.ps1, and takes every view of it in that load.
-   Before each view and hour it opens the view's domain, sets the lights to the hour, puts the camera at the view
-   and waits for the picture to settle. Its window is at the size of VisualTests.json, so that a run on any display
+   For each view and hour it opens the view's domain when the load does not hold it, sets the lights to the hour,
+   puts the camera at the view, sends `flush` and waits for the picture to settle. Its window is at the size of VisualTests.json, so that a run on any display
    measures the same picture.
    The Quick tier takes the still frames at the view and a burst of frames at each of the two camera angles beside
    it. The Full tier takes the frames of a turn at each speed in VisualTests.json, of the strafe a view asks for,
@@ -434,12 +434,12 @@ function Complete-Load([object] $load, [bool] $isAlone) {
 }
 
 # Magic loads one time for each project, hour and repeat, and takes every view of it in that load: the load is most of
-# the time of a run. Each job after the first opens its view's domain again, because the renderer keeps light in
-# world space from frame to frame, and a domain that opens anew starts with none, as a new load does. The first job
-# opens its view's domain only when that is not the domain that the load itself opened. Each job's commands put the
-# camera at its pose and wait for the picture to settle there. The loads of a run go a few at the same time, the
-# repeats of a load too. The jobs of a load are measured as soon as it ends, a few at the same time, and only their
-# still frames stay, so the disk holds the frames of the loads that go at the same time, and no more.
+# the time of a run. A job opens its view's domain only when that is not the domain that the load holds. The renderer
+# keeps light in world space from frame to frame, so each job's commands send `flush`, after which the renderer starts
+# with none, as a new load does. Each job's commands put the camera at its pose and wait for the picture to settle
+# there. The loads of a run go a few at the same time, the repeats of a load too. The jobs of a load are measured as
+# soon as it ends, a few at the same time, and only their still frames stay, so the disk holds the frames of the loads
+# that go at the same time, and no more.
 $rows = [Collections.Generic.List[object]]::new()
 $results = [Collections.Generic.List[object]]::new()
 $jobs = [Collections.Generic.List[object]]::new()
@@ -460,6 +460,7 @@ try {
             $here = [Collections.Generic.List[object]]::new()
             $lines = [Collections.Generic.List[string]]::new()
             $lastHour = $null
+            $heldDomain = $null
             foreach ($planning in $group.Group) {
                 $each = $planning.View
                 $at = $planning.Hour
@@ -477,10 +478,12 @@ try {
                 }
                 $capture = Get-RunCommands $each $poses[$each.name] $settings $Tier $lights `
                     (Join-Path $work 'stats.json') $changed
-                # `open` returns before the domain is in, so the job's commands wait for it to load and to draw.
+                # `open` returns before the domain is in, so the job's commands wait for it to load and to draw. A job
+                # whose domain the load holds opens nothing.
                 $domain = Get-ViewDomain $each
-                $opens = @(if ($null -ne $lastHour) { "open $domain", 'wait loaded' }
-                    else { Get-OpenCommands $project $domain })
+                $opens = @(if ($null -eq $heldDomain) { Get-OpenCommands $project $domain }
+                    elseif ($domain -ne $heldDomain) { "open $domain", 'wait loaded' })
+                $heldDomain = $domain
                 if ($opens.Count -gt 0) { $lines.AddRange([string[]] ($opens + 'wait drawn')) }
                 $lines.AddRange([string[]] @($capture.Commands))
                 # The last line of each job writes how many warnings and errors Magic has counted in its log so far.

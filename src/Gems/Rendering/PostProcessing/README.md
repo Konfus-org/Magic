@@ -159,7 +159,7 @@ flowchart LR
    0 to 1, so no pixel is pure black. This step is Magic's. It adds no light to the scene.
 
 The exposure buffer of each view lasts across frames. It starts again from 0 stops (Bevy's initial state) when the
-view resets (`RenderView.IsReset`), and when the view's last frame did not record the passes. So a new world takes
+buffer is new, after a flush, and after a frame that left out a pass that writes it. A new world flushes, so it takes
 the exposure of its own first frames.
 
 ## Settings
@@ -203,6 +203,7 @@ one time.
 - The passes are compute passes, in place of full-screen draws. The last upsample of the bloom is in the tonemap pass,
   in place of a draw into the main texture.
 - No metering mask: each pixel has the weight of Bevy's default mask.
+- A step of the auto exposure ends at its target at most. In Bevy, it goes past the target after a long frame.
 - Only the uniform-scale bloom: no `scale` setting. The bloom texture is `R16G16B16A16Sfloat`, as Magic has no
   `Rg11b10Ufloat`.
 - Only the AgX tonemap, with Bevy's default color grading.
