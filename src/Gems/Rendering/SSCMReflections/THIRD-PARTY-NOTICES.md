@@ -6,7 +6,7 @@ The SSCMReflections gem copies no code. It follows the techniques below.
 
 - Source: https://github.com/godotengine/godot.
 - Technique: `ReflectionProbe` with the update mode `UPDATE_ALWAYS`, which draws the world into a cube again each
-  frame. A probe that follows the camera, with no box projection, is the cube of this gem.
+  frame. A probe that follows the camera is the cube of this gem.
 - Licence: MIT.
 
 ## Bevy

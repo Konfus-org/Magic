@@ -187,7 +187,7 @@ view, and the renderer makes the other targets. Each target lives only in the fr
 | `AmbientOcclusion` | Ambient occlusion from the depth and the normal | AMD FidelityFX CACAO |
 | `Sky` | The sky of the sun's direction, behind the world and as a cube, and the diffuse and specular light of the sky cube | Godot `ProceduralSkyMaterial`, Bevy `generate.rs` |
 | `ScreenSpaceReflections` | Reflections of what is on the screen, with the sky's light where a ray misses | Bevy SSR |
-| `SSCMReflections` | A cube of light drawn around each camera, one face a frame, that smooth surfaces reflect where a screen-space ray misses | Godot `ReflectionProbe` (MIT), Bevy's environment filter |
+| `SSCMReflections` | A cube of light drawn around each camera, one face a frame, with the distances to what it shows, that smooth surfaces reflect where a screen-space ray misses | Godot `ReflectionProbe` (MIT), Bevy's environment filter |
 | `SkyOcclusion` | The part of the sky's light that a point sees, from the world's heights seen from above | Assassin's Creed 4 World Ambient Occlusion (talk), xarray-spatial's sky-view factor, XeGTAO's slice integral |
 | `TemporalAntiAliasing` | Anti-aliasing over frames, and upscaling of a picture that the views draw smaller | Bevy TAA, Filament TAA upscaling |
 | `PostProcessing` | The effects of the volumes: the point effects at each surface, the pixel effects on the picture, and auto exposure, bloom and the AgX tonemap | Magic, Bevy |
@@ -322,6 +322,7 @@ place of the picture, and `Final` shows the finished frame:
 | `SkyOcclusion.Visibility` | Data | The part of the sky's diffuse light that reaches each surface, after each gem that writes it: black for none, white for all |
 | `ScreenSpaceReflections.Raw` | Light | The light that the screen-space reflections add at their hits, alone |
 | `SSCMReflections.Faces` | Light | The six faces of the cube of light around each camera, over its picture |
+| `SSCMReflections.Distances` | Data | The distances to what the faces of that cube show, over the picture: near in white, and the sky in black |
 | `Output.BannerFont` | Light | The picture, with one line of the failure banner's font |
 | `Output.Depth` | Data | The distance to the nearest surface, black at `View.DepthViewFar` |
 | `DeferredRendering.Motion` | Data | The motion of each pixel |

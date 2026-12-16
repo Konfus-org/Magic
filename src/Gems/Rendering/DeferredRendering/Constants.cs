@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Worlds;
@@ -77,6 +78,16 @@ public record struct ShadingConstants
     /// The constants of the light of the reflections of smooth surfaces (<see cref="ReflectionLight"/>), 0 for none.
     /// </summary>
     public uint Reflections;
+
+    /// <summary>
+    /// The distances to what the light of the reflections shows (<see cref="ReflectionLight.Distances"/>).
+    /// </summary>
+    public uint ReflectionsDistances;
+
+    /// <summary>
+    /// The point in the world that the light of the reflections was drawn from (<see cref="ReflectionLight.Centre"/>).
+    /// </summary>
+    public Vector3 ReflectionsCentre;
 
     /// <summary>
     /// The perceptual roughness at which the light of the reflections starts to fade into the sky's.

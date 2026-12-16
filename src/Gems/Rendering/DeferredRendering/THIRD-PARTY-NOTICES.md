@@ -391,3 +391,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## The path of a reflection
+
+`ReflectionTrace.slang` and the light that a reflection takes in `PbrFunctions.slang` copy no code. They follow these
+published techniques:
+
+- Morgan McGuire, Mike Mara, Derek Nowrouzezahrai and David Luebke 2017, "Real-Time Global Illumination using
+  Precomputed Light Field Probes": a ray goes through the distances of a probe, and what it reaches is a hit, a miss or
+  unknown.
+- Sébastien Lagarde and Charles de Rousiers 2014, "Moving Frostbite to Physically Based Rendering 3.0", section 4.9.5:
+  the roughness that reads a probe goes by the distances of the surface and of the probe to what the surface reflects.
+- Martin Roberts 2018, "The Unreasonable Effectiveness of Quasirandom Sequences": the R2 sequence, which spreads the
+  paths of a pixel.

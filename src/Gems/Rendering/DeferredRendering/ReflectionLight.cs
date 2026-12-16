@@ -1,3 +1,6 @@
+using System.Numerics;
+using Magic.Graphics.Api;
+
 namespace Magic.DeferredRendering;
 
 /// <summary>
@@ -7,6 +10,8 @@ namespace Magic.DeferredRendering;
 /// <paramref name="MaxPerceptualRoughness"/>.
 /// </summary>
 /// <remarks>
+/// A surface follows its reflection through the distances, and takes the light of what the path meets. Where the path
+/// goes behind what the light shows, the surface keeps the specular light of <see cref="EnvironmentLight"/>.
 /// The light holds what covers the sky, so the sky occlusion does not dim it. The ambient occlusion's specular
 /// occlusion does, as the light comes from one point and does not hold the contacts of each surface. Only the part that
 /// the screen-space reflections leave reaches the surface: the alpha of
@@ -14,6 +19,11 @@ namespace Magic.DeferredRendering;
 /// itself.
 /// </remarks>
 /// <param name="Light">The filtered light, with no diffuse map.</param>
+/// <param name="Distances">
+/// The distances in metres from <paramref name="Centre"/> to what the light shows: six faces side by side, in the order
+/// and with the texels of level 0 of the light without its border. The sky is at 65504 m, the most of a half float.
+/// </param>
+/// <param name="Centre">The point in the world that the light was drawn from.</param>
 /// <param name="FadePerceptualRoughness">
 /// The perceptual roughness at which the light starts to fade into the sky's.
 /// </param>
@@ -22,6 +32,8 @@ namespace Magic.DeferredRendering;
 /// </param>
 public readonly record struct ReflectionLight(
     EnvironmentLight Light,
+    GpuTexture Distances,
+    Vector3 Centre,
     float FadePerceptualRoughness,
     float MaxPerceptualRoughness
 );

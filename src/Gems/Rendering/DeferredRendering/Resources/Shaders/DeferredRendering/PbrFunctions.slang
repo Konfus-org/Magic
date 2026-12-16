@@ -14,7 +14,8 @@
 //   shadow, so this is Magic's own.
 // - The sky's diffuse light is scaled by how much of the sky the point sees.
 // - A gem's light of the reflections (ReflectionLight.cs) replaces the sky's specular light on smooth surfaces. The
-//   sky occlusion does not dim it, as it holds what covers the sky.
+//   sky occlusion does not dim it, as it holds what covers the sky. Each surface follows its reflection through the
+//   distances of that light (ReflectionTrace.slang), and keeps the sky's light where the path is hidden.
 // - The view, the lights and the features are passed in, as Magic reads them from the heap.
 module "DeferredRendering/PbrFunctions";
 import Core.Heap;
@@ -23,6 +24,7 @@ import View.View;
 import DeferredRendering.Lights;
 import DeferredRendering.PbrLighting;
 import DeferredRendering.EnvironmentLight;
+import DeferredRendering.ReflectionTrace;
 import DeferredRendering.LightVisibility;
 import DeferredRendering.Transmission;
 
@@ -65,6 +67,9 @@ public struct LightingFeatures
     // The light of the reflections of smooth surfaces, and the perceptual roughness at which it starts to fade into
     // the sky's and at which it is gone (ReflectionLight.cs).
     public EnvironmentMapRef reflections;
+    // The distances to what that light shows, and the point that they are from (ReflectionTrace.slang).
+    public TextureRef reflections_distances;
+    public float3 reflections_centre;
     public float reflections_fade_roughness;
     public float reflections_max_roughness;
 }
@@ -96,6 +101,10 @@ public float3 calculate_F0(float3 base_color, float metallic, float3 reflectance
 {
     return lerp(calculate_F0_dielectric(reflectance), base_color, metallic);
 }
+
+// The mean albedo of the surfaces of a world, for the light of a reflection that nothing knows: middle grey, the mean
+// that a camera's light meter is set to.
+static const float MEAN_ALBEDO = 0.18;
 
 // The ambient light and its floor at a point, in nits for each channel.
 public struct Ambient
@@ -142,6 +151,23 @@ float get_reflections_weight(LightingFeatures features, float perceptual_roughne
         return step(perceptual_roughness, features.reflections_max_roughness);
 
     return saturate((features.reflections_max_roughness - perceptual_roughness) / fade);
+}
+
+// The specular light of the reflections that a surface takes from a source, times the source's weight.
+float3 get_reflected_light(LightingFeatures features, LightingInput input, ReflectionSource source)
+{
+    if (source.weight <= 0.0)
+        return float3(0.0);
+
+    // The light is filtered for the cone of a reflection at its centre. The cone from the surface is as wide at what it
+    // meets as one from the centre whose angle is smaller by the ratio of the distances. The angle goes by the square
+    // of the perceptual roughness. Lagarde and de Rousiers 2014, "Moving Frostbite to Physically Based Rendering 3.0",
+    // 4.9.5, scales the roughness by the same ratio.
+    LightingInput source_input = input;
+    source_input.layers[LAYER_BASE].N = source.direction;
+    source_input.layers[LAYER_BASE].R = source.direction;
+    source_input.layers[LAYER_BASE].perceptual_roughness *= FILTER_ROUGHNESS_SCALE * sqrt(source.distance_ratio);
+    return environment_map_light(features.reflections, source_input, source.direction).specular * source.weight;
 }
 
 // What a white diffuse surface reflects at a fragment of the light that reaches it indirectly: the indirect diffuse
@@ -344,15 +370,44 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     // adds it for every surface.
     float3 environment_specular = environment_light.specular * environment_visibility.g;
 
+    Ambient ambient = get_ambient(lights, features, in);
+    float3 specular_ambient = EnvBRDFApprox(F0, F_ab);
+    float ambient_specular_occlusion = saturate(dot(F0, float3(50.0 * 0.33)));
+
     // Magic: on a smooth surface, the light of the reflections replaces the sky's specular light by its weight. The
     // ambient occlusion's specular occlusion dims both: the reflections come from one point, so they do not hold the
     // contacts of each surface. It leaves a surface as smooth as a mirror as it is (SpecularAO_Cones).
-    float reflections_weight = get_reflections_weight(features, lighting_input.layers[LAYER_BASE].perceptual_roughness);
-    if (reflections_weight > 0.0)
+    float reflections_weight = get_reflections_weight(features, perceptual_roughness);
+    float reflections_visibility = get_reflections_visibility(features, in);
+    if (reflections_weight > 0.0 && reflections_visibility > 0.0)
     {
-        EnvironmentMapLight reflections_light = environment_map_light(features.reflections, lighting_input, in.N);
-        float3 reflections_specular = reflections_light.specular * get_reflections_visibility(features, in);
-        environment_specular = lerp(environment_specular, reflections_specular, reflections_weight);
+        // Where the light does not know what the surface reflects, the surface keeps the sky's light, which the sky
+        // occlusion dims. It is at least what the ambient floor leaves on a surface of a mean colour, so a smooth
+        // surface in a closed room is not black.
+        float3 floor_specular = specular_ambient * ambient_specular_occlusion * ambient.floor * MEAN_ALBEDO;
+        float3 unknown_specular = max(environment_specular, floor_specular * reflections_visibility);
+
+        float3 direction = normalize(radiance_sample_direction(in.N, R, roughness));
+        float3 reflections_specular = float3(0.0);
+        uint paths = in.layer == 0u ? SOLID_PATHS : LAYER_PATHS;
+        for (uint i = 0u; i < paths; i++)
+        {
+            ReflectionPath path = TraceReflection(
+                features.reflections_distances,
+                features.reflections_centre,
+                in.world_position.xyz,
+                in.N,
+                direction,
+                roughness,
+                in.frag_coord.xy,
+                view.frame_count * paths + i);
+            float3 known_specular = get_reflected_light(features, lighting_input, path.met)
+                + get_reflected_light(features, lighting_input, path.beside);
+            reflections_specular += known_specular * reflections_visibility
+                + unknown_specular * (1.0 - path.met.weight - path.beside.weight);
+        }
+
+        environment_specular = lerp(environment_specular, reflections_specular / float(paths), reflections_weight);
     }
 
     indirect_light += environment_specular * specular_occlusion;
@@ -361,10 +416,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     // diffuse part apart, which the ambient floor counts. No real world material has specular values under 0.02, so
     // that range is a "pre-baked specular occlusion" that puts out the fresnel term, for artistic control.
     // See: https://google.github.io/filament/Filament.md.html#specularocclusion
-    Ambient ambient = get_ambient(lights, features, in);
     float3 diffuse_ambient = EnvBRDFApprox(diffuse_color, F_AB(1.0, NdotV));
-    float3 specular_ambient = EnvBRDFApprox(F0, F_ab);
-    float ambient_specular_occlusion = saturate(dot(F0, float3(50.0 * 0.33)));
     float3 ambient_diffuse = diffuse_ambient * ambient.color * diffuse_occlusion;
     indirect_light += (diffuse_ambient + specular_ambient * ambient_specular_occlusion) * ambient.color * diffuse_occlusion;
 

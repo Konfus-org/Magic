@@ -141,6 +141,8 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
             LocalLightVisibility = images.LocalLightVisibility,
             SurfaceOcclusion = images.SurfaceOcclusion,
             Reflections = input.Reflections?.Light.Constants.Id ?? 0,
+            ReflectionsDistances = input.Reflections?.Distances.Id ?? 0,
+            ReflectionsCentre = input.Reflections?.Centre ?? default,
             ReflectionsFadeRoughness = input.Reflections?.FadePerceptualRoughness ?? 0,
             ReflectionsMaxRoughness = input.Reflections?.MaxPerceptualRoughness ?? 0,
             Depth = gbuffer.Depth.Id,
@@ -165,6 +167,7 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
             world.Constants,
             input.Environment?.Constants ?? GpuBuffer.None,
             input.Reflections?.Light.Constants ?? GpuBuffer.None,
+            input.Reflections?.Distances ?? GpuTexture.None,
             areaLightLuts ?? GpuTexture.None
         );
 

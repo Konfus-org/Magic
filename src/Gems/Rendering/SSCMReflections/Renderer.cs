@@ -23,14 +23,19 @@ namespace Magic.SSCMReflections;
 /// </summary>
 /// <remarks>
 /// The capture step runs once a frame, before the views, and asks for the capture view of the face that the frame draws
-/// of each cube, at its camera as the frame before saw it. The other steps run for each view. The light step filters
-/// the camera's cube by roughness, from the frame after the cube's last face is new, a part in each of six frames, and
-/// gives the filtered light to the shading of the smooth surfaces. The face step copies the HDR picture of a capture
-/// view into its face of the cube, in nits; for a camera, it keeps where the camera is, draws the
-/// <c>SSCMReflections.Faces</c> debug view, and counts the pixels that read the cube when no count is on its way. It
-/// reads the count back a few frames later with no stall: while no pixel reads a cube, the gem asks for no capture view
-/// of it and gives no light, so the frame pays nothing for the cube. The cube starts over when pixels need it again, and
-/// when the render graph tells that it does not hold the faces, so an old cube never shows. Render thread.
+/// of each cube. All faces of a cube are drawn from one point, the centre: where the camera was in the frame before the
+/// first face. The other steps run for each view. The light step filters the camera's cube by roughness, from the frame
+/// after the cube's last face is new, a part in each of six frames, and gives the filtered light to the shading of the
+/// smooth surfaces, with the distances from the centre to what each texel shows. The face step copies the HDR picture of
+/// a capture view into its face of the cube, in nits, with the distances in the alpha; for a camera, it keeps where the
+/// camera is, draws the debug views, and counts the pixels that read the cube when no count is on its way. It reads the
+/// count back a few frames later with no stall: while no pixel reads a cube, the gem asks for no capture view of it and
+/// gives no light, so the frame pays nothing for the cube. The cube starts over when pixels need it again, and when the
+/// render graph tells that it does not hold the faces, so an old cube never shows.
+/// <para>
+/// Each camera has two sets of maps, which the cubes take in turn: the shading reads one set while the next cube fills
+/// the other, so the light, the distances and the centre that it reads are always of one cube. Render thread.
+/// </para>
 /// </remarks>
 public sealed class Renderer
     : Disposable,
@@ -57,6 +62,11 @@ public sealed class Renderer
     private const int FaceCount = 6;
 
     /// <summary>
+    /// The sets of maps that the cubes of a camera take in turn.
+    /// </summary>
+    private const int SetCount = 2;
+
+    /// <summary>
     /// The perceptual roughness at which the cube's light starts to fade into the sky's, and the roughness from which a
     /// surface takes the sky's light alone. The screen-space reflections end at 0.3, so up to 0.3 the cube fills what
     /// their rays miss, and from 0.3 on it is the reflection, with no grain.
@@ -77,12 +87,21 @@ public sealed class Renderer
     private const float FaceFieldOfView = 90;
 
     /// <summary>
-    /// The gem's debug view: the six faces of the cube over the picture.
+    /// The debug view of the light: the six faces of the cube over the picture.
     /// </summary>
     private static readonly DebugView _facesView = new(
         "SSCMReflections",
         "Faces",
         "The six faces of the cube of light around each camera, +X, -X and +Y on top, -Y, +Z and -Z below."
+    );
+
+    /// <summary>
+    /// The debug view of the distances: the six faces of the cube over the picture.
+    /// </summary>
+    private static readonly DebugView _distancesView = new(
+        "SSCMReflections",
+        "Distances",
+        "The distances to what each camera's cube shows, near in white and the sky in black, in the order of Faces."
     );
 
     /// <summary>
@@ -101,14 +120,21 @@ public sealed class Renderer
 
     private readonly ShaderEntry _copy;
 
+    private readonly ShaderEntry _copyDistances;
+
     private readonly ShaderEntry _show;
 
     private readonly ShaderEntry _count;
 
     /// <summary>
-    /// The filter of the cubes by roughness, with no diffuse map: the surfaces take their diffuse light from the sky.
+    /// The filter of each set by roughness, with no diffuse map: the surfaces take their diffuse light from the sky.
     /// </summary>
-    private readonly EnvironmentFilter _filter;
+    private readonly EnvironmentFilter[] _filters = new EnvironmentFilter[SetCount];
+
+    /// <summary>
+    /// The distances of each set that the shading reads, which the first part of a filter copies from the cube.
+    /// </summary>
+    private readonly TextureDescription[] _distances = new TextureDescription[SetCount];
 
     /// <summary>
     /// The cube of each camera, by the index of its view.
@@ -131,16 +157,28 @@ public sealed class Renderer
     private readonly FilterPart[][] _schedule;
 
     /// <summary>
-    /// Makes the gem, and registers its debug view, <c>SSCMReflections.Faces</c>.
+    /// Makes the gem, and registers its debug views, <c>SSCMReflections.Faces</c> and <c>SSCMReflections.Distances</c>.
     /// </summary>
     public Renderer(Assets assets, DebugViews debugViews)
     {
         Track(debugViews.Register(_facesView));
+        Track(debugViews.Register(_distancesView));
         _copy = ShaderEntry.Create(assets, "SSCMReflections/Cube", "CopyCubeFace");
+        _copyDistances = ShaderEntry.Create(assets, "SSCMReflections/Cube", "CopyCubeDistances");
         _show = ShaderEntry.Create(assets, "SSCMReflections/Cube", "ShowCubeFaces");
         _count = ShaderEntry.Create(assets, "SSCMReflections/Cube", "CountReflectingPixels");
-        _filter = new EnvironmentFilter(assets, "SSCM reflections", CubeFaceSize, false);
-        _schedule = CreateSchedule(_filter.Levels);
+        for (int set = 0; set < SetCount; set++)
+        {
+            _filters[set] = new EnvironmentFilter(assets, $"SSCM reflections {set}", CubeFaceSize, false);
+            _distances[set] = new TextureDescription(
+                $"SSCM reflections {set} distances",
+                FaceCount * CubeFaceSize,
+                CubeFaceSize,
+                GpuFormat.R32Sfloat
+            );
+        }
+
+        _schedule = CreateSchedule(_filters[0].Levels);
     }
 
     /// <summary>
@@ -168,10 +206,17 @@ public sealed class Renderer
             if (!isDrawn || !IsNeeded(cube))
                 continue;
 
+            // The filter that still reads the set ends first.
+            if (cube.CaptureSet == cube.NewSet || cube.CaptureSet == cube.FilterSet)
+                continue;
+
+            if (cube.NextFace == 0)
+                cube.CaptureCentre = cube.Position;
+
             cube.CapturedFace = cube.NextFace;
             cube.NextFace = (cube.NextFace + 1) % FaceCount;
             _captures[count] = new CaptureView(
-                cube.Position,
+                cube.CaptureCentre,
                 _faceRotations[cube.CapturedFace],
                 FaceFieldOfView,
                 new Size(CubeFaceSize * Supersampling, CubeFaceSize * Supersampling),
@@ -195,13 +240,13 @@ public sealed class Renderer
         RenderView view = input.View;
         int camera = view.CaptureOf ?? view.Index;
         CameraCube cube = GetCube(camera);
-        GpuTexture environment = _filter.GetEnvironment(frame.ForView(camera), graph).Resource;
+        GpuTexture environment = _filters[cube.CaptureSet].GetEnvironment(frame.ForView(camera), graph).Resource;
         if (frame.LacksResource)
             return null;
 
         if (view.CaptureOf is not null)
         {
-            CopyFace(graph, view, input.Picture, cube, environment);
+            CopyFace(frame, graph, input, cube, environment);
 
             return null;
         }
@@ -209,7 +254,8 @@ public sealed class Renderer
         cube.Position = view.Matrices.Position;
         cube.IsDrawn = true;
         Count(frame, graph, input.GBuffer, cube);
-        if (frame.DebugView != _facesView || !graph.IsReady(frame, _show))
+        bool isShown = frame.DebugView == _facesView || frame.DebugView == _distancesView;
+        if (!isShown || !graph.IsReady(frame, _show))
             return null;
 
         return ShowFaces(frame, graph, view, input.Picture, environment);
@@ -262,9 +308,9 @@ public sealed class Renderer
         bool hasFirstFace = cube.CapturedFace == 0;
         cube.NextFace = hasFirstFace ? 1 : 0;
         cube.CapturedFace = hasFirstFace ? 0 : -1;
-        cube.IsNew = false;
-        cube.IsFiltered = false;
-        cube.FilterStep = -1;
+        cube.NewSet = -1;
+        cube.FilterSet = -1;
+        cube.ShownSet = -1;
     }
 
     /// <summary>
@@ -331,40 +377,95 @@ public sealed class Renderer
         if (!IsNeeded(cube))
             return null;
 
-        // The graph holds no face after a flush, for a new camera and before the first copy, so the cube starts over,
-        // also while the shaders of the filter build. It also starts over when the filtered light is gone.
-        Kept<GpuTexture> environment = _filter.GetEnvironment(frame, graph);
-        if (environment.IsStale || (cube.IsFiltered && _filter.IsLightStale(frame, graph)))
+        // Each frame asks for what both sets hold, so the graph keeps it.
+        Span<GpuTexture> environments = stackalloc GpuTexture[SetCount];
+        Span<GpuTexture> distances = stackalloc GpuTexture[SetCount];
+        bool isReady = graph.IsReady(frame, _copyDistances);
+        bool isLost = false;
+        for (int set = 0; set < SetCount; set++)
+        {
+            Kept<GpuTexture> environment = _filters[set].GetEnvironment(frame, graph);
+            Kept<GpuTexture> distance = graph.GetKept(frame, _distances[set]);
+            bool isLightStale = _filters[set].IsLightStale(frame, graph) || distance.IsStale;
+            environments[set] = environment.Resource;
+            distances[set] = distance.Resource;
+            isReady &= _filters[set].IsReady(frame, graph);
+
+            // A set that is drawn, waits or is filtered needs its faces, and the set that shows needs its light.
+            bool hasFaces =
+                (set == cube.CaptureSet && cube.CapturedFace > 0) || set == cube.NewSet || set == cube.FilterSet;
+            isLost |= (hasFaces && environment.IsStale) || (set == cube.ShownSet && isLightStale);
+        }
+
+        // The graph holds nothing after a flush and for a new camera, so the cube starts over, also while the shaders of
+        // the filter build.
+        if (isLost)
             Restart(cube);
 
-        if (!_filter.IsReady(frame, graph) || frame.LacksResource)
+        if (!isReady || frame.LacksResource)
             return null;
 
         // A filter that runs ends first; a new cube starts the next.
-        int step =
-            cube.FilterStep >= 0 ? cube.FilterStep
-            : cube.IsNew ? 0
-            : -1;
-        EnvironmentLight? light = _filter.Render(
-            frame,
-            graph,
-            environment.Resource,
-            step == 0,
-            step >= 0 ? _schedule[step] : [],
-            DeferredStage.Lighting
-        );
-        if (light is not { } filtered)
+        if (cube.FilterSet < 0 && cube.NewSet >= 0)
+        {
+            cube.FilterSet = cube.NewSet;
+            cube.FilterStep = 0;
+            cube.NewSet = -1;
+        }
+
+        if (cube.FilterSet >= 0)
+        {
+            int set = cube.FilterSet;
+            if (cube.FilterStep == 0)
+            {
+                graph
+                    .Compute(
+                        "SSCM reflections distances",
+                        _copyDistances,
+                        new GpuConstants(environments[set].Id, distances[set].Id),
+                        DeferredStage.Lighting
+                    )
+                    .Reads(environments[set])
+                    .Writes(distances[set])
+                    .DispatchOver(FaceCount * CubeFaceSize, CubeFaceSize);
+            }
+
+            EnvironmentLight? filtered = _filters[set]
+                .Render(
+                    frame,
+                    graph,
+                    environments[set],
+                    cube.FilterStep == 0,
+                    _schedule[cube.FilterStep],
+                    DeferredStage.Lighting
+                );
+            if (filtered is null)
+                return null;
+
+            cube.FilterStep++;
+            if (cube.FilterStep == _schedule.Length)
+            {
+                cube.ShownSet = set;
+                cube.FilterSet = -1;
+            }
+        }
+
+        if (cube.ShownSet < 0)
             return null;
 
-        if (step == 0)
-            cube.IsNew = false;
+        int shown = cube.ShownSet;
+        EnvironmentLight? light = _filters[shown]
+            .Render(frame, graph, environments[shown], false, [], DeferredStage.Lighting);
 
-        if (step == _schedule.Length - 1)
-            cube.IsFiltered = true;
-
-        cube.FilterStep = step >= 0 && step + 1 < _schedule.Length ? step + 1 : -1;
-
-        return cube.IsFiltered ? new ReflectionLight(filtered, FadePerceptualRoughness, MaxPerceptualRoughness) : null;
+        return light is { } shownLight
+            ? new ReflectionLight(
+                shownLight,
+                distances[shown],
+                cube.Centres[shown],
+                FadePerceptualRoughness,
+                MaxPerceptualRoughness
+            )
+            : null;
     }
 
     /// <summary>
@@ -428,9 +529,9 @@ public sealed class Renderer
     }
 
     private void CopyFace(
+        in RenderFrame frame,
         RenderGraph graph,
-        in RenderView view,
-        in Picture picture,
+        in CubeFaceInputs input,
         CameraCube cube,
         GpuTexture environment
     )
@@ -438,26 +539,40 @@ public sealed class Renderer
         if (cube.CapturedFace < 0)
             return;
 
-        int face = cube.CapturedFace;
-        cube.CapturedFace = -1;
-        if (face == FaceCount - 1)
-            cube.IsNew = true;
+        GpuTexture picture = input.Picture.Hdr;
+        GpuTexture depth = input.GBuffer.Depth;
+        GpuBuffer constants = graph.GetConstants(
+            frame,
+            "SSCM reflections face constants",
+            new CopyCubeFaceConstants
+            {
+                Picture = picture.Id,
+                Depth = depth.Id,
+                Cube = environment.Id,
+                Face = (uint)cube.CapturedFace,
+                NitsPerUnit = 1 / input.View.Exposure,
+                Near = input.View.Matrices.Near,
+            }
+        );
+        if (frame.LacksResource)
+            return;
 
         graph
-            .Compute(
-                "SSCM reflections face",
-                _copy,
-                new GpuConstants(
-                    picture.Hdr.Id,
-                    environment.Id,
-                    (uint)face,
-                    BitConverter.SingleToUInt32Bits(1 / view.Exposure)
-                ),
-                DeferredStage.Resolve
-            )
-            .Reads(picture.Hdr)
+            .Compute("SSCM reflections face", _copy, new GpuConstants(constants.Id), DeferredStage.Resolve)
+            .Reads(constants, picture, depth)
             .Writes(environment, 0)
             .DispatchOver(CubeFaceSize, CubeFaceSize);
+
+        // After the last face, the next cube takes the other set. The shading can still read the light of that set, so
+        // the set keeps its centre until the next cube is whole.
+        if (cube.CapturedFace == FaceCount - 1)
+        {
+            cube.Centres[cube.CaptureSet] = cube.CaptureCentre;
+            cube.NewSet = cube.CaptureSet;
+            cube.CaptureSet = (cube.CaptureSet + 1) % SetCount;
+        }
+
+        cube.CapturedFace = -1;
     }
 
     private Picture? ShowFaces(
@@ -484,7 +599,12 @@ public sealed class Renderer
             .Compute(
                 "SSCM reflections faces",
                 _show,
-                new GpuConstants(environment.Id, shown.Id, BitConverter.SingleToUInt32Bits(view.Exposure)),
+                new GpuConstants(
+                    environment.Id,
+                    shown.Id,
+                    BitConverter.SingleToUInt32Bits(view.Exposure),
+                    frame.DebugView == _distancesView ? 1u : 0u
+                ),
                 DeferredStage.Resolve
             )
             .Reads(environment)
@@ -524,20 +644,40 @@ public sealed class Renderer
         public int CapturedFace = -1;
 
         /// <summary>
-        /// Whether the last face is new since the last filter.
+        /// Where the camera was when the first face of the cube that is being drawn started: the point that all its
+        /// faces are drawn from.
         /// </summary>
-        public bool IsNew;
+        public Vector3 CaptureCentre;
 
         /// <summary>
-        /// Whether the filtered light holds the whole cube: false before the first filter ends.
+        /// The centre of the last whole cube in each set.
         /// </summary>
-        public bool IsFiltered;
+        public readonly Vector3[] Centres = new Vector3[SetCount];
 
         /// <summary>
-        /// The part of <see cref="_schedule"/> that the next frame records, or -1 while the filter waits for a new
-        /// cube.
+        /// The set that the faces are drawn into.
         /// </summary>
-        public int FilterStep = -1;
+        public int CaptureSet;
+
+        /// <summary>
+        /// The set whose faces are all new and that waits for its filter, or -1 for none.
+        /// </summary>
+        public int NewSet = -1;
+
+        /// <summary>
+        /// The set that the filter works on, or -1 for none.
+        /// </summary>
+        public int FilterSet = -1;
+
+        /// <summary>
+        /// The part of <see cref="_schedule"/> that the next frame records for <see cref="FilterSet"/>.
+        /// </summary>
+        public int FilterStep;
+
+        /// <summary>
+        /// The set whose filtered light the shading reads, or -1 before the first filter ends.
+        /// </summary>
+        public int ShownSet = -1;
 
         /// <summary>
         /// Whether the last count that came back found pixels that read the cube. The task of the readback writes it.

@@ -72,6 +72,9 @@ Passes 2 to 5 of the light step run in `DeferredStage.Transmissive`, and only fo
   that the rect lights give no light.
 - The lighting takes one directional light, the one that lights the world.
 - Without the `EnvironmentLight`, no light of the sky reaches a surface.
+- The `ReflectionLight` comes from one point, not from each surface. So a smooth surface follows its reflection through
+  the distances of that light, and takes only the light that it can reflect (`ReflectionTrace.slang`). The
+  README of the gem that gives the light says which light the surface takes where the path is hidden.
 
 ## Transparency
 
