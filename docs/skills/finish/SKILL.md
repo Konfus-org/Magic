@@ -57,4 +57,7 @@ the branch. Do not run other checks between the steps.
     6. Make sure that `git diff <main checkout's branch> <the commit that you recorded>` prints nothing. If it prints
        a difference, stop and tell the user. If not, and `git branch` still lists the branch, run
        `git branch -D <branch>`.
+    7. Read the "work left behind" list that the commit printed (Worktrees). Remove each worktree that you made and
+       whose work is in `dev`. Ask the user about the rest in one question. Do not delete a worktree or a branch
+       that has work outside `dev` or changes that are not committed.
 11. **Propose the next slice or effort** in one line, and stop. Do not start it.

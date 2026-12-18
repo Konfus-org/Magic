@@ -207,7 +207,9 @@ hook checks.
   Markdown. If not, it is the type of the branch. Only when the branch gives no type, the staged files give it:
   `ci`, `build` or `test` when each of them is a file of that kind.
 - `post-commit` closes the branch that a commit on `dev` in the main checkout merged: it removes the worktree and
-  deletes the branch. A worktree in `.claude/worktrees` stays, on a detached HEAD.
+  deletes the branch. A worktree in `.claude/worktrees` stays, on a detached HEAD. Then it deletes each other branch
+  that has no worktree and whose work is in `dev`, also after a squash merge. It lists each detached worktree and
+  each other branch with no worktree, and removes no worktree.
 - `git merge --squash` leaves `SQUASH_MSG` until a commit or a `git reset`. If you drop a squash merge with
   `git restore`, run `git reset` too. If not, the next direct commit on `dev` passes.
 
