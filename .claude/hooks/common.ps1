@@ -81,14 +81,14 @@ function Get-ReviewStamp($checkout, [string] $branch) {
 
 # Whether a branch is Small (docs/skills/PROJECT.md, QA size), and so merges with no QA: against its merge base with
 # $target, it changes no file that Magic builds or loads, or one such file by 20 lines or fewer. Markdown and the tool
-# files in tools/Scripts, .claude, .githooks and .github do not count.
+# files in tools/Scripts, .claude, .githooks and .github, and .worktreeinclude, do not count.
 function Test-SmallBranch([string] $top, [string] $branch, [string] $target) {
     $base = [string](Invoke-Git $top @('merge-base', $target, $branch))
     if (-not $base) { return $false }
     $code = @(Invoke-Git $top @('-c', 'core.quotePath=false', 'diff', '--numstat', '--no-renames', $base, $branch) | Where-Object {
             $parts = $_ -split "`t", 3
             $path = if ($parts.Count -eq 3) { $parts[2] }
-            $path -and $path -notlike '*.md' -and $path -notmatch '^(tools/Scripts|\.claude|\.githooks|\.github)/'
+            $path -and $path -notlike '*.md' -and $path -notmatch '^((tools/Scripts|\.claude|\.githooks|\.github)/|\.worktreeinclude$)'
         })
     if ($code.Count -eq 0) { return $true }
     if ($code.Count -gt 1) { return $false }

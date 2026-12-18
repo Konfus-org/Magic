@@ -7,7 +7,7 @@ change can affect needs, then a stamp of the exact state it validated, which a g
 The level says what the change can affect, and so what must run to show it works (docs/skills/PROJECT.md,
 Validation). The script picks it from the diff against the merge target, unless -Change names it. Docs is a change
 to nothing Magic builds or loads, such as Markdown, comments, docstrings and the tool files in tools/Scripts, .claude,
-.githooks and .github: nothing runs, no format among it, and the state is stamped at once. A change with another file is
+.githooks and .github, and .worktreeinclude: nothing runs, no format among it, and the state is stamped at once. A change with another file is
 refused as Docs, unless every line it changes in a .cs or .slang file is a // comment. Code is any change to what runs, a refactor among them, as a rename can break a lookup by
 name that only a run finds: the tests run too, and the sample project headless. Visual is
 a change to a .slang file or to the rendering code (Get-RenderingChanges), which can alter what is drawn: the samples run with a window through every domain instead, which load and
@@ -114,7 +114,7 @@ function Get-CodeChanges([string] $checkout) {
             $lines = @(& git -C $checkout diff -U0 $base -- $_ 2>$null) -match '^(\+(?!\+\+ )|-(?!-- ))'
             return @($lines | Where-Object { $_.Substring(1).Trim() -notmatch '^(//|$)' }).Count -gt 0
         }
-        return @(@($new) + @($changed) | Where-Object { $_ -and $_ -notlike '*.md' -and $_ -notmatch '^(tools/Scripts|\.claude|\.githooks|\.github)/' })
+        return @(@($new) + @($changed) | Where-Object { $_ -and $_ -notlike '*.md' -and $_ -notmatch '^((tools/Scripts|\.claude|\.githooks|\.github)/|\.worktreeinclude$)' })
     } finally {
         $ErrorActionPreference = 'Stop'
     }

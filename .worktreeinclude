@@ -1,0 +1,3 @@
+# Gitignored files that Claude Code copies into each new worktree.
+# The machine's own Claude Code settings, such as the plugins and skills that it turns off for Magic.
+.claude/settings.local.json

@@ -215,7 +215,7 @@ diff against the merge target, formats, runs the steps of that level, and stamps
 
 | Level | For | Runs |
 | --- | --- | --- |
-| `Docs` | Markdown, comments, docstrings, and the tool files in `tools/Scripts/`, `.claude/`, `.githooks/` and `.github/` | Nothing. It only stamps the state |
+| `Docs` | Markdown, comments, docstrings, and the tool files in `tools/Scripts/`, `.claude/`, `.githooks/` and `.github/`, and `.worktreeinclude` | Nothing. It only stamps the state |
 | `Code` | Each other change of code or assets | The build, the tests, and the sample projects headless |
 | `Visual` | A `.slang` file, or a file in a rendering gem, the graphics gem, the shader compiler gem, `src/Core/Graphics/` or `src/Core/Resources/Shaders/` | The build, the tests, and a screenshot of each sample project to look at |
 
