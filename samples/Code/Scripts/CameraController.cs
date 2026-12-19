@@ -35,7 +35,7 @@ public sealed class CameraController(Entity owner, World world, IInput input, As
     /// </summary>
     public float DegreesPerPixel { get; set; } = 0.15f;
 
-    public void Start() => _spin = assets.Find<Script>("Scripts/Spin.cs");
+    public void Start() => _spin = assets.Find<Script>("Code/Scripts/Spin.cs");
 
     public void Update(in Frame frame)
     {
