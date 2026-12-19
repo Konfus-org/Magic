@@ -1,41 +1,21 @@
 #!/bin/sh
-# Closes the branch that a commit in the main checkout merged, then sweeps what other work left behind
-# (docs/skills/PROJECT.md, Worktrees). post-commit runs it, so the commit of each final merge does both. It does
-# nothing in a worktree.
+# Deletes the branches whose work a commit on dev in the main checkout holds, and lists the rest
+# (docs/skills/PROJECT.md, Worktrees). post-commit runs it, so the commit of each final merge does it. It does nothing
+# in a worktree.
 #
-# A branch closes when it has commits that the main checkout's branch does not have, its files are the same as the
-# files of the commit just made, and its worktree has no change that is not committed. The final merge makes the files
-# the same, because the branch pulls the main checkout's branch first. A branch with other files stays, so no work is
-# lost. The worktree goes with the branch, and its ignored files with it. A worktree that the Claude desktop app made
-# stays, on a detached HEAD, because a session runs in that folder: the app removes it with the session.
-#
-# The sweep deletes each other branch that has no worktree and whose work is in dev: merging it into dev changes
-# nothing, which holds after a squash merge too. A branch with a worktree stays, because a session can run in it. Then
-# it lists, for the agent that merged, each detached worktree and each branch with no worktree that it did not delete.
-# It removes no worktree.
+# A branch goes when no worktree holds it and its work is in dev: merging it into dev changes nothing, which holds after
+# a squash merge too. A branch that a worktree holds stays, because a session can run in it: Claude Code removes the
+# worktree with the session, and a later merge deletes the branch. The hook never changes or removes a worktree. It
+# lists, for the agent that merged, each branch that no worktree holds and that has work outside dev.
 unset $(git rev-parse --local-env-vars)
 dir=$(git rev-parse --path-format=absolute --git-dir)
 [ "$dir" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] || exit 0
 target=$(git symbolic-ref --short -q HEAD) || exit 0
-# Only a merge into dev closes a branch. dev stays when it merges into main.
+# Only a commit on dev deletes a branch. dev stays when it merges into main.
 [ "$target" = dev ] || exit 0
 tree=$(git rev-parse "$target^{tree}")
 # A worktree whose folder is gone frees its branch.
 git worktree prune
-
-git for-each-ref --format='%(refname:short) %(worktreepath)' refs/heads | while read -r branch path; do
-    [ "$branch" = dev ] || [ "$branch" = main ] && continue
-    [ "$(git rev-list --count "$target..$branch")" -gt 0 ] || continue
-    [ "$(git rev-parse "$branch^{tree}")" = "$tree" ] || continue
-    if [ -n "$path" ]; then
-        [ -z "$(git -C "$path" status --porcelain)" ] || continue
-        case $path in
-            */.claude/worktrees/*) git -C "$path" checkout -q --detach ;;
-            *) git worktree remove "$path" 2>/dev/null || git -C "$path" checkout -q --detach ;;
-        esac || continue
-    fi
-    git branch -q -D "$branch" && echo "post-commit: closed $branch, because its work is in $target." >&2
-done
 
 # The work of a commit is in the target when merging it into the target gives the target's files.
 in_target() {
@@ -48,26 +28,14 @@ left=$(
         if in_target "$branch"; then
             git branch -q -D "$branch" && echo "post-commit: deleted $branch, because its work is in $target." >&2
         else
-            echo "- branch $branch, with no worktree: it has work that is not in $target."
-        fi
-    done
-    git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} /^detached$/{print p}' | while read -r path; do
-        head=$(git -C "$path" rev-parse -q --verify HEAD) || continue
-        # The worktree of the branch that this commit closed.
-        [ "$(git rev-parse "$head^{tree}")" = "$tree" ] && continue
-        if [ -n "$(git -C "$path" status --porcelain)" ]; then
-            echo "- worktree $path, detached: it has changes that are not committed."
-        elif in_target "$head"; then
-            echo "- worktree $path, detached: its work is in $target."
-        else
-            echo "- worktree $path, detached: it has commits that are not in $target."
+            echo "- $branch: it has work that is not in $target."
         fi
     done
 )
 [ -n "$left" ] || exit 0
 {
-    echo "post-commit: work left behind:"
+    echo "post-commit: branches with no worktree and work outside $target:"
     printf '%s\n' "$left"
-    echo "post-commit: remove each worktree that you made and that has no work outside $target. Ask the user about the rest (docs/skills/finish/SKILL.md, Merge)."
+    echo "post-commit: ask the user about them (docs/skills/finish/SKILL.md, Merge)."
 } >&2
 exit 0

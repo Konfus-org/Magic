@@ -160,9 +160,8 @@ This is a hard rule. No skill or plugin overrides it.
 
 ## Worktrees
 
-Claude Code gives each session, and each subagent with `isolation: "worktree"`, its own worktree. Never make a
-worktree with `git worktree add`, except a scratch worktree (below). Never edit or commit in the main checkout: the
-final merge is the one exception.
+Claude Code gives each session, and each subagent with `isolation: "worktree"`, its own worktree. It makes and
+removes them. The skills and hooks do not make, require or remove a worktree.
 
 - **Name:** `<type>/<feature>` in kebab-case, for example `fix/material-cache-leak`. Types: `feature` or `feat`,
   `fix`, `refactor`, `docs`, `test`, `build`, `ci`. The feature is two to four words that say what the branch does,
@@ -174,14 +173,10 @@ final merge is the one exception.
   edit, commit or run git in the worktree of another session. In your worktree, edit the file that the change
   belongs in, also when another session changes that file too. The pull joins the two changes
   ([Branches and Merges](#branches-and-merges)).
-- **Scratch worktrees:** a test that needs a second worktree, such as the baseline of an A/B test, makes it only in
-  the main checkout's `.claude/worktrees`, as `git worktree add --detach <main checkout>/.claude/worktrees/<name>
-  <commit>`. Remove it with `git worktree remove --force` in the same turn. The agent hooks refuse a scratch worktree
-  in another folder, and the end of a turn that leaves one (Agent hooks).
-- **Clean up:** each merge into `dev` deletes the branches that have no worktree and whose work is in `dev`. Then it
-  lists each detached worktree and each other branch with no worktree (the finish skill, Merge). Never delete a
-  worktree or a branch that has work outside `dev` or changes that are not committed: ask the user.
-- **Abandoned work:** if the user drops the task, leave the worktree and branch and say so.
+- **Merged branches:** each merge into `dev` deletes the branches that no worktree holds and whose work is in `dev`.
+  It lists each other branch that no worktree holds (the finish skill, Merge). Never delete a branch that has work
+  outside `dev`: ask the user.
+- **Abandoned work:** if the user drops the task, leave the branch and say so.
 
 ## Status
 
@@ -266,8 +261,3 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../TOOLS.md)).
 The agent hooks in `.claude/settings.json` refuse what breaks a rule, and each refusal says what to do.
 
 - The merge guard is in [QA size](#qa-size).
-- A `git worktree add` to a folder outside `.claude/worktrees` is refused. The hook records each scratch worktree for
-  the session. At the end of a turn, it blocks one time while a scratch worktree of the session is still there
-  (Worktrees).
-- An edit to a file in the main checkout is refused. Starting Claude Code with `MAGIC_ALLOW_MAIN_EDITS=1` allows it
-  for that session. Only the user sets it.

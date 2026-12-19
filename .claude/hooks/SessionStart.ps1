@@ -16,7 +16,7 @@ try {
     if ($checkout.IsWorktree) {
         $out.Add("- Worktree: $($checkout.Top). Merge target: $($checkout.Target).")
     } else {
-        $out.Add("- Main checkout, on $($checkout.Target). Edits here are refused: start the session with a worktree (docs/skills/PROJECT.md, Worktrees).")
+        $out.Add("- Main checkout, on $($checkout.Target).")
     }
 
     # The desktop app names the branch of a new session before the agent's first turn, so the agent must rename it.

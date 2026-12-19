@@ -206,10 +206,9 @@ hook checks.
 - `prepare-commit-msg` starts the subject of a commit with `type: `. The type is `docs` when each staged file is
   Markdown. If not, it is the type of the branch. Only when the branch gives no type, the staged files give it:
   `ci`, `build` or `test` when each of them is a file of that kind.
-- `post-commit` closes the branch that a commit on `dev` in the main checkout merged: it removes the worktree and
-  deletes the branch. A worktree in `.claude/worktrees` stays, on a detached HEAD. Then it deletes each other branch
-  that has no worktree and whose work is in `dev`, also after a squash merge. It lists each detached worktree and
-  each other branch with no worktree, and removes no worktree.
+- `post-commit`, after a commit on `dev` in the main checkout, deletes each branch that no worktree holds and whose
+  work is in `dev`, also after a squash merge. It lists each other branch that no worktree holds. It never changes or
+  removes a worktree, so a branch that a session's worktree holds stays until Claude Code removes that worktree.
 - `git merge --squash` leaves `SQUASH_MSG` until a commit or a `git reset`. If you drop a squash merge with
   `git restore`, run `git reset` too. If not, the next direct commit on `dev` passes.
 

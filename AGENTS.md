@@ -13,7 +13,6 @@ has the detail.
   mode and get the user's yes to the plan before the first edit, also for a Small change. A slice of a plan that the
   user agreed to starts with no wait (Slices).
 - **A decision that is hard to reverse needs the user's yes,** such as a public API or a new dependency (Decisions).
-- **Work in a worktree.** Never edit or commit in the main checkout (Worktrees).
 - **Name the branch `<type>/<feature>`,** such as `fix/material-cache-leak` (Worktrees).
 - **One merge at the end.** Merge only with the finish skill, after the user's yes in the chat to its question. The
   user pushes: an agent does not push, and never to `main` (Branches and Merges).
@@ -68,7 +67,7 @@ Use the words in the glossary only with their meanings there.
 
 | Term | Meaning |
 | --- | --- |
-| slice | One task: its own branch and worktree, or its commits on the root branch of an effort (the slice skill). |
+| slice | One task: its own branch, or its commits on the root branch of an effort (the slice skill). |
 | effort | Work of more than one slice for one goal, on one root branch (the kickoff skill). |
 | brief | The short statement of a slice: its goal, mode, scope, check and QA size. |
 | main checkout | The first checkout of the repository. |

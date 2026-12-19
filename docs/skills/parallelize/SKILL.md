@@ -145,8 +145,8 @@ Merge one slice at a time, fixes first. In your worktree, on the root:
 1. Run `git merge --no-ff <slice>`. If there is a conflict, run `git merge --abort`, and make the slice `conflict`.
 2. Run `tools/Scripts/Validate.ps1 -Only Build`, if the slice changes a file that Magic builds or loads (PROJECT.md
    "Validation"). If it fails, run `git reset --keep ORIG_HEAD`, and make the slice `broken`, with the error.
-3. If it builds, run `git worktree remove <the worker's worktree>`, then `git branch -d`. Then do
-   [Follow-ups](#follow-ups).
+3. If it builds, do [Follow-ups](#follow-ups). Leave the worker's worktree and branch: Claude Code removes the
+   worktree, and the merge into `dev` deletes the branch (PROJECT.md "Worktrees").
 
 ### Profiling turns
 

@@ -45,19 +45,19 @@ the branch. Do not run other checks between the steps.
    - If the yes comes while the user's review is open, stop the review.
 10. **Merge,** after the yes:
     1. If the main checkout's branch moved, pull and validate again. Do not get QA again.
-    2. Record the commit of the branch with `git rev-parse <branch>`. The commit of the merge deletes the branch.
+    2. Record the commit of the branch with `git rev-parse <branch>`.
     3. Write the commit message to a file that is not in the repository: a subject `<type>: <subject>` for all the
        work of the branch, and its decisions in the body.
-    4. Run `git -C <main checkout> merge --squash <branch>`, then `git -C <main checkout> commit -F <file>`, each in
+    4. If the session runs in a worktree that it entered with `EnterWorktree`, leave it with `ExitWorktree` and
+       `keep`. While the session is in a worktree, the app refuses a git command that names a different checkout.
+    5. Run `git -C <main checkout> merge --squash <branch>`, then `git -C <main checkout> commit -F <file>`, each in
        a command of its own, one time.
-    5. If the app refuses the two commands, give them to the user, each in a block of its own. Then stop until the
-       user says that they ran. The app can refuse a git command that names a different checkout, and no setting
-       changes that. Do not change the main checkout's branch in a different way. Do not give the merge to a
-       different session, unless the user tells you to.
-    6. Make sure that `git diff <main checkout's branch> <the commit that you recorded>` prints nothing. If it prints
-       a difference, stop and tell the user. If not, and `git branch` still lists the branch, run
-       `git branch -D <branch>`.
-    7. Read the "work left behind" list that the commit printed (Worktrees). Remove each worktree that you made and
-       whose work is in `dev`. Ask the user about the rest in one question. Do not delete a worktree or a branch
-       that has work outside `dev` or changes that are not committed.
+    6. If the app still refuses the two commands, give them to the user, each in a block of its own. Then stop until
+       the user says that they ran. Do not change the main checkout's branch in a different way. Do not give the
+       merge to a different session, unless the user tells you to.
+    7. Make sure that `git diff <main checkout's branch> <the commit that you recorded>` prints nothing. If it prints
+       a difference, stop and tell the user. The branch stays while a worktree holds it: a later merge deletes it
+       after Claude Code removes the worktree (Worktrees).
+    8. If the commit listed branches with work outside `dev`, ask the user about them in one question. Do not delete
+       one yourself.
 11. **Propose the next slice or effort** in one line, and stop. Do not start it.
