@@ -133,6 +133,9 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
         return new RenderView
         {
             Index = frame.View,
+            Section = target.Section,
+            RenderTexture = target.RenderTexture,
+            Target = target.Camera.Target.Texture,
             Size = size,
             OutputSize = target.Size,
             Row = view,
@@ -140,8 +143,6 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             Matrices = matrices,
             Exposure = exposure,
             FrameCount = frameCount,
-            RenderTexture = target.RenderTexture,
-            Section = target.Section,
             CaptureOf = target.CaptureOf,
         };
     }

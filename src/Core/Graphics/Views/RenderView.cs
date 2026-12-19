@@ -1,6 +1,7 @@
 using System.Drawing;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
+using Magic.Media;
 
 namespace Magic.Graphics.Views;
 
@@ -17,6 +18,24 @@ public readonly record struct RenderView
     /// Which view it is, as <see cref="RenderFrame.View"/>.
     /// </summary>
     public required int Index { get; init; }
+
+    /// <summary>
+    /// The view's part of the window; empty for a view of a render texture.
+    /// </summary>
+    public required Rectangle Section { get; init; }
+
+    /// <summary>
+    /// The render texture asset that the view draws into, or none for a view of the window.
+    /// </summary>
+    /// <remarks>
+    /// A gem compares it with the handle of an asset path, for example to send the picture of one camera target.
+    /// </remarks>
+    public Handle<RenderTexture> Target { get; init; }
+
+    /// <summary>
+    /// The render texture that the view draws into, or none for a view of the window.
+    /// </summary>
+    public required GpuTexture RenderTexture { get; init; }
 
     public required Size Size { get; init; }
 
@@ -40,16 +59,6 @@ public readonly record struct RenderView
     public required float Exposure { get; init; }
 
     public required uint FrameCount { get; init; }
-
-    /// <summary>
-    /// The render texture that the view draws into, or none for a view of the window.
-    /// </summary>
-    public required GpuTexture RenderTexture { get; init; }
-
-    /// <summary>
-    /// The view's part of the window; empty for a view of a render texture.
-    /// </summary>
-    public required Rectangle Section { get; init; }
 
     /// <summary>
     /// For a <see cref="CaptureView"/>, the index of the camera's view whose light, and whose shadow maps of the point,
