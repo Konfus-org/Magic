@@ -15,11 +15,11 @@
 // - The culling picks the two levels and the share of each (Culling/Cull.slang), where Bevy's vertex stage computes
 //   the dither level from the camera's distance to the mesh and the mesh's visibility range.
 // - The dither level is in the high 8 bits of the instance's slot, and its varying is the slot's high bits.
-module "Shading/Mesh";
-import Core.Heap;
-import Core.Pass;
-import View.View;
-import World.World;
+module "Magic/Shading/Mesh";
+import Magic.Core.Heap;
+import Magic.Core.Pass;
+import Magic.View.View;
+import Magic.World.World;
 
 // The twin of DrawConstants in DrawConstants.cs: what each draw of a view reads, at the heap id of the pass header's x.
 // A gem that draws with more constants puts them after these, in the same buffer.

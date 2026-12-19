@@ -8,7 +8,7 @@ The Sky gem contains ports of the code below. It fills the constants that Core's
 - Source: https://github.com/godotengine/godot, commit 7c97c297.
 - File: scene/resources/3d/sky_material.cpp: the shader code of `ProceduralSkyMaterial` that `_update_shader` writes,
   its setters and its defaults.
-- Ported into: Resources/Shaders/Sky/ProceduralSky.slang and Renderer.cs.
+- Ported into: Resources/ProceduralSky.slang and Renderer.cs.
 - Licence: MIT.
 
 ```text
@@ -39,7 +39,7 @@ SOFTWARE.
 - Source: https://github.com/bevyengine/bevy, v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97.
 - Files of the sky behind a view: crates/bevy_core_pipeline/src/skybox/skybox.wesl, and `coords_to_viewport_uv` of
   crates/bevy_pbr/src/render/utils.wesl.
-- Ported into: Resources/Shaders/Sky/Skybox.slang.
+- Ported into: Resources/Skybox.slang.
 - File of the sky's light: crates/bevy_pbr/src/light_probe/generate.rs, the sky cube in place of its copy of level
   0. Its filter is the DeferredRendering gem's port, whose notices name it.
 - Ported into: SkyLight.cs.

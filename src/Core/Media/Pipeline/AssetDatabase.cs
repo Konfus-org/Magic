@@ -16,9 +16,9 @@ internal sealed record AssetDatabase
     public static AssetDatabase Empty { get; } = new();
 
     /// <summary>
-    /// The folders assets are found under, in order, the first winning a path two of them have.
+    /// The folders assets are found under, with their roots, in order, the first winning a path two of them have.
     /// </summary>
-    public ImmutableArray<string> Directories { get; init; } = [];
+    public ImmutableArray<AssetDirectory> Directories { get; init; } = [];
 
     public AssetIndex Index { get; init; } = AssetIndex.Empty;
 
@@ -71,7 +71,8 @@ internal sealed record AssetDatabase
         ulong id =
             Index
                 .ById.Values.Where(indexed =>
-                    ToSlashes(indexed.File).Equals($"{directory}/{indexed.Path}", StringComparison.OrdinalIgnoreCase)
+                    directory.FindFile(indexed.Path) is { } held
+                    && ToSlashes(indexed.File).Equals(ToSlashes(held), StringComparison.OrdinalIgnoreCase)
                 )
                 .Select(indexed => indexed.Id)
                 .DefaultIfEmpty()
@@ -83,14 +84,14 @@ internal sealed record AssetDatabase
     }
 
     /// <summary>
-    /// The path that <paramref name="file"/> has as an asset: its path under the asset directory that holds it, as
-    /// <c>Materials/Carpet.mat</c>.
+    /// The path that <paramref name="file"/> has as an asset: the root of the asset directory that holds it, then its
+    /// path in that directory, as <c>Samples/Materials/Carpet.mat</c>.
     /// </summary>
     /// <remarks>
     /// For a file that no asset directory of the run holds, it is the name of the file.
     /// </remarks>
     public string GetAssetPath(string file) =>
-        FindDirectory(file) is { } directory ? ToSlashes(file)[(directory.Length + 1)..] : Path.GetFileName(file);
+        FindDirectory(file) is { } directory ? directory.GetPath(file) : Path.GetFileName(file);
 
     /// <summary>
     /// What messages call asset <paramref name="id"/>: its path, or its id when no file has it.
@@ -130,18 +131,10 @@ internal sealed record AssetDatabase
 
     private static string ToSlashes(string path) => path.Replace('\\', '/');
 
-    // The asset directory that holds file, with / between its folders, or null when none does. The longest one wins,
-    // because the directory of a gem can be in the directory of a project.
-    private string? FindDirectory(string file)
-    {
-        string asked = ToSlashes(file);
-
-        // The separator is part of the comparison, so that an Assets2 folder does not count as an Assets one.
-        return Directories
-            .Select(ToSlashes)
-            .Where(directory => asked.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase))
-            .MaxBy(directory => directory.Length);
-    }
+    // The asset directory that holds file, or null when none does. The longest one wins, because the directory of a
+    // gem can be in the directory of a project.
+    private AssetDirectory? FindDirectory(string file) =>
+        Directories.Where(directory => directory.Holds(file)).MaxBy(directory => directory.Folder.Length);
 }
 
 /// <summary>

@@ -1,7 +1,7 @@
 // The noise and the taps that more than one pass reads. They are ports of crates/bevy_pbr/src/render/utils.wesl of
 // Bevy (https://github.com/bevyengine/bevy), v0.20.1, MIT or Apache-2.0, used under MIT; their sources are named on
 // each.
-module "Core/Noise";
+module "Magic/Core/Noise";
 
 // Jorge Jimenez's interleaved gradient noise ("Next Generation Post Processing in Call of Duty: Advanced Warfare",
 // SIGGRAPH 2014), with the offset of each of 64 frames that Bevy's interleaved_gradient_noise adds: a value from 0 to 1

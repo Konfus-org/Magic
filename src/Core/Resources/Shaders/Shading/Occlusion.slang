@@ -19,15 +19,15 @@
 // - There are 256 directions, 16 by 16 tiles of the atlas, where BNAO's default is 1024. A vertex sees half of them.
 // - Each view is 128 by 128 texels, so that a needle of a fir is about one texel wide. OcclusionBaker.cs holds both
 //   values (Sides and ViewTexels).
-module "Shading/Occlusion";
-import Core.Heap;
-import Core.Math;
-import Core.Pass;
-import Material.IMaterial;
-import Surface.MaterialSurface;
-import View.View;
-import World.World;
-import Shading.Mesh;
+module "Magic/Shading/Occlusion";
+import Magic.Core.Heap;
+import Magic.Core.Math;
+import Magic.Core.Pass;
+import Magic.Material.IMaterial;
+import Magic.Surface.MaterialSurface;
+import Magic.View.View;
+import Magic.World.World;
+import Magic.Shading.Mesh;
 
 // The twin of BakeOcclusionConstants in BakeOcclusionConstants.cs.
 public struct BakeOcclusionConstants

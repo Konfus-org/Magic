@@ -1,10 +1,10 @@
 // The last passes of a frame: a view's picture encoded for its target, and the cover of a load. The full-screen
 // triangle is a port of Bevy's crates/bevy_core_pipeline/src/fullscreen_vertex_shader.wesl, Bevy v0.20.1, MIT or
 // Apache-2.0 (THIRD-PARTY-NOTICES.md).
-module "Core/Output";
-import Core.Heap;
-import Core.Math;
-import Core.Pass;
+module "Magic/Core/Output";
+import Magic.Core.Heap;
+import Magic.Core.Math;
+import Magic.Core.Pass;
 
 public struct FullscreenVaryings
 {

@@ -156,8 +156,9 @@ internal static class Program
         // The world's settings, which the console reads and sets, with what the last run of the project left.
         using Subscription worldSettings = settings.Register(world);
 
-        // The project's folder comes first, as the first winning a path two directories have.
-        assets.AddDirectory(IFileSystem.GetParent(project.Path));
+        // The project's folder comes first, as the first winning a path two directories have, with its asset paths
+        // under the project's name.
+        assets.AddDirectory(IFileSystem.GetParent(project.Path), project.Name);
 
         // The services, which the gems the project lists join as they are made.
         ServiceCollection services = [];

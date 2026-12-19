@@ -27,13 +27,13 @@ internal sealed class FailureBanner : Disposable
     /// <summary>
     /// The asset path of the banner's shader, and the name of the assembly's resource that holds it.
     /// </summary>
-    private const string ShaderPath = "Shaders/FailureBanner.slang";
+    private const string ShaderPath = "Magic/Shaders/FailureBanner.slang";
 
     /// <summary>
     /// The asset path of the font that the banner's shader and <c>World/Failures.slang</c> import, and the
     /// name of the assembly's resource that holds it.
     /// </summary>
-    private const string FontPath = "Shaders/Core/Font.slang";
+    private const string FontPath = "Magic/Shaders/Core/Font.slang";
 
     /// <summary>
     /// The most lines drawn; the last says how many more there are when there are more.
@@ -67,8 +67,8 @@ internal sealed class FailureBanner : Disposable
         Track(assets.Register(FontPath, new Shader { Text = ReadShader(FontPath) }));
         Track(assets.Register(ShaderPath, new Shader { Text = ReadShader(ShaderPath) }));
         _shaders = new DrawShaders(
-            ShaderEntry.Create(assets, "FailureBanner", "DrawFailureBannerVertex", ShaderStage.Vertex),
-            ShaderEntry.Create(assets, "FailureBanner", "DrawFailureBannerPixel", ShaderStage.Pixel)
+            ShaderEntry.Create(assets, "Magic/FailureBanner", "DrawFailureBannerVertex", ShaderStage.Vertex),
+            ShaderEntry.Create(assets, "Magic/FailureBanner", "DrawFailureBannerPixel", ShaderStage.Pixel)
         )
         {
             Cull = CullMode.None,

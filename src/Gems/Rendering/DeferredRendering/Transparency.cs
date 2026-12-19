@@ -60,12 +60,12 @@ internal sealed class Transparency(Assets assets)
 
     private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
         assets,
-        "Shading/Mesh",
+        "Magic/Shading/Mesh",
         "DrawMeshVertex",
         ShaderStage.Vertex
     );
 
-    private readonly Handle<Shader> _module = assets.Find<Shader>("Shaders/DeferredRendering/Transparency.slang");
+    private readonly Handle<Shader> _module = assets.Find<Shader>("DeferredRendering/Transparency.slang");
 
     private readonly ShaderEntry _resolve = ShaderEntry.Create(
         assets,

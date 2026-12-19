@@ -2,7 +2,7 @@
 // colour, the view z of a depth, an orthonormal basis, the basis of an orthographic view, the rotation of a quaternion,
 // and the texel of a downsample thread. GetOrthonormalBasis, quat_rotate and GetDownsampleTexel are ports of Bevy
 // v0.20.1, used under MIT, and get_frame_basis is a port of Godot-Octahedral-Impostors, MIT (THIRD-PARTY-NOTICES.md).
-module "Core/Math";
+module "Magic/Core/Math";
 
 public static const float Pi = 3.14159265358979f;
 public static const float TwoPi = 6.28318530717959f;

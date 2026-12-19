@@ -23,7 +23,7 @@ public sealed class CasterDepth(Assets assets)
 {
     private readonly DepthShaders _shaders = new(
         assets,
-        ShaderEntry.Create(assets, "Shading/Mesh", "DrawMeshVertex", ShaderStage.Vertex)
+        ShaderEntry.Create(assets, "Magic/Shading/Mesh", "DrawMeshVertex", ShaderStage.Vertex)
     );
 
     private readonly List<IndirectRange> _proxyRanges = [];

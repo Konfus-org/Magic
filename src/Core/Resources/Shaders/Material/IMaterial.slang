@@ -7,9 +7,9 @@
 // `static const uint Translucent = 1;`: it draws over the lit picture, letting what is behind through. A porous
 // material, such as foliage, declares `static const uint Porous = 1;`: the sky's light goes through the gaps of its
 // surface.
-module "Material/IMaterial";
+module "Magic/Material/IMaterial";
 
-import Surface.Surface;
+import Magic.Surface.Surface;
 
 // The contract is IDefaultInitializable, so that the renderer can make the struct with its initializers: a param that
 // a .mat leaves out takes the initializer of its field, or 0 with none.

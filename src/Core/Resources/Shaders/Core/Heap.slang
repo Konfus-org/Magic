@@ -6,7 +6,7 @@
 // A buffer holds bytes laid out as C# packs a struct: 32-bit scalars and their vectors at their natural alignment,
 // so a row is the same bytes on both sides. A texture is read sampled through its whole mip chain, or loaded and
 // stored one level at a time as a storage image: level n of texture t is storage slot t * LevelsPerTexture + n.
-module "Core/Heap";
+module "Magic/Core/Heap";
 
 // The most of each the heap holds. This file owns the four values and the bindings below. The GPU provider's heap and
 // FailureBanner.slang repeat them, and must be the same.

@@ -26,7 +26,7 @@ internal sealed class Lighting(Assets assets)
     /// </summary>
     private readonly GpuLookupTable _areaLightTable = new(
         assets,
-        "Luts/ltc.ktx2",
+        "DeferredRendering/Luts/ltc.ktx2",
         "Area light LUTs",
         "The rect lights give no light"
     );

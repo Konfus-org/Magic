@@ -32,7 +32,7 @@ namespace Magic.PostProcessing;
 /// </remarks>
 public sealed class Renderer : IRender<PostInputs, Picture>
 {
-    private const string LutPath = "Luts/AgX-default_contrast.ktx2";
+    private const string LutPath = "PostProcessing/Luts/AgX-default_contrast.ktx2";
 
     /// <summary>
     /// The frames between two reads of a view's exposure for the middle grey stat.
@@ -111,9 +111,9 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         _downsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "Downsample");
         _upsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "Upsample");
         _tonemap = ShaderEntry.Create(assets, "PostProcessing/Tonemapping", "Tonemap");
-        _pixelEffect = assets.Find<Shader>("Shaders/PostProcessing/PixelEffect.slang");
-        _bloomEffect = assets.Find<Shader>("Shaders/PostProcessing/BloomEffect.slang");
-        _autoExposureEffect = assets.Find<Shader>("Shaders/PostProcessing/AutoExposureEffect.slang");
+        _pixelEffect = assets.Find<Shader>("PostProcessing/PixelEffect.slang");
+        _bloomEffect = assets.Find<Shader>("PostProcessing/BloomEffect.slang");
+        _autoExposureEffect = assets.Find<Shader>("PostProcessing/AutoExposureEffect.slang");
         _lut = new GpuLookupTable(assets, LutPath, "Tonemapping LUT", "The tonemap's LUT did not load");
     }
 

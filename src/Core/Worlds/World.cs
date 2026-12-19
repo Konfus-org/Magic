@@ -1045,7 +1045,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
     {
         Handle<Domain> project = _app.Project?.LoadingScreen ?? Handle<Domain>.None;
         Handle<Domain> screen =
-            project == Handle<Domain>.None ? _assets.Find<Domain>("Domains/Loading/Loading.domain") : project;
+            project == Handle<Domain>.None ? _assets.Find<Domain>("Magic/Domains/Loading/Loading.domain") : project;
         if (screen == Handle<Domain>.None)
             return [];
 

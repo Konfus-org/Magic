@@ -5,8 +5,8 @@
 //
 // Changes from the source: the vectors are rows, so a matrix of an instance is the transpose of Bevy's, and an
 // instance names its mesh, its material and its batch, as Magic draws each instance with one indirect draw.
-module "World/World";
-import Core.Heap;
+module "Magic/World/World";
+import Magic.Core.Heap;
 
 // A vertex as the shaders use it, unpacked from a GpuVertex (unpack_vertex).
 public struct Vertex

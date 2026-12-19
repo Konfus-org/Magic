@@ -120,7 +120,7 @@ internal sealed class Gems : Disposable
         foreach ((RegisteredGem gem, Subscription waits) in registered.Zip(expected))
         {
             if (gem.Resources is not null)
-                assets.AddDirectory(gem.Resources);
+                assets.AddDirectory(gem.Resources, gem.Name);
 
             assets.AddTypes(gem.Type.Assembly);
             Subscription code = Assemblies.Register(gem.Type.Assembly);

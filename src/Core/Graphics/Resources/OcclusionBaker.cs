@@ -39,26 +39,30 @@ internal sealed class OcclusionBaker(Assets assets)
 
     private readonly ShaderEntry _vertex = ShaderEntry.Create(
         assets,
-        "Shading/Occlusion",
+        "Magic/Shading/Occlusion",
         "BakeOcclusionVertex",
         ShaderStage.Vertex
     );
 
     private readonly ShaderEntry _pixel = ShaderEntry.Create(
         assets,
-        "Shading/Occlusion",
+        "Magic/Shading/Occlusion",
         "BakeOcclusionPixel",
         ShaderStage.Pixel
     );
 
     private readonly ShaderEntry _maskedPixel = ShaderEntry.Create(
         assets,
-        "Shading/Occlusion",
+        "Magic/Shading/Occlusion",
         "BakeOcclusionMaskedPixel",
         ShaderStage.Pixel
     );
 
-    private readonly ShaderEntry _compute = ShaderEntry.Create(assets, "Shading/Occlusion", "BakeVertexOcclusion");
+    private readonly ShaderEntry _compute = ShaderEntry.Create(
+        assets,
+        "Magic/Shading/Occlusion",
+        "BakeVertexOcclusion"
+    );
 
     /// <summary>
     /// The version of the load of each mesh whose occlusion is baked, by the index of the mesh. A mesh that loads

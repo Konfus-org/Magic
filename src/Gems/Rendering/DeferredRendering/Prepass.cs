@@ -20,12 +20,12 @@ internal sealed class Prepass(Assets assets)
 {
     private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
         assets,
-        "Shading/Mesh",
+        "Magic/Shading/Mesh",
         "DrawMeshVertex",
         ShaderStage.Vertex
     );
 
-    private readonly Handle<Shader> _prepass = assets.Find<Shader>("Shaders/DeferredRendering/Prepass.slang");
+    private readonly Handle<Shader> _prepass = assets.Find<Shader>("DeferredRendering/Prepass.slang");
 
     private readonly Dictionary<(ShaderTypeArgument, BatchPhase, bool), (DrawShaders Shaders, string Name)> _shaders =
     [];
@@ -33,7 +33,11 @@ internal sealed class Prepass(Assets assets)
     /// <summary>
     /// The shaders of the pass that only clears the prepass targets.
     /// </summary>
-    private readonly DrawShaders _clear = DrawShaders.CreateFullscreen(assets, "Core/Output", "EncodeOutputPixel") with
+    private readonly DrawShaders _clear = DrawShaders.CreateFullscreen(
+        assets,
+        "Magic/Core/Output",
+        "EncodeOutputPixel"
+    ) with
     {
         Depth = DepthMode.Always,
     };

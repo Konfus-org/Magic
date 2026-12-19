@@ -1,6 +1,6 @@
 # Third-party notices
 
-The shaders in `Resources/Shaders/Impostors/` (`Octahedral`, `Bake` and `Draw`) and the bake in `Renderer.cs` are ports of
+The shaders in `Resources/` (`Octahedral`, `Bake` and `Draw`) and the bake in `Renderer.cs` are ports of
 Godot-Octahedral-Impostors (https://github.com/wojtekpil/Godot-Octahedral-Impostors), branch `master`, commit
 6e3bb2c6f8ff67c91ae68d56da30334bd48be7e4:
 
@@ -89,7 +89,7 @@ far from the mesh's normal on needles and leaves, which the atlas cannot hold at
 
 ## Block compression
 
-`Resources/Shaders/Impostors/Compress.slang` and `BcTables.slang` are a port of Betsy (https://github.com/darksylinc/betsy), commit
+`Resources/Compress.slang` and `BcTables.slang` are a port of Betsy (https://github.com/darksylinc/betsy), commit
 cc723dcae9a6783ae572f64d12a90d60ef8d631a, by Matias N. Goldberg:
 
 - `bin/Data/bc1.glsl`: the BC1 colour block encoder, which is stb_dxt.h by Sean Barrett (public domain or MIT) in a compute shader.

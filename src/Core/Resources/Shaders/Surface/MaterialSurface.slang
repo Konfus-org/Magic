@@ -6,12 +6,12 @@
 //
 // Changes from the source: the fields of the features that Magic's materials do not have are left out. The alpha mode,
 // the cutoff and the transmission come from the material asset, in the row before the material's struct.
-module "Surface/MaterialSurface";
-import Material.IMaterial;
-import Shading.Mesh;
-import Surface.Surface;
-import View.View;
-import World.World;
+module "Magic/Surface/MaterialSurface";
+import Magic.Material.IMaterial;
+import Magic.Shading.Mesh;
+import Magic.Surface.Surface;
+import Magic.View.View;
+import Magic.World.World;
 
 public static const uint STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT = 1u << 13u;
 public static const uint STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS = 7u << 29u;

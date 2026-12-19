@@ -1,6 +1,6 @@
 # Third-party notices
 
-The shader `Resources/Shaders/SkyOcclusion/DrawHeights.slang` draws with Core's `GetMeshVaryings`,
+The shader `Resources/DrawHeights.slang` draws with Core's `GetMeshVaryings`,
 a port of the vertex stage of Bevy (https://github.com/bevyengine/bevy), v0.20.1:
 `crates/bevy_pbr/src/prepass/prepass.wesl`. It replaces that stage's `UNCLIPPED_DEPTH_ORTHO_EMULATION` with the
 pipeline's depth clamp. Bevy is under the MIT licence or the Apache License 2.0, at your
@@ -54,7 +54,7 @@ occluders' height and the other metres of the gem's tests are Magic's: each is i
 
 ## The half-size map of the view
 
-`Resources/Shaders/SkyOcclusion/ScreenVisibility.slang` makes the part of the sky that each solid surface of the view
+`Resources/ScreenVisibility.slang` makes the part of the sky that each solid surface of the view
 sees at half the view's size, and `get_screen_sky_visibility` in `SkyOcclusion/Occlusion.slang` reads it. Each
 uses a port:
 

@@ -1,9 +1,9 @@
 // A solid failure: the colour of what failed, in place of the surface. A renderer draws a mesh whose model, material
 // or material shader failed with it, and flashes it.
-module "Material/Failure";
+module "Magic/Material/Failure";
 
-import Surface.Surface;
-import Material.IMaterial;
+import Magic.Surface.Surface;
+import Magic.Material.IMaterial;
 
 public struct FailureSurface : IMaterial
 {

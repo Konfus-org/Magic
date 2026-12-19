@@ -10,13 +10,13 @@
 //   bytes 4 to 59   the text: 56 one-byte character codes, 4 in each uint, the first in the lowest byte
 //   bytes 60 to 63  spare
 // Row 0 is never read: a failure index of 0 means no failure.
-module "World/Failures";
-import Core.Heap;
-import Core.Math;
-import Core.Font;
-import View.View;
-import World.World;
-import Surface.MaterialSurface;
+module "Magic/World/Failures";
+import Magic.Core.Heap;
+import Magic.Core.Math;
+import Magic.Core.Font;
+import Magic.View.View;
+import Magic.World.World;
+import Magic.Surface.MaterialSurface;
 
 static const uint GpuFailureBytes = 64u;
 

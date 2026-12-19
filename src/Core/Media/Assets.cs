@@ -24,10 +24,11 @@ namespace Magic.Media;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The asset directories are the project's folder, then each gem's <c>Resources/</c>, then Magic's built-in one. When
-/// two hold the same path, the first wins. A file is an asset when a <c>.meta</c> sidecar is beside it. The sidecar
-/// holds the id that a <see cref="Handle{T}"/> holds, and the import settings. An asset path is relative to its asset
-/// directory, with <c>/</c> between folders on every OS.
+/// The asset directories are the project's folder, then each gem's <c>Resources/</c>, then Magic's built-in one. A file
+/// is an asset when a <c>.meta</c> sidecar is beside it. The sidecar holds the id that a <see cref="Handle{T}"/> holds,
+/// and the import settings. An asset path starts with the root of its asset directory: the project's name, the gem's
+/// name, or <c>Magic</c>. Then comes its path in that directory, with <c>/</c> between folders on every OS, as
+/// <c>DeferredRendering/Prepass.slang</c>.
 /// </para>
 /// <para>
 /// A gem's directory is indexed before the gem is made, so a constructor can find and load an asset. A load of a type
@@ -51,6 +52,11 @@ namespace Magic.Media;
 /// </remarks>
 public sealed class Assets : Disposable
 {
+    /// <summary>
+    /// The root of the asset paths in Magic's built-in <c>Resources/</c>.
+    /// </summary>
+    internal const string BuiltInRoot = "Magic";
+
     // The assembly metadata that holds the source folder of a part's assets (the root Directory.Build.props).
     private const string ResourcesKey = "Magic.Resources";
 
@@ -89,7 +95,7 @@ public sealed class Assets : Disposable
         _watches = new AssetWatches(files, this);
         _versions = Track(new SourceVersions(files, caches));
         BuiltIn = GetResources(typeof(Assets).Assembly, AppContext.BaseDirectory);
-        AddDirectory(BuiltIn);
+        AddDirectory(BuiltIn, BuiltInRoot);
         AddTypes(typeof(Assets).Assembly);
     }
 
@@ -185,9 +191,9 @@ public sealed class Assets : Disposable
     /// one.
     /// </summary>
     /// <remarks>
-    /// It is the asset named Default, of any extension, in the folder named for the type: <c>Materials/Default.mat</c>,
-    /// or <c>Domains/Default/Default.domain</c> for an asset that is a folder. A project's or a gem's file at that path
-    /// is an ordinary asset. When the default is missing, it returns none and logs an error on each call.
+    /// It is the asset named Default, of any extension, in the folder named for the type:
+    /// <c>Magic/Materials/Default.mat</c>, or <c>Magic/Domains/Default/Default.domain</c> for an asset that is a folder.
+    /// When the default is missing, it returns none and logs an error on each call.
     /// </remarks>
     public Handle<T> GetDefault<T>()
         where T : IAsset<T>
@@ -730,21 +736,24 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Adds <paramref name="directory"/> to the asset directories, indexes them again, and watches it.
+    /// Adds <paramref name="folder"/> to the asset directories, with the asset paths in it under
+    /// <paramref name="root"/>, indexes them again, and watches it.
     /// </summary>
     /// <remarks>
     /// It comes after the directories added before it, which win a path that it shares with them, and before Magic's
-    /// built-in one, which all of them win over. A directory that does not exist, or that is added already, is left
-    /// out. Game thread.
+    /// built-in one, which all of them win over. A folder that does not exist, or that is added already, is left out.
+    /// Game thread.
     /// </remarks>
-    internal void AddDirectory(string directory)
+    internal void AddDirectory(string folder, string root)
     {
-        directory = directory.TrimEnd('/', '\\');
-        if (!_files.DirectoryExists(directory))
+        folder = folder.TrimEnd('/', '\\');
+        if (!_files.DirectoryExists(folder))
             return;
 
-        if (Database.Directories.Contains(directory, StringComparer.OrdinalIgnoreCase))
+        if (Database.Directories.Any(added => added.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)))
             return;
+
+        AssetDirectory directory = new(folder, root);
 
         // Watched before it is read, so nothing written meanwhile is missed. Only this directory is read: the others
         // are as their listings have them.
@@ -757,7 +766,7 @@ public sealed class Assets : Disposable
         while (true)
         {
             AssetDatabase database = Database;
-            ImmutableArray<string> directories = database.Directories.IsEmpty
+            ImmutableArray<AssetDirectory> directories = database.Directories.IsEmpty
                 ? [directory]
                 : database.Directories.Insert(database.Directories.Length - 1, directory);
             long indexStart = Metrics.AssetIndexDurations.Start();
@@ -778,7 +787,9 @@ public sealed class Assets : Disposable
             }
 
             TellUnloaded(told, unloaded);
-            Log.Info($"Assets indexed: {directory}. {index.ById.Count} assets under {directories.Length} folders.");
+            Log.Info(
+                $"Assets indexed: {folder} as {root}. {index.ById.Count} assets under {directories.Length} folders."
+            );
 
             return;
         }
@@ -906,11 +917,11 @@ public sealed class Assets : Disposable
     /// changed assets again. Any thread.
     /// </summary>
     /// <remarks>
-    /// <paramref name="touched"/> holds paths from their asset directories. A held asset is read again when its file
+    /// <paramref name="touched"/> holds asset paths. A held asset is read again when its file
     /// changed, it lists a folder that changed, or it was made from one of those. An asset that nothing holds is
     /// forgotten. It returns false and does nothing when a directory was added during the read.
     /// </remarks>
-    internal bool Reindex(ImmutableArray<string> directories, IReadOnlySet<string> touched)
+    internal bool Reindex(ImmutableArray<AssetDirectory> directories, IReadOnlySet<string> touched)
     {
         long start = Metrics.AssetIndexDurations.Start();
         _listings.Refresh(directories, touched);

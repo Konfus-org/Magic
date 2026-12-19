@@ -1,6 +1,6 @@
 # Third-party notices
 
-The shaders `Resources/Shaders/CascadedShadows/SetupCascades.slang` and `Resources/Shaders/CascadedShadows/Cascades.slang` are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97: `crates/bevy_light/src/cascade.rs`, `crates/bevy_camera/src/primitives.rs`, `crates/bevy_camera/src/projection.rs`, `crates/bevy_pbr/src/render/shadows.wesl` and `crates/bevy_render/src/color_operations.wesl`. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
+The shaders `Resources/SetupCascades.slang` and `Resources/Cascades.slang` are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97: `crates/bevy_light/src/cascade.rs`, `crates/bevy_camera/src/primitives.rs`, `crates/bevy_camera/src/projection.rs`, `crates/bevy_pbr/src/render/shadows.wesl` and `crates/bevy_render/src/color_operations.wesl`. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
 
 ```
 MIT License
@@ -27,7 +27,7 @@ SOFTWARE.
 ## MJP's Shadows
 
 The fit of the cascades on the GPU to the light-space bounds of their samples in
-`Resources/Shaders/CascadedShadows/SetupCascades.slang` is a port of `Shadows/SetupShadows.hlsl` of MJP's
+`Resources/SetupCascades.slang` is a port of `Shadows/SetupShadows.hlsl` of MJP's
 Shadows sample (https://github.com/TheRealMJP/Shadows), commit a83ce99377c7b46f2faecfbd7769726004f4db81, which implements the cascade fit of Sample Distribution Shadow
 Maps (Lauritzen, Salvi and Lefohn, I3D 2011). The sample is under the MIT licence:
 
@@ -57,7 +57,7 @@ SOFTWARE.
 
 ## Bend Studio's Screen Space Shadows
 
-The shader `Resources/Shaders/CascadedShadows/ScreenSpaceShadows.slang` is a port of `bend_sss_gpu.h`, and
+The shader `Resources/ScreenSpaceShadows.slang` is a port of `bend_sss_gpu.h`, and
 `BuildDispatchList` in `ScreenSpaceShadows.cs` is a port of `bend_sss_cpu.h`, of Bend Studio's screen-space shadows,
 which Days Gone shipped for its sun (https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/). The code has
 no commit: it is the download https://www.bendstudio.com/assets/cms/downloads/code_final_candidate.zip of 2 August

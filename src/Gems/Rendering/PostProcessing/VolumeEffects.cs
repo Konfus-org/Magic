@@ -108,7 +108,7 @@ public sealed class VolumeEffects
     {
         _materials = materials;
         _compiler = compiler;
-        _skyOcclusionEffect = assets.Find<Shader>("Shaders/PostProcessing/SkyOcclusionEffect.slang");
+        _skyOcclusionEffect = assets.Find<Shader>("PostProcessing/SkyOcclusionEffect.slang");
         _surfaceVolumes = ShaderEntry.Create(assets, "PostProcessing/Surfaces", "WriteSurfaceVolumes");
     }
 

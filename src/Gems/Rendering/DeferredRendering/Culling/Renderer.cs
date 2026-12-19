@@ -88,15 +88,23 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
     internal Renderer(DeferredRenderingSettings settings, Assets assets)
     {
         _settings = settings;
-        _cullEarly = ShaderEntry.Create(assets, "Culling/Cull", "CullInstancesEarly");
-        _cullLate = ShaderEntry.Create(assets, "Culling/Cull", "CullInstancesLate");
-        _cullLightViews = ShaderEntry.Create(assets, "Culling/Cull", "CullLightViews");
-        _buildIndirect = ShaderEntry.Create(assets, "Culling/Cull", "BuildIndirectParameters");
-        _scatter = ShaderEntry.Create(assets, "Culling/Cull", "ScatterInstances");
-        _downsampleFirst = ShaderEntry.Create(assets, "Culling/DownsampleDepth", "DownsampleDepthFirst");
-        _downsampleSecond = ShaderEntry.Create(assets, "Culling/DownsampleDepth", "DownsampleDepthSecond");
-        _markReceivers = ShaderEntry.Create(assets, "Culling/ReceiverMask", "MarkReceivers");
-        _reduceReceivers = ShaderEntry.Create(assets, "Culling/ReceiverMask", "ReduceReceivers");
+        _cullEarly = ShaderEntry.Create(assets, "DeferredRendering/Culling/Cull", "CullInstancesEarly");
+        _cullLate = ShaderEntry.Create(assets, "DeferredRendering/Culling/Cull", "CullInstancesLate");
+        _cullLightViews = ShaderEntry.Create(assets, "DeferredRendering/Culling/Cull", "CullLightViews");
+        _buildIndirect = ShaderEntry.Create(assets, "DeferredRendering/Culling/Cull", "BuildIndirectParameters");
+        _scatter = ShaderEntry.Create(assets, "DeferredRendering/Culling/Cull", "ScatterInstances");
+        _downsampleFirst = ShaderEntry.Create(
+            assets,
+            "DeferredRendering/Culling/DownsampleDepth",
+            "DownsampleDepthFirst"
+        );
+        _downsampleSecond = ShaderEntry.Create(
+            assets,
+            "DeferredRendering/Culling/DownsampleDepth",
+            "DownsampleDepthSecond"
+        );
+        _markReceivers = ShaderEntry.Create(assets, "DeferredRendering/Culling/ReceiverMask", "MarkReceivers");
+        _reduceReceivers = ShaderEntry.Create(assets, "DeferredRendering/Culling/ReceiverMask", "ReduceReceivers");
     }
 
     /// <summary>

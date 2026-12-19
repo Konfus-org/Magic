@@ -154,8 +154,8 @@ flowchart LR
 - The settings of a gem are in its `<Gem>Settings` class, under the category of the class. `query` with the category
   lists them, as `query CascadedShadows`, and `set` changes one, as `set CascadedShadows.MaximumDistance 200`. The
   category of the deferred renderer's settings is `Rendering`. The category of Core's view settings is `View`.
-- The shaders of a gem are the `Shaders/` modules in its `Resources` folder. They import the shader library
-  ([Shaders](SHADERS.md)) and the seams of the renderer, such as `DeferredRendering/LightVisibility.slang`.
+- The shaders of a gem are the `.slang` modules directly in its `Resources` folder. They import the shader library
+  ([Shaders](SHADERS.md)) and the seams of the renderer, such as `import DeferredRendering.LightVisibility;`.
 
 ### The G-buffer
 
@@ -331,8 +331,7 @@ What each failure looks like, and how a gem reports one, are in [Debugging](DEBU
   lines (`MaxLines` in `FailureBanner.cs`), and its last line counts the failures that do not fit.
 - A post effect that fails is one line of the banner. The other effects run.
 - A shader that does not compile leaves out the passes that run it, and logs one error.
-- Core's output draws the banner. Its shader is in Core's assembly. To replace it, put a file at
-  `Shaders/FailureBanner.slang` in the project, with its `.meta`.
+- Core's output draws the banner. Its shader, `Magic/Shaders/FailureBanner.slang`, is in Core's assembly.
 - A screenshot is taken before the banner, so it shows the picture alone.
 
 ## Debug views

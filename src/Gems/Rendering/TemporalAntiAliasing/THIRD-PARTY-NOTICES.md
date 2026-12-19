@@ -1,6 +1,6 @@
 # Third-party notices
 
-The temporal anti-aliasing resolve, `Resources/Shaders/TemporalAntiAliasing/Taa.slang`, and the jitter sequence in
+The temporal anti-aliasing resolve, `Resources/Taa.slang`, and the jitter sequence in
 `Renderer.cs` are ports of Bevy v0.20.1 (https://github.com/bevyengine/bevy, tag commit
 a0577b5c6a7b208719dd761c5c6a7a539e472a97), `crates/bevy_anti_alias/src/taa/taa.wesl` and
 `crates/bevy_anti_alias/src/taa/mod.rs`. Bevy is under MIT or Apache-2.0. This gem uses it under MIT:

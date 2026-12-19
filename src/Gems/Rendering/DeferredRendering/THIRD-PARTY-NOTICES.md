@@ -1,6 +1,6 @@
 # Third-party notices
 
-The shaders in `Resources/Shaders/DeferredRendering/` (`Prepass`, `Lighting` and `Transparency`) and the passes of the prepass, the transparency and the deferred lighting (`Prepass.cs`, `Transparency.cs`, `Lighting.cs`), and the light clusters (`Clusters.cs`, from `crates/bevy_light/src/cluster/assign.rs` and `cluster/mod.rs`), are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1: `crates/bevy_pbr` (`deferred/deferred_lighting.wesl`, `deferred/functions.wesl`, `render/pbr.wesl`, `render/pbr_fragment.wesl`, `render/pbr_prepass.wesl`, `render/clustered_forward.wesl`, `prepass/` and `material.rs`) and Bevy's order-independent transparency (`crates/bevy_core_pipeline/src/oit`). The table of the rect lights, `Resources/Luts/ltc.ktx2`, is Bevy's `crates/bevy_pbr/src/ltc/ltc.ktx2` with its supercompression taken off, and `AreaLightLuts.cs`, `AreaLightTable.cs` and `Importer.cs` hold it as the `AreaLightLuts` of `crates/bevy_pbr/src/lib.rs` does. The section "The shading modules" below names the sources of the modules that they import. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
+The shaders in `Resources/` (`Prepass`, `Lighting` and `Transparency`) and the passes of the prepass, the transparency and the deferred lighting (`Prepass.cs`, `Transparency.cs`, `Lighting.cs`), and the light clusters (`Clusters.cs`, from `crates/bevy_light/src/cluster/assign.rs` and `cluster/mod.rs`), are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1: `crates/bevy_pbr` (`deferred/deferred_lighting.wesl`, `deferred/functions.wesl`, `render/pbr.wesl`, `render/pbr_fragment.wesl`, `render/pbr_prepass.wesl`, `render/clustered_forward.wesl`, `prepass/` and `material.rs`) and Bevy's order-independent transparency (`crates/bevy_core_pipeline/src/oit`). The table of the rect lights, `Resources/Luts/ltc.ktx2`, is Bevy's `crates/bevy_pbr/src/ltc/ltc.ktx2` with its supercompression taken off, and `AreaLightLuts.cs`, `AreaLightTable.cs` and `Importer.cs` hold it as the `AreaLightLuts` of `crates/bevy_pbr/src/lib.rs` does. The section "The shading modules" below names the sources of the modules that they import. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
 
 ```
 MIT License
@@ -26,7 +26,7 @@ SOFTWARE.
 
 ## The shading modules
 
-The other modules in `Resources/Shaders/DeferredRendering/` are ports of parts of Bevy v0.20.1, under the MIT licence
+The other modules in `Resources/` are ports of parts of Bevy v0.20.1, under the MIT licence
 above:
 
 - `PbrLighting`, `PbrFunctions`, `Transmission`, `Shading`, `Depth`, `GBuffer` and `Layers` port `crates/bevy_pbr`
@@ -330,8 +330,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   crates/bevy_pbr/src/light_probe/environment_map.wesl, crates/bevy_core_pipeline/src/mip_generation/downsample.wesl,
   and the helpers that they import from crates/bevy_pbr/src/render/utils.wesl,
   crates/bevy_pbr/src/render/pbr_lighting.wesl and crates/bevy_render/src/maths.wesl.
-- Ported into: EnvironmentFilter.cs, Resources/Shaders/DeferredRendering/CubeFaces.slang,
-  Resources/Shaders/DeferredRendering/Downsample.slang and Resources/Shaders/DeferredRendering/EnvironmentFilter.slang.
+- Ported into: EnvironmentFilter.cs, Resources/CubeFaces.slang,
+  Resources/Downsample.slang and Resources/EnvironmentFilter.slang.
 - Licence: MIT or Apache-2.0, used under MIT.
 
 ```text
@@ -361,7 +361,7 @@ SOFTWARE.
 - Source: https://github.com/GPUOpen-Effects/FidelityFX-FSR2, FSR 2.2, commit 1680d1ed. Bevy's downsample.wesl is
   itself a port of FidelityFX SPD.
 - File: src/ffx-fsr2-api/shaders/ffx_spd.h: `SpdReduceLoadSourceImage4`, the average of four texels of the source.
-- Ported into: Resources/Shaders/DeferredRendering/Downsample.slang.
+- Ported into: Resources/Downsample.slang.
 - Licence: MIT.
 
 ```text
@@ -390,7 +390,7 @@ THE SOFTWARE.
 
 ## The culling
 
-The culling's shaders in `Resources/Shaders/Culling/` (`Cull.slang`, `OcclusionCulling.slang` and `DownsampleDepth.slang`) and the order of its passes in `Culling/Renderer.cs` are a port of Bevy v0.20.1 (https://github.com/bevyengine/bevy, tag v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97): `crates/bevy_pbr/src/render/mesh_preprocess.wesl`, `occlusion_culling.wesl`, `build_indirect_params.wesl` and `reset_indirect_batch_sets.wesl`, `crates/bevy_render/src/occlusion_culling/mesh_preprocess_types.wesl`, `crates/bevy_render/src/maths.wesl`, `crates/bevy_core_pipeline/src/mip_generation/experimental/downsample_depth.wesl` and `depth.rs`, and `crates/bevy_pbr/src/render/gpu_preprocess.rs`. Magic uses it under the MIT licence at the top of this file.
+The culling's shaders in `Resources/Culling/` (`Cull.slang`, `OcclusionCulling.slang` and `DownsampleDepth.slang`) and the order of its passes in `Culling/Renderer.cs` are a port of Bevy v0.20.1 (https://github.com/bevyengine/bevy, tag v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97): `crates/bevy_pbr/src/render/mesh_preprocess.wesl`, `occlusion_culling.wesl`, `build_indirect_params.wesl` and `reset_indirect_batch_sets.wesl`, `crates/bevy_render/src/occlusion_culling/mesh_preprocess_types.wesl`, `crates/bevy_render/src/maths.wesl`, `crates/bevy_core_pipeline/src/mip_generation/experimental/downsample_depth.wesl` and `depth.rs`, and `crates/bevy_pbr/src/render/gpu_preprocess.rs`. Magic uses it under the MIT licence at the top of this file.
 
 Bevy bases `downsample_depth.wesl` on AMD's FidelityFX SPD v2.1 (https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK, `sdk/include/FidelityFX/gpu/spd/ffx_spd.h`). Magic ports Bevy's shader, not SPD's code.
 

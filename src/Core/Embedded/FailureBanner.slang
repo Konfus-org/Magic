@@ -7,8 +7,8 @@
 // The buffer, C#'s FailureBanner writes it, holds a line every 128 bytes:
 //   bytes 0 to 3    the length of the text in characters
 //   bytes 4 to 127  the text: 124 one-byte character codes, 4 in each uint, the first in the lowest byte
-module "FailureBanner";
-import Core.Font;
+module "Magic/FailureBanner";
+import Magic.Core.Font;
 
 [[vk::binding(0, 0)]] RWByteAddressBuffer bannerBuffers[];
 

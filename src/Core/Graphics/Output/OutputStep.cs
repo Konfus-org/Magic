@@ -105,8 +105,8 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
         _gpu = gpu;
         _files = files;
         _events = events;
-        _cover = DrawShaders.CreateFullscreen(assets, "Core/Output", "DrawCoverPixel");
-        _output = DrawShaders.CreateFullscreen(assets, "Core/Output", "EncodeOutputPixel");
+        _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
+        _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
         _banner = new FailureBanner(assets, gpu);
         Track(_banner);
         Track(debugViews.Register(_depthView));

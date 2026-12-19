@@ -9,8 +9,8 @@
 //   view z take this sign.
 // - The previous view of the prepass is in the same struct, and the color grading is not (the post effects own it).
 // - depth_ndc_to_view_z is ToViewZ of Core/Math.slang with the view's near plane.
-module "View/View";
-import Core.Math;
+module "Magic/View/View";
+import Magic.Core.Math;
 
 // The twin of GpuView in GpuView.cs.
 public struct GpuView

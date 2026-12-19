@@ -106,8 +106,8 @@ public sealed class GpuMaterials
         _gpu = gpu;
         _compiler = compiler;
         _textures = textures;
-        _failureModule = assets.Find<Shader>("Shaders/Material/Failure.slang");
-        _defaultsModule = assets.Find<Shader>("Shaders/Material/Materials.slang");
+        _failureModule = assets.Find<Shader>("Magic/Shaders/Material/Failure.slang");
+        _defaultsModule = assets.Find<Shader>("Magic/Shaders/Material/Materials.slang");
         _failure = new ShaderTypeArgument(_failureModule, "FailureSurface");
         // The failures' rows are there from the start, so packing a material that failed adds none.
         foreach (ulong id in FailureMaterialIds)

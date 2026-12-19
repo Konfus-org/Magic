@@ -291,7 +291,8 @@ RGBA8 texture as a PNG file, and provides `IAssetExporter<Texture>`.
 
 Compiles Slang entry points to SPIR-V for the GPU provider. Provides `IShaderCompiler`.
 
-- A shader is a `.slang` asset under `Shaders/`. `import A.B;` imports the asset at `Shaders/A/B.slang`.
+- A shader is a `.slang` asset. `import R.A.B;` imports the asset at `R/Shaders/A/B.slang`, or at `R/A/B.slang` when
+  the first does not exist. `R` is the root of an asset directory ([Shaders](SHADERS.md#modules)).
 - The compiler compiles an entry point with its module and all the modules that it imports. A change to one of these
   modules compiles the entry point again.
 - The compiler keeps the results in the cache of the project. A second run of a shader that did not change compiles

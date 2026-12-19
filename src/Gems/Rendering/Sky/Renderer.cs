@@ -95,8 +95,8 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
     internal Renderer(Assets assets)
     {
         _assets = assets;
-        _shader = assets.Find<Shader>("Shaders/Sky/ProceduralSky.slang");
-        _defaultMaterial = assets.Find<Material>("Materials/Sky.mat");
+        _shader = assets.Find<Shader>("Sky/ProceduralSky.slang");
+        _defaultMaterial = assets.Find<Material>("Sky/Materials/Sky.mat");
         _shaders = DrawShaders.CreateFullscreen(assets, "Sky/Skybox", "DrawSkyboxPixel") with
         {
             Depth = DepthMode.Test,

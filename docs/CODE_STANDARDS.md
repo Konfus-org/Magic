@@ -346,8 +346,8 @@ All code runs on Windows, Linux and macOS.
 
 - **Paths.** Build them with `IFileSystem.Combine` and split them with `IFileSystem.GetParent`. Never touch
   separators. `Path.GetExtension`, `Path.GetFileName*` and `Path.ChangeExtension` are permitted. No drive letters,
-  absolute paths or checks for `..`. An asset path is relative to its root and uses `/`. Only `Assets` turns it
-  into an OS path.
+  absolute paths or checks for `..`. An asset path starts with the root of its asset directory and uses `/`. Only
+  `Assets` turns it into an OS path.
 - **Case.** File names in code, assets, `#include`s, csproj and `.meta` files match the disk exactly. Two files never
   differ only by case.
 - **Disk.** All disk access goes through `IFileSystem`, never `File` or `Directory`. Only the `Debugging` folder of

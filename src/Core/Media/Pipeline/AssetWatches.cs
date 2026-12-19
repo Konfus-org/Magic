@@ -19,7 +19,7 @@ internal sealed class AssetWatches(IFileSystem files, Assets assets) : Disposabl
     // Held for the fields below, which the thread of a watch and the worker share.
     private readonly Lock _gate = new();
 
-    // The paths that the watches saw change and that are not read yet, from their asset directories.
+    // The asset paths that the watches saw change and that are not read yet.
     private ImmutableHashSet<string> _touched = ImmutableHashSet.Create<string>(StringComparer.OrdinalIgnoreCase);
 
     // When the watches last saw a change (Stopwatch.GetTimestamp).
@@ -31,13 +31,13 @@ internal sealed class AssetWatches(IFileSystem files, Assets assets) : Disposabl
     /// <summary>
     /// Watches <paramref name="directory"/>. Failing to is a warning: a change there is not taken in.
     /// </summary>
-    public void Add(string directory)
+    public void Add(AssetDirectory directory)
     {
-        Result<IDisposable> watched = files.Watch(directory, "*.*", fullPath => Touch(directory, fullPath));
+        Result<IDisposable> watched = files.Watch(directory.Folder, "*.*", fullPath => Touch(directory, fullPath));
         if (!watched.Ok)
         {
             Log.Warn(
-                $"The assets under {directory} are not watched, so a change there is not taken in: {watched.Error}"
+                $"The assets under {directory.Folder} are not watched, so a change there is not taken in: {watched.Error}"
             );
 
             return;
@@ -68,7 +68,7 @@ internal sealed class AssetWatches(IFileSystem files, Assets assets) : Disposabl
                 continue;
             }
 
-            ImmutableArray<string> directories = assets.Database.Directories;
+            ImmutableArray<AssetDirectory> directories = assets.Database.Directories;
             bool isTaken = assets.Reindex(directories, touched);
             lock (_gate)
             {
@@ -87,14 +87,14 @@ internal sealed class AssetWatches(IFileSystem files, Assets assets) : Disposabl
         }
     }
 
-    // Records the change that a watch saw at fullPath, relative to directory, and starts the worker. A change to a
-    // sidecar counts as a change to its file.
-    private void Touch(string directory, string fullPath)
+    // Records the change that a watch saw at fullPath, in directory, as its asset path, and starts the worker. A change
+    // to a sidecar counts as a change to its file.
+    private void Touch(AssetDirectory directory, string fullPath)
     {
-        if (fullPath.Length <= directory.Length)
+        if (fullPath.Length <= directory.Folder.Length)
             return;
 
-        string path = fullPath[(directory.Length + 1)..].Replace('\\', '/');
+        string path = directory.GetPath(fullPath);
         if (path.EndsWith(AssetIndex.Sidecar, StringComparison.OrdinalIgnoreCase))
             path = path[..^AssetIndex.Sidecar.Length];
 
