@@ -9,7 +9,7 @@ namespace Magic.Impostors;
 internal record struct GpuImpostor
 {
     public uint Albedo;
-    public uint NormalDepth;
+    public uint Normal;
     public uint Orm;
     public uint Sampler;
     public uint Frames;
@@ -19,6 +19,6 @@ internal record struct GpuImpostor
     /// </summary>
     public float FrameTexels;
 
-    public uint Pad0;
+    public uint Depth;
     public uint Pad1;
 }

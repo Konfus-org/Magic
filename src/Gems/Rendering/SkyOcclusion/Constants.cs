@@ -34,7 +34,7 @@ internal record struct ScreenVisibilityConstants
 
 /// <summary>
 /// The twin of <c>SkyOcclusionConstants</c> in <c>SkyOcclusion/Occlusion.slang</c>: the maps of the gem, which its
-/// passes read.
+/// passes read, and the metres of <see cref="SkyOcclusionSettings"/> that its tests use.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct SkyOcclusionConstants
@@ -49,4 +49,9 @@ internal record struct SkyOcclusionConstants
     public uint HorizonsFirst;
     public uint HorizonsLast;
     public uint ScreenVisibility;
+    public float NormalOffset;
+    public float Falloff;
+    public float UnderBias;
+    public float HorizonReach;
+    public float OwnSlopeLeastUp;
 }

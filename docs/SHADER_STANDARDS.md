@@ -32,7 +32,7 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
   - Slang's `f16tof32` and `f32tof16` emit 16-bit types (the Int16 and Float16 capabilities) in SPIR-V. Pack a float
     into 16 bits with 32-bit bit math, as `PackTop16` and `UnpackTop16` in `DeferredRendering/Transparency.slang` do.
 - Index an array that a struct holds by value only with a constant: unroll the loop, or pick the item with a helper
-  that does (`get_cascade_map` in `ShadowMaps/Shadows.slang`). An index that is known only as the shader runs
+  that does (`get_cascade_map` in `CascadedShadows/Cascades.slang`). An index that is known only as the shader runs
   makes the compiler keep the whole array in memory for each pixel. A table in a buffer (`ArrayRef`) takes any index.
 - Guard values where they go wrong: clamp roughness where the BRDF takes it, keep n·v above 0, normalise with the
   helper that allows zero, and use `SampleGrad` or `SampleLevel` inside a branch.

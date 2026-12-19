@@ -28,12 +28,12 @@
     <Project Path="Gems/DebugTools/DebugTools.csproj" />
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
     <Project Path="Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
-    <Project Path="Gems/Rendering/GpuCulling/GpuCulling.csproj" />
     <Project Path="Gems/RenderDoc/RenderDoc.csproj" />
     <Project Path="Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj" />
     <Project Path="Gems/Rendering/Impostors/Impostors.csproj" />
     <Project Path="Gems/Rendering/LevelsOfDetail/LevelsOfDetail.csproj" />
     <Project Path="Gems/Rendering/ProbeReflections/ProbeReflections.csproj" />
+    <Project Path="Gems/Rendering/CascadedShadows/CascadedShadows.csproj" />
     <Project Path="Gems/Rendering/ShadowMaps/ShadowMaps.csproj" />
     <Project Path="Gems/Rendering/Sky/Sky.csproj" />
     <Project Path="Gems/Rendering/SkyOcclusion/SkyOcclusion.csproj" />

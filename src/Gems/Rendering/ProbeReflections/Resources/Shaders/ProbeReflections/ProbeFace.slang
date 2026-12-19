@@ -1,7 +1,7 @@
 // A face of the cube of a reflection probe. Each face is the HDR picture of a capture view that looks along the face's
 // axis with a field of view of 90 degrees, so a texel of the face has the direction that sample_cube_dir
 // (DeferredRendering/CubeFaces.slang) gives it. The faces lie side by side in a 2D texture in the order of a cube
-// texture, +X, -X, +Y, -Y, +Z, -Z, as the sky's environment does (Sky/README.md, "The maps"). The probe's distance cube
+// texture, +X, -X, +Y, -Y, +Z, -Z, as the sky's environment does (dir_to_cube_uv of DeferredRendering/EnvironmentLight.slang). The probe's distance cube
 // has the same faces in the same order.
 module "ProbeReflections/ProbeFace";
 import Core.Heap;
@@ -9,12 +9,11 @@ import Core.Pass;
 import View.View;
 import DeferredRendering.DepthNormal;
 
-// The most light of a texel of the picture, in the view's exposed units, where 1 is white: a lamp, a flame or the sun
-// is far brighter than the room around it, and the blur of a rough reflection would spread it over all the room.
-static const float MAX_EXPOSED = 16.0;
-
 // The metres of the distance of a texel that sees the sky, which has no surface: far past the radius of any probe, so
-// the sky passes each sight test, and the parallax leaves the reflection of the sky in its own direction.
+// the sky passes each sight test, and the parallax leaves the reflection of the sky in its own direction. A probe's
+// radius must stay under it. It is finite, as infinity would make NaN in the shading: 0 times infinity in the bilinear
+// dot of get_probe_distance, and infinity less infinity in the room squared of get_probe_direction
+// (DeferredRendering/PbrFunctions.slang). Its square, 1e8, stays far inside a 32-bit float.
 static const float SKY_DISTANCE = 10000.0;
 
 // The twin of CopyProbeFaceConstants in Renderer.cs.
@@ -33,8 +32,9 @@ struct CopyProbeFaceConstants
 
 // Copies a capture view's picture into its face of the cube, in nits: the picture holds the light times the view's
 // exposure. The picture is a whole number of times larger than the face along each edge, and each texel of the face is
-// the mean of its block of the picture, which smooths the steps of the edges. Each texel of the picture is first
-// clamped to MAX_EXPOSED, so a bright point stays a highlight and does not light all of the blur.
+// the mean of its block of the picture, which smooths the steps of the edges. The light is not clamped: the filter
+// of the cube reads a bright point at the mip level of its sample's solid angle (filtered importance sampling, in
+// DeferredRendering/EnvironmentFilter.slang), so the point does not make fireflies.
 //
 // It also writes the face of the distance cube: the metres from the centre to the nearest surface of the block, from
 // the view's depth. The nearest surface hides what is behind it, so a test of sight against the cube is the test of a
@@ -58,7 +58,7 @@ public void CopyProbeFace(uint3 id : SV_DispatchThreadID)
         for (uint x = 0u; x < scale; x++)
         {
             uint2 pixel = id.xy * scale + uint2(x, y);
-            light += min(constants.picture.Load(pixel, 0u).rgb, float3(MAX_EXPOSED));
+            light += constants.picture.Load(pixel, 0u).rgb;
             float depth = constants.depth.Load(pixel, 0u).r;
             if (depth > 0.0)
                 nearest = min(nearest, length(get_world_position(view, int2(pixel), depth) - constants.centre));

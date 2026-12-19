@@ -129,15 +129,19 @@ internal static class SlangProgram
             owned[ownedCount++] = code;
             byte[] spirv = new ReadOnlySpan<byte>(Slang.GetBlobPointer(code), (int)Slang.GetBlobSize(code)).ToArray();
 
-            // A compute entry's threads per group; zeros for another stage, or when the compiler cannot say.
+            // A compute entry's threads per group, from the layout of the linked program; zeros for another stage.
             ulong* sizes = stackalloc ulong[3] { 0, 0, 0 };
             if (entry.Stage == ShaderStage.Compute)
             {
                 void* layout = Slang.GetLayout(linked, 0, &diagnostics);
-                Slang.TakeDiagnostics(ref diagnostics);
+                messages = Slang.TakeDiagnostics(ref diagnostics);
                 void* layoutEntry = layout == null ? null : Slang.spReflection_getEntryPointByIndex(layout, 0);
-                if (layoutEntry != null)
-                    Slang.spReflectionEntryPoint_getComputeThreadGroupSize(layoutEntry, 3, sizes);
+                if (layoutEntry == null)
+                    return Result.Failure(
+                        $"the compute entry has no layout to read its threads per group from:\n{messages}"
+                    );
+
+                Slang.spReflectionEntryPoint_getComputeThreadGroupSize(layoutEntry, 3, sizes);
             }
 
             return Result.Success(

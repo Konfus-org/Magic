@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Platform;
 using Magic.Utils;
+using Magic.VulkanGraphics.Heap;
 using Magic.VulkanGraphics.Output;
 using Vortice.Vulkan;
 using static Vortice.Vulkan.Vulkan;
@@ -22,6 +23,8 @@ internal sealed unsafe class VulkanDevice : Disposable
     private const string ValidationLayer = "VK_LAYER_KHRONOS_validation";
 
     private const string DebugUtilsExtension = "VK_EXT_debug_utils";
+
+    private const string LayerSettingsExtension = "VK_EXT_layer_settings";
 
     private const string PortabilityEnumerationExtension = "VK_KHR_portability_enumeration";
 
@@ -87,11 +90,18 @@ internal sealed unsafe class VulkanDevice : Disposable
                 Log.Warn(message);
             }
 
-            HasSyncValidation = wantsSyncValidation && HasValidation;
+            // The validation layer reads its setting for sync validation through its own extension.
+            HasSyncValidation = wantsSyncValidation && HasValidation && HasLayerExtension(LayerSettingsExtension);
+            if (wantsSyncValidation && HasValidation && !HasSyncValidation)
+                Log.Warn($"Vulkan does not look for hazards: {ValidationLayer} has no {LayerSettingsExtension}.");
+
             HashSet<string> instanceExtensions = GetInstanceExtensions();
             HasDebugUtils = instanceExtensions.Contains(DebugUtilsExtension);
             bool hasPortability = instanceExtensions.Contains(PortabilityEnumerationExtension);
             List<string> wantedExtensions = [.. VulkanSurface.GetExtensions(handle.System)];
+            if (HasSyncValidation)
+                wantedExtensions.Add(LayerSettingsExtension);
+
             if (HasDebugUtils)
                 wantedExtensions.Add(DebugUtilsExtension);
 
@@ -137,6 +147,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         QueueFamily = picked.QueueFamily;
         Limits = picked.Limits;
         TimestampPeriod = picked.TimestampPeriod;
+        TimestampBits = picked.TimestampBits;
         InstanceApi.vkGetPhysicalDeviceMemoryProperties(PhysicalDevice, out VkPhysicalDeviceMemoryProperties memory);
         Memory = memory;
         HasMemoryBudget = picked.Extensions.Contains(MemoryBudgetExtension);
@@ -191,6 +202,11 @@ internal sealed unsafe class VulkanDevice : Disposable
     /// Nanoseconds per timestamp tick.
     /// </summary>
     public float TimestampPeriod { get; }
+
+    /// <summary>
+    /// The valid bits of the queue's timestamps; 0 when the queue writes none.
+    /// </summary>
+    public uint TimestampBits { get; }
 
     public bool HasValidation { get; }
 
@@ -273,6 +289,24 @@ internal sealed unsafe class VulkanDevice : Disposable
         return layers.Any(layer => CString.Read(layer.layerName) == name);
     }
 
+    // Whether the validation layer gives the instance extension: a layer's extensions are not in the instance's list.
+    private static bool HasLayerExtension(string extension)
+    {
+        using NativeStrings layer = new([ValidationLayer]);
+        uint count;
+        if (vkEnumerateInstanceExtensionProperties(layer.Pointers[0], &count, null) != VkResult.Success)
+            return false;
+
+        VkExtensionProperties[] extensions = new VkExtensionProperties[count];
+        fixed (VkExtensionProperties* listed = extensions)
+        {
+            if (vkEnumerateInstanceExtensionProperties(layer.Pointers[0], &count, listed) != VkResult.Success)
+                return false;
+        }
+
+        return GetNames(extensions).Contains(extension);
+    }
+
     private static HashSet<string> GetInstanceExtensions()
     {
         vkEnumerateInstanceExtensionProperties(out uint count).ThrowIfFailed("the count of the instance's extensions");
@@ -306,6 +340,50 @@ internal sealed unsafe class VulkanDevice : Disposable
             VkPhysicalDeviceType.Other => "other",
             _ => "other",
         };
+
+    /// <summary>
+    /// The first limit of update-after-bind descriptors that is below what the heap's one set holds, with both
+    /// numbers; null when the GPU holds the heap.
+    /// </summary>
+    /// <remarks>
+    /// Each array of the set reaches every stage, so a stage holds as many descriptors as the set.
+    /// </remarks>
+    private static string? FindLowHeapLimit(in VkPhysicalDeviceVulkan12Properties limits)
+    {
+        const uint Resources = VulkanHeap.Buffers + VulkanHeap.SampledImages + VulkanHeap.StorageImages;
+        (string Name, uint Has, uint Needs)[] checks =
+        [
+            ("samplers in a stage", limits.maxPerStageDescriptorUpdateAfterBindSamplers, VulkanHeap.Samplers),
+            ("buffers in a stage", limits.maxPerStageDescriptorUpdateAfterBindStorageBuffers, VulkanHeap.Buffers),
+            (
+                "sampled images in a stage",
+                limits.maxPerStageDescriptorUpdateAfterBindSampledImages,
+                VulkanHeap.SampledImages
+            ),
+            (
+                "storage images in a stage",
+                limits.maxPerStageDescriptorUpdateAfterBindStorageImages,
+                VulkanHeap.StorageImages
+            ),
+            ("resources in a stage", limits.maxPerStageUpdateAfterBindResources, Resources),
+            ("samplers in a set", limits.maxDescriptorSetUpdateAfterBindSamplers, VulkanHeap.Samplers),
+            ("buffers in a set", limits.maxDescriptorSetUpdateAfterBindStorageBuffers, VulkanHeap.Buffers),
+            ("sampled images in a set", limits.maxDescriptorSetUpdateAfterBindSampledImages, VulkanHeap.SampledImages),
+            ("storage images in a set", limits.maxDescriptorSetUpdateAfterBindStorageImages, VulkanHeap.StorageImages),
+            (
+                "descriptors in all pools",
+                limits.maxUpdateAfterBindDescriptorsInAllPools,
+                Resources + VulkanHeap.Samplers
+            ),
+        ];
+        foreach ((string limit, uint has, uint needs) in checks)
+        {
+            if (has < needs)
+                return $"it has {has} {limit}, and the heap needs {needs}";
+        }
+
+        return null;
+    }
 
     // Asks through an instance that it makes for the question and frees.
     private static bool HasGpu()
@@ -452,10 +530,8 @@ internal sealed unsafe class VulkanDevice : Disposable
             !core.samplerAnisotropy
             || !core.multiDrawIndirect
             || !core.drawIndirectFirstInstance
-            || !core.fillModeNonSolid
             || !core.fragmentStoresAndAtomics
             || !core.vertexPipelineStoresAndAtomics
-            || !core.shaderClipDistance
             || !core.depthClamp
             || !core.shaderStorageImageReadWithoutFormat
             || !core.shaderStorageImageWriteWithoutFormat
@@ -480,8 +556,6 @@ internal sealed unsafe class VulkanDevice : Disposable
             || !features12.descriptorBindingPartiallyBound
             || !features12.descriptorBindingUpdateUnusedWhilePending
             || !features12.drawIndirectCount
-            || !features12.timelineSemaphore
-            || !features12.hostQueryReset
             || !features12.scalarBlockLayout
         )
         {
@@ -496,12 +570,23 @@ internal sealed unsafe class VulkanDevice : Disposable
         if (!has13)
             return Result.Failure($"{name} lacks dynamic rendering, synchronization2 or demote to helper invocation.");
 
-        uint queueFamily = FindQueueFamily(device);
+        if (FindLowHeapLimit(properties12) is { } lowLimit)
+            return Result.Failure($"{name} cannot hold the bindless heap: {lowLimit}.");
+
+        uint queueFamily = FindQueueFamily(device, out uint timestampBits);
         if (queueFamily == uint.MaxValue)
             return Result.Failure($"{name} has no queue that draws, computes and shows the window.");
 
         if (Surface.IsNotNull && !extensions.Contains(SwapchainExtension))
             return Result.Failure($"{name} cannot show a window.");
+
+        VkImageUsageFlags windowUsage = Surface.IsNotNull ? GetWindowUsage(device) : VulkanSwapchain.ImageUsage;
+        if (!windowUsage.HasFlag(VulkanSwapchain.ImageUsage))
+        {
+            return Result.Failure(
+                $"{name} cannot draw into the window's images and copy them to and from: they allow {windowUsage}."
+            );
+        }
 
         VkPhysicalDeviceLimits limits = properties.properties.limits;
         VkPhysicalDeviceType kind = properties.properties.deviceType;
@@ -524,6 +609,7 @@ internal sealed unsafe class VulkanDevice : Disposable
                 Kind = kind,
                 Driver = $"{CString.Read(properties12.driverName)} {CString.Read(properties12.driverInfo)}",
                 TimestampPeriod = limits.timestampPeriod,
+                TimestampBits = timestampBits,
                 Extensions = extensions,
                 Limits = new GpuLimits
                 {
@@ -548,9 +634,23 @@ internal sealed unsafe class VulkanDevice : Disposable
         return GetNames(extensions);
     }
 
-    // uint.MaxValue when no queue family draws, computes and shows the window.
-    private uint FindQueueFamily(VkPhysicalDevice device)
+    // How the window's images can be used on the GPU; none when the surface does not say.
+    private VkImageUsageFlags GetWindowUsage(VkPhysicalDevice device)
     {
+        VkResult asked = InstanceApi.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
+            device,
+            Surface,
+            out VkSurfaceCapabilitiesKHR capabilities
+        );
+
+        return asked == VkResult.Success ? capabilities.supportedUsageFlags : VkImageUsageFlags.None;
+    }
+
+    // uint.MaxValue when no queue family draws, computes and shows the window. The valid bits of the family's
+    // timestamps are 0 when it has none.
+    private uint FindQueueFamily(VkPhysicalDevice device, out uint timestampBits)
+    {
+        timestampBits = 0;
         InstanceApi.vkGetPhysicalDeviceQueueFamilyProperties(device, out uint count);
         Span<VkQueueFamilyProperties> families = new VkQueueFamilyProperties[count];
         InstanceApi.vkGetPhysicalDeviceQueueFamilyProperties(device, families);
@@ -560,6 +660,7 @@ internal sealed unsafe class VulkanDevice : Disposable
             if (!flags.HasFlag(VkQueueFlags.Graphics) || !flags.HasFlag(VkQueueFlags.Compute))
                 continue;
 
+            timestampBits = families[(int)i].timestampValidBits;
             if (Surface.IsNull)
                 return i;
 
@@ -627,8 +728,6 @@ internal sealed unsafe class VulkanDevice : Disposable
             descriptorBindingPartiallyBound = true,
             descriptorBindingUpdateUnusedWhilePending = true,
             drawIndirectCount = true,
-            timelineSemaphore = true,
-            hostQueryReset = true,
             scalarBlockLayout = true,
         };
         VkPhysicalDeviceVulkan11Features features11 = new() { pNext = &features12, shaderDrawParameters = true };
@@ -640,11 +739,9 @@ internal sealed unsafe class VulkanDevice : Disposable
                 samplerAnisotropy = true,
                 multiDrawIndirect = true,
                 drawIndirectFirstInstance = true,
-                fillModeNonSolid = true,
                 fragmentStoresAndAtomics = true,
                 // The heap's buffers are writable in every stage, vertex stages included.
                 vertexPipelineStoresAndAtomics = true,
-                shaderClipDistance = true,
                 // The cascades of the sun clamp the depth of the casters in front of their near planes.
                 depthClamp = true,
                 shaderStorageImageReadWithoutFormat = true,
@@ -696,6 +793,8 @@ internal sealed unsafe class VulkanDevice : Disposable
         public required string Driver { get; init; }
 
         public required float TimestampPeriod { get; init; }
+
+        public required uint TimestampBits { get; init; }
 
         public required HashSet<string> Extensions { get; init; }
 

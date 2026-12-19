@@ -1,5 +1,6 @@
 // The camera effect that sets the bloom inside a volume, by the weight of the effect at the camera. The defaults hold
-// outside the volumes. PostProcessing/Renderer.cs keeps a copy of them in _bloom: change both.
+// outside the volumes: the initializers below, which PostProcessing/Renderer.cs reads from the material rows. They
+// are the values of Bevy's Bloom::OLD_SCHOOL (bevy_post_process, v0.20.1).
 module "PostProcessing/BloomEffect";
 import Effect.ICameraEffect;
 

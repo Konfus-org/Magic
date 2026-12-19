@@ -423,7 +423,7 @@ public float ltc_integrate_quad(float3 N, float3 V, float3 P, float3x3 Minv, flo
     return sum;
 }
 
-// Decodes a rect light packed into a `GpuLight` (see `Lights.ToRect` in Lights.cs).
+// Decodes a rect light packed into a `GpuLight` (see `LightRows.ToRect` in LightRows.cs).
 public RectLight unpack_clustered_rect_light(GpuLight light)
 {
     float4 rotation = light.light_custom_data;

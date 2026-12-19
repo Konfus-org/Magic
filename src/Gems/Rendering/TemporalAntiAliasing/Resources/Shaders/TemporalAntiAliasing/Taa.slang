@@ -23,16 +23,23 @@
 //   The largest channel of a mix of two hues is smaller than that of either, so the inverse made the edge between a
 //   blue sky and a yellow-green slope darker than both. A mix of luma-weighted colours keeps its luminance between
 //   theirs. YCoCg_to_RGB therefore keeps channels above 1, which a saturated colour can have after the weight.
+// - reverse_tonemap divides by 1 - luma no less than 1 / 65504. A colour that the AABB clip moved to a corner of the
+//   box can have a weighted luminance of 1 or more, which no colour maps to. It then takes the largest value that a
+//   half float holds, where the source divides by zero or by a negative number.
 // - The confidence is the count of the frames in the history, and the lit picture
 //   blends in as one part of that count: historyLength and alpha = max(gAlpha, 1.0 / historyLength) of Falcor's SVGF
 //   pass (Source/RenderPasses/SVGFPass/SVGFReproject.ps.slang, commit 95b516307065216b67aa6700c27e3777b3ad3811,
 //   BSD 3-Clause). The source adds 10 for each still frame, so a pixel that came into view keeps about 0.8 of its
 //   first frame after 5 more. Magic's lit picture holds noise that turns each frame, which that first frame shows.
+// - The count of the frames is read at history_uv, where the surface was in the frame before, and the source reads
+//   its confidence at uv (taa.wesl:164). The history holds the count where the surface was, so a moving surface read
+//   at uv takes the count of another surface.
 // - The pass upscales, as Filament's TAA does with its upscaling option (filament/src/materials/antiAliasing/taa/
-//   taa.mat, branch main, Apache-2.0). The history and the targets have the output's size, and view_target is
-//   smaller. From Filament: the pixel of view_target that an output pixel reads, the Lanczos-2 weights of its 3 by 3
-//   neighbours for the jitter, the clamp of the result to the neighbours, the confidence that scales the blend, and
-//   the variance box made wider by the scale. With a scale of 1 the resolve is the source's.
+//   taa.mat, commit 56fd585c596b6c5e15e1b50d429338ee91255758, Apache-2.0). The history and the targets have the
+//   output's size, and view_target is smaller. From Filament: the pixel of view_target that an output pixel reads, the
+//   Lanczos-2 weights of its 3 by 3 neighbours for the jitter, the clamp of the result to the neighbours, the
+//   confidence that scales the blend, and the variance box made wider by the scale. With a scale of 1 the resolve is
+//   the source's.
 module "TemporalAntiAliasing/Taa";
 
 import Core.Heap;

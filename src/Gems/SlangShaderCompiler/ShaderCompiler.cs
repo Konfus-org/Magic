@@ -36,7 +36,7 @@ public sealed class ShaderCompiler : Disposable, IShaderCompiler
         _caches = caches;
         _settings = settings;
         _modules = new ShaderModules(assets);
-        _workers = new SlangWorkers(app.Lifetime);
+        _workers = new SlangWorkers(settings.MaxCompilers, app.Lifetime);
         Track(_workers);
     }
 
@@ -182,8 +182,15 @@ public sealed class ShaderCompiler : Disposable, IShaderCompiler
         if (cached.Ok)
             return cached;
 
+        // A struct's layout is the same at each level, so the reflection loads the modules into the session of the
+        // level that the compiles use, which a worker keeps.
+        ShaderOptimization optimization = _settings.ShaderOptimization;
         Result<Reflection> reflected = await _workers
-            .RunAsync(worker => Reflection.Read(worker, modules.Value, path, type.Type, read), "reflect", cancel)
+            .RunAsync(
+                worker => Reflection.Read(worker, optimization, modules.Value, path, type.Type, read),
+                "reflect",
+                cancel
+            )
             .ConfigureAwait(false);
         if (reflected.Ok)
             await _caches.WriteAsync(key, version, reflected.Value, _cache, cancel).ConfigureAwait(false);

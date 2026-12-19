@@ -86,17 +86,22 @@ internal sealed unsafe class VulkanFrames : Disposable
         _device
             .Api.vkBeginCommandBuffer(frame.CommandBuffer, &beginInfo)
             .ThrowIfFailed("a frame's command buffer ready for its commands");
-        frame.Timestamps.Begin(frame.CommandBuffer);
     }
 
     /// <summary>
-    /// Ends the commands of the current frame and gives them to the GPU.
+    /// Ends the commands of the current frame and gives them to the GPU. False when the GPU refused them: then the
+    /// window's image is not drawn, and <paramref name="rendered"/> is not signalled.
     /// </summary>
+    /// <remarks>
+    /// A refused frame still waits for the window's image and signals its fence through a batch with no commands, so
+    /// that the next use of the frame does not wait forever. Its readbacks fail. If the GPU refuses that batch too,
+    /// the frame holds no submission.
+    /// </remarks>
     /// <param name="rendered">
     /// What the GPU signals when the frame has drawn the window's image. Null for a frame that has no window's image:
     /// such a frame also does not wait for one.
     /// </param>
-    public void Submit(VkSemaphore? rendered)
+    public bool Submit(VkSemaphore? rendered)
     {
         VulkanFrame frame = Current;
         _device.Api.vkEndCommandBuffer(frame.CommandBuffer).ThrowIfFailed("a frame's commands complete");
@@ -122,8 +127,17 @@ internal sealed unsafe class VulkanFrames : Disposable
             pSignalSemaphoreInfos = &signal,
         };
         VkResult result = _device.Api.vkQueueSubmit2(_device.Queue, 1, &submit, frame.Fence);
-        if (result != VkResult.Success)
-            Log.Error($"The GPU refused the frame: {result}.");
+        if (result == VkResult.Success)
+            return true;
+
+        Log.Error($"The GPU refused frame {frame.Serial}, so it draws nothing: {result}.");
+        _readbacks.Fail(frame.Serial, $"the GPU refused the frame that reads it: {result}.");
+        submit.commandBufferInfoCount = 0;
+        submit.signalSemaphoreInfoCount = 0;
+        if (_device.Api.vkQueueSubmit2(_device.Queue, 1, &submit, frame.Fence) != VkResult.Success)
+            frame.Serial = 0;
+
+        return false;
     }
 
     /// <summary>
@@ -154,7 +168,7 @@ internal sealed unsafe class VulkanFrames : Disposable
             frame.Dispose();
         }
 
-        _readbacks.Fail();
+        _readbacks.Fail(0, "the GPU was shut down first.");
     }
 
     // Readbacks come before the trash, so a buffer destroyed after its readback was promised is read first.

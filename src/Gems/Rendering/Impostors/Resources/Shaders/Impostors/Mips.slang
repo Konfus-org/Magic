@@ -1,6 +1,7 @@
 // The mip levels of a mesh's impostor atlases, one level from the level above it. The atlases are grids of views whose
 // sides are powers of two, so a 2x2 box of a level is always inside one view: no level mixes two views, as NVIDIA's
-// "Improved Batching via Texture Atlases" (Wloka, 2004, "Mipmapping") asks of an atlas, whose levels stop while a view
+// "SDK White Paper: Improve Batching Using Texture Atlases" (WP-01387-001-v01, section on mipmapping; the paper names no
+// author) asks of an atlas, whose levels stop while a view
 // still has texels. The draw picks the level from the size of a view on the screen (Draw.slang).
 //
 // Each texel of each atlas holds its values times its coverage in the albedo's alpha: the bake writes a coverage of 1
@@ -10,6 +11,7 @@
 module "Impostors/Mips";
 import Core.Heap;
 import Core.Pass;
+import Impostors.Octahedral;
 
 // The pass header: x, y and z the heap ids of the albedo, normal and depth, and ORM atlases; w the level to write.
 [shader("compute")]
@@ -38,7 +40,17 @@ public void DownsampleImpostorAtlases(uint3 id : SV_DispatchThreadID)
         surface += orm_above.Load(texel);
     }
 
-    albedo.Store(id.xy, color * 0.25);
+    // The albedo is at gamma 2.2: its colours average as light, weighted by the coverage that they are multiplied by.
+    float coverage = color.a * 0.25;
+    float3 light = float3(0.0);
+    for (uint i = 0u; i < 4u; i++)
+    {
+        float4 texel = albedo_above.Load(id.xy * 2u + uint2(i & 1u, i >> 1u));
+        light += pow(texel.rgb / max(texel.a, 1e-4), ALBEDO_GAMMA) * texel.a;
+    }
+
+    float3 mean = light * 0.25 / max(coverage, 1e-4);
+    albedo.Store(id.xy, float4(pow(mean, 1.0 / ALBEDO_GAMMA) * coverage, coverage));
     normal.Store(id.xy, normal_depth * 0.25);
     orm.Store(id.xy, surface * 0.25);
 }

@@ -132,6 +132,12 @@ public sealed class EnvironmentFilter
     public int Levels => BitOperations.Log2((uint)_faceSize) + 1;
 
     /// <summary>
+    /// The cosine of the angle of a texel of the cube at level 0: a face spans a quarter turn across its texels. A
+    /// light that turns less than this moves in the cube by less than a texel.
+    /// </summary>
+    public float TexelAngleCosine => MathF.Cos(MathF.PI / 2 / _faceSize);
+
+    /// <summary>
     /// The parts of the whole filter: every face of each level of the specular map, then of the diffuse map.
     /// </summary>
     public ReadOnlySpan<FilterPart> Whole => _whole;

@@ -45,7 +45,8 @@ SOFTWARE.
 
 `get_frame_basis` of `Core/Math.slang` ports the basis of `SpriteProjection` of
 `addons/octahedral_impostors/materials/shaders/ImpostorShader.shader` of Godot-Octahedral-Impostors
-(https://github.com/wojtekpil/Godot-Octahedral-Impostors), branch `master`. It is under the MIT licence:
+(https://github.com/wojtekpil/Godot-Octahedral-Impostors), commit 2275417fb7de9353de321f0256713fdb5e9bb96d, the
+last commit that changes the file. It is under the MIT licence:
 
 ```
 MIT License
@@ -70,3 +71,40 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## meshoptimizer
+
+The vertex that the vertex pool holds (`GpuVertex.cs` in Core's `Graphics/Resources`, and its unpacking in
+`World/World.slang`) is quantized as meshoptimizer does it (https://github.com/zeux/meshoptimizer, tag `v1.3`, commit
+9e1f07b159d3cb777f1c67ed31fc11fd117986f4): `meshopt_encodeFilterOct` in `src/vertexfilter.cpp` with 16 bits for the
+normal and the tangent, `decodeFilterOct` in the same file for the decode, and `meshopt_quantizeUnorm` and
+`meshopt_quantizeSnorm` in `src/quantization.cpp` for the position and the occlusion. meshoptimizer is under this
+licence:
+
+```
+MIT License
+
+Copyright (c) 2016-2026 Arseny Kapoulkine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Changes from the source: the code is ported to C# and Slang, not copied. A normal or a tangent of no length is the pair
+0x80008000, which no vector encodes to. The position is 16 bits in the bounds of its mesh, and the sign of the tangent
+and the occlusion share 16 bits.

@@ -97,10 +97,11 @@ function Get-HeldSceneCommands([object] $Scene, [double] $Floor, [bool] $HasProp
     $commands = @(
         # The ambient floor, white, so the run draws the floor that the leak rows know (tools/Reference/Compare.py): the
         # scene's own floor in nits, or none in a view of leak points alone, whose rows then measure all the light.
-        # A fixed floor, as the Cycles reference has no floor that follows the world's light.
-        'set Rendering.IsAmbientFloorLit false',
-        "set Rendering.AmbientFloor $(Format-Number $Floor)",
-        'set Rendering.AmbientFloorColor ''{"r":1,"g":1,"b":1,"a":1}''')
+        # A fixed floor, as the Cycles reference has no floor that follows the world's light. The line sets each
+        # Ambiance of the domain whole, the world's and those of the volumes, which all have the ambiance tag: each
+        # gives the same floor, and no ambient light.
+        [string]::Format($script:Invariant, 'set ambiance.ambiance ''{{"share":0,"floor":{0},"ceiling":{0}}}''',
+            $Floor))
     if (-not $HasProps) { return $commands }
     return $commands + @(
         'set fire.scriptcontainer ''[]''',

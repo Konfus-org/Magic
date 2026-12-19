@@ -64,7 +64,8 @@ OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-The upscale in the resolve is from the TAA of Google's Filament (https://github.com/google/filament, branch main),
+The upscale in the resolve is from the TAA of Google's Filament (https://github.com/google/filament, commit
+56fd585c596b6c5e15e1b50d429338ee91255758, the head of `main` when the upscale was ported),
 `filament/src/materials/antiAliasing/taa/taa.mat` and `filament/src/PostProcessManager.cpp`: the pixel that an output
 pixel reads, the `lanczos2` weights of its neighbours, the clamp against ringing, the confidence in the blend, the
 wider variance box, and the `HALTON_23_SCALED` jitter pattern. Filament is under the Apache License 2.0:

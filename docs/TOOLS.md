@@ -43,8 +43,9 @@ Builds and runs:
 
 - Build a new worktree one time before the first run of `Format.ps1` or `AgentTaskComplete.ps1`. Before the build,
   the generated bindings do not exist, and the format removes the `using` lines for them.
-- The scripts that run Magic do not build. After each edit, build in the configuration of the run before the run
-  that checks the edit: `tools/Scripts/Validate.ps1 -Only Build -Configuration <configuration>`.
+- The scripts that run Magic do not build. They stop when the build of their configuration is older than the C# under
+  `src`. After each edit, build in the configuration of the run before the run that checks the edit:
+  `tools/Scripts/Validate.ps1 -Only Build -Configuration <configuration>`.
   - `Run.ps1`, `Screenshot.ps1` and `Capture.ps1` run `Debug` when `-Configuration` is not given.
   - `VisualTests.ps1` and `FrameBudget.ps1` run `Optimize` when `-Configuration` is not given.
 - Magic compiles the shaders from the source when it runs. Thus a run after a C# edit and no build uses the new

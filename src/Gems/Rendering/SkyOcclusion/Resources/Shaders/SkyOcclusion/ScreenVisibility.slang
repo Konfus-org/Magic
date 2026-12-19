@@ -25,7 +25,7 @@ public struct ScreenVisibilityConstants
     // The half-size target: the part of the sky in red, and the depth along the view in green, 0 for none.
     public uint target;
     // The normal of the prepass, whose alpha holds the flags of DeferredRendering/GBuffer.slang: a porous surface and a
-    // stand-in do not read this pass.
+    // stand-in are not solid, so they do not read this pass: the full-size pass gives each the porous path.
     public TextureRef normal;
     // The constants of the transparency's layers (GBuffer.Layers in GBuffer.cs of DeferredRendering); 0 for none.
     public uint layers;
@@ -98,8 +98,13 @@ struct SkyVisibilityWriter : ISurfaceWriter
         if (is_sky_left(image, pixel))
         {
             float3 world_position = get_world_position(view, int2(pixel), depth);
-            bool is_porous = is_porous_normal_flag(constants.normal.Load(pixel, 0).a);
-            float3 N = get_depth_normal(view, constants.depth, int2(pixel), depth);
+            // A stand-in is not solid in the depths, as the half-size pass has it: it takes the porous path of
+            // get_sky_occlusion, as a porous surface does, with a normal from the world's geometry, not from the
+            // depths or the prepass.
+            float alpha = constants.normal.Load(pixel, 0).a;
+            bool is_stand_in = is_stand_in_normal_flag(alpha);
+            bool is_porous = is_stand_in || is_porous_normal_flag(alpha);
+            float3 N = is_stand_in ? get_stand_in_normal() : get_depth_normal(view, constants.depth, int2(pixel), depth);
             visibility = get_sky_occlusion(occlusion, world_position, N, is_porous, float2(pixel) + 0.5,
                 view.depth_ndc_to_view_z(depth));
         }

@@ -11,7 +11,7 @@ import View.View;
 import World.World;
 import Shading.Mesh;
 import DeferredRendering.Shading;
-import DeferredRendering.Failures;
+import World.Failures;
 
 // The parts of a surface that a debug view shows, as SurfaceDebugView in SurfaceDebugView.cs numbers them.
 public enum DebugView : uint
@@ -26,12 +26,12 @@ public enum DebugView : uint
     IndirectDiffuse = 6,
     Emissive = 7,
     // All the light that a white, rough, non-metal surface reflects.
-    LightingOnly = 9,
+    LightingOnly = 8,
     // The views of the images of SurfaceImages.cs, which the gems that write them register.
-    EnvironmentVisibility = 10,
-    SurfaceOcclusion = 12,
+    EnvironmentVisibility = 9,
+    SurfaceOcclusion = 10,
     // The part of the directional light that reaches each surface (DirectionalVisibility).
-    DirectionalVisibility = 15,
+    DirectionalVisibility = 11,
 }
 
 public struct PrepassTargets
@@ -60,6 +60,12 @@ public static const float NORMAL_FLAG_POROUS = 2.0 / 3.0;
 public bool is_porous_normal_flag(float alpha)
 {
     return alpha > 0.5;
+}
+
+// Whether the alpha of the normal target holds NORMAL_FLAG_STAND_IN.
+public bool is_stand_in_normal_flag(float alpha)
+{
+    return alpha > 1.0 / 6.0 && alpha <= 0.5;
 }
 
 // Whether the alpha of the normal target holds a flag: the surface is porous or a stand-in, so it is not solid in the

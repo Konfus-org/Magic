@@ -1,10 +1,10 @@
 // The font of a failure's text: the banner over the window (FailureBanner.slang) and the text on a surface
-// (DeferredRendering/Failures.slang) draw it. The module imports nothing and is in Core's assembly with the banner, at
+// (World/Failures.slang) draw it. The module imports nothing and is in Core's assembly with the banner, at
 // the asset path Shaders/Core/Font.slang, so the banner builds when another module does not or when no shader file is
 // found.
 module "Core/Font";
 
-// The font: printable ASCII from code 32, each character 5 by 7 dots, bit = row * 5 + column from the top left,
+// The font: Magic's own 5 by 7 dot table (no outside font file or table is the source of it): printable ASCII from code 32, each character 5 by 7 dots, bit = row * 5 + column from the top left,
 // bits 0 to 31 in x and 32 to 34 in y.
 static const uint FirstCode = 32u;
 static const uint LastCode = 126u;

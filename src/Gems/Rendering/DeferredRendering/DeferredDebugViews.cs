@@ -22,12 +22,10 @@ internal static class DeferredDebugViews
     /// <summary>
     /// The view of the layer count, which the transparency draws into the lit picture.
     /// </summary>
-    public static readonly SurfaceDebugView LayerCount = new(
+    public static readonly DebugView LayerCount = new(
         Owner,
         "LayerCount",
-        "The transparency layers of each pixel: black for none, green for one, red for two.",
-        0,
-        OutputMode.Display
+        "The transparency layers of each pixel: black for none, green for one, red for two."
     );
 
     /// <summary>

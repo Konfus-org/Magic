@@ -39,6 +39,16 @@ internal sealed unsafe class VulkanHeap : Disposable
     public const uint LevelsPerTexture = 16;
 
     /// <summary>
+    /// The sampled-image descriptors of the set: one array of 2D textures and one of 3D textures.
+    /// </summary>
+    public const uint SampledImages = Textures * 2;
+
+    /// <summary>
+    /// The storage-image descriptors of the set: one array of 2D levels and one of 3D levels.
+    /// </summary>
+    public const uint StorageImages = Textures * LevelsPerTexture * 2;
+
+    /// <summary>
     /// The stages the push constants reach: every stage a pipeline here has.
     /// </summary>
     public const VkShaderStageFlags PushStages = VkShaderStageFlags.AllGraphics | VkShaderStageFlags.Compute;
@@ -105,8 +115,8 @@ internal sealed unsafe class VulkanHeap : Disposable
         Span<VkDescriptorPoolSize> sizes =
         [
             new(VkDescriptorType.StorageBuffer, Buffers),
-            new(VkDescriptorType.SampledImage, Textures * 3),
-            new(VkDescriptorType.StorageImage, levels * 2),
+            new(VkDescriptorType.SampledImage, SampledImages),
+            new(VkDescriptorType.StorageImage, StorageImages),
             new(VkDescriptorType.Sampler, Samplers),
         ];
 

@@ -30,7 +30,7 @@ internal sealed class FailureBanner : Disposable
     private const string ShaderPath = "Shaders/FailureBanner.slang";
 
     /// <summary>
-    /// The asset path of the font that the banner's shader and <c>DeferredRendering/Failures.slang</c> import, and the
+    /// The asset path of the font that the banner's shader and <c>World/Failures.slang</c> import, and the
     /// name of the assembly's resource that holds it.
     /// </summary>
     private const string FontPath = "Shaders/Core/Font.slang";
@@ -120,7 +120,7 @@ internal sealed class FailureBanner : Disposable
             .Draw(
                 "Failure banner",
                 _shaders,
-                new GpuRenderTargets { Colors = [new GpuTarget { Texture = target }] },
+                new GpuRenderTargets { Color = new GpuTarget { Texture = target } },
                 constants,
                 RenderStage.Overlay
             )

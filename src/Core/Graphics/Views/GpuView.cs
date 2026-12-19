@@ -29,6 +29,17 @@ public record struct GpuView
     public uint FrameCount;
 
     /// <summary>
+    /// The part of the output's size that the view draws at: 1 when nothing upscales the view.
+    /// </summary>
+    public float RenderScale;
+
+    /// <summary>
+    /// 1 for the view of a light, whose impostors show the view nearest the light; 0 for a camera, whose impostors
+    /// show the one view next to the horizon.
+    /// </summary>
+    public uint IsLightView;
+
+    /// <summary>
     /// The row of a view that does not move, such as a light's view: it has no motion, no jitter and no frustum.
     /// </summary>
     public static GpuView CreateStill(
@@ -61,6 +72,8 @@ public record struct GpuView
             Exposure = exposure,
             Viewport = new Vector4(0, 0, size, size),
             FrameCount = frameCount,
+            RenderScale = 1,
+            IsLightView = 1,
         };
     }
 }

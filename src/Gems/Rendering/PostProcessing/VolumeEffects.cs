@@ -19,8 +19,8 @@ namespace Magic.PostProcessing;
 /// <summary>
 /// The effects of the world's volumes for each view. For each view, it makes the <see cref="CameraView"/>: the pixel
 /// effects and the camera effects at its camera, and the point effects that it sees. Then it writes the gem's own
-/// point effect and Core's <see cref="Ambiance"/> components at each surface of the view into the images that the
-/// shading reads.
+/// point effect and Core's <see cref="Ambiance"/> components that have a <see cref="Volume"/> at each surface of the
+/// view into the images that the shading reads.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,7 +34,8 @@ namespace Magic.PostProcessing;
 /// A point effect holds at each point inside its volume. A view gets a row for each one whose volume it sees, with
 /// where the volume is and the params of the material, for the shader that applies the effect to read at each point.
 /// When it sees more volumes of one effect than apply, it gets the rows of the highest priority. Each
-/// <see cref="Ambiance"/> gets a row in the same way, with its values as the params.
+/// <see cref="Ambiance"/> with a volume gets a row in the same way, with its values as the params. The world's
+/// ambiance, with no volume, is under them: the renderer applies it, and the surfaces step moves it towards theirs.
 /// </para>
 /// <para>
 /// It has three render steps: the world, once a frame, which collects the effects of the volumes, the view, once
@@ -57,7 +58,7 @@ public sealed class VolumeEffects
 
     /// <summary>
     /// The bytes of a point effect's params in a row, after its <see cref="GpuVolume"/>: the most that the point
-    /// effect contract allows.
+    /// effect contract allows. The twin of the size of <c>PointEffectParams</c> in <c>Effect/IPointEffect.slang</c>.
     /// </summary>
     private const int PointParamsBytes = 64;
 
@@ -149,7 +150,7 @@ public sealed class VolumeEffects
             }
         }
 
-        foreach ((Ambiance ambiance, Volume? shape, Transform? transform) in world.Frame.Ambiances)
+        foreach ((Ambiance ambiance, Volume shape, Transform? transform) in world.Frame.Ambiances)
         {
             if (PostVolume.From(shape, transform) is { } volume)
                 _pointRows.Add(
@@ -240,22 +241,13 @@ public sealed class VolumeEffects
         ViewPointEffects pointEffects = _pointEffects[view.Index];
         pointEffects.Clear();
         GpuFrustum frustum = GpuFrustum.FromClipFromWorld(view.Matrices.ClipFromWorld);
-        ReadOnlySpan<Vector4> sides = frustum.AsSpan();
         int rowBytes = Unsafe.SizeOf<GpuVolume>() + PointParamsBytes;
         int firstOfShader = 0;
         for (int i = 0; i < _pointRows.Count; i++)
         {
             Row row = _pointRows[i];
             Vector4 sphere = row.Volume.Sphere;
-            bool isSeen = true;
-            foreach (Vector4 side in sides)
-            {
-                isSeen &=
-                    Vector3.Dot(new Vector3(side.X, side.Y, side.Z), new Vector3(sphere.X, sphere.Y, sphere.Z))
-                        + side.W
-                        + sphere.W
-                    > 0;
-            }
+            bool isSeen = frustum.IntersectsSphere(new Vector3(sphere.X, sphere.Y, sphere.Z), sphere.W);
 
             if (isSeen && row.Shader == ViewPointEffects.AmbianceRows)
             {
@@ -335,6 +327,7 @@ public sealed class VolumeEffects
             EnvironmentVisibility = environmentVisibility,
             AmbientLight = ambientLight,
             AmbientFloor = ambientFloor,
+            WorldAmbiance = GpuAmbiance.Create(input.World.Frame.Ambiance),
             WorldIlluminance = input.World.Illuminance,
         };
         GpuBuffer buffer = graph.GetConstants(frame, "Surface volumes constants", constants);
@@ -412,6 +405,6 @@ public sealed class VolumeEffects
 
 /// <summary>
 /// What the surfaces step takes: the G-buffer of one of Core's views, which the renderer drew, with the transparency's
-/// layers, Core's world on the GPU this frame, for the world's light, and the view's point effects.
+/// layers, Core's world on the GPU this frame, for the world's light and ambiance, and the view's point effects.
 /// </summary>
 public readonly record struct VolumesViewInputs(GBuffer GBuffer, GpuWorld World, CameraView Camera);

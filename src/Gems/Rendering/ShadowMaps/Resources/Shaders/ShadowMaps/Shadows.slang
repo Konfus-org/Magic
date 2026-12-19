@@ -1,56 +1,55 @@
-// The shadows of the maps, which the pass of the surfaces' shadows fetches (ShadowMaps/SurfaceShadows.slang): a port
-// of Bevy's crates/bevy_pbr/src/render/shadows.wesl and shadow_sampling.wesl, and the spiral of
-// crates/bevy_pbr/src/render/utils.wesl, Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
-// Bevy's orthonormalize (crates/bevy_render/src/maths.wesl) is GetOrthonormalBasis of Core/Math.slang, and its
-// interleaved_gradient_noise and the taps of its spiral (SpiralOffsets) are in Core/Noise.slang.
+// The shadows of the maps of the point, spot and rect lights, which the pass of the surfaces' shadows fetches
+// (ShadowMaps/SurfaceShadows.slang): a port of the point and spot lights of Bevy's
+// crates/bevy_pbr/src/render/shadows.wesl and of the cube filters of shadow_sampling.wesl, Bevy v0.20.1, MIT or
+// Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md). The 2D filters of shadow_sampling.wesl are in
+// DeferredRendering/ShadowSampling.slang. Bevy's orthonormalize (crates/bevy_render/src/maths.wesl) is
+// GetOrthonormalBasis of Core/Math.slang, and its interleaved_gradient_noise and the taps of its spiral (SpiralOffsets,
+// of crates/bevy_pbr/src/render/utils.wesl) are in Core/Noise.slang.
 //
 // Changes from the source:
 // - Magic has no cube textures, no texture arrays and no comparison samplers. So each shadow view has a 2D depth
-//   texture of its own, and the constants hold the heap id of each: the cascades of the sun, and for each clustered
-//   light its six cube faces or its spot map. A light that has no map (beyond the gem's count) is unshadowed.
-// - The hardware 2x2 comparison of textureSampleCompare is a manual 2x2 gather (GatherRed) with Bevy's
-//   GreaterEqual test and the bilinear weights: sample_shadow_map_hardware.
+//   texture of its own, and the constants hold the heap id of each: for each clustered light its six cube faces or
+//   its spot map. A light that has no map (beyond the gem's count) is unshadowed.
+// - The cube filters read each face with the 2x2 gather of sample_shadow_map_hardware
+//   (DeferredRendering/ShadowSampling.slang), as Magic has no comparison samplers.
 // - A point light's lookup picks its cube face and the texel on it with the face selection of cubemap_uv
 //   (crates/bevy_pbr/src/render/pbr_lighting.wesl) and the layout of the faces as Bevy draws them (CUBE_MAP_FACES).
 //   This is the hardware cube layout, which differs from cubemap_uv's sky layout on the -Z face. The 2x2 gather
 //   clamps at the edge of a face, where the hardware cube filter reads across into the next face.
 // - Magic is left-handed with +Z forward. Bevy flips z before it samples a cube (flip_z), as cubes are left-handed;
-//   Magic's light-space vector is already left-handed, so it is used as it is. A view z and a light's view z are
-//   positive in front, where Bevy's are negative, so get_cascade_index, fetch_directional_shadow and fetch_spot_shadow
-//   use z where Bevy uses -z, and the spot light's view looks along its direction, not against it.
+//   Magic's light-space vector is already left-handed, so it is used as it is. A light's view z is positive in front,
+//   where Bevy's is negative, so fetch_spot_shadow uses z where Bevy uses -z, and the spot light's view looks along
+//   its direction, not against it.
 // - Bevy scales each light's shadow_normal_bias as it extracts the light: by the texel size at 1 m and by sqrt(2) for
 //   the worst-case diagonal. Magic's light rows hold the bias unscaled, so the fetch functions apply that scale, with
 //   the texel size from the size of the light's own map.
-// - Only Bevy's default filter, ShadowFilteringMethod::Gaussian, is ported: Castano '13 for directional and spot
+// - Only Bevy's default filter, ShadowFilteringMethod::Gaussian, is ported: Castano '13 of ShadowSampling for spot
 //   lights, and the Gaussian over the 8 D3D sample points for point lights. PCSS takes the path of
 //   SHADOW_FILTER_METHOD_TEMPORAL: the noise of random_rotation_matrix turns with the frame count, and the temporal
-//   anti-aliasing takes the mean of the frames. The hardware 2x2 filter is not ported, so its parameters are gone.
-// - The lights, the cascades and the maps are passed in, as Magic reads them from the heap, and the loops over the
-//   8 samples are loops, not 8 written-out lines.
-// - A depth of 0, the far plane, is outside a cascade.
+//   anti-aliasing takes the mean of the frames.
+// - The lights and the maps are passed in, as Magic reads them from the heap, and the loops over the 8 samples are
+//   loops, not 8 written-out lines.
 // - Each sample of a point light's PCSS compares with the depth of the receiver's plane along its own direction
 //   (get_receiver_plane_depth), not with the receiver's one depth: the receiver plane depth bias of Isidoro 2006, as
 //   MJP's Shadows sample does it for cascades.
 // - A rect light casts a shadow, which Bevy's does not: fetch_point_shadow takes it as a point light at the centre of
 //   its rectangle. Its soft_shadow_size is the radius of a disc with the area of the rectangle, and its cube face
 //   projection comes from get_cube_face_projection of DeferredRendering/Lights.slang, as its row holds its rotation in
-//   light_custom_data.
-// - In the overlap of two cascades, fetch_directional_shadow reads one cascade, which a dither picks with the blend
-//   weight as its chance, where Bevy reads both and blends them. The temporal anti-aliasing takes the mean of the
-//   frames, as for the dithered switches of the levels of detail, so the mean is Bevy's blend at half the reads.
+//   light_custom_data. The soft shadow of a large rectangle lets a little light under a wall that stands on a floor:
+//   the filter is as wide as the disc's penumbra, and its low samples read the lit floor in front of the wall.
+// - The PCSS of a point light differs from Bevy's sample_shadow_cubemap_pcss in five more places, each Magic's own:
+//   - the taps of its blocker search turn with the same noise as its filter, where Bevy's do not turn;
+//   - with no blocker it returns 1 (lit) at once, and skips the filter;
+//   - the penumbra is 2 * light_size * (receiver - blocker) / blocker, the formula of Bevy's 2D
+//     sample_shadow_map_pcss (Fernando 2005), without POINT_SHADOW_SCALE;
+//   - the scale of the filter is clamped to at most 1 (a cone of about 47 degrees);
+//   - the depth bias is clamped to half the distance from the light.
 module "ShadowMaps/Shadows";
 import Core.Noise;
 import Core.Math;
 import Core.Heap;
 import DeferredRendering.Lights;
-import GpuCulling.CullView;
-
-// The most cascades of the directional light: Bevy's MAX_CASCADES_PER_LIGHT.
-public static const uint MAX_CASCADES_PER_LIGHT = 4u;
-
-// The proportion of overlap of each cascade with the cascade before it: Bevy's CascadeShadowConfig default, the twin
-// of OverlapProportion in the gem's Renderer.cs.
-static const float CASCADES_OVERLAP_PROPORTION = 0.2;
+import DeferredRendering.ShadowSampling;
 
 // The heap id of the constants of the shadow maps; 0 when the gem drew no map.
 public struct ShadowsRef
@@ -69,53 +68,19 @@ public struct GpuShadowLight
 // The twin of ShadowConstants in Constants.cs: what the pass of the surfaces' shadows reads of the shadow maps.
 public struct ShadowConstants
 {
-    // The depth of each cascade of the directional light.
-    public TextureRef cascades[MAX_CASCADES_PER_LIGHT];
     // Linear and clamped: the gathers of the comparisons and the depth of the blocker search.
     public SamplerRef sampler;
     // A row for each clustered light, by its index.
     public ArrayRef<GpuShadowLight> lights;
-    // The rows of the sun's views, which replace the light's own: the rows fitted in this frame, then the rows that the
-    // kept maps were drawn with, each with this frame's far bound in extra; none when fitted_count is 0.
-    public ArrayRef<GpuCullView> fitted;
-    public uint fitted_count;
 }
 
 static const float SQRT_2 = 1.4142135623730951;
 
-// Numbers determined by trial and error that gave nice results.
+// Numbers that Bevy v0.20.1 took by trial and error, as its comment says (crates/bevy_pbr/src/render/shadow_sampling.wesl
+// and shadows.wesl; the notice of the gem lists the port).
 static const float SPOT_SHADOW_TEXEL_SIZE = 0.0134277345;
 static const float POINT_SHADOW_SCALE = 0.003;
 static const float POINT_SHADOW_TEMPORAL_OFFSET_SCALE = 0.5;
-
-// These are the standard MSAA sample point positions from D3D. They were chosen
-// to get a reasonable distribution that's not too regular.
-//
-// https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_standard_multisample_quality_levels?redirectedfrom=MSDN
-static const float2 D3D_SAMPLE_POINT_POSITIONS[8] = {
-    float2(0.125, -0.375),
-    float2(-0.125, 0.375),
-    float2(0.625, 0.125),
-    float2(-0.375, -0.625),
-    float2(-0.625, 0.625),
-    float2(-0.875, -0.125),
-    float2(0.375, 0.875),
-    float2(0.875, -0.875),
-};
-
-// And these are the coefficients corresponding to the probability distribution
-// function of a 2D Gaussian lobe with zero mean and the identity covariance
-// matrix at those points.
-static const float D3D_SAMPLE_POINT_COEFFS[8] = {
-    0.157112,
-    0.157112,
-    0.138651,
-    0.130251,
-    0.114946,
-    0.114946,
-    0.107982,
-    0.079001,
-};
 
 static const uint X_PLUS = 0u;
 static const uint X_MINUS = 1u;
@@ -137,24 +102,9 @@ ShadowConstants load_shadow_constants(ShadowsRef shadows)
     return buffer.Load<ShadowConstants>(0u);
 }
 
-// The functions below pick one item of an array that the shader holds by value, with a loop that is unrolled, so each
-// index into the array is a constant. An index that is known only as the shader runs makes the compiler keep the whole
-// array in memory for each pixel, which makes the shading slow.
-
-// The depth map of a cascade of the sun.
-TextureRef get_cascade_map(ShadowConstants constants, uint index)
-{
-    TextureRef map = constants.cascades[0];
-    [unroll]
-    for (uint i = 1u; i < MAX_CASCADES_PER_LIGHT; i++)
-    {
-        if (index == i)
-            map = constants.cascades[i];
-    }
-    return map;
-}
-
-// The depth map of a face of a point light's cube.
+// The depth map of a face of a point light's cube. It picks one item of the array that the shader holds by value, with
+// a loop that is unrolled, so each index into the array is a constant. An index that is known only as the shader runs
+// makes the compiler keep the whole array in memory for each pixel, which makes the shading slow.
 TextureRef get_face_map(GpuShadowLight maps, uint face)
 {
     TextureRef map = maps.faces[0];
@@ -198,178 +148,6 @@ CubeFaceUv cube_face_uv(float3 direction)
     out.face = face_index;
     out.uv = (face_uv / divisor) * 0.5 + 0.5;
     return out;
-}
-
-/// Do the lookup, using 2x2 PCF and comparison
-float sample_shadow_map_hardware(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth)
-{
-    // The texels that a bilinear sample at light_local weighs, each lit where the depth is as near as it or nearer:
-    // Bevy's GreaterEqual comparison, as depth is reversed.
-    float2 texel = light_local * float2(shadow_map.GetSize(0u)) - 0.5;
-    float2 weight = frac(texel);
-    float4 lit = step(shadow_map.GatherRed(shadow_sampler, light_local), float4(depth));
-    return lerp(lerp(lit.w, lit.z, weight.x), lerp(lit.x, lit.y, weight.x), weight.y);
-}
-
-/// Does a single sample of the blocker search, a part of the PCSS algorithm.
-/// This is the variant used for directional lights.
-float2 search_for_blockers_in_shadow_map_hardware(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth)
-{
-    float sampled_depth = shadow_map.SampleLevel(shadow_sampler, light_local, 0.0).r;
-    return sampled_depth >= depth ? float2(sampled_depth, 1.0) : float2(0.0);
-}
-
-/// https://web.archive.org/web/20230210095515/http://the-witness.net/news/2013/09/shadow-mapping-summary-part-1
-float sample_shadow_map_castano_thirteen(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth)
-{
-    float2 shadow_map_size = float2(shadow_map.GetSize(0u));
-    float2 inv_shadow_map_size = 1.0 / shadow_map_size;
-
-    float2 uv = light_local * shadow_map_size;
-    float2 base_uv = floor(uv + 0.5);
-    float s = (uv.x + 0.5 - base_uv.x);
-    float t = (uv.y + 0.5 - base_uv.y);
-    base_uv -= 0.5;
-    base_uv *= inv_shadow_map_size;
-
-    float uw0 = (4.0 - 3.0 * s);
-    float uw1 = 7.0;
-    float uw2 = (1.0 + 3.0 * s);
-
-    float u0 = (3.0 - 2.0 * s) / uw0 - 2.0;
-    float u1 = (3.0 + s) / uw1;
-    float u2 = s / uw2 + 2.0;
-
-    float vw0 = (4.0 - 3.0 * t);
-    float vw1 = 7.0;
-    float vw2 = (1.0 + 3.0 * t);
-
-    float v0 = (3.0 - 2.0 * t) / vw0 - 2.0;
-    float v1 = (3.0 + t) / vw1;
-    float v2 = t / vw2 + 2.0;
-
-    float sum = 0.0;
-
-    sum += uw0 * vw0 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u0, v0) * inv_shadow_map_size), depth);
-    sum += uw1 * vw0 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u1, v0) * inv_shadow_map_size), depth);
-    sum += uw2 * vw0 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u2, v0) * inv_shadow_map_size), depth);
-
-    sum += uw0 * vw1 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u0, v1) * inv_shadow_map_size), depth);
-    sum += uw1 * vw1 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u1, v1) * inv_shadow_map_size), depth);
-    sum += uw2 * vw1 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u2, v1) * inv_shadow_map_size), depth);
-
-    sum += uw0 * vw2 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u0, v2) * inv_shadow_map_size), depth);
-    sum += uw1 * vw2 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u1, v2) * inv_shadow_map_size), depth);
-    sum += uw2 * vw2 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u2, v2) * inv_shadow_map_size), depth);
-
-    return sum * (1.0 / 144.0);
-}
-
-float map(float min1, float max1, float min2, float max2, float value)
-{
-    return min2 + (value - min1) * (max2 - min2) / (max1 - min1);
-}
-
-/// Creates a random rotation matrix using interleaved gradient noise.
-///
-/// See: https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/
-float2x2 random_rotation_matrix(float2 scale, uint frame)
-{
-    float random_angle = 2.0 * Pi * GetInterleavedGradientNoise(scale, frame);
-    float2 m = float2(sin(random_angle), cos(random_angle));
-    // Bevy's columns as rows: mul(v, matrix) is Bevy's matrix * v.
-    return float2x2(m.y, -m.x, m.x, m.y);
-}
-
-/// Calculates the distance between spiral samples for the given texel size and
-/// penumbra size. This is used for the Jimenez '14 (i.e. temporal) variant of
-/// shadow sampling.
-float2 calculate_uv_offset_scale_jimenez_fourteen(TextureRef shadow_map, float texel_size, float blur_size)
-{
-    float2 shadow_map_size = float2(shadow_map.GetSize(0u));
-
-    // Empirically chosen fudge factor to make PCF look better across different CSM cascades
-    float f = map(0.00390625, 0.022949219, 0.015, 0.035, texel_size);
-    return f * blur_size / (texel_size * shadow_map_size);
-}
-
-float sample_shadow_map_jimenez_fourteen(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float2 frag_coord_xy, uint frame, float texel_size, float blur_size)
-{
-    float2x2 rotation_matrix = random_rotation_matrix(frag_coord_xy, frame);
-    float2 uv_offset_scale = calculate_uv_offset_scale_jimenez_fourteen(shadow_map, texel_size, blur_size);
-
-    // https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare (slides 120-135)
-    float sum = 0.0;
-    [unroll]
-    for (uint i = 0u; i < 8u; i++)
-    {
-        float2 sample_offset = mul(SpiralOffsets[i], rotation_matrix) * uv_offset_scale;
-        sum += sample_shadow_map_hardware(shadow_map, shadow_sampler, light_local + sample_offset, depth);
-    }
-    return sum / 8.0;
-}
-
-/// Performs the blocker search portion of percentage-closer soft shadows (PCSS).
-/// This is the variation used for directional lights.
-///
-/// We can't use Castano '13 here because that has a hard-wired fixed size, while
-/// the PCSS algorithm requires a search size that varies based on the size of
-/// the light. So we instead use the D3D sample point positions, spaced according
-/// to the search size, to provide a sample pattern in a similar manner to the
-/// cubemap sampling approach we use for PCF.
-///
-/// `search_size` is the size of the search region in texels.
-float search_for_blockers_in_shadow_map(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float texel_size, float search_size)
-{
-    float2 shadow_map_size = float2(shadow_map.GetSize(0u));
-    float2 uv_offset_scale = search_size / (texel_size * shadow_map_size);
-
-    float2 sum = float2(0.0);
-    [unroll]
-    for (uint i = 0u; i < 8u; i++)
-    {
-        float2 offset = D3D_SAMPLE_POINT_POSITIONS[i] * uv_offset_scale;
-        sum += search_for_blockers_in_shadow_map_hardware(shadow_map, shadow_sampler, light_local + offset, depth);
-    }
-
-    if (sum.y == 0.0)
-        return 0.0;
-    return sum.x / sum.y;
-}
-
-// Bevy's SHADOW_FILTER_METHOD_GAUSSIAN, its default.
-float sample_shadow_map(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth)
-{
-    return sample_shadow_map_castano_thirteen(shadow_map, shadow_sampler, light_local, depth);
-}
-
-/// Samples the shadow map for a directional light when percentage-closer soft
-/// shadows are being used.
-///
-/// We first search for a *blocker*, which is the average depth value of any
-/// shadow map samples that are adjacent to the sample we're considering. That
-/// allows us to determine the penumbra size; a larger gap between the blocker
-/// and the depth of this sample results in a wider penumbra. Finally, we sample
-/// the shadow map the same way we do in PCF, using that penumbra width.
-///
-/// A good overview of the technique:
-/// <https://medium.com/@varunm100/soft-shadows-for-mobile-ar-9e8da2e6f4ba>
-float sample_shadow_map_pcss(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float2 frag_coord_xy, uint frame, float texel_size, float light_size)
-{
-    // Determine the average Z value of the closest blocker.
-    float z_blocker = search_for_blockers_in_shadow_map(shadow_map, shadow_sampler, light_local, depth, texel_size, light_size);
-    // Magic: no blocker found, so no shadow. The search gives 0 only then: a blocker's reversed depth is above 0.
-    if (z_blocker == 0.0)
-        return 1.0;
-    // Don't let the blur size go below 0.5, or shadows will look unacceptably aliased.
-    float blur_size = max((z_blocker - depth) * light_size / depth, 0.5);
-
-    // FIXME: We can't use Castano '13 here because that has a hard-wired fixed
-    // size. So we instead use Jimenez '14 unconditionally. In the non-temporal
-    // variant this is unfortunately rather noisy. This may be improvable in the
-    // future by generating a mip chain of the shadow map and using that to
-    // provide better blurs.
-    return sample_shadow_map_jimenez_fourteen(shadow_map, shadow_sampler, light_local, depth, frag_coord_xy, frame, texel_size, blur_size);
 }
 
 // The lookup of a point light's cube: the face that the direction points at, compared with 2x2 PCF.
@@ -606,113 +384,4 @@ public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, GpuLight light
         return sample_shadow_map_pcss(shadow_map, constants.sampler, shadow_uv, depth, frag_coord_xy, frame, SPOT_SHADOW_TEXEL_SIZE, light.soft_shadow_size);
 
     return sample_shadow_map(shadow_map, constants.sampler, shadow_uv, depth);
-}
-
-// Bevy's hsv_to_rgb of crates/bevy_render/src/color_operations.wesl.
-float3 hsv_to_rgb(float3 hsv)
-{
-    float3 n = float3(5.0, 3.0, 1.0);
-    float3 k = fmod(n + hsv.x / (Pi / 3.0), 6.0);
-    return hsv.z - hsv.z * hsv.y * max(float3(0.0), min(k, min(4.0 - k, float3(1.0))));
-}
-
-// The part of the colour that the cascade view gives to the hue of the cascade.
-public static const float CASCADE_OVERLAY_ALPHA = 0.95;
-
-// Bevy's cascade_debug_visualization of crates/bevy_pbr/src/render/shadows.wesl: a hue for each cascade over the
-// colour, the ShadowMaps.Cascades debug view.
-public float3 cascade_debug_visualization(float3 output_color, ShadowsRef shadows, float view_z)
-{
-    float overlay_alpha = CASCADE_OVERLAY_ALPHA;
-    uint cascade_index = shadows.id == 0u ? 0u : get_cascade_index(load_shadow_constants(shadows), view_z);
-    float3 cascade_color_hsv = float3(float(cascade_index) / float(MAX_CASCADES_PER_LIGHT + 1u) * Pi * 2.0, 1.0, 0.5);
-    float3 cascade_color = hsv_to_rgb(cascade_color_hsv);
-    return (1.0 - overlay_alpha) * output_color + overlay_alpha * cascade_color;
-}
-
-/// Converts from world space to the uv position in the light's shadow map.
-///
-/// The depth is stored in the return value's z coordinate. If the return value's
-/// w coordinate is 0.0, then we landed outside the shadow map entirely.
-float4 world_to_directional_light_local(GpuCullView cascade, float4 offset_position)
-{
-    float4 offset_position_clip = mul(offset_position, cascade.clip_from_world);
-    if (offset_position_clip.w <= 0.0)
-        return float4(0.0);
-    float3 offset_position_ndc = offset_position_clip.xyz / offset_position_clip.w;
-    // No shadow outside the orthographic projection volume
-    // The far plane, at a depth of 0, is outside too.
-    if (any(offset_position_ndc.xy < float2(-1.0)) || offset_position_ndc.z <= 0.0 || any(offset_position_ndc > float3(1.0)))
-        return float4(0.0);
-
-    // compute texture coordinates for shadow lookup, compensating for the Y-flip difference
-    // between the NDC and texture coordinates
-    float2 flip_correction = float2(0.5, -0.5);
-    float2 light_local = offset_position_ndc.xy * flip_correction + float2(0.5, 0.5);
-
-    float depth = offset_position_ndc.z;
-
-    return float4(light_local, depth, 1.0);
-}
-
-float sample_directional_cascade(
-    ShadowConstants constants, GpuDirectionalLight light, GpuCullView cascade, uint cascade_index, float4 frag_position,
-    float3 surface_normal)
-{
-    // The normal bias is scaled to the texel size. Bevy's extraction scales it by sqrt(2) for the worst-case diagonal
-    // offset.
-    float3 normal_offset = light.shadow_normal_bias * SQRT_2 * cascade.texel_size * surface_normal.xyz;
-    float3 depth_offset = light.shadow_depth_bias * light.direction_to_light.xyz;
-    float4 offset_position = float4(frag_position.xyz + normal_offset + depth_offset, frag_position.w);
-
-    float4 light_local = world_to_directional_light_local(cascade, offset_position);
-    if (light_local.w == 0.0)
-        return 1.0;
-
-    TextureRef map = get_cascade_map(constants, cascade_index);
-    return sample_shadow_map(map, constants.sampler, light_local.xy, light_local.z);
-}
-
-// The cascades of the sun that the gem fitted on the GPU in this frame: the depth range that they split is this
-// frame's, so a sudden move of the camera finds no surface past the last cascade. None before its passes are ready.
-uint get_cascade_count(ShadowConstants constants)
-{
-    return min(constants.fitted_count, MAX_CASCADES_PER_LIGHT);
-}
-
-uint get_cascade_index(ShadowConstants constants, float view_z)
-{
-    uint count = get_cascade_count(constants);
-    for (uint i = 0u; i < count; i = i + 1u)
-    {
-        if (view_z < constants.fitted[i].extra)
-            return i;
-    }
-    return count;
-}
-
-public float fetch_directional_shadow(
-    ShadowsRef shadows, GpuDirectionalLight light, float4 frag_position, float3 surface_normal, float view_z,
-    float2 frag_coord_xy, uint frame)
-{
-    ShadowConstants constants = load_shadow_constants(shadows);
-    uint count = get_cascade_count(constants);
-    uint cascade_index = get_cascade_index(constants, view_z);
-    if (cascade_index >= count)
-        return 1.0;
-
-    // In the overlap with the next cascade, a dither picks the next cascade, with the blend weight as its chance. The
-    // noise takes the pixel's coordinates swapped, so that it does not follow the rotation of the shadow filter.
-    uint next_cascade_index = cascade_index + 1u;
-    if (next_cascade_index < count)
-    {
-        float this_far_bound = constants.fitted[cascade_index].extra;
-        float next_near_bound = (1.0 - CASCADES_OVERLAP_PROPORTION) * this_far_bound;
-        float weight = (view_z - next_near_bound) / (this_far_bound - next_near_bound);
-        if (GetInterleavedGradientNoise(frag_coord_xy.yx, frame) < weight)
-            cascade_index = next_cascade_index;
-    }
-
-    return sample_directional_cascade(
-        constants, light, constants.fitted[cascade_index], cascade_index, frag_position, surface_normal);
 }

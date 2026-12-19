@@ -32,6 +32,17 @@
             }
         },
         {
+            "name": "Ambiance",
+            "tags": [
+                "ambiance"
+            ],
+            "components": {
+                "Ambiance": {
+                    "share": 0.0095
+                }
+            }
+        },
+        {
             "name": "Sun",
             "tags": [
                 "sun"

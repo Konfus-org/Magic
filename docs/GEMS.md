@@ -96,7 +96,7 @@ the item. To make a new gem with the item, use the `--native` option of the gem 
 ## Bundled gems
 
 The debug gems, ImGuiDebugUI and DebugTools, are in [Debugging](DEBUGGING.md). The rendering gems are in
-[Rendering](RENDERING.md), and each has a README in its folder. Each other gem has its section here.
+[Rendering](RENDERING.md). Each other gem has its section here.
 
 ### ArchEcs
 
@@ -206,7 +206,7 @@ Writes the saves of the game as files, and reads them. Provides `ISaveSerializer
 ### ErrorReport
 
 Writes an error report: one zip that holds what a person needs to see a fault again. It adds `report [note]` to the
-console, and a key that opens the report window ([README](../src/Gems/ErrorReport/README.md)).
+console, and a key that opens the report window.
 
 ### AssimpModelImporter
 
@@ -311,10 +311,9 @@ Compiles Slang entry points to SPIR-V for the GPU provider. Provides `IShaderCom
 ### Terrain
 
 Cuts a terrain model into sections, as generated assets (`IAssetGenerator<Model, Model>`), and gives each terrain
-entity its section, or the section's coarse model when it is far from each camera.
+entity its section.
 
-- Tag the model in its `.meta`: `"tags": ["terrain", "coarse"]`. `terrain` makes the sections, and `coarse` lets the
-  gem that makes Core's `CoarseModels` make their coarse models. The model's frame is the domain's.
+- Tag the model in its `.meta`: `"tags": ["terrain"]`, which makes the sections. The model's frame is the domain's.
 - A section is a square column of all heights in the domain's frame that spans `chunks` chunks along x and z. It
   holds each triangle of the model whose centre is in the column, relative to the column's corner at height 0.
 - Put a terrain entity in the `.chunk` file at the corner of each section that holds terrain: the chunk at height 0
@@ -322,14 +321,9 @@ entity its section, or the section's coarse model when it is far from each camer
   materials and no model, the tag `static`, and `"Terrain": {"source": {"id": <the model>}, "chunks": 16}`.
 - The first load of a section cuts it and caches it. Each later load reads the cache, and does not read the model.
   A change to the model, its `.meta`, the chunk size or `chunks` makes the sections again.
-- Each half second, the gem picks a model for each entity: the coarse model whose error is one pixel at the section's
-  distance from the nearest camera, along the ground, rounded down to a power of 2 metres, up to 1024. A section
-  nearer than an error of 1 metre draws whole. A pick that changed goes into `Renderer.Model`. Core draws the old
-  model until the new one is on the GPU, and the old one unloads when no frame asks for it.
-- When the domain arrived, under the cover, the gem picks and waits for the picks to load. A save holds the handles
-  that were picked. As a domain is read, the gem names each section's coarse models, so a save's restore loads
-  them.
-- A pixel is measured on 1080 lines of the camera's field of view, not on the window's height.
+- When the domain arrived, under the cover, the gem gives each entity the full model of its section in
+  `Renderer.Model`, and waits for the models to load. The culling of the levels of detail picks the level of each mesh
+  from its distance. When the next domain is read, the gem drops the sections of the domains that left.
 - A section's meshes are the nodes of a quadtree over tiles of a quarter of the section, each with up to 8192
   triangles. The root is always split, so the meshes share their borders, and the levels of detail keep those borders:
   two sections at different levels do not crack apart. A section of one mesh keeps no border, and the log warns.

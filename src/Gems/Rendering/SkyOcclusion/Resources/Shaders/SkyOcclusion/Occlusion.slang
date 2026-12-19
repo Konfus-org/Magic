@@ -23,7 +23,7 @@
 //   - It keeps the largest tangent, and takes one arc tangent for each direction, where the source takes one each step.
 //   - The arc of each direction is weighted by the surface's normal (below), where the source takes 1 - sin(horizon).
 // - The weight of an arc by the normal is the slice integral of XeGTAO_MainPass, Source/Rendering/Shaders/XeGTAO.hlsli,
-//   Intel XeGTAO 1.30, commit a5b1686c, MIT (THIRD-PARTY-NOTICES.md of the SkyOcclusion gem), with the zenith in the
+//   Intel XeGTAO 1.30, commit a5b1686c7ea37788eeb3576b5be47f7c03db532c, MIT (THIRD-PARTY-NOTICES.md of the SkyOcclusion gem), with the zenith in the
 //   place of its view vector. The sum is divided by the same sum with no occluder, so a wall with nothing before it
 //   sees all of its sky.
 // - The thin cover is Magic's own, with no source: a height map holds one height for each texel, so what covers a point
@@ -65,19 +65,15 @@ public struct SkyOcclusionConstants
     // The part of the sky that each solid surface of the view sees, at half the view's size, in red, with the depth
     // along the view in green, 0 for none (SkyOcclusion/ScreenVisibility.slang).
     public TextureRef screen_visibility;
+    // The metres of SkyOcclusionSettings that the tests use, which its doc gives: NormalOffset, Falloff, UnderBias,
+    // HorizonReach and OwnSlopeLeastUp.
+    public float normal_offset;
+    public float falloff;
+    public float under_bias;
+    public float horizon_reach;
+    public float own_slope_least_up;
 }
 
-// The metres along the XY of a porous point's normal (world x and z) at which the height over it is read, as the talk
-// offsets the sample by the normal's XY. It stays well under the size of a room.
-static const float NORMAL_OFFSET = 1.0;
-// The metres under the height of what covers a porous point over which its sky goes from seen to hidden.
-static const float FALLOFF = 0.25;
-// The metres under the top of a cover, before the blur, within which a point still counts as that top: under the
-// thickness of the thinnest roof and over the error of a top surface in the map.
-static const float UNDER_BIAS = 0.06;
-// The metres from a point to the last step of the march: what is farther hides no sky, and a cover that does not end
-// within it hides the sky whole. The march reaches one texel or more.
-static const float HORIZON_REACH = 16.0;
 // The steps of the march along each direction. The distance of a step grows with the square of its index, so the
 // first steps are the nearest together.
 static const uint HORIZON_STEPS = 12u;
@@ -85,8 +81,6 @@ static const uint HORIZON_STEPS = 12u;
 static const uint HORIZON_DIRECTIONS = 8u;
 // The halvings of the distance between the last step under a cover and the first step past it, to find its edge.
 static const uint COVER_EDGE_STEPS = 3u;
-// The least y of the normal of a surface whose slope the cover test follows: a slope of 60 degrees.
-static const float OWN_SLOPE_LEAST_UP = 0.5;
 
 // One side of a slice through the zenith, for a surface whose normal, projected into the slice, is `n` from the zenith.
 // XeGTAO's slice integral gives the part of the slice from the zenith to an angle that the surface takes, weighted by
@@ -161,7 +155,7 @@ struct OpenPart
 }
 
 // The open part of a point: the part of the four texels around it, by their bilinear weights, that are not over it,
-// and the baked horizons of those at its height. A texel is over the point from UNDER_BIAS to twice UNDER_BIAS, as in
+// and the baked horizons of those at its height. A texel is over the point from under_bias to twice under_bias, as in
 // the cover test, so the two ways to see the sky blend over one texel at the edge of a cover, not at a stair of
 // texels. A texel under the point by as much is another surface, such as the ground beside the top of a wall: its
 // horizons look up at the wall, so they get no weight.
@@ -172,7 +166,7 @@ struct OpenPart
 OpenPart get_open_part(SkyOcclusionConstants constants, float2 uv, float height, float3 N)
 {
     // The rise of the surface's plane for each metre along x and z.
-    float2 slope = N.y > OWN_SLOPE_LEAST_UP ? -N.xz / N.y : float2(0.0);
+    float2 slope = N.y > constants.own_slope_least_up ? -N.xz / N.y : float2(0.0);
     float texel_metres = 1.0 / (float(constants.size) * constants.inverse_extent);
     int last = int(constants.size) - 1;
     float2 at = uv * float(constants.size) - 0.5;
@@ -192,8 +186,8 @@ OpenPart get_open_part(SkyOcclusionConstants constants, float2 uv, float height,
         float over = constants.raw_solid_heights.Load(texel, 0u).r - (height + dot(slope, to_texel));
         float2 weights = lerp(1.0 - part, part, float2(offset));
         float weight = weights.x * weights.y;
-        covered += weight * saturate(over / UNDER_BIAS - 1.0);
-        float at_level = weight * saturate(2.0 - abs(over) / UNDER_BIAS);
+        covered += weight * saturate(over / constants.under_bias - 1.0);
+        float at_level = weight * saturate(2.0 - abs(over) / constants.under_bias);
         open.horizons_first += at_level * constants.horizons_first.Load(texel, 0u);
         open.horizons_last += at_level * constants.horizons_last.Load(texel, 0u);
         level += at_level;
@@ -224,7 +218,7 @@ float2 get_horizon_direction(uint index)
 float get_step_distance(SkyOcclusionConstants constants, uint index)
 {
     float part = float(index) / float(HORIZON_STEPS);
-    float reach = max(HORIZON_REACH, 1.0 / (float(constants.size) * constants.inverse_extent));
+    float reach = max(constants.horizon_reach, 1.0 / (float(constants.size) * constants.inverse_extent));
     return reach * part * part;
 }
 
@@ -267,7 +261,7 @@ public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_posi
     OpenPart open = get_open_part(constants, uv, world_position.y, N);
     float uncovered = open.uncovered;
     // A height more than this over the point covers it, as in the cover test.
-    float cover_height = world_position.y + 2.0 * UNDER_BIAS;
+    float cover_height = world_position.y + 2.0 * constants.under_bias;
     float seen_open = 0.0;
     float seen_covered = 0.0;
     float whole = 0.0;
@@ -407,6 +401,15 @@ bool get_screen_sky_visibility(SkyOcclusionConstants constants, float2 frag_coor
     return true;
 }
 
+// The normal of a stand-in, a surface that is not solid in the depths (a proxy that a gem writes, such as an impostor):
+// its depths hold the shape of a quad that turns to the camera, and its prepass normal is the one that it shades with,
+// so neither is the surface of the world's geometry. What covers a stand-in is what the height maps hold, which a
+// normal offset only moves a little, so it takes the way up: no offset along the map, and none down.
+public float3 get_stand_in_normal()
+{
+    return float3(0.0, 1.0, 0.0);
+}
+
 // The part of the sky's light that reaches the surface that a pixel of the view draws, at frag_coord and view_z metres
 // along the view, with normal N, from 0 to 1. A solid surface takes the half-size map of the view where it has one,
 // and marches only where the map has no texel of the surface. A porous point fades from the solid surfaces under it
@@ -429,15 +432,15 @@ public float get_sky_occlusion(SkyOcclusionConstants constants, float3 world_pos
         return get_sky_horizons(constants, world_position, N, point_uv);
     }
 
-    float2 uv = (world_position.xz + N.xz * NORMAL_OFFSET - constants.world_min) * constants.inverse_extent;
+    float2 uv = (world_position.xz + N.xz * constants.normal_offset - constants.world_min) * constants.inverse_extent;
     // A surface that faces down also moves down along its normal, away from what covers it, as a normal offset moves a
     // receiver (Holbert, "Normal Offset Shadows", GDC 2011). A ceiling under a ridge would else take the height of the
     // far slope, which the offset along XY reaches, and see the sky. A wall and a floor keep their height.
-    world_position.y += min(N.y, 0.0) * NORMAL_OFFSET;
+    world_position.y += min(N.y, 0.0) * constants.normal_offset;
     if (any(uv < 0.0) || any(uv > 1.0))
         return 1.0;
 
     float height = constants.heights.SampleLevel(constants.height_filter, uv, 0.0).r;
     float solid = constants.solid_heights.SampleLevel(constants.height_filter, uv, 0.0).r;
-    return saturate((world_position.y - solid) / max(height - solid, FALLOFF));
+    return saturate((world_position.y - solid) / max(height - solid, constants.falloff));
 }

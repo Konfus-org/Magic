@@ -4,15 +4,17 @@ namespace Magic.Ecs.Components;
 
 /// <summary>
 /// The ambiance of a place: the light that reaches each surface from all around, and the floor, which is the least
-/// light. It holds in the entity's <see cref="Volume"/>, or everywhere, under each volume, when the entity has none.
-/// Outside each ambiance, the renderer's settings give both.
+/// light. It holds in the entity's <see cref="Volume"/>. The one with no volume is the world's ambiance, which holds
+/// everywhere, under each volume. A world with none has no ambient light and no floor. A <see cref="Share"/> of 0 gives
+/// a fixed floor, which does not follow the world's light.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The ambient occlusion darkens the light and the floor. The floor is <see cref="Share"/> nits for each lux that the
-/// world's light gives the ground, clamped from <see cref="Floor"/> to <see cref="Ceiling"/>. A share of 0 gives a
-/// fixed floor. A room that the sun lights only through its door and its windows takes a small share. Where volumes
-/// overlap, each moves the values towards its own by its weight, in order of <see cref="Volume.Priority"/>.
+/// world's light gives the ground, clamped from <see cref="Floor"/> to <see cref="Ceiling"/>. By day it follows the sun,
+/// and at night the moon, so a night stays dark. A room that the sun lights only through its door and its windows
+/// takes a small share. Where volumes overlap, each moves the values towards its own by its weight, in order of
+/// <see cref="Volume.Priority"/>.
 /// </para>
 /// <para>
 /// A room whose floor is a small share of the world's light, with a soft edge 10 cm deep:
@@ -36,8 +38,7 @@ public record struct Ambiance : IComponent
     public float Luminance;
 
     /// <summary>
-    /// The nits of the floor for each lux that the world's light gives the ground, as the renderer's ambient floor
-    /// share. 0 for a fixed floor.
+    /// The nits of the floor for each lux that the world's light gives the ground. 0 for a fixed floor.
     /// </summary>
     public float Share;
 

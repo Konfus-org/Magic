@@ -27,7 +27,8 @@ to the library.
 - `DeferredRendering/`, in that gem, has what the gems that draw into the renderer share: the G-buffer, the
   transparency's layers, the lights of a view and their clusters (`Lights`), and the shading of a surface
   ([The shading modules](#the-shading-modules)).
-- `GpuCulling/`, in that gem, has the rows that the culling reads from other gems (`MeshLods`, `CullView`).
+- `Culling/`, in the DeferredRendering gem, has the rows that the culling reads from other gems (`MeshLods`,
+  `CullView`).
 - `Effect/`, in the PostProcessing gem, has the three effect contracts of a `PostProcessing` component:
   `IPointEffect` with `GetPointEffect`, `IPixelEffect` and `ICameraEffect`. What each kind of effect does is in
   [The gems](RENDERING.md#the-gems), and how to add one is in [Contracts](#contracts).
@@ -44,7 +45,7 @@ of the gems that it references ([Rendering](RENDERING.md)).
 
 ### The shading modules
 
-`Mesh` is in Core's `Shading/` folder, `MeshLods` and `CullView` are in `GpuCulling/`, and the others are in
+`Mesh` is in Core's `Shading/` folder, `MeshLods` and `CullView` are in `Culling/`, and the others are in
 `DeferredRendering/`.
 
 | Module | What it has |
@@ -59,6 +60,7 @@ of the gems that it references ([Rendering](RENDERING.md)).
 | `EnvironmentLight` | The light of the environment at a surface |
 | `Occlusion` | The ambient occlusion that the shading reads |
 | `LightVisibility` | The rule of the channels of the local lights' shadows |
+| `ShadowSampling` | The filters that read a 2D shadow map: the 2x2 comparison, Castano '13 and PCSS |
 | `SpecularAntiAliasing` | The roughness of a surface whose normal turns fast across a pixel |
 | `HalfSize` | The weights that bring a half-size texture to a pixel |
 | `Failures` | What the shading draws over a surface whose asset failed |
@@ -115,5 +117,4 @@ To add a pixel effect, which changes the picture and fades in as the camera goes
    a `Volume` to hold inside it, or with no `Volume` to hold everywhere.
 
 Nothing else is necessary. The PostProcessing gem tells the kinds apart by the contract that the struct implements, and
-runs each pixel effect in a pass of its own
-([PostProcessing](../src/Gems/Rendering/PostProcessing/README.md#pixel-effects)).
+runs each pixel effect in a pass of its own.

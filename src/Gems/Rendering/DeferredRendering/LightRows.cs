@@ -11,10 +11,12 @@ namespace Magic.DeferredRendering;
 /// </summary>
 /// <remarks>
 /// Changes from the source: Magic's intensities are candela and lux, so no lumens are turned into candela; the shadow
-/// biases are Bevy's defaults for each kind of light; and a rect light faces the +Z of its entity. A rect light casts
-/// a shadow, which Bevy's does not: that part of its row is Magic's own.
+/// biases are Bevy's defaults for each kind of light; the view of a light's casters starts at
+/// <see cref="GpuLight.DefaultShadowMapNearZ"/>, 0.02 m, where Bevy's default is 0.1 m (its remarks give the reason);
+/// and a rect light faces the +Z of its entity. A rect light casts a shadow, which Bevy's does not: that part of its
+/// row is Magic's own.
 /// </remarks>
-internal sealed class LightRows
+internal sealed class LightRows(DeferredRenderingSettings settings)
 {
     // Bevy's PointLight::DEFAULT_SHADOW_DEPTH_BIAS and DEFAULT_SHADOW_NORMAL_BIAS.
     private const float PointShadowDepthBias = 0.08f;
@@ -38,23 +40,44 @@ internal sealed class LightRows
         if (_rows.Length < count)
             _rows = new GpuLight[(int)BitOperations.RoundUpToPowerOf2((uint)count)];
 
+        // Bevy's point_light_shadow_maps_count and spot_light_shadow_maps_count: only the first lights of each kind that
+        // cast shadows have a map, so only they have the shadow flag. A rect light counts as a point light.
         int next = 0;
+        int mapped = 0;
         foreach ((Transform transform, PointLight light) in world.PointLights)
         {
-            _rows[next++] = ToPoint(transform, light);
+            _rows[next] = ToPoint(transform, light);
+            SetMapped(ref _rows[next++], ref mapped, settings.MaxPointLightShadowMaps);
         }
 
+        int mappedSpots = 0;
         foreach ((Transform transform, SpotLight light) in world.SpotLights)
         {
-            _rows[next++] = ToSpot(transform, light);
+            _rows[next] = ToSpot(transform, light);
+            SetMapped(ref _rows[next++], ref mappedSpots, settings.MaxSpotLightShadowMaps);
         }
 
         foreach ((Transform transform, RectLight light) in world.RectLights)
         {
-            _rows[next++] = ToRect(transform, light);
+            _rows[next] = ToRect(transform, light);
+            SetMapped(ref _rows[next++], ref mapped, settings.MaxPointLightShadowMaps);
         }
 
         return _rows.AsMemory(0, count);
+    }
+
+    /// <summary>
+    /// Counts a light that casts shadows against the count of maps, and clears the shadow flag of a light past it.
+    /// </summary>
+    private static void SetMapped(ref GpuLight row, ref int mapped, int max)
+    {
+        if (!row.CastsShadows)
+            return;
+
+        if (mapped >= max)
+            row.Flags &= ~GpuLight.ShadowsEnabled;
+        else
+            mapped++;
     }
 
     /// <summary>

@@ -7,7 +7,7 @@ using Magic.Graphics.Steps;
 namespace Magic.Graphics.Resources;
 
 /// <summary>
-/// What failed of an asset that a mesh draws, as <c>FailureKind</c> in <c>DeferredRendering/Failures.slang</c>. A param
+/// What failed of an asset that a mesh draws, as <c>FailureKind</c> in <c>World/Failures.slang</c>. A param
 /// or a texture draws in stripes over the real surface, and the other kinds draw solid.
 /// </summary>
 internal enum FailureKind : byte

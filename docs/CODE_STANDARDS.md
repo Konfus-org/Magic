@@ -33,6 +33,10 @@ things:
 - When two places do the same thing, one function does it.
 - Delete dead code. Do not comment it out. No unused private or internal member, parameter or overload.
 - Use a known pattern only for the problem it solves, and name it in a comment (a pool, a fold).
+- Code that implements a published or shipped method (a paper, a talk, another engine's technique, a reference
+  implementation) names its source in the summary or comment above it: the author or project, the title, the
+  version or commit, and a link. A value that comes from a source names it the same way. A port also follows the
+  port rule of the [Shader Standards](SHADER_STANDARDS.md) and lists the source in the gem's `THIRD-PARTY-NOTICES.md`.
 - These rules come first, then .NET's Framework Design Guidelines. Use current C# and .NET. Use one word for one thing
   in all the code base.
 - Managed dependencies come from NuGet. A package with a high or critical vulnerability, direct or transitive, fails
@@ -110,7 +114,7 @@ things:
   `ISettings`, with settable properties, a `[Category]`, and a default and a doc comment for each property.
   `EntryPoint` takes the settings in its constructor, exports them as a public property, and gives them to the parts
   that read them. Core changes a member on that same object. Game code takes the settings class of the gem, or gets it
-  from `Settings` by type, and sets its properties. The console and tools use the key, as `Rendering.AmbientFloor`.
+  from `Settings` by type, and sets its properties. The console and tools use the key, as `Rendering.DetailTolerance`.
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
   A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from
@@ -237,8 +241,8 @@ things:
   has its tag, as in `"tags": ["terrain"]`. `Assets.GetGenerated` gives the handle of one, by its source, the tag and
   a name. It loads, is cached and is let go as any asset. A generated asset has its source's tags, so it can be the
   source of another one. Never register a made asset from memory to keep it.
-- When two gems share generated assets, Core holds the tag and the form of the name, as `CoarseModels` does, so that
-  neither gem knows the other.
+- When two gems share generated assets, Core holds the tag and the form of the name, so that neither gem knows the
+  other.
 - An import setting is a property of the asset type, declared as one, never a settings type beside it.
 - A key that the file must have is `required { get; init; }`. One with a default is `{ get; set; }`, with the default
   as its initializer and nowhere else. What code sets, not the file, has no public setter.

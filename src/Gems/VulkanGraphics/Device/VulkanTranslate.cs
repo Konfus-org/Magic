@@ -45,6 +45,9 @@ internal static class VulkanTranslate
             GpuFormat.D32Sfloat => VkFormat.D32Sfloat,
             GpuFormat.Bc7Unorm => VkFormat.Bc7UnormBlock,
             GpuFormat.Bc7Srgb => VkFormat.Bc7SrgbBlock,
+            GpuFormat.Bc3Unorm => VkFormat.Bc3UnormBlock,
+            GpuFormat.Bc4Unorm => VkFormat.Bc4UnormBlock,
+            GpuFormat.Bc5Unorm => VkFormat.Bc5UnormBlock,
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, "There is no such format."),
         };
 

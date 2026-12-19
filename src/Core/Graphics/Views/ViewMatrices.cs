@@ -23,4 +23,19 @@ public readonly record struct ViewMatrices(
     float Near,
     float VerticalFieldOfView,
     Vector2 Jitter
-);
+)
+{
+    /// <summary>
+    /// Bevy's <c>perspective_infinite_reverse_rh</c> in Magic's left-handed space, with row vectors: depth is 1 at the
+    /// near plane and 0 at infinity.
+    /// </summary>
+    /// <param name="fovYRadians">The vertical field of view, in radians.</param>
+    /// <param name="aspectRatio">The width divided by the height.</param>
+    /// <param name="zNear">Metres from the eye to the near plane.</param>
+    public static Matrix4x4 CreatePerspectiveInfiniteReverse(float fovYRadians, float aspectRatio, float zNear)
+    {
+        float f = 1 / MathF.Tan(0.5f * fovYRadians);
+
+        return new Matrix4x4(f / aspectRatio, 0, 0, 0, 0, f, 0, 0, 0, 0, 0, 1, 0, 0, zNear, 0);
+    }
+}

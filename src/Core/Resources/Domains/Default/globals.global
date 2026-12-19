@@ -7,6 +7,13 @@
             }
         },
         {
+            "name": "Ambiance",
+            "tags": [ "ambiance" ],
+            "components": {
+                "Ambiance": { "share": 0.0095 }
+            }
+        },
+        {
             "name": "Camera",
             "components": {
                 "Transform": { "position": { "x": 0, "y": 0, "z": -4.5 } },

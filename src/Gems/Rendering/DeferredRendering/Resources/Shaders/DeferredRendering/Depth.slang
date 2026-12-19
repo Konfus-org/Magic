@@ -3,7 +3,7 @@
 //
 // Changes from the source:
 // - Both draws leave out the pixels that the instance's cross-fade between two levels of detail gives to its other
-//   draw (IsFadedOut in Shading/Mesh.slang), with the pattern of frame 0, as a shadow map is not blended over frames.
+//   draw (IsFadedOut in Shading/Mesh.slang).
 module "DeferredRendering/Depth";
 import Material.IMaterial;
 import Surface.MaterialSurface;
@@ -17,7 +17,7 @@ import DeferredRendering.Shading;
 [shader("pixel")]
 public void DrawDepthPixel(MeshVaryings in)
 {
-    if (IsFadedOut(in.position.xy, in.fade, 0u))
+    if (IsFadedOut(in.position.xy, in.fade))
         discard;
 }
 
@@ -25,7 +25,7 @@ public void DrawDepthPixel(MeshVaryings in)
 [shader("pixel")]
 public void DrawMaskedDepthPixel<TMaterial : IMaterial>(MeshVaryings in, bool is_front : SV_IsFrontFace)
 {
-    if (IsFadedOut(in.position.xy, in.fade, 0u))
+    if (IsFadedOut(in.position.xy, in.fade))
         discard;
 
     DrawConstants constants = LoadDrawConstants();

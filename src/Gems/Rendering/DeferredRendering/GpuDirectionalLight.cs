@@ -26,21 +26,9 @@ public record struct GpuDirectionalLight
 
     public Vector3 DirectionToLight;
 
-    public uint Flags;
-
     public float ShadowDepthBias;
 
     public float ShadowNormalBias;
-
-    public uint Pad0;
-
-    public uint Pad1;
-
-    public uint Pad2;
-
-    public uint Pad3;
-
-    public uint Pad4;
 
     /// <summary>
     /// The row of the directional light, without the views of its shadow, which a gem adds.
@@ -52,7 +40,6 @@ public record struct GpuDirectionalLight
             Color = new Vector4(sun.Illuminance, 1),
             // direction is negated to be ready for N.L
             DirectionToLight = sun.DirectionToLight,
-            Flags = 0,
             ShadowDepthBias = DefaultShadowDepthBias,
             ShadowNormalBias = DefaultShadowNormalBias,
         };

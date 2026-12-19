@@ -47,7 +47,7 @@ public MaterialSurface EvaluateMaterial<TMaterial : IMaterial>(GpuView view, Wor
     // Filament's getRoughnessPixelParams with GEOMETRIC_SPECULAR_AA: the roughness grows where the geometric normal
     // turns fast across the pixel.
     surface.material.perceptual_roughness = normal_filtering(
-        compute_kernel_roughness(normalize(in.world_normal)),
+        compute_kernel_roughness(normalize(in.world_normal), float2(view.render_scale)),
         surface.material.perceptual_roughness);
     return surface;
 }

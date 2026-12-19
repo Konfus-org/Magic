@@ -22,6 +22,9 @@
 // - Apply adds 0.5 to the pixel: the centre, as ASSAO's pixel shader gets it in SV_POSITION, which the offsets of the
 //   samples count on. The source's compute pass leaves it out, which moves each sample by a quarter of a texel.
 // - Apply writes the visibility as it is, where the source raises it to the power 2.2: the shading reads it as linear.
+// - Apply returns for a thread outside the output, as GenerateQ2 does. Its groups of 8 can reach past half the view's
+//   size, and the source's store there counts on D3D12, which drops a store out of bounds. Magic's device turns on no
+//   robust image access, so Vulkan gives such a store no defined result.
 // - The pass that prepares the normals is left out: the generation loads the normal of the prepass at the pixel of the
 //   view. The edges compare the normals in the world, as a dot product is the same in each space.
 // - The rotation and the scale of the samples come from GetPatternRotScale, the formula that ffxCacaoUpdateConstants
@@ -600,6 +603,10 @@ float SampleSSAO(CacaoConstants constants, float2 place, uint layer)
 public void Apply(uint2 coord : SV_DispatchThreadID)
 {
     CacaoConstants constants = LoadConstants<CacaoConstants>();
+    StorageRef output = { constants.output.id, 0 };
+    if (any(coord >= output.GetSize()))
+        return;
+
     float2 inPos = float2(coord) + 0.5;
 
     // calculate index in the four deinterleaved source array texture
@@ -636,7 +643,5 @@ public void Apply(uint2 coord : SV_DispatchThreadID)
     // calculate weighted average
     float blendWeightsSum = dot(blendWeights, float4(1.0));
     float ao = dot(float4(centerVal.x, aoH, aoV, aoD), blendWeights) / blendWeightsSum;
-
-    StorageRef output = { constants.output.id, 0 };
     output.Store(coord, float4(ao));
 }

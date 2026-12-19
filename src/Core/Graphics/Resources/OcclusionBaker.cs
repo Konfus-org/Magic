@@ -16,12 +16,11 @@ namespace Magic.Graphics.Resources;
 /// (<c>Shading/Occlusion.slang</c>).
 /// </summary>
 /// <remarks>
-/// A crown lights as one shape (GetCrownNormal in <c>Shading/Mesh.slang</c>), so without it a leaf deep in the crown
-/// is as bright as a leaf on its outside. The holes of a masked material let the sky through, so the gaps between the
-/// needles of a fir let light into the crown. A mesh is baked when it comes into the pool, one mesh a frame, and the
-/// vertex keeps the value: each draw of the mesh reads the same vertices, and a gem that bakes something of the mesh
-/// from its vertices waits for it (<see cref="GpuWorld.IsOcclusionPending"/>). Other meshes get none: the screen's
-/// ambient occlusion darkens them.
+/// Without it, a leaf deep in a crown is as bright as a leaf on its outside. The holes of a masked material let the
+/// sky through, so the gaps between the needles of a fir let light into the crown. A mesh is baked when it comes into
+/// the pool, one mesh a frame, and the vertex keeps the value: each draw of the mesh reads the same vertices, and a
+/// gem that bakes something of the mesh from its vertices waits for it (<see cref="GpuWorld.IsOcclusionPending"/>).
+/// Other meshes get none: the screen's ambient occlusion darkens them.
 /// </remarks>
 internal sealed class OcclusionBaker(Assets assets)
 {
@@ -73,6 +72,19 @@ internal sealed class OcclusionBaker(Assets assets)
     private bool[] _pending = [];
 
     /// <summary>
+    /// How many meshes of <see cref="_pending"/> the last scan gave, and how many of them wait.
+    /// </summary>
+    private int _count;
+
+    private int _pendingCount;
+
+    /// <summary>
+    /// The versions of the meshes and of the instances at the last scan: the list changes only with them, or with a
+    /// bake.
+    /// </summary>
+    private (int Meshes, uint Instances)? _scannedAt;
+
+    /// <summary>
     /// Bakes the first mesh of <paramref name="world"/> whose occlusion is pending, in
     /// <see cref="RenderStage.Prepare"/>, and gives whether each mesh still waits for its occlusion, by the index of
     /// the mesh.
@@ -82,19 +94,28 @@ internal sealed class OcclusionBaker(Assets assets)
     /// </remarks>
     public ReadOnlyMemory<bool> Bake(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
+        (int, uint) versions = (world.MeshesVersion, world.InstancesVersion);
+        if (_pendingCount == 0 && _scannedAt == versions)
+            return _pending.AsMemory(0, _count);
+
         if (graph.IsReady(frame, _vertex, _pixel, _compute))
             BakeNext(frame, graph, world);
 
-        int count = Math.Min(world.MeshUses.Length, world.MeshList.Length);
-        if (_pending.Length < count)
-            _pending = new bool[(int)BitOperations.RoundUpToPowerOf2((uint)count)];
+        _count = Math.Min(world.MeshUses.Length, world.MeshList.Length);
+        if (_pending.Length < _count)
+            _pending = new bool[(int)BitOperations.RoundUpToPowerOf2((uint)_count)];
 
-        for (int mesh = 0; mesh < count; mesh++)
+        _pendingCount = 0;
+        for (int mesh = 0; mesh < _count; mesh++)
         {
             _pending[mesh] = IsPending(world, mesh);
+            if (_pending[mesh])
+                _pendingCount++;
         }
 
-        return _pending.AsMemory(0, count);
+        _scannedAt = versions;
+
+        return _pending.AsMemory(0, _count);
     }
 
     /// <summary>

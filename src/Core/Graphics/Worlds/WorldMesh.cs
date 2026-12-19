@@ -10,8 +10,10 @@ namespace Magic.Graphics.Worlds;
 /// An index of the list of meshes that holds no mesh has the version 0. A mesh that loads into an index that another
 /// mesh had gets a different version, so what keeps data by the index compares the version and makes its data again.
 /// <c>VertexCount</c> counts the mesh's vertices in the pool from <c>VertexOffset</c>, its own and its extra ones.
-/// <c>ExtraVertexCount</c> counts the vertices after the mesh's own in the pool, which a gem's
-/// <see cref="Resources.IExtraVertices"/> gave.
+/// <c>IndexCount</c> counts the mesh's own indices from <c>FirstIndex</c>. <c>ExtraVertexCount</c> and
+/// <c>ExtraIndexCount</c> count the vertices and the indices after the mesh's own in the pools, which a gem's
+/// <see cref="Resources.IExtraGeometry"/> gave. <c>LevelCount</c> counts the levels of detail that the mesh draws at:
+/// its own indices, then each level that the extra indices hold. Each draw group of the mesh has a draw for each.
 /// </remarks>
 public readonly record struct WorldMesh(
     Handle<Model> Model,
@@ -21,5 +23,7 @@ public readonly record struct WorldMesh(
     int VertexOffset,
     uint Version,
     int VertexCount,
-    int ExtraVertexCount
+    int ExtraVertexCount,
+    int ExtraIndexCount,
+    int LevelCount
 );

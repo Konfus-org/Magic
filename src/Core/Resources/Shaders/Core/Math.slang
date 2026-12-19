@@ -18,7 +18,8 @@ public float3 NormalizeSafe(float3 v, float3 fallback)
     return length2 > Epsilon * Epsilon ? v * rsqrt(length2) : fallback;
 }
 
-// The luminance of a linear colour, with the coefficients of Rec. 709.
+// The luminance of a linear colour, with the coefficients of Rec. 709: ITU-R Recommendation BT.709-6 (2015), part 2,
+// the luma equation 0.2126 R + 0.7152 G + 0.0722 B, here applied to linear values.
 public float GetLuminance(float3 color)
 {
     return dot(color, float3(0.2126, 0.7152, 0.0722));
@@ -36,7 +37,8 @@ public float3 DecodeGamma(float3 encoded)
     return pow(encoded, float3(2.2));
 }
 
-// The linear colour of an sRGB colour: the sRGB curve undone.
+// The linear colour of an sRGB colour: the sRGB curve undone. The curve and its constants (0.04045, 12.92, 0.055, 1.055
+// and 2.4) are those of IEC 61966-2-1:1999, "Default RGB colour space - sRGB".
 public float3 DecodeSrgb(float3 encoded)
 {
     return select(encoded <= 0.04045, encoded / 12.92, pow((encoded + 0.055) / 1.055, 2.4));

@@ -20,13 +20,14 @@ namespace Magic.Graphics.Resources;
 /// </summary>
 /// <remarks>
 /// A model loads on a worker at the first ask, and its meshes go into the pools on the render thread when it has
-/// loaded. A model that nothing asked for in <see cref="GpuResources.AssetUnusedFrames"/> frames unloads: its rows and
+/// loaded. A model that nothing asked for in <see cref="GpuResources.AssetUnusedSec"/> seconds unloads: its rows and
 /// its ranges of the pools are free for the next model, and a pool ends earlier when its last range is free. Nothing
 /// moves a mesh that stays, so the index of a mesh holds while its model is on the GPU. Each load has a version, so
 /// what keeps data by the index of a mesh sees when the index holds a different mesh. When a gem gives
-/// <see cref="IExtraVertices"/>, each mesh's extra vertices follow its own in the pool of vertices. Render thread.
+/// <see cref="IExtraGeometry"/>, each mesh's extra vertices follow its own in the pool of vertices, and its extra
+/// indices follow its own in the pool of indices. Render thread.
 /// </remarks>
-internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices? extraVertices = null)
+internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraGeometry? extraGeometry = null)
 {
     private const int MinPoolBytes = 1 << 20;
 
@@ -55,13 +56,13 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
     // What each model on the GPU has of the rows and the pools.
     private readonly Dictionary<ulong, ModelRanges> _ranges = [];
 
-    // The frame that last asked for each model.
-    private readonly Dictionary<ulong, uint> _asked = [];
+    // The time of the frame that last asked for each model.
+    private readonly Dictionary<ulong, double> _askedSec = [];
 
     private readonly List<ulong> _unused = [];
 
-    // Counts the calls of Update, which are the frames that could ask.
-    private uint _frame;
+    // The time of the last call of Update, as RenderFrame.AppSec: the time of each ask until the next call.
+    private double _nowSec;
 
     private uint _nextVersion = 1;
 
@@ -90,6 +91,11 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
     public ReadOnlyMemory<WorldMesh> MeshList => _meshArray;
 
     /// <summary>
+    /// The levels of detail that a mesh in the pools draws at (<see cref="WorldMesh.LevelCount"/>).
+    /// </summary>
+    public int GetLevelCount(uint mesh) => _meshList[(int)mesh].LevelCount;
+
+    /// <summary>
     /// The box of a mesh in the pools, in the mesh's own space.
     /// </summary>
     public (Vector3 Center, Vector3 HalfExtents) GetBounds(uint mesh) =>
@@ -103,7 +109,7 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
     /// </remarks>
     public ModelEntry Get(Handle<Model> model)
     {
-        _asked[model.Id] = _frame;
+        _askedSec[model.Id] = _nowSec;
         if (_models.TryGetValue(model.Id, out ModelEntry entry))
             return entry;
 
@@ -115,16 +121,17 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
     }
 
     /// <summary>
-    /// Unloads each model that nothing asked for in <paramref name="unusedFrames"/> frames, asks for the pools, and
-    /// copies the meshes that loaded into them, as many as the upload ring holds.
+    /// Unloads each model that nothing asked for since <paramref name="keepSinceSec"/>, asks for the pools, and copies
+    /// the meshes that loaded into them, as many as the upload ring holds.
     /// </summary>
     /// <remarks>
-    /// When a pool was not made, <paramref name="frame"/> lacks a resource, and then draws nothing.
+    /// When a pool was not made, <paramref name="frame"/> lacks a resource, and then draws nothing. The frame's
+    /// <see cref="RenderFrame.AppSec"/> is the time of its asks.
     /// </remarks>
-    public void Update(in RenderFrame frame, uint unusedFrames)
+    public void Update(in RenderFrame frame, double keepSinceSec)
     {
-        _frame++;
-        UnloadUnused(unusedFrames);
+        _nowSec = frame.AppSec;
+        UnloadUnused(keepSinceSec);
         while (_loaded.TryDequeue(out (ulong Id, Result<LoadedModel> Loaded) done))
         {
             if (done.Loaded.Ok)
@@ -150,7 +157,7 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
 
         Vertices = gpu.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing("World vertices", (long)vertices * Vertex.Size, minBytes: MinPoolBytes)
+            BufferDescription.CreateGrowing("World vertices", (long)vertices * GpuVertex.Size, minBytes: MinPoolBytes)
         );
         Indices = gpu.GetBuffer(
             frame,
@@ -172,13 +179,19 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
         if (frame.LacksResource)
             return;
 
-        gpu.ReportUse(Vertices, (long)_vertexRanges.UsedCount * Vertex.Size);
+        gpu.ReportUse(Vertices, (long)_vertexRanges.UsedCount * GpuVertex.Size);
         gpu.ReportUse(Indices, (long)_indexRanges.UsedCount * sizeof(uint));
         gpu.ReportUse(Meshes, (long)_rowRanges.UsedCount * Unsafe.SizeOf<GpuMesh>());
+        bool isCopied = false;
         while (_waiting.TryPeek(out (ulong Id, LoadedModel Model) next) && Copy(next.Id, next.Model))
         {
             _waiting.Dequeue();
+            isCopied = true;
         }
+
+        // One copy of the list for all the models of the frame.
+        if (isCopied)
+            _meshArray = [.. _meshList];
 
         // A model that waits to be copied still has the state of one that loads.
         int pending = 0;
@@ -225,16 +238,17 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
         for (int i = 0; i < model.Model.Meshes.Length; i++)
         {
             Mesh mesh = model.Model.Meshes[i];
-            ReadOnlySpan<Vertex> extra = model.ExtraVertices.IsDefault ? [] : model.ExtraVertices[i].Span;
-            int vertexCount = mesh.Vertices.Length + extra.Length;
-            Span<Vertex> vertices = gpu.Upload<Vertex>(Vertices, vertexCount, (ulong)vertexOffset * Vertex.Size, true);
-            Span<uint> indices = gpu.Upload<uint>(
-                Indices,
-                mesh.Indices.Length,
-                (ulong)indexOffset * sizeof(uint),
+            ExtraGeometry extra = model.Extra.IsDefault ? default : model.Extra[i];
+            int vertexCount = mesh.Vertices.Length + extra.Vertices.Length;
+            int indexCount = mesh.Indices.Length + extra.Indices.Length;
+            Span<GpuVertex> vertices = gpu.Upload<GpuVertex>(
+                Vertices,
+                vertexCount,
+                (ulong)vertexOffset * GpuVertex.Size,
                 true
             );
-            if (vertices.Length < vertexCount || indices.Length < mesh.Indices.Length)
+            Span<uint> indices = gpu.Upload<uint>(Indices, indexCount, (ulong)indexOffset * sizeof(uint), true);
+            if (vertices.Length < vertexCount || indices.Length < indexCount)
             {
                 // Rows already staged in this frame are overwritten when the model is copied again.
                 Free(ranges);
@@ -242,11 +256,22 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
                 return false;
             }
 
-            mesh.Vertices.Span.CopyTo(vertices);
-            extra.CopyTo(vertices[mesh.Vertices.Length..]);
-            mesh.Indices.Span.CopyTo(indices);
-
             (Vector3 center, Vector3 halfExtents) = model.Bounds[i];
+            ReadOnlySpan<Vertex> own = mesh.Vertices.Span;
+            for (int v = 0; v < own.Length; v++)
+            {
+                vertices[v] = GpuVertex.Pack(in own[v], center, halfExtents);
+            }
+
+            ReadOnlySpan<Vertex> added = extra.Vertices.Span;
+            for (int v = 0; v < added.Length; v++)
+            {
+                vertices[own.Length + v] = GpuVertex.Pack(in added[v], center, halfExtents);
+            }
+
+            mesh.Indices.Span.CopyTo(indices);
+            extra.Indices.Span.CopyTo(indices[mesh.Indices.Length..]);
+
             rows[i] = new GpuMesh
             {
                 FirstIndex = (uint)indexOffset,
@@ -258,14 +283,17 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
                 BoundingRadius = halfExtents.Length(),
             };
             vertexOffset += vertexCount;
-            indexOffset += mesh.Indices.Length;
+            indexOffset += indexCount;
         }
 
         uint version = _nextVersion++;
         ResizeRows();
 
+        int[] slots = new int[model.Model.Meshes.Length];
         for (int i = 0; i < model.Model.Meshes.Length; i++)
         {
+            slots[i] = model.Model.Meshes[i].MaterialSlot;
+            ExtraGeometry extra = model.Extra.IsDefault ? default : model.Extra[i];
             _meshes[firstMesh + i] = rows[i];
             _meshList[firstMesh + i] = new WorldMesh(
                 new Handle<Model>(id),
@@ -275,37 +303,42 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
                 rows[i].VertexOffset,
                 version,
                 (int)rows[i].VertexCount,
-                (int)rows[i].VertexCount - model.Model.Meshes[i].Vertices.Length
+                extra.Vertices.Length,
+                extra.Indices.Length,
+                1 + extra.Levels
             );
         }
 
-        _meshArray = [.. _meshList];
         _ranges[id] = ranges;
-        _asked[id] = _frame;
-        ImmutableArray<int> slots = [.. model.Model.Meshes.Select(static mesh => mesh.MaterialSlot)];
-        _models[id] = new ModelEntry(GpuState.Ready, firstMesh, slots, null);
+        _askedSec[id] = _nowSec;
+        _models[id] = new ModelEntry(
+            GpuState.Ready,
+            firstMesh,
+            ImmutableCollectionsMarshal.AsImmutableArray(slots),
+            null
+        );
         Version++;
 
         return true;
     }
 
     /// <summary>
-    /// Unloads each model that nothing asked for in <paramref name="unusedFrames"/> frames. A model that loads stays
-    /// until it has loaded.
+    /// Unloads each model that nothing asked for since <paramref name="keepSinceSec"/>. A model that loads stays until
+    /// it has loaded.
     /// </summary>
-    private void UnloadUnused(uint unusedFrames)
+    private void UnloadUnused(double keepSinceSec)
     {
         _unused.Clear();
         foreach ((ulong id, ModelEntry entry) in _models)
         {
-            if (entry.State != GpuState.Loading && _frame - _asked[id] > unusedFrames)
+            if (entry.State != GpuState.Loading && _askedSec[id] < keepSinceSec)
                 _unused.Add(id);
         }
 
         foreach (ulong id in _unused)
         {
             _models.Remove(id);
-            _asked.Remove(id);
+            _askedSec.Remove(id);
             Version++;
 
             // A model that failed has no ranges.
@@ -357,8 +390,7 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
             return;
         }
 
-        ImmutableArray<ReadOnlyMemory<Vertex>> extra = await LoadExtraVerticesAsync(model, loaded.Value)
-            .ConfigureAwait(false);
+        ImmutableArray<ExtraGeometry> extra = await LoadExtraGeometryAsync(model, loaded.Value).ConfigureAwait(false);
 
         // The bounds of each mesh, as Bevy's Aabb: its centre and its half extents. They hold the extra vertices too,
         // as what the gem draws with them is the mesh.
@@ -375,7 +407,7 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
                         max = Vector3.Max(max, vertex.Position);
                     }
 
-                    foreach (Vertex vertex in extra.IsDefault ? [] : extra[i].Span)
+                    foreach (Vertex vertex in extra.IsDefault ? [] : extra[i].Vertices.Span)
                     {
                         min = Vector3.Min(min, vertex.Position);
                         max = Vector3.Max(max, vertex.Position);
@@ -389,31 +421,40 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
         ];
         int vertices =
             loaded.Value.Meshes.Sum(static mesh => mesh.Vertices.Length)
-            + (extra.IsDefault ? 0 : extra.Sum(static mesh => mesh.Length));
-        int indices = loaded.Value.Meshes.Sum(static mesh => mesh.Indices.Length);
+            + (extra.IsDefault ? 0 : extra.Sum(static mesh => mesh.Vertices.Length));
+        int indices =
+            loaded.Value.Meshes.Sum(static mesh => mesh.Indices.Length)
+            + (extra.IsDefault ? 0 : extra.Sum(static mesh => mesh.Indices.Length));
         LoadedModel made = new(loaded.Value, extra, bounds, vertices, indices);
         _loaded.Enqueue((model.Id, Result.Success(made)));
     }
 
     /// <summary>
-    /// The extra vertices of each mesh of <paramref name="model"/> that a gem gives, or default when no gem gives them
-    /// or they failed; the model then goes on the GPU with its own vertices alone.
+    /// The extra geometry of each mesh of <paramref name="model"/> that a gem gives, or default when no gem gives it or
+    /// it failed; the model then goes on the GPU with its own geometry alone.
     /// </summary>
-    private async Task<ImmutableArray<ReadOnlyMemory<Vertex>>> LoadExtraVerticesAsync(Handle<Model> model, Model loaded)
+    private async Task<ImmutableArray<ExtraGeometry>> LoadExtraGeometryAsync(Handle<Model> model, Model loaded)
     {
-        if (extraVertices is null)
+        if (extraGeometry is null)
             return default;
 
-        Result<ImmutableArray<ReadOnlyMemory<Vertex>>> extra = await extraVertices
-            .LoadExtraVerticesAsync(model, loaded, CancellationToken.None)
+        Result<ImmutableArray<ExtraGeometry>> extra = await extraGeometry
+            .LoadExtraGeometryAsync(model, loaded, CancellationToken.None)
             .ConfigureAwait(false);
-        if (extra.Ok && extra.Value.Length == loaded.Meshes.Length)
+        // Each level of detail is a draw of each draw group of the mesh, and a group has at most MaxLevels draws.
+        if (
+            extra.Ok
+            && extra.Value.Length == loaded.Meshes.Length
+            && extra.Value.All(static mesh => mesh.Levels is >= 0 and < GpuWorld.MaxLevels)
+        )
             return extra.Value;
 
-        string why = extra.Ok
-            ? $"they are for {extra.Value.Length} meshes, not its {loaded.Meshes.Length}."
-            : extra.Error;
-        Log.Error($"The extra vertices of {assets.GetPath(model) ?? $"model {model.Id}"} did not load: {why}");
+        string why =
+            !extra.Ok ? extra.Error
+            : extra.Value.Length != loaded.Meshes.Length
+                ? $"it is for {extra.Value.Length} meshes, not its {loaded.Meshes.Length}."
+            : $"a mesh has more than {GpuWorld.MaxLevels - 1} levels of detail after its own.";
+        Log.Error($"The extra geometry of {assets.GetPath(model) ?? $"model {model.Id}"} did not load: {why}");
 
         return default;
     }
@@ -430,10 +471,10 @@ internal sealed class GpuMeshes(Assets assets, GpuResources gpu, IExtraVertices?
         int IndexCount
     );
 
-    // ExtraVertices holds the extra vertices of each mesh, by its index, or default for none at all.
+    // Extra holds the extra geometry of each mesh, by its index, or default for none at all.
     private sealed record LoadedModel(
         Model Model,
-        ImmutableArray<ReadOnlyMemory<Vertex>> ExtraVertices,
+        ImmutableArray<ExtraGeometry> Extra,
         ImmutableArray<(Vector3 Center, Vector3 HalfExtents)> Bounds,
         int VertexCount,
         int IndexCount

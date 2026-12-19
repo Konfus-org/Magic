@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.IO.Hashing;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Files;
@@ -15,13 +16,19 @@ namespace Magic.SlangShaderCompiler;
 /// and their bytes.
 /// </summary>
 /// <remarks>
-/// A key names what was asked. A version is a hash of the text of each module that the answer was made from, so an
-/// entry is dirty after an edit of one of its modules.
+/// A key names what was asked. A version is a hash of the compiler's tag and of the text of each module that the answer
+/// was made from, so an entry is dirty after an edit of one of its modules and after a build with a new compiler.
 /// </remarks>
 internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
 {
     /// <summary>
-    /// Raised when the bytes written change shape, and when the compiler's options or tag change.
+    /// The tag of the compiler that the gem was built with: the <c>Tag</c> of its <c>NativeLibrary</c> in the
+    /// project file.
+    /// </summary>
+    private static readonly string _compilerTag = ReadCompilerTag();
+
+    /// <summary>
+    /// Raised when the bytes written change shape, and when the compiler's options change.
     /// </summary>
     public int Version => 4;
 
@@ -66,12 +73,13 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
     }
 
     /// <summary>
-    /// Gets the version of what a compile or a reflection is made from: the name and the text of each module, in
-    /// order.
+    /// Gets the version of what a compile or a reflection is made from: the tag of the compiler, then the name and the
+    /// text of each module, in order.
     /// </summary>
     public static ulong GetVersion(ImmutableArray<SlangModule> modules)
     {
         XxHash64 hash = new();
+        Append(hash, _compilerTag);
         foreach (SlangModule module in modules)
         {
             Append(hash, module.Name);
@@ -110,6 +118,22 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
                 Spirv = bytes[(16 + nameLength)..].ToArray(),
             }
         );
+    }
+
+    /// <summary>
+    /// Reads the tag of the compiler that the project file gives the gem's assembly.
+    /// </summary>
+    private static string ReadCompilerTag()
+    {
+        foreach (
+            AssemblyMetadataAttribute metadata in typeof(ShaderCache).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        )
+        {
+            if (metadata is { Key: "SlangTag", Value: { } tag })
+                return tag;
+        }
+
+        throw new InvalidOperationException("The gem was built without the tag of its compiler.");
     }
 
     /// <summary>

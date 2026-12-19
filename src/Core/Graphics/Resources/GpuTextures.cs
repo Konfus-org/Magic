@@ -13,7 +13,7 @@ namespace Magic.Graphics.Resources;
 /// <remarks>
 /// A texture loads on a worker at the first ask and is copied to the GPU on the render thread, level by level. Each
 /// frame asks for every texture it holds, so <see cref="GpuResources"/> keeps them. A texture that nothing asked for
-/// in <see cref="GpuResources.AssetUnusedFrames"/> frames unloads. Render thread.
+/// in <see cref="GpuResources.AssetUnusedSec"/> seconds unloads. Render thread.
 /// </remarks>
 internal sealed class GpuTextures(Assets assets, GpuResources gpu)
 {
@@ -21,7 +21,7 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
 
     private readonly Dictionary<
         ulong,
-        (TextureDescription Description, GpuTexture Texture, uint Asked)
+        (TextureDescription Description, GpuTexture Texture, double AskedSec)
     > _renderTextures = [];
 
     private readonly ConcurrentQueue<(ulong Id, Result<Texture> Loaded)> _loaded = new();
@@ -30,8 +30,8 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
 
     private readonly List<ulong> _unused = [];
 
-    // Counts the calls of Update, which are the frames that could ask.
-    private uint _frame;
+    // The time of the last call of Update, as RenderFrame.AppSec: the time of each ask until the next call.
+    private double _nowSec;
 
     /// <summary>
     /// How many textures load or wait to be copied.
@@ -39,17 +39,27 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
     public int PendingCount { get; private set; }
 
     /// <summary>
-    /// Takes in what loaded, unloads each texture that nothing asked for in <paramref name="unusedFrames"/> frames,
-    /// copies the textures that wait, and asks for every texture held.
+    /// Counts the changes of what <see cref="Get"/> gives: a texture that comes to the GPU or fails, and a render
+    /// texture that gets its texture.
     /// </summary>
-    public void Update(uint unusedFrames)
+    public int Version { get; private set; }
+
+    /// <summary>
+    /// Takes in what loaded, unloads each texture that nothing asked for since <paramref name="keepSinceSec"/>,
+    /// copies the textures that wait, and asks for every texture held. <paramref name="nowSec"/> is the time of the
+    /// frame's asks.
+    /// </summary>
+    public void Update(double nowSec, double keepSinceSec)
     {
-        _frame++;
+        _nowSec = nowSec;
         while (_loaded.TryDequeue(out (ulong Id, Result<Texture> Loaded) done))
         {
+            if (!done.Loaded.Ok)
+                Version++;
+
             _textures[done.Id] = done.Loaded.Ok
                 ? Describe(done.Id, done.Loaded.Value)
-                : new TextureEntry(GpuState.Failed, default, GpuTexture.None, GpuSampler.None, null, _frame);
+                : new TextureEntry(GpuState.Failed, default, GpuTexture.None, GpuSampler.None, null, _nowSec);
         }
 
         while (_loadedRenderTextures.TryDequeue(out (ulong Id, Result<RenderTexture> Loaded) done))
@@ -62,10 +72,10 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
                 GpuFormat.R8G8B8A8Srgb,
                 TextureUsages.Sampled | TextureUsages.CopyDestination | TextureUsages.ColorTarget
             );
-            _renderTextures[done.Id] = (description, GpuTexture.None, _frame);
+            _renderTextures[done.Id] = (description, GpuTexture.None, _nowSec);
         }
 
-        UnloadUnused(unusedFrames);
+        UnloadUnused(keepSinceSec);
         int pending = 0;
         foreach ((ulong id, TextureEntry entry) in _textures)
         {
@@ -84,6 +94,7 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
             if (!made.Ok)
             {
                 held = entry with { State = GpuState.Failed };
+                Version++;
                 continue;
             }
 
@@ -93,20 +104,23 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
                 continue;
             }
 
+            if (entry.State != GpuState.Ready || entry.Texture != made.Value)
+                Version++;
+
             held = entry with { State = GpuState.Ready, Texture = made.Value, Pixels = null };
         }
 
-        foreach ((ulong id, (TextureDescription description, GpuTexture _, uint asked)) in _renderTextures)
+        foreach ((ulong id, (TextureDescription description, GpuTexture held, double askedSec)) in _renderTextures)
         {
             if (description.Name is null)
                 continue;
 
             Result<GpuTexture> made = gpu.GetTexture(description);
-            CollectionsMarshal.GetValueRefOrNullRef(_renderTextures, id) = (
-                description,
-                made.Ok ? made.Value : GpuTexture.None,
-                asked
-            );
+            GpuTexture texture = made.Ok ? made.Value : GpuTexture.None;
+            if (texture != held)
+                Version++;
+
+            CollectionsMarshal.GetValueRefOrNullRef(_renderTextures, id) = (description, texture, askedSec);
         }
 
         PendingCount = pending;
@@ -142,13 +156,13 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
         );
         if (!exists)
         {
-            entry = new TextureEntry(GpuState.Loading, default, GpuTexture.None, GpuSampler.None, null, _frame);
+            entry = new TextureEntry(GpuState.Loading, default, GpuTexture.None, GpuSampler.None, null, _nowSec);
             LoadAsync(param.Texture).FireAndForget();
 
             return GpuState.Loading;
         }
 
-        entry = entry with { Asked = _frame };
+        entry = entry with { AskedSec = _nowSec };
         texture = entry.Texture.Id;
         sampler = entry.Sampler.Id;
 
@@ -160,15 +174,15 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
     /// </summary>
     public (GpuTexture Texture, TextureDescription Description) GetRenderTarget(Handle<RenderTexture> renderTexture)
     {
-        ref (TextureDescription Description, GpuTexture Texture, uint Asked) made =
+        ref (TextureDescription Description, GpuTexture Texture, double AskedSec) made =
             ref CollectionsMarshal.GetValueRefOrAddDefault(_renderTextures, renderTexture.Id, out bool exists);
         if (!exists)
         {
-            made = (default, GpuTexture.None, _frame);
+            made = (default, GpuTexture.None, _nowSec);
             LoadRenderTextureAsync(renderTexture).FireAndForget();
         }
 
-        made.Asked = _frame;
+        made.AskedSec = _nowSec;
 
         return (made.Texture, made.Description);
     }
@@ -189,16 +203,16 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
     }
 
     /// <summary>
-    /// Forgets each texture that nothing asked for in <paramref name="unusedFrames"/> frames. No frame then asks
+    /// Forgets each texture that nothing asked for since <paramref name="keepSinceSec"/>. No frame then asks
     /// <see cref="GpuResources"/> for it, which destroys it. A texture that loads stays until it has loaded.
     /// </summary>
-    private void UnloadUnused(uint unusedFrames)
+    private void UnloadUnused(double keepSinceSec)
     {
         _unused.Clear();
         foreach ((ulong id, TextureEntry entry) in _textures)
         {
             bool isLoading = entry.State == GpuState.Loading && entry.Pixels is null;
-            if (!isLoading && _frame - entry.Asked > unusedFrames)
+            if (!isLoading && entry.AskedSec < keepSinceSec)
                 _unused.Add(id);
         }
 
@@ -208,9 +222,9 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
         }
 
         _unused.Clear();
-        foreach ((ulong id, (TextureDescription description, GpuTexture _, uint asked)) in _renderTextures)
+        foreach ((ulong id, (TextureDescription description, GpuTexture _, double askedSec)) in _renderTextures)
         {
-            if (description.Name is not null && _frame - asked > unusedFrames)
+            if (description.Name is not null && askedSec < keepSinceSec)
                 _unused.Add(id);
         }
 
@@ -257,7 +271,7 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
             GpuTexture.None,
             GetSampler(texture.Filter, texture.Wrap),
             texture,
-            _frame
+            _nowSec
         );
     }
 
@@ -273,7 +287,7 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
 
     /// <summary>
     /// A texture: whether it is on the GPU, how it is made, its handles, its pixels while they wait to be copied, and
-    /// the frame that last asked for it.
+    /// the time of the frame that last asked for it.
     /// </summary>
     private readonly record struct TextureEntry(
         GpuState State,
@@ -281,6 +295,6 @@ internal sealed class GpuTextures(Assets assets, GpuResources gpu)
         GpuTexture Texture,
         GpuSampler Sampler,
         Texture? Pixels,
-        uint Asked
+        double AskedSec
     );
 }

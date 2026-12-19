@@ -37,6 +37,11 @@ public struct GpuView
     public float2 jitter;
     public float mip_bias;
     public uint frame_count;
+    // The part of the output's size that the view draws at: 1 when nothing upscales the view.
+    public float render_scale;
+    // 1 for the view of a light, whose impostors show the view nearest the light; 0 for a camera, whose impostors show
+    // the one view next to the horizon.
+    public uint is_light_view;
 }
 
 // What a pass gets: the view's row in the heap.

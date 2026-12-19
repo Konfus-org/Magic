@@ -3,11 +3,10 @@ using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
-using Magic.GpuCulling;
+using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Resources;
-using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
@@ -18,34 +17,29 @@ using Magic.Utils;
 namespace Magic.LevelsOfDetail;
 
 /// <summary>
-/// Keeps the levels of detail of the world's meshes on the GPU: the <see cref="GpuMeshLod"/> rows of each mesh, and the
-/// indices of every level in one pool.
+/// Keeps the levels of detail of the world's meshes on the GPU: the <see cref="GpuMeshLod"/> rows of each mesh.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A mesh that comes into the world gets one level at once: a pass copies its indices from the world's pool into this
-/// gem's pool. Its model's other levels load on a worker, and go into the pool in a later frame.
+/// The gem gives Core the extra geometry of each mesh (<see cref="IExtraGeometry"/>): the extra vertices of the pruned
+/// levels, and the indices of the levels. Core puts them after the mesh's own vertices and indices in the world's
+/// pools, so the rows point into the world's indices, and level 0 is the mesh's own range.
+/// </para>
+/// <para>
+/// A mesh that comes into the world has zero rows, and draws itself. Its model's levels load on a worker, and go into
+/// its rows in a later frame.
 /// </para>
 /// <para>
 /// The gem follows the version of each mesh of the world. When a mesh leaves the world, or a different mesh has its
-/// index, the gem gives the levels of the old mesh back to the pool, where the next mesh takes their place.
+/// index, the gem clears the rows of the index.
 /// </para>
 /// <para>
 /// The step runs on the render thread, once a frame.
 /// </para>
-/// <para>
-/// The gem gives Core the extra vertices of the pruned levels (<see cref="IExtraVertices"/>), which Core puts after
-/// each mesh's own vertices.
-/// </para>
 /// </remarks>
-public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IExtraVertices
+public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IExtraGeometry
 {
-    /// <summary>
-    /// The threads in one row of the copy's dispatch: <c>COPY_WIDTH</c> in <c>LevelsOfDetail/CopyIndices.slang</c>.
-    /// </summary>
-    private const int CopyWidth = 65536;
-
-    private const int MinPoolBytes = 1 << 20;
+    private const int MinRowBytes = 1 << 20;
 
     private static readonly int _rowBytes = Unsafe.SizeOf<GpuMeshLod>();
 
@@ -55,8 +49,6 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
 
     private readonly LevelsPreprocessor _preprocessor = new();
 
-    private readonly ShaderEntry _copy;
-
     private readonly ConcurrentQueue<(
         Handle<Model> Model,
         int FirstMesh,
@@ -65,7 +57,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
     )> _loaded = new();
 
     /// <summary>
-    /// The levels that loaded and wait to go into the pool, with the row of their model's first mesh.
+    /// The levels that loaded and wait to go into the rows, with the row of their model's first mesh.
     /// </summary>
     private readonly Queue<(int FirstMesh, uint Version, ModelLevels Levels)> _waiting = new();
 
@@ -73,26 +65,6 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
     /// The version of each mesh of the world whose levels this gem holds, by the mesh's index, or 0 for none.
     /// </summary>
     private readonly List<uint> _versions = [];
-
-    /// <summary>
-    /// Level 0 of each mesh in the pool, by the mesh's index.
-    /// </summary>
-    private readonly List<(int First, int Count)> _baseRanges = [];
-
-    /// <summary>
-    /// The other levels of each model in the pool, by the index of the model's first mesh.
-    /// </summary>
-    private readonly Dictionary<int, (int First, int Count)> _levelRanges = [];
-
-    /// <summary>
-    /// The indices of the meshes whose level 0 waits to be copied from the world's pool into this gem's pool.
-    /// </summary>
-    private readonly List<int> _uncopied = [];
-
-    /// <summary>
-    /// The ranges of the pool that are in use.
-    /// </summary>
-    private readonly RangeAllocator _indexRanges = new();
 
     private int _meshesVersion = -1;
 
@@ -107,19 +79,24 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
     /// </summary>
     private readonly List<(int First, int Count)> _changed = [];
 
+    /// <summary>
+    /// Stops the loads of the levels when the gem goes.
+    /// </summary>
+    private readonly CancellationTokenSource _stop = new();
+
     public Renderer(Assets assets)
     {
         _assets = assets;
-        _copy = ShaderEntry.Create(assets, "LevelsOfDetail/CopyIndices", "CopyIndices");
         Track(assets.Register(_preprocessor));
-        Track(assets.Register(new CoarseGenerator(_preprocessor)));
+        Track(() =>
+        {
+            _stop.Cancel();
+            _stop.Dispose();
+        });
     }
 
     public MeshLods? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        if (!graph.IsReady(frame, _copy))
-            return null;
-
         TakeLoaded();
         ReadOnlySpan<WorldMesh> meshes = world.MeshList.Span;
 
@@ -129,45 +106,30 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
             Follow(meshes);
         }
 
-        // The pool grows to hold the new meshes and what waits, so a growth copies the old contents once.
-        long indices = _indexRanges.End;
-        foreach ((int _, uint _, ModelLevels levels) in _waiting)
-        {
-            indices += levels.Indices.Length;
-        }
-
-        GpuBuffer pool = graph.GetBuffer(
+        (GpuBuffer rows, bool isStale) = graph.GetKept(
             frame,
-            BufferDescription.CreateGrowing(
-                "Level indices",
-                indices * sizeof(uint),
-                BufferUsages.Storage | BufferUsages.Index,
-                MinPoolBytes
-            )
-        );
-        GpuBuffer rows = graph.GetBuffer(
-            frame,
-            BufferDescription.CreateGrowing("Mesh levels", (long)_rows.Count * _rowBytes, minBytes: MinPoolBytes)
+            BufferDescription.CreateGrowing("Mesh levels", (long)_rows.Count * _rowBytes, minBytes: MinRowBytes)
         );
         if (frame.LacksResource)
             return null;
 
-        graph.ReportUse(pool, (long)_indexRanges.UsedCount * sizeof(uint));
+        // A new buffer, or one that lost what the frames before sent, gets every row.
+        if (isStale)
+            MarkAllChanged();
 
         // A failed upload has told the frame already. The rows of this frame's meshes must reach the GPU before the
         // culling reads them.
-        bool isSent = (_uncopied.Count == 0 || CopyBaseLevels(frame, graph, world, pool)) && SendRows(graph, rows);
-        if (!isSent)
+        if (!SendRows(graph, rows))
             return null;
 
         // A row that is not sent here keeps its old levels on the GPU, which still hold, and is sent next frame.
-        SendLevels(graph, pool, meshes);
+        AddLevels(meshes);
         SendRows(graph, rows);
 
-        return new MeshLods(rows, pool);
+        return new MeshLods(rows);
     }
 
-    public async Task<Result<ImmutableArray<ReadOnlyMemory<Vertex>>>> LoadExtraVerticesAsync(
+    public async Task<Result<ImmutableArray<ExtraGeometry>>> LoadExtraGeometryAsync(
         Handle<Model> model,
         Model loaded,
         CancellationToken cancel
@@ -177,7 +139,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
             .LoadPreprocessedAsync(model, _preprocessor, cancel)
             .ConfigureAwait(false);
 
-        return levels.Ok ? levels.Value.CreateExtraVertices(loaded) : Result.Failure(levels.Error);
+        return levels.Ok ? levels.Value.CreateExtraGeometry(loaded) : Result.Failure(levels.Error);
     }
 
     /// <summary>
@@ -202,70 +164,8 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
     }
 
     /// <summary>
-    /// Records the copies of level 0 of the meshes that came into the world, from the world's pool into this gem's
-    /// pool.
-    /// </summary>
-    /// <returns>False when the copy's constants could not be sent; the copies are tried again next frame.</returns>
-    private bool CopyBaseLevels(in RenderFrame frame, RenderGraph graph, in GpuWorld world, GpuBuffer pool)
-    {
-        CopyIndicesConstants row = new() { Source = world.Indices.Id, Destination = pool.Id };
-        GpuBuffer constants = graph.GetConstants(frame, "Level copy", row);
-        if (frame.LacksResource)
-            return false;
-
-        // Meshes that are one after the other in both pools are one copy.
-        ReadOnlySpan<WorldMesh> meshes = world.MeshList.Span;
-        (int Source, int Destination, int Count) copy = default;
-        foreach (int index in _uncopied)
-        {
-            // A mesh that left before its copy has no level.
-            if (index >= _baseRanges.Count || _baseRanges[index].Count == 0)
-                continue;
-
-            (int first, int count) = _baseRanges[index];
-            if (copy.Source + copy.Count == meshes[index].FirstIndex && copy.Destination + copy.Count == first)
-            {
-                copy.Count += count;
-
-                continue;
-            }
-
-            RecordCopy(graph, world, pool, constants, copy);
-            copy = (meshes[index].FirstIndex, first, count);
-        }
-
-        RecordCopy(graph, world, pool, constants, copy);
-        _uncopied.Clear();
-
-        return true;
-    }
-
-    private void RecordCopy(
-        RenderGraph graph,
-        in GpuWorld world,
-        GpuBuffer pool,
-        GpuBuffer constants,
-        (int Source, int Destination, int Count) copy
-    )
-    {
-        if (copy.Count == 0)
-            return;
-
-        graph
-            .Compute(
-                "Copy level 0",
-                _copy,
-                new GpuConstants(constants.Id, (uint)copy.Source, (uint)copy.Destination, (uint)copy.Count),
-                RenderStage.Prepare
-            )
-            .Reads(constants, world.Indices)
-            .Writes(pool)
-            .DispatchOver(Math.Min(copy.Count, CopyWidth), (copy.Count + CopyWidth - 1) / CopyWidth);
-    }
-
-    /// <summary>
-    /// Follows the meshes of the world. A mesh that left its index gives its levels back to the pool, and a mesh that
-    /// came gets level 0 and starts to load its model's other levels.
+    /// Follows the meshes of the world. The rows of each index whose mesh changed are cleared, and a model that came
+    /// starts to load its levels.
     /// </summary>
     private void Follow(ReadOnlySpan<WorldMesh> meshes)
     {
@@ -274,7 +174,6 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
         {
             _versions.Add(0);
             _rows.AddRange(_noLevels);
-            _baseRanges.Add(default);
         }
 
         for (int index = 0; index < count; index++)
@@ -283,11 +182,12 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
             if (_versions[index] == mesh.Version)
                 continue;
 
-            if (_versions[index] != 0)
-                Drop(index);
+            GetLevels(index).Clear();
+            MarkChanged(index);
 
-            if (mesh.Version != 0)
-                AddBaseLevel(index, mesh);
+            // A model's meshes come into the world together, its first mesh first.
+            if (mesh.Version != 0 && mesh.Index == 0)
+                LoadAsync(mesh.Model, index, mesh.Version).FireAndForget();
 
             _versions[index] = mesh.Version;
         }
@@ -295,7 +195,6 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
         // The world's list ends earlier when its last meshes left.
         _versions.RemoveRange(meshes.Length, count - meshes.Length);
         _rows.RemoveRange(meshes.Length * GpuWorld.MaxLevels, (count - meshes.Length) * GpuWorld.MaxLevels);
-        _baseRanges.RemoveRange(meshes.Length, count - meshes.Length);
         for (int i = _changed.Count - 1; i >= 0; i--)
         {
             (int first, int changed) = _changed[i];
@@ -304,47 +203,6 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
             else if (first + changed > meshes.Length)
                 _changed[i] = (first, meshes.Length - first);
         }
-    }
-
-    /// <summary>
-    /// Gives the levels of the mesh at <paramref name="index"/> back to the pool, and its model's other levels when
-    /// it is the model's first mesh.
-    /// </summary>
-    private void Drop(int index)
-    {
-        (int first, int count) = _baseRanges[index];
-        _indexRanges.Free(first, count);
-        if (_levelRanges.Remove(index, out (int First, int Count) levels))
-            _indexRanges.Free(levels.First, levels.Count);
-
-        GetLevels(index).Clear();
-        _baseRanges[index] = default;
-        MarkChanged(index);
-    }
-
-    /// <summary>
-    /// Gives the mesh that came to <paramref name="index"/> one level, its own indices, which a pass copies from the
-    /// world's pool; and starts to load the other levels of a new model.
-    /// </summary>
-    private void AddBaseLevel(int index, in WorldMesh mesh)
-    {
-        int first = _indexRanges.Allocate(mesh.IndexCount);
-        _baseRanges[index] = (first, mesh.IndexCount);
-        Span<GpuMeshLod> levels = GetLevels(index);
-        levels.Clear();
-        levels[0] = new GpuMeshLod
-        {
-            FirstIndex = (uint)first,
-            IndexCount = (uint)mesh.IndexCount,
-            LevelCount = 1,
-        };
-        MarkChanged(index);
-
-        _uncopied.Add(index);
-
-        // A model's meshes come into the world together, its first mesh first.
-        if (mesh.Index == 0)
-            LoadAsync(mesh.Model, index, mesh.Version).FireAndForget();
     }
 
     /// <summary>
@@ -365,53 +223,68 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
     }
 
     /// <summary>
-    /// Copies the levels that wait into the pool, as many as the upload ring holds, and adds them to their meshes'
-    /// rows.
+    /// Marks the rows of each mesh to be sent.
     /// </summary>
-    private void SendLevels(RenderGraph graph, GpuBuffer pool, ReadOnlySpan<WorldMesh> meshes)
+    private void MarkAllChanged()
     {
-        while (_waiting.TryPeek(out (int FirstMesh, uint Version, ModelLevels Levels) next))
+        _changed.Clear();
+        if (_versions.Count > 0)
+            _changed.Add((0, _versions.Count));
+    }
+
+    /// <summary>
+    /// Adds the levels that wait to their meshes' rows. Level 0 is the mesh's own range of the world's indices, and
+    /// the indices of the other levels follow it there. A mesh takes its levels only when Core placed them all, so
+    /// that its count of levels is the count of draws that Core gives each of its draw groups.
+    /// </summary>
+    private void AddLevels(ReadOnlySpan<WorldMesh> meshes)
+    {
+        while (_waiting.TryDequeue(out (int FirstMesh, uint Version, ModelLevels Levels) next))
         {
             // The levels of a model that left the world while they loaded are for no mesh.
             if (next.FirstMesh >= _versions.Count || _versions[next.FirstMesh] != next.Version)
-            {
-                _waiting.Dequeue();
-
                 continue;
-            }
 
-            int levelFirst = _indexRanges.Allocate(next.Levels.Indices.Length);
-            if (!graph.Upload(pool, next.Levels.Indices.AsSpan(), (ulong)levelFirst * sizeof(uint)))
-            {
-                _indexRanges.Free(levelFirst, next.Levels.Indices.Length);
-
-                break;
-            }
-
-            _levelRanges[next.FirstMesh] = (levelFirst, next.Levels.Indices.Length);
-            _waiting.Dequeue();
             int meshCount = 0;
-            foreach (LevelRange level in next.Levels.Levels)
+            for (int i = 0; i < next.Levels.VertexCounts.Length; i++)
             {
-                // A level whose extra vertices are not in the world's pool would draw other meshes' vertices. Core
-                // logged why they are not there.
-                int extra = next.Levels.VertexCounts[level.Mesh];
-                if (extra > 0 && meshes[next.FirstMesh + level.Mesh].ExtraVertexCount != extra)
+                // A mesh whose extra geometry is not in the world's pools draws itself: its levels would draw other
+                // meshes' indices. Core logged why it is not there.
+                int index = next.FirstMesh + i;
+                WorldMesh mesh = meshes[index];
+                (int firstIndex, int indexCount, int levelCount) = next.Levels.GetMeshLevels(i);
+                if (
+                    levelCount == 0
+                    || mesh.Version != next.Version
+                    || mesh.LevelCount != 1 + levelCount
+                    || mesh.ExtraIndexCount != indexCount
+                    || mesh.ExtraVertexCount != next.Levels.VertexCounts[i]
+                )
                     continue;
 
-                Span<GpuMeshLod> levels = GetLevels(next.FirstMesh + level.Mesh);
-                uint levelCount = levels[0].LevelCount;
-                levels[(int)levelCount] = new GpuMeshLod
+                Span<GpuMeshLod> levels = GetLevels(index);
+                levels[0] = new GpuMeshLod
                 {
-                    FirstIndex = (uint)(levelFirst + level.FirstIndex),
-                    IndexCount = (uint)level.IndexCount,
-                    Error = level.Error,
+                    FirstIndex = (uint)mesh.FirstIndex,
+                    IndexCount = (uint)mesh.IndexCount,
+                    LevelCount = (uint)mesh.LevelCount,
                 };
-                levels[0].LevelCount = levelCount + 1;
-                meshCount = Math.Max(meshCount, level.Mesh + 1);
+                int row = 1;
+                foreach (LevelRange level in next.Levels.GetLevels(i))
+                {
+                    levels[row++] = new GpuMeshLod
+                    {
+                        FirstIndex = (uint)(mesh.FirstIndex + mesh.IndexCount + level.FirstIndex - firstIndex),
+                        IndexCount = (uint)level.IndexCount,
+                        Error = level.Error,
+                    };
+                }
+
+                meshCount = i + 1;
             }
 
-            _changed.Add((next.FirstMesh, meshCount));
+            if (meshCount > 0)
+                _changed.Add((next.FirstMesh, meshCount));
         }
     }
 
@@ -445,7 +318,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
                 model,
                 firstMesh,
                 version,
-                await _assets.LoadPreprocessedAsync(model, _preprocessor, CancellationToken.None).ConfigureAwait(false)
+                await _assets.LoadPreprocessedAsync(model, _preprocessor, _stop.Token).ConfigureAwait(false)
             )
         );
 }

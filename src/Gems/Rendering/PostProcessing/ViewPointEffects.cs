@@ -5,7 +5,8 @@ namespace Magic.PostProcessing;
 
 /// <summary>
 /// The point effects that one view sees: a row for each effect material of each volume in sight, with where the
-/// volume is and the params of the material, and a row for each Core <see cref="Ecs.Components.Ambiance"/> in sight.
+/// volume is and the params of the material, and a row for each Core <see cref="Ecs.Components.Ambiance"/> with a
+/// volume in sight.
 /// </summary>
 /// <remarks>
 /// A view keeps the same one from frame to frame. The rows of one effect shader are together, the lowest priority

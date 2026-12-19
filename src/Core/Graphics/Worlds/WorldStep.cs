@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Magic.Ecs;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
@@ -52,6 +51,16 @@ internal sealed class WorldStep(
     private ImmutableArray<Handle<Domain>> _domains = [];
 
     private uint _frameCount;
+
+    /// <summary>
+    /// The row of the world's constants that the buffer holds.
+    /// </summary>
+    private WorldConstants _sentRow;
+
+    /// <summary>
+    /// The <see cref="RenderFrame.AppSec"/> of the last frame of the world: the time of its asks for assets.
+    /// </summary>
+    private double _lastSec;
 
     private TaskCompletionSource? _settled;
 
@@ -120,10 +129,14 @@ internal sealed class WorldStep(
         if (isNew)
             gpu.Flush();
 
-        uint unusedFrames = Interlocked.Exchange(ref _isUnloadAsked, false) ? 1 : GpuResources.AssetUnusedFrames;
-        textures.Update(unusedFrames);
-        meshes.Update(frame, unusedFrames);
-        materials.Update(frame, graph, unusedFrames);
+        // An asset that no frame asked for since this time unloads. An unload keeps what the last frame asked for.
+        double keepSinceSec = Interlocked.Exchange(ref _isUnloadAsked, false)
+            ? _lastSec
+            : frame.AppSec - GpuResources.AssetUnusedSec;
+        _lastSec = frame.AppSec;
+        textures.Update(frame.AppSec, keepSinceSec);
+        meshes.Update(frame, keepSinceSec);
+        materials.Update(frame, graph, keepSinceSec);
         if (frame.LacksResource)
             return null;
 
@@ -191,7 +204,7 @@ internal sealed class WorldStep(
         world = default;
         GpuBuffer instances = GetRows(frame, "Instances", _instances.Rows);
         GpuBuffer batches = GetRows(frame, "Batches", _instances.BatchRows);
-        GpuBuffer groups = GetRows(frame, "Draw groups", _instances.GroupMeshes);
+        GpuBuffer draws = GetRows(frame, "Draws", _instances.Draws);
         GpuBuffer constants = gpu.GetBuffer(frame, new BufferDescription("World", Unsafe.SizeOf<WorldConstants>()));
         failures.Update(frame);
         if (frame.LacksResource)
@@ -200,27 +213,19 @@ internal sealed class WorldStep(
         WorldConstants row = new()
         {
             Vertices = meshes.Vertices.Id,
-            Indices = meshes.Indices.Id,
             Meshes = meshes.Meshes.Id,
             Instances = instances.Id,
             Materials = materials.Rows.Id,
-            InstanceCount = (uint)_instances.Rows.Count,
-            FrameCount = _frameCount,
             Failures = failures.Table.Id,
         };
-        bool isSent =
-            _instances.Update(gpu, instances, batches)
-            && gpu.Upload(groups, CollectionsMarshal.AsSpan(_instances.GroupMeshes))
-            && gpu.Upload(constants, [row]);
+
+        // The row changes only when a table is made again. A buffer that was made again holds no row.
+        bool isRowSent = row == _sentRow && gpu.IsUploaded(constants);
+        bool isSent = _instances.Update(gpu, instances, batches, draws) && (isRowSent || gpu.Upload(constants, [row]));
         if (!isSent)
             return false;
 
-        int draws = 0;
-        foreach (DrawBatch batch in _instances.Batches)
-        {
-            draws += batch.MaxDraws;
-        }
-
+        _sentRow = row;
         world = new GpuWorld
         {
             Constants = constants,
@@ -234,10 +239,10 @@ internal sealed class WorldStep(
             MeshesVersion = meshes.Version,
             Materials = materials.Rows,
             Failures = failures.Table,
-            Groups = groups,
+            Draws = draws,
             BatchRows = batches,
             Batches = ToMemory(_instances.Batches, ref _batchArray),
-            DrawCount = draws,
+            DrawCount = _instances.Draws.Count,
             Sun = Sun.Pick(worldFrame.DirectionalLights),
             Illuminance = Sun.GetGroundIlluminance(worldFrame.DirectionalLights),
             FrameCount = _frameCount,

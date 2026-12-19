@@ -13,17 +13,11 @@ namespace Magic.DeferredRendering;
 /// which the room light fill of the next frame reflects where the sky is hidden. Render thread.
 /// </summary>
 /// <remarks>
-/// One small pass at the end of the shading measures it into a texture of two texels that the graph keeps, and blends
-/// it into what the frames before measured, so the light follows the view smoothly.
+/// One small pass at the end of the shading measures it into a texture of two texels that the graph keeps, so the
+/// next frame reads it.
 /// </remarks>
 internal sealed class RoomLight(Assets assets)
 {
-    /// <summary>
-    /// The time constant of the blend, in seconds: the light takes about two thirds of a change in a fifth of a
-    /// second, at each frame rate.
-    /// </summary>
-    private const double SettleSeconds = 0.2;
-
     /// <summary>
     /// The threads of the pass along each edge: one group.
     /// </summary>
@@ -63,9 +57,6 @@ internal sealed class RoomLight(Assets assets)
                 Picture = picture.Id,
                 Room = room.Resource.Id,
                 NitsPerUnit = 1 / view.Exposure,
-                // The part of the new mean that this frame takes, from the time since the last frame, as an
-                // exponential moving average does.
-                Blend = room.IsStale ? 1 : (float)(1 - Math.Exp(-frame.AppDeltaSec / SettleSeconds)),
             }
         );
         if (frame.LacksResource)
@@ -89,7 +80,5 @@ internal sealed class RoomLight(Assets assets)
         public uint Room;
 
         public float NitsPerUnit;
-
-        public float Blend;
     }
 }

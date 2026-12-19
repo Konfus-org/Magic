@@ -54,6 +54,16 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
     private readonly List<uint> _groupPlaces = [];
 
     /// <summary>
+    /// The mesh of each draw group, by its place.
+    /// </summary>
+    private readonly List<uint> _placedMeshes = [];
+
+    /// <summary>
+    /// The first draw of each draw group, by its place.
+    /// </summary>
+    private readonly List<uint> _firstDraws = [];
+
+    /// <summary>
     /// The versions of the models and the materials when the rows were last made.
     /// </summary>
     private (int Models, int Materials) _madeAt = (-1, -1);
@@ -75,11 +85,11 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
     public List<DrawBatch> Batches { get; } = [];
 
     /// <summary>
-    /// The mesh of each draw group: the instances of one batch and one mesh, which draw together, each group's
-    /// instances at <see cref="GpuWorld.MaxLevels"/> draws, one for each level of detail. A batch's groups are in a
-    /// row.
+    /// The mesh and the level of detail of each draw. The instances of one batch and one mesh are a draw group, which
+    /// draws at a draw for each level of detail of the mesh (<see cref="WorldMesh.LevelCount"/>), from its first draw
+    /// on. A batch's groups are in a row.
     /// </summary>
-    public List<uint> GroupMeshes { get; } = [];
+    public List<GpuDraw> Draws { get; } = [];
 
     public List<GpuBatch> BatchRows { get; } = [];
 
@@ -135,7 +145,11 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
             if (tracked.Item.WorldFromLocal == item.WorldFromLocal)
                 continue;
 
-            tracked.Previous = tracked.Item.WorldFromLocal;
+            // The previous transform is the one that the last frame drew. A renderer that moved again since then, as
+            // when one render frame takes more than one game frame, keeps it.
+            if (!tracked.IsMoved)
+                tracked.Previous = tracked.Item.WorldFromLocal;
+
             tracked.Item = item;
             if (tracked.RowCount == 0 || tracked.IsMoved)
                 continue;
@@ -170,31 +184,21 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         if (!_isAllDirty && versions == _madeAt)
             return;
 
+        // What moved stays in its lists, so that the rows made again keep its motion and its catch-up of the next frame.
         Make();
         _madeAt = versions;
         _isAllDirty = false;
         _isUnsent = true;
-        _moved.Clear();
-        _movedBefore.Clear();
         _dirty.Clear();
     }
 
     /// <summary>
-    /// Uploads the rows: all of them after <see cref="Prepare"/> made them again, else those of what moved.
+    /// Uploads the rows: all of them, with the batches and the draws, after <see cref="Prepare"/> made them again, else
+    /// those of what moved.
     /// </summary>
     /// <returns>False when the upload ring has no room; the rows are sent again next frame.</returns>
-    public bool Update(GpuResources gpu, GpuBuffer rows, GpuBuffer batchRows)
+    public bool Update(GpuResources gpu, GpuBuffer rows, GpuBuffer batchRows, GpuBuffer draws)
     {
-        if (_isUnsent)
-        {
-            _isUnsent = !(
-                gpu.Upload(rows, CollectionsMarshal.AsSpan(Rows))
-                && gpu.Upload(batchRows, CollectionsMarshal.AsSpan(BatchRows))
-            );
-
-            return !_isUnsent;
-        }
-
         // What moved last frame and not since gets its previous transform caught up.
         foreach (Entity entity in _movedBefore)
         {
@@ -228,6 +232,18 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         _movedBefore.Clear();
         _movedBefore.AddRange(_moved);
         _moved.Clear();
+        if (_isUnsent)
+        {
+            _dirty.Clear();
+            _isUnsent = !(
+                gpu.Upload(rows, CollectionsMarshal.AsSpan(Rows))
+                && gpu.Upload(batchRows, CollectionsMarshal.AsSpan(BatchRows))
+                && gpu.Upload(draws, CollectionsMarshal.AsSpan(Draws))
+            );
+
+            return !_isUnsent;
+        }
+
         int rowBytes = Unsafe.SizeOf<GpuInstance>();
         foreach ((int first, int count) in _dirty)
         {
@@ -255,7 +271,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         Rows.Clear();
         Batches.Clear();
         BatchRows.Clear();
-        GroupMeshes.Clear();
+        Draws.Clear();
         _groupIds.Clear();
         _batchIndices.Clear();
         _usedModels.Clear();
@@ -263,9 +279,13 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         foreach (Entity entity in _tracked.Keys)
         {
             ref Tracked tracked = ref CollectionsMarshal.GetValueRefOrNullRef(_tracked, entity);
+            // A renderer that drew last frame keeps the transform that it drew there as its previous one. One that did
+            // not draw has no motion.
+            if (tracked.RowCount == 0)
+                tracked.Previous = tracked.Item.WorldFromLocal;
+
             tracked.FirstRow = Rows.Count;
             tracked.RowCount = 0;
-            tracked.IsMoved = false;
             Renderer renderer = tracked.Item.Renderer;
             if (renderer.Model == Handle<Model>.None)
                 continue;
@@ -358,13 +378,12 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
                         Material = material.Row,
                         Batch = (uint)batch,
                         Failure = material.Failure,
-                        Group = GetGroup(batch, (uint)(model.FirstMesh + mesh)),
+                        FirstDraw = GetGroup(batch, (uint)(model.FirstMesh + mesh)),
                     }
                 );
                 tracked.RowCount++;
             }
 
-            tracked.Previous = tracked.Item.WorldFromLocal;
             Write(tracked);
         }
 
@@ -456,7 +475,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
 
     /// <summary>
     /// The draw group of <paramref name="mesh"/> in <paramref name="batch"/>, numbered as they come until
-    /// <see cref="PlaceGroups"/> puts each batch's groups in a row.
+    /// <see cref="PlaceGroups"/> puts each batch's groups in a row. A row holds it as its first draw until then.
     /// </summary>
     private uint GetGroup(int batch, uint mesh)
     {
@@ -472,16 +491,20 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
     }
 
     /// <summary>
-    /// Numbers the draw groups again so that each batch's are in a row, and gives each batch its draws: its groups'
-    /// draws, <see cref="GpuWorld.MaxLevels"/> each.
+    /// Numbers the draw groups again so that each batch's are in a row, and gives each group a draw for each level of
+    /// detail of its mesh, after the draws of the groups before it. Each batch's draws are those of its groups, and
+    /// each row gets the first draw of its group.
     /// </summary>
     private void PlaceGroups()
     {
         Span<int> counts = Batches.Count <= 256 ? stackalloc int[Batches.Count] : new int[Batches.Count];
+        Span<int> drawCounts = Batches.Count <= 256 ? stackalloc int[Batches.Count] : new int[Batches.Count];
         counts.Clear();
-        foreach (int batch in _groupBatches)
+        drawCounts.Clear();
+        for (int group = 0; group < _groupBatches.Count; group++)
         {
-            counts[batch]++;
+            counts[_groupBatches[group]]++;
+            drawCounts[_groupBatches[group]] += meshes.GetLevelCount(_groupMeshes[group]);
         }
 
         // Each batch's first group, then each group's place.
@@ -490,22 +513,36 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         for (int i = 0; i < Batches.Count; i++)
         {
             next[i] = first;
-            Batches[i] = Batches[i] with { MaxDraws = counts[i] * GpuWorld.MaxLevels };
+            Batches[i] = Batches[i] with { MaxDraws = drawCounts[i] };
             first += counts[i];
         }
 
         CollectionsMarshal.SetCount(_groupPlaces, _groupBatches.Count);
-        CollectionsMarshal.SetCount(GroupMeshes, _groupBatches.Count);
+        CollectionsMarshal.SetCount(_placedMeshes, _groupBatches.Count);
         for (int group = 0; group < _groupBatches.Count; group++)
         {
             int place = next[_groupBatches[group]]++;
             _groupPlaces[group] = (uint)place;
-            GroupMeshes[place] = _groupMeshes[group];
+            _placedMeshes[place] = _groupMeshes[group];
+        }
+
+        // The draws of each place, in the order of the places, so that each batch's draws are in a row from its first
+        // draw, in the order of its groups and then their levels.
+        CollectionsMarshal.SetCount(_firstDraws, _groupBatches.Count);
+        for (int place = 0; place < _placedMeshes.Count; place++)
+        {
+            uint mesh = _placedMeshes[place];
+            _firstDraws[place] = (uint)Draws.Count;
+            int levels = meshes.GetLevelCount(mesh);
+            for (int level = 0; level < levels; level++)
+            {
+                Draws.Add(new GpuDraw { Mesh = mesh, Level = (uint)level });
+            }
         }
 
         foreach (ref GpuInstance row in CollectionsMarshal.AsSpan(Rows))
         {
-            row.Group = _groupPlaces[(int)row.Group];
+            row.FirstDraw = _firstDraws[(int)_groupPlaces[(int)row.FirstDraw]];
         }
 
         _groupBatches.Clear();

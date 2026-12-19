@@ -128,11 +128,9 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 & (Join-Path $PSScriptRoot 'Profiling.ps1') -Wait
 if (-not $PSBoundParameters.ContainsKey('Name')) { $Name = Get-RunName $root }
 Assert-RunName $Name
+# This script does not build, so a run of a build older than its C# would draw what no commit draws.
+Assert-BuildCurrent $Configuration
 $magic = Get-MagicPath $Configuration
-if (-not (Test-Path $magic)) {
-    Write-Host "There is no $magic to run: build first (tools/Scripts/Validate.ps1 -Only Build)."
-    exit 1
-}
 $projectPath = Resolve-ProjectFile $Project $root
 Set-CrashDump $magic
 

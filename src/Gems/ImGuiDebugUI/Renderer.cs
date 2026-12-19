@@ -126,7 +126,7 @@ public sealed class Renderer : IRender
             .Draw(
                 "Debug UI",
                 _shaders,
-                new GpuRenderTargets { Colors = [new GpuTarget { Texture = target }] },
+                new GpuRenderTargets { Color = new GpuTarget { Texture = target } },
                 new GpuConstants(constants.Id),
                 RenderStage.Overlay
             )

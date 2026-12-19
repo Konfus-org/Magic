@@ -102,19 +102,6 @@ public bool LoadLayerPoint(uint list_id, uint2 pixel, uint layer, out float dept
     return true;
 }
 
-// The perceptual roughness of the layer at a pixel, 0 for the nearest, or false when the pixel has no such layer.
-public bool LoadLayerRoughness(uint list_id, uint2 pixel, uint layer, out float perceptual_roughness)
-{
-    perceptual_roughness = 1.0;
-    uint4 first;
-    if (!LoadLayerFirstWords(list_id, pixel, layer, first))
-        return false;
-
-    // The roughness is the low byte of the last word, as PackUnorm4 writes it.
-    perceptual_roughness = float(first.w & 255u) / 255.0;
-    return true;
-}
-
 // The first words of the row of the layer at a pixel: the depth, the base colour, the normal in the low 24 bits, then
 // the roughness, the metallic and the reflectance with the flags in the top byte. False when the pixel has no such
 // layer.

@@ -29,6 +29,11 @@
     />
   </ItemGroup>
   <ItemGroup>
+    <!-- The tag of the compiler that the build makes, which each version of the cache holds (ShaderCache.cs): a new
+         compiler makes each cached shader dirty. -->
+    <AssemblyMetadata Include="SlangTag" Value="@(NativeLibrary->'%(Tag)')" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- What the cache keys and versions are hashed with. -->
     <PackageReference Include="System.IO.Hashing" />
   </ItemGroup>

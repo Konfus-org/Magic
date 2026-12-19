@@ -7,6 +7,14 @@
 // - The instance is the one in the slot of the culling's lists that the draw's instance id names. The slot also holds
 //   the instance's fade, while the culling cross-fades it from one level of detail to the next (IsFadedOut).
 // - There are no skins or morph targets.
+//
+// EncodeFade and IsFadedOut are a port of the dithered cross-fade of visibility ranges of Bevy v0.20.1:
+// get_visibility_range_dither_level of crates/bevy_pbr/src/render/mesh_functions.wesl, and visibility_range_dither and
+// DITHER_THRESHOLD_MAP of crates/bevy_pbr/src/render/pbr_functions.wesl, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md).
+// Changes from the source:
+// - The culling picks the two levels and the share of each (Culling/Cull.slang), where Bevy's vertex stage computes
+//   the dither level from the camera's distance to the mesh and the mesh's visibility range.
+// - The dither level is in the high 8 bits of the instance's slot, and its varying is the slot's high bits.
 module "Shading/Mesh";
 import Core.Heap;
 import Core.Pass;
@@ -41,34 +49,32 @@ public struct MeshVaryings
 // The bits of a slot that hold the index of an instance. The bits above them hold its fade.
 public static const uint INSTANCE_INDEX_MASK = 0x00FFFFFFu;
 
-// The slot bit of the coarser of an instance's two draws while it crosses a switch of its level of detail.
-public static const uint FADE_COARSE_BIT = 0x80000000u;
-
-// The fade of one of an instance's two draws while it crosses a switch, in the high bits of its slot: whether it is
-// the coarser draw, and the share of the pixels that the coarser draw takes, in 7 bits. A slot with no fade draws
-// every pixel.
+// The fade of one of an instance's two draws while it crosses a switch, in the high 8 bits of its slot: Bevy's dither
+// level (get_visibility_range_dither_level), from -16 to 16. The finer draw fades out, with a level of 0 to 16; the
+// coarser draw fades in, with a level of -16 to 0. A level of 0 draws every pixel.
 public uint EncodeFade(bool is_coarse, float coarse_share)
 {
-    return (is_coarse ? FADE_COARSE_BIT : 0u) | (uint(round(saturate(coarse_share) * 127.0)) << 24u);
+    int level = clamp(int(round(saturate(coarse_share) * 16.0)), 0, 16);
+    if (is_coarse)
+        level -= 16;
+    return (uint(level) & 0xFFu) << 24u;
 }
 
-// Whether a draw leaves out the pixel at the window position pixel, by the fade in the high bits of its slot. The two
-// draws of an instance that crosses a switch take the complementary pixels of one 4x4 Bayer pattern: the coarser draw
-// takes those whose threshold is under its share, the finer draw the others. In a camera's view, the thresholds turn
-// by the golden ratio each frame, so that TAA blends the two draws into a mix, as Unreal Engine's dithered LOD
-// transition. A shadow map takes frame 0: its filter blends the pattern, and a pattern that changed each frame would
-// make the shadow flicker.
-public bool IsFadedOut(float2 pixel, uint fade, uint frame)
+// Whether a draw leaves out the pixel at the window position pixel, by the dither level in the high bits of its slot:
+// Bevy's visibility_range_dither. The two draws of an instance that crosses a switch take the complementary pixels of
+// one 4x4 Bayer pattern (DITHER_THRESHOLD_MAP), which does not change from frame to frame.
+public bool IsFadedOut(float2 pixel, uint fade)
 {
-    if (fade == 0u)
+    int level = int(fade) >> 24;
+    if (level == 0)
         return false;
+    if (level <= -16 || level >= 16)
+        return true;
 
-    static const uint bayer[16] = { 0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u };
-    uint2 at = uint2(pixel) & 3u;
-    float threshold = frac((float(bayer[at.y * 4u + at.x]) + 0.5) / 16.0 + float(frame % 64u) * 0.618034);
-    float coarse_share = float((fade >> 24u) & 0x7Fu) / 127.0;
-    bool is_coarse_pixel = threshold < coarse_share;
-    return is_coarse_pixel != ((fade & FADE_COARSE_BIT) != 0u);
+    static const uint4 DITHER_THRESHOLD_MAP = uint4(0x0a020800u, 0x060e040cu, 0x09010b03u, 0x050d070fu);
+    uint2 coords = uint2(floor(pixel)) % 4u;
+    int threshold = int((DITHER_THRESHOLD_MAP[coords.y] >> (coords.x * 8u)) & 0x0fu);
+    return (level >= 0 && level + threshold >= 16) || (level < 0 && 1 + level + threshold <= 0);
 }
 
 public DrawConstants LoadDrawConstants() { return LoadConstants<DrawConstants>(); }
@@ -89,25 +95,6 @@ public uint GetInstanceFade(DrawConstants constants, uint instance_id)
     return constants.instance_slots[instance_id] & ~INSTANCE_INDEX_MASK;
 }
 
-// The weight of the normal of the crown's ellipsoid against a leaf's own normal (GetCrownNormal).
-static const float CROWN_NORMAL_WEIGHT = 1.5;
-
-// The normal that a vertex lights with, in the mesh's space. A porous mesh, such as the needles of a tree, is a crown
-// of many small leaves, which lights as one shape: its normal bends out of the ellipsoid in the mesh's box, so the
-// crown has a lit side and a shaded side. The ellipsoid's normal follows the crown's shape: the sides of a tall, thin
-// fir face out. A bend out from the box's centre turned the top half of a fir up and the bottom half down. The leaves'
-// own normals turn with each leaf, and each level of detail and the impostor keep other leaves, so a crown lit by them
-// alone changed its light at each switch. The bent normal is the same at each level and in the impostor's bake.
-public float3 GetCrownNormal(GpuMesh mesh, uint flags, float3 position, float3 normal)
-{
-    float3 out_of_crown = position - mesh.aabb_center;
-    if ((flags & MESH_FLAGS_POROUS_BIT) == 0u || dot(out_of_crown, out_of_crown) == 0.0)
-        return normal;
-
-    float3 squared_extents = max(mesh.aabb_half_extents * mesh.aabb_half_extents, 1e-8);
-    return normalize(normalize(normal) + CROWN_NORMAL_WEIGHT * normalize(out_of_crown / squared_extents));
-}
-
 // The vertex is SV_VulkanVertexID, Vulkan's VertexIndex: the index plus the draw's vertex offset, which is the mesh's
 // place in the world's vertices. Slang's SV_VertexID subtracts the offset, as D3D's does. The depth-only draws use
 // this entry too.
@@ -125,7 +112,7 @@ public MeshVaryings GetMeshVaryings(uint vertex_index, uint instance_id)
     GpuView view = LoadView(constants);
     WorldConstants world = LoadWorld(constants);
     GpuInstance instance = world.instances[instance_index];
-    Vertex vertex = world.vertices[vertex_index];
+    Vertex vertex = unpack_vertex(world.vertices[vertex_index], world.meshes[instance.mesh]);
 
     MeshVaryings out;
     float4x3 world_from_local = instance.world_from_local;
@@ -133,9 +120,7 @@ public MeshVaryings GetMeshVaryings(uint vertex_index, uint instance_id)
     out.position = view.position_world_to_clip(out.world_position);
     out.uv = vertex.uv;
     out.occlusion = vertex.occlusion;
-    GpuMesh mesh = world.meshes[instance.mesh];
-    float3 normal = GetCrownNormal(mesh, instance.flags, vertex.position, vertex.normal);
-    out.world_normal = mesh_normal_local_to_world(normal, instance);
+    out.world_normal = mesh_normal_local_to_world(vertex.normal, instance);
     out.world_tangent = mesh_tangent_local_to_world(world_from_local, vertex.tangent, instance.flags);
     out.previous_world_position = mesh_position_local_to_world(instance.previous_world_from_local, float4(vertex.position, 1.0)).xyz;
     out.instance_index = instance_index;

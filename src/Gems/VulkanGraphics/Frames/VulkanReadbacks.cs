@@ -59,13 +59,19 @@ internal sealed unsafe class VulkanReadbacks
     }
 
     /// <summary>
-    /// Fails each promise that still waits, when the GPU shuts down.
+    /// Fails each promise whose frame is <paramref name="serial"/> or a frame after it, for <paramref name="reason"/>:
+    /// from 0 when the GPU shuts down, or the frame that the GPU refused.
     /// </summary>
-    public void Fail()
+    public void Fail(ulong serial, string reason)
     {
-        foreach (Readback readback in _waiting)
+        for (int i = _waiting.Count - 1; i >= 0; i--)
         {
-            readback.Promise.TrySetResult(Result.Failure("the GPU was shut down first."));
+            Readback readback = _waiting[i];
+            if (readback.Serial < serial)
+                continue;
+
+            readback.Promise.TrySetResult(Result.Failure(reason));
+            _waiting.RemoveAt(i);
         }
     }
 

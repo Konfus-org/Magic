@@ -63,6 +63,11 @@ public readonly record struct Sun(
     }
 
     /// <summary>
+    /// The luminance of a linear colour, by the weights of Rec. 709: ITU-R Recommendation BT.709-6 (2015), part 2.
+    /// </summary>
+    public static float GetLuminance(Vector3 color) => Vector3.Dot(color, new Vector3(0.2126f, 0.7152f, 0.0722f));
+
+    /// <summary>
     /// The light that the brightest directional light gives the ground, in lux: its luminance on a level surface, 0
     /// for a light under the horizon. By day it is the sun's, and once the sun's falls under the moon's, the moon's.
     /// </summary>
@@ -73,7 +78,7 @@ public readonly record struct Sun(
         {
             // The light shines along +Z, so the sine of its elevation is the Y of -Z.
             float elevation = -Vector3.Transform(Vector3.UnitZ, transform.Rotation).Y;
-            float luminance = (0.2126f * light.Color.R) + (0.7152f * light.Color.G) + (0.0722f * light.Color.B);
+            float luminance = GetLuminance(new Vector3(light.Color.R, light.Color.G, light.Color.B));
             brightest = MathF.Max(brightest, luminance * light.Intensity * elevation);
         }
 

@@ -19,6 +19,25 @@ namespace Magic.VulkanGraphics.Output;
 internal sealed unsafe class VulkanSwapchain : Disposable
 {
     /// <summary>
+    /// How the window's images are used: drawn into, copied into by the output, and copied from by a screenshot. A
+    /// surface must allow only the first, so a GPU whose surface does not allow each is not picked.
+    /// </summary>
+    public const VkImageUsageFlags ImageUsage =
+        VkImageUsageFlags.ColorAttachment | VkImageUsageFlags.TransferDst | VkImageUsageFlags.TransferSrc;
+
+    /// <summary>
+    /// How the window's images blend with what is behind the window, most wanted first: the image is opaque, else the
+    /// window system decides, else the image's alpha blends it. Each surface has at least one.
+    /// </summary>
+    private static readonly VkCompositeAlphaFlagsKHR[] _compositeAlphas =
+    [
+        VkCompositeAlphaFlagsKHR.Opaque,
+        VkCompositeAlphaFlagsKHR.Inherit,
+        VkCompositeAlphaFlagsKHR.PreMultiplied,
+        VkCompositeAlphaFlagsKHR.PostMultiplied,
+    ];
+
+    /// <summary>
     /// How frames reach the window without waiting for the display, most wanted first: immediate, which can tear, else
     /// mailbox, which never tears but which some drivers hold to the display's rate, as NVIDIA's does on a laptop panel
     /// another GPU drives.
@@ -117,7 +136,32 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             Log.Warn($"The window did not take its image: {result}.");
     }
 
+    /// <summary>
+    /// Gives up the acquired image without showing it, for a frame that did not draw it.
+    /// </summary>
+    /// <remarks>
+    /// The window holds no more than a few images out at a time, so the images are made again at the next
+    /// <see cref="Acquire"/>, which takes the given-up image back.
+    /// </remarks>
+    public void GiveUp()
+    {
+        _acquired = -1;
+        _width = -1;
+    }
+
     private void Destroy()
+    {
+        FreeImages();
+        if (_swapchain.IsNotNull)
+            _device.Api.vkDestroySwapchainKHR(_swapchain);
+
+        _swapchain = VkSwapchainKHR.Null;
+    }
+
+    /// <summary>
+    /// Waits until the GPU is idle, then frees the textures and semaphores of the images. The swapchain stays.
+    /// </summary>
+    private void FreeImages()
     {
         if (_swapchain.IsNull)
             return;
@@ -134,15 +178,29 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             _device.Api.vkDestroySemaphore(semaphore);
         }
 
-        _device.Api.vkDestroySwapchainKHR(_swapchain);
-        _swapchain = VkSwapchainKHR.Null;
         _targets = [];
         _rendered = [];
     }
 
+    /// <summary>
+    /// Makes the images again, from the swapchain before them, which is destroyed after, whether they are made or not.
+    /// </summary>
+    /// <remarks>
+    /// The window then goes from the old images to the new ones with no gap, and the driver can use the memory of the
+    /// old images again.
+    /// </remarks>
     private void Recreate()
     {
-        Destroy();
+        VkSwapchainKHR old = _swapchain;
+        FreeImages();
+        _swapchain = VkSwapchainKHR.Null;
+        Create(old);
+        if (old.IsNotNull)
+            _device.Api.vkDestroySwapchainKHR(old);
+    }
+
+    private void Create(VkSwapchainKHR old)
+    {
         _width = _window.Width;
         _height = _window.Height;
         VkSurfaceKHR surface = _device.Surface;
@@ -212,13 +270,13 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             imageColorSpace = format.colorSpace,
             imageExtent = new VkExtent2D(width, height),
             imageArrayLayers = 1,
-            imageUsage =
-                VkImageUsageFlags.ColorAttachment | VkImageUsageFlags.TransferDst | VkImageUsageFlags.TransferSrc,
+            imageUsage = ImageUsage,
             imageSharingMode = VkSharingMode.Exclusive,
             preTransform = capabilities.currentTransform,
-            compositeAlpha = VkCompositeAlphaFlagsKHR.Opaque,
+            compositeAlpha = Array.Find(_compositeAlphas, alpha => capabilities.supportedCompositeAlpha.HasFlag(alpha)),
             presentMode = presentMode,
             clipped = true,
+            oldSwapchain = old,
         };
         // The driver must not own the display, even when the window fills it: the NVIDIA driver then crashes in
         // vkDestroyDevice at exit.

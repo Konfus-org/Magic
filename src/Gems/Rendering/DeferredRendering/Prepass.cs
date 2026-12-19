@@ -1,4 +1,4 @@
-using Magic.GpuCulling;
+using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;

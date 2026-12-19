@@ -71,7 +71,7 @@ public BakeVaryings BakeImpostorVertex(uint vertex_index : SV_VulkanVertexID)
     WorldConstants world = LoadConstants<WorldConstants>(constants.world);
     GpuInstance instance = world.instances[constants.instance];
     GpuMesh mesh = world.meshes[instance.mesh];
-    Vertex vertex = world.vertices[uint(int(vertex_index) + mesh.vertex_offset)];
+    Vertex vertex = unpack_vertex(world.vertices[uint(int(vertex_index) + mesh.vertex_offset)], mesh);
 
     // impostor_baker.gd's state_camera_placement: the view of the grid point, at the bounds' diagonal from the pivot.
     uint frame = GetPassHeader().y;
@@ -92,15 +92,16 @@ public BakeVaryings BakeImpostorVertex(uint vertex_index : SV_VulkanVertexID)
     // Magic's clip space has y up, and the atlas's rows go down.
     out.position = float4(atlas_uv.x * 2.0 - 1.0, 1.0 - atlas_uv.y * 2.0, 0.5 + dot(p, z) / (2.0 * radius), 1.0);
     out.local_position = vertex.position;
-    out.local_normal = GetCrownNormal(mesh, instance.flags, vertex.position, vertex.normal);
+    out.local_normal = vertex.normal;
     out.occlusion = vertex.occlusion;
     out.local_tangent = vertex.tangent;
     out.uv = vertex.uv;
     out.frame_x = x;
     out.frame_y = y;
     out.frame_z = z;
-    // The depth post process's 1 - depth, with the far plane at twice the diagonal from the camera.
-    out.depth = 0.5 + dot(p, z) / (4.0 * radius);
+    // The point's distance towards the camera over the radius, from 0 at the far side of the bounds' sphere to 1 at the
+    // near side: all the 256 steps of the 8-bit channel. The source's depth post process spends a quarter of them.
+    out.depth = 0.5 + dot(p, z) / (2.0 * radius);
     return out;
 }
 
@@ -137,7 +138,8 @@ public BakeTargets BakeImpostorPixel<TMaterial : IMaterial>(BakeVaryings in, boo
     float3 godot_view_normal = float3(n.x, -n.y, n.z);
 
     BakeTargets out;
-    out.albedo = float4(surface.material.base_color.rgb, 1.0);
+    // The albedo is stored at gamma 2.2, as the G-buffer keeps it, so that the 8 bits go to the dark colours.
+    out.albedo = float4(pow(surface.material.base_color.rgb, 1.0 / ALBEDO_GAMMA), 1.0);
     out.normal_depth = float4(godot_view_normal * float3(-1.0, 1.0, -1.0) * 0.5 + 0.5, saturate(in.depth));
     out.orm = float2(surface.occlusion, surface.material.perceptual_roughness);
     return out;

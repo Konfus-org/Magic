@@ -13,7 +13,7 @@
 // - A rect light takes its shadow from the LocalLightVisibility image, as a point light does. Bevy's rect light has no
 //   shadow, so this is Magic's own.
 // - The sky's diffuse light is scaled by how much of the sky the point sees.
-// - Where the point does not see the sky, the sky's specular light gives way to the room light fill (FILL_BELOW).
+// - Where the point does not see the sky, the sky's specular light gives way to the room light fill.
 //   Where a reflection probe reaches and sees the point, the specular light gives way to the probe's
 //   (get_probe_specular).
 // - The view, the lights and the features are passed in, as Magic reads them from the heap.
@@ -65,7 +65,7 @@ public struct LightingFeatures
     public ImageRef local_light_visibility;
     // The ambient occlusion of each surface (the SurfaceOcclusion image, SurfaceImages.cs).
     public ImageRef surface_occlusion;
-    // The mean light of the view's picture in the frames before, in nits: texel 0 of its top half, texel 1 of its
+    // The mean light of the view's picture in the frame before, in nits: texel 0 of its top half, texel 1 of its
     // bottom half (RoomLight.slang). Id 0 while it holds none.
     public TextureRef room_light;
     // The reflection probes of the view: the heap id of its GpuReflectionProbes, 0 for none.
@@ -123,27 +123,9 @@ public float3 calculate_F0(float3 base_color, float metallic, float3 reflectance
 }
 
 // The mean albedo of the surfaces of a world, for the light of a reflection that nothing knows: middle grey, the mean
-// that a camera's light meter is set to.
+// that a camera's light meter is set to. Source: Wikipedia, "Gray card", the 18 % reflectance of the card
+// (https://en.wikipedia.org/wiki/Gray_card).
 static const float MEAN_ALBEDO = 0.18;
-
-// The room light fill's scale, before the first measure of the room light, where a reflection points down, to a
-// floor, and up, to a ceiling: a room is lit from its windows and its floor, so its ceiling is the darker. The two
-// meet at a soft horizon of FILL_HORIZON in the y of the reflection, so a smooth surface shows a floor and a ceiling.
-static const float FILL_BELOW = 1.4;
-static const float FILL_ABOVE = 0.6;
-static const float FILL_HORIZON = 0.15;
-
-// The part of the room light fill below the horizon that a surface facing straight down loses: the ground under it is
-// in its own shade.
-static const float FILL_UNDER = 0.6;
-
-// The least part of the room light fill that the shade under a surface leaves: light from all around still reaches
-// the ground near a ball, so its reflection is dim, not black.
-static const float FILL_UNDER_LEAST = 0.35;
-
-// The power of the room light fill's glow towards a point or spot light: the walls near a lamp are the brightest
-// part of a room that the lamp lights.
-static const float FILL_GLOW_POWER = 4.0;
 
 // The four texels of a probe's distance cube round a direction, from one gather, with their bilinear weights.
 struct ProbeTexels
@@ -264,14 +246,6 @@ float3 get_fill_lamp(GpuLight light, float3 P)
         * getDistanceAttenuation(distance_square, light.color_inverse_square_range.w) * 0.5 / Pi;
 }
 
-// The scale of a lamp's light in the room light fill in the direction R: a lobe of ((1 + R.L) / 2)^n times (n + 1) / 2,
-// whose mean over all directions is 1, so the glow moves the light towards the lamp and keeps its sum.
-float get_fill_glow(GpuLight light, float3 P, float3 R)
-{
-    float3 L = normalize(light.position_radius.xyz - P);
-    return pow(0.5 + 0.5 * dot(R, L), FILL_GLOW_POWER) * (FILL_GLOW_POWER + 1.0) * 0.5;
-}
-
 // The ambient light and its floor at a point, in nits for each channel.
 public struct Ambient
 {
@@ -279,15 +253,16 @@ public struct Ambient
     public float3 floor;
 }
 
-// The ambient light at a fragment, and its floor: the frame's, moved towards those of its images by their weight.
+// The ambient light at a fragment, and its floor: the world's ambiance, moved towards those of its images by their
+// weight.
 public Ambient get_ambient(GpuLights lights, LightingFeatures features, PbrInput in)
 {
     uint2 texel = uint2(in.frag_coord.xy);
     float4 light = features.ambient_light.Load(texel, in.layer);
     float4 image_floor = features.ambient_floor.Load(texel, in.layer);
     Ambient ambient;
-    ambient.color = lights.ambient_color.rgb * light.a + light.rgb;
-    ambient.floor = lerp(lights.ambient_floor.rgb, image_floor.rgb, image_floor.a * (1.0 - lights.ambient_floor.a));
+    ambient.color = lerp(lights.ambiance.GetLight(), light.rgb, light.a);
+    ambient.floor = lerp(lights.ambiance.GetFloor(lights.illuminance), image_floor.rgb, image_floor.a);
     return ambient;
 }
 
@@ -414,9 +389,8 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     float4 local_shadows = features.local_light_visibility.Load(pixel, in.layer);
     uint shadow_channel = 0u;
 
-    // The light that the point and spot lights give the room light fill, in the direction of the reflection, and the
-    // light of those lamps around the point with and without their shadows.
-    float3 fill_glow = float3(0.0);
+    // The light of the point and spot lights around the point, with and without their shadows, which darkens the room
+    // light fill in the shadow of a lamp.
     float3 lamps = float3(0.0);
     float3 lamps_shadowed = float3(0.0);
 
@@ -431,7 +405,6 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         uint channel = takes_shadow_channel(light, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
         float shadow = channel < LOCAL_SHADOW_CHANNELS ? local_shadows[channel] : 1.0;
         float3 lamp = get_fill_lamp(light, in.world_position.xyz);
-        fill_glow += lamp * get_fill_glow(light, in.world_position.xyz, R) * shadow;
         lamps += lamp;
         lamps_shadowed += lamp * shadow;
         float3 light_contrib;
@@ -485,7 +458,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         // F_ab = vec2<f32>(0.1)
         // F0 = vec3<f32>(0.0)
         // Magic: the image holds the transmitted shadow where the surface faces away from the light
-        // (ShadowMaps/SurfaceShadows.slang).
+        // (CascadedShadows/SunShadows.slang).
         if (diffuse_transmission > 0.0)
         {
             float3 transmitted_light_contrib = directional_light(lights.directional_lights[0], transmissive_lighting_input, true);
@@ -510,32 +483,24 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     float ambient_specular_occlusion = saturate(dot(F0, float3(50.0 * 0.33)));
 
     // Magic: the room light fill. Where the point does not see the sky, a smooth surface reflects the room in place of
-    // the sky: the mean light of what the view showed in the frames before, of its top half above the horizon and of
-    // its bottom half below it, and a glow of the colour of each point and spot light towards it. So a smooth surface
-    // in a closed room shows the colour, the brightness and the lamps of the room. Before the first measure, the room
-    // is the ambient floor on a surface of a mean colour. Bevy leaves the specular part to its SSR shader; here every
-    // surface takes it.
-    float above = smoothstep(-FILL_HORIZON, FILL_HORIZON, R.y);
-    float3 room = ambient.floor * MEAN_ALBEDO * lerp(FILL_BELOW, FILL_ABOVE, above);
+    // the sky: the mean light of what the view showed in the frame before, of its top half above the horizon and of
+    // its bottom half below it. So a smooth surface in a closed room shows the colour and the brightness of the room.
+    // The room is two half spheres of even light, and the fill is their mean over a cosine lobe round R: the upper half
+    // sphere has the part (1 + R.y) / 2 of it, the view factor from a plane tilted from the ground to the sky of the
+    // isotropic sky model (Liu and Jordan, 1963). Before the first measure, the room is the ambient floor on a surface
+    // of a mean colour. Bevy leaves the specular part to its SSR shader; here every surface takes it.
+    float3 room = ambient.floor * MEAN_ALBEDO;
     if (features.room_light.id != 0u)
     {
         float3 room_above = features.room_light.Load(uint2(0u, 0u), 0u).rgb;
         float3 room_below = features.room_light.Load(uint2(1u, 0u), 0u).rgb;
-        room = lerp(room_below, room_above, above);
+        room = lerp(room_below, room_above, 0.5 + 0.5 * R.y);
     }
     // A shadow of a lamp darkens the room light by the lamp's part of the light around the point, on a surface of a
     // mean colour. So a smooth surface shows the shadow that a lamp casts on it, as a rough one does.
     float3 lit = room + lamps * MEAN_ALBEDO;
     room *= (room + lamps_shadowed * MEAN_ALBEDO) / max(lit, float3(0.0001));
-    room += fill_glow * MEAN_ALBEDO;
-    // A surface that faces down reflects the ground under it, which the surface itself shades, as under a ball: the
-    // fill loses most of the room below the horizon there, and takes the ambient occlusion, which is darkest where the
-    // surface meets the ground. Both follow the surface's own normal, so they gather at the bottom, where it faces
-    // down.
-    float down = saturate(-in.N.y);
-    float3 under = (1.0 - FILL_UNDER * down * (1.0 - above)) * lerp(float3(1.0), diffuse_occlusion, down);
-    under = max(under, float3(FILL_UNDER_LEAST));
-    float3 fill = specular_ambient * ambient_specular_occlusion * room * under;
+    float3 fill = specular_ambient * ambient_specular_occlusion * room;
     EnvironmentMapLight environment;
     environment.diffuse = environment_light.diffuse * environment_visibility.r;
     environment.specular = lerp(fill, environment_light.specular, environment_visibility.g);

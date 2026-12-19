@@ -1,5 +1,6 @@
 // The pixel effect that darkens the picture towards its corners, as a lens does: the natural vignetting of the cos^4
 // law, where the light at an angle a from the lens's axis is cos(a)^4 of the light on the axis.
+// Source: Wikipedia, "Vignetting", section "Natural vignetting" (https://en.wikipedia.org/wiki/Vignetting).
 module "PostProcessing/VignetteEffect";
 import Effect.IPixelEffect;
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
@@ -16,13 +17,13 @@ namespace Magic.VulkanGraphics.Pipelines;
 /// <remarks>
 /// Each shader compiles for Vulkan on its first ask, and a compute shader is then built into its pipeline. Each draw
 /// pipeline is built on its first draw, with its shaders and its target formats. A draw pipeline that no pass asks
-/// for in <see cref="UnusedFrames"/> frames is destroyed. Call it only on the render thread. The
+/// for in <see cref="UnusedSec"/> seconds is destroyed. Call it only on the render thread. The
 /// compiles run on a worker.
 /// </remarks>
 internal sealed class VulkanShaders : Disposable
 {
-    // About ten seconds at 60 frames a second, so a pass that pauses does not build its pipeline again.
-    private const int UnusedFrames = 600;
+    // Seconds, not frames, so that a pass that pauses for a while does not build its pipeline again at any frame rate.
+    private const double UnusedSec = 10;
 
     private readonly IShaderCompiler _compiler;
 
@@ -41,6 +42,9 @@ internal sealed class VulkanShaders : Disposable
 
     // Ends the running compiles when the provider goes, so nothing is built for a device that is gone.
     private readonly CancellationTokenSource _stopping = new();
+
+    // When the last frame ended, in Stopwatch ticks: the time of each ask in the frame after it.
+    private long _frameTimestamp = Stopwatch.GetTimestamp();
 
     public VulkanShaders(
         IShaderCompiler compiler,
@@ -61,7 +65,16 @@ internal sealed class VulkanShaders : Disposable
         Track(_stopping.Cancel);
     }
 
-    public GpuState GetState(in ShaderEntry entry) => GetOrStart(entry).State;
+    /// <summary>
+    /// The state of the shader: loading too while a pipeline that draws with it is built on a worker, so that a gem
+    /// leaves its passes out for the frames that it takes.
+    /// </summary>
+    public GpuState GetState(in ShaderEntry entry)
+    {
+        VulkanShader shader = GetOrStart(entry);
+
+        return shader.State == GpuState.Ready && shader.BuildingPipelines > 0 ? GpuState.Loading : shader.State;
+    }
 
     /// <summary>
     /// Gets the shader after it is built; null while it compiles or after it failed.
@@ -70,11 +83,11 @@ internal sealed class VulkanShaders : Disposable
         GetOrStart(entry) is { State: GpuState.Ready } shader ? shader : null;
 
     /// <summary>
-    /// Gets the pipeline that <paramref name="shaders"/> draw into <paramref name="targets"/> with, and builds it on
-    /// the first ask after both shaders are compiled.
+    /// Gets the pipeline that <paramref name="shaders"/> draw into <paramref name="targets"/> with, and starts to build
+    /// it on a worker at the first ask after both shaders are compiled.
     /// </summary>
     /// <remarks>
-    /// It gives none until then, and after a failed build. A failed build also fails the pixel shader.
+    /// It gives none until the build ends, and after a failed build. A failed build also fails the pixel shader.
     /// </remarks>
     public VulkanPipeline? Get(in DrawShaders shaders, in GpuRenderTargets targets)
     {
@@ -82,51 +95,45 @@ internal sealed class VulkanShaders : Disposable
             return null;
 
         ulong colors = 0;
-        for (int i = 0; i < targets.Colors.Length; i++)
+        for (int i = 0; i < targets.ColorCount; i++)
         {
-            colors |= (ulong)GetFormat(targets.Colors[i]) << (8 * i);
+            colors |= (ulong)GetFormat(targets.ColorAt(i)) << (8 * i);
         }
 
         GpuFormat depth = targets.Depth is { } target ? GetFormat(target) : GpuFormat.Unknown;
         ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, (shaders, colors, depth));
         if (!Unsafe.IsNullRef(ref kept))
         {
-            kept.Frame = _frames.Current.Serial;
+            kept.Timestamp = _frameTimestamp;
 
             return kept.Pipeline;
         }
 
-        Span<GpuFormat> formats = stackalloc GpuFormat[targets.Colors.Length];
+        Span<GpuFormat> formats = stackalloc GpuFormat[targets.ColorCount];
         for (int i = 0; i < formats.Length; i++)
         {
-            formats[i] = GetFormat(targets.Colors[i]);
+            formats[i] = GetFormat(targets.ColorAt(i));
         }
 
-        Result<VulkanPipeline> made = _pipelines.Create(vertex, pixel, shaders, formats, depth);
-        // A gem asks its shaders' state, not its pipeline's: the pixel shader is failed, so the gem tells the graph.
-        if (!made.Ok)
-        {
-            Log.Error($"The passes that draw with {shaders.Pixel.Name} are left out: {made.Error}");
-            GetOrStart(shaders.Pixel).State = GpuState.Failed;
-        }
+        GetOrStart(shaders.Pixel).BuildingPipelines++;
+        _drawPipelines[(shaders, colors, depth)] = new Asked(null, _frameTimestamp);
+        BuildDrawAsync((shaders, colors, depth), vertex, pixel, formats.ToArray(), depth).FireAndForget();
 
-        VulkanPipeline? pipeline = made.Ok ? made.Value : null;
-        _drawPipelines[(shaders, colors, depth)] = new Asked(pipeline, _frames.Current.Serial);
-
-        return pipeline;
+        return null;
     }
 
     /// <summary>
-    /// Destroys each draw pipeline that no pass asked for in the last <see cref="UnusedFrames"/> frames, after the
-    /// frames in flight are done with it.
+    /// Destroys each draw pipeline that no pass asked for in the last <see cref="UnusedSec"/> seconds, after the
+    /// frames in flight are done with it. Call it one time a frame, after the frame's asks.
     /// </summary>
     public void DestroyUnasked()
     {
         int destroyed = 0;
-        ulong frame = _frames.Current.Serial;
+        _frameTimestamp = Stopwatch.GetTimestamp();
+        long unused = (long)(UnusedSec * Stopwatch.Frequency);
         foreach (((DrawShaders, ulong, GpuFormat) key, Asked entry) in _drawPipelines)
         {
-            if (frame - entry.Frame < UnusedFrames)
+            if (_frameTimestamp - entry.Timestamp < unused)
                 continue;
 
             _drawPipelines.Remove(key);
@@ -139,7 +146,57 @@ internal sealed class VulkanShaders : Disposable
         }
 
         if (destroyed > 0)
-            Log.Info($"Destroyed {destroyed} pipelines unasked for {UnusedFrames} frames; {_pipelines.Count} live.");
+            Log.Info($"Destroyed {destroyed} pipelines unasked for {UnusedSec} s; {_pipelines.Count} live.");
+    }
+
+    // Builds a draw pipeline on a worker, and keeps it on the render thread.
+    private async Task BuildDrawAsync(
+        (DrawShaders Shaders, ulong Colors, GpuFormat Depth) key,
+        CompiledShader vertex,
+        CompiledShader pixel,
+        GpuFormat[] colorFormats,
+        GpuFormat depth
+    )
+    {
+        CancellationToken stopping = _stopping.Token;
+        Result<VulkanPipeline> made;
+        try
+        {
+            made = await Task.Run(() => _pipelines.Create(vertex, pixel, key.Shaders, colorFormats, depth), stopping)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            made = Result.Failure($"the pipeline build threw: {ex}");
+        }
+
+        await _threads.Enter(EngineThread.Render);
+        if (stopping.IsCancellationRequested)
+            return;
+
+        VulkanShader pixelShader = GetOrStart(key.Shaders.Pixel);
+        pixelShader.BuildingPipelines--;
+        // A gem asks its shaders' state, not its pipeline's: the pixel shader is failed, so the gem tells the graph.
+        if (!made.Ok)
+        {
+            Log.Error($"The passes that draw with {key.Shaders.Pixel.Name} are left out: {made.Error}");
+            pixelShader.State = GpuState.Failed;
+        }
+
+        ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key);
+        if (Unsafe.IsNullRef(ref kept))
+        {
+            // No pass asked for it in the time that it took.
+            if (made.Ok)
+            {
+                _pipelines.Remove(made.Value);
+                _frames.Current.Trash.Add(new(0, made.Value));
+            }
+
+            return;
+        }
+
+        kept = kept with { Pipeline = made.Ok ? made.Value : null };
     }
 
     private GpuFormat GetFormat(in GpuTarget target) =>
@@ -211,7 +268,7 @@ internal sealed class VulkanShaders : Disposable
     }
 
     /// <summary>
-    /// A pipeline, and the frame that last asked for it.
+    /// A pipeline, and when a frame last asked for it, in <see cref="Stopwatch"/> ticks.
     /// </summary>
-    private record struct Asked(VulkanPipeline? Pipeline, ulong Frame);
+    private record struct Asked(VulkanPipeline? Pipeline, long Timestamp);
 }

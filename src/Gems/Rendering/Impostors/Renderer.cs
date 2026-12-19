@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
-using Magic.GpuCulling;
+using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Resources;
@@ -25,7 +25,8 @@ namespace Magic.Impostors;
 /// The plugin bakes in Godot's editor and saves the atlases. Here the step bakes a mesh's atlases on the GPU when its
 /// count of instances first reaches <see cref="MinInstances"/>, one mesh a frame, and keeps them while the mesh's
 /// model is on the GPU. The culling then sends an instance to its impostor when its bounding sphere is small enough
-/// on screen for the texels of a view of the atlas.
+/// on screen for the texels of a view of the atlas. The bake uses the material of the mesh's first instance, so the
+/// impostor of a mesh that two materials draw shows that one material.
 /// </remarks>
 public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxies>, IRenderFrom<ImpostorDrawInputs>
 {
@@ -40,11 +41,11 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
     /// bounding sphere with this, to pick the instances that draw as their impostor.
     /// </summary>
     /// <remarks>
-    /// Godot-Octahedral-Impostors' default is 256, an atlas of 4096 texels over 16 views: three such atlases of a mesh
-    /// take 256 MB of VRAM with their mips. Over 8 views, 256 texels make an atlas of 2048 texels, a quarter of that.
-    /// The culling magnifies a view up to 2 times, so an instance switches to its impostor at 512 pixels across.
+    /// An instance switches to its impostor where a texel of a view covers one pixel, so this also sets the switch:
+    /// 512 pixels across. Over 8 views, 512 texels make an atlas of 4096 texels, the size of Godot-Octahedral-Impostors'
+    /// default atlas (256 texels over 16 views): three such atlases of a mesh take 256 MB of VRAM with their mips.
     /// </remarks>
-    private const int FrameTexels = 256;
+    private const int FrameTexels = 512;
 
     /// <summary>
     /// The texels along each side of an atlas.
@@ -52,15 +53,10 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
     private const int AtlasTexels = Frames * FrameTexels;
 
     /// <summary>
-    /// The instances that must draw a mesh before it gets an impostor, which costs three atlases of 8 views a side.
+    /// The instances that must draw a mesh before it gets an impostor, which costs three atlases of 8 views a side. Magic's
+    /// own value, with no source: below 64 draws the mesh's levels cost less than the atlases and the bake.
     /// </summary>
     private const int MinInstances = 64;
-
-    /// <summary>
-    /// The stage of the bake: after Core's prepare, and before the culling, the prepass and the shadows that read the
-    /// atlases in the same frame.
-    /// </summary>
-    private static readonly RenderStage _prepareDraws = new(5);
 
     private readonly ShaderEntry _bakeVertex = ShaderEntry.Create(
         assets,
@@ -96,6 +92,12 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
         "DrawImpostorDepthPixel",
         ShaderStage.Pixel
     );
+
+    private readonly ShaderEntry _encodeBc3 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc3");
+
+    private readonly ShaderEntry _encodeBc4 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc4");
+
+    private readonly ShaderEntry _encodeBc5 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc5");
 
     private readonly ShaderEntry _mip = ShaderEntry.Create(assets, "Impostors/Mips", "DownsampleImpostorAtlases");
 
@@ -143,13 +145,7 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
     /// </summary>
     public MeshProxies? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        if (!graph.IsReady(frame, _drawVertex, _prepassPixel, _depthPixel, _bakeVertex, _mip))
-            return null;
-
         int meshCount = world.MeshList.Length;
-        GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
-        if (frame.LacksResource)
-            return null;
 
         // A row for each mesh of the world: the new ones are empty, and the rows are sent again.
         if (_rows.Count != meshCount)
@@ -169,8 +165,9 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
             DropChanged(world.MeshList.Span);
         }
 
-        // Each frame asks for each atlas, so that it is kept. The asks come before the bake, so that a bake that
-        // lacks a resource does not let go of the atlases that are baked.
+        // Each frame asks for each atlas, so that it is kept. The asks come before the wait for the shaders and before
+        // the bake, so that a shader that builds again, or a bake that lacks a resource, does not let go of the atlases
+        // that are baked.
         _reads.Clear();
         foreach ((int mesh, AtlasDescriptions descriptions) in _atlases)
         {
@@ -193,6 +190,25 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
 
             _rowsVersion++;
         }
+
+        if (
+            !graph.IsReady(
+                frame,
+                _drawVertex,
+                _prepassPixel,
+                _depthPixel,
+                _bakeVertex,
+                _mip,
+                _encodeBc3,
+                _encodeBc4,
+                _encodeBc5
+            )
+        )
+            return null;
+
+        GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
+        if (frame.LacksResource)
+            return null;
 
         // The reads also hold the atlases that the bake makes in this frame: the prepass and the shadow maps of this
         // frame read them, and the graph orders a pass only by the uses that it declares.
@@ -299,27 +315,91 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
         );
 
     /// <summary>
-    /// Gets the three atlases of <paramref name="descriptions"/>: the same ones while each frame asks for them. They
+    /// Creates the description of one block compressed atlas of <paramref name="format"/>, which the bake fills level
+    /// by level from the blocks that it encodes.
+    /// </summary>
+    private static TextureDescription CreateCompressedDescription(string name, GpuFormat format) =>
+        new(name, AtlasTexels, AtlasTexels, format, TextureUsages.Sampled | TextureUsages.CopyDestination, GetLevels());
+
+    /// <summary>
+    /// Gets the atlases of <paramref name="descriptions"/>: the same ones while each frame asks for them. They
     /// are stale when one of them does not hold its bake.
     /// </summary>
     private static Atlases GetAtlases(in RenderFrame frame, RenderGraph graph, in AtlasDescriptions descriptions)
     {
         Kept<GpuTexture> albedo = graph.GetKept(frame, descriptions.Albedo);
-        Kept<GpuTexture> normalDepth = graph.GetKept(frame, descriptions.NormalDepth);
+        Kept<GpuTexture> normal = graph.GetKept(frame, descriptions.Normal);
+        Kept<GpuTexture> depth = graph.GetKept(frame, descriptions.Depth);
         Kept<GpuTexture> orm = graph.GetKept(frame, descriptions.Orm);
 
         return new Atlases(
             albedo.Resource,
-            normalDepth.Resource,
+            normal.Resource,
+            depth.Resource,
             orm.Resource,
-            albedo.IsStale || normalDepth.IsStale || orm.IsStale
+            albedo.IsStale || normal.IsStale || depth.IsStale || orm.IsStale
         );
+    }
+
+    /// <summary>
+    /// Encodes each level of <paramref name="source"/> into blocks of <paramref name="blockBytes"/> bytes, with
+    /// <paramref name="encoder"/> on the channels <paramref name="channelA"/> and <paramref name="channelB"/>, and copies
+    /// each level of blocks into <paramref name="target"/>.
+    /// </summary>
+    private static void Compress(
+        in RenderFrame frame,
+        RenderGraph graph,
+        ShaderEntry encoder,
+        GpuTexture source,
+        GpuTexture target,
+        int blockBytes,
+        uint channelA,
+        uint channelB
+    )
+    {
+        long total = 0;
+        for (int level = 0; level < GetLevels(); level++)
+        {
+            int blocks = (AtlasTexels >> level) / 4;
+            total += (long)blocks * blocks * blockBytes;
+        }
+
+        GpuBuffer blocksBuffer = graph.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing($"Impostor blocks {target.Id}", total, BufferUsages.Storage)
+        );
+        if (frame.LacksResource)
+            return;
+
+        long offset = 0;
+        for (int level = 0; level < GetLevels(); level++)
+        {
+            int blocks = (AtlasTexels >> level) / 4;
+            graph
+                .Compute(
+                    "Impostor compression",
+                    encoder,
+                    new GpuConstants(
+                        source.Id,
+                        blocksBuffer.Id,
+                        (uint)offset,
+                        (uint)level | (channelA << 8) | (channelB << 12)
+                    ),
+                    CullStage.Inputs
+                )
+                .Reads(source)
+                .Writes(blocksBuffer)
+                .DispatchOver(blocks, blocks);
+            graph.CopyBufferToTexture(blocksBuffer, (ulong)offset, target, level, CullStage.Inputs);
+            offset += (long)blocks * blocks * blockBytes;
+        }
     }
 
     private void AddReads(in Atlases atlases)
     {
         _reads.Add(atlases.Albedo);
-        _reads.Add(atlases.NormalDepth);
+        _reads.Add(atlases.Normal);
+        _reads.Add(atlases.Depth);
         _reads.Add(atlases.Orm);
     }
 
@@ -377,9 +457,10 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
             WorldMesh loaded = world.MeshList.Span[mesh];
             string name = $"{loaded.Version}.{loaded.Index}";
             AtlasDescriptions descriptions = new(
-                CreateAtlasDescription($"Impostor albedo {name}", GpuFormat.R8G8B8A8Unorm),
-                CreateAtlasDescription($"Impostor normal depth {name}", GpuFormat.R8G8B8A8Unorm),
-                CreateAtlasDescription($"Impostor ORM {name}", GpuFormat.R8G8Unorm)
+                CreateCompressedDescription($"Impostor albedo {name}", GpuFormat.Bc3Unorm),
+                CreateCompressedDescription($"Impostor normal {name}", GpuFormat.Bc5Unorm),
+                CreateCompressedDescription($"Impostor depth {name}", GpuFormat.Bc4Unorm),
+                CreateCompressedDescription($"Impostor ORM {name}", GpuFormat.Bc5Unorm)
             );
             Atlases atlases = GetAtlases(frame, graph, descriptions);
             Bake(frame, graph, world, loaded, use, pixel, atlases);
@@ -391,7 +472,8 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
             _rows[mesh] = new GpuImpostor
             {
                 Albedo = atlases.Albedo.Id,
-                NormalDepth = atlases.NormalDepth.Id,
+                Normal = atlases.Normal.Id,
+                Depth = atlases.Depth.Id,
                 Orm = atlases.Orm.Id,
                 Sampler = sampler.Id,
                 Frames = Frames,
@@ -417,6 +499,19 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
         in Atlases atlases
     )
     {
+        // The bake and its mips go into atlases of the frame, which the compression turns into the atlases that stay.
+        GpuTexture sourceAlbedo = graph.GetTexture(
+            frame,
+            CreateAtlasDescription("Impostor bake albedo", GpuFormat.R8G8B8A8Unorm)
+        );
+        GpuTexture sourceNormalDepth = graph.GetTexture(
+            frame,
+            CreateAtlasDescription("Impostor bake normal depth", GpuFormat.R8G8B8A8Unorm)
+        );
+        GpuTexture sourceOrm = graph.GetTexture(
+            frame,
+            CreateAtlasDescription("Impostor bake ORM", GpuFormat.R8G8Unorm)
+        );
         GpuTexture depth = graph.GetTexture(
             frame,
             new TextureDescription(
@@ -474,14 +569,14 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
                 {
                     Colors =
                     [
-                        new GpuTarget { Texture = atlases.Albedo, Load = TargetLoad.Clear },
-                        new GpuTarget { Texture = atlases.NormalDepth, Load = TargetLoad.Clear },
-                        new GpuTarget { Texture = atlases.Orm, Load = TargetLoad.Clear },
+                        new GpuTarget { Texture = sourceAlbedo, Load = TargetLoad.Clear },
+                        new GpuTarget { Texture = sourceNormalDepth, Load = TargetLoad.Clear },
+                        new GpuTarget { Texture = sourceOrm, Load = TargetLoad.Clear },
                     ],
                     Depth = new GpuTarget { Texture = depth, Load = TargetLoad.Clear },
                 },
                 new GpuConstants(constants.Id),
-                _prepareDraws
+                CullStage.Inputs
             )
             .Reads(constants, viewRow)
             .Reads(world.Constants)
@@ -494,12 +589,19 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
                 .Compute(
                     "Impostor mips",
                     _mip,
-                    new GpuConstants(atlases.Albedo.Id, atlases.NormalDepth.Id, atlases.Orm.Id, (uint)level),
-                    _prepareDraws
+                    new GpuConstants(sourceAlbedo.Id, sourceNormalDepth.Id, sourceOrm.Id, (uint)level),
+                    CullStage.Inputs
                 )
-                .Writes(atlases.Albedo, atlases.NormalDepth, atlases.Orm)
+                .Writes(sourceAlbedo, sourceNormalDepth, sourceOrm)
                 .DispatchOver(AtlasTexels >> level, AtlasTexels >> level);
         }
+
+        // The albedo with its coverage in BC3, the normal's x and y and the occlusion and the roughness in BC5, and
+        // the depth in BC4.
+        Compress(frame, graph, _encodeBc3, sourceAlbedo, atlases.Albedo, 16, 0, 0);
+        Compress(frame, graph, _encodeBc5, sourceNormalDepth, atlases.Normal, 16, 0, 1);
+        Compress(frame, graph, _encodeBc4, sourceNormalDepth, atlases.Depth, 8, 3, 0);
+        Compress(frame, graph, _encodeBc5, sourceOrm, atlases.Orm, 16, 0, 1);
     }
 
     /// <summary>
@@ -533,14 +635,21 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
     /// </summary>
     private readonly record struct AtlasDescriptions(
         TextureDescription Albedo,
-        TextureDescription NormalDepth,
+        TextureDescription Normal,
+        TextureDescription Depth,
         TextureDescription Orm
     );
 
     /// <summary>
     /// The atlases of one mesh in this frame, and whether one of them does not hold its bake.
     /// </summary>
-    private readonly record struct Atlases(GpuTexture Albedo, GpuTexture NormalDepth, GpuTexture Orm, bool IsStale);
+    private readonly record struct Atlases(
+        GpuTexture Albedo,
+        GpuTexture Normal,
+        GpuTexture Depth,
+        GpuTexture Orm,
+        bool IsStale
+    );
 }
 
 /// <summary>

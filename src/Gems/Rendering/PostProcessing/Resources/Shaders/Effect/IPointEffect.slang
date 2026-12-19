@@ -26,9 +26,6 @@ public struct GpuVolume
     public float4 halfSizeAndBlend;
     // 0 everywhere, otherwise 1 plus the VolumeShape of Core: 1 a box, 2 a sphere.
     public uint shape;
-    public uint pad0;
-    public uint pad1;
-    public uint pad2;
 
     // The weight of the volume at a point: 1 at the blend distance or more inside, down to 0 at the surface. The same
     // as Volume.GetWeight of Core.
@@ -71,7 +68,8 @@ public struct PointEffect<T>
     public float weight;
 }
 
-// The 64 bytes of an effect's params, as numbers that blend.
+// The 64 bytes of an effect's params, as numbers that blend. Its size is the twin of PointParamsBytes in
+// VolumeEffects.cs.
 struct PointEffectParams
 {
     float4 a;
@@ -79,9 +77,6 @@ struct PointEffectParams
     float4 c;
     float4 d;
 }
-
-static const uint VolumeBytes = 80u;
-static const uint RowBytes = 144u;
 
 // The effect at a point after the volumes of the view: each moves the params towards its own by its weight, in order,
 // as a stack of layers does. The value is the blend of the volumes alone, so that
@@ -93,13 +88,13 @@ public PointEffect<T> GetPointEffect<T : IPointEffect>(GpuPointEffects effects, 
     float total = 0.0;
     for (uint i = 0u; i < effects.count; i++)
     {
-        uint offset = (effects.first + i) * RowBytes;
+        uint offset = (effects.first + i) * (sizeof(GpuVolume) + sizeof(PointEffectParams));
         float weight = rows.Load<GpuVolume>(offset).GetWeight(worldPosition);
         if (weight <= 0.0)
             continue;
 
         // This layer covers its weight of what the layers under it left, and takes that part of the total.
-        PointEffectParams own = rows.Load<PointEffectParams>(offset + VolumeBytes);
+        PointEffectParams own = rows.Load<PointEffectParams>(offset + sizeof(GpuVolume));
         total += weight * (1.0 - total);
         float part = weight / total;
         blended.a = lerp(blended.a, own.a, part);

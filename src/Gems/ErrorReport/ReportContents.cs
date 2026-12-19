@@ -28,5 +28,6 @@ public sealed record ReportContents(
 /// One screenshot of a report, which is a file on disk until the zip holds it.
 /// </summary>
 /// <param name="Path">The file on disk.</param>
-/// <param name="Entry">Its name in the zip, as <c>screenshot.png</c> or <c>views/ShadowMaps.Cascades.png</c>.</param>
+/// <param name="Entry">Its name in the zip, as <c>screenshot.png</c> or
+/// <c>views/CascadedShadows.Cascades.png</c>.</param>
 public readonly record struct Screenshot(string Path, string Entry);

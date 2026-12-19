@@ -21,18 +21,15 @@ internal sealed class SlangWorkers : Disposable
     private const int IdleMs = 10_000;
 
     /// <summary>
-    /// How many compiles and reflections run at the same time, each on its own <see cref="SlangWorker"/>.
+    /// How many compiles and reflections run at the same time, each on its own <see cref="SlangWorker"/>: at most
+    /// half of the processor's threads, and at most <see cref="SlangShaderCompilerSettings.MaxCompilers"/>.
     /// </summary>
-    /// <remarks>
-    /// Each worker holds a global session of a few hundred megabytes, so the pool stays small.
-    /// </remarks>
-    // PROTO: the cap of 4 is a guess, to tune from a measured cold load.
-    private static readonly int _workerCount = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+    private readonly int _workerCount;
 
     /// <summary>
     /// One slot for each worker that can run: work holds one while it uses a worker.
     /// </summary>
-    private readonly SemaphoreSlim _slots = new(_workerCount, _workerCount);
+    private readonly SemaphoreSlim _slots;
 
     /// <summary>
     /// The workers that no work uses now. Work that finds none makes one, which its slot in <see cref="_slots"/>
@@ -59,8 +56,10 @@ internal sealed class SlangWorkers : Disposable
     /// </summary>
     private readonly Timer _idle;
 
-    public SlangWorkers(CancellationToken lifetime)
+    public SlangWorkers(int maxWorkers, CancellationToken lifetime)
     {
+        _workerCount = Math.Clamp(Environment.ProcessorCount / 2, 1, Math.Max(maxWorkers, 1));
+        _slots = new SemaphoreSlim(_workerCount, _workerCount);
         // Tracked in creation order, so on disposal the stop below runs first, then the slots, then the meter.
         Track(_meter);
         Track(_slots);

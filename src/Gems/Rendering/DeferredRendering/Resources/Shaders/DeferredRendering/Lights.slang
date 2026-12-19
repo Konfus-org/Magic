@@ -5,6 +5,8 @@
 // Changes from the source:
 // - The structs have the names of their C# twins: GpuLight is Bevy's ClusteredLight, GpuDirectionalLight is its
 //   DirectionalLight, and GpuLights is its Lights.
+// - GpuDirectionalLight holds only what Magic's shaders read of it: the colour, the direction and the shadow biases.
+//   Bevy's flags and its other fields are left out, as the gems that draw the sun's shadow and disc keep their own.
 // - The view z is positive in front of the camera, so view_z_to_z_slice takes the log of view_z, not of -view_z.
 // - The cluster tables are always storage buffers: Bevy's AVAILABLE_STORAGE_BUFFER_BINDINGS__GE_3 path.
 // - No reflection probes, irradiance volumes or decals are clustered, so their ranges stay empty, and a light row has
@@ -15,6 +17,8 @@
 // - One directional light: Magic lights a world with one at a time.
 // - A rect light casts a shadow, which Bevy's does not. Its row holds the biases, the near z and the soft shadow size
 //   of a point light at its centre, and get_cube_face_projection gives the projection that a point light's row holds.
+// - GpuLights holds the world's ambiance and the world's light on the ground, where Bevy's Lights holds
+//   ambient_color: the ambient light and its floor (GpuAmbiance).
 module "DeferredRendering/Lights";
 import Core.Heap;
 
@@ -89,25 +93,40 @@ public struct GpuDirectionalLight
 {
     public float4 color;
     public float3 direction_to_light;
-    public uint flags;
     public float shadow_depth_bias;
     public float shadow_normal_bias;
-    public uint pad0;
-    public uint pad1;
-    public uint pad2;
-    public uint pad3;
-    public uint pad4;
+}
+
+// The twin of GpuAmbiance in GpuAmbiance.cs: the values of one of Core's Ambiance components. Ambiance.cs of Core
+// tells what each one is, and gives the defaults.
+public struct GpuAmbiance
+{
+    public float3 color = float3(1.0);
+    public float luminance = 0.0;
+    public float share = 0.0;
+    public float floor = 0.0;
+    public float ceiling = 0.0;
+}
+
+public extension GpuAmbiance
+{
+    // The light that reaches each surface from all around, in nits for each channel.
+    public float3 GetLight() { return color * luminance; }
+
+    // The floor, which the ambient occlusion darkens, in nits for each channel, when the world's light gives the
+    // ground illuminance lux: the indirect diffuse light of a surface is at least its diffuse colour times it
+    // (get_ambient and apply_pbr_lighting of DeferredRendering/PbrFunctions.slang).
+    public float3 GetFloor(float illuminance) { return color * min(max(share * illuminance, this.floor), ceiling); }
 }
 
 // The twin of GpuLights in GpuLights.cs: Bevy's Lights, with the heap ids of the cluster tables.
 public struct GpuLights
 {
     public GpuDirectionalLight directional_lights[MAX_DIRECTIONAL_LIGHTS];
-    public float4 ambient_color;
-    // The ambient floor, which the ambient occlusion darkens, in nits for each channel: the indirect diffuse light of
-    // a surface is at least its diffuse colour times that light (get_ambient, apply_pbr_lighting). a is 1 for a fixed
-    // floor, which the floor of an ambiance image does not replace, and 0 for one that it does.
-    public float4 ambient_floor;
+    // The world's ambiance, which holds where no ambiance of a volume does.
+    public GpuAmbiance ambiance;
+    // The light that the brightest directional light gives the ground, in lux (GpuWorld.Illuminance).
+    public float illuminance;
     public uint4 cluster_dimensions;
     // xy: cluster_dimensions.xy / the view's size; z: cluster_dimensions.z / log(far / near); w:
     // cluster_dimensions.z * log(near) / log(far / near).

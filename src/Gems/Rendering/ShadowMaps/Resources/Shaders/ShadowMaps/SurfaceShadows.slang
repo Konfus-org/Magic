@@ -1,7 +1,7 @@
-// The shadows at each surface of a view, written into the images that a renderer's shading reads: the sun's cascades
-// into DirectionalVisibility, and the maps of the point, spot and rect lights into
-// LocalLightVisibility, a channel for each light by the rule of DeferredRendering/LightVisibility.slang. The pass runs
-// each frame, after the prepass, the maps and the resolve of the transparency's layers.
+// The shadows of the point, spot and rect lights at each surface of a view, written into the LocalLightVisibility
+// image that a renderer's shading reads: a channel for each light by the rule of
+// DeferredRendering/LightVisibility.slang. The pass runs each frame, after the prepass, the maps and the resolve of the
+// transparency's layers.
 module "ShadowMaps/SurfaceShadows";
 import Core.Heap;
 import Core.Pass;
@@ -25,7 +25,7 @@ public struct SurfaceShadowsConstants
     public TextureRef normal;
     // The constants of the transparency's layers (GBuffer.Layers in GBuffer.cs of DeferredRendering); 0 for none.
     public uint layers;
-    // The constants of the maps; 0 for none.
+    // The constants of the maps.
     public ShadowsRef shadows;
     // The world's point, spot and rect lights, and the indices of those that cast a shadow, in the order of the
     // world's lights: the points first, then the spots, then the rects, which their rows mark.
@@ -33,13 +33,8 @@ public struct SurfaceShadowsConstants
     public ArrayRef<uint> shadowed_lights;
     public uint shadowed_points;
     public uint shadowed_count;
-    // The directional light, which the pass shadows when directional_visibility is written.
-    public GpuDirectionalLight sun;
-    // The images that the pass writes; none for one that it does not write.
-    public ImageRef directional_visibility;
+    // The image that the pass writes.
     public ImageRef local_light_visibility;
-    // The sun's screen-space shadow at the opaque surfaces (ShadowMaps/ScreenSpaceShadows.slang); 0 for none.
-    public TextureRef screen_space_shadow;
 }
 
 // Whether a rect light can light a surface with the normal N at world_position: false only where its light is 0. The
@@ -73,8 +68,8 @@ bool can_light(GpuLight light, bool is_spot, float3 world_position, float3 N)
     return light.get_spot_cone(to_light) > 0.0;
 }
 
-// Writes the shadows at a surface into each image, at the layer of the pixel. N is the normal that lights the surface,
-// world_normal the normal of the surface itself, which the shadow bias takes.
+// Writes the shadows of the lights at a surface into the image, at the layer of the pixel. N is the normal that lights
+// the surface, world_normal the normal of the surface itself, which the shadow bias takes.
 void store_shadows(
     SurfaceShadowsConstants constants,
     GpuView view,
@@ -82,101 +77,57 @@ void store_shadows(
     uint layer,
     float depth,
     float3 N,
-    float3 world_normal,
-    uint mesh_flags)
+    float3 world_normal)
 {
     float3 world_position = get_world_position(view, int2(pixel), depth);
     float4 frag_position = float4(world_position, 1.0);
     float2 frag_coord = float2(pixel) + 0.5;
-
-    if (constants.directional_visibility.table != 0u)
+    float4 mask = float4(1.0);
+    uint channel = 0u;
+    for (uint i = 0u; i < constants.shadowed_count && channel < LOCAL_SHADOW_CHANNELS; i++)
     {
-        float light = 1.0;
-        GpuDirectionalLight sun = constants.sun;
-        bool faces_light = dot(N, sun.direction_to_light) > 0.0;
-        // Bevy's transmitted shadow: a porous face that points away from the light takes the shadow of its back, with
-        // its normal turned over, for the light that goes through it (diffuse transmission,
-        // DeferredRendering/PbrFunctions.slang). Bevy takes it for a mesh with TransmittedShadowReceiver; here a porous
-        // mesh takes it.
-        if (faces_light || (mesh_flags & MESH_FLAGS_POROUS_BIT) != 0u)
-        {
-            if (constants.shadows.id != 0u)
-            {
-                float view_z = view.position_world_to_view(world_position).z;
-                light = fetch_directional_shadow(constants.shadows, sun, frag_position,
-                    faces_light ? world_normal : -world_normal, view_z, frag_coord, view.frame_count);
-            }
-        }
+        uint light_id = constants.shadowed_lights[i];
+        GpuLight light = constants.lights[light_id];
+        if (!takes_shadow_channel(light, world_position))
+            continue;
 
-        // The shadows that are smaller than a texel of the cascades, such as the shade of a row of needles on the row
-        // below it. The screen-space shadow has the depth of the opaque surfaces alone.
-        if (layer == 0u && constants.screen_space_shadow.id != 0u)
-            light *= constants.screen_space_shadow.Load(pixel, 0u).r;
+        uint taken = channel++;
+        // The rects come after the spots. A rect light takes the shadow of a point light at its centre.
+        bool is_spot = i >= constants.shadowed_points && (light.flags & POINT_LIGHT_FLAGS_RECT_LIGHT_BIT) == 0u;
+        if (!can_light(light, is_spot, world_position, N))
+            continue;
 
-        constants.directional_visibility.Store(pixel, layer, float4(light));
+        mask[taken] = is_spot
+            ? fetch_spot_shadow(constants.shadows, light_id, light, frag_position, world_normal,
+                light.shadow_map_near_z, frag_coord, view.frame_count)
+            : fetch_point_shadow(constants.shadows, light_id, light, frag_position, world_normal, frag_coord,
+                view.frame_count);
     }
 
-    if (constants.local_light_visibility.table != 0u)
-    {
-        float4 mask = float4(1.0);
-        uint channel = 0u;
-        for (uint i = 0u; i < constants.shadowed_count && channel < LOCAL_SHADOW_CHANNELS; i++)
-        {
-            uint light_id = constants.shadowed_lights[i];
-            GpuLight light = constants.lights[light_id];
-            if (!takes_shadow_channel(light, world_position))
-                continue;
-
-            uint taken = channel++;
-            // The rects come after the spots. A rect light takes the shadow of a point light at its centre.
-            bool is_spot = i >= constants.shadowed_points && (light.flags & POINT_LIGHT_FLAGS_RECT_LIGHT_BIT) == 0u;
-            if (!can_light(light, is_spot, world_position, N))
-                continue;
-
-            mask[taken] = is_spot
-                ? fetch_spot_shadow(constants.shadows, light_id, light, frag_position, world_normal,
-                    light.shadow_map_near_z, frag_coord, view.frame_count)
-                : fetch_point_shadow(constants.shadows, light_id, light, frag_position, world_normal, frag_coord,
-                    view.frame_count);
-        }
-
-        constants.local_light_visibility.Store(pixel, layer, mask);
-    }
+    constants.local_light_visibility.Store(pixel, layer, mask);
 }
 
-// Writes the images where no surface is: each one as no shadow changes it.
-void store_none(SurfaceShadowsConstants constants, uint2 pixel)
-{
-    if (constants.directional_visibility.table != 0u)
-        constants.directional_visibility.Store(pixel, 0u, float4(1.0));
-
-    if (constants.local_light_visibility.table != 0u)
-        constants.local_light_visibility.Store(pixel, 0u, float4(1.0));
-}
-
-// What WriteSurfaceLayers writes at each layer of a pixel: the shadows at the surface.
+// What WriteSurfaceLayers writes at each layer of a pixel: the shadows of the lights at the surface.
 extension SurfaceShadowsConstants : ISurfaceWriter
 {
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
-        // The normal of the G-buffer, and the porous flag that it holds.
-        float4 encoded_normal = normal.Load(int2(pixel), 0);
-        float3 N = DecodeNormal(encoded_normal.xyz);
+        float3 N = DecodeNormal(normal.Load(int2(pixel), 0).xyz);
         float3 world_normal = get_depth_normal(view, this.depth, int2(pixel), depth);
-        uint flags = is_porous_normal_flag(encoded_normal.a) ? MESH_FLAGS_POROUS_BIT : 0u;
-        store_shadows(this, view, pixel, 0u, depth, N, world_normal, flags);
+        store_shadows(this, view, pixel, 0u, depth, N, world_normal);
     }
 
-    void StoreNone(uint2 pixel) { store_none(this, pixel); }
+    // Where no surface is, no light is shadowed.
+    void StoreNone(uint2 pixel) { local_light_visibility.Store(pixel, 0u, float4(1.0)); }
 
     void StoreLayer(GpuView view, uint2 pixel, uint layer, float depth, float3 N, uint mesh_flags)
     {
-        store_shadows(this, view, pixel, layer, depth, N, N, mesh_flags);
+        store_shadows(this, view, pixel, layer, depth, N, N);
     }
 }
 
-// The shadows at each surface of the view: layer 0 for the opaque surface of the pixel, the layers after it for the
-// transparency's layers. The header's x is the constants.
+// The shadows of the lights at each surface of the view: layer 0 for the opaque surface of the pixel, the layers after
+// it for the transparency's layers. The header's x is the constants.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 public void WriteSurfaceShadows(uint3 id : SV_DispatchThreadID)
@@ -184,21 +135,4 @@ public void WriteSurfaceShadows(uint3 id : SV_DispatchThreadID)
     SurfaceShadowsConstants constants = LoadConstants<SurfaceShadowsConstants>();
     GpuView view = LoadConstants<GpuView>(constants.view.id);
     WriteSurfaceLayers(constants, view, constants.depth, constants.layers, id.xy);
-}
-
-// The ShadowMaps.Cascades debug view, over the base colour that the shading draws for it: Bevy's
-// cascade_debug_visualization, as the premultiplied colour of the cascade at each opaque surface. The header's x is
-// the constants.
-[shader("pixel")]
-public float4 DrawCascadesPixel(float4 position : SV_Position) : SV_Target0
-{
-    SurfaceShadowsConstants constants = LoadConstants<SurfaceShadowsConstants>();
-    int2 pixel = int2(position.xy);
-    float depth = constants.depth.Load(pixel, 0).r;
-    if (depth <= 0.0)
-        discard;
-
-    GpuView view = LoadConstants<GpuView>(constants.view.id);
-    float view_z = view.position_world_to_view(get_world_position(view, pixel, depth)).z;
-    return float4(cascade_debug_visualization(float3(0.0), constants.shadows, view_z), CASCADE_OVERLAY_ALPHA);
 }

@@ -20,7 +20,7 @@ import View.View;
 import World.World;
 import Shading.Mesh;
 import DeferredRendering.Shading;
-import DeferredRendering.Failures;
+import World.Failures;
 import DeferredRendering.DepthNormal;
 import DeferredRendering.Lights;
 import DeferredRendering.Layers;
@@ -41,13 +41,12 @@ uint2 GetTileCoordinates(TransparencyConstants list, uint tile)
     return uint2(tile % list.tiles_x, tile / list.tiles_x);
 }
 
-// The most rows that the resolve walks at one pixel.
-static const uint MAX_WALK = 64u;
-
 // The bit of the row's flags byte for the attenuation, beside the mesh flags' bits of DeferredRendering/Layers.slang.
 static const uint ROW_ATTENUATION_BIT = 1u << 3u;
 
-// The most index of refraction that a row holds; 1 is the least.
+// The most index of refraction that a row holds; 1 is the least. It is the range of the row's 8 bits for the index, a
+// step of 0.008, and not a value of the source: Bevy keeps the material's index as a float. It holds the index of each
+// common transparent solid, such as glass at 1.5 and diamond at 2.42.
 static const float MAX_IOR = 3.0;
 
 uint PackUnorm4(float4 v)
@@ -242,7 +241,8 @@ bool ResolvePixel(TransparencyConstants list, uint2 pixel)
     float far_depth = 0.0;
     uint count = 0u;
     uint head = list.heads.Load<uint>(screen * 4u);
-    for (uint walk = 0u; head != 0u && walk < MAX_WALK; walk++)
+    // The whole list, as Bevy's resolve walks it: each row's next is a row that the same frame appended before it.
+    while (head != 0u)
     {
         uint next = list.rows.Load<uint>((head - 1u) * ROW_BYTES + 28u);
         // A larger reverse depth is nearer.

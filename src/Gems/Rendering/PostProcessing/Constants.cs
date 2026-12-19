@@ -75,5 +75,4 @@ internal record struct TonemappingConstants
     public uint Lut;
     public uint Display;
     public float BloomConstant;
-    public Vector3 Black;
 }

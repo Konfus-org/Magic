@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Magic.DeferredRendering;
-using Magic.GpuCulling;
+using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Resources;
@@ -22,29 +22,20 @@ namespace Magic.SkyOcclusion;
 /// </summary>
 /// <remarks>
 /// The talk renders the depth from above offline, for a static world. Here it is drawn around the camera, through the
-/// culling, as the sun's cascades are, and drawn again when the camera moves <see cref="RedrawDistance"/> from where
+/// culling, as the sun's cascades are, and drawn again when the camera moves
+/// <see cref="SkyOcclusionSettings.RedrawDistance"/> from where
 /// it was drawn, when the world's instances are replaced or change in count, when an instance moves within the map,
 /// or when the render graph tells that the map does not hold its heights, such as after a flush. Between redraws the
 /// map keeps its heights, and the views step gives the culling no view. The talk gives no numbers, so they are
-/// Magic's: the size of the map is a setting, the redraw distance a constant here, and the offset along the normal and
-/// the fade constants of <c>SkyOcclusion/Occlusion.slang</c>.
+/// Magic's, in <see cref="SkyOcclusionSettings"/>.
 /// </remarks>
 public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, IRenderFrom<SkyOcclusionInputs>
 {
-    /// <summary>
-    /// The metres over the camera at which the view from above starts. What is higher is drawn at that height.
-    /// </summary>
-    private const float Above = 100;
+    // The strips of rows that a move of an instance bakes the horizons in, and how many of them each frame bakes. The
+    // bake is the dearest pass of a redraw, so a move that redraws the map each frame spends 1/4 of it each frame.
+    private const int BakeStrips = 4;
 
-    /// <summary>
-    /// The metres from the top of the view to its bottom.
-    /// </summary>
-    private const float Depth = 400;
-
-    /// <summary>
-    /// The metres that the camera moves from where the map was last drawn before the map is drawn again.
-    /// </summary>
-    private const float RedrawDistance = 16;
+    private const int BakeStripsPerFrame = 1;
 
     /// <summary>
     /// The stage of the passes that write the sky's visibility of the surfaces: after
@@ -52,6 +43,20 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     /// gem reads their writes, in any order of the gems.
     /// </summary>
     private static readonly RenderStage _visibilityStage = new(80);
+
+    /// <inheritdoc cref="SkyOcclusionSettings.HeightAbove"/>
+    private readonly float _above;
+
+    /// <inheritdoc cref="SkyOcclusionSettings.HeightRange"/>
+    private readonly float _depthRange;
+
+    /// <inheritdoc cref="SkyOcclusionSettings.RedrawDistance"/>
+    private readonly float _redrawDistance;
+
+    /// <summary>
+    /// The metres of the settings that the shaders read, read when the gem is made.
+    /// </summary>
+    private readonly SkyOcclusionConstants _metres;
 
     private readonly SkyOcclusionSettings _settings;
 
@@ -75,6 +80,17 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     internal Renderer(SkyOcclusionSettings settings, Assets assets)
     {
         _settings = settings;
+        _above = settings.HeightAbove;
+        _depthRange = settings.HeightRange;
+        _redrawDistance = settings.RedrawDistance;
+        _metres = new SkyOcclusionConstants
+        {
+            NormalOffset = settings.NormalOffset,
+            Falloff = settings.Falloff,
+            UnderBias = settings.UnderBias,
+            HorizonReach = settings.HorizonReach,
+            OwnSlopeLeastUp = settings.OwnSlopeLeastUp,
+        };
         _depthShaders = new DepthShaders(
             assets,
             ShaderEntry.Create(assets, "SkyOcclusion/DrawHeights", "DrawHeightVertex", ShaderStage.Vertex)
@@ -102,22 +118,19 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         Vector3 camera = input.View.Matrices.Position;
         GpuWorld world = input.World;
         // An instance that moved outside the map leaves its heights as they are.
-        if (world.MovedVersion != state.MovedVersion)
+        if (world.TakeMoves(ref state.MovedVersion, out bool isPlaceKnown))
         {
-            // The world tells only where the last move was. A move in a frame that this step missed can be anywhere.
-            bool isMoveMissed = world.MovedVersion - state.MovedVersion > 1;
-            state.MovedVersion = world.MovedVersion;
             Vector2 mapMax = state.WorldMin + new Vector2(state.Extent);
             bool isInMap =
                 world.MovedMax.X >= state.WorldMin.X
                 && world.MovedMin.X <= mapMax.X
                 && world.MovedMax.Z >= state.WorldMin.Y
                 && world.MovedMin.Z <= mapMax.Y;
-            if (isMoveMissed || isInMap)
+            if (!isPlaceKnown || isInMap)
                 state.MovesInMap++;
         }
 
-        if (Vector3.Distance(camera, state.DrawnCamera) >= RedrawDistance)
+        if (Vector3.Distance(camera, state.DrawnCamera) >= _redrawDistance)
             state.Recentres++;
 
         state.Map = new DrawnMap(
@@ -134,14 +147,14 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         // A map that is drawn again is centred on the camera, also while its draws wait for a shader.
         state.DrawnCamera = camera;
         Vector2 center = new(MathF.Floor(camera.X / texel) * texel, MathF.Floor(camera.Z / texel) * texel);
-        float top = camera.Y + Above;
+        float top = camera.Y + _above;
 
         // The view looks down: its x is the world's x, its y the world's z and its z down. Row vectors, so the rows of
         // the view's rotation are the world's axes in it.
         Matrix4x4 viewFromWorld = new(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, -center.X, -center.Y, top, 1);
 
         // Orthographic and reversed, as the sun's cascades: 1 at the top, 0 at the bottom.
-        Matrix4x4 clipFromView = new(2 / extent, 0, 0, 0, 0, 2 / extent, 0, 0, 0, 0, -1 / Depth, 0, 0, 0, 1, 1);
+        Matrix4x4 clipFromView = new(2 / extent, 0, 0, 0, 0, 2 / extent, 0, 0, 0, 0, -1 / _depthRange, 0, 0, 0, 1, 1);
         Matrix4x4 clipFromWorld = viewFromWorld * clipFromView;
         state.ViewFromWorld = viewFromWorld;
         state.ClipFromView = clipFromView;
@@ -197,14 +210,39 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             TextureUsages.DepthTarget | TextureUsages.Sampled
         );
         TextureDescription heightMap = new("Sky occlusion heights across", size, size, GpuFormat.R32Sfloat);
-        GpuTexture depth = graph.GetTexture(frame, depthMap);
-        GpuTexture across = graph.GetTexture(frame, heightMap);
-        GpuTexture solidDepth = graph.GetTexture(frame, depthMap with { Name = "Sky occlusion solid depth" });
 
         // The same maps as the views step got in this frame, so the map is stale here when that step gave its view. A
         // capture view gets the maps of its camera's view, which that view drew.
         Maps maps = GetMaps(owner is { } ownerView ? frame.ForView(ownerView) : frame, graph, state.Map);
         bool isRedrawn = maps.IsStale && owner is null;
+
+        // The textures and the buffers of a redraw: a map that is kept asks for none.
+        GpuTexture depth = GpuTexture.None;
+        GpuTexture across = GpuTexture.None;
+        GpuTexture solidDepth = GpuTexture.None;
+        GpuBuffer viewRow = GpuBuffer.None;
+        GpuBuffer drawConstants = GpuBuffer.None;
+        GpuBuffer blurConstants = GpuBuffer.None;
+        GpuBuffer solidBlurConstants = GpuBuffer.None;
+        if (isRedrawn)
+        {
+            depth = graph.GetTexture(frame, depthMap);
+            across = graph.GetTexture(frame, heightMap);
+            solidDepth = graph.GetTexture(frame, depthMap with { Name = "Sky occlusion solid depth" });
+            viewRow = graph.GetBuffer(frame, new BufferDescription("Sky occlusion view", Unsafe.SizeOf<GpuView>()));
+            drawConstants = graph.GetBuffer(
+                frame,
+                new BufferDescription("Sky occlusion draw constants", Unsafe.SizeOf<DrawConstants>())
+            );
+            blurConstants = graph.GetBuffer(
+                frame,
+                new BufferDescription("Sky occlusion blur constants", Unsafe.SizeOf<BlurHeightsConstants>())
+            );
+            solidBlurConstants = graph.GetBuffer(
+                frame,
+                new BufferDescription("Sky occlusion solid blur constants", Unsafe.SizeOf<BlurHeightsConstants>())
+            );
+        }
         GpuTexture heights = maps.Heights;
         GpuTexture solidHeights = maps.SolidHeights;
         GpuTexture rawSolidHeights = maps.RawSolidHeights;
@@ -218,23 +256,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             frame,
             new TextureDescription("Sky occlusion screen visibility", screenWidth, screenHeight, GpuFormat.R16G16Sfloat)
         );
-        GpuBuffer viewRow = graph.GetBuffer(
-            frame,
-            new BufferDescription("Sky occlusion view", Unsafe.SizeOf<GpuView>())
-        );
-        GpuBuffer drawConstants = graph.GetBuffer(
-            frame,
-            new BufferDescription("Sky occlusion draw constants", Unsafe.SizeOf<DrawConstants>())
-        );
-        GpuBuffer blurConstants = graph.GetBuffer(
-            frame,
-            new BufferDescription("Sky occlusion blur constants", Unsafe.SizeOf<BlurHeightsConstants>())
-        );
-        GpuBuffer solidBlurConstants = graph.GetBuffer(
-            frame,
-            new BufferDescription("Sky occlusion solid blur constants", Unsafe.SizeOf<BlurHeightsConstants>())
-        );
-        SkyOcclusionConstants occlusion = new()
+        SkyOcclusionConstants occlusion = _metres with
         {
             Heights = heights.Id,
             SolidHeights = solidHeights.Id,
@@ -286,7 +308,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                 Raw = 0,
                 Size = (uint)size,
                 Top = state.Top,
-                DepthRange = Depth,
+                DepthRange = _depthRange,
             };
             BlurHeightsConstants solidBlur = blur with
             {
@@ -324,16 +346,40 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             DrawHeights(graph, input, solidDepth, viewRow, drawConstants, true);
             Blur(graph, solidBlurConstants, solidDepth, across, solidHeights, rawSolidHeights, size);
             // The horizons of each texel in the open, which a point in the open reads in place of a march of its own.
-            graph
-                .Compute(
-                    "Sky occlusion horizons",
-                    _bakeHorizons,
-                    new GpuConstants(occlusionConstants.Id),
-                    DeferredStage.Lighting
-                )
-                .Reads(occlusionConstants, rawSolidHeights)
-                .Writes(horizonsFirst, horizonsLast)
-                .DispatchOver(size, size);
+            // A map that is new or moved bakes them all now. The heights of a move of an instance leave them old, and
+            // the strips below bake them again, one in each frame.
+            if (maps.AreHorizonsStale)
+            {
+                BakeHorizons(graph, occlusionConstants, rawSolidHeights, horizonsFirst, horizonsLast, 0, size);
+                state.OldStrips = 0;
+            }
+            else
+            {
+                state.OldStrips = (1u << BakeStrips) - 1;
+            }
+        }
+
+        for (int baked = 0; owner is null && baked < BakeStripsPerFrame && state.OldStrips != 0; baked++)
+        {
+            int strip = state.NextStrip;
+            while ((state.OldStrips & (1u << strip)) == 0)
+            {
+                strip = (strip + 1) % BakeStrips;
+            }
+
+            int rows = (size + BakeStrips - 1) / BakeStrips;
+            int first = strip * rows;
+            BakeHorizons(
+                graph,
+                occlusionConstants,
+                rawSolidHeights,
+                horizonsFirst,
+                horizonsLast,
+                first,
+                Math.Min(rows, size - first)
+            );
+            state.OldStrips &= ~(1u << strip);
+            state.NextStrip = (strip + 1) % BakeStrips;
         }
 
         if (owner is null)
@@ -374,6 +420,27 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             .Writes(image)
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
+
+    // Bakes the horizons of the rows from first on, as many as rows.
+    private void BakeHorizons(
+        RenderGraph graph,
+        GpuBuffer occlusionConstants,
+        GpuTexture rawSolidHeights,
+        GpuTexture horizonsFirst,
+        GpuTexture horizonsLast,
+        int first,
+        int rows
+    ) =>
+        graph
+            .Compute(
+                "Sky occlusion horizons",
+                _bakeHorizons,
+                new GpuConstants(occlusionConstants.Id, (uint)first),
+                DeferredStage.Lighting
+            )
+            .Reads(occlusionConstants, rawSolidHeights)
+            .Writes(horizonsFirst, horizonsLast)
+            .DispatchOver(_settings.Size, rows);
 
     /// <summary>
     /// Turns a depth from above into world heights, and blurs them along x and then along y. The pass along x also
@@ -495,14 +562,19 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             },
             map
         );
-        Kept<GpuTexture> horizonsFirst = graph.GetKept(frame, horizonMap, map);
+        // The horizons do not depend on the count of the moves: a move bakes them again in strips (the draw step).
+        DrawnMap horizonKey = map with
+        {
+            MovesInMap = 0,
+        };
+        Kept<GpuTexture> horizonsFirst = graph.GetKept(frame, horizonMap, horizonKey);
         Kept<GpuTexture> horizonsLast = graph.GetKept(
             frame,
             horizonMap with
             {
                 Name = "Sky occlusion horizons last",
             },
-            map
+            horizonKey
         );
 
         return new Maps(
@@ -515,7 +587,8 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
                 || solidHeights.IsStale
                 || rawSolidHeights.IsStale
                 || horizonsFirst.IsStale
-                || horizonsLast.IsStale
+                || horizonsLast.IsStale,
+            horizonsFirst.IsStale || horizonsLast.IsStale
         );
     }
 
@@ -552,7 +625,8 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         GpuTexture RawSolidHeights,
         GpuTexture HorizonsFirst,
         GpuTexture HorizonsLast,
-        bool IsStale
+        bool IsStale,
+        bool AreHorizonsStale
     );
 
     /// <summary>
@@ -596,7 +670,8 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         public Vector3 DrawnCamera;
 
         /// <summary>
-        /// Counts the times that the camera moved <see cref="RedrawDistance"/> from <see cref="DrawnCamera"/>.
+        /// Counts the times that the camera moved <see cref="SkyOcclusionSettings.RedrawDistance"/> from
+        /// <see cref="DrawnCamera"/>.
         /// </summary>
         public uint Recentres;
 
@@ -609,6 +684,11 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         /// Counts the frames in which an instance moved within the map.
         /// </summary>
         public uint MovesInMap;
+
+        // The strips of horizons that the heights of a move left old, and where the next frame looks for one to bake.
+        public uint OldStrips;
+
+        public int NextStrip;
     }
 }
 

@@ -14,6 +14,8 @@ namespace Magic.VulkanGraphics.Pipelines;
 /// Builds, holds and frees the pipelines.
 /// </summary>
 /// <remarks>
+/// A draw pipeline builds on a worker, so the set of held pipelines is under a lock.
+///
 /// Each pipeline has the heap's one layout. A graphics pipeline takes no vertex layout, because the vertex entry
 /// reads the vertices from the heap. Viewport and scissor are commands. The pipelines build with no pipeline cache of
 /// Magic's: the driver keeps its own on the disk, and a cache of Magic's held all that it ever built in memory.
@@ -31,7 +33,16 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     /// <summary>
     /// How many pipelines it holds.
     /// </summary>
-    public int Count => _held.Count;
+    public int Count
+    {
+        get
+        {
+            lock (_held)
+            {
+                return _held.Count;
+            }
+        }
+    }
 
     /// <summary>
     /// Builds the pipeline of the compute entry <paramref name="compute"/>, named <paramref name="name"/> for the
@@ -184,7 +195,13 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     /// <summary>
     /// Takes a pipeline out, to free after the frames in flight are done with it.
     /// </summary>
-    public void Remove(VulkanPipeline pipeline) => _held.Remove(pipeline);
+    public void Remove(VulkanPipeline pipeline)
+    {
+        lock (_held)
+        {
+            _held.Remove(pipeline);
+        }
+    }
 
     /// <summary>
     /// Frees a removed pipeline that no frame uses.
@@ -205,7 +222,10 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     private VulkanPipeline Add(VkPipeline pipeline, VkPipelineBindPoint bindPoint)
     {
         VulkanPipeline made = new() { Pipeline = pipeline, BindPoint = bindPoint };
-        _held.Add(made);
+        lock (_held)
+        {
+            _held.Add(made);
+        }
 
         return made;
     }

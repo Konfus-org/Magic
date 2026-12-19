@@ -12,8 +12,7 @@ namespace Magic.Graphics.Worlds;
 /// <param name="IsDoubleSided">Whether its back faces draw too.</param>
 /// <param name="CastsShadows">Whether it draws into the shadow maps.</param>
 /// <param name="FirstDraw">The index of its first draw in each list of draws.</param>
-/// <param name="MaxDraws">Its draws: its draw groups times <see cref="GpuWorld.MaxLevels"/>, one for each level of
-/// detail of each mesh.</param>
+/// <param name="MaxDraws">Its draws: one for each level of detail of the mesh of each of its draw groups.</param>
 public readonly record struct DrawBatch(
     ShaderTypeArgument Material,
     BatchPhase Phase,

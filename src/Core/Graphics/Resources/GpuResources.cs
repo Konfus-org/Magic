@@ -26,14 +26,15 @@ namespace Magic.Graphics.Resources;
 internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph graph)
 {
     /// <summary>
-    /// The frames in a row that a copy of an asset on the GPU, such as a model, a texture or a material's row, can go
-    /// unasked for before it unloads.
+    /// The seconds that a copy of an asset on the GPU, such as a model, a texture or a material's row, can go unasked
+    /// for before it unloads.
     /// </summary>
     /// <remarks>
-    /// It is long, so that an asset that leaves the view for a moment does not load again. What asks for an asset
-    /// counts the frames in which it could ask.
+    /// It is long, so that an asset that leaves the view for a moment does not load again. It counts seconds and not
+    /// frames, so that it is as long at each frame rate: it was 600 frames, meant as about ten seconds at 60 frames a
+    /// second, as the twin count of the pipelines in the GPU provider says.
     /// </remarks>
-    public const uint AssetUnusedFrames = 600;
+    public const double AssetUnusedSec = 10;
 
     // The frames in a row that a named resource can go unasked for before it is destroyed. They are the frames in
     // which each step could ask.
@@ -103,35 +104,15 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     public TextureDescription GetDescription(GpuTexture texture) => api.GetDescription(texture);
 
     /// <summary>
-    /// Gets the texture of the frame's view under the description's name, made on the first ask.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// While the description stays the same, each ask gives the same texture, so its contents carry from frame to
-    /// frame. A changed description makes a new texture and destroys the old one. A texture that no frame asked for in
-    /// a few frames is destroyed. Ask in each frame that uses it. The heap id is known at once, to write into
-    /// constants. Each view of the frame has its own texture under the name
-    /// (<see cref="RenderFrame.ForAllViews"/>).
-    /// </para>
-    /// <para>
-    /// When the texture was not made, the ask gives no texture and tells <paramref name="frame"/> that the gem of the
-    /// step lacks a resource. A later ask of the step still keeps what it asks for. So a step makes its asks, reads
-    /// <see cref="RenderFrame.LacksResource"/> one time, and returns when it is true.
-    /// </para>
-    /// </remarks>
-    public GpuTexture GetTexture(in RenderFrame frame, in TextureDescription description) =>
-        Take(frame, GetTexture(description, frame.View));
-
-    /// <summary>
     /// Gets the transient texture of the frame's view under the description's name: a texture that lives inside the
-    /// frame. A failure is told as <see cref="GetTexture(in RenderFrame, in TextureDescription)"/> tells it.
+    /// frame. A failure is told as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/> tells it.
     /// </summary>
     /// <remarks>
     /// <para>
     /// Its contents do not carry from frame to frame, so each frame's first pass that uses it writes it, or draws into
     /// it with <see cref="TargetLoad.Clear"/> or <see cref="TargetLoad.Discard"/>. Its memory is shared with other
     /// transient textures whose passes do not overlap with its own, so a texture that a later frame reads, such as a
-    /// history, is a <see cref="GetTexture(in RenderFrame, in TextureDescription)"/> texture.
+    /// history, is one that stays (<see cref="RenderGraph.GetPrevious"/>).
     /// </para>
     /// <para>
     /// The heap id is known at once, to write into constants. It can differ from frame to frame, so ask in each frame
@@ -142,11 +123,21 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         Take(frame, GetTransientTexture(description, frame.View));
 
     /// <summary>
-    /// Gets the buffer of the frame's view under the description's name. It is kept, and a failure is told, as
-    /// <see cref="GetTexture(in RenderFrame, in TextureDescription)"/> does for a texture.
+    /// Gets the buffer of the frame's view under the description's name, made on the first ask.
     /// </summary>
     /// <remarks>
-    /// When only the size changes, the new buffer gets as much of the old contents as fits, before the frame's passes.
+    /// <para>
+    /// While the description stays the same, each ask gives the same buffer, so its contents carry from frame to frame.
+    /// A changed description makes a new buffer and destroys the old one. When only the size changes, the new buffer
+    /// gets as much of the old contents as fits, before the frame's passes. A buffer that no frame asked for in a few
+    /// frames is destroyed. Ask in each frame that uses it. The heap id is known at once, to write into constants. Each
+    /// view of the frame has its own buffer under the name (<see cref="RenderFrame.ForAllViews"/>).
+    /// </para>
+    /// <para>
+    /// When the buffer was not made, the ask gives no buffer and tells <paramref name="frame"/> that the gem of the step
+    /// lacks a resource. A later ask of the step still keeps what it asks for. So a step makes its asks, reads
+    /// <see cref="RenderFrame.LacksResource"/> one time, and returns when it is true.
+    /// </para>
     /// </remarks>
     public GpuBuffer GetBuffer(in RenderFrame frame, in BufferDescription description) =>
         Take(frame, GetBuffer(description, frame.View));
@@ -154,7 +145,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// <summary>
     /// Gets the sampler for <paramref name="description"/>: the same one for each ask with the same description, in
     /// each view. It lives until the GPU provider shuts down. A failure is told, as
-    /// <see cref="GetTexture(in RenderFrame, in TextureDescription)"/> does for a texture.
+    /// <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/> tells it.
     /// </summary>
     public GpuSampler GetSampler(in RenderFrame frame, in SamplerDescription description) =>
         Take(frame, GetSampler(description));
@@ -163,7 +154,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// Gets the buffer <paramref name="name"/> of the frame's view with <paramref name="constants"/> in it: the
     /// constants of a pass.
     /// </summary>
-    /// <returns>No buffer on a failure, as <see cref="GetTexture(in RenderFrame, in TextureDescription)"/>.</returns>
+    /// <returns>No buffer on a failure, as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/>.</returns>
     public GpuBuffer GetConstants<T>(in RenderFrame frame, string name, in T constants)
         where T : unmanaged
     {
@@ -176,7 +167,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// Gets the buffer <paramref name="name"/> of the frame's view with <paramref name="rows"/> in it. The buffer
     /// grows to hold them. No rows give no buffer.
     /// </summary>
-    /// <returns>No buffer on a failure, as <see cref="GetTexture(in RenderFrame, in TextureDescription)"/>.</returns>
+    /// <returns>No buffer on a failure, as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/>.</returns>
     public GpuBuffer GetRows<T>(in RenderFrame frame, string name, ReadOnlySpan<T> rows)
         where T : unmanaged
     {
@@ -505,6 +496,8 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     }
 
     // Gets room in the frame's upload ring for bytes that go into the buffer. The caller records the copy.
+    internal bool IsLeftOut(in GpuPass pass) => api.IsLeftOut(pass);
+
     internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_bufferUploads, to.Id, bytes, false);
 
     // The uploads, with the choice that a stream of the world makes: with isAlone, a dropped upload is told and does

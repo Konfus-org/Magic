@@ -27,12 +27,6 @@ internal record struct GpuVolume
     /// </summary>
     public uint Shape;
 
-    public uint Pad0;
-
-    public uint Pad1;
-
-    public uint Pad2;
-
     /// <summary>
     /// The volume that holds every point, with a weight of 1.
     /// </summary>

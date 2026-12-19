@@ -9,7 +9,26 @@ public readonly record struct GpuRenderTargets
 {
     public GpuRenderTargets() { }
 
+    /// <summary>
+    /// The colour targets, when there is more than one. A pass that draws into one target sets <see cref="Color"/>
+    /// instead: it makes no array.
+    /// </summary>
     public ImmutableArray<GpuTarget> Colors { get; init; } = [];
 
+    /// <summary>
+    /// The only colour target of the pass, or none. A pass sets this or <see cref="Colors"/>, not both.
+    /// </summary>
+    public GpuTarget? Color { get; init; }
+
+    /// <summary>
+    /// How many colour targets the pass has.
+    /// </summary>
+    public int ColorCount => Color is null ? Colors.Length : 1;
+
     public GpuTarget? Depth { get; init; }
+
+    /// <summary>
+    /// The colour target at <paramref name="index"/>, below <see cref="ColorCount"/>.
+    /// </summary>
+    public GpuTarget ColorAt(int index) => Color is { } only ? only : Colors[index];
 }

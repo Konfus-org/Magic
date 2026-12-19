@@ -17,5 +17,10 @@ internal sealed class VulkanShader
 
     public VulkanPipeline? Pipeline { get; set; }
 
+    /// <summary>
+    /// How many draw pipelines of this pixel shader a worker builds.
+    /// </summary>
+    public int BuildingPipelines { get; set; }
+
     public (uint X, uint Y, uint Z) GroupSize { get; set; }
 }

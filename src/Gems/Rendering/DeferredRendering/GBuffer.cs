@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Magic.Graphics.Api;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
@@ -72,26 +73,68 @@ public readonly record struct GBuffer
     public GpuBuffer Layers { get; init; }
 
     /// <summary>
+    /// The colour targets of a pass that draws over <see cref="Final"/> and keeps what it holds.
+    /// </summary>
+    public required ImmutableArray<GpuTarget> FinalTargets { get; init; }
+
+    /// <summary>
     /// The tiles of the transparency's layers, which the light of the layers draws from, or none when the view has no
     /// transparent surface.
     /// </summary>
     internal GpuBuffer LayerTiles { get; init; }
 
     /// <summary>
+    /// The colour targets of a pass that clears <see cref="Final"/> and draws into it.
+    /// </summary>
+    internal ImmutableArray<GpuTarget> ClearedFinalTargets { get; init; }
+
+    /// <summary>
+    /// The colour targets of <see cref="GetTargets"/> that keep what they hold.
+    /// </summary>
+    internal ImmutableArray<GpuTarget> KeptSurfaceTargets { get; init; }
+
+    /// <summary>
+    /// The colour targets of <see cref="GetTargets"/> that are cleared.
+    /// </summary>
+    internal ImmutableArray<GpuTarget> ClearedSurfaceTargets { get; init; }
+
+    /// <summary>
     /// The targets of a pass that draws surfaces into the G-buffer: the targets of <c>PrepassTargets</c> of
     /// <c>DeferredRendering/GBuffer.slang</c>, in its order, and the depth.
     /// </summary>
-    public GpuRenderTargets GetTargets(TargetLoad load) =>
-        new()
+    /// <exception cref="ArgumentOutOfRangeException">When <paramref name="load"/> is not Keep or Clear.</exception>
+    public GpuRenderTargets GetTargets(TargetLoad load)
+    {
+        if (load is not (TargetLoad.Keep or TargetLoad.Clear))
+            throw new ArgumentOutOfRangeException(nameof(load), load, "A surface pass keeps or clears its targets.");
+
+        return new GpuRenderTargets
         {
-            Colors =
-            [
-                new GpuTarget { Texture = Normal, Load = load },
-                new GpuTarget { Texture = Motion, Load = load },
-                new GpuTarget { Texture = Albedo, Load = load },
-                new GpuTarget { Texture = Metallic, Load = load },
-                new GpuTarget { Texture = Emission, Load = load },
-            ],
+            Colors = load == TargetLoad.Clear ? ClearedSurfaceTargets : KeptSurfaceTargets,
             Depth = new GpuTarget { Texture = Depth, Load = load },
         };
+    }
+
+    /// <summary>
+    /// The colour targets of a pass that draws surfaces into the G-buffer, with the load <paramref name="load"/>: the
+    /// targets of <c>PrepassTargets</c> of <c>DeferredRendering/GBuffer.slang</c>, in its order.
+    /// </summary>
+    internal static ReadOnlySpan<GpuTarget> GetSurfaceTargets(
+        Span<GpuTarget> targets,
+        GpuTexture normal,
+        GpuTexture motion,
+        GpuTexture albedo,
+        GpuTexture metallic,
+        GpuTexture emission,
+        TargetLoad load
+    )
+    {
+        targets[0] = new GpuTarget { Texture = normal, Load = load };
+        targets[1] = new GpuTarget { Texture = motion, Load = load };
+        targets[2] = new GpuTarget { Texture = albedo, Load = load };
+        targets[3] = new GpuTarget { Texture = metallic, Load = load };
+        targets[4] = new GpuTarget { Texture = emission, Load = load };
+
+        return targets[..5];
+    }
 }

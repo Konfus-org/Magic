@@ -1,6 +1,6 @@
 // The normal of a surface of the view from the depths around its pixel: XeGTAO_CalculateEdges, XeGTAO_CalculateNormal
 // and XeGTAO_ComputeViewspaceNormal of Intel XeGTAO, Source/Rendering/Shaders/XeGTAO.hlsli, commit
-// e7698f874e90f2516fca26c696ec3cd2c70e505a, Copyright (C) 2016-2021 Intel Corporation, MIT (THIRD-PARTY-NOTICES.md).
+// a5b1686c7ea37788eeb3576b5be47f7c03db532c, Copyright (C) 2016-2021 Intel Corporation, MIT (THIRD-PARTY-NOTICES.md).
 // The prepass keeps only the normal of the normal map. A pass that needs the normal of the surface itself takes it
 // from here.
 //

@@ -15,31 +15,34 @@ internal readonly record struct Reflection(ImmutableArray<ShaderField> Fields, l
 {
     /// <summary>
     /// Reads with <paramref name="read"/> the type <paramref name="typeName"/> in the module at
-    /// <paramref name="typePath"/>, or why not.
+    /// <paramref name="typePath"/>, loaded into the worker's session at <paramref name="optimization"/>, or why not.
     /// </summary>
     /// <remarks>
     /// <paramref name="read"/> gets the module's layout and the type, which both stay alive with the worker's session.
     /// </remarks>
     public static unsafe Result<Reflection> Read(
         SlangWorker worker,
+        ShaderOptimization optimization,
         ImmutableArray<SlangModule> modules,
         string typePath,
         string typeName,
         Func<nint, nint, Reflection> read
     )
     {
-        // A struct's layout is the same at any level, so reflection compiles at the quickest.
-        Result<LoadedSession> loaded = worker.LoadModules(ShaderOptimization.None, modules);
+        Result<LoadedSession> loaded = worker.LoadModules(optimization, modules);
         if (!loaded.Ok)
             return Result.Failure(loaded.Error);
 
         void* diagnostics = null;
         void* layout = Slang.GetLayout((void*)loaded.Value.Modules[typePath].Module, 0, &diagnostics);
-        Slang.TakeDiagnostics(ref diagnostics);
+        string messages = Slang.TakeDiagnostics(ref diagnostics);
+        if (layout == null)
+            return Result.Failure($"{typePath} has no layout to reflect:\n{messages}");
+
         void* type;
         fixed (byte* named = CString.ToBytes(typeName))
         {
-            type = layout == null ? null : Slang.spReflection_FindTypeByName(layout, named);
+            type = Slang.spReflection_FindTypeByName(layout, named);
         }
 
         if (type == null)

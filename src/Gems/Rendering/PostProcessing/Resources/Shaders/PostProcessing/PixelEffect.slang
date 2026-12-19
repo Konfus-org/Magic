@@ -22,15 +22,13 @@ public struct PixelEffectConstants
     public float weight;
 }
 
-static const uint ConstantsBytes = 24u;
-
 [shader("compute")]
 [numthreads(8, 8, 1)]
 public void ApplyPixelEffect<TEffect : IPixelEffect>(uint3 id : SV_DispatchThreadID)
 {
     GpuConstants header = GetPassHeader();
-    BufferRef rows = { header.x };
-    PixelEffectConstants constants = rows.Load<PixelEffectConstants>(header.y * ConstantsBytes);
+    ArrayRef<PixelEffectConstants> rows = { header.x };
+    PixelEffectConstants constants = rows[header.y];
     StorageRef destination = { constants.destination, 0u };
     uint2 size = destination.GetSize();
     if (any(id.xy >= size))

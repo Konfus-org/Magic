@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using Magic.GpuCulling;
+using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
@@ -40,13 +40,15 @@ public sealed class Renderer
 
     private readonly RoomLight _roomLight;
 
+    private readonly TargetLists _targetLists = new();
+
     internal Renderer(DeferredRenderingSettings settings, Assets assets)
     {
         _roomLight = new RoomLight(assets);
-        _lightRows = new LightRows();
+        _lightRows = new LightRows(settings);
         _transparency = new Transparency(assets);
         _prepass = new Prepass(assets);
-        _lighting = new Lighting(assets, settings);
+        _lighting = new Lighting(assets);
     }
 
     /// <summary>
@@ -79,29 +81,50 @@ public sealed class Renderer
             TextureUsages.ColorTarget | TextureUsages.Sampled
         );
         TextureDescription colour = target with { Format = GpuFormat.R8G8B8A8Unorm };
+        GpuTexture normal = graph.GetTexture(frame, target);
+        GpuTexture motion = graph.GetTexture(frame, target with { Name = "Motion", Format = GpuFormat.R16G16Sfloat });
+        GpuTexture albedo = graph.GetTexture(frame, colour with { Name = "Albedo" });
+        GpuTexture metallic = graph.GetTexture(frame, colour with { Name = "Metallic" });
+        GpuTexture emission = graph.GetTexture(
+            frame,
+            target with
+            {
+                Name = "Emission",
+                Format = GpuFormat.R16G16B16A16Sfloat,
+            }
+        );
+        GpuTexture final = graph.GetTexture(
+            frame,
+            target with
+            {
+                Name = "Final",
+                Format = GpuFormat.R16G16B16A16Sfloat,
+                Usage = target.Usage | TextureUsages.Storage | TextureUsages.CopySource,
+            }
+        );
+        // The lists of targets are kept from frame to frame, so that a frame makes none.
+        Span<GpuTarget> surfaces = stackalloc GpuTarget[5];
         GBuffer gbuffer = new()
         {
             View = view,
-            Normal = graph.GetTexture(frame, target),
-            Motion = graph.GetTexture(frame, target with { Name = "Motion", Format = GpuFormat.R16G16Sfloat }),
-            Albedo = graph.GetTexture(frame, colour with { Name = "Albedo" }),
-            Metallic = graph.GetTexture(frame, colour with { Name = "Metallic" }),
-            Emission = graph.GetTexture(
-                frame,
-                target with
-                {
-                    Name = "Emission",
-                    Format = GpuFormat.R16G16B16A16Sfloat,
-                }
+            Normal = normal,
+            Motion = motion,
+            Albedo = albedo,
+            Metallic = metallic,
+            Emission = emission,
+            Final = final,
+            FinalTargets = _targetLists.Get(frame.Index, [new GpuTarget { Texture = final }]),
+            ClearedFinalTargets = _targetLists.Get(
+                frame.Index,
+                [new GpuTarget { Texture = final, Load = TargetLoad.Clear }]
             ),
-            Final = graph.GetTexture(
-                frame,
-                target with
-                {
-                    Name = "Final",
-                    Format = GpuFormat.R16G16B16A16Sfloat,
-                    Usage = target.Usage | TextureUsages.Storage | TextureUsages.CopySource,
-                }
+            KeptSurfaceTargets = _targetLists.Get(
+                frame.Index,
+                GBuffer.GetSurfaceTargets(surfaces, normal, motion, albedo, metallic, emission, TargetLoad.Keep)
+            ),
+            ClearedSurfaceTargets = _targetLists.Get(
+                frame.Index,
+                GBuffer.GetSurfaceTargets(surfaces, normal, motion, albedo, metallic, emission, TargetLoad.Clear)
             ),
         };
         ShadingConstants row = GetConstants(frame, view, input.World, input.Draws);
@@ -142,8 +165,9 @@ public sealed class Renderer
         // The room light of the next frame, from all that the shading drew.
         _roomLight.Measure(frame, graph, view, gbuffer.Final);
 
-        // A debug view of data shows as it is: the motion of the prepass, or what the shading drew in place of the
-        // light. A debug view of light goes through the post effects as the picture does.
+        // A debug view of data shows as it is: the motion of the prepass, the layer count that the transparency drew
+        // over the picture, or what the shading drew in place of the light. A debug view of light goes through the
+        // post effects as the picture does.
         Picture picture = new(gbuffer.Final, view.Size);
 
         return frame.DebugView switch
@@ -153,6 +177,11 @@ public sealed class Renderer
             {
                 Display = gbuffer.Motion,
                 Mode = OutputMode.Motion,
+            },
+            { } shown when shown == DeferredDebugViews.LayerCount => picture with
+            {
+                Display = gbuffer.Final,
+                Mode = OutputMode.Display,
             },
             _ => picture,
         };

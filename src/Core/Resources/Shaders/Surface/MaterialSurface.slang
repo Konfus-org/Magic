@@ -86,7 +86,8 @@ public struct GpuMaterialProperties
     public float4 attenuation_color;
 }
 
-public static const uint MATERIAL_PROPERTIES_BYTES = 48u;
+// The twin of PropertiesBytes in GpuMaterials.cs, which takes the size of the C# twin.
+public static const uint MATERIAL_PROPERTIES_BYTES = sizeof(GpuMaterialProperties);
 
 // The surface of a material's SurfaceOutputs, as Bevy's pbr_input_from_standard_material fills a StandardMaterial from
 // its bindings.

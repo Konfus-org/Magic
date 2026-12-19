@@ -71,12 +71,6 @@ public struct BufferRef
         heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].InterlockedMin(offset, value);
     }
 
-    // Sets the bits of value in the word at offset.
-    public void InterlockedOr(uint offset, uint value)
-    {
-        heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].InterlockedOr(offset, value);
-    }
-
     // How many bytes the buffer holds.
     public property uint size
     {

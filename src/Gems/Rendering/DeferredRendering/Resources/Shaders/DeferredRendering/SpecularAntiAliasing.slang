@@ -7,8 +7,10 @@
 // - Tokuyoshi and Kaplanyan 2019, "Improved Geometric Specular Antialiasing".
 //
 // Changes from the source: the variance and the threshold are Filament's defaults (MaterialBuilder.h), not material
-// parameters. Filament's derivativesScale, which corrects for a picture drawn at a scaled resolution, is left out:
-// Magic's views have no such scale, so it is 1.
+// parameters. Filament's frameUniforms.derivativesScale is a parameter, the view's render scale
+// (GpuView.render_scale): FRenderer::prepareUpscaler in filament/src/details/Renderer.cpp (main, commit 3cd45c52) sets
+// it to 1 / the upscaling of the TAA. Magic also applies it to a render scale with no TAA, as the comment of the source
+// at its use says ("DSR and TAAx4").
 module "DeferredRendering/SpecularAntiAliasing";
 
 // Filament's default _specularAntiAliasingVariance: the screen-space variance of the filter kernel.
@@ -18,12 +20,15 @@ static const float SPECULAR_ANTI_ALIASING_VARIANCE = 0.15;
 static const float SPECULAR_ANTI_ALIASING_THRESHOLD = 0.2;
 
 // Filament's computeKernelRoughness, from the geometric normal in the world.
-public float compute_kernel_roughness(float3 world_normal)
+public float compute_kernel_roughness(float3 world_normal, float2 derivatives_scale)
 {
     float3 du = ddx(world_normal);
     float3 dv = ddy(world_normal);
 
-    float variance = SPECULAR_ANTI_ALIASING_VARIANCE * (dot(du, du) + dot(dv, dv));
+    // The specular AA factor that corrects for the resolution scaling: the derivatives of a pixel that the view draws
+    // at a smaller size, scaled to a pixel of the output.
+    float variance = SPECULAR_ANTI_ALIASING_VARIANCE
+                     * dot(float2(dot(du, du), dot(dv, dv)), derivatives_scale * derivatives_scale);
     return min(2.0 * variance, SPECULAR_ANTI_ALIASING_THRESHOLD);
 }
 

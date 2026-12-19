@@ -103,7 +103,7 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
         );
         ViewHistory previous = isReset ? current : history;
         // Bevy's Exposure::exposure: what the light is multiplied by at the EV100.
-        float exposure = MathF.Pow(2, -settings.Ev100) / 1.2f;
+        float exposure = MathF.Pow(2, -settings.Exposure) / 1.2f;
         GpuView row = new()
         {
             ClipFromWorld = clipFromWorld,
@@ -124,6 +124,8 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             Jitter = jitter,
             MipBias = mipBias,
             FrameCount = frameCount,
+            RenderScale = scale,
+            IsLightView = 0,
         };
         _histories[frame.View] = current;
         GpuBuffer view = gpu.GetConstants(frame, "View", row);
@@ -147,19 +149,17 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
     }
 
     /// <summary>
-    /// The size of the picture: the setting's, or the window's, or 1280 by 720 without a window.
+    /// The size of the picture: the setting's, or the window's, or 1280 by 720 without a window
+    /// (<see cref="ViewSettings.GetWindowPictureSize"/>).
     /// </summary>
     private Size GetWindowSize()
     {
-        if (settings.Resolution.Width > 0 && settings.Resolution.Height > 0)
-            return settings.Resolution;
-
         if (gpu.WindowTarget.IsNone)
-            return new Size(1280, 720);
+            return settings.GetWindowPictureSize(null);
 
         TextureDescription window = gpu.GetDescription(gpu.WindowTarget);
 
-        return new Size(window.Width, window.Height);
+        return settings.GetWindowPictureSize(new Size(window.Width, window.Height));
     }
 
     private float GetRenderScale(Size output)
@@ -299,12 +299,12 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             Matrix4x4.Invert(worldFromCamera, out Matrix4x4 viewFromWorld);
             Matrix4x4.Invert(viewFromWorld, out Matrix4x4 worldFromView);
 
-            // Bevy's perspective_infinite_reverse_rh turned to Magic's left-handed space, with row vectors: depth is
-            // 1 at the near plane and 0 at infinity.
             float fieldOfView = Camera.FieldOfView * (MathF.PI / 180);
-            float f = 1 / MathF.Tan(fieldOfView * 0.5f);
-            float aspect = size.Width / (float)size.Height;
-            Matrix4x4 clipFromView = new(f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, 0, 1, 0, 0, Camera.Near, 0);
+            Matrix4x4 clipFromView = ViewMatrices.CreatePerspectiveInfiniteReverse(
+                fieldOfView,
+                size.Width / (float)size.Height,
+                Camera.Near
+            );
 
             return new ViewMatrices(
                 viewFromWorld,

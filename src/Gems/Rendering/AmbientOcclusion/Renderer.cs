@@ -39,24 +39,23 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
     /// </summary>
     private const int LayerCount = 4;
 
-    // FFX_CACAO_DEFAULT_SETTINGS of ffx_cacao.h, but for the radius, the strength and the power: at the defaults of 1.2,
-    // 1 and 1.5, corners are black. These values give about the mean visibility of Intel's XeGTAO in the views of
-    // the cabin.
+    // The settings are FFX_CACAO_DEFAULT_SETTINGS of sdk/include/FidelityFX/host/ffx_cacao.h, at the commit of the
+    // port. ffxCacaoUpdateConstants turns them into the constants.
 
     /// <summary>
     /// The metres of the sphere around a point in which a surface occludes its ambient light.
     /// </summary>
-    private const float Radius = 0.55f;
+    private const float Radius = 1.2f;
 
     /// <summary>
-    /// The strength of the occlusion, as the host multiplies it: <c>shadowMultiplier</c> times 4.3.
+    /// The strength of the occlusion, as the host multiplies it: <c>shadowMultiplier</c>, 1, times 4.3.
     /// </summary>
-    private const float ShadowStrength = 0.6f * 4.3f;
+    private const float ShadowStrength = 1 * 4.3f;
 
     /// <summary>
     /// The power that the visibility is raised to before the blur.
     /// </summary>
-    private const float ShadowPower = 1;
+    private const float ShadowPower = 1.5f;
 
     /// <summary>
     /// The most occlusion, before <see cref="ShadowPower"/>.

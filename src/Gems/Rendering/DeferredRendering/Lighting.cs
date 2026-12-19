@@ -17,7 +17,7 @@ namespace Magic.DeferredRendering;
 /// <remarks>
 /// Render thread.
 /// </remarks>
-internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings)
+internal sealed class Lighting(Assets assets)
 {
     /// <summary>
     /// The table that the rect lights read: Bevy's <c>area_light_luts</c>. Its first layer holds the inverse matrix
@@ -72,12 +72,11 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
 
         // The clusters of the view, and its Lights: the directional light, the ambient light and the cluster tables.
         Clusters clusters = _clusters[view.Index];
-        GpuFrustum frustum = GpuFrustum.FromClipFromWorld(view.Matrices.ClipFromWorld);
         clusters.Assign(
             view.Matrices.ViewFromWorld,
             view.Matrices.ClipFromView,
             new Vector2(view.Size.Width, view.Size.Height),
-            frustum.AsSpan(),
+            GpuFrustum.FromClipFromWorld(view.Matrices.ClipFromWorld),
             lightList,
             areaLightLuts is not null
         );
@@ -103,19 +102,10 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
 
         clusters.Write(offsetRows, indexRows);
         UInt3 dimensions = clusters.Dimensions;
-        float ambientFloor = settings.IsAmbientFloorLit
-            ? settings.AmbientFloorShare * world.Illuminance
-            : settings.AmbientFloor;
-        float ambient = settings.AmbientLuminance;
         GpuLights lightsRow = new()
         {
-            AmbientColor = new Vector4(ambient, ambient, ambient, 1),
-            AmbientFloor = new Vector4(
-                settings.AmbientFloorColor.R * ambientFloor,
-                settings.AmbientFloorColor.G * ambientFloor,
-                settings.AmbientFloorColor.B * ambientFloor,
-                settings.IsAmbientFloorLit ? 0 : 1
-            ),
+            Ambiance = GpuAmbiance.Create(world.Frame.Ambiance),
+            Illuminance = world.Illuminance,
             ClusterDimensionsX = dimensions.X,
             ClusterDimensionsY = dimensions.Y,
             ClusterDimensionsZ = dimensions.Z,
@@ -182,7 +172,7 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
             .Draw(
                 "Light surfaces",
                 Shaders,
-                new GpuRenderTargets { Colors = [new GpuTarget { Texture = gbuffer.Final, Load = TargetLoad.Clear }] },
+                new GpuRenderTargets { Colors = gbuffer.ClearedFinalTargets },
                 header,
                 DeferredStage.Opaque
             )

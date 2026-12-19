@@ -46,8 +46,6 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
 
     private readonly DebugView _depthView = new(Owner, "Depth", "The distance to the nearest surface.");
 
-    private readonly ViewSettings _settings;
-
     /// <summary>
     /// The shaders that fill the window with one colour: black behind the views, and the cover of a load.
     /// </summary>
@@ -100,15 +98,13 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
         GpuResources gpu,
         IFileSystem files,
         EventCoordinator events,
-        DebugViews debugViews,
-        ViewSettings settings
+        DebugViews debugViews
     )
     {
         _assets = assets;
         _gpu = gpu;
         _files = files;
         _events = events;
-        _settings = settings;
         _cover = DrawShaders.CreateFullscreen(assets, "Core/Output", "DrawCoverPixel");
         _output = DrawShaders.CreateFullscreen(assets, "Core/Output", "EncodeOutputPixel");
         _banner = new FailureBanner(assets, gpu);
@@ -144,7 +140,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
         if (_window.IsNone)
             return;
 
-        FillBlack(frame, graph, _window, RenderStage.Prepare);
+        FillBlack(graph, _window, RenderStage.Prepare);
     }
 
     /// <summary>
@@ -167,10 +163,11 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
             { Display: { } display } => (display, input.Picture.Mode),
             _ => (light, OutputMode.Clamped),
         };
+        // The output lives in the frame: the window and the screenshots of this frame take it.
         GpuTexture into = view.RenderTexture;
         if (into.IsNone)
         {
-            into = _gpu.GetTexture(
+            into = _gpu.GetTransientTexture(
                 frame,
                 new TextureDescription(
                     "Output",
@@ -188,7 +185,6 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
             Sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp).Id,
             Mode = (uint)mode,
             Near = view.Matrices.Near,
-            DepthFar = _settings.DepthViewFar,
         };
         GpuBuffer constants = _gpu.GetConstants(frame, "Output constants", row);
         if (frame.LacksResource)
@@ -198,7 +194,10 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
             .Draw(
                 "Output",
                 _output,
-                new GpuRenderTargets { Colors = [new GpuTarget { Texture = into, Load = TargetLoad.Discard }] },
+                new GpuRenderTargets
+                {
+                    Color = new GpuTarget { Texture = into, Load = TargetLoad.Discard },
+                },
                 new GpuConstants(constants.Id),
                 RenderStage.Output
             )
@@ -303,7 +302,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
                         {
                             Blend = BlendMode.Alpha,
                         },
-                        new GpuRenderTargets { Colors = [new GpuTarget { Texture = _window }] },
+                        new GpuRenderTargets { Color = new GpuTarget { Texture = _window } },
                         new GpuConstants(cover.Id),
                         RenderStage.Cover
                     )
@@ -358,32 +357,22 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
     }
 
     /// <summary>
-    /// Fills <paramref name="texture"/> with black, so a part that no view draws is black. It is also cleared, for the
-    /// frames in which the shaders are not built.
+    /// Clears <paramref name="texture"/> to black, so a part that no view draws is black. The pass draws nothing: its
+    /// clear writes zero. The window is opaque, and a screenshot keeps no alpha, so the zero alpha does not show.
     /// </summary>
-    private void FillBlack(in RenderFrame frame, RenderGraph graph, GpuTexture texture, RenderStage stage)
-    {
-        GpuBuffer black = _gpu.GetBuffer(frame, new BufferDescription("Window black", 16));
-
-        // The colour never changes. A buffer that was made again has no colour yet.
-        if (!_gpu.IsUploaded(black))
-            _gpu.Upload(black, [new Vector4(0, 0, 0, 1)]);
-
-        if (frame.LacksResource)
-            return;
-
-        TextureDescription size = _gpu.GetDescription(texture);
+    private void FillBlack(RenderGraph graph, GpuTexture texture, RenderStage stage) =>
         graph
             .Draw(
                 "Window black",
                 _cover,
-                new GpuRenderTargets { Colors = [new GpuTarget { Texture = texture, Load = TargetLoad.Clear }] },
-                new GpuConstants(black.Id),
+                new GpuRenderTargets
+                {
+                    Color = new GpuTarget { Texture = texture, Load = TargetLoad.Clear },
+                },
+                default,
                 stage
             )
-            .Reads(black)
-            .DrawTriangle(new Rectangle(0, 0, size.Width, size.Height));
-    }
+            .DrawTriangle(Rectangle.Empty);
 
     /// <summary>
     /// Puts the light of each view of the window, or its output, in its part of one picture, as the window shows them.
@@ -408,10 +397,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
         if (frame.LacksResource)
             return GpuTexture.None;
 
-        FillBlack(frame, graph, composed, RenderStage.Cover);
-        if (frame.LacksResource)
-            return GpuTexture.None;
-
+        FillBlack(graph, composed, RenderStage.Cover);
         foreach ((GpuTexture light, GpuTexture output, Rectangle section) in _windowViews)
         {
             graph.Blit(isHdr ? light : output, composed, section, RenderStage.Cover);

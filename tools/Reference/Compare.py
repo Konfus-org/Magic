@@ -64,7 +64,7 @@ def leak_rows(view, pose, magic, width, height):
     and so may a point of any view that must stay dark. The number of the field is the mark alone; the limit holds the
     value.
 
-    The floor is the least light in nits of a surface (Rendering.AmbientFloor). A view of leak points alone, as the
+    The floor is the least light in nits of a surface (the floor of each Ambiance). A view of leak points alone, as the
     sealed room, runs with no floor, so its rows measure all the light. In another view the run sets the floor white to
     the scene's ambientFloor. A surface reflects at most all of it, and less where the ambient occlusion darkens it. The
     row takes away the whole floor, so a leak above it still shows."""
@@ -146,8 +146,8 @@ def pick(view, pose, args):
         raise SystemExit(f'The picture is {width} by {height}: --pick is outside it.')
     value = float(depth_view[args.pick[1], args.pick[0]])
     if value <= 1 / 255:
-        raise SystemExit('The pixel is black in the Depth view: it is the sky, or past View.DepthViewFar.')
-    # The view is white at the camera and black at View.DepthViewFar, on a linear scale (Core/Output.slang,
+        raise SystemExit('The pixel is black in the Depth view: it is the sky, or past the far end of the view.')
+    # The view is white at the camera and black at DepthViewFar, on a linear scale (Core/Output.slang,
     # OutputMode.Depth). The window's sRGB target encoded that value, so the curve is undone first.
     near = float(Photograph.decode_srgb(value))
     depth = (1 - near) * args.far
@@ -321,8 +321,8 @@ def main():
                         help="Prints the world position of this pixel, counted from the picture's top left corner.")
     parser.add_argument('--depth', help='A screenshot of the Output.Depth debug view, which --pick reads.')
     parser.add_argument('--far', type=float, default=100,
-                        help='View.DepthViewFar of the run that took the Output.Depth screenshot. Its default is '
-                             '100.')
+                        help='The metres at which the Output.Depth view turns black: DepthViewFar in '
+                             'Core/Output.slang, 100.')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
 
     if args.check_points:

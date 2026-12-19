@@ -39,7 +39,7 @@ PrepassTargets Prepass<TMaterial : IMaterial>(MeshVaryings in, bool is_front, bo
     ShadingConstants constants = LoadShadingConstants();
     GpuView view = LoadView(constants.draw);
     WorldConstants world = LoadWorld(constants.draw);
-    if (IsFadedOut(in.position.xy, in.fade, view.frame_count))
+    if (IsFadedOut(in.position.xy, in.fade))
         discard;
 
     GpuInstance instance = world.instances[in.instance_index];

@@ -28,3 +28,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Stochastic pruning
+
+The pruned levels and the area test of `LevelsPreprocessor.cs` follow Cook, Halstead, Planck and Ryu, "Stochastic
+Simplification of Aggregate Detail", SIGGRAPH 2007. Magic copies no code. Changes from the paper:
+
+- Each pruned level keeps half the small parts of the level before, in a fixed random order, where the paper prunes a
+  fraction from the screen size of the aggregate. The culling picks a pruned level as any other level.
+- A kept part grows about its centre so that the kept parts cover the area of all the small parts, as the paper's area
+  scale, but its colour is not changed: the paper also shifts the colour to keep the contrast.
+- The chain of levels stops before a level that keeps less than `MinAreaRatio` (0.9) of the mesh's area, and makes at
+  most `MaxPrunedSteps` (4) pruned levels. Both values are Magic's own.

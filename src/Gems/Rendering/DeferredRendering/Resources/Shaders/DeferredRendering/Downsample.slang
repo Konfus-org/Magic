@@ -64,7 +64,6 @@ void DownsampleFirst(uint3 workgroup_id : SV_GroupID, uint local_invocation_inde
 }
 
 // Bevy's downsample_second.
-// TODO: Once wgpu supports globallycoherent buffers, make it actually a single pass
 [shader("compute")]
 [numthreads(256, 1, 1)]
 void DownsampleSecond(uint3 workgroup_id : SV_GroupID, uint local_invocation_index : SV_GroupIndex)

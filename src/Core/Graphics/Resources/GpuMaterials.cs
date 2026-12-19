@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.IO;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Ecs.Components;
 using Magic.Graphics.Api;
@@ -22,7 +23,7 @@ namespace Magic.Graphics.Resources;
 /// <remarks>
 /// A material loads on a worker at the first ask, and its shader's fields are reflected and its default row is read
 /// back from the GPU once. A row is packed again when its params change or one of its textures comes. A material that
-/// failed draws as a failure. A row that nothing asked for in <see cref="GpuResources.AssetUnusedFrames"/> frames
+/// failed draws as a failure. A row that nothing asked for in <see cref="GpuResources.AssetUnusedSec"/> seconds
 /// unloads: its bytes are free for the next row, and its textures are asked for no more. Render thread.
 /// </remarks>
 public sealed class GpuMaterials
@@ -30,11 +31,6 @@ public sealed class GpuMaterials
     private const int MinPoolBytes = 1 << 16;
 
     private const int RowAlignment = 16;
-
-    /// <summary>
-    /// The bytes of the <see cref="GpuMaterialProperties"/> before each row.
-    /// </summary>
-    private const int PropertiesBytes = 48;
 
     private readonly Assets _assets;
 
@@ -83,10 +79,15 @@ public sealed class GpuMaterials
 
     private readonly List<ulong> _unusedMaterials = [];
 
-    // Counts the calls of Update, which are the frames that could ask.
-    private uint _frame;
+    // The time of the last call of Update, as RenderFrame.AppSec: the time of each ask until the next call.
+    private double _nowSec;
 
     private readonly HashSet<ulong> _defaultsAsked = [];
+
+    /// <summary>
+    /// The shaders whose default row a caller asked for with <see cref="GetDefaultParams"/>, by id.
+    /// </summary>
+    private readonly Dictionary<ulong, Handle<Shader>> _defaultsWanted = [];
 
     private readonly HashSet<ulong> _materialsLoading = [];
 
@@ -128,6 +129,12 @@ public sealed class GpuMaterials
     internal int PendingCount { get; private set; }
 
     /// <summary>
+    /// The bytes of the <see cref="GpuMaterialProperties"/> before each row. The twin of
+    /// <c>MATERIAL_PROPERTIES_BYTES</c> in <c>Surface/MaterialSurface.slang</c>, which takes the size of the Slang twin.
+    /// </summary>
+    private static int PropertiesBytes => Unsafe.SizeOf<GpuMaterialProperties>();
+
+    /// <summary>
     /// The ids under which the failures' rows are kept: no material asset has them.
     /// </summary>
     private static ReadOnlySpan<ulong> FailureMaterialIds => [ulong.MaxValue - 2, ulong.MaxValue - 1, ulong.MaxValue];
@@ -159,12 +166,30 @@ public sealed class GpuMaterials
     }
 
     /// <summary>
-    /// Takes in what loaded, unloads each row that nothing asked for in <paramref name="unusedFrames"/> frames, writes
-    /// the default rows of new material shaders, packs the rows that changed, and asks for the materials buffer.
+    /// The default row of the material shader <paramref name="shader"/>: the params of its struct as its initializers
+    /// give them, which a material that leaves a param out takes. The first ask loads the shader and reads the row on
+    /// the GPU.
     /// </summary>
-    internal void Update(in RenderFrame frame, RenderGraph graph, uint unusedFrames)
+    /// <param name="shader">The module of the shader.</param>
+    /// <param name="bytes">The row, packed as <see cref="TryGetParams"/> packs a row. It holds until the next <see cref="Update"/>.</param>
+    /// <returns><see cref="GpuState.Ready"/> when <paramref name="bytes"/> holds the row, <see cref="GpuState.Loading"/> while it is read, or <see cref="GpuState.Failed"/>.</returns>
+    public GpuState GetDefaultParams(Handle<Shader> shader, out ReadOnlySpan<byte> bytes)
     {
-        _frame++;
+        ShaderInfo info = GetShader(shader, null);
+        _defaultsWanted[shader.Id] = shader;
+        bytes = info.State == GpuState.Ready && info.Defaults is not null ? info.Defaults : default;
+
+        return info.State == GpuState.Ready && info.Defaults is null ? GpuState.Loading : info.State;
+    }
+
+    /// <summary>
+    /// Takes in what loaded, unloads each row that nothing asked for since <paramref name="keepSinceSec"/>, writes the
+    /// default rows of new material shaders, packs the rows that changed, and asks for the materials buffer. The
+    /// frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
+    /// </summary>
+    internal void Update(in RenderFrame frame, RenderGraph graph, double keepSinceSec)
+    {
+        _nowSec = frame.AppSec;
         while (_loaded.TryDequeue(out (ulong Id, Result<Material> Loaded) done))
         {
             _materials[done.Id] = done.Loaded.Ok ? done.Loaded.Value : null;
@@ -186,7 +211,17 @@ public sealed class GpuMaterials
             info = done.Row is null ? ShaderInfo.Failed : info with { Defaults = done.Row };
         }
 
-        UnloadUnused(unusedFrames);
+        foreach ((ulong id, Handle<Shader> wanted) in _defaultsWanted)
+        {
+            if (
+                _shaders.TryGetValue(id, out ShaderInfo found)
+                && found.State == GpuState.Ready
+                && found.Defaults is null
+            )
+                WriteDefaults(graph, wanted, found);
+        }
+
+        UnloadUnused(keepSinceSec);
         int pending = 0;
         foreach ((MaterialInstance instance, RowEntry row) in _rows)
         {
@@ -232,7 +267,7 @@ public sealed class GpuMaterials
         // An ask for the row is an ask for its textures, so that they stay on the GPU as long as it does.
         row = row with
         {
-            Asked = _frame,
+            AskedSec = _nowSec,
         };
         foreach (MaterialParam param in row.Textures)
         {
@@ -346,8 +381,13 @@ public sealed class GpuMaterials
         }
 
         long version = material?.Params.Version ?? 0;
-        if (row.Offset != uint.MaxValue && row.Version == version && !row.IsWaiting)
+        bool isPacked = row.Offset != uint.MaxValue && row.Version == version;
+        if (isPacked && !row.IsWaiting)
             return true;
+
+        // A row that waits for a texture is packed again only when a texture came or failed.
+        if (isPacked && row.TexturesVersion == _textures.Version)
+            return false;
 
         int size = Align(info.Defaults.Length);
         uint offset = row.Offset;
@@ -399,11 +439,13 @@ public sealed class GpuMaterials
         CollectionsMarshal.GetValueRefOrNullRef(_rows, instance) = new RowEntry(
             offset,
             size,
-            isWaiting ? -1 : version,
+            version,
+            isWaiting,
+            _textures.Version,
             gpuMaterial,
             false,
             [.. _packedTextures],
-            row.Asked
+            row.AskedSec
         );
 
         return !isWaiting;
@@ -426,10 +468,12 @@ public sealed class GpuMaterials
                 material.Row,
                 0,
                 0,
+                false,
+                0,
                 material,
                 true,
                 [],
-                row.Asked
+                row.AskedSec
             );
             Version++;
         }
@@ -532,16 +576,16 @@ public sealed class GpuMaterials
     }
 
     /// <summary>
-    /// Unloads each row that nothing asked for in <paramref name="unusedFrames"/> frames, and each material that no row
-    /// is of. The rows of the failures stay.
+    /// Unloads each row that nothing asked for since <paramref name="keepSinceSec"/>, and each material that no row is
+    /// of. The rows of the failures stay.
     /// </summary>
-    private void UnloadUnused(uint unusedFrames)
+    private void UnloadUnused(double keepSinceSec)
     {
         _unusedRows.Clear();
         foreach ((MaterialInstance instance, RowEntry row) in _rows)
         {
             bool isFailure = FailureMaterialIds.Contains(instance.Handle.Id);
-            if (!isFailure && _frame - row.Asked > unusedFrames)
+            if (!isFailure && row.AskedSec < keepSinceSec)
                 _unusedRows.Add(instance);
         }
 
@@ -733,24 +777,25 @@ public sealed class GpuMaterials
 
     /// <summary>
     /// A material's row: its byte offset in the pool, or none yet; its size, or 0 when it has no bytes of its own; the
-    /// version of the material's params it holds, or -1 while a texture loads; its <see cref="GpuMaterial"/>; whether
-    /// its bytes are on the GPU; the texture params that it asks for; and the frame that last asked for it.
+    /// version of the material's params it holds, or -1 before it is packed; whether it waits for a texture, and the
+    /// <see cref="GpuTextures.Version"/> it was packed at; its <see cref="GpuMaterial"/>; whether its bytes are on the
+    /// GPU; the texture params that it asks for; and the time of the frame that last asked for it.
     /// </summary>
     private readonly record struct RowEntry(
         uint Offset,
         int Size,
         long Version,
+        bool IsWaiting,
+        int TexturesVersion,
         GpuMaterial Material,
         bool IsSent,
         ImmutableArray<MaterialParam> Textures,
-        uint Asked
+        double AskedSec
     )
     {
         /// <summary>
         /// A row that is not packed yet.
         /// </summary>
-        public static RowEntry None => new(uint.MaxValue, 0, -1, default, false, [], 0);
-
-        public bool IsWaiting => Version < 0;
+        public static RowEntry None => new(uint.MaxValue, 0, -1, false, 0, default, false, [], 0);
     }
 }

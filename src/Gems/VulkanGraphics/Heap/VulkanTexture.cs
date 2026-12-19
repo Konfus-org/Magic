@@ -7,8 +7,8 @@ namespace Magic.VulkanGraphics.Heap;
 /// A texture as Vulkan holds it: the image, its views, and the access that each level was last used as.
 /// </summary>
 /// <remarks>
-/// It has a view of the whole texture for sampling, and a view of each level for writing and drawing into. The layout
-/// of each level follows its access, and the barriers change it.
+/// It has a view of the whole texture for sampling, and a view of each level when it is written or drawn into. The
+/// layout of each level follows its access, and the barriers change it.
 /// </remarks>
 internal sealed unsafe class VulkanTexture
 {
@@ -27,6 +27,10 @@ internal sealed unsafe class VulkanTexture
     /// </summary>
     public VkImageView View { get; set; }
 
+    /// <summary>
+    /// A view of each level, for a texture that is written or drawn into; none for another texture. The view of a
+    /// texture of one level is <see cref="View"/>.
+    /// </summary>
     public required VkImageView[] LevelViews { get; init; }
 
     public required GpuAccess[] Accesses { get; init; }

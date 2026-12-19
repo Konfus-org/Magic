@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Magic.Debugging;
 using Magic.Utils;
 using Magic.VulkanGraphics.Device;
 using Vortice.Vulkan;
@@ -10,8 +11,6 @@ namespace Magic.VulkanGraphics.Frames;
 /// </summary>
 internal sealed unsafe class VulkanTimestamps : Disposable
 {
-    private const int Capacity = 512;
-
     private const string PassTag = "magic.gems.vulkan_graphics.gpu.pass";
 
     private readonly VulkanDevice _device;
@@ -20,12 +19,20 @@ internal sealed unsafe class VulkanTimestamps : Disposable
 
     private readonly Histogram<double> _passDuration;
 
-    private readonly VkQueryPool _queries;
+    // The ticks that a timestamp holds: the valid bits of the queue's timestamps.
+    private readonly ulong _tickMask;
 
     // The timestamps written, by query index: a name and which pass it belongs to.
     private readonly List<(string Name, int Pass)> _written = [];
 
-    // Whether the frame writes timestamps: something listened to the meter when it began.
+    private VkQueryPool _queries = VkQueryPool.Null;
+
+    // How many timestamps the pool holds.
+    private uint _capacity;
+
+    private bool _hasLoggedNoPool;
+
+    // Whether the frame writes timestamps: something listened to the meter when it began, and the pool has room.
     private bool _isTimed;
 
     public VulkanTimestamps(VulkanDevice device, Histogram<double> frameDuration, Histogram<double> passDuration)
@@ -33,30 +40,35 @@ internal sealed unsafe class VulkanTimestamps : Disposable
         _device = device;
         _frameDuration = frameDuration;
         _passDuration = passDuration;
-        VkQueryPoolCreateInfo queryInfo = new() { queryType = VkQueryType.Timestamp, queryCount = Capacity };
-        device.Api.vkCreateQueryPool(&queryInfo, out _queries).ThrowIfFailed("a frame's query pool");
+        _tickMask = device.TimestampBits >= 64 ? ulong.MaxValue : (1UL << (int)device.TimestampBits) - 1;
         Track(() => _device.Api.vkDestroyQueryPool(_queries));
     }
 
     /// <summary>
-    /// Makes the timestamps ready for the frame whose commands begin in <paramref name="cmd"/>.
+    /// Makes the timestamps ready for a frame of <paramref name="passes"/> passes, whose commands are in
+    /// <paramref name="cmd"/>, before its first pass.
     /// </summary>
     /// <remarks>
-    /// The frame writes its timestamps only while something listens to the meter.
+    /// The frame writes its timestamps only while something listens to the meter, and only when its queue has
+    /// timestamps. The pool grows to hold two timestamps for each pass. Call it only after the GPU is done with what
+    /// the frame last held.
     /// </remarks>
-    public void Begin(VkCommandBuffer cmd)
+    public void Begin(VkCommandBuffer cmd, int passes)
     {
-        _isTimed = _passDuration.Enabled || _frameDuration.Enabled;
+        // A frame that the GPU refused was never completed, so its timestamps are still here.
+        _written.Clear();
+        uint needed = (uint)Math.Max(1, passes * 2);
+        _isTimed = _device.TimestampBits > 0 && (_passDuration.Enabled || _frameDuration.Enabled) && TryHold(needed);
         if (_isTimed)
-            _device.Api.vkCmdResetQueryPool(cmd, _queries, 0, Capacity);
+            _device.Api.vkCmdResetQueryPool(cmd, _queries, 0, needed);
     }
 
     /// <summary>
-    /// Writes the next timestamp, named; nothing when the frame is not timed or has no room for more.
+    /// Writes the next timestamp, named; nothing when the frame is not timed.
     /// </summary>
     public void Write(VkCommandBuffer cmd, string name, int pass)
     {
-        if (!_isTimed || _written.Count >= Capacity)
+        if (!_isTimed)
             return;
 
         uint query = (uint)_written.Count;
@@ -101,8 +113,9 @@ internal sealed unsafe class VulkanTimestamps : Disposable
             return;
         }
 
+        // The ticks past the valid bits wrap, so each time is masked to them.
         double secPerTick = _device.TimestampPeriod / 1_000_000_000.0;
-        _frameDuration.Record((ticks[count - 1] - ticks[0]) * secPerTick);
+        _frameDuration.Record(((ticks[count - 1] - ticks[0]) & _tickMask) * secPerTick);
         int passStart = 0;
         for (int i = 0; i < count; i++)
         {
@@ -116,12 +129,42 @@ internal sealed unsafe class VulkanTimestamps : Disposable
             if (isPassEnd || !isPassStart)
             {
                 _passDuration.Record(
-                    (ticks[i] - ticks[passStart]) * secPerTick,
+                    ((ticks[i] - ticks[passStart]) & _tickMask) * secPerTick,
                     new KeyValuePair<string, object?>(PassTag, name)
                 );
             }
         }
 
         _written.Clear();
+    }
+
+    /// <summary>
+    /// Makes the pool hold <paramref name="needed"/> timestamps, at least twice what it held, unless it holds them
+    /// already. False when the pool cannot be made, which is logged one time.
+    /// </summary>
+    private bool TryHold(uint needed)
+    {
+        if (needed <= _capacity)
+            return true;
+
+        uint capacity = Math.Max(needed, _capacity * 2);
+        VkQueryPoolCreateInfo queryInfo = new() { queryType = VkQueryType.Timestamp, queryCount = capacity };
+        VkResult result = _device.Api.vkCreateQueryPool(&queryInfo, out VkQueryPool grown);
+        if (result != VkResult.Success)
+        {
+            if (!_hasLoggedNoPool)
+                Log.Warn($"The frames with {needed / 2} passes have no GPU time: no pool of {capacity} timestamps.");
+
+            _hasLoggedNoPool = true;
+
+            return false;
+        }
+
+        // The GPU is done with what the frame last held, so the smaller pool is freed at once.
+        _device.Api.vkDestroyQueryPool(_queries);
+        _queries = grown;
+        _capacity = capacity;
+
+        return true;
     }
 }

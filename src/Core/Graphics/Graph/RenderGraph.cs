@@ -154,9 +154,9 @@ public sealed class RenderGraph
                 DrawShaders = shaders,
             }
         );
-        foreach (GpuTarget color in targets.Colors)
+        for (int i = 0; i < targets.ColorCount; i++)
         {
-            Use(color.Texture, GpuAccess.ColorTarget, 0);
+            Use(targets.ColorAt(i).Texture, GpuAccess.ColorTarget, 0);
         }
 
         if (targets.Depth is { } depth)
@@ -518,6 +518,29 @@ public sealed class RenderGraph
     }
 
     /// <summary>
+    /// Copies the blocks of a whole level of a block compressed texture from <paramref name="from"/>, tightly packed
+    /// from byte <paramref name="offset"/>, into level <paramref name="level"/> of <paramref name="to"/>.
+    /// </summary>
+    /// <remarks>
+    /// A pass of the same stage can write the buffer first, as the order of recording sets.
+    /// </remarks>
+    public void CopyBufferToTexture(GpuBuffer from, ulong offset, GpuTexture to, int level, RenderStage stage)
+    {
+        UseInTransfer(GetUse(from, GpuAccess.CopySource), stage);
+        UseInTransfer(GetUse(to, GpuAccess.CopyDestination, level), stage);
+        Add(
+            new()
+            {
+                Kind = GpuCommandKind.CopyBufferToTexture,
+                Id = from.Id,
+                Offset = offset,
+                Id2 = to.Id,
+                X = (uint)level,
+            }
+        );
+    }
+
+    /// <summary>
     /// Copies level 0 of the first layer of <paramref name="from"/>, tightly packed, into the
     /// <see cref="BufferUsages.Readback"/> buffer <paramref name="into"/>.
     /// </summary>
@@ -840,10 +863,13 @@ public sealed class RenderGraph
         Span<Image> images = CollectionsMarshal.AsSpan(_images);
         for (int i = 0; i < _passes.Count; i++)
         {
+            // A pass that the provider leaves out writes nothing: the first write that runs is the first of the passes
+            // that it keeps, so that no later write blends into memory that nobody wrote.
+            bool isLeftOut = Gpu is { } provider && provider.IsLeftOut(_passes[i]);
             foreach (ImageUse use in _passes[i].Images.Span)
             {
                 ref Image image = ref images[use.Image];
-                if (use.Write == 0)
+                if (use.Write == 0 || isLeftOut)
                     continue;
 
                 if (image.FirstWrite > 0)

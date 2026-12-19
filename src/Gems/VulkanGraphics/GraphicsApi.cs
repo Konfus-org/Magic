@@ -162,6 +162,13 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         return _transients.Get(description, frame.Index, frame.Serial, frame.Trash);
     }
 
+    public bool IsLeftOut(in GpuPass pass)
+    {
+        ThrowIfNotOnRender();
+
+        return _recorder.GetRecording(pass) == Recording.LeftOut;
+    }
+
     public GpuState GetState(in ShaderEntry shader)
     {
         ThrowIfNotOnRender();
@@ -204,21 +211,26 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         if (_transients.Place(commands, frame.Index, recordings))
             _recorder.WaitForAll(frame.CommandBuffer);
 
+        frame.Timestamps.Begin(frame.CommandBuffer, commands.Passes.Length);
+        _barrierCalls.Record(_recorder.Record(frame, commands));
+
         // A pass that only clears its targets does not write what its draws make.
         for (int i = 0; i < recordings.Length; i++)
         {
             isLeftOut[i] = recordings[i] != Recording.Recorded;
         }
 
-        _barrierCalls.Record(_recorder.Record(frame, commands));
         // The window's image is shown whatever the passes left it as.
         if (_resources.Textures[WindowTarget.Id] is { } window)
             _recorder.TransitionTo(frame.CommandBuffer, window, GpuAccess.Present);
 
-        // A frame with no window's image neither waits for one nor signals that it drew one.
-        _frames.Submit(WindowTarget.IsNone ? null : _swapchain?.Rendered);
-        if (!WindowTarget.IsNone)
+        // A frame with no window's image neither waits for one nor signals that it drew one. A refused frame did not
+        // draw the image, so the image is given up and not shown.
+        bool isSubmitted = _frames.Submit(WindowTarget.IsNone ? null : _swapchain?.Rendered);
+        if (!WindowTarget.IsNone && isSubmitted)
             _swapchain?.Present();
+        else if (!WindowTarget.IsNone)
+            _swapchain?.GiveUp();
 
         _transients.DestroyUnasked(frame.Serial, frame.Trash);
         _shaders.DestroyUnasked();

@@ -1,7 +1,7 @@
 // The point effects of the volumes at each surface of a view, written into the images that the shading reads: the sky
-// occlusion effect into the renderer's EnvironmentVisibility, and Core's Ambiance components into its AmbientLight and
-// AmbientFloor. The pass runs after the prepass and the resolve of the transparency's layers, in each frame in which
-// the view sees one of the two.
+// occlusion effect into the renderer's EnvironmentVisibility, and Core's Ambiance components that have a Volume into
+// its AmbientLight and AmbientFloor. The pass runs after the prepass and the resolve of the transparency's layers, in
+// each frame in which the view sees one of the two.
 module "PostProcessing/Surfaces";
 import Core.Heap;
 import Core.Pass;
@@ -9,17 +9,13 @@ import View.View;
 import Effect.IPointEffect;
 import DeferredRendering.DepthNormal;
 import DeferredRendering.Layers;
+import DeferredRendering.Lights;
 import PostProcessing.SkyOcclusionEffect;
 
-// The twin of GpuAmbiance in GpuAmbiance.cs: the values of one of Core's Ambiance components, as the params of its
-// row. Ambiance.cs of Core tells what each one is, and gives the defaults: each row sets each value.
-public struct GpuAmbiance : IPointEffect
+// An ambiance of a volume as a point effect: its values are the params of its row, and each row sets each value.
+struct AmbianceEffect : IPointEffect
 {
-    public float3 color = float3(1.0);
-    public float luminance = 0.0;
-    public float share = 0.0;
-    public float floor = 0.0;
-    public float ceiling = 0.0;
+    GpuAmbiance ambiance = GpuAmbiance();
 }
 
 // The twin of SurfaceVolumesConstants in SurfaceVolumesConstants.cs.
@@ -37,8 +33,24 @@ public struct SurfaceVolumesConstants
     public ImageRef environment_visibility;
     public ImageRef ambient_light;
     public ImageRef ambient_floor;
+    // The world's ambiance, under the volumes (GpuLights.ambiance).
+    public GpuAmbiance world_ambiance;
     // The light that the brightest directional light gives the ground, in lux (GpuWorld.Illuminance).
     public float world_illuminance;
+}
+
+// a moved towards b by weight, from 0 to 1, value by value. Each is a * (1 - weight) + b * weight, not lerp: a ceiling
+// with no top, float.MaxValue, then gives b's own ceiling at a weight of 1, where a + (b - a) * weight gives 0.
+GpuAmbiance get_blended_ambiance(GpuAmbiance a, GpuAmbiance b, float weight)
+{
+    float rest = 1.0 - weight;
+    GpuAmbiance blended;
+    blended.color = a.color * rest + b.color * weight;
+    blended.luminance = a.luminance * rest + b.luminance * weight;
+    blended.share = a.share * rest + b.share * weight;
+    blended.floor = a.floor * rest + b.floor * weight;
+    blended.ceiling = a.ceiling * rest + b.ceiling * weight;
+    return blended;
 }
 
 // Writes the effects of the volumes at a point into each image, at the layer of the pixel.
@@ -54,12 +66,20 @@ void store_point(SurfaceVolumesConstants constants, uint2 pixel, uint layer, flo
 
     if (constants.ambient_light.table != 0u)
     {
-        PointEffect<GpuAmbiance> effect = GetPointEffect<GpuAmbiance>(constants.ambiance_effects, world_position);
-        GpuAmbiance ambiance = effect.value;
-        float3 light = ambiance.color * ambiance.luminance;
-        float floor = min(max(ambiance.share * constants.world_illuminance, ambiance.floor), ambiance.ceiling);
-        constants.ambient_light.Store(pixel, layer, float4(light * effect.weight, 1.0 - effect.weight));
-        constants.ambient_floor.Store(pixel, layer, float4(ambiance.color * floor, effect.weight));
+        // The world's ambiance under the volumes', whose values move it by their weight, as the layers of
+        // GetPointEffect do. Where no volume holds, the images leave the world's ambiance to the shading.
+        PointEffect<AmbianceEffect> effect = GetPointEffect<AmbianceEffect>(constants.ambiance_effects, world_position);
+        float4 light = float4(0.0);
+        float4 floor = float4(0.0);
+        if (effect.weight > 0.0)
+        {
+            GpuAmbiance ambiance = get_blended_ambiance(constants.world_ambiance, effect.value.ambiance, effect.weight);
+            light = float4(ambiance.GetLight(), 1.0);
+            floor = float4(ambiance.GetFloor(constants.world_illuminance), 1.0);
+        }
+
+        constants.ambient_light.Store(pixel, layer, light);
+        constants.ambient_floor.Store(pixel, layer, floor);
     }
 }
 
@@ -71,7 +91,7 @@ void store_none(SurfaceVolumesConstants constants, uint2 pixel)
 
     if (constants.ambient_light.table != 0u)
     {
-        constants.ambient_light.Store(pixel, 0u, float4(0.0, 0.0, 0.0, 1.0));
+        constants.ambient_light.Store(pixel, 0u, float4(0.0));
         constants.ambient_floor.Store(pixel, 0u, float4(0.0));
     }
 }

@@ -22,7 +22,7 @@ public sealed class EntryPoint : Disposable, IGem
     public EntryPoint(GpuMaterials materials, IShaderCompiler compiler, Assets assets)
     {
         Effects = new VolumeEffects(materials, compiler, assets);
-        Renderer = new Renderer(assets);
+        Renderer = new Renderer(assets, materials);
         _meter.CreateObservableGauge(
             "magic.gems.post_processing.middle_grey",
             () =>

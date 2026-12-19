@@ -193,12 +193,16 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
                     | TextureUsages.DepthTarget
                 )
             ) != 0;
+        // Only a texture that is written or drawn into is used one level at a time. A texture of one level uses its
+        // whole view as the view of that level.
+        bool hasLevelViews =
+            (description.Usage & (TextureUsages.Storage | TextureUsages.ColorTarget | TextureUsages.DepthTarget)) != 0;
         VulkanTexture texture = new()
         {
             Image = image,
             Allocation = allocation,
             Description = description,
-            LevelViews = new VkImageView[isViewed ? description.Levels : 0],
+            LevelViews = new VkImageView[hasLevelViews ? description.Levels : 0],
             Accesses = new GpuAccess[description.Levels],
         };
         if (!isViewed)
@@ -214,7 +218,14 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         }
 
         texture.View = view.Value;
-        for (int level = 0; level < description.Levels; level++)
+        if (description.Levels == 1 && hasLevelViews)
+        {
+            texture.LevelViews[0] = view.Value;
+
+            return Result.Success(texture);
+        }
+
+        for (int level = 0; level < texture.LevelViews.Length; level++)
         {
             Result<VkImageView> levelView = CreateView(image, description, level, 1);
             if (!levelView.Ok)

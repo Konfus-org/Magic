@@ -116,7 +116,9 @@ public sealed class Renderer(TemporalAntiAliasingSettings settings, Assets asset
 
     /// <summary>
     /// The jitter of frame <paramref name="index"/> in pixels: Filament's <c>HALTON_23_SCALED</c> pattern, the Halton
-    /// sequence (2, 3) less 0.5, which starts again after 8 points for each pixel of the output in a pixel drawn, when
+    /// sequence (2, 3) less 0.5 (Halton, "On the efficiency of certain quasi-random sequences of points in evaluating
+    /// multi-dimensional integrals", Numerische Mathematik 2, 1960; the pattern is from Filament,
+    /// <c>PostProcessManager.cpp</c>, commit 56fd585c, as THIRD-PARTY-NOTICES.md lists), which starts again after 8 points for each pixel of the output in a pixel drawn, when
     /// a view draws <paramref name="upscaling"/> times smaller than its output.
     /// </summary>
     private static Vector2 GetJitter(uint index, float upscaling)
