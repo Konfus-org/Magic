@@ -35,7 +35,7 @@ internal static unsafe class Style
         Vector4 plum = new(0.36f, 0.17f, 0.60f, 1f);
         Vector4 night = new(0.17f, 0.08f, 0.32f, 1f);
 
-        Span<Vector4> colors = MemoryMarshal.Cast<ImVec4_t, Vector4>((Span<ImVec4_t>)style->Colors);
+        Span<Vector4> colors = MemoryMarshal.Cast<ImVec4_t, Vector4>(style->Colors);
         colors[(int)ImGuiCol_Text] = white;
         colors[(int)ImGuiCol_TextDisabled] = lilac with { W = 0.7f };
         colors[(int)ImGuiCol_WindowBg] = night with { W = 0.90f };

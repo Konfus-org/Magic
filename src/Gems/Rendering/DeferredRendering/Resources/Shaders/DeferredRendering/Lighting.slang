@@ -102,9 +102,6 @@ public float4 ShadePoint(
     case DebugView.Emissive:
         color = float4(surface.material.emissive.rgb, 1.0);
         break;
-    case DebugView.Unlit:
-        color = float4(surface.material.base_color.rgb + surface.material.emissive.rgb, 1.0);
-        break;
     case DebugView.EnvironmentVisibility:
         color = float4(float3(get_environment_visibility(constants.features, pbr_input).r), 1.0);
         break;

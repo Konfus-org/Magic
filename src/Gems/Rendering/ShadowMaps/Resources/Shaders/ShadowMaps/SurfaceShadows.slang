@@ -1,5 +1,5 @@
 // The shadows at each surface of a view, written into the images that a renderer's shading reads: the sun's cascades
-// and contact shadows into DirectionalVisibility, and the maps of the point, spot and rect lights into
+// into DirectionalVisibility, and the maps of the point, spot and rect lights into
 // LocalLightVisibility, a channel for each light by the rule of DeferredRendering/LightVisibility.slang. The pass runs
 // each frame, after the prepass, the maps and the resolve of the transparency's layers.
 module "ShadowMaps/SurfaceShadows";
@@ -15,7 +15,6 @@ import DeferredRendering.LightVisibility;
 import DeferredRendering.Layers;
 import DeferredRendering.GBuffer;
 import ShadowMaps.Shadows;
-import ShadowMaps.ContactShadows;
 
 // The twin of SurfaceShadowsConstants in Constants.cs.
 public struct SurfaceShadowsConstants
@@ -28,8 +27,6 @@ public struct SurfaceShadowsConstants
     public uint layers;
     // The constants of the maps; 0 for none.
     public ShadowsRef shadows;
-    // The contact shadows' mask of the directional light; 0 for none.
-    public TextureRef contact_shadows;
     // The world's point, spot and rect lights, and the indices of those that cast a shadow, in the order of the
     // world's lights: the points first, then the spots, then the rects, which their rows mark.
     public ArrayRef<GpuLight> lights;
@@ -41,6 +38,8 @@ public struct SurfaceShadowsConstants
     // The images that the pass writes; none for one that it does not write.
     public ImageRef directional_visibility;
     public ImageRef local_light_visibility;
+    // The sun's screen-space shadow at the opaque surfaces (ShadowMaps/ScreenSpaceShadows.slang); 0 for none.
+    public TextureRef screen_space_shadow;
 }
 
 // Whether a rect light can light a surface with the normal N at world_position: false only where its light is 0. The
@@ -72,24 +71,6 @@ bool can_light(GpuLight light, bool is_spot, float3 world_position, float3 N)
         return true;
 
     return light.get_spot_cone(to_light) > 0.0;
-}
-
-// The normal of the flat face under an opaque pixel, towards the viewer, as ddx and ddy find it in a pixel shader:
-// the differences of the world positions across the pixel's 2x2 quad. The contact shadows need it:
-// their ray starts on the face, not on the smooth surface that N lights.
-float3 get_face_normal(SurfaceShadowsConstants constants, GpuView view, uint2 pixel, float3 world_position)
-{
-    uint2 left = uint2(pixel.x & ~1u, pixel.y);
-    uint2 top = uint2(pixel.x, pixel.y & ~1u);
-    uint2 right = uint2(left.x + 1u, pixel.y);
-    uint2 bottom = uint2(pixel.x, top.y + 1u);
-    float3 dx = get_world_position(view, int2(right), constants.depth.Load(int2(right), 0).r)
-        - get_world_position(view, int2(left), constants.depth.Load(int2(left), 0).r);
-    float3 dy = get_world_position(view, int2(bottom), constants.depth.Load(int2(bottom), 0).r)
-        - get_world_position(view, int2(top), constants.depth.Load(int2(top), 0).r);
-    float3 face_normal = normalize(cross(dx, dy));
-    float3 V = calculate_view(view, float4(world_position, 1.0), view.is_orthographic());
-    return dot(face_normal, V) < 0.0 ? -face_normal : face_normal;
 }
 
 // Writes the shadows at a surface into each image, at the layer of the pixel. N is the normal that lights the surface,
@@ -125,15 +106,12 @@ void store_shadows(
                 light = fetch_directional_shadow(constants.shadows, sun, frag_position,
                     faces_light ? world_normal : -world_normal, view_z, frag_coord, view.frame_count);
             }
-
-            // Bevy's contact shadow of the light, where the map leaves it lit. A face that points away from the light
-            // takes none, which Bevy does not test: its ray starts inside the mesh and shadows the whole face, while
-            // the smooth normal still lights a part of it. A layer of the transparency takes none also: the prepass
-            // does not draw it, so the mask at its pixel is that of the surface behind it.
-            if (faces_light && layer == 0u && light > 0.0
-                && dot(get_face_normal(constants, view, pixel, world_position), sun.direction_to_light) > 0.0)
-                light *= get_contact_shadow(constants.contact_shadows, view, frag_coord, world_position);
         }
+
+        // The shadows that are smaller than a texel of the cascades, such as the shade of a row of needles on the row
+        // below it. The screen-space shadow has the depth of the opaque surfaces alone.
+        if (layer == 0u && constants.screen_space_shadow.id != 0u)
+            light *= constants.screen_space_shadow.Load(pixel, 0u).r;
 
         constants.directional_visibility.Store(pixel, layer, float4(light));
     }

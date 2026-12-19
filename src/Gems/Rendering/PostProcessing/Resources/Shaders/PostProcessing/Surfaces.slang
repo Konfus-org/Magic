@@ -1,7 +1,7 @@
 // The point effects of the volumes at each surface of a view, written into the images that the shading reads: the sky
-// occlusion effect into the renderer's EnvironmentVisibility, and the ambiance effect into its AmbientLight and
+// occlusion effect into the renderer's EnvironmentVisibility, and Core's Ambiance components into its AmbientLight and
 // AmbientFloor. The pass runs after the prepass and the resolve of the transparency's layers, in each frame in which
-// the view sees one of the two effects.
+// the view sees one of the two.
 module "PostProcessing/Surfaces";
 import Core.Heap;
 import Core.Pass;
@@ -10,7 +10,17 @@ import Effect.IPointEffect;
 import DeferredRendering.DepthNormal;
 import DeferredRendering.Layers;
 import PostProcessing.SkyOcclusionEffect;
-import PostProcessing.AmbianceEffect;
+
+// The twin of GpuAmbiance in GpuAmbiance.cs: the values of one of Core's Ambiance components, as the params of its
+// row. Ambiance.cs of Core tells what each one is, and gives the defaults: each row sets each value.
+public struct GpuAmbiance : IPointEffect
+{
+    public float3 color = float3(1.0);
+    public float luminance = 0.0;
+    public float share = 0.0;
+    public float floor = 0.0;
+    public float ceiling = 0.0;
+}
 
 // The twin of SurfaceVolumesConstants in SurfaceVolumesConstants.cs.
 public struct SurfaceVolumesConstants
@@ -20,7 +30,7 @@ public struct SurfaceVolumesConstants
     public TextureRef depth;
     // The constants of the transparency's layers (GBuffer.Layers in GBuffer.cs of DeferredRendering); 0 for none.
     public uint layers;
-    // The rows of the volumes of each effect; a count of 0 for none.
+    // The rows of the volumes of the sky occlusion effect and of the ambiances; a count of 0 for none.
     public GpuPointEffects sky_effects;
     public GpuPointEffects ambiance_effects;
     // The images that the pass writes; none for an effect that the view does not see.
@@ -44,8 +54,8 @@ void store_point(SurfaceVolumesConstants constants, uint2 pixel, uint layer, flo
 
     if (constants.ambient_light.table != 0u)
     {
-        PointEffect<AmbianceEffect> effect = GetPointEffect<AmbianceEffect>(constants.ambiance_effects, world_position);
-        AmbianceEffect ambiance = effect.value;
+        PointEffect<GpuAmbiance> effect = GetPointEffect<GpuAmbiance>(constants.ambiance_effects, world_position);
+        GpuAmbiance ambiance = effect.value;
         float3 light = ambiance.color * ambiance.luminance;
         float floor = min(max(ambiance.share * constants.world_illuminance, ambiance.floor), ambiance.ceiling);
         constants.ambient_light.Store(pixel, layer, float4(light * effect.weight, 1.0 - effect.weight));

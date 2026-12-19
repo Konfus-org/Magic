@@ -18,24 +18,27 @@ namespace Magic.TemporalAntiAliasing;
 /// each view's lit picture with its history, which upscales it to the output's size as Filament's TAA does.
 /// </summary>
 /// <remarks>
-/// The jitter step runs once a frame, before the views, and asks them to draw <see cref="Upscaling"/> times smaller
-/// than their output. The resolve step runs for each view. It writes the view's history, and reads the history that
-/// the frame before wrote, which the render graph keeps. Render thread.
+/// The jitter step runs once a frame, before the views, and asks them to draw
+/// <see cref="TemporalAntiAliasingSettings.Upscaling"/> times smaller than their output. The resolve step runs for
+/// each view. It writes the view's history, and reads the history that the frame before wrote, which the render graph
+/// keeps. Render thread.
 /// </remarks>
-public sealed class Renderer(Assets assets) : IGem, IRenderInto<TemporalJitter>, IRender<TaaInputs, Picture>
+public sealed class Renderer(TemporalAntiAliasingSettings settings, Assets assets)
+    : IGem,
+        IRenderInto<TemporalJitter>,
+        IRender<TaaInputs, Picture>
 {
     /// <summary>
     /// Bevy's <c>MipBias</c> default, which a camera with temporal anti-aliasing requires.
     /// </summary>
     private const float MipBias = -1;
 
-    /// <summary>
-    /// How much smaller than its output a view draws, on each axis: Filament's
-    /// <c>TemporalAntiAliasingOptions.upscaling</c>.
-    /// </summary>
-    private const float Upscaling = 1.5f;
-
     private readonly ShaderEntry _resolve = ShaderEntry.Create(assets, "TemporalAntiAliasing/Taa", "ResolveTaa");
+
+    /// <summary>
+    /// How much smaller than its output each view draws.
+    /// </summary>
+    public TemporalAntiAliasingSettings Settings { get; } = settings;
 
     /// <summary>
     /// The jitter step: Bevy's <c>prepare_taa_jitter</c>, the offset of this frame from the sequence.
@@ -43,8 +46,12 @@ public sealed class Renderer(Assets assets) : IGem, IRenderInto<TemporalJitter>,
     /// <remarks>
     /// Bevy's offset moves the picture right and down for a positive offset, as Magic's views apply it.
     /// </remarks>
-    public TemporalJitter? Render(in RenderFrame frame, RenderGraph graph) =>
-        new TemporalJitter(GetJitter(frame.Index), 1 / Upscaling, MipBias - MathF.Log2(Upscaling));
+    public TemporalJitter? Render(in RenderFrame frame, RenderGraph graph)
+    {
+        float upscaling = Math.Max(Settings.Upscaling, 1);
+
+        return new TemporalJitter(GetJitter(frame.Index, upscaling), 1 / upscaling, MipBias - MathF.Log2(upscaling));
+    }
 
     /// <summary>
     /// The resolve step: Bevy's <c>temporal_anti_alias</c> and <c>prepare_taa_history_textures</c> for one view.
@@ -109,11 +116,12 @@ public sealed class Renderer(Assets assets) : IGem, IRenderInto<TemporalJitter>,
 
     /// <summary>
     /// The jitter of frame <paramref name="index"/> in pixels: Filament's <c>HALTON_23_SCALED</c> pattern, the Halton
-    /// sequence (2, 3) less 0.5, which starts again after 8 points for each pixel of the output in a pixel drawn.
+    /// sequence (2, 3) less 0.5, which starts again after 8 points for each pixel of the output in a pixel drawn, when
+    /// a view draws <paramref name="upscaling"/> times smaller than its output.
     /// </summary>
-    private static Vector2 GetJitter(uint index)
+    private static Vector2 GetJitter(uint index, float upscaling)
     {
-        uint phaseCount = Math.Clamp((uint)MathF.Ceiling(8 * Upscaling * Upscaling), 8, 128);
+        uint phaseCount = Math.Clamp((uint)MathF.Ceiling(8 * upscaling * upscaling), 8, 128);
         uint point = (index % phaseCount) + 1;
 
         return new Vector2(GetHalton(point, 2) - 0.5f, GetHalton(point, 3) - 0.5f);

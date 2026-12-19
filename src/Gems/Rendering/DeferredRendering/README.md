@@ -16,8 +16,9 @@ transparency of Bevy v0.20.1 (MIT or Apache-2.0). The notices name each file.
   records the prepass and the transparency list. It gives the `GBuffer`: the targets, the constants of the view, and
   its transparency layers when a surface appended one. The targets live only in the frame.
 - `IRender<LightInputs, Picture>` takes the `GBuffer`, the `GpuWorld`, the `WorldLights` and the `DrawLists`. It
-  also takes the `EnvironmentLight` and the `ReflectionLight` when gems make them. It lights the surfaces and the
-  layers into `GBuffer.Final`, and gives the `Picture`.
+  also takes the `EnvironmentLight` and the `ReflectionProbes` when gems make them. It lights the surfaces and the
+  layers into `GBuffer.Final`, and gives the `Picture`. A reflection probe gives only specular light, to the surfaces
+  within its radius that it sees.
 
 A gem that reads or writes one of the renderer's images takes the `GBuffer` and references this gem. The gem also
 has what those gems share: the surface images (`SurfaceImages`), the depth-only shaders of a caster
@@ -72,9 +73,11 @@ Passes 2 to 5 of the light step run in `DeferredStage.Transmissive`, and only fo
   that the rect lights give no light.
 - The lighting takes one directional light, the one that lights the world.
 - Without the `EnvironmentLight`, no light of the sky reaches a surface.
-- The `ReflectionLight` comes from one point, not from each surface. So a smooth surface follows its reflection through
-  the distances of that light, and takes only the light that it can reflect (`ReflectionTrace.slang`). The
-  README of the gem that gives the light says which light the surface takes where the path is hidden.
+- Where a point does not see the sky (the green of `EnvironmentVisibility`), a smooth surface reflects the room light
+  fill in place of the sky: the mean light of the view's picture in the frames before, of its top half above the
+  horizon and of its bottom half below it (`RoomLight.cs`), and a glow towards each point and spot light. It has the
+  colour and the brightness of the room, but no shape of it: an emissive surface reflects only through a light that
+  the scene places in it.
 
 ## Transparency
 
@@ -100,7 +103,7 @@ Passes 2 to 5 of the light step run in `DeferredStage.Transmissive`, and only fo
 ## Debug views
 
 The gem registers these views with the owner `DeferredRendering`: `Albedo`, `Normal`, `Roughness`, `Metalness`,
-`Occlusion`, `IndirectDiffuse`, `Emissive`, `Unlit`, `LightingOnly` and `LayerCount`.
+`Occlusion`, `IndirectDiffuse`, `Emissive`, `LightingOnly` and `LayerCount`.
 
 - The pass `Light surfaces` draws each view but `LayerCount`, in place of the light. It also draws the views of
   other gems that give a `SurfaceDebugView`.

@@ -48,7 +48,13 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
     /// light the view.
     /// </remarks>
     /// <returns>None when an ask of the step failed, which the frame is told.</returns>
-    public LitSurfaces? Draw(in RenderFrame frame, RenderGraph graph, in LightInputs input, ShadingConstants constants)
+    public LitSurfaces? Draw(
+        in RenderFrame frame,
+        RenderGraph graph,
+        in LightInputs input,
+        ShadingConstants constants,
+        GpuTexture roomLight
+    )
     {
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
@@ -134,17 +140,13 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
         {
             Lights = lights.Id,
             Environment = input.Environment?.Constants.Id ?? 0,
+            ReflectionProbes = input.Probes?.Constants.Id ?? 0,
             EnvironmentVisibility = images.EnvironmentVisibility,
             AmbientLight = images.AmbientLight,
             AmbientFloor = images.AmbientFloor,
             DirectionalVisibility = images.DirectionalVisibility,
             LocalLightVisibility = images.LocalLightVisibility,
             SurfaceOcclusion = images.SurfaceOcclusion,
-            Reflections = input.Reflections?.Light.Constants.Id ?? 0,
-            ReflectionsDistances = input.Reflections?.Distances.Id ?? 0,
-            ReflectionsCentre = input.Reflections?.Centre ?? default,
-            ReflectionsFadeRoughness = input.Reflections?.FadePerceptualRoughness ?? 0,
-            ReflectionsMaxRoughness = input.Reflections?.MaxPerceptualRoughness ?? 0,
             Depth = gbuffer.Depth.Id,
             Normal = gbuffer.Normal.Id,
             Albedo = gbuffer.Albedo.Id,
@@ -156,7 +158,8 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
             return null;
 
         // What the shading of a surface reads: the view, the lights, the world and its failures, the slots of the
-        // draws, the table of the rect lights when the view has it, and the environment light.
+        // draws, the table of the rect lights when the view has it, the environment light, the room light and the
+        // probes.
         graph.Link(
             buffer,
             view.Row,
@@ -166,9 +169,9 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
             input.Draws.Slots,
             world.Constants,
             input.Environment?.Constants ?? GpuBuffer.None,
-            input.Reflections?.Light.Constants ?? GpuBuffer.None,
-            input.Reflections?.Distances ?? GpuTexture.None,
-            areaLightLuts ?? GpuTexture.None
+            areaLightLuts ?? GpuTexture.None,
+            roomLight,
+            input.Probes?.Constants ?? GpuBuffer.None
         );
 
         // Bevy's deferred lighting: one triangle lights each surface that the prepass drew, and adds the emissive

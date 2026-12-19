@@ -30,10 +30,10 @@ from .cache import read_cost
 from .components import (MAPPED, handle_names, held, keep_schema, put, read_schema, same_value, schema_of,
                          write as write_values)
 from .meshes import import_model, mesh_fault, mesh_hash, place_renderer
-from .project import (Address, chunk_at, chunk_corner, chunk_name, chunk_of_name, comment_lines, domain_folder,
-                      domain_prefabs, file_path, find_root, index_assets, model_ids, own_placements, path_of,
-                      path_text, prefab_of, read_prefab, record_at, run_magic, run_queries, same_matrix, swap_axes,
-                      swap_pose, transform_values, write_prefab)
+from .project import (Address, chunk_at, chunk_corner, chunk_name, chunk_of_name, chunk_size, comment_lines,
+                      domain_folder, domain_prefabs, file_path, find_root, index_assets, model_ids, own_placements,
+                      path_of, path_text, prefab_of, read_prefab, record_at, run_magic, run_queries, same_matrix,
+                      swap_axes, swap_pose, transform_values, write_prefab)
 
 __all__ = ['Build', 'Domain', 'Report', 'export_domain', 'import_domain', 'set_hour']
 
@@ -93,9 +93,10 @@ def object_kinds(placement):
     """The objects that an entity puts in the scene: one for what it draws, one for its point light, one for its rect
     light, one for its directional light, one instance of the prefab that it brings in, and an empty for an entity
     that only stands somewhere. The export asks the same question of the files, so that a missing object is an entity
-    taken away and an extra object is a copy."""
+    taken away and an extra object is a copy. A renderer with no model, as a terrain entity's, gets its model from a
+    gem as the game runs, so it draws nothing here."""
     kinds = []
-    if 'Renderer' in placement.components:
+    if 'model' in placement.components.get('Renderer', {}):
         kinds.append('mesh')
     if 'PointLight' in placement.components:
         kinds.append('lamp')
@@ -216,6 +217,7 @@ class Build:
         self.holder = None
         self.collection = None
         self.chunks = {}
+        self.chunk_size = 0.0
         self.models, self.materials, self.meshes, self.prefabs = {}, {}, {}, {}
         self.markers, self.skies, self.suns = {}, [], []
         self.schema, self.names, self.unknown = {}, {}, {}
@@ -261,7 +263,7 @@ class Build:
         """The collection that holds the objects of one chunk of the world, built the first time a prefab of that
         chunk places an entity. It carries the box that the chunk covers, which the view distance measures to (the
         chunks). Every prefab of the domain that is no chunk shares one collection of globals."""
-        box = box_of(prefab_name)
+        box = box_of(prefab_name, self.chunk_size)
         name = GLOBALS if box is None else os.path.splitext(prefab_name)[0]
         if name not in self.chunks:
             collection = bpy.data.collections.new(name)
@@ -326,6 +328,7 @@ class Build:
         self.names = handle_names(self.assets, root)
         folder = domain_folder(self.assets, project_path, domain)
         names = domain_prefabs(folder)
+        self.chunk_size = chunk_size(folder)
         here = os.path.basename(folder)
         yield
 
@@ -372,7 +375,7 @@ class Build:
         for name in names:
             path = os.path.join(folder, name)
             collection = self.chunk_collection(name)
-            for placement in own_placements(path, datas[name], chunk_corner(name)):
+            for placement in own_placements(path, datas[name], chunk_corner(name, self.chunk_size)):
                 yield from self.place(collection, placement)
                 self.done += 1
                 placed += 1
@@ -433,6 +436,7 @@ class Export:
         self.scene = scene
         self.source = os.path.abspath(scene['magic_folder'])
         self.folder = os.path.abspath(folder or self.source)
+        self.chunk_size = chunk_size(self.source)
         root = find_root(scene['magic_project'])
         self.assets = index_assets(root)
         self.schema = schema_of(scene)
@@ -495,8 +499,8 @@ def chunk_destination(export):
     the places of its records from its own corner. An entity that moved over a chunk's border belongs to the other
     chunk's prefab."""
     def destination(world):
-        name = chunk_name(chunk_at(world.to_translation()))
-        return os.path.join(export.source, name), chunk_corner(name)
+        name = chunk_name(chunk_at(world.to_translation(), export.chunk_size))
+        return os.path.join(export.source, name), chunk_corner(name, export.chunk_size)
     return destination
 
 
@@ -511,11 +515,11 @@ def file_destination(path):
 def corner_of(export, where, world, destination):
     """The file that a record belongs to now, and the place that the file keeps it from. A child stands where its
     parent puts it, so its corner is the parent's place and its file the parent's file. A prefab of the domain whose
-    name is no chunk's keeps its own records, wherever they stand."""
+    file is no chunk keeps its own records, wherever they stand."""
     if len(where.path) > 1:
         return where.file, export.worlds[Address(where.file, where.path[:-1])]
     if chunk_of_name(where.file) is None:
-        return where.file, chunk_corner(os.path.basename(where.file))
+        return where.file, chunk_corner(os.path.basename(where.file), export.chunk_size)
     return destination(world)
 
 
@@ -792,7 +796,7 @@ def write_files(export):
     if export.folder != export.source:
         # The .domain file and its sidecar, which make the folder a domain that Magic opens.
         for name in os.listdir(export.source):
-            if not name.endswith(('.prefab', '.prefab.meta')):
+            if not name.endswith(('.chunk', '.chunk.meta', '.global', '.global.meta')):
                 shutil.copyfile(os.path.join(export.source, name), os.path.join(export.folder, name))
     own = {os.path.join(export.source, name) for name in domain_prefabs(export.source)}
     for path in sorted(own | {path for path in export.extra if os.path.dirname(path) == export.source}):
@@ -848,7 +852,7 @@ def export_domain(scene=None, folder=None):
     inside = export_prefabs(export, bpy.data.collections.get(PREFABS))
     source = {}
     for name in domain_prefabs(export.source):
-        source.update(export.source_of(os.path.join(export.source, name), chunk_corner(name)))
+        source.update(export.source_of(os.path.join(export.source, name), chunk_corner(name, export.chunk_size)))
     export_group(export, [o for o in scene.collection.all_objects if o not in inside], source,
                  chunk_destination(export))
     write_sky(export)

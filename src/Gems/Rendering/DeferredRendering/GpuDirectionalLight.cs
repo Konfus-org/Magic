@@ -28,8 +28,6 @@ public record struct GpuDirectionalLight
 
     public uint Flags;
 
-    public float SoftShadowSize;
-
     public float ShadowDepthBias;
 
     public float ShadowNormalBias;
@@ -41,6 +39,8 @@ public record struct GpuDirectionalLight
     public uint Pad2;
 
     public uint Pad3;
+
+    public uint Pad4;
 
     /// <summary>
     /// The row of the directional light, without the views of its shadow, which a gem adds.
@@ -55,8 +55,5 @@ public record struct GpuDirectionalLight
             Flags = 0,
             ShadowDepthBias = DefaultShadowDepthBias,
             ShadowNormalBias = DefaultShadowNormalBias,
-            // Metres of penumbra radius for each metre from the caster to the receiver, as Godot's softshadow_angle:
-            // the tangent of half the disc's angle, as the penumbra is as wide as the whole disc is.
-            SoftShadowSize = MathF.Tan(sun.AngularSize / 2),
         };
 }

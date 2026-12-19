@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Magic.Debugging;
+using Magic.Graphics.Output;
 using Magic.Input;
 using Magic.Projects;
 using Magic.Utils;
@@ -34,6 +35,8 @@ internal sealed class DebugWindows : Disposable
 
     private readonly World _world;
 
+    private readonly DebugViews _debugViews;
+
     private readonly StatsWindow _stats;
 
     private readonly SettingsWindow _settingsWindow;
@@ -55,13 +58,21 @@ internal sealed class DebugWindows : Disposable
 
     private string _loadingStepLine = string.Empty;
 
+    /// <summary>
+    /// The key of the debug view that <see cref="_debugViewLine"/> names, so the line is made once for each view.
+    /// </summary>
+    private string _debugView = DebugViews.Final;
+
+    private string _debugViewLine = string.Empty;
+
     public DebugWindows(
         DebugToolsSettings settings,
         OpenWindows open,
         Settings allSettings,
         IDebugUI ui,
         IInput? input,
-        World world
+        World world,
+        DebugViews debugViews
     )
     {
         _settings = settings;
@@ -69,6 +80,7 @@ internal sealed class DebugWindows : Disposable
         _ui = ui;
         _input = input;
         _world = world;
+        _debugViews = debugViews;
         Track(() => _metrics?.Dispose());
         _stats = new StatsWindow(ui);
         _settingsWindow = new SettingsWindow(ui, allSettings);
@@ -114,8 +126,8 @@ internal sealed class DebugWindows : Disposable
     }
 
     /// <summary>
-    /// Has the debug UI show the frame rate and memory line, while it shows, and what a load of the world does, from
-    /// the next frame.
+    /// Has the debug UI show the frame rate and memory line, while it shows, the debug view that shows, and what a load
+    /// of the world does, from the next frame.
     /// </summary>
     /// <remarks>
     /// Call it after the debug UI took the frame's lines: the lines are then the first reported for the next frame, so
@@ -128,6 +140,18 @@ internal sealed class DebugWindows : Disposable
 
         if (_open.IsCounterShown)
             _ui.Text(_stats.CounterLine);
+
+        string debugView = _debugViews.Shown;
+        if (debugView != DebugViews.Final)
+        {
+            if (debugView != _debugView)
+            {
+                _debugView = debugView;
+                _debugViewLine = $"View: {debugView}";
+            }
+
+            _ui.Text(_debugViewLine);
+        }
 
         if (_world.Loading is not { } loading)
             return;

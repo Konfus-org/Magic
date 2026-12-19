@@ -1,3 +1,6 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Linq;
 using Magic.Debugging;
 using Magic.Platform;
 using Magic.Projects;
@@ -19,11 +22,23 @@ public sealed class App : Disposable, IRunOptions
 
     private CancellationTokenSource _lifetime;
 
+    // What the exit waits for: each open MustFinish, written whole. With _isExitAsked, under _mustFinishLock.
+    private ImmutableArray<MustFinish> _mustFinish = [];
+
+    private readonly Lock _mustFinishLock = new();
+
+    // True after Exit.
+    private bool _isExitAsked;
+
+    // After Exit, fires at the next time limit of an open MustFinish.
+    private readonly Timer _mustFinishLimit;
+
     internal App()
     {
         _exiting = Track(new CancellationTokenSource());
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
         Track(() => _lifetime.Dispose());
+        _mustFinishLimit = Track(new Timer(_ => ContinueExit()));
     }
 
     /// <summary>
@@ -123,7 +138,49 @@ public sealed class App : Disposable, IRunOptions
         set => Log.MinLevel = value;
     }
 
-    public void Exit() => _exiting.Cancel();
+    /// <summary>
+    /// Ends the run and then the process. While a <see cref="MustFinish"/> is open, the exit waits until the last one
+    /// ends or passes its time limit.
+    /// </summary>
+    public void Exit()
+    {
+        lock (_mustFinishLock)
+        {
+            if (_mustFinish.Length > 0 && !_isExitAsked)
+            {
+                Log.Info(
+                    $"Exits when {string.Join(" and ", _mustFinish.Select(finish => finish.Name))} finishes.",
+                    onScreen: true
+                );
+            }
+
+            _isExitAsked = true;
+        }
+
+        ContinueExit();
+    }
+
+    // A MustFinish starts: an exit waits for it.
+    internal void StartMustFinish(MustFinish finish)
+    {
+        lock (_mustFinishLock)
+        {
+            _mustFinish = _mustFinish.Add(finish);
+        }
+
+        ContinueExit();
+    }
+
+    // A MustFinish ends: the exit that waits for it goes on once no other is open.
+    internal void EndMustFinish(MustFinish finish)
+    {
+        lock (_mustFinishLock)
+        {
+            _mustFinish = _mustFinish.Remove(finish);
+        }
+
+        ContinueExit();
+    }
 
     // Ends the run. Magic then runs the project again from the start.
     internal void Restart() => _lifetime.Cancel();
@@ -133,6 +190,43 @@ public sealed class App : Disposable, IRunOptions
     {
         _lifetime.Dispose();
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
+    }
+
+    // After Exit: stops the wait for each open MustFinish past its time limit, with a warning. Then exits when none is
+    // open, else looks again at the next limit.
+    private void ContinueExit()
+    {
+        lock (_mustFinishLock)
+        {
+            if (!_isExitAsked || _exiting.IsCancellationRequested)
+                return;
+
+            long now = Stopwatch.GetTimestamp();
+            TimeSpan next = TimeSpan.MaxValue;
+            ImmutableArray<MustFinish> open = _mustFinish;
+            foreach (MustFinish finish in open)
+            {
+                TimeSpan left = finish.Limit - Stopwatch.GetElapsedTime(finish.Started, now);
+                if (left > TimeSpan.Zero)
+                {
+                    next = left < next ? left : next;
+
+                    continue;
+                }
+
+                Log.Warn($"Exits before {finish.Name} finishes: it is open longer than {finish.Limit.TotalSeconds} s.");
+                _mustFinish = _mustFinish.Remove(finish);
+            }
+
+            if (_mustFinish.Length > 0)
+            {
+                _mustFinishLimit.Change(next, Timeout.InfiniteTimeSpan);
+
+                return;
+            }
+        }
+
+        _exiting.Cancel();
     }
 }
 

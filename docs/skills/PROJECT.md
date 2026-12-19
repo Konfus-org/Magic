@@ -211,8 +211,8 @@ diff against the merge target, formats, runs the steps of that level, and stamps
 | Level | For | Runs |
 | --- | --- | --- |
 | `Docs` | Markdown, comments, docstrings, and the tool files in `tools/Scripts/`, `.claude/`, `.githooks/` and `.github/`, and `.worktreeinclude` | Nothing. It only stamps the state |
-| `Code` | Each other change of code or assets | The build, the tests, and the sample projects headless |
-| `Visual` | A `.slang` file, or a file in a rendering gem, the graphics gem, the shader compiler gem, `src/Core/Graphics/` or `src/Core/Resources/Shaders/` | The build, the tests, and a screenshot of each sample project to look at |
+| `Code` | Each other change of code or assets | The build, the tests, and the samples headless |
+| `Visual` | A `.slang` file, or a file in a rendering gem, the graphics gem, the shader compiler gem, `src/Core/Graphics/` or `src/Core/Resources/Shaders/` | The build, the tests, and a screenshot of each domain of the samples to look at |
 
 - **When:** run the script one time, in the finish skill, on the branch that merges into the main checkout's branch.
   Run it again only after a later edit or pull. A state that has a stamp at its level returns at once.
@@ -254,7 +254,8 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../TOOLS.md)).
   it to end. On Windows, their builds and formats run at once, at idle priority. A `dotnet build` or test run is
   refused in that time: build with `tools/Scripts/Validate.ps1 -Only Build`.
 - **Logs:** `Logs/` beside the Magic executable. Each run writes `Logs/<time>_<process id>.log`, and `query log`
-  prints its path. A crash writes `Logs/<time>.crash`.
+  prints its path. A crash writes `Logs/<time>.crash`. When a script started the run, a crash in native code writes
+  it too, with the stack from stderr, and a minidump `Logs/Magic_<process id>.dmp`.
 
 ## Agent hooks
 

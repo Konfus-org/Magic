@@ -20,6 +20,26 @@ internal static unsafe partial class Slang
     private const long ApiVersion = 0;
 
     /// <summary>
+    /// The variable that tells the compiler's allocator, mimalloc, how many milliseconds it waits to give freed memory
+    /// back to the system.
+    /// </summary>
+    private const string PurgeDelayVariable = "MIMALLOC_PURGE_DELAY";
+
+    /// <summary>
+    /// Makes the compiler's allocator give freed memory back at once, unless the user set the delay.
+    /// </summary>
+    /// <remarks>
+    /// The allocator gives back memory that waited its delay only at a later allocation. After the pool stops its idle
+    /// workers, nothing allocates, and their global sessions, about 1 GB, would stay committed for the whole run. The
+    /// allocator reads the variable as the library loads, so it is set before the first call.
+    /// </remarks>
+    static Slang()
+    {
+        if (Environment.GetEnvironmentVariable(PurgeDelayVariable) is null)
+            Environment.SetEnvironmentVariable(PurgeDelayVariable, "0");
+    }
+
+    /// <summary>
     /// Creates the global session, or null; free it with <see cref="Release"/>.
     /// </summary>
     public static void* CreateGlobalSession()

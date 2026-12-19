@@ -32,6 +32,7 @@ internal static class VulkanTranslate
         {
             GpuFormat.Unknown => VkFormat.Undefined,
             GpuFormat.R8Unorm => VkFormat.R8Unorm,
+            GpuFormat.R8G8Unorm => VkFormat.R8G8Unorm,
             GpuFormat.R8G8B8A8Unorm => VkFormat.R8G8B8A8Unorm,
             GpuFormat.R8G8B8A8Srgb => VkFormat.R8G8B8A8Srgb,
             GpuFormat.B8G8R8A8Unorm => VkFormat.B8G8R8A8Unorm,

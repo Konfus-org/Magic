@@ -81,7 +81,7 @@ tools/Scripts/Screenshot.ps1
 tools/Scripts/Screenshot.ps1 -Commands 'set DebugViews.Shown DeferredRendering.Normal'
 
 .EXAMPLE
-tools/Scripts/Screenshot.ps1 -Project samples/MountainCabin/MountainCabin.magic
+tools/Scripts/Screenshot.ps1 -Project samples/Samples.magic
 
 .EXAMPLE
 tools/Scripts/Screenshot.ps1 -AllowErrors -Window
@@ -96,7 +96,7 @@ param(
     [int] $WriteSeconds = 10,
     [ValidateRange(1, [int]::MaxValue)]
     [int] $Seconds = 600,
-    [string] $Project = 'samples/MountainCabin/MountainCabin.magic',
+    [string] $Project = 'samples/Samples.magic',
     [string[]] $Commands = @(),
     [string[]] $Domains = @(),
     [string] $Name,
@@ -134,6 +134,7 @@ if (-not (Test-Path $magic)) {
     exit 1
 }
 $projectPath = Resolve-ProjectFile $Project $root
+Set-CrashDump $magic
 
 # A screenshot is written by a worker, which takes seconds for a window-sized picture, so the run waits seconds after
 # each, not frames, before it goes on or quits.
@@ -260,6 +261,7 @@ try {
     $code = $process.ExitCode
     $text = @(Get-Content $log -ErrorAction SilentlyContinue)
     for (; $shown -lt $text.Count; $shown++) { Write-Host $text[$shown] }
+    Write-NativeCrash $magic $process $code $text
     $given = @(Get-Content $results -ErrorAction SilentlyContinue)
     $found = @(Select-ScreenshotPath $given $magic)
     # What a console line gave back that is no screenshot shows with the log, so the output holds only the paths.

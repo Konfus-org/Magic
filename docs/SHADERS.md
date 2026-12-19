@@ -60,7 +60,6 @@ of the gems that it references ([Rendering](RENDERING.md)).
 | `Occlusion` | The ambient occlusion that the shading reads |
 | `LightVisibility` | The rule of the channels of the local lights' shadows |
 | `SpecularAntiAliasing` | The roughness of a surface whose normal turns fast across a pixel |
-| `Raymarch` | The ray march through the depths |
 | `HalfSize` | The weights that bring a half-size texture to a pixel |
 | `Failures` | What the shading draws over a surface whose asset failed |
 | `MeshLods` | The levels of detail of each mesh, the twin of `GpuMeshLod.cs` |
@@ -98,22 +97,22 @@ To add a point effect, which holds at each point inside a volume:
 
 1. Write a struct that implements `IPointEffect`, in a module with the name of the struct. Its fields are the params
    of the effect: numbers only, 64 bytes at most.
-2. Make a `.mat` that names the module and sets the params. Put it in a `PostProcessing` with the shape of a
-   volume (`"shape": "box"`).
+2. Make a `.mat` that names the module and sets the params. Put it in a `PostProcessing` on an entity with a
+   `Volume`.
 3. In the shader that applies the effect, call `GetPointEffect` with the struct and the world point. Mix its `value`
    into the value that holds outside by its `weight`.
 4. In the gem that applies the effect, find the rows of the effect for the view with
    `CameraView.PointEffects.Find`, and give them to the shader in its constants. Declare a read of
    `CameraView.PointEffects.Rows` in the pass. The shader writes the effect at each surface into an image of the gem
-   that applies it, as `PostProcessing/Surfaces.slang` writes `AmbianceEffect` into the renderer's
-   `SurfaceImages.AmbientLight`.
+   that applies it, as `PostProcessing/Surfaces.slang` writes `SkyOcclusionEffect` into the renderer's
+   `SurfaceImages.EnvironmentVisibility`.
 
 To add a pixel effect, which changes the picture and fades in as the camera goes into a volume:
 
 1. Write a struct that implements `IPixelEffect`, in a module with the name of the struct. Its fields are the params
    of the effect: numbers only. Its `Apply` returns the colour of a pixel after the effect.
-2. Make a `.mat` that names the module and sets the params. Put it in a `PostProcessing`: with the shape of a
-   volume to hold inside it, or with no shape to hold everywhere.
+2. Make a `.mat` that names the module and sets the params. Put it in a `PostProcessing`: on an entity with
+   a `Volume` to hold inside it, or with no `Volume` to hold everywhere.
 
 Nothing else is necessary. The PostProcessing gem tells the kinds apart by the contract that the struct implements, and
 runs each pixel effect in a pass of its own

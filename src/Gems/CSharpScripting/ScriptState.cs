@@ -26,7 +26,7 @@ internal sealed class ScriptState(IServiceProvider services)
     /// <summary>
     /// The members that did not go into a save or come back out of one, as <c>Class.member</c>, each logged one time.
     /// </summary>
-    private readonly HashSet<string> _logged = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _logged = [with(StringComparer.Ordinal)];
 
     /// <summary>
     /// Answers which types the provider gives, to leave a service that a copy took out of a save.
@@ -110,7 +110,7 @@ internal sealed class ScriptState(IServiceProvider services)
     {
         int end = field.Name.IndexOf('>', StringComparison.Ordinal);
 
-        return field.Name.StartsWith('<') && end > 1 ? field.Name[1..end] : field.Name;
+        return field.Name.StartsWith('<', StringComparison.Ordinal) && end > 1 ? field.Name[1..end] : field.Name;
     }
 
     /// <summary>
@@ -124,7 +124,7 @@ internal sealed class ScriptState(IServiceProvider services)
         Members members = new();
 
         // The values first, each one's backing field noted, so the fields below do not write it a second time.
-        HashSet<string> backing = new(StringComparer.Ordinal);
+        HashSet<string> backing = [with(StringComparer.Ordinal)];
         foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (
@@ -297,12 +297,12 @@ internal sealed class ScriptState(IServiceProvider services)
         /// The values, which a prefab sets: the public properties that have both a public getter and setter, by name,
         /// whatever the case of its first letter.
         /// </summary>
-        public Dictionary<string, PropertyInfo> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, PropertyInfo> Values { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
         /// <summary>
         /// Every field by the name it is saved as, for the state that only a save sets.
         /// </summary>
-        public Dictionary<string, FieldInfo> Fields { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, FieldInfo> Fields { get; } = [with(StringComparer.Ordinal)];
 
         /// <summary>
         /// What a save keeps of a copy: the values, then the fields that are data of the copy's own.

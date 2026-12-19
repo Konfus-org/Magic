@@ -7,13 +7,15 @@
 // - The vertex stage is Core's full-screen triangle (DrawFullscreenVertex in Core/Output.slang), which is at depth 0 as
 //   Bevy's skybox_vertex is. The fragment reads only the position of it.
 // - The fragment evaluates Godot's sky (Sky/ProceduralSky.slang) along the ray, with the light's disc, where Bevy
-//   samples a cube texture. So the disc is as sharp as the view's pixels.
+//   samples a cube texture. So the disc is as sharp as the view's pixels. A view that captures the light round a point
+//   has no disc, as the sky's cube has none: the directional light already gives the disc's light to what the capture
+//   lights, so a disc in the capture would count the sun twice.
 // - Magic's sky has no rotation, so Bevy's skybox transform is left out, and its world directions are those of the sky
 //   as they are: Bevy's negated z is for its cube textures.
 // - Bevy's brightness is the sky's luminance_multiplier, in the sky's light; the view's exposure multiplies it here.
 // - The exposed light is clamped to HALF_MAX, as the colour target is a half float and the disc of the sun is brighter.
-// - The view and the sky's constants come from the heap: the pass header holds the sky's constants in x and the view's
-//   row in y.
+// - The view and the sky's constants come from the heap: the pass header holds the sky's constants in x, the view's
+//   row in y, and in z 1 where the view draws the disc.
 module "Sky/Skybox";
 import Core.Pass;
 import View.View;
@@ -37,6 +39,6 @@ float4 DrawSkyboxPixel(VertexOutput in) : SV_Target0
     float3 view_ray = view.position_ndc_to_view(view.frag_coord_to_ndc(float4(in.position.xy, 1.0, 1.0)));
     float3 ray_direction = normalize(view.direction_view_to_world(view_ray));
 
-    float3 out = procedural_sky(sky, ray_direction, true);
+    float3 out = procedural_sky(sky, ray_direction, header.z != 0u);
     return float4(min(out * view.exposure, HALF_MAX), 1.0);
 }

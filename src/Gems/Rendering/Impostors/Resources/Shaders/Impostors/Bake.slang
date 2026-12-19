@@ -8,9 +8,10 @@
 //   draw straight into its tile, scissored to it, and the material shader gives the surface through EvaluateMaterial.
 // - The base colour is the material's base colour. The baker's environment lights the scene with a white ambient light
 //   alone, which gives the same colour.
-// - The ORM atlas holds the material's occlusion, roughness and metallic, as the baker's pack_orm does with the
-//   roughness and the metallic and no occlusion. Its alpha holds the material's diffuse transmission, so an impostor
-//   lets the light through its leaves as its mesh does.
+// - The ORM atlas holds the material's occlusion and roughness in two channels; the baker's pack_orm holds the
+//   roughness and the metallic and no occlusion. An impostor is not metallic, and its draw takes the diffuse
+//   transmission from its material, which gives one value for the whole mesh, so an impostor lets the light through
+//   its leaves as its mesh does.
 // - normal_baker.material writes Godot's NORMAL, in the view's space, as NORMAL * vec3(-1.0, 1.0, -1.0) * 0.5 + 0.5.
 //   Godot's view space has y up and z towards the camera; the view's basis here (get_frame_basis) has y down. So the
 //   normal is written in the view's own basis with the same encoding, and the draw decodes it in the same basis (see
@@ -18,6 +19,7 @@
 // - The depth post process writes 1 - depth for an orthographic camera at the bounds' diagonal from the pivot, whose
 //   far plane is twice that: 0.5 + the point's distance towards the camera over 4 times the radius here.
 module "Impostors/Bake";
+import Core.Math;
 import Core.Pass;
 import Material.IMaterial;
 import Surface.MaterialSurface;
@@ -46,6 +48,7 @@ public struct BakeVaryings
     public float3 local_normal : NORMAL0;
     public float4 local_tangent : TANGENT0;
     public float2 uv : TEXCOORD0;
+    public float occlusion : OCCLUSION0;
     public nointerpolation float3 frame_x : FRAMEX;
     public nointerpolation float3 frame_y : FRAMEY;
     public nointerpolation float3 frame_z : FRAMEZ;
@@ -56,7 +59,7 @@ public struct BakeTargets
 {
     public float4 albedo : SV_Target0;
     public float4 normal_depth : SV_Target1;
-    public float4 orm : SV_Target2;
+    public float2 orm : SV_Target2;
 }
 
 // The vertex of the mesh at the view in the pass header's y. The vertex id is the index alone: the draw adds the mesh's
@@ -89,7 +92,8 @@ public BakeVaryings BakeImpostorVertex(uint vertex_index : SV_VulkanVertexID)
     // Magic's clip space has y up, and the atlas's rows go down.
     out.position = float4(atlas_uv.x * 2.0 - 1.0, 1.0 - atlas_uv.y * 2.0, 0.5 + dot(p, z) / (2.0 * radius), 1.0);
     out.local_position = vertex.position;
-    out.local_normal = vertex.normal;
+    out.local_normal = GetCrownNormal(mesh, instance.flags, vertex.position, vertex.normal);
+    out.occlusion = vertex.occlusion;
     out.local_tangent = vertex.tangent;
     out.uv = vertex.uv;
     out.frame_x = x;
@@ -117,7 +121,9 @@ public BakeTargets BakeImpostorPixel<TMaterial : IMaterial>(BakeVaryings in, boo
     mesh.world_normal = in.local_normal;
     mesh.world_tangent = in.local_tangent;
     mesh.uv = in.uv;
+    mesh.occlusion = in.occlusion;
     mesh.instance_index = constants.instance;
+    mesh.fade = 0u;
     // The view's basis has y down and maps x to the atlas's right, which mirrors the mesh as Magic's cameras draw it:
     // its front faces wind the other way.
     MaterialSurface surface = EvaluateMaterial<TMaterial>(view, world, instance, mesh, !is_front);
@@ -133,7 +139,6 @@ public BakeTargets BakeImpostorPixel<TMaterial : IMaterial>(BakeVaryings in, boo
     BakeTargets out;
     out.albedo = float4(surface.material.base_color.rgb, 1.0);
     out.normal_depth = float4(godot_view_normal * float3(-1.0, 1.0, -1.0) * 0.5 + 0.5, saturate(in.depth));
-    out.orm = float4(surface.occlusion, surface.material.perceptual_roughness, surface.material.metallic,
-        surface.material.diffuse_transmission);
+    out.orm = float2(surface.occlusion, surface.material.perceptual_roughness);
     return out;
 }

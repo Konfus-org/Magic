@@ -47,13 +47,6 @@ above:
   `SCREEN_SPACE_AMBIENT_OCCLUSION` branch of `pbr_input_from_standard_material` in
   `crates/bevy_pbr/src/render/pbr_fragment.wesl`.
 
-## Bevy's depth ray march
-
-`Raymarch.slang` ports `crates/bevy_pbr/src/ssr/raymarch.wesl`, Bevy v0.20.1, under the MIT licence above.
-`raymarch.wesl` is Bevy's port of Tomasz Stachowiak's `raymarch.hlsl`
-(https://gist.github.com/h3r2tic/9c8356bdaefbe80b1a22ae0aaee192db), Copyright (c) 2023 Tomasz Stachowiak, dual
-licensed under the Apache License 2.0 or MIT, used under MIT.
-
 ## XeGTAO
 
 The normal of a surface from the depths around its pixel, in `DepthNormal.slang`, is a port of
@@ -391,16 +384,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
-
-## The path of a reflection
-
-`ReflectionTrace.slang` and the light that a reflection takes in `PbrFunctions.slang` copy no code. They follow these
-published techniques:
-
-- Morgan McGuire, Mike Mara, Derek Nowrouzezahrai and David Luebke 2017, "Real-Time Global Illumination using
-  Precomputed Light Field Probes": a ray goes through the distances of a probe, and what it reaches is a hit, a miss or
-  unknown.
-- Sébastien Lagarde and Charles de Rousiers 2014, "Moving Frostbite to Physically Based Rendering 3.0", section 4.9.5:
-  the roughness that reads a probe goes by the distances of the surface and of the probe to what the surface reflects.
-- Martin Roberts 2018, "The Unreasonable Effectiveness of Quasirandom Sequences": the R2 sequence, which spreads the
-  paths of a pixel.

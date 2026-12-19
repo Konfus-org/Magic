@@ -1,9 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Magic.CommandLine;
-using Magic.Files;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Platform;
@@ -15,7 +13,6 @@ using Magic.VulkanGraphics.Heap;
 using Magic.VulkanGraphics.Memory;
 using Magic.VulkanGraphics.Output;
 using Magic.VulkanGraphics.Pipelines;
-using Magic.Worlds;
 
 namespace Magic.VulkanGraphics;
 
@@ -27,7 +24,7 @@ namespace Magic.VulkanGraphics;
 /// next frame. The first frame begins when the object is made. To begin a frame, it waits for the frame two before,
 /// gets the window's image, and empties the staging ring for what records next.
 /// </remarks>
-public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoading
+public sealed class GraphicsApi : Disposable, IGraphicsApi
 {
     // How frames reach the window, read as each frame begins.
     private readonly VulkanGraphicsSettings _settings;
@@ -37,8 +34,6 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
     private readonly VulkanDevice _device;
 
     private readonly VulkanHeap _heap;
-
-    private readonly VulkanPipelineCache _pipelineCache;
 
     private readonly VulkanResources _resources;
 
@@ -65,7 +60,6 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
         App app,
         Threads threads,
         IShaderCompiler compiler,
-        Caches caches,
         IWindow? window
     )
     {
@@ -91,13 +85,9 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
             "{call}",
             "Barrier calls between the batches of the last frame's passes."
         );
-        _pipelineCache = new VulkanPipelineCache(_device, caches, _meter);
-        Track(_pipelineCache);
-        // The pipelines are saved after the parts that use the cache are disposed, and before the cache.
-        Track(SavePipelineCache);
         _heap = new VulkanHeap(_device.Api);
         Track(_heap);
-        _resources = new VulkanResources(_device, _heap, _pipelineCache);
+        _resources = new VulkanResources(_device, _heap, _meter);
         Track(_resources);
         _transients = new VulkanTransients(_device, _resources.Textures, _resources.Allocator, _heap);
         Track(_transients);
@@ -117,17 +107,6 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
     }
 
     public GpuTexture WindowTarget { get; private set; }
-
-    /// <summary>
-    /// Keeps the pipelines built so far for the next run, in the background, when a world arrived: the first draws of
-    /// what a load brought built their pipelines by then.
-    /// </summary>
-    public Task OnDomainArrivedAsync(CancellationToken cancel)
-    {
-        Task.Run(() => _pipelineCache.SaveAsync(), CancellationToken.None).FireAndForget();
-
-        return Task.CompletedTask;
-    }
 
     public TextureDescription GetDescription(GpuTexture texture) =>
         _resources.Textures[texture.Id]?.Description
@@ -308,13 +287,6 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi, IHookIntoDomainLoadi
 
         return described;
     }
-
-    [SuppressMessage(
-        "Usage",
-        "VSTHRD002:Avoid problematic synchronous waits",
-        Justification = "The gem is disposed after the engine's threads ended, so the wait holds up none."
-    )]
-    private void SavePipelineCache() => _pipelineCache.SaveAsync().GetAwaiter().GetResult();
 
     private void BeginFrame()
     {

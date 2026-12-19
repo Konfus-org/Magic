@@ -91,15 +91,17 @@ public sealed class ErrorReportWriter
     }
 
     /// <summary>
-    /// Takes the state of the run and asks for the screenshots, one after the other, then waits until the renderer
-    /// writes each. Start it on the game thread, which the state is read on, before anything more shows.
+    /// Takes the state of the run, makes the report's work folder and asks for the screenshots into it, one after the
+    /// other, then waits until the renderer writes each. Start it on the game thread, which the state is read on, before
+    /// anything more shows.
     /// </summary>
     /// <remarks>
     /// The first screenshot is the next frame as it shows. With <see cref="ErrorReportSettings.IncludesDebugViews"/>,
     /// the window then shows each other view for its screenshot, and the view that showed before comes back at the
-    /// end. A screenshot that is not written in time is left out, with a warning.
+    /// end. A screenshot that is not written in time is left out, with a warning. A capture that fails or is cancelled
+    /// deletes the work folder. Give what it took to <see cref="WriteAsync"/>, which deletes the work folder after it.
     /// </remarks>
-    public async Task<ReportContents> CaptureAsync(CancellationToken cancel)
+    public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
         string folder =
             _settings.Folder.Length > 0
@@ -148,29 +150,35 @@ public sealed class ErrorReportWriter
             },
         };
 
+        // The report's own folder, which holds its screenshots until the zip holds them.
+        ReportContents contents = new(name, folder, [], details);
+        string work = contents.WorkFolder;
+        Result created = _files.CreateDirectory(work);
+        if (!created.Ok)
+            return Result.Failure($"the folder {work} could not be made: {created.Error}");
+
         // The frame as it shows comes first, then each other view, the finished picture among them.
         string shown = _debugViews.Shown;
         details["shownView"] = shown;
         List<(string View, Screenshot Screenshot)> asked =
         [
-            (shown, new Screenshot(IFileSystem.Combine(folder, $"{name}.png"), "screenshot.png")),
+            (shown, new Screenshot(IFileSystem.Combine(work, "screenshot.png"), "screenshot.png")),
         ];
         if (_settings.IncludesHdrScreenshot)
-            asked.Add((shown, new Screenshot(IFileSystem.Combine(folder, $"{name}.pfm"), "screenshot.pfm")));
+            asked.Add((shown, new Screenshot(IFileSystem.Combine(work, "screenshot.pfm"), "screenshot.pfm")));
 
         if (_settings.IncludesDebugViews)
         {
             foreach (string view in _debugViews.All.Select(view => view.Key).Prepend(DebugViews.Final))
             {
                 if (view != shown)
-                    asked.Add(
-                        (view, new Screenshot(IFileSystem.Combine(folder, $"{name}_{view}.png"), $"views/{view}.png"))
-                    );
+                    asked.Add((view, new Screenshot(IFileSystem.Combine(work, $"{view}.png"), $"views/{view}.png")));
             }
         }
 
         // The renderer saves one screenshot a frame, so each one is asked for when the one before is written.
         List<Screenshot> written = [];
+        bool isCaptured = false;
         try
         {
             foreach ((string view, Screenshot screenshot) in asked)
@@ -191,28 +199,46 @@ public sealed class ErrorReportWriter
                         + $"{_screenshotTimeout.TotalSeconds} s."
                 );
             }
+
+            isCaptured = true;
         }
         finally
         {
             // The view that showed comes back, or the finished picture when its gem is gone.
             _debugViews.Shown = _debugViews.All.Any(view => view.Key == shown) ? shown : DebugViews.Final;
+
+            // A capture that failed or was cancelled leaves nothing behind.
+            if (!isCaptured)
+                DeleteWorkFolder(contents);
         }
 
-        return new ReportContents(name, folder, written, details);
+        return Result.Success(contents with { Screenshots = written });
     }
 
     /// <summary>
-    /// Writes the report of <paramref name="contents"/> with <paramref name="note"/> as its zip, deletes its
-    /// screenshots, which the zip now holds, and shows the zip in the file manager when
+    /// Writes the report of <paramref name="contents"/> with <paramref name="note"/> as its zip beside its work folder,
+    /// deletes the work folder, and shows the zip in the file manager when
     /// <see cref="ErrorReportSettings.OpensFolder"/> says so and a platform gem is there.
     /// </summary>
+    /// <remarks>
+    /// The work folder goes also when the write fails or is cancelled, and the zip is whole or not there.
+    /// </remarks>
     public async Task WriteAsync(ReportContents contents, string note, CancellationToken cancel)
     {
         string path = IFileSystem.Combine(contents.Folder, $"{contents.Name}.zip");
-        Result<byte[]> zip = await MakeZipAsync(contents, note, cancel).ConfigureAwait(false);
-        Result written = zip.Ok
-            ? await _files.WriteAsync(path, zip.Value, cancel).ConfigureAwait(false)
-            : Result.Failure(zip.Error);
+        Result written;
+        try
+        {
+            Result<byte[]> zip = await MakeZipAsync(contents, note, cancel).ConfigureAwait(false);
+            written = zip.Ok
+                ? await _files.WriteAsync(path, zip.Value, cancel).ConfigureAwait(false)
+                : Result.Failure(zip.Error);
+        }
+        finally
+        {
+            DeleteWorkFolder(contents);
+        }
+
         if (!written.Ok)
         {
             Log.Error($"The error report {contents.Name} was not written: {written.Error}", onScreen: true);
@@ -220,25 +246,9 @@ public sealed class ErrorReportWriter
             return;
         }
 
-        Discard(contents);
         Log.Info($"Wrote the error report {path}.", onScreen: true);
         if (_settings.OpensFolder)
             _platform?.RevealFile(path);
-    }
-
-    /// <summary>
-    /// Deletes the screenshots of <paramref name="contents"/>, for a report that is written or not wanted.
-    /// </summary>
-    public void Discard(ReportContents contents)
-    {
-        foreach (Screenshot screenshot in contents.Screenshots)
-        {
-            Result deleted = _files.Delete(screenshot.Path);
-            if (!deleted.Ok)
-                Log.Warn(
-                    $"The screenshot {screenshot.Path} of the error report {contents.Name} stays: {deleted.Error}"
-                );
-        }
     }
 
     /// <summary>
@@ -276,6 +286,16 @@ public sealed class ErrorReportWriter
                 }
             }
         );
+
+    /// <summary>
+    /// Deletes the work folder of <paramref name="contents"/> and its screenshots.
+    /// </summary>
+    private void DeleteWorkFolder(ReportContents contents)
+    {
+        Result deleted = _files.Delete(contents.WorkFolder, recursive: true);
+        if (!deleted.Ok)
+            Log.Warn($"The folder {contents.WorkFolder} of the error report {contents.Name} stays: {deleted.Error}");
+    }
 
     /// <summary>
     /// The zip of the report: <c>report.json</c>, <c>note.txt</c>, the screenshots and the log of this run.

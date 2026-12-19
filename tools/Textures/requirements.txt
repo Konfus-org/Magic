@@ -1,0 +1,4 @@
+# The Python packages that the scripts in tools/Textures need: numpy for Foliage.py, numpy and Pillow for
+# Pixelate.py.
+numpy
+Pillow

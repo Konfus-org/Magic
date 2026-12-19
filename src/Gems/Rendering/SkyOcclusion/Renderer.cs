@@ -1,5 +1,5 @@
 using System.Numerics;
-using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using Magic.DeferredRendering;
 using Magic.GpuCulling;
 using Magic.Graphics.Api;
@@ -220,19 +220,19 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         );
         GpuBuffer viewRow = graph.GetBuffer(
             frame,
-            new BufferDescription("Sky occlusion view", Marshal.SizeOf<GpuView>())
+            new BufferDescription("Sky occlusion view", Unsafe.SizeOf<GpuView>())
         );
         GpuBuffer drawConstants = graph.GetBuffer(
             frame,
-            new BufferDescription("Sky occlusion draw constants", Marshal.SizeOf<DrawConstants>())
+            new BufferDescription("Sky occlusion draw constants", Unsafe.SizeOf<DrawConstants>())
         );
         GpuBuffer blurConstants = graph.GetBuffer(
             frame,
-            new BufferDescription("Sky occlusion blur constants", Marshal.SizeOf<BlurHeightsConstants>())
+            new BufferDescription("Sky occlusion blur constants", Unsafe.SizeOf<BlurHeightsConstants>())
         );
         GpuBuffer solidBlurConstants = graph.GetBuffer(
             frame,
-            new BufferDescription("Sky occlusion solid blur constants", Marshal.SizeOf<BlurHeightsConstants>())
+            new BufferDescription("Sky occlusion solid blur constants", Unsafe.SizeOf<BlurHeightsConstants>())
         );
         SkyOcclusionConstants occlusion = new()
         {

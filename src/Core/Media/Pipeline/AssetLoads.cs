@@ -150,6 +150,21 @@ internal sealed record AssetLoads
             .Contains(other);
 
     /// <summary>
+    /// These loads with asset <paramref name="id"/> made from <paramref name="source"/>, so that a change to the source
+    /// makes it again; the same loads when it has no entry or already has the source.
+    /// </summary>
+    public AssetLoads AddMadeFrom(ulong id, ulong source)
+    {
+        if (!Entries.TryGetValue(id, out AssetEntry? entry) || entry.MadeFrom.Contains(source))
+            return this;
+
+        return this with
+        {
+            Entries = Entries.SetItem(id, entry with { MadeFrom = entry.MadeFrom.Add(source) }),
+        };
+    }
+
+    /// <summary>
     /// What was made from any of <paramref name="changed"/>, however far up.
     /// </summary>
     public HashSet<ulong> GetMadeFromThese(IEnumerable<ulong> changed)

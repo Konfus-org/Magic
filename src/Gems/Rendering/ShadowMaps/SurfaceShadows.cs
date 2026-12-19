@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -13,18 +12,13 @@ using Magic.Media;
 namespace Magic.ShadowMaps;
 
 /// <summary>
-/// The shadows at the surfaces of a view: Bevy's contact shadows of the directional light, and the pass that writes
-/// the shadows of the maps and the contact shadows into the renderer's
+/// The pass that writes the shadows of the maps at the surfaces of a view into the renderer's
 /// <see cref="SurfaceImages.DirectionalVisibility"/> and <see cref="SurfaceImages.LocalLightVisibility"/>. Render
 /// thread.
 /// </summary>
 internal sealed class SurfaceShadows(Assets assets)
 {
-    private readonly ShaderEntry _contactShadows = ShaderEntry.Create(
-        assets,
-        "ShadowMaps/ContactShadows",
-        "WriteContactShadows"
-    );
+    private readonly ScreenSpaceShadows _screenSpaceShadows = new(assets);
 
     private readonly ShaderEntry _surfaceShadows = ShaderEntry.Create(
         assets,
@@ -48,9 +42,10 @@ internal sealed class SurfaceShadows(Assets assets)
 
     /// <summary>
     /// Records the passes of the shadows at the surfaces of the view of <paramref name="input"/>, with the maps when
-    /// they are drawn, and the cascade view when its debug view shows.
+    /// they are drawn, and the cascade view when its debug view shows. The sun's shadow adds the screen-space shadow
+    /// when <paramref name="isScreenSpaceOn"/>.
     /// </summary>
-    public void Draw(in RenderFrame frame, RenderGraph graph, in SurfaceShadowInputs input)
+    public void Draw(in RenderFrame frame, RenderGraph graph, in SurfaceShadowInputs input, bool isScreenSpaceOn)
     {
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
@@ -58,11 +53,8 @@ internal sealed class SurfaceShadows(Assets assets)
         if (!graph.IsReady(frame, _surfaceShadows))
             return;
 
-        if (!TryDrawContactShadows(frame, graph, gbuffer, world.Sun, out GpuTexture contact))
-            return;
-
         int shadowedPoints = CollectShadowed(input.Lights.List.Span);
-        bool hasSun = world.Sun is not null && (input.Maps is not null || !contact.IsNone);
+        bool hasSun = world.Sun is not null && input.Maps is not null;
         bool hasLocal = input.Maps is not null && _shadowed.Count > 0;
         if (!hasSun && !hasLocal)
             return;
@@ -83,6 +75,10 @@ internal sealed class SurfaceShadows(Assets assets)
         ImageRef localLightVisibility = hasLocal
             ? graph.Write(SurfaceImages.LocalLightVisibility, view.Size)
             : ImageRef.None;
+        GpuTexture screenSpace =
+            hasSun && isScreenSpaceOn && world.Sun is { } light && graph.IsReady(frame, _screenSpaceShadows.Shader)
+                ? _screenSpaceShadows.Draw(frame, graph, gbuffer, light.DirectionToLight)
+                : GpuTexture.None;
         SurfaceShadowsConstants constants = new()
         {
             View = view.Row.Id,
@@ -90,7 +86,6 @@ internal sealed class SurfaceShadows(Assets assets)
             Normal = gbuffer.Normal.Id,
             Layers = gbuffer.Layers.Id,
             Shadows = input.Maps?.Constants.Id ?? 0,
-            ContactShadows = contact.Id,
             Lights = input.Lights.Rows,
             ShadowedLights = shadowed,
             ShadowedPoints = (uint)shadowedPoints,
@@ -98,6 +93,7 @@ internal sealed class SurfaceShadows(Assets assets)
             Sun = world.Sun is { } sun ? GpuDirectionalLight.From(sun) : default,
             DirectionalVisibility = directionalVisibility,
             LocalLightVisibility = localLightVisibility,
+            ScreenSpaceShadow = screenSpace.Id,
         };
         GpuBuffer buffer = graph.GetConstants(frame, "Surface shadows constants", constants);
         if (frame.LacksResource)
@@ -107,9 +103,9 @@ internal sealed class SurfaceShadows(Assets assets)
         graph
             .Compute("Shadows of the surfaces", _surfaceShadows, new GpuConstants(buffer.Id), DeferredStage.Lighting)
             .Reads(buffer, shadowed, view.Row, gbuffer.Depth, gbuffer.Normal, input.Lights.Rows)
-            .Reads(contact)
             .Reads(maps)
             .Reads(gbuffer.Layers)
+            .Reads(screenSpace)
             .Writes(directionalVisibility)
             .Writes(localLightVisibility)
             .DispatchOver(view.Size.Width, view.Size.Height);
@@ -137,60 +133,6 @@ internal sealed class SurfaceShadows(Assets assets)
         }
 
         return points;
-    }
-
-    /// <summary>
-    /// Records Bevy's contact shadows of the view's directional light into a mask, between the prepass and the
-    /// surfaces' shadows: from each second pixel a short ray marches the prepass depth towards the light. None when
-    /// there is no directional light, or the shader is not built yet.
-    /// </summary>
-    /// <returns>False when the step stops, because an ask of the step failed.</returns>
-    private bool TryDrawContactShadows(
-        in RenderFrame frame,
-        RenderGraph graph,
-        in GBuffer gbuffer,
-        Sun? sun,
-        out GpuTexture mask
-    )
-    {
-        mask = GpuTexture.None;
-
-        // While the shader builds, the surfaces get their other shadows. A shader that failed stops the step.
-        if (sun is not { } light || graph.GetState(_contactShadows) == GpuState.Loading)
-            return true;
-
-        if (!graph.IsReady(frame, _contactShadows))
-            return false;
-
-        // The mask has half the view's size: the light and the depth of each second pixel.
-        RenderView view = gbuffer.View;
-        int width = (view.Size.Width + 1) / 2;
-        int height = (view.Size.Height + 1) / 2;
-        GpuTexture drawn = graph.GetTexture(
-            frame,
-            new TextureDescription("Contact shadows", width, height, GpuFormat.R16G16Sfloat)
-        );
-        ContactShadowsConstants row = new()
-        {
-            View = view.Row.Id,
-            Depth = gbuffer.Depth.Id,
-            DepthLinearSampler = graph.GetSampler(frame, Samplers.LinearClamp).Id,
-            DepthNearestSampler = graph.GetSampler(frame, Samplers.NearestClamp).Id,
-            Mask = drawn.Id,
-            DirectionToLight = light.DirectionToLight,
-        };
-        GpuBuffer constants = graph.GetConstants(frame, "Contact shadow constants", row);
-        if (frame.LacksResource)
-            return false;
-
-        graph
-            .Compute("Contact shadows", _contactShadows, new GpuConstants(constants.Id), DeferredStage.Lighting)
-            .Reads(constants, view.Row, gbuffer.Depth)
-            .Writes(drawn)
-            .DispatchOver(width, height);
-        mask = drawn;
-
-        return true;
     }
 
     /// <summary>

@@ -11,7 +11,7 @@ import math
 
 from mathutils import Vector
 
-from .project import CHUNK_SIZE, chunk_of_name
+from .project import chunk_of_name
 
 # The box that a chunk covers, on the chunk's collection: the lowest corner and the highest, in Blender's axes.
 BOX = 'magic_chunk'
@@ -27,14 +27,14 @@ FAR = [
 ]
 
 
-def box_of(prefab_name):
-    """The box that the chunk of a prefab file covers, in Blender's axes, or nothing when the name is no chunk's. A
-    chunk covers CHUNK_SIZE metres on each axis from its corner (the project)."""
+def box_of(prefab_name, size):
+    """The box that the chunk of a prefab file covers, in Blender's axes, or nothing when the file is no chunk. A
+    chunk covers size metres on each axis from its corner (the domain's chunkSize)."""
     chunk = chunk_of_name(prefab_name)
     if chunk is None:
         return None
-    low = Vector((chunk[0], chunk[2], chunk[1])) * CHUNK_SIZE
-    return tuple(low) + tuple(low + Vector((CHUNK_SIZE,) * 3))
+    low = Vector((chunk[0], chunk[2], chunk[1])) * size
+    return tuple(low) + tuple(low + Vector((size,) * 3))
 
 
 def distance_to(box, point):

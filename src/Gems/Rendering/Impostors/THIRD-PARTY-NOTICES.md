@@ -48,9 +48,8 @@ decodes the normal in the basis that the bake wrote it in:
 - For a view from +X, with up +Y, the camera's right is -Z and its up is +Y. The quad's `TANGENT` is +Y and its
   `BINORMAL` is -Z. So the baked right goes to +Y, and the decoded normal is turned 90 degrees from the baked one. From
   a view along Z, `TANGENT` is zero.
-- The port writes the normal with the same encoding in each view's own basis (`get_frame_basis`), decodes each of
-  the three views' normals in its own basis, and blends them in the mesh's space. Line 219's parallax direction uses
-  the quad's basis from `get_frame_basis` for the same reason.
+- The port writes the normal with the same encoding in each view's own basis (`get_frame_basis`), and decodes the
+  picked view's normal in its own basis, in the mesh's space.
 
 A test of the two decodes, at the `cabin-trees` pose with `FrameTexels` 256 and the renderer's normal view, on the
 pixels where the two decodes differ by more than 2 degrees: the median angle to the mesh's own normal is 48.9 degrees
@@ -65,9 +64,18 @@ far from the mesh's normal on needles and leaves, which the atlas cannot hold at
   Ryan Brucks' octahedral impostors does (shaderbits.com, 2018, which the plugin's README names). Without it, the flat
   quad in a map of the sun shadows the half of the camera's quad behind the pivot.
 - The view's basis has a case for a view from straight above, as the source's has for one from straight below.
-- The grid is over the upper half of the sphere only: the source's `isFullSphere`, with its `VecToSphereOct` and
-  `OctaSphereEnc`, is not ported.
-- The first view of the blend is held one view from the grid's last row and column, so that its third view is on the
-  grid.
+- The grid is always over the whole sphere: the source with `isFullSphere` on, through its `VecToSphereOct` and
+  `OctaSphereEnc`. The source's grid over the upper half drops the sign of y, so a camera below the pivot gets the
+  view from as far above: from under a tree, the lit tops of the branches in place of their shaded undersides.
 - The atlases have mip levels, and the draw picks one from the screen size of a view, where the plugin reads level 0
   (`textureLod(atlasTexture, uv_quad_a, 0.0f)`), after Wloka, "Improved Batching via Texture Atlases", NVIDIA, 2004.
+- `vertex()` and `blendedColor()` pick and blend the three views nearest the camera. Here each impostor shows one view,
+  next to the horizon, turned to the camera with the quad: a move of the camera switched the views, and a strafe made
+  each far tree snap. `quadBlendWieghts` is left out.
+- `fragment()` moves the uv by the depth times `depth_scale`, 0.05, a parallax that reads six more texels for a shift
+  of a few texels. The port leaves it out.
+- A texel at a silhouette mixes with the empty texels around it in the levels, and its edge goes dark. Here each atlas
+  holds its values times the coverage, and the draw divides them by the coverage (`Draw.slang`, `Mips.slang`).
+- `fragment()` cuts out where `pow(alpha, alpha_clamp)` is under `alpha_clamp`, a coverage under 0.25. Here the cut is
+  at a coverage of `alpha_clamp`, 0.5, as a masked material's alpha cutoff cuts its filtered alpha. With the values
+  weighted by coverage, a texel that a thin branch covers a quarter of would show the branch at full colour.

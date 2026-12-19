@@ -8,27 +8,12 @@ using Magic.Graphics.Graph;
 namespace Magic.ShadowMaps;
 
 /// <summary>
-/// The twin of <c>ContactShadowsConstants</c> in <c>ShadowMaps/ContactShadows.slang</c>.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct ContactShadowsConstants
-{
-    public uint View;
-    public uint Depth;
-    public uint DepthLinearSampler;
-    public uint DepthNearestSampler;
-    public uint Mask;
-    public Vector3 DirectionToLight;
-}
-
-/// <summary>
 /// The twin of <c>SetupCascadesConstants</c> in <c>ShadowMaps/SetupCascades.slang</c>: what the GPU fits the sun's
 /// cascades from.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct SetupCascadesConstants
 {
-    public GpuBuffer Bounds;
     public GpuBuffer Fitted;
     public CascadeViewRows ViewRows;
     public Matrix4x4 WorldFromView;
@@ -58,25 +43,41 @@ internal record struct SetupCascadesConstants
     public float ShadowNormalBias;
 
     /// <summary>
-    /// Metres that each near plane moves towards the sun (the constant <c>SunCasterReach</c> of
+    /// The fit of each view of the sun in this frame, which <c>KeepSunMaps</c> compares with the fit of a kept map.
+    /// </summary>
+    public GpuBuffer Fits;
+
+    /// <summary>
+    /// How many times wider than its view's fit a kept map is (the constant <c>KeptMapGrowth</c> of
     /// <see cref="Renderer"/>).
     /// </summary>
-    public float CasterReach;
-
-    public FarCasterViewRows FarCasterViewRows;
+    public float KeptMapGrowth;
 
     /// <summary>
-    /// The texels along an edge of a far caster map.
+    /// The fit that each kept map was drawn with, kept across frames; none in a capture view.
     /// </summary>
-    public float FarCasterTextureSize;
-
-    public uint FarCasterMapCount;
+    public GpuBuffer KeptFits;
 
     /// <summary>
-    /// Metres that the near plane of a far caster map moves towards the sun (the constant
-    /// <c>SunFarCasterReach</c> of <see cref="Renderer"/>).
+    /// The rows of the sun's views that the surfaces step reads: the fitted rows of the first views, then the rows that
+    /// the kept maps were drawn with.
     /// </summary>
-    public float FarCasterReach;
+    public GpuBuffer ShadingRows;
+
+    /// <summary>
+    /// The arguments of the draw that clears a kept map, then its count for each kept map: 1 in a frame that draws it.
+    /// </summary>
+    public GpuBuffer Clears;
+
+    /// <summary>
+    /// The first view of the sun whose map is kept.
+    /// </summary>
+    public uint FirstKeptView;
+
+    /// <summary>
+    /// A bit for each kept map that lacks what it was drawn with, which draws it in this frame.
+    /// </summary>
+    public uint StaleKeptMaps;
 }
 
 /// <summary>
@@ -87,7 +88,6 @@ internal record struct SetupCascadesConstants
 internal record struct ShadowConstants
 {
     public CascadeMaps Cascades;
-    public FarCasterMaps FarCasters;
     public GpuSampler Sampler;
 
     /// <summary>
@@ -96,8 +96,8 @@ internal record struct ShadowConstants
     public GpuBuffer Lights;
 
     /// <summary>
-    /// The <see cref="GpuCullView"/> rows of the sun's cascades that the GPU fits in this frame, each with its far
-    /// bound in <see cref="GpuCullView.Extra"/>, then the rows of the far caster maps.
+    /// The <see cref="GpuCullView"/> rows of the sun's views: the rows fitted in this frame, then the rows that the
+    /// kept maps were drawn with, each with this frame's far bound in <see cref="GpuCullView.Extra"/>.
     /// </summary>
     public GpuBuffer FittedViews;
 
@@ -106,11 +106,6 @@ internal record struct ShadowConstants
     /// casts no shadow.
     /// </summary>
     public uint FittedCount;
-
-    /// <summary>
-    /// How many of the first cascades have a far caster map: none in a capture view.
-    /// </summary>
-    public uint FarCasterCount;
 }
 
 /// <summary>
@@ -124,7 +119,6 @@ internal record struct SurfaceShadowsConstants
     public uint Normal;
     public uint Layers;
     public uint Shadows;
-    public uint ContactShadows;
     public GpuBuffer Lights;
     public GpuBuffer ShadowedLights;
     public uint ShadowedPoints;
@@ -132,4 +126,22 @@ internal record struct SurfaceShadowsConstants
     public GpuDirectionalLight Sun;
     public ImageRef DirectionalVisibility;
     public ImageRef LocalLightVisibility;
+
+    /// <summary>
+    /// The sun's screen-space shadow (<see cref="ScreenSpaceShadows"/>) at the opaque surfaces; 0 for none.
+    /// </summary>
+    public uint ScreenSpaceShadow;
+}
+
+/// <summary>
+/// The twin of <c>ScreenSpaceShadowsConstants</c> in <c>ShadowMaps/ScreenSpaceShadows.slang</c>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+internal record struct ScreenSpaceShadowsConstants
+{
+    public Vector4 LightCoordinate;
+    public uint Depth;
+    public uint Output;
+    public uint Width;
+    public uint Height;
 }

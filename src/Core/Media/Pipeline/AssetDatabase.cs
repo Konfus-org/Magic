@@ -23,6 +23,12 @@ internal sealed record AssetDatabase
     public AssetIndex Index { get; init; } = AssetIndex.Empty;
 
     /// <summary>
+    /// The generated assets that were named so far (<see cref="Assets.GetGenerated{T, TMade}"/>), by their ids: what
+    /// stands for each as its file, and how it is made.
+    /// </summary>
+    public ImmutableDictionary<ulong, GeneratedAsset> Generated { get; init; } = [];
+
+    /// <summary>
     /// What each asset holds handles to or was made from: an asset is here once that is known, even if it is nothing,
     /// and leaves when its file changes.
     /// </summary>
@@ -89,8 +95,19 @@ internal sealed record AssetDatabase
     /// <summary>
     /// What messages call asset <paramref name="id"/>: its path, or its id when no file has it.
     /// </summary>
-    public string GetName(ulong id) =>
-        Index.ById.TryGetValue(id, out IndexedFile? file) ? file.Path : $"The asset {id}";
+    public string GetName(ulong id) => FindFile(id)?.Path ?? $"The asset {id}";
+
+    /// <summary>
+    /// The file of asset <paramref name="id"/>, or for a generated asset what stands for it; null when no asset has
+    /// the id.
+    /// </summary>
+    public IndexedFile? FindFile(ulong id)
+    {
+        if (Index.ById.TryGetValue(id, out IndexedFile? file))
+            return file;
+
+        return Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.File : null;
+    }
 
     /// <summary>
     /// What <paramref name="asset"/> depends on, as far as is known, however deep.
@@ -126,3 +143,16 @@ internal sealed record AssetDatabase
             .MaxBy(directory => directory.Length);
     }
 }
+
+/// <summary>
+/// A generated asset: what stands for its file, with its id, type and path, and how it is made.
+/// </summary>
+/// <param name="File">
+/// Its id, the name of its type, and its path: its source's path, then <c>/</c>, its generator's tag, <c>/</c> and its
+/// name. Its file, settings and tags are its source's.
+/// </param>
+/// <param name="Make">Reads it from the cache, else makes it from its source and caches it.</param>
+/// <param name="FindKnownVersion">
+/// Its version when it is known without a read of its source, else null.
+/// </param>
+internal sealed record GeneratedAsset(IndexedFile File, AssetImportRun Make, Func<ulong?> FindKnownVersion);

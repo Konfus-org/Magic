@@ -10,7 +10,8 @@
 // which Bevy's does not hold), with no clearcoat. Its normal is the normal prepass's, and its one flag, porous, is
 // that target's alpha. A failure flashes over the surface here, as the deferred lighting has no instance. Bevy's
 // MAY_DISCARD shader def is an entry point of its own for a masked material, so that the prepass of an opaque one
-// never discards and keeps the early depth test.
+// never discards for its material. Each draw leaves out the pixels of its fade (IsFadedOut), as the culling
+// cross-fades an instance from one level of detail to the next.
 module "DeferredRendering/Prepass";
 import Material.IMaterial;
 import Surface.MaterialSurface;
@@ -38,6 +39,9 @@ PrepassTargets Prepass<TMaterial : IMaterial>(MeshVaryings in, bool is_front, bo
     ShadingConstants constants = LoadShadingConstants();
     GpuView view = LoadView(constants.draw);
     WorldConstants world = LoadWorld(constants.draw);
+    if (IsFadedOut(in.position.xy, in.fade, view.frame_count))
+        discard;
+
     GpuInstance instance = world.instances[in.instance_index];
     MaterialSurface surface = EvaluateMaterial<TMaterial>(view, world, instance, in, is_front);
 

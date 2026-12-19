@@ -1,12 +1,17 @@
 // The surface that a renderer lights: Bevy's StandardMaterial and the normal of Bevy's PbrInput
 // (crates/bevy_pbr/src/render/pbr_types.wesl, Bevy v0.20.1, MIT or Apache-2.0, THIRD-PARTY-NOTICES.md), made from the
 // SurfaceOutputs that a material of the shader library's contract gives, and from the alpha mode and the transmission
-// of its material asset.
+// of its material asset. The material is evaluated at a fragment of a mesh as Bevy's pbr_fragment.wesl does, and
+// Bevy's alpha_discard cuts out a masked material.
 //
 // Changes from the source: the fields of the features that Magic's materials do not have are left out. The alpha mode,
 // the cutoff and the transmission come from the material asset, in the row before the material's struct.
 module "Surface/MaterialSurface";
+import Material.IMaterial;
+import Shading.Mesh;
 import Surface.Surface;
+import View.View;
+import World.World;
 
 public static const uint STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT = 1u << 13u;
 public static const uint STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS = 7u << 29u;
@@ -109,4 +114,40 @@ public MaterialSurface ToMaterialSurface(SurfaceOutputs outputs, GpuMaterialProp
     surface.N = outputs.normal;
     surface.occlusion = outputs.occlusion;
     return surface;
+}
+
+// Evaluates the instance's material at a fragment, with the alpha mode and the transmission of its material asset. The
+// material gets the position relative to the camera, the normal and tangent in the world, and the uv with its
+// derivatives, which the mip bias of an upscaled picture scales. The normal is Bevy's prepare_world_normal, with its
+// winding_corrected_front_facing: a back face of a double-sided mesh takes the normal turned around, and a mirrored
+// instance turns its faces around. The occlusion of the mesh's vertices (Vertex.occlusion) darkens the material's.
+public MaterialSurface EvaluateMaterialSurface<TMaterial : IMaterial>(
+    GpuView view, WorldConstants world, GpuInstance instance, MeshVaryings in, bool is_front)
+{
+    bool is_logically_front = is_front == ((instance.flags & MESH_FLAGS_SIGN_DETERMINANT_MODEL_3X3_BIT) != 0u);
+    SurfaceInputs inputs;
+    inputs.position = in.world_position - view.world_position;
+    inputs.normal = normalize(in.world_normal) * (is_logically_front ? 1.0 : -1.0);
+    inputs.tangent = normalize(in.world_tangent.xyz);
+    inputs.tangentSign = in.world_tangent.w;
+    inputs.uv = in.uv;
+    float scale = exp2(view.mip_bias);
+    inputs.uvDdx = ddx(in.uv) * scale;
+    inputs.uvDdy = ddy(in.uv) * scale;
+
+    TMaterial material = world.materials.Load<TMaterial>(instance.material);
+    GpuMaterialProperties properties =
+        world.materials.Load<GpuMaterialProperties>(instance.material - MATERIAL_PROPERTIES_BYTES);
+    SurfaceOutputs outputs = material.Evaluate(inputs);
+    MaterialSurface surface = ToMaterialSurface(outputs, properties);
+    surface.occlusion *= 1.0 - in.occlusion;
+    return surface;
+}
+
+// Bevy's alpha_discard for a masked material: below the cutoff the fragment is discarded, else it is opaque.
+public bool IsCutOut(MaterialSurface surface)
+{
+    return (surface.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS)
+            == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MASK
+        && surface.material.base_color.a < surface.material.alpha_cutoff;
 }

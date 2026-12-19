@@ -141,7 +141,9 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
             Colors = [new GpuTarget { Texture = gbuffer.Final }],
             Depth = new GpuTarget { Texture = gbuffer.Depth },
         };
-        GpuConstants header = new(buffer.Id, view.Row.Id);
+        // A capture view has no disc: the directional light gives its light to what the capture lights.
+        uint drawsDisc = view.CaptureOf is null ? 1u : 0u;
+        GpuConstants header = new(buffer.Id, view.Row.Id, drawsDisc);
         graph
             .Draw("Draw sky", _shaders, targets, header, DeferredStage.Background)
             .Reads(buffer, view.Row)

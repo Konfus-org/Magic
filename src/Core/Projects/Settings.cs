@@ -46,13 +46,13 @@ public sealed class Settings
     private readonly Dictionary<string, Dictionary<string, JsonElement>> _overrides = [];
 
     // Each value of --configure given before a project opened, until a gem with the key is made.
-    private readonly Dictionary<string, string> _givenAtLaunch = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _givenAtLaunch = [with(StringComparer.OrdinalIgnoreCase)];
 
     // The settings that Get(Type) made and no gem has registered yet.
     private readonly ConditionalWeakTable<object, object> _made = [];
 
     // The keys that are not saved: the table keeps them, but the file does not.
-    private readonly HashSet<string> _notSaved = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _notSaved = [with(StringComparer.OrdinalIgnoreCase)];
 
     internal Settings(App app, IFileSystem files)
     {
@@ -88,7 +88,7 @@ public sealed class Settings
         foreach (Registration registered in _registered)
             Capture(registered);
 
-        SortedDictionary<string, JsonElement> saved = new(StringComparer.Ordinal);
+        SortedDictionary<string, JsonElement> saved = [with(StringComparer.Ordinal)];
         foreach ((string key, JsonElement value) in GetOverrides())
         {
             if (!_notSaved.Contains(key))
@@ -344,7 +344,7 @@ public sealed class Settings
         if (_overrides.TryGetValue(name, out Dictionary<string, JsonElement>? overrides))
             return overrides;
 
-        overrides = new(StringComparer.OrdinalIgnoreCase);
+        overrides = [with(StringComparer.OrdinalIgnoreCase)];
         _overrides[name] = overrides;
         if (_app.Project is not { } project)
             return overrides;

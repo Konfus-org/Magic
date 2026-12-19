@@ -55,7 +55,7 @@ the settings.
 
 - The window gives the path `Window`, as in `set Window.Title "my run"`.
 - Magic gives the paths `World` and `App`, as in `set World.TimeScale 0.5`.
-- The shared gem of the samples gives the path `Day`. `set Day.Hour 12` holds the sun of each day cycle at that
+- The samples' code gives the path `Day`. `set Day.Hour 12` holds the sun of each day cycle at that
   hour, and the moon 12 hours from it.
 - The `Sky` gem gives the path `Sky`. `query Sky.Sun` prints the light that lights the world at the call: the
   direction towards it, its illuminance in lux, and its mode. To read it at a different hour, first hold the day

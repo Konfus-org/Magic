@@ -1,0 +1,8 @@
+{
+    "id": 301592,
+    "type": "Texture",
+    "wrap": "clamp",
+    "filter": "nearest",
+    "hasMipmaps": true,
+    "alphaCutoff": 0.5
+}

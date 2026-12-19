@@ -5,8 +5,7 @@ using Magic.Ecs.Components;
 namespace Magic.PostProcessing;
 
 /// <summary>
-/// The twin of <c>GpuVolume</c> in <c>Effect/IPointEffect.slang</c>: where the volume of a
-/// <see cref="Ecs.Components.PostProcessing"/> is.
+/// The twin of <c>GpuVolume</c> in <c>Effect/IPointEffect.slang</c>: where a <see cref="Volume"/> is, or everywhere.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct GpuVolume
@@ -24,7 +23,7 @@ internal record struct GpuVolume
     public Vector4 HalfSizeAndBlend;
 
     /// <summary>
-    /// The <see cref="PostProcessingShape"/> of the volume.
+    /// 0 everywhere, otherwise 1 plus the <see cref="VolumeShape"/> of the volume.
     /// </summary>
     public uint Shape;
 
@@ -50,7 +49,7 @@ internal record struct GpuVolume
     /// The row of a volume whose entity is at <paramref name="transform"/>: its shape stretched by the scale, turned
     /// and placed with no scale, so that the blend is in metres.
     /// </summary>
-    public static GpuVolume Create(in Transform transform, in Ecs.Components.PostProcessing volume)
+    public static GpuVolume Create(in Transform transform, in Volume volume)
     {
         Matrix4x4 worldFromLocal =
             Matrix4x4.CreateFromQuaternion(transform.Rotation) * Matrix4x4.CreateTranslation(transform.Position);
@@ -63,7 +62,7 @@ internal record struct GpuVolume
             LocalFromWorldRow1 = new Vector4(m.M12, m.M22, m.M32, m.M42),
             LocalFromWorldRow2 = new Vector4(m.M13, m.M23, m.M33, m.M43),
             HalfSizeAndBlend = new Vector4(Vector3.Abs(transform.Scale) / 2, Math.Max(volume.BlendDistance, 0)),
-            Shape = (uint)volume.Shape,
+            Shape = 1 + (uint)volume.Shape,
         };
     }
 }

@@ -44,12 +44,6 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
 
     private readonly EventCoordinator _events;
 
-    private readonly DebugView _fontView = new(
-        Owner,
-        "BannerFont",
-        "The picture, with one line of the failure banner's font."
-    );
-
     private readonly DebugView _depthView = new(Owner, "Depth", "The distance to the nearest surface.");
 
     private readonly ViewSettings _settings;
@@ -119,7 +113,6 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
         _output = DrawShaders.CreateFullscreen(assets, "Core/Output", "EncodeOutputPixel");
         _banner = new FailureBanner(assets, gpu);
         Track(_banner);
-        Track(debugViews.Register(_fontView));
         Track(debugViews.Register(_depthView));
     }
 
@@ -319,7 +312,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
             }
         }
 
-        _banner.Record(graph, frame, frame.DebugView == _fontView);
+        _banner.Record(graph, frame);
     }
 
     /// <summary>

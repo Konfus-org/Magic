@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using Magic.GpuCulling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
@@ -38,8 +38,11 @@ public sealed class Renderer
 
     private readonly Transparency _transparency;
 
+    private readonly RoomLight _roomLight;
+
     internal Renderer(DeferredRenderingSettings settings, Assets assets)
     {
+        _roomLight = new RoomLight(assets);
         _lightRows = new LightRows();
         _transparency = new Transparency(assets);
         _prepass = new Prepass(assets);
@@ -54,7 +57,7 @@ public sealed class Renderer
         ReadOnlyMemory<GpuLight> rows = _lightRows.Fill(world.Frame);
 
         // The buffer holds at least one row.
-        long size = (long)Math.Max(rows.Length, 1) * Marshal.SizeOf<GpuLight>();
+        long size = (long)Math.Max(rows.Length, 1) * Unsafe.SizeOf<GpuLight>();
         GpuBuffer buffer = graph.GetBuffer(frame, BufferDescription.CreateGrowing("Lights", size));
         graph.Upload(buffer, rows.Span);
 
@@ -121,7 +124,13 @@ public sealed class Renderer
     {
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
-        LitSurfaces? lit = _lighting.Draw(frame, graph, input, GetConstants(frame, view, input.World, input.Draws));
+        Kept<GpuTexture> room = RoomLight.Get(frame, graph);
+        GpuTexture roomLight = room.IsStale ? GpuTexture.None : room.Resource;
+        ShadingConstants constants = GetConstants(frame, view, input.World, input.Draws) with
+        {
+            RoomLight = roomLight.Id,
+        };
+        LitSurfaces? lit = _lighting.Draw(frame, graph, input, constants, roomLight);
         if (lit is not { } surfaces)
             return null;
 
@@ -129,6 +138,9 @@ public sealed class Renderer
         DrawShaders light = _lighting.Shaders;
         if (graph.IsReady(frame, light.Vertex, light.Pixel))
             _transparency.Compose(frame, graph, gbuffer, surfaces);
+
+        // The room light of the next frame, from all that the shading drew.
+        _roomLight.Measure(frame, graph, view, gbuffer.Final);
 
         // A debug view of data shows as it is: the motion of the prepass, or what the shading drew in place of the
         // light. A debug view of light goes through the post effects as the picture does.
@@ -175,8 +187,8 @@ public readonly record struct DrawInputs(RenderView View, GpuWorld World, DrawLi
 
 /// <summary>
 /// What the light step takes: the G-buffer of the view, which the draw step drew, the world, its lights, the draws
-/// that the culling kept, and the environment light when a gem makes it. Other gems write the images that the shading
-/// reads (<see cref="SurfaceImages"/>).
+/// that the culling kept, and the environment light and the reflection probes when gems make them. Other gems write
+/// the images that the shading reads (<see cref="SurfaceImages"/>).
 /// </summary>
 public readonly record struct LightInputs(
     GBuffer GBuffer,
@@ -184,5 +196,5 @@ public readonly record struct LightInputs(
     WorldLights Lights,
     DrawLists Draws,
     EnvironmentLight? Environment,
-    ReflectionLight? Reflections
+    ReflectionProbes? Probes
 );

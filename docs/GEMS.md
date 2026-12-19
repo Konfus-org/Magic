@@ -15,6 +15,15 @@ With `Private="false"`, the build does not copy the assembly of the other gem ne
 first and gives your gem that copy. If the project does not list the other gem, Magic does not make your gem, and
 the log names the other gem.
 
+## A project's code is a gem
+
+A project's own code is the csproj next to its `.magic` file, and it is a gem. Like each gem, it holds one class that
+implements `IGem`. Magic makes that class after the gems that the `.magic` file lists. The class gets services, and
+its parts are parts like those of a gem: settings, console commands and hooks. When you build the code, Magic restarts
+the run with the new build, as it does for a gem. Do not list the project's code in the `.magic` file.
+
+The code has no `Resources/` folder. Its assets are the files of the project's folder.
+
 ## Console commands
 
 A gem can add to Magic's console what only that gem knows. Put an attribute on a method of the entry point of the gem,
@@ -160,13 +169,17 @@ What a save and a restart keep:
 
 Reads `.domain` files into domains. Provides `IAssetImporter<Domain>`.
 
-- A domain is a folder with its `.domain` file and its prefabs. The file holds nothing, so `{}` is a full file.
-- Each prefab in a folder named `x_y_z` is a chunk at that place. Each other prefab is at the origin of the domain.
+- A domain is a folder with its `.domain` file and its prefabs. The file holds the domain's settings, and `{}` is a
+  full file.
+- `chunkSize` in the file is the metres that each chunk covers on each axis. The default is 128.
+- Each `.chunk` file is a chunk. Its name is `x_y_z`, the place of the chunk counted in chunks along each axis, and its
+  positions are relative to the chunk's corner.
+- Each `.global` file is at the origin of the domain. A `.prefab` file in the folder is not placed.
 
 ### PrefabImporter
 
-Reads `.prefab` files into prefabs, and writes a prefab as a `.prefab` file. Provides `IAssetImporter<Prefab>` and
-`IAssetExporter<Prefab>`.
+Reads `.prefab`, `.chunk` and `.global` files into prefabs, and writes a prefab as such a file. Provides
+`IAssetImporter<Prefab>` and `IAssetExporter<Prefab>`.
 
 - A file is `{ "entities": [ ... ] }`. Each entity has a name, tags, components and the entities under it.
 - A component is the name of its type and its values as JSON.
@@ -286,9 +299,40 @@ Compiles Slang entry points to SPIR-V for the GPU provider. Provides `IShaderCom
 - A change to the options or the tag of the compiler makes a new cache version. Then all the shaders compile again.
 - The settings of the gem are in `SlangShaderCompilerSettings`. `query Rendering` lists them.
 - Warnings are errors. Matrices are row-major. Entry points keep their names.
+- Up to four compilers run at the same time. Each compiler has its own thread and its own Slang global session. Do not
+  call Slang for a global session on another thread: Slang keeps data about the global session in each thread.
+- The compilers stop after 10 s with no work. Slang allocates through mimalloc, so the gem sets `MIMALLOC_PURGE_DELAY`
+  to 0 before Slang loads: then the memory of the stopped compilers, about 1 GB, goes back to the system at once. A
+  value that the user set stays.
 
 > **Note:** The bindings generator cannot bind the C++ interfaces of the compiler. `Slang.cs` binds by hand the calls
 > that the gem makes, by their indices in `slang.h` at the tag that the project builds.
+
+### Terrain
+
+Cuts a terrain model into sections, as generated assets (`IAssetGenerator<Model, Model>`), and gives each terrain
+entity its section, or the section's coarse model when it is far from each camera.
+
+- Tag the model in its `.meta`: `"tags": ["terrain", "coarse"]`. `terrain` makes the sections, and `coarse` lets the
+  gem that makes Core's `CoarseModels` make their coarse models. The model's frame is the domain's.
+- A section is a square column of all heights in the domain's frame that spans `chunks` chunks along x and z. It
+  holds each triangle of the model whose centre is in the column, relative to the column's corner at height 0.
+- Put a terrain entity in the `.chunk` file at the corner of each section that holds terrain: the chunk at height 0
+  whose x and z are multiples of `chunks`. The entity has a `Transform` at the chunk's corner, a `Renderer` with the
+  materials and no model, the tag `static`, and `"Terrain": {"source": {"id": <the model>}, "chunks": 16}`.
+- The first load of a section cuts it and caches it. Each later load reads the cache, and does not read the model.
+  A change to the model, its `.meta`, the chunk size or `chunks` makes the sections again.
+- Each half second, the gem picks a model for each entity: the coarse model whose error is one pixel at the section's
+  distance from the nearest camera, along the ground, rounded down to a power of 2 metres, up to 1024. A section
+  nearer than an error of 1 metre draws whole. A pick that changed goes into `Renderer.Model`. Core draws the old
+  model until the new one is on the GPU, and the old one unloads when no frame asks for it.
+- When the domain arrived, under the cover, the gem picks and waits for the picks to load. A save holds the handles
+  that were picked. As a domain is read, the gem names each section's coarse models, so a save's restore loads
+  them.
+- A pixel is measured on 1080 lines of the camera's field of view, not on the window's height.
+- A section's meshes are the nodes of a quadtree over tiles of a quarter of the section, each with up to 8192
+  triangles. The root is always split, so the meshes share their borders, and the levels of detail keep those borders:
+  two sections at different levels do not crack apart. A section of one mesh keeps no border, and the log warns.
 
 ### VulkanGraphics
 

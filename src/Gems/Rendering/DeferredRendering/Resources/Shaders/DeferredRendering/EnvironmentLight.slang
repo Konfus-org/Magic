@@ -19,10 +19,9 @@
 // - Magic's world is left-handed, with +Y up and +Z forward: the axes of a cube texture. So a world direction samples
 //   the maps as it is. Bevy's world is right-handed with -Z forward, and Bevy negates the z of the direction for its
 //   cube textures; Magic does not. Magic's sky has no rotation, so Bevy's view_rotation is left out.
-// - There is one environment map, the sky's, so only the path without MULTIPLE_LIGHT_PROBES_IN_ARRAY is ported, with
-//   no parallax correction. ReflectionTrace.slang corrects the light of the reflections. With no constants (id 0),
-//   there is no light, as Bevy's view_cubemap_index < 0.
-// - radiance_sample_direction is public, as the path of a reflection starts along it.
+// - Each call reads one map, the sky's or a probe's, so only the path without MULTIPLE_LIGHT_PROBES_IN_ARRAY is
+//   ported; get_probe_specular (PbrFunctions.slang) corrects the parallax. With no constants (id 0), there is no light,
+//   as Bevy's view_cubemap_index < 0.
 // - Magic's materials have no clearcoat and no lightmaps, so environment_map_light_clearcoat, the LIGHTMAP branch and
 //   found_diffuse_indirect are not ported.
 // - The constants are those of the EnvironmentLight record, read from the heap, where Bevy reads its view bindings. environment_map_light
@@ -283,7 +282,7 @@ public EnvironmentMapLight environment_map_light(EnvironmentMapRef environment, 
 
 // "Moving Frostbite to Physically Based Rendering 3.0", listing 22
 // https://seblagarde.wordpress.com/wp-content/uploads/2015/07/course_notes_moving_frostbite_to_pbr_v32.pdf#page=70
-public float3 radiance_sample_direction(float3 N, float3 R, float roughness)
+float3 radiance_sample_direction(float3 N, float3 R, float roughness)
 {
     float smoothness = saturate(1.0 - roughness);
     float lerp_factor = smoothness * (sqrt(smoothness) + roughness);

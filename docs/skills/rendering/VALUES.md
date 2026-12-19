@@ -32,9 +32,9 @@ Each row is true of Magic's renderer. To change one is the user's decision
 
 ## Views
 
-The test scene is the Cabin domain of `samples/MountainCabin/MountainCabin.magic`. The console command `view` lists
-the views. The hours and the points of each view are in the views file. To add a view or a point, follow
-[Reference views](../../DEBUGGING.md#reference-views).
+The test scene is the Cabin domain of `samples/Samples.magic`. A view of another domain names it in the views file. The
+console command `view` lists the views of the open domain. The hours and the points of each view are in the views file.
+To add a view or a point, follow [Reference views](../../DEBUGGING.md#reference-views).
 
 | Views | Where |
 | --- | --- |
@@ -42,15 +42,15 @@ the views. The hours and the points of each view are in the views file. To add a
 | `cabin-surfaces`, `cabin-surfaces-close` | Inside, at the table of the test surfaces, from a mirror to a rough one |
 | `cabin-window-glow`, `cabin-outside` | Outside, at the cabin |
 | `cabin-trees`, `mountains`, `tree-under` | The forest and the far geometry |
-| `leak-room` | A sealed room in the open sun. Its reference is black |
-| `cave-mouth`, `cave-deep` | A tunnel that turns, so that the sky does not reach its end |
-| `volumes-rect-lights` | The booth of the rect lights, in the Volumes domain |
+| `leak-room` | A sealed room in the open sun, in the LightLeaks domain. Its reference is black |
+| `cave-mouth`, `cave-deep` | A tunnel that turns, so that the sky does not reach its end, in the LightLeaks domain |
+| `volumes-rect-lights` | The light lab of the rect lights, in the Volumes domain |
 
 ## The look
 
 | Value ([The reference](SKILL.md#the-reference) has the rule) | Where |
 | --- | --- |
-| The sky's light | `Brightness` of the `Sky` component in the `globals.prefab` of the domain. `query Sky.Brightness` prints it |
+| The sky's light | `Brightness` of the `Sky` component in the `globals.global` of the domain. `query Sky.Brightness` prints it |
 | The fire and the lantern | The cabin's prefab. A run holds them at `fireIntensity` and `lanternIntensity` of the limits file |
 | The grade of the pictures | `grade` in the limits file. Magic's own window shows no grade |
 
@@ -79,7 +79,7 @@ A tool asks the engine with `query domain`, `query components`, `query asset`, `
 Get the JSON from a headless run:
 
 ```powershell
-tools/Scripts/Run.ps1 -Headless -Project samples/MountainCabin/MountainCabin.magic -Commands 'wait loaded', 'query domain --tags render-reference --out views.json', 'exit'
+tools/Scripts/Run.ps1 -Headless -Project samples/Samples.magic -Commands 'wait loaded', 'query domain --tags render-reference --out views.json', 'exit'
 ```
 
 ## Debug views and stage settings

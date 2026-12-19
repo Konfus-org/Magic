@@ -4,13 +4,18 @@ ErrorReport writes an error report: one zip with what a person needs to see a fa
 
 ## Use it
 
-- Push F8 in the game. The gem takes the screenshots first and pauses the world, then it opens the Error Report
-  window. Type a note and click Create. Close the window to stop with no report. The world then runs again as before.
-- Or type `report <note>` in the console. The note is optional.
+- Push F8 in the game, or type `report` in the console. The gem pauses the world and opens the Error Report window.
+  Type a summary of one line and a description of as many lines as you need, then click Create. Close the window to
+  stop with no report.
+- Or type `report <summary>` in the console. The gem does not ask, and captures at once with that summary.
 
-The gem then writes the zip and shows it in the file manager.
+While the gem captures, "Please wait, capturing bug..." shows in the middle of the screen, and the game takes no
+input. Then the world runs again as before, and the gem writes the zip and shows it in the file manager.
 
-The window needs a debug UI gem, such as ImGuiDebugUI. Without one, only the console command writes a report.
+Magic does not close from the start of the capture until the zip is written: a close waits until then. A report that
+fails or is cancelled leaves no files.
+
+The window and the notice need a debug UI gem, such as ImGuiDebugUI. Without one, `report` captures at once.
 
 ## The zip
 
@@ -23,11 +28,10 @@ local time. Each character that a file name can not hold on some OS becomes `_`.
 | `screenshot.pfm` | The light of that view before the exposure, in linear floats. |
 | `views/<Key>.png` | One picture for each other debug view, by its key, such as `views/ShadowMaps.Cascades.png`. When a debug view shows at the time of the report, `views/Final.png` is the finished picture. |
 | `<time>_<process>.log` | The log of this run, up to the report. |
-| `note.txt` | The note. |
+| `note.txt` | `Summary:` and the summary on one line, then `Description:` and the description on the lines below. |
 | `report.json` | The state of the run. |
 
-The key pauses the world, so each picture shows the same moment. The console command does not: the world runs on
-while the report takes the views, and each picture shows a later frame.
+The report pauses the world, so each picture shows the same moment.
 
 `report.json` holds:
 
@@ -68,11 +72,18 @@ SdlPlatform gem gives Explorer the real path of the zip, which Windows gives for
 
 ## How it works
 
-1. The capture reads the state on the game thread.
-2. It asks the renderer for one screenshot at a time (`ScreenshotRequested`): first the frame as it shows, then each
-   other debug view, which it shows with `DebugViews.Shown`. The renderer saves one screenshot a frame. After a
-   change of the view, the capture waits for two frames of the game before it asks, so that no frame with the view
-   before saves the screenshot.
-3. It waits up to 15 s for each screenshot file. A screenshot that does not come is left out, with a warning.
-4. It shows the view that showed before, or the finished picture when the gem of that view is gone.
-5. Create reads the log, puts the files in the zip, writes it, and deletes the screenshots.
+1. The window asks what is wrong. The world is paused from now until the capture ends.
+2. Create blocks all input (`IInput.IsBlocked`) and opens a `MustFinish`, so that Magic does not close for up to a
+   minute.
+3. The capture reads the state on the game thread, and makes the report's own folder, `<Folder>/<name>/`.
+4. It asks the renderer for one screenshot at a time (`ScreenshotRequested`) into that folder: first the frame as it
+   shows, then each other debug view, which it shows with `DebugViews.Shown`. The renderer saves one screenshot a
+   frame. After a change of the view, the capture waits for two frames of the game before it asks, so that no frame
+   with the view before saves the screenshot.
+5. It waits up to 15 s for each screenshot file. A screenshot that does not come is left out, with a warning.
+6. It shows the view that showed before, or the finished picture when the gem of that view is gone. The input and the
+   pause go back as they were.
+7. The write reads the log, puts the files in the zip, and writes `<Folder>/<name>.zip` whole.
+8. The report's folder is deleted, also when the capture or the write fails or is cancelled. Then Magic can close.
+
+The pictures do not show the window or the notice: the screenshot is taken before the debug UI draws.

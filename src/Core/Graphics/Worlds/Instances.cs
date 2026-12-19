@@ -17,7 +17,8 @@ namespace Magic.Graphics.Worlds;
 /// <remarks>
 /// It keeps every renderer that the game thread sent. A renderer that only moved rewrites its own rows, and the frame
 /// after rewrites them again so its previous transform catches up. When the renderers or what draws them change, all
-/// the rows are made again. Render thread.
+/// the rows are made again. A renderer whose model changes draws the model that it drew before until the new one is
+/// ready, so a swap of models shows no hole. Render thread.
 /// </remarks>
 internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials materials, GpuFailures failures)
 {
@@ -122,7 +123,9 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
             );
             if (!exists || tracked.Item.Renderer != item.Renderer)
             {
-                tracked = new Tracked(item, item.WorldFromLocal, 0, 0);
+                // It keeps the model that it drew, to draw while its new model loads.
+                Handle<Model> drawn = exists ? tracked.Drawn : Handle<Model>.None;
+                tracked = new Tracked(item, item.WorldFromLocal, 0, 0) { Drawn = drawn };
                 _isAllDirty = true;
 
                 continue;
@@ -225,7 +228,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         _movedBefore.Clear();
         _movedBefore.AddRange(_moved);
         _moved.Clear();
-        int rowBytes = Marshal.SizeOf<GpuInstance>();
+        int rowBytes = Unsafe.SizeOf<GpuInstance>();
         foreach ((int first, int count) in _dirty)
         {
             ReadOnlySpan<GpuInstance> written = CollectionsMarshal.AsSpan(Rows).Slice(first, count);
@@ -269,6 +272,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
 
             ModelEntry model = meshes.Get(renderer.Model);
             _usedModels.Add(renderer.Model);
+            Handle<Model> drawn = renderer.Model;
             bool isFailed = model.State == GpuState.Failed;
             string? modelError = model.Error;
             if (isFailed)
@@ -276,9 +280,23 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
                 model = meshes.Get(_defaultModel);
                 _usedModels.Add(_defaultModel);
             }
+            else if (model.State != GpuState.Ready && tracked.Drawn != Handle<Model>.None)
+            {
+                // While its new model loads, a renderer draws the model that it drew before, so a swap shows no hole.
+                ModelEntry before = meshes.Get(tracked.Drawn);
+                if (before.State == GpuState.Ready)
+                {
+                    model = before;
+                    drawn = tracked.Drawn;
+                    _usedModels.Add(drawn);
+                }
+            }
 
             if (model.State != GpuState.Ready)
                 continue;
+
+            if (!isFailed)
+                tracked.Drawn = drawn;
 
             // A model that did not load is a cube of one metre, with its path.
             GpuMaterial failed = default;
@@ -512,7 +530,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
             MeshUse use = MeshUses[mesh];
             MeshUses[mesh] =
                 use.InstanceCount == 0
-                    ? new MeshUse(1, i, (int)rows[i].Batch)
+                    ? new MeshUse(1, i, (int)rows[i].Batch, (InstanceBits)rows[i].Flags)
                     : use with
                     {
                         InstanceCount = use.InstanceCount + 1,
@@ -556,5 +574,10 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         /// Whether the renderer is in the list of what moved since the last frame.
         /// </summary>
         public bool IsMoved { get; set; }
+
+        /// <summary>
+        /// The model that the renderer last drew when it was ready: what it draws while a new model loads.
+        /// </summary>
+        public Handle<Model> Drawn { get; set; }
     }
 }

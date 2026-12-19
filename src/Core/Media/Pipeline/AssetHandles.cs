@@ -24,7 +24,7 @@ internal static class AssetHandles
     public static ImmutableArray<ulong> Find(object asset)
     {
         HashSet<ulong> found = [];
-        HashSet<object> seen = new(ReferenceEqualityComparer.Instance);
+        HashSet<object> seen = [with(ReferenceEqualityComparer.Instance)];
         Visit(asset, found, seen);
 
         return [.. found];

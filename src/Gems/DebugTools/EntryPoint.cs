@@ -1,4 +1,5 @@
 using Magic.Debugging;
+using Magic.Graphics.Output;
 using Magic.Input;
 using Magic.Projects;
 using Magic.Utils;
@@ -19,12 +20,13 @@ public sealed class EntryPoint : Disposable, IGem
         Settings allSettings,
         IDebugUI ui,
         World world,
+        DebugViews debugViews,
         IInput? input = null
     )
     {
         Settings = settings;
         Windows = windows;
-        _debugWindows = new DebugWindows(settings, windows, allSettings, ui, input, world);
+        _debugWindows = new DebugWindows(settings, windows, allSettings, ui, input, world, debugViews);
         Track(_debugWindows);
     }
 

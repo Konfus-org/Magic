@@ -51,7 +51,7 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets, Wo
     /// <summary>
     /// Each file that a digest read.
     /// </summary>
-    private readonly SortedSet<string> _read = new(StringComparer.Ordinal);
+    private readonly SortedSet<string> _read = [with(StringComparer.Ordinal)];
 
     public async Task<JsonObject> DescribeAsync(ImmutableArray<DomainQuery.Spawned> spawned)
     {

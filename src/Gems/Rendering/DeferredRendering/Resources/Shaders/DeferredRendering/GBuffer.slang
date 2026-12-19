@@ -25,8 +25,6 @@ public enum DebugView : uint
     // What a white diffuse surface reflects of the light that reaches it indirectly, as Cycles' Diffuse Indirect pass.
     IndirectDiffuse = 6,
     Emissive = 7,
-    // The base colour with the light the surface gives off, with no other light.
-    Unlit = 8,
     // All the light that a white, rough, non-metal surface reflects.
     LightingOnly = 9,
     // The views of the images of SurfaceImages.cs, which the gems that write them register.
@@ -113,13 +111,13 @@ public PrepassTargets WritePrepass(
     out.metallic = float4(reflectance, material.metallic, surface.occlusion, material.diffuse_transmission);
 
     // The emissive light, as the view shows it: the light of apply_pbr_lighting in the final picture, the emissive
-    // colour alone in the debug views that show it, and none in the other debug views. The light is scaled by the
+    // colour alone in the Emissive debug view, and none in the other debug views. The light is scaled by the
     // exposure, since Bevy's emissive is in nits.
     DebugView debug_view = (DebugView)constants.debug_view;
     float3 emissive = float3(0.0);
     if (debug_view == DebugView.Final)
         emissive = material.emissive.rgb * lerp(1.0, view.exposure, material.emissive.a);
-    else if (debug_view == DebugView.Emissive || debug_view == DebugView.Unlit)
+    else if (debug_view == DebugView.Emissive)
         emissive = material.emissive.rgb;
     out.emission = float4(emissive, 1.0);
     return out;

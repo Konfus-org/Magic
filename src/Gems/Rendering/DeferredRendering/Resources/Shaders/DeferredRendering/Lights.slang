@@ -90,13 +90,13 @@ public struct GpuDirectionalLight
     public float4 color;
     public float3 direction_to_light;
     public uint flags;
-    public float soft_shadow_size;
     public float shadow_depth_bias;
     public float shadow_normal_bias;
     public uint pad0;
     public uint pad1;
     public uint pad2;
     public uint pad3;
+    public uint pad4;
 }
 
 // The twin of GpuLights in GpuLights.cs: Bevy's Lights, with the heap ids of the cluster tables.

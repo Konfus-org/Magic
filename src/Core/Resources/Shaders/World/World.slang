@@ -8,13 +8,15 @@
 module "World/World";
 import Core.Heap;
 
-// The twin of Magic.Media.Vertex: 48 bytes.
+// The twin of Magic.Media.Vertex: 52 bytes.
 public struct Vertex
 {
     public float3 position;
     public float3 normal;
     public float4 tangent;
     public float2 uv;
+    // The part of the sky that the rest of its mesh hides from the vertex (Vertex.Occlusion in Model.cs).
+    public float occlusion;
 }
 
 // The twin of GpuMesh in GpuMesh.cs: one mesh's part of the index and vertex pools, and its bounds.
@@ -107,7 +109,7 @@ public struct GpuBatch
     public uint max_draws;
     // The BATCH_PHASE_* of the batch.
     public uint phase;
-    // The batch's first slot in each list: one slot for each of its instances follows it.
+    // Half the batch's first slot in each list: the culling gives each of its instances two slots.
     public uint first_slot;
 }
 

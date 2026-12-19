@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Ecs;
@@ -637,7 +638,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
         // GetEntities puts the owner of each entity last.
         Parallel.For(0, entities.Length, i => placed[i] = new(GetKey((Owner)entities[i][^1]), ToByType(entities[i])));
 
-        return new Dictionary<string, IReadOnlyDictionary<string, IComponent>>(placed);
+        return [with(placed)];
     }
 
     private static Dictionary<string, IComponent> ToByType(IEnumerable<IComponent> components) =>
@@ -662,7 +663,9 @@ public sealed class World : Disposable, IEcs, IWorldClock
     private static ImmutableArray<(Handle<Prefab> Prefab, Transform At)> GetPlaces(Domain domain) =>
         [
             .. domain.Globals.Select(static global => (global, new Transform())),
-            .. domain.Chunks.Select(static chunk => (chunk.Prefab, chunk.At)),
+            .. domain.Chunks.Select(chunk =>
+                (chunk.Prefab, new Transform { Position = new Vector3(chunk.X, chunk.Y, chunk.Z) * domain.ChunkSize })
+            ),
         ];
 
     // The entities of the prefabs of the domain, each with its owner.
@@ -1141,6 +1144,6 @@ public sealed class World : Disposable, IEcs, IWorldClock
 }
 
 /// <summary>
-/// What a load of the world loads, as <c>Loading MountainCabin...</c>, and what it does now, as <c>Reading...</c>.
+/// What a load of the world loads, as <c>Loading Samples...</c>, and what it does now, as <c>Reading...</c>.
 /// </summary>
 public sealed record LoadingText(string What, string Step);

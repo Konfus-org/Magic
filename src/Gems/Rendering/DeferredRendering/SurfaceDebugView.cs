@@ -26,7 +26,6 @@ public sealed record SurfaceDebugView(string Owner, string Name, string Summary,
     public const uint Occlusion = 5;
     public const uint IndirectDiffuse = 6;
     public const uint Emissive = 7;
-    public const uint Unlit = 8;
     public const uint LightingOnly = 9;
     public const uint EnvironmentVisibility = 10;
     public const uint SurfaceOcclusion = 12;

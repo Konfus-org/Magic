@@ -38,7 +38,7 @@ public sealed class Assemblies : Disposable
 
     private readonly IFileSystem _files;
 
-    private readonly Dictionary<string, CodeLoadContext> _contexts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CodeLoadContext> _contexts = [with(StringComparer.OrdinalIgnoreCase)];
 
     // When a watch last saw a build write code of the run, or 0. The watches write it from their threads.
     private long _buildTimestamp;
@@ -139,7 +139,7 @@ public sealed class Assemblies : Disposable
 
     private static FrozenDictionary<string, ImmutableArray<Type>> Index(ImmutableArray<Assembly> assemblies)
     {
-        Dictionary<string, ImmutableArray<Type>> byName = new(StringComparer.Ordinal);
+        Dictionary<string, ImmutableArray<Type>> byName = [with(StringComparer.Ordinal)];
         foreach (Assembly assembly in assemblies)
         {
             foreach (Type type in assembly.GetLoadableTypes())

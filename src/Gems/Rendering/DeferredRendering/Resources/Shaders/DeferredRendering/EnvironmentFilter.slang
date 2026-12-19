@@ -20,6 +20,8 @@
 //   adds the heap ids of the input and the output and the sizes of their faces to Bevy's FilteringConstants.
 // - A dispatch can filter some of the faces: the pass header holds the first in z, and the dispatch's z counts them,
 //   so a gem can spread the filter over frames (EnvironmentFilter.cs).
+// - A level with few texels has GenerateRadianceMapSplit, and the diffuse map GenerateIrradianceMap, which take the
+//   same samples with a group for each texel and add the sums of its threads.
 module "DeferredRendering/EnvironmentFilter";
 import Core.Noise;
 import Core.Math;
@@ -143,6 +145,63 @@ void store_output(FilteringConstants constants, uint2 coords, uint face, float3 
     output_texture.Store(uint2(face * (constants.output_face_size + 2u) + coords.x, coords.y), float4(value, 1.0));
 }
 
+// One sample of Bevy's generate_radiance_map: sample `i` of `sample_count` around `normal`, weighted by N.L and the
+// geometric term, added to `radiance` and `total_weight`.
+void add_radiance_sample(
+    FilteringConstants constants, float3 normal, float roughness, float2 noise, uint i, inout float3 radiance,
+    inout float total_weight)
+{
+    uint sample_count = constants.sample_count;
+    float source_width = float(constants.input_face_size);
+    // For a perfect reflection, the view direction is the normal.
+    float3 view = normal;
+
+    // Get sample coordinates from Hammersley sequence with blue noise offset
+    float2 xi = hammersley_2d(i, sample_count);
+    xi = frac(xi + noise); // Apply Cranley-Patterson rotation
+
+    // Sample the GGX distribution with the spherical-cap VNDF method
+    float3 light_dir = sample_visible_ggx(xi, roughness, normal, view);
+
+    // Calculate weight (N·L)
+    float NdotL = dot(normal, light_dir);
+
+    if (NdotL > 0.0)
+    {
+        // Reconstruct the microfacet half-vector from view and light and compute PDF terms
+        float3 half_vector = normalize(view + light_dir);
+        float NdotH = dot(normal, half_vector);
+        float NdotV = dot(normal, view);
+
+        // Get the geometric shadowing term
+        float G = G_Smith(NdotV, NdotL, roughness);
+
+        // PDF that matches the bounded-VNDF sampling
+        float pdf = ggx_vndf_pdf(view, NdotH, roughness);
+
+        // Calculate LOD using filtered importance sampling
+        // This is crucial to avoid fireflies and improve quality
+        float lod = calculate_environment_map_lod(pdf, source_width, float(sample_count));
+
+        // Get source mip level - ensure we don't go negative
+        float source_mip = max(0.0, lod);
+
+        // Sample environment map with the light direction
+        float3 sample_color = sample_environment(constants, light_dir, source_mip).rgb;
+
+        // Accumulate weighted sample, including geometric term
+        radiance += sample_color * NdotL * G;
+        total_weight += NdotL * G;
+    }
+}
+
+// The filtered radiance from the sums of the samples: their radiance over their weight.
+float3 resolve_radiance(float3 radiance, float total_weight)
+{
+    // Normalize by total weight
+    return total_weight > 0.0 ? radiance / total_weight : float3(0.0);
+}
+
 // Bevy's generate_radiance_map.
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -150,7 +209,6 @@ void GenerateRadianceMap(uint3 global_id : SV_DispatchThreadID)
 {
     FilteringConstants constants = get_constants();
     uint size = constants.output_face_size + 2u;
-    float source_width = float(constants.input_face_size);
 
     uint2 coords = global_id.xy;
     uint face = global_id.z + GetPassHeader().z;
@@ -160,119 +218,111 @@ void GenerateRadianceMap(uint3 global_id : SV_DispatchThreadID)
 
     // Convert texture coordinates to direction vector
     float3 normal = get_bordered_cube_dir(coords, face, constants.output_face_size);
-
-    // For radiance map, view direction = normal for perfect reflection
-    float3 view = normal;
 
     // Convert perceptual roughness to physical microfacet roughness
     float perceptual_roughness = constants.roughness;
     float roughness = perceptualRoughnessToRoughness(perceptual_roughness);
 
-    // Get blue noise offset for stratification
-    float4 vector_noise = sample_noise(coords);
-
-    float3 radiance = float3(0.0);
-    float total_weight = 0.0;
-
     // Skip sampling for mirror reflection (roughness = 0)
     if (roughness < 0.01)
     {
-        radiance = sample_environment(constants, normal, 0.0).rgb;
-        store_output(constants, coords, face, radiance);
+        store_output(constants, coords, face, sample_environment(constants, normal, 0.0).rgb);
         return;
     }
 
-    // For higher roughness values, use importance sampling
-    uint sample_count = constants.sample_count;
+    // Get blue noise offset for stratification
+    float2 noise = sample_noise(coords).rg;
 
-    for (uint i = 0u; i < sample_count; i++)
-    {
-        // Get sample coordinates from Hammersley sequence with blue noise offset
-        float2 xi = hammersley_2d(i, sample_count);
-        xi = frac(xi + vector_noise.rg); // Apply Cranley-Patterson rotation
-
-        // Sample the GGX distribution with the spherical-cap VNDF method
-        float3 light_dir = sample_visible_ggx(xi, roughness, normal, view);
-
-        // Calculate weight (N·L)
-        float NdotL = dot(normal, light_dir);
-
-        if (NdotL > 0.0)
-        {
-            // Reconstruct the microfacet half-vector from view and light and compute PDF terms
-            float3 half_vector = normalize(view + light_dir);
-            float NdotH = dot(normal, half_vector);
-            float NdotV = dot(normal, view);
-
-            // Get the geometric shadowing term
-            float G = G_Smith(NdotV, NdotL, roughness);
-
-            // PDF that matches the bounded-VNDF sampling
-            float pdf = ggx_vndf_pdf(view, NdotH, roughness);
-
-            // Calculate LOD using filtered importance sampling
-            // This is crucial to avoid fireflies and improve quality
-            float lod = calculate_environment_map_lod(pdf, source_width, float(sample_count));
-
-            // Get source mip level - ensure we don't go negative
-            float source_mip = max(0.0, lod);
-
-            // Sample environment map with the light direction
-            float3 sample_color = sample_environment(constants, light_dir, source_mip).rgb;
-
-            // Accumulate weighted sample, including geometric term
-            radiance += sample_color * NdotL * G;
-            total_weight += NdotL * G;
-        }
-    }
-
-    // Normalize by total weight
-    if (total_weight > 0.0)
-        radiance = radiance / total_weight;
+    float3 radiance = float3(0.0);
+    float total_weight = 0.0;
+    for (uint i = 0u; i < constants.sample_count; i++)
+        add_radiance_sample(constants, normal, roughness, noise, i, radiance, total_weight);
 
     // Write result to output texture
-    store_output(constants, coords, face, radiance);
+    store_output(constants, coords, face, resolve_radiance(radiance, total_weight));
 }
 
-// Bevy's generate_irradiance_map.
+// The threads of a group of GenerateRadianceMapSplit.
+static const uint SPLIT_THREADS = 64u;
+
+// Each thread's sums of GenerateRadianceMapSplit: the radiance in xyz and the weight in w.
+groupshared float4 s_radiance_sums[SPLIT_THREADS];
+
+// Bevy's generate_radiance_map for a level with few texels, as the same samples: a group for each texel, whose threads
+// take every SPLIT_THREADS-th sample each, and add their sums. With a thread for each texel, the few threads of a small
+// level took up to 512 samples one after the other, and the filter's pass took up to 0.2 ms.
 [shader("compute")]
-[numthreads(8, 8, 1)]
-void GenerateIrradianceMap(uint3 global_id : SV_DispatchThreadID)
+[numthreads(64, 1, 1)]
+void GenerateRadianceMapSplit(uint3 group_id : SV_GroupID, uint lane : SV_GroupIndex)
 {
     FilteringConstants constants = get_constants();
-    uint size = constants.output_face_size + 2u;
+    uint2 coords = group_id.xy;
+    uint face = group_id.z + GetPassHeader().z;
 
-    uint2 coords = global_id.xy;
-    uint face = global_id.z + GetPassHeader().z;
+    float3 normal = get_bordered_cube_dir(coords, face, constants.output_face_size);
+    float roughness = perceptualRoughnessToRoughness(constants.roughness);
+    float2 noise = sample_noise(coords).rg;
 
-    if (any(coords >= size))
-        return;
+    float3 radiance = float3(0.0);
+    float total_weight = 0.0;
+    for (uint i = lane; i < constants.sample_count; i += SPLIT_THREADS)
+        add_radiance_sample(constants, normal, roughness, noise, i, radiance, total_weight);
+
+    s_radiance_sums[lane] = float4(radiance, total_weight);
+    GroupMemoryBarrierWithGroupSync();
+    for (uint stride = SPLIT_THREADS / 2u; stride > 0u; stride /= 2u)
+    {
+        if (lane < stride)
+            s_radiance_sums[lane] += s_radiance_sums[lane + stride];
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    if (lane == 0u)
+        store_output(constants, coords, face, resolve_radiance(s_radiance_sums[0].xyz, s_radiance_sums[0].w));
+}
+
+// Sample `i` of Bevy's generate_irradiance_map around `normal`, for texel `coords` of `face`.
+float3 get_irradiance_sample(FilteringConstants constants, float3 normal, uint2 coords, uint face, uint i)
+{
+    // Build a deterministic RNG seed for this pixel / sample
+    // 4 randomly chosen 32-bit primes
+    uint rng = (coords.x * 2131358057u) ^ (coords.y * 3416869721u) ^ (face * 1199786941u) ^ (i * 566200673u);
+
+    // Sample a direction from the upper hemisphere around the normal
+    float3 sample_dir = sample_cosine_hemisphere(normal, rng);
+
+    // Sample environment with level 0 (no mip)
+    return sample_environment(constants, sample_dir, 0.0).rgb;
+}
+
+// Bevy's generate_irradiance_map, with a group for each texel as GenerateRadianceMapSplit: a thread for each texel
+// took 1024 samples one after the other.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void GenerateIrradianceMap(uint3 group_id : SV_GroupID, uint lane : SV_GroupIndex)
+{
+    FilteringConstants constants = get_constants();
+    uint2 coords = group_id.xy;
+    uint face = group_id.z + GetPassHeader().z;
 
     // Convert texture coordinates to direction vector
     float3 normal = get_bordered_cube_dir(coords, face, constants.output_face_size);
 
-    float3 irradiance = float3(0.0);
-
     // Use uniform sampling on a hemisphere
-    for (uint i = 0u; i < constants.sample_count; i++)
+    float3 irradiance = float3(0.0);
+    for (uint i = lane; i < constants.sample_count; i += SPLIT_THREADS)
+        irradiance += get_irradiance_sample(constants, normal, coords, face, i);
+
+    s_radiance_sums[lane] = float4(irradiance, 0.0);
+    GroupMemoryBarrierWithGroupSync();
+    for (uint stride = SPLIT_THREADS / 2u; stride > 0u; stride /= 2u)
     {
-        // Build a deterministic RNG seed for this pixel / sample
-        // 4 randomly chosen 32-bit primes
-        uint rng = (coords.x * 2131358057u) ^ (coords.y * 3416869721u) ^ (face * 1199786941u) ^ (i * 566200673u);
-
-        // Sample a direction from the upper hemisphere around the normal
-        float3 sample_dir = sample_cosine_hemisphere(normal, rng);
-
-        // Sample environment with level 0 (no mip)
-        float3 sample_color = sample_environment(constants, sample_dir, 0.0).rgb;
-
-        // Accumulate the contribution
-        irradiance += sample_color;
+        if (lane < stride)
+            s_radiance_sums[lane] += s_radiance_sums[lane + stride];
+        GroupMemoryBarrierWithGroupSync();
     }
 
     // Normalize by number of samples (cosine-weighted sampling already accounts for PDF)
-    irradiance = irradiance / float(constants.sample_count);
-
-    // Write result to output texture
-    store_output(constants, coords, face, irradiance);
+    if (lane == 0u)
+        store_output(constants, coords, face, s_radiance_sums[0].xyz / float(constants.sample_count));
 }

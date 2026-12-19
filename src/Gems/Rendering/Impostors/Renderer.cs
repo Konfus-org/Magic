@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
 using Magic.GpuCulling;
@@ -17,8 +18,8 @@ namespace Magic.Impostors;
 
 /// <summary>
 /// The octahedral impostors of Godot-Octahedral-Impostors (wojtekpil and K. S. Ernest (iFire) Lee, MIT): each mesh
-/// that many instances draw gets atlases of its views from a grid over the upper half of the sphere, and an instance
-/// far enough away draws as a quad that blends the three views nearest its camera.
+/// that many instances draw gets atlases of its views from a grid over the whole sphere, and an instance
+/// far enough away draws as a quad that shows the view of the grid nearest its camera.
 /// </summary>
 /// <remarks>
 /// The plugin bakes in Godot's editor and saves the atlases. Here the step bakes a mesh's atlases on the GPU when its
@@ -29,16 +30,21 @@ namespace Magic.Impostors;
 public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxies>, IRenderFrom<ImpostorDrawInputs>
 {
     /// <summary>
-    /// The views across the grid: impostor_baker.gd's default frames_root_number.
+    /// The views across the grid. impostor_baker.gd's default frames_root_number is 16. The camera reads one view, and
+    /// a light's map the view nearest the light, so 8 views give each view twice the texels in the same atlas.
     /// </summary>
-    private const int Frames = 16;
+    private const int Frames = 8;
 
     /// <summary>
     /// The texels along each side of one view of an atlas. The culling compares the pixels across an instance's
-    /// bounding sphere with this, to pick the instances that draw as their impostor. Godot-Octahedral-Impostors'
-    /// default is 256: an atlas of 4096 texels over 16 views.
+    /// bounding sphere with this, to pick the instances that draw as their impostor.
     /// </summary>
-    private const int FrameTexels = 128;
+    /// <remarks>
+    /// Godot-Octahedral-Impostors' default is 256, an atlas of 4096 texels over 16 views: three such atlases of a mesh
+    /// take 256 MB of VRAM with their mips. Over 8 views, 256 texels make an atlas of 2048 texels, a quarter of that.
+    /// The culling magnifies a view up to 2 times, so an instance switches to its impostor at 512 pixels across.
+    /// </remarks>
+    private const int FrameTexels = 256;
 
     /// <summary>
     /// The texels along each side of an atlas.
@@ -46,7 +52,7 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
     private const int AtlasTexels = Frames * FrameTexels;
 
     /// <summary>
-    /// The instances that must draw a mesh before it gets an impostor, which costs three atlases of 16 views a side.
+    /// The instances that must draw a mesh before it gets an impostor, which costs three atlases of 8 views a side.
     /// </summary>
     private const int MinInstances = 64;
 
@@ -199,8 +205,8 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
             frame,
             BufferDescription.CreateGrowing(
                 "Impostor table",
-                (long)meshCount * Marshal.SizeOf<GpuImpostor>(),
-                minBytes: 64 * Marshal.SizeOf<GpuImpostor>()
+                (long)meshCount * Unsafe.SizeOf<GpuImpostor>(),
+                minBytes: 64 * Unsafe.SizeOf<GpuImpostor>()
             ),
             _rowsVersion
         );
@@ -279,15 +285,15 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
     private static int GetLevels() => Math.Max(BitOperations.Log2(FrameTexels) - 1, 1);
 
     /// <summary>
-    /// Creates the description of one atlas. It is linear, as the mips are averaged in a compute pass, which cannot
-    /// write an sRGB texture.
+    /// Creates the description of one atlas of <paramref name="format"/>. It is linear, as the mips are averaged in a
+    /// compute pass, which cannot write an sRGB texture.
     /// </summary>
-    private static TextureDescription CreateAtlasDescription(string name) =>
+    private static TextureDescription CreateAtlasDescription(string name, GpuFormat format) =>
         new(
             name,
             AtlasTexels,
             AtlasTexels,
-            GpuFormat.R8G8B8A8Unorm,
+            format,
             TextureUsages.ColorTarget | TextureUsages.Sampled | TextureUsages.Storage,
             GetLevels()
         );
@@ -335,7 +341,8 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
 
     /// <summary>
     /// Bakes the first mesh that needs an impostor and has none: one that at least <see cref="MinInstances"/>
-    /// instances draw, and whose first batch is opaque or masked.
+    /// instances draw, whose first batch is opaque or masked, and whose vertices do not wait for their occlusion, which
+    /// the bake reads.
     /// </summary>
     private void BakeNext(in RenderFrame frame, RenderGraph graph, GpuWorld world, GpuSampler sampler)
     {
@@ -344,7 +351,7 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
         for (int mesh = 0; mesh < uses.Length && mesh < _rows.Count; mesh++)
         {
             MeshUse use = uses[mesh];
-            if (use.InstanceCount < MinInstances || _atlases.ContainsKey(mesh))
+            if (use.InstanceCount < MinInstances || _atlases.ContainsKey(mesh) || world.IsOcclusionPending(mesh))
                 continue;
 
             DrawBatch batch = batches[use.Batch];
@@ -370,9 +377,9 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
             WorldMesh loaded = world.MeshList.Span[mesh];
             string name = $"{loaded.Version}.{loaded.Index}";
             AtlasDescriptions descriptions = new(
-                CreateAtlasDescription($"Impostor albedo {name}"),
-                CreateAtlasDescription($"Impostor normal depth {name}"),
-                CreateAtlasDescription($"Impostor ORM {name}")
+                CreateAtlasDescription($"Impostor albedo {name}", GpuFormat.R8G8B8A8Unorm),
+                CreateAtlasDescription($"Impostor normal depth {name}", GpuFormat.R8G8B8A8Unorm),
+                CreateAtlasDescription($"Impostor ORM {name}", GpuFormat.R8G8Unorm)
             );
             Atlases atlases = GetAtlases(frame, graph, descriptions);
             Bake(frame, graph, world, loaded, use, pixel, atlases);

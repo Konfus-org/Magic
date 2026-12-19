@@ -26,7 +26,9 @@ public sealed class WorldFrame
 
     private readonly List<(Transform Transform, DirectionalLight Light)> _directionalLights = [];
 
-    private readonly List<(PostProcessing Effects, Transform? Transform)> _postProcessings = [];
+    private readonly List<(PostProcessing Effects, Volume? Volume, Transform? Transform)> _postProcessings = [];
+
+    private readonly List<(Ambiance Ambiance, Volume? Volume, Transform? Transform)> _ambiances = [];
 
     /// <summary>
     /// Each <see cref="Camera"/>, with its entity, which tells it from the other cameras from frame to frame.
@@ -44,10 +46,16 @@ public sealed class WorldFrame
         CollectionsMarshal.AsSpan(_directionalLights);
 
     /// <summary>
-    /// Each <see cref="PostProcessing"/>, with the transform of its entity when it has one.
+    /// Each <see cref="PostProcessing"/>, with the volume and the transform of its entity when it has them.
     /// </summary>
-    public ReadOnlySpan<(PostProcessing Effects, Transform? Transform)> PostProcessings =>
+    public ReadOnlySpan<(PostProcessing Effects, Volume? Volume, Transform? Transform)> PostProcessings =>
         CollectionsMarshal.AsSpan(_postProcessings);
+
+    /// <summary>
+    /// Each <see cref="Ambiance"/>, with the volume and the transform of its entity when it has them.
+    /// </summary>
+    public ReadOnlySpan<(Ambiance Ambiance, Volume? Volume, Transform? Transform)> Ambiances =>
+        CollectionsMarshal.AsSpan(_ambiances);
 
     public Sky? Sky { get; private set; }
 
@@ -72,6 +80,29 @@ public sealed class WorldFrame
     }
 
     /// <summary>
+    /// Adds each component of type <typeparamref name="T"/> of <paramref name="ecs"/> to <paramref name="into"/>,
+    /// with the <see cref="Volume"/> and the transform of its entity when it has them.
+    /// </summary>
+    internal static void AddInVolumes<T>(IEcs ecs, List<(T, Volume?, Transform?)> into)
+        where T : unmanaged, IComponent
+    {
+        foreach (EcsChunk<T> chunk in ecs.Query<T>())
+        {
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                Entity entity = chunk.Entities[i];
+                into.Add(
+                    (
+                        chunk.First[i],
+                        ecs.Has<Volume>(entity) ? ecs.Get<Volume>(entity) : null,
+                        ecs.Has<Transform>(entity) ? ecs.Get<Transform>(entity) : null
+                    )
+                );
+            }
+        }
+    }
+
+    /// <summary>
     /// Fills the frame from the world, whole.
     /// </summary>
     internal void Fill(World world)
@@ -84,6 +115,7 @@ public sealed class WorldFrame
         _rectLights.Clear();
         _directionalLights.Clear();
         _postProcessings.Clear();
+        _ambiances.Clear();
         Sky = null;
         foreach (EcsChunk<Transform, Camera> chunk in world.Query<Transform, Camera>())
         {
@@ -97,16 +129,8 @@ public sealed class WorldFrame
         AddPlaced(world, _spotLights);
         AddPlaced(world, _rectLights);
         AddPlaced(world, _directionalLights);
-        foreach (EcsChunk<PostProcessing> chunk in world.Query<PostProcessing>())
-        {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                Entity entity = chunk.Entities[i];
-                _postProcessings.Add(
-                    (chunk.First[i], world.Has<Transform>(entity) ? world.Get<Transform>(entity) : null)
-                );
-            }
-        }
+        AddInVolumes(world, _postProcessings);
+        AddInVolumes(world, _ambiances);
 
         foreach (EcsChunk<Sky> chunk in world.Query<Sky>())
         {

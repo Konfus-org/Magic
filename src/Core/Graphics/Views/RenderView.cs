@@ -52,8 +52,8 @@ public readonly record struct RenderView
     public required Rectangle Section { get; init; }
 
     /// <summary>
-    /// For a <see cref="CaptureView"/>, the index of the camera's view whose shadows and light it uses; null for the
-    /// view of a camera.
+    /// For a <see cref="CaptureView"/>, the index of the camera's view whose light, and whose shadow maps of the point,
+    /// spot and rect lights, it uses; it fits its own cascade of the sun. Null for the view of a camera.
     /// </summary>
     /// <remarks>
     /// A step that makes sense only for a picture that someone sees, such as a resolve, a post effect or a reflection

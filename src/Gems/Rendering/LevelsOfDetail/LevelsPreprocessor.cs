@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Immutable;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -23,6 +24,14 @@ namespace Magic.LevelsOfDetail;
 /// such a level has lost or shrunk its leaves, and the tree looks thin (Cook et al., "Stochastic Simplification of
 /// Aggregate Detail", SIGGRAPH 2007: a level of many small parts must keep the area that they cover).
 /// <para>
+/// A mesh of many small parts, such as the needles of a tree, gets few levels from the chain, so more levels come from
+/// the stochastic pruning of the same paper where the chain stopped: each level keeps half the small parts of the level
+/// before, in a fixed random order, and grows each part that it keeps about its centre, so that the parts cover the
+/// area of the small parts.
+/// A grown part needs new vertices, which go after the mesh's own as its extra vertices (Core's
+/// <c>IExtraVertices</c>).
+/// </para>
+/// <para>
 /// A mesh that shares a vertex position with another mesh of its model, as the tiles of a cut mesh do, is joined to it
 /// along its border, and a free border lets the meshes crack apart. So a joined mesh is simplified with its border
 /// locked (meshopt_SimplifyLockBorder), and each of its levels must keep each edge of its border: a level that does
@@ -42,14 +51,22 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
     private const float StallRatio = 0.8f;
 
     /// <summary>
+    /// The most pruned levels of a mesh. The last keeps 1/16 of the small parts, each grown to 4 times its size; a
+    /// tree smaller on the screen than that draws as its proxy.
+    /// </summary>
+    private const int MaxPrunedSteps = 4;
+
+    /// <summary>
     /// Raised when the bytes written change shape, or the levels are made in a different way.
     /// </summary>
-    public int Version => 9;
+    public int Version => 15;
 
     public ModelLevels Preprocess(Model asset)
     {
         List<LevelRange> levels = [];
         List<uint> indices = [];
+        List<ExtraVertex> extraVertices = [];
+        int[] extraCounts = new int[asset.Meshes.Length];
 
         // A mesh is joined when it shares a vertex position with another mesh. This is the mesh that holds each
         // position, or -1 when more than one does.
@@ -79,12 +96,26 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
         for (int mesh = 0; mesh < asset.Meshes.Length; mesh++)
         {
             int before = levels.Count;
-            AddLevels(asset.Meshes[mesh], mesh, isJoined[mesh], levels, indices);
+            (uint[] last, float error) = AddLevels(asset.Meshes[mesh], mesh, isJoined[mesh], levels, indices);
             if (isJoined[mesh])
             {
                 joined++;
                 joinedLevels += levels.Count - before;
             }
+
+            // A mesh of many small parts goes on by pruning where simplifying stopped. Such a mesh can be joined to
+            // another, as needles that touch the bark are, but a part that goes leaves no crack: the parts do not
+            // join each other.
+            extraCounts[mesh] = AddPrunedLevels(
+                asset.Meshes[mesh],
+                mesh,
+                last,
+                levels.Count - before + 1,
+                error,
+                levels,
+                indices,
+                extraVertices
+            );
         }
 
         if (joined > 0)
@@ -94,18 +125,20 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
             );
         }
 
-        return new ModelLevels([.. levels], [.. indices]);
+        return new ModelLevels([.. levels], [.. indices], [.. extraVertices], extraCounts);
     }
 
     public void Write(ModelLevels value, IBufferWriter<byte> bytes)
     {
         MemoryMarshal.Write(
             bytes.GetSpan(Unsafe.SizeOf<Header>()),
-            new Header(value.Levels.Length, value.Indices.Length)
+            new Header(value.Levels.Length, value.Indices.Length, value.Vertices.Length, value.VertexCounts.Length)
         );
         bytes.Advance(Unsafe.SizeOf<Header>());
         bytes.Write(MemoryMarshal.AsBytes(value.Levels.AsSpan()));
         bytes.Write(MemoryMarshal.AsBytes(value.Indices.AsSpan()));
+        bytes.Write(MemoryMarshal.AsBytes(value.Vertices.AsSpan()));
+        bytes.Write(MemoryMarshal.AsBytes(value.VertexCounts.AsSpan()));
     }
 
     public Result<ModelLevels> Read(ReadOnlySpan<byte> bytes)
@@ -114,13 +147,35 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
             return Result.Failure("the entry is cut short.");
 
         bytes = bytes[Unsafe.SizeOf<Header>()..];
-        int levelBytes = header.LevelCount * Unsafe.SizeOf<LevelRange>();
-        int indexBytes = header.IndexCount * sizeof(uint);
-        if (header.LevelCount < 0 || header.IndexCount < 0 || bytes.Length < (long)levelBytes + indexBytes)
+        if (header.LevelCount < 0 || header.IndexCount < 0 || header.VertexCount < 0 || header.MeshCount < 0)
             return Result.Failure("the entry is cut short.");
 
-        LevelRange[] levels = MemoryMarshal.Cast<byte, LevelRange>(bytes[..levelBytes]).ToArray();
-        uint[] indices = MemoryMarshal.Cast<byte, uint>(bytes.Slice(levelBytes, indexBytes)).ToArray();
+        long levelBytes = (long)header.LevelCount * Unsafe.SizeOf<LevelRange>();
+        long indexBytes = (long)header.IndexCount * sizeof(uint);
+        long vertexBytes = (long)header.VertexCount * Unsafe.SizeOf<ExtraVertex>();
+        long countBytes = (long)header.MeshCount * sizeof(int);
+        if (bytes.Length < levelBytes + indexBytes + vertexBytes + countBytes)
+            return Result.Failure("the entry is cut short.");
+
+        LevelRange[] levels = MemoryMarshal.Cast<byte, LevelRange>(bytes[..(int)levelBytes]).ToArray();
+        bytes = bytes[(int)levelBytes..];
+        uint[] indices = MemoryMarshal.Cast<byte, uint>(bytes[..(int)indexBytes]).ToArray();
+        bytes = bytes[(int)indexBytes..];
+        ExtraVertex[] vertices = MemoryMarshal.Cast<byte, ExtraVertex>(bytes[..(int)vertexBytes]).ToArray();
+        bytes = bytes[(int)vertexBytes..];
+        int[] vertexCounts = MemoryMarshal.Cast<byte, int>(bytes[..(int)countBytes]).ToArray();
+        long extraVertices = 0;
+        foreach (int count in vertexCounts)
+        {
+            if (count < 0)
+                return Result.Failure("a mesh has fewer than no extra vertices.");
+
+            extraVertices += count;
+        }
+
+        if (extraVertices != vertices.Length)
+            return Result.Failure("the extra vertices of the meshes are not the vertices that the entry holds.");
+
         foreach (LevelRange level in levels)
         {
             if (
@@ -131,7 +186,7 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
                 return Result.Failure("a level's indices are past the end of the indices.");
         }
 
-        return Result.Success(new ModelLevels(levels, indices));
+        return Result.Success(new ModelLevels(levels, indices, vertices, vertexCounts));
     }
 
     /// <summary>
@@ -149,6 +204,21 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
         }
 
         return area;
+    }
+
+    /// <summary>
+    /// A fixed random number for <paramref name="value"/>: splitmix64's finalizer.
+    /// </summary>
+    private static ulong Hash(ulong value)
+    {
+        unchecked
+        {
+            value += 0x9E3779B97F4A7C15UL;
+            value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9UL;
+            value = (value ^ (value >> 27)) * 0x94D049BB133111EBUL;
+
+            return value ^ (value >> 31);
+        }
     }
 
     /// <summary>
@@ -184,7 +254,9 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
     /// their indices to <paramref name="indices"/>. A mesh that <paramref name="isJoined"/> to another keeps its border
     /// at each level.
     /// </summary>
-    private static unsafe void AddLevels(
+    /// <returns>The indices of the last level, which is the mesh itself when it has no other, and its error in the
+    /// mesh's metres.</returns>
+    private static unsafe (uint[] Indices, float Error) AddLevels(
         Mesh mesh,
         int index,
         bool isJoined,
@@ -206,19 +278,7 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
         HashSet<long> border = [];
         if (isJoined)
         {
-            Dictionary<Vector3, int> ids = [];
-            positionIds = new int[vertices.Length];
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                if (!ids.TryGetValue(vertices[i].Position, out int id))
-                {
-                    id = ids.Count;
-                    ids[vertices[i].Position] = id;
-                }
-
-                positionIds[i] = id;
-            }
-
+            positionIds = MeshParts.GetPositionIds(vertices, out _);
             border = GetEdges(previous, positionIds, isBorderOnly: true);
         }
 
@@ -251,13 +311,13 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
                     );
 
                     if (made == 0 || made > count * StallRatio)
-                        return;
+                        return (previous[..count], error * scale);
 
                     meshopt_optimizeVertexCache(to, to, (nuint)made, (nuint)vertices.Length);
                 }
 
                 if (GetArea(vertices, next.AsSpan(0, made)) < minArea)
-                    return;
+                    return (previous[..count], error * scale);
 
                 if (isJoined && !GetEdges(next.AsSpan(0, made), positionIds, isBorderOnly: false).IsSupersetOf(border))
                 {
@@ -265,7 +325,7 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
                         $"Level {level} of mesh {index} lost an edge of the border that it shares with another mesh, so its chain stops at level {level - 1}."
                     );
 
-                    return;
+                    return (previous[..count], error * scale);
                 }
 
                 // Each level is made from the level before, so its error from the mesh is the sum of the errors of
@@ -277,11 +337,169 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
                 (previous, next) = (next, previous);
                 count = made;
             }
+
+            return (previous[..count], error * scale);
         }
+    }
+
+    /// <summary>
+    /// Adds the pruned levels of <paramref name="mesh"/> after the level of <paramref name="source"/>, the last that
+    /// simplifying made, to <paramref name="levels"/>, their indices to <paramref name="indices"/>, and the vertices of
+    /// their grown parts to <paramref name="extraVertices"/> (Cook et al. 2007, "Stochastic pruning").
+    /// </summary>
+    /// <remarks>
+    /// A part is the triangles of <paramref name="source"/> that share positions with each other. A small part, such
+    /// as a needle or a leaf, can go; a large part, such as a branch, stays as it is in each level.
+    /// </remarks>
+    /// <returns>How many extra vertices the mesh's levels added: none for a mesh of too few small parts.</returns>
+    private static unsafe int AddPrunedLevels(
+        Mesh mesh,
+        int index,
+        uint[] source,
+        int firstLevel,
+        float sourceError,
+        List<LevelRange> levels,
+        List<uint> indices,
+        List<ExtraVertex> extraVertices
+    )
+    {
+        ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
+        int triangleCount = source.Length / 3;
+        if (triangleCount < MeshParts.MinSmallParts)
+            return 0;
+
+        MeshParts parts = MeshParts.Find(vertices, source);
+        ImmutableArray<int> triangleParts = parts.TriangleParts;
+        ImmutableArray<double> areas = parts.Areas;
+        ImmutableArray<Vector3> centres = parts.Centres;
+        int partCount = parts.Count;
+
+        // The triangles of each part one part after the other (a counting sort).
+        int[] firstTriangles = new int[partCount + 1];
+        foreach (int part in triangleParts)
+        {
+            firstTriangles[part + 1]++;
+        }
+
+        for (int part = 0; part < partCount; part++)
+        {
+            firstTriangles[part + 1] += firstTriangles[part];
+        }
+
+        int[] partTriangles = new int[triangleCount];
+        int[] placed = firstTriangles[..partCount];
+        for (int triangle = 0; triangle < triangleCount; triangle++)
+        {
+            partTriangles[placed[triangleParts[triangle]]++] = triangle;
+        }
+
+        // The small parts can go, in a fixed random order, so that the same mesh makes the same levels and each level
+        // keeps the parts of the level after it (the paper's "pruning order"). The large parts stay in each level.
+        List<int> smallParts = [];
+        List<int> largeParts = [];
+        double smallArea = 0;
+        float smallRadius = 0;
+        for (int part = 0; part < partCount; part++)
+        {
+            if (!parts.IsSmall(part))
+            {
+                largeParts.Add(part);
+
+                continue;
+            }
+
+            smallParts.Add(part);
+            smallArea += areas[part];
+            smallRadius = Math.Max(smallRadius, parts.Radii[part]);
+        }
+
+        if (smallParts.Count < MeshParts.MinSmallParts || smallArea <= 0)
+            return 0;
+
+        int[] order = [.. smallParts];
+        ulong[] keys = new ulong[order.Length];
+        for (int i = 0; i < order.Length; i++)
+        {
+            keys[i] = Hash((ulong)order[i]);
+        }
+
+        Array.Sort(keys, order);
+
+        int firstExtra = extraVertices.Count;
+        int[] grown = new int[vertices.Length];
+        uint[] levelIndices = new uint[source.Length];
+        for (int step = 1; step <= MaxPrunedSteps && firstLevel + step - 1 < GpuWorld.MaxLevels; step++)
+        {
+            // The small parts that stay grow by the square root of the area lost, so that they cover the small parts'
+            // area.
+            int kept = order.Length >> step;
+            double keptArea = 0;
+            for (int i = 0; i < kept; i++)
+            {
+                keptArea += areas[order[i]];
+            }
+
+            if (keptArea <= 0)
+                break;
+
+            float scale = (float)Math.Sqrt(smallArea / keptArea);
+
+            // Each vertex of a kept small part gets one grown copy in this level, after the mesh's vertices. A large
+            // part keeps the mesh's own vertices.
+            Array.Fill(grown, -1);
+            int count = 0;
+            foreach (int part in largeParts)
+            {
+                for (int t = firstTriangles[part]; t < firstTriangles[part + 1]; t++)
+                {
+                    source.AsSpan(partTriangles[t] * 3, 3).CopyTo(levelIndices.AsSpan(count));
+                    count += 3;
+                }
+            }
+
+            for (int i = 0; i < kept; i++)
+            {
+                int part = order[i];
+                Vector3 centre = centres[part];
+                for (int t = firstTriangles[part]; t < firstTriangles[part + 1]; t++)
+                {
+                    for (int corner = 0; corner < 3; corner++)
+                    {
+                        int vertex = (int)source[(partTriangles[t] * 3) + corner];
+                        if (grown[vertex] < 0)
+                        {
+                            grown[vertex] = vertices.Length + extraVertices.Count - firstExtra;
+                            extraVertices.Add(
+                                new ExtraVertex(vertex, centre + ((vertices[vertex].Position - centre) * scale))
+                            );
+                        }
+
+                        levelIndices[count++] = (uint)grown[vertex];
+                    }
+                }
+            }
+
+            fixed (uint* levelFirst = levelIndices)
+            {
+                meshopt_optimizeVertexCache(
+                    levelFirst,
+                    levelFirst,
+                    (nuint)count,
+                    (nuint)(vertices.Length + extraVertices.Count - firstExtra)
+                );
+            }
+
+            // A small part that goes or grows moves the surface by about its size: the largest small part's radius,
+            // grown. It adds to the error of the level that the pruning starts from.
+            levels.Add(new LevelRange(index, indices.Count, count, sourceError + (smallRadius * scale)));
+            indices.AddRange(levelIndices.AsSpan(0, count));
+        }
+
+        return extraVertices.Count - firstExtra;
     }
 
     /// <summary>
     /// What leads the cached bytes: the counts of what follows, in native byte order like the rest.
     /// </summary>
-    private readonly record struct Header(int LevelCount, int IndexCount);
+    private readonly record struct Header(int LevelCount, int IndexCount, int VertexCount, int MeshCount);
 }

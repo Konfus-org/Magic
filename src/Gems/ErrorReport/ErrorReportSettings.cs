@@ -11,7 +11,7 @@ namespace Magic.ErrorReport;
 public sealed class ErrorReportSettings : ISettings
 {
     /// <summary>
-    /// The key that takes the screenshots and then opens the report window.
+    /// The key that opens the report window, which asks what is wrong before the report captures.
     /// </summary>
     public Control Key { get; set; } = Control.KeyF8;
 

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Utils;
@@ -13,10 +15,17 @@ namespace Magic.VulkanGraphics.Pipelines;
 /// </summary>
 /// <remarks>
 /// Each pipeline has the heap's one layout. A graphics pipeline takes no vertex layout, because the vertex entry
-/// reads the vertices from the heap. Viewport and scissor are commands.
+/// reads the vertices from the heap. Viewport and scissor are commands. The pipelines build with no pipeline cache of
+/// Magic's: the driver keeps its own on the disk, and a cache of Magic's held all that it ever built in memory.
 /// </remarks>
-internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap heap, VulkanPipelineCache pipelineCache)
+internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap heap, Meter meter)
 {
+    private readonly Histogram<double> _buildDuration = meter.CreateHistogram<double>(
+        "magic.gems.vulkan_graphics.pipeline.load.duration",
+        "s",
+        "One pipeline's build, tagged with its kind: compute or graphics."
+    );
+
     private readonly HashSet<VulkanPipeline> _held = [];
 
     /// <summary>
@@ -47,8 +56,8 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
         };
         VkPipeline pipeline;
         long buildStart = Stopwatch.GetTimestamp();
-        VkResult result = device.Api.vkCreateComputePipelines(pipelineCache.Handle, 1, &createInfo, &pipeline);
-        pipelineCache.RecordBuild(buildStart, "compute");
+        VkResult result = device.Api.vkCreateComputePipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
+        RecordBuild(buildStart, "compute");
         device.Api.vkDestroyShaderModule(module.Value);
         if (result != VkResult.Success)
             return Result.Failure($"Vulkan could not build the compute pipeline {name}: {result}.");
@@ -160,8 +169,8 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
         };
         VkPipeline pipeline;
         long buildStart = Stopwatch.GetTimestamp();
-        VkResult result = device.Api.vkCreateGraphicsPipelines(pipelineCache.Handle, 1, &createInfo, &pipeline);
-        pipelineCache.RecordBuild(buildStart, "graphics");
+        VkResult result = device.Api.vkCreateGraphicsPipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
+        RecordBuild(buildStart, "graphics");
         device.Api.vkDestroyShaderModule(vertexModule.Value);
         device.Api.vkDestroyShaderModule(pixelModule.Value);
         if (result != VkResult.Success)
@@ -216,4 +225,13 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
                 : Result.Failure($"Vulkan refused the shader's SPIR-V: {result}.");
         }
     }
+
+    /// <summary>
+    /// Records a pipeline's build of <paramref name="kind"/>, which started at <paramref name="startTimestamp"/>.
+    /// </summary>
+    private void RecordBuild(long startTimestamp, string kind) =>
+        _buildDuration.Record(
+            Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds,
+            new KeyValuePair<string, object?>(Metrics.PhaseTag, kind)
+        );
 }

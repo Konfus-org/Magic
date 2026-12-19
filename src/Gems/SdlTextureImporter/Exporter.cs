@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.SdlBindings;
@@ -15,7 +16,7 @@ public sealed unsafe class Exporter : IAssetExporter<Texture>
 {
     internal Exporter() { }
 
-    public string Extension => ".png";
+    public ImmutableArray<string> Extensions { get; } = [".png"];
 
     public Task<Result<ReadOnlyMemory<byte>>> ExportAsync(
         Texture asset,

@@ -34,7 +34,7 @@ internal sealed class WaitCommand(CommandQueue queue, World world)
             return;
         }
 
-        bool isSeconds = until.EndsWith('s');
+        bool isSeconds = until.EndsWith('s', StringComparison.Ordinal);
         string amount = isSeconds ? until[..^1] : until;
         if (!double.TryParse(amount, NumberStyles.Float, CultureInfo.InvariantCulture, out double count) || count < 0)
         {

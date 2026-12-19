@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A gem: Magic loads it from Gems/Terrain/Terrain.dll when a project lists Terrain. -->
+  <PropertyGroup>
+    <!-- Shown beside the gem as Magic starts it. -->
+    <Description>Cuts a model tagged terrain into sections on its domain's chunk grid, as generated assets, and gives each terrain entity its section as the domain loads.</Description>
+    <Version>1.0.0</Version>
+    <Authors>Konfus</Authors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its log. -->
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+  </ItemGroup>
+</Project>

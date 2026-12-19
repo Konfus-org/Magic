@@ -5,7 +5,7 @@
   <PropertyGroup>
     <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
     <Configurations>Debug;Optimize;Release</Configurations>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <Features>strict</Features>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -30,7 +30,7 @@
   </PropertyGroup>
 
   <!-- Output. Build/bin/<Configuration>/ is Magic's folder, and where it loads the rest from: the gems in src/Gems/
-       and the samples' shared gem in samples/Shared/ from Gems/<Name>/, the core assets in src/Core/Resources/ from Resources/, a project's code from Projects/<Name>/; tests and the build's
+       from Gems/<Name>/, the core assets in src/Core/Resources/ from Resources/, a project's code from Projects/<Name>/; tests and the build's
        tools, which never ship, go under Tests/<Name>/ and Tools/<Name>/. A project is placed by where its source is,
        here rather than in its own folder, because MSBuild fixes the intermediate folder before any project file or
        nearer Directory.Build.props is read. A project's intermediate files are its own, in
@@ -41,7 +41,6 @@
     <MagicSource>$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)').Replace('\', '/'))/</MagicSource>
     <MagicOutput Condition="$(MagicSource.StartsWith('src/Gems/'))">Gems/$(MSBuildProjectName)/</MagicOutput>
     <MagicOutput Condition="$(MagicSource.StartsWith('samples/'))">Projects/$(MSBuildProjectName)/</MagicOutput>
-    <MagicOutput Condition="$(MagicSource.StartsWith('samples/Shared/'))">Gems/$(MSBuildProjectName)/</MagicOutput>
     <MagicOutput Condition="$(MagicSource.StartsWith('tests/'))">Tests/$(MSBuildProjectName)/</MagicOutput>
     <MagicOutput Condition="$(MagicSource.StartsWith('tools/'))">Tools/$(MSBuildProjectName)/</MagicOutput>
     <MagicBin>$(MSBuildThisFileDirectory)Build/bin/$(Configuration)/</MagicBin>
@@ -51,8 +50,9 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
 
-  <!-- A gem's root namespace, and its tests' and the gem template's, which the bindings it generates take too. -->
-  <PropertyGroup Condition="$(MagicSource.StartsWith('src/Gems/')) Or $(MagicSource.StartsWith('samples/Shared/')) Or $(MagicSource.StartsWith('tests/')) Or $(MagicSource.StartsWith('tools/VS Templates/Gem/'))">
+  <!-- A gem's root namespace, and its tests', the samples' and the gem template's, which the bindings it generates
+       take too. -->
+  <PropertyGroup Condition="$(MagicSource.StartsWith('src/Gems/')) Or $(MagicSource.StartsWith('samples/')) Or $(MagicSource.StartsWith('tests/')) Or $(MagicSource.StartsWith('tools/VS Templates/Gem/'))">
     <RootNamespace>Magic.$(MSBuildProjectName)</RootNamespace>
   </PropertyGroup>
 

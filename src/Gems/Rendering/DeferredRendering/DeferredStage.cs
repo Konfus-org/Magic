@@ -35,12 +35,6 @@ public static class DeferredStage
     public static readonly RenderStage Background = new(110);
 
     /// <summary>
-    /// The reflections that read the lit picture, over the opaque picture and the background, before the surfaces that
-    /// light goes through.
-    /// </summary>
-    public static readonly RenderStage Reflections = new(115);
-
-    /// <summary>
     /// The surfaces that light goes through, over the opaque picture.
     /// </summary>
     public static readonly RenderStage Transmissive = new(120);

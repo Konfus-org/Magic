@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.DeferredRendering;
@@ -18,7 +19,8 @@ namespace Magic.PostProcessing;
 /// <summary>
 /// The effects of the world's volumes for each view. For each view, it makes the <see cref="CameraView"/>: the pixel
 /// effects and the camera effects at its camera, and the point effects that it sees. Then it writes the gem's own
-/// point effects at each surface of the view into the images that the shading reads.
+/// point effect and Core's <see cref="Ambiance"/> components at each surface of the view into the images that the
+/// shading reads.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,7 +33,8 @@ namespace Magic.PostProcessing;
 /// <para>
 /// A point effect holds at each point inside its volume. A view gets a row for each one whose volume it sees, with
 /// where the volume is and the params of the material, for the shader that applies the effect to read at each point.
-/// When it sees more volumes of one effect than apply, it gets the rows of the highest priority.
+/// When it sees more volumes of one effect than apply, it gets the rows of the highest priority. Each
+/// <see cref="Ambiance"/> gets a row in the same way, with its values as the params.
 /// </para>
 /// <para>
 /// It has three render steps: the world, once a frame, which collects the effects of the volumes, the view, once
@@ -98,11 +101,6 @@ public sealed class VolumeEffects
     /// </summary>
     private readonly Handle<Shader> _skyOcclusionEffect;
 
-    /// <summary>
-    /// The module of the point effect that sets the ambiance: the ambient light and its floor.
-    /// </summary>
-    private readonly Handle<Shader> _ambianceEffect;
-
     private readonly ShaderEntry _surfaceVolumes;
 
     internal VolumeEffects(GpuMaterials materials, IShaderCompiler compiler, Assets assets)
@@ -110,7 +108,6 @@ public sealed class VolumeEffects
         _materials = materials;
         _compiler = compiler;
         _skyOcclusionEffect = assets.Find<Shader>("Shaders/PostProcessing/SkyOcclusionEffect.slang");
-        _ambianceEffect = assets.Find<Shader>("Shaders/PostProcessing/AmbianceEffect.slang");
         _surfaceVolumes = ShaderEntry.Create(assets, "PostProcessing/Surfaces", "WriteSurfaceVolumes");
     }
 
@@ -123,9 +120,11 @@ public sealed class VolumeEffects
         _cameraRows.Clear();
         _pointRows.Clear();
         int order = 0;
-        foreach ((Ecs.Components.PostProcessing effects, Transform? transform) in world.Frame.PostProcessings)
+        foreach (
+            (Ecs.Components.PostProcessing effects, Volume? shape, Transform? transform) in world.Frame.PostProcessings
+        )
         {
-            if (PostVolume.From(effects, transform) is not { } volume)
+            if (PostVolume.From(shape, transform) is not { } volume)
                 continue;
 
             foreach (MaterialInstance effect in effects.Effects)
@@ -137,7 +136,7 @@ public sealed class VolumeEffects
                 )
                     continue;
 
-                Row row = new(shader.Module.Id, order++, volume, effect, isPixel);
+                Row row = new(shader.Module.Id, order++, volume, effect, isPixel, default);
                 if (!isPoint)
                     _cameraRows.Add(row);
                 else if (packed.Length <= PointParamsBytes)
@@ -148,6 +147,21 @@ public sealed class VolumeEffects
                             + "the contract allows; it does not apply."
                     );
             }
+        }
+
+        foreach ((Ambiance ambiance, Volume? shape, Transform? transform) in world.Frame.Ambiances)
+        {
+            if (PostVolume.From(shape, transform) is { } volume)
+                _pointRows.Add(
+                    new Row(
+                        ViewPointEffects.AmbianceRows,
+                        order++,
+                        volume,
+                        default,
+                        false,
+                        GpuAmbiance.Create(ambiance)
+                    )
+                );
         }
 
         _cameraRows.Sort(static (a, b) => (a.Volume.Priority, a.Order).CompareTo((b.Volume.Priority, b.Order)));
@@ -227,7 +241,7 @@ public sealed class VolumeEffects
         pointEffects.Clear();
         GpuFrustum frustum = GpuFrustum.FromClipFromWorld(view.Matrices.ClipFromWorld);
         ReadOnlySpan<Vector4> sides = frustum.AsSpan();
-        int rowBytes = Marshal.SizeOf<GpuVolume>() + PointParamsBytes;
+        int rowBytes = Unsafe.SizeOf<GpuVolume>() + PointParamsBytes;
         int firstOfShader = 0;
         for (int i = 0; i < _pointRows.Count; i++)
         {
@@ -243,16 +257,14 @@ public sealed class VolumeEffects
                     > 0;
             }
 
-            if (isSeen && _materials.TryGetParams(row.Effect, out _, out ReadOnlySpan<byte> packed))
+            if (isSeen && row.Shader == ViewPointEffects.AmbianceRows)
             {
-                GpuVolume volume = row.Volume.Volume;
-                int start = pointEffects.Bytes.Count;
-                CollectionsMarshal.SetCount(pointEffects.Bytes, start + rowBytes);
-                Span<byte> pointRow = CollectionsMarshal.AsSpan(pointEffects.Bytes)[start..];
-                pointRow.Clear();
-                MemoryMarshal.Write(pointRow, in volume);
-                packed.CopyTo(pointRow[Marshal.SizeOf<GpuVolume>()..]);
-                pointEffects.Shaders.Add(row.Shader);
+                GpuAmbiance ambiance = row.Ambiance;
+                MemoryMarshal.Write(AddPointRow(pointEffects, row, rowBytes), in ambiance);
+            }
+            else if (isSeen && _materials.TryGetParams(row.Effect, out _, out ReadOnlySpan<byte> packed))
+            {
+                packed.CopyTo(AddPointRow(pointEffects, row, rowBytes));
             }
 
             if (i + 1 < _pointRows.Count && _pointRows[i + 1].Shader == row.Shader)
@@ -292,7 +304,7 @@ public sealed class VolumeEffects
         RenderView view = input.GBuffer.View;
         ViewPointEffects effects = input.Camera.PointEffects;
         GpuPointEffects sky = effects.Find(_skyOcclusionEffect);
-        GpuPointEffects ambiance = effects.Find(_ambianceEffect);
+        GpuPointEffects ambiance = effects.FindRows(ViewPointEffects.AmbianceRows);
         if (sky.Count == 0 && ambiance.Count == 0)
             return;
 
@@ -340,6 +352,22 @@ public sealed class VolumeEffects
     }
 
     /// <summary>
+    /// Adds the row of <paramref name="row"/>'s volume to <paramref name="effects"/>, and returns its bytes after the
+    /// <see cref="GpuVolume"/>, cleared, for the params.
+    /// </summary>
+    private static Span<byte> AddPointRow(ViewPointEffects effects, in Row row, int rowBytes)
+    {
+        GpuVolume volume = row.Volume.Volume;
+        int start = effects.Bytes.Count;
+        CollectionsMarshal.SetCount(effects.Bytes, start + rowBytes);
+        Span<byte> pointRow = CollectionsMarshal.AsSpan(effects.Bytes)[start..];
+        pointRow.Clear();
+        MemoryMarshal.Write(pointRow, in volume);
+        effects.Shaders.Add(row.Shader);
+        return pointRow[Unsafe.SizeOf<GpuVolume>()..];
+    }
+
+    /// <summary>
     /// Gets whether <paramref name="shader"/> implements the point effect contract and the pixel effect contract.
     /// False until the compiler tells both. The first ask starts the questions.
     /// </summary>
@@ -368,15 +396,17 @@ public sealed class VolumeEffects
     }
 
     /// <summary>
-    /// One effect material of one volume: its shader, its place in the world's order, its volume, the material, and
-    /// whether it is a pixel effect.
+    /// One effect material of one volume, or one <see cref="Ecs.Components.Ambiance"/>: its shader, or
+    /// <see cref="ViewPointEffects.AmbianceRows"/> for an ambiance, its place in the world's order, its volume, the
+    /// material, whether it is a pixel effect, and the values of an ambiance.
     /// </summary>
     private readonly record struct Row(
         ulong Shader,
         int Order,
         PostVolume Volume,
         MaterialInstance Effect,
-        bool IsPixel
+        bool IsPixel,
+        GpuAmbiance Ambiance
     );
 }
 

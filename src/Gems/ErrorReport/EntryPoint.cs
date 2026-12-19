@@ -14,7 +14,7 @@ namespace Magic.ErrorReport;
 
 /// <summary>
 /// The gem: it makes the <see cref="ErrorReportWriter"/> that writes the error reports and the report window that its
-/// key opens, and adds the console command <c>report [note]</c>.
+/// key opens, and adds the console command <c>report [summary]</c>.
 /// </summary>
 /// <remarks>
 /// When the gem ends, a capture or a write that still runs stops.
@@ -51,10 +51,11 @@ public sealed class EntryPoint : Disposable, IGem
             debugViews,
             platform
         );
-        _window = new ReportWindow(settings, ErrorReportWriter, world, ui, input, _cancel.Token);
+        _window = new ReportWindow(settings, ErrorReportWriter, app, world, ui, input, _cancel.Token);
         Track(() =>
         {
             _cancel.Cancel();
+            _window.End();
             _cancel.Dispose();
         });
     }
@@ -75,12 +76,11 @@ public sealed class EntryPoint : Disposable, IGem
         _window.Update();
     }
 
-    [ConsoleCommand("report", "Writes an error report zip with screenshots, the log, the state and a note")]
-    public async Task ReportAsync([Argument("A note on what went wrong; none when left out")] string[] note)
-    {
-        // Taken once: the gem disposes its source when it ends, and the token outlives it.
-        CancellationToken cancel = _cancel.Token;
-        ReportContents contents = await ErrorReportWriter.CaptureAsync(cancel).ConfigureAwait(false);
-        await ErrorReportWriter.WriteAsync(contents, string.Join(' ', note), cancel).ConfigureAwait(false);
-    }
+    [ConsoleCommand("report", "Writes an error report zip with screenshots, the log, the state and what is wrong")]
+    public Task ReportAsync(
+        [Argument(
+            "What went wrong, in one line; when left out, the report window asks for a summary and a description"
+        )]
+            string[] summary
+    ) => _window.OpenAsync(summary.Length > 0 ? string.Join(' ', summary) : null);
 }

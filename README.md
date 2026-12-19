@@ -1,7 +1,7 @@
 # Magic
 
 Magic is a game engine in C#. A project adds parts to the engine as plugins, which Magic calls gems. This repository
-holds the `Magic` program, the gems that come with it, the sample projects and the build rules.
+holds the `Magic` program, the gems that come with it, the samples and the build rules.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ The first build also builds the native libraries, so it takes some minutes. The 
 1. Open a project with the built program. This command opens a sample:
 
    ```powershell
-   Build/bin/Debug/Magic open samples/MountainCabin/MountainCabin.magic
+   Build/bin/Debug/Magic open samples/Samples.magic
    ```
 
    A window shows the project.
@@ -39,6 +39,7 @@ The first build also builds the native libraries, so it takes some minutes. The 
 
 A project's own code, such as its scripts, is the csproj next to its `.magic` file. Magic loads the build of that code
 from `Projects/<csproj name>/` beside Magic. The code can use the types of Magic and of the gems that the project lists.
+The code is a gem of the project ([A project's code is a gem](docs/GEMS.md#a-projects-code-is-a-gem)).
 
 When you build a gem that the open project lists, or the project's code, Magic restarts the run with the new build. The
 world stays where it was.
@@ -52,24 +53,29 @@ world stays where it was.
 | `src/Core/` | The engine: the parts that Magic is made from, and the API that the gems compile against |
 | `src/Host/` | The `Magic` program: the command line, the console commands, and the loop that runs a project |
 | `src/Gems/` | The gems that come with Magic ([Gems](docs/GEMS.md)) |
-| `samples/` | The sample projects |
+| `samples/` | The samples: one project |
 | `tools/` | The scripts, the templates and the analyzer ([Tools](docs/TOOLS.md)) |
 | `docs/` | The docs for contributors |
 | `Build/` | The build output. It is not in git. |
 
 ## Samples
 
-A sample is a project that shows what Magic does. Each sample has a folder in `samples/`, with its `.magic` file and
-a csproj with its own code.
+The samples show what Magic does. They are one project, `samples/Samples.magic`, and each sample is a domain of it:
 
-- To open a sample headless, a person runs `dotnet run --project samples/<Name>`. This command builds Magic first.
-  To end the run, type `exit`.
-- To open a sample with a window, do the steps of [Build and run](#build-and-run) with
-  `samples/<Name>/<Name>.magic`.
-- To make a sample, use the project template ([Templates](docs/TOOLS.md#templates)).
+| Domain | What it shows |
+| --- | --- |
+| `Cabin` | A cabin in a forest on a mountain. The project opens it first |
+| `Mountain` | The far landscape and its trees |
+| `Volumes` | The volumes and their effects, and the light lab of the rect lights |
+| `LightLeaks` | A sealed room and a cave, where no light must get in |
 
-Each sample lists the gem in `samples/Shared/`. This gem gives the assets that the samples share and the player
-prefab.
+`samples/Samples.csproj` holds all the code of the samples: their scripts and the day that the console holds. It is a
+gem of the project ([A project's code is a gem](docs/GEMS.md#a-projects-code-is-a-gem)).
+
+- To open the samples headless, a person runs `dotnet run --project samples`. This command builds Magic first. To
+  end the run, type `exit`.
+- To open the samples with a window, do the steps of [Build and run](#build-and-run) with `samples/Samples.magic`.
+- To open another domain, type `open <Domain>` into the terminal, as `open Volumes`.
 
 ## Contributing
 

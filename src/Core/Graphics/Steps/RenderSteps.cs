@@ -360,7 +360,7 @@ internal sealed class RenderSteps(DebugViews debugViews)
                 : 0
             ),
         ];
-        List<Step> ordered = new(steps.Count);
+        List<Step> ordered = [with(steps.Count)];
         while (steps.Count > 0)
         {
             int next = steps.FindIndex(step =>

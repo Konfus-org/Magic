@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The project's own code, beside its .magic file, which Magic loads with it. Its Run is Magic opening the project
-       headless. -->
+  <!-- The project's own code, beside its .magic file: a gem that Magic makes after the gems that the project lists
+       (docs/GEMS.md, A project's code is a gem). Its Run is Magic opening the project headless. -->
   <PropertyGroup>
     <RunCommand>$(MagicBin)Magic</RunCommand>
     <RunCommand Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(MagicBin)Magic.exe</RunCommand>
@@ -8,9 +8,8 @@
     <RunWorkingDirectory>$(MagicRoot)</RunWorkingDirectory>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Built against, never copied: the project's code uses the Core of the Magic that loads it. Kept when no code
-         uses it yet. -->
-    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" TreatAsUsed="true" />
+    <!-- Built against, never copied: the project's code uses the Core of the Magic that loads it. -->
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
     <!-- Built before the project, so its Run has a Magic to start; nothing of it is referenced or copied. -->
     <ProjectReference
       Include="$(MagicRoot)src/Host/Magic.Host.csproj"

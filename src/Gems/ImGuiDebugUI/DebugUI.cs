@@ -39,6 +39,8 @@ public sealed class DebugUI : Disposable, IDebugUI
 {
     private const int InputBytes = 256;
 
+    private const int TextAreaBytes = 8192;
+
     /// <summary>
     /// The height of a line of text before the UI's scale, which every widget is sized around.
     /// </summary>
@@ -55,6 +57,11 @@ public sealed class DebugUI : Disposable, IDebugUI
     private const float ScrollableWindowWidth = 32;
 
     private const float ScrollableWindowHeight = 18;
+
+    /// <summary>
+    /// How far a new window opens from the edges of the screen, in font sizes.
+    /// </summary>
+    private const float WindowMargin = 2;
 
     /// <summary>
     /// ImGui's -FLT_MIN width: up to the right edge of whatever the field is in.
@@ -114,14 +121,19 @@ public sealed class DebugUI : Disposable, IDebugUI
     private readonly byte[] _typed = new byte[InputBytes];
 
     /// <summary>
+    /// The text area's text as the NUL-terminated UTF-8 ImGui edits.
+    /// </summary>
+    private readonly byte[] _typedArea = new byte[TextAreaBytes];
+
+    /// <summary>
     /// This UI, for ImGui's clipboard callbacks.
     /// </summary>
     private readonly GCHandle<DebugUI> _self;
 
     /// <summary>
-    /// Where the next new window's left edge goes, in font sizes.
+    /// How far from the side of its corner the next new window at each <see cref="WindowPosition"/> goes, in font sizes.
     /// </summary>
-    private float _nextWindowX = 2;
+    private readonly float[] _nextWindowInsets = new float[Enum.GetValues<WindowPosition>().Length];
 
     private bool _isWindowOpen;
 
@@ -191,7 +203,37 @@ public sealed class DebugUI : Disposable, IDebugUI
             _screenText.Add(text, color ?? ScreenText.White);
     }
 
-    public unsafe void BeginWindow(string title, ref bool isOpen, bool scrollable = false)
+    public unsafe void Notice(string text)
+    {
+        ThrowIfOutsideFrame();
+        if (_isWindowOpen)
+            throw new InvalidOperationException($"End the debug UI window before the notice {text}.");
+
+        // A window with no frame of its own, its center pinned to the middle of the screen whatever its size.
+        ImGui_SetNextWindowPosEx((GetDisplaySize() / 2).Im, (int)ImGuiCond_Always, new Vector2(0.5f).Im);
+        ImGui_Begin(
+            _text.Add("##Notice"),
+            null,
+            (int)(
+                ImGuiWindowFlags_NoDecoration
+                | ImGuiWindowFlags_NoInputs
+                | ImGuiWindowFlags_NoMove
+                | ImGuiWindowFlags_NoSavedSettings
+                | ImGuiWindowFlags_NoFocusOnAppearing
+                | ImGuiWindowFlags_NoNav
+                | ImGuiWindowFlags_AlwaysAutoResize
+            )
+        );
+        ImGui_TextUnformatted(_text.Add(text));
+        ImGui_End();
+    }
+
+    public unsafe void BeginWindow(
+        string title,
+        ref bool isOpen,
+        bool scrollable = false,
+        WindowPosition position = WindowPosition.TopRight
+    )
     {
         ThrowIfOutsideFrame();
         if (_isWindowOpen)
@@ -200,16 +242,31 @@ public sealed class DebugUI : Disposable, IDebugUI
         _isWindowOpen = true;
         _headerDepth = 0;
 
-        // Each new window to the right of the last, so none opens on top of another: ImGui keeps a window from its first
-        // Begin, so one it does not know is new. Sizes go by the font, which says how big the UI is.
+        // Each new window at its corner, beside the last one there toward the middle, so none opens on top of another:
+        // ImGui keeps a window from its first Begin, so one it does not know is new. The pivot is the point of the
+        // window that goes there. Sizes go by the font, which says how big the UI is.
         byte* name = _text.Add(title);
         float fontSize = ImGui_GetFontSize();
         float fontSizesWide = scrollable ? ScrollableWindowWidth : FittedWindowWidth;
         float width = fontSizesWide * fontSize;
         if (ImGui_FindWindowByName(name) == null)
         {
-            ImGui_SetNextWindowPos((new Vector2(_nextWindowX, 2) * fontSize).Im, (int)ImGuiCond_FirstUseEver);
-            _nextWindowX += fontSizesWide + 1;
+            Vector2 screen = GetDisplaySize() / fontSize;
+            ref float inset = ref _nextWindowInsets[(int)position];
+            float left = WindowMargin + inset;
+            float right = screen.X - WindowMargin - inset;
+            float bottom = screen.Y - WindowMargin;
+            (Vector2 at, Vector2 pivot) = position switch
+            {
+                WindowPosition.TopRight => (new Vector2(right, WindowMargin), Vector2.UnitX),
+                WindowPosition.TopLeft => (new Vector2(left, WindowMargin), Vector2.Zero),
+                WindowPosition.BottomRight => (new Vector2(right, bottom), Vector2.One),
+                WindowPosition.BottomLeft => (new Vector2(left, bottom), Vector2.UnitY),
+                WindowPosition.Center => (screen / 2, new Vector2(0.5f)),
+                _ => throw new ArgumentOutOfRangeException(nameof(position), position, null),
+            };
+            ImGui_SetNextWindowPosEx((at * fontSize).Im, (int)ImGuiCond_FirstUseEver, pivot.Im);
+            inset += fontSizesWide + 1;
         }
 
         // A window that fits what is in it needs a least width, as its widgets stretch to the width it has.
@@ -295,6 +352,43 @@ public sealed class DebugUI : Disposable, IDebugUI
             ImGui_SetKeyboardFocusHereEx(-1);
 
         return isEntered;
+    }
+
+    public unsafe bool TextArea(string label, ref string text, int lines, bool focus = false)
+    {
+        ThrowIfOutsideFrame();
+        if (focus && ImGui_IsWindowAppearing())
+            ImGui_SetKeyboardFocusHere();
+
+        // Text too long for the field is cut, not an error.
+        Utf8.FromUtf16(text, _typedArea.AsSpan(0, TextAreaBytes - 1), out _, out int written);
+        _typedArea[written] = 0;
+
+        // As high as one line of a frame and a line of text for each line more, or, for 0 lines, down to one row above
+        // the bottom of the window: ImGui takes a negative height as the space to leave below.
+        float height =
+            lines > 0
+                ? ImGui_GetFrameHeight() + (ImGui_GetTextLineHeight() * (lines - 1))
+                : -ImGui_GetFrameHeightWithSpacing();
+        byte* id = LabelField(label);
+        fixed (byte* buffer = _typedArea)
+        {
+            ImGui_InputTextMultilineEx(
+                id,
+                buffer,
+                TextAreaBytes,
+                new Vector2(0, height).Im,
+                (int)ImGuiInputTextFlags_WordWrap,
+                null,
+                null
+            );
+            if (!ImGui_IsItemEdited())
+                return false;
+
+            text = CString.Read(buffer);
+        }
+
+        return true;
     }
 
     public unsafe bool Checkbox(string label, ref bool value)
@@ -592,7 +686,7 @@ public sealed class DebugUI : Disposable, IDebugUI
     }
 
     /// <summary>
-    /// Draws each text over the game on a dark plate: text in the world, and the lines down the left of the picture.
+    /// Draws each text over the game on a dark plate: text in the world, and the lines down the right of the picture.
     /// </summary>
     /// <remarks>
     /// Text in the world shows where each camera of the window sees it within <see cref="WorldTextDistance"/>, in the
@@ -621,15 +715,16 @@ public sealed class DebugUI : Disposable, IDebugUI
             }
         }
 
-        // The lines.
+        // The lines, each against the right edge.
         float lineHeight = ImGui_GetTextLineHeightWithSpacing();
         int fitting = Math.Max(1, (int)((size.Y - (2 * margin.Y)) / lineHeight));
-        Vector2 at = margin;
+        float top = margin.Y;
         for (int i = Math.Max(0, _lines.Count - fitting); i < _lines.Count; i++)
         {
             byte* label = _text.Add(_lines[i].Text);
-            DrawPlate(at, ImGui_CalcTextSize(label).Vector, label, _lines[i].Color);
-            at.Y += lineHeight;
+            Vector2 extent = ImGui_CalcTextSize(label).Vector;
+            DrawPlate(new Vector2(size.X - margin.X - extent.X, top), extent, label, _lines[i].Color);
+            top += lineHeight;
         }
 
         // The text in the world that one camera sees, as the renderer frames its view: the field of view is vertical,

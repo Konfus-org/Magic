@@ -56,21 +56,6 @@ internal sealed class FailureBanner : Disposable
     /// </summary>
     private static readonly string[] _kinds = ["Pass", "Resource", "Shader"];
 
-    /// <summary>
-    /// Each printable ASCII character, 32 to 126: the line that the <c>Output.BannerFont</c> debug view shows.
-    /// </summary>
-    private static readonly string _font = string.Create(
-        95,
-        0,
-        static (text, _) =>
-        {
-            for (int i = 0; i < text.Length; i++)
-            {
-                text[i] = (char)(32 + i);
-            }
-        }
-    );
-
     private readonly GpuResources _gpu;
     private readonly DrawShaders _shaders;
 
@@ -91,44 +76,40 @@ internal sealed class FailureBanner : Disposable
     }
 
     /// <summary>
-    /// Records the lines of <see cref="RenderFrame.Failures"/> over the window's image. With
-    /// <paramref name="showsFont"/>, a first line shows each character of the font.
+    /// Records the lines of <see cref="RenderFrame.Failures"/> over the window's image.
     /// </summary>
     /// <remarks>
     /// It asks for the shaders every frame, so they are built before the first failure. While they are not built, or
     /// the banner's buffer is not made, it draws nothing and tells no failure, as no banner would show it.
     /// </remarks>
-    internal void Record(RenderGraph graph, in RenderFrame frame, bool showsFont)
+    internal void Record(RenderGraph graph, in RenderFrame frame)
     {
         if (_gpu.GetState(_shaders.Vertex, _shaders.Pixel) != GpuState.Ready)
             return;
 
         ReadOnlySpan<(RenderFailure Kind, string What)> failures = frame.Failures;
         GpuTexture target = _gpu.WindowTarget;
-        if ((failures.IsEmpty && !showsFont) || target.IsNone)
+        if (failures.IsEmpty || target.IsNone)
             return;
 
         Result<GpuBuffer> lines = _gpu.GetBuffer(new("Failure banner", MaxLines * LineWords * sizeof(uint)));
         if (!lines.Ok)
             return;
 
-        int font = showsFont ? 1 : 0;
-        int count = Math.Min(failures.Length + font, MaxLines);
+        int count = Math.Min(failures.Length, MaxLines);
         Span<uint> words = _gpu.Upload<uint>(lines.Value, count * LineWords);
 
         // Lines not staged draw no banner in this frame; the next frame writes its own.
         if (words.IsEmpty)
             return;
-        if (showsFont)
-            WriteText(words[..LineWords], _font);
 
-        for (int written = font; written < count; written++)
+        for (int written = 0; written < count; written++)
         {
             Span<uint> line = words.Slice(written * LineWords, LineWords);
-            if (written == MaxLines - 1 && failures.Length + font > MaxLines)
-                WriteMore(line, failures.Length + font - written);
+            if (written == MaxLines - 1 && failures.Length > MaxLines)
+                WriteMore(line, failures.Length - written);
             else
-                WriteLine(line, failures[written - font].Kind, failures[written - font].What);
+                WriteLine(line, failures[written].Kind, failures[written].What);
         }
 
         // The scissor keeps the draw to the lines.
@@ -170,12 +151,6 @@ internal sealed class FailureBanner : Disposable
         length = Write(text, length, " failed: ");
         line[0] = (uint)Write(text, length, what);
     }
-
-    /// <summary>
-    /// Writes <paramref name="text"/> alone, cut short where the line is full.
-    /// </summary>
-    private static void WriteText(Span<uint> line, string text) =>
-        line[0] = (uint)Write(MemoryMarshal.AsBytes(line[1..]), 0, text);
 
     /// <summary>
     /// Writes "and N more".

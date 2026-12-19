@@ -16,13 +16,15 @@ namespace Magic.GpuCulling;
 /// <param name="GpuViews">The views that the gem writes on the GPU in <see cref="CullStage.LightViewSetup"/>, a
 /// <see cref="GpuCullView"/> each, whose frustums, texel sizes and least radii replace those of the first views. None
 /// when it writes none.</param>
-/// <param name="GpuViewCount">How many of the first views the GPU views replace. They keep only the casters whose
-/// shadow can fall on what the camera sees. The views after them keep each caster in their frustum, as a map that
-/// outlasts the frame needs.</param>
+/// <param name="GpuViewCount">How many of the first views the GPU views replace.</param>
+/// <param name="MaskedViewCount">How many of the first views keep only the casters whose shadow can fall on what the
+/// camera sees, at most <paramref name="GpuViewCount"/>. The views after them keep each caster in their frustum, as a
+/// map that outlasts the frame needs.</param>
 public readonly record struct CasterViews(
     ReadOnlyMemory<Matrix4x4> ClipFromWorld,
     ReadOnlyMemory<GpuFrustum> Frustums,
     ReadOnlyMemory<float> TexelSizes,
     GpuBuffer GpuViews = default,
-    int GpuViewCount = 0
+    int GpuViewCount = 0,
+    int MaskedViewCount = 0
 );

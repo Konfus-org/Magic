@@ -1,7 +1,4 @@
 using System.Diagnostics;
-using System.IO;
-using System.Reflection;
-using System.Runtime;
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Events;
@@ -80,34 +77,8 @@ internal static class Program
     /// </summary>
     private static uint _takenFrame;
 
-    /// <summary>
-    /// Loads the project's own code from <paramref name="path"/>, which <paramref name="assemblies"/> has, and registers
-    /// it with the code and the assets until the subscription is disposed. Null when it has no code, or the code does not
-    /// load.
-    /// </summary>
-    private static Subscription? LoadProjectCode(Project project, string? path, Assets assets, Assemblies assemblies)
-    {
-        if (path is null)
-            return null;
-
-        Result<Assembly> code = assemblies.Load(Path.GetFileNameWithoutExtension(path));
-        if (!code.Ok)
-        {
-            Log.Error($"The code of {project.Name} was not loaded from {path}: {code.Error}");
-
-            return null;
-        }
-
-        assets.AddTypes(code.Value);
-        Log.Info($"Loaded the code of {project.Name} from {path}.");
-
-        return Assemblies.Register(code.Value);
-    }
-
     private static int Main(string[] commandLine)
     {
-        GCSettings.LatencyMode = GCLatencyMode.LowLatency;
-
         // An exception nothing caught, on any thread, crashes, leaving a crash file.
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Assert.Now($"Unhandled exception: {e.ExceptionObject}");
 
@@ -208,13 +179,18 @@ internal static class Program
         // The code of the run, which outlives the gems and the project's code that use it.
         using Assemblies assemblies = new(files);
 
-        // The project's code is added before the gems' code can load, so each finds the other.
-        string? projectCodePath = project.FindCodePath(files);
-        if (projectCodePath is not null)
-            assemblies.Add(projectCodePath);
-
-        using Gems gems = new(project.Gems, assemblies, services, app, settings, files, assets, world);
-        using Subscription? projectCode = LoadProjectCode(project, projectCodePath, assets, assemblies);
+        // The project's code is a gem, made after the gems that the project lists.
+        using Gems gems = new(
+            project.Gems,
+            project.FindCodePath(files),
+            assemblies,
+            services,
+            app,
+            settings,
+            files,
+            assets,
+            world
+        );
         settings.ReportUnknownKeys();
 
         // A run with a window needs a gem that provides the window.

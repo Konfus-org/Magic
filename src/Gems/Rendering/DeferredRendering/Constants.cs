@@ -1,4 +1,3 @@
-using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Worlds;
@@ -75,29 +74,15 @@ public record struct ShadingConstants
     public ImageRef SurfaceOcclusion;
 
     /// <summary>
-    /// The constants of the light of the reflections of smooth surfaces (<see cref="ReflectionLight"/>), 0 for none.
+    /// The room light of the frames before (<see cref="DeferredRendering.RoomLight"/>), 0 while it holds no measure.
     /// </summary>
-    public uint Reflections;
+    public uint RoomLight;
 
     /// <summary>
-    /// The distances to what the light of the reflections shows (<see cref="ReflectionLight.Distances"/>).
+    /// The <see cref="GpuReflectionProbes"/> of the view (<see cref="DeferredRendering.ReflectionProbes"/>), 0 for
+    /// none.
     /// </summary>
-    public uint ReflectionsDistances;
-
-    /// <summary>
-    /// The point in the world that the light of the reflections was drawn from (<see cref="ReflectionLight.Centre"/>).
-    /// </summary>
-    public Vector3 ReflectionsCentre;
-
-    /// <summary>
-    /// The perceptual roughness at which the light of the reflections starts to fade into the sky's.
-    /// </summary>
-    public float ReflectionsFadeRoughness;
-
-    /// <summary>
-    /// The perceptual roughness from which a surface takes the sky's light alone.
-    /// </summary>
-    public float ReflectionsMaxRoughness;
+    public uint ReflectionProbes;
 
     /// <summary>
     /// The time of the app in seconds, which a failure flashes by.

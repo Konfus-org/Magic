@@ -131,11 +131,15 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
     /// Records the view's ambient occlusion.
     /// </summary>
     /// <remarks>
-    /// Nothing is occluded while its shaders build, or when what it reads or writes is not made.
+    /// Nothing is occluded while its shaders build, or when what it reads or writes is not made. A capture view gets no
+    /// occlusion: its faces show only in reflections, where the occlusion is too small to see.
     /// </remarks>
     public void Render(in RenderFrame frame, RenderGraph graph, in GBuffer gbuffer)
     {
-        if (!graph.IsReady(frame, _prepareDepths, _generate, _blur, _apply, _surfaces))
+        if (
+            gbuffer.View.CaptureOf is not null
+            || !graph.IsReady(frame, _prepareDepths, _generate, _blur, _apply, _surfaces)
+        )
             return;
 
         RenderView view = gbuffer.View;

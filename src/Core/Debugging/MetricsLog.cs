@@ -179,7 +179,7 @@ internal static class MetricsLog
             double seconds;
             lock (_lock)
             {
-                sums = isCleared ? _sums : new(_sums);
+                sums = isCleared ? _sums : [with(_sums)];
                 seconds = Math.Max(Stopwatch.GetElapsedTime(_sinceTimestamp).TotalSeconds, 1e-6);
                 if (isCleared)
                 {

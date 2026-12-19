@@ -18,8 +18,8 @@ internal record struct GpuBatch
     public uint Phase;
 
     /// <summary>
-    /// The batch's first slot in each list: the instances of the batches before it, so that each batch has a slot for
-    /// each of its instances.
+    /// Half the batch's first slot in each list: the instances of the batches before it. The culling gives each
+    /// instance two slots, one for each draw of its cross-fade.
     /// </summary>
     public uint FirstSlot;
 }

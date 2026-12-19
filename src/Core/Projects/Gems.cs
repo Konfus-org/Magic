@@ -62,6 +62,7 @@ internal sealed class Gems : Disposable
     )]
     public Gems(
         ImmutableArray<string> listed,
+        string? projectCode,
         Assemblies assemblies,
         ServiceCollection services,
         App app,
@@ -102,7 +103,7 @@ internal sealed class Gems : Disposable
         Track(settings.Register(view));
         Track(settings.Register(debugViews));
         _world = world;
-        List<RegisteredGem> registered = GemRegistry.Register(assemblies, files, listed, services);
+        List<RegisteredGem> registered = GemRegistry.Register(assemblies, files, listed, projectCode, services);
 
         // Never disposed, since its singletons are the gems, which Dispose ends.
         services.MakeReadOnly();

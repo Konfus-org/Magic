@@ -41,7 +41,7 @@ The window's name: the worktree's branch, the session's name, when left out; on 
 name and the short commit. A window with no name stops the run with an error.
 
 .EXAMPLE
-tools/Scripts/Run.ps1 -Project samples/MountainCabin/MountainCabin.magic
+tools/Scripts/Run.ps1 -Project samples/Samples.magic
 
 .EXAMPLE
 tools/Scripts/Run.ps1 -Headless -Commands 'wait loaded', 'query player.transform', 'exit'
@@ -50,7 +50,7 @@ tools/Scripts/Run.ps1 -Headless -Commands 'wait loaded', 'query player.transform
 param(
     [ValidateSet('Debug', 'Optimize', 'Release')]
     [string] $Configuration = 'Debug',
-    [string] $Project = 'samples/MountainCabin/MountainCabin.magic',
+    [string] $Project = 'samples/Samples.magic',
     [string[]] $Commands = @(),
     [switch] $Headless,
     [string[]] $Configure = @(),
@@ -80,6 +80,7 @@ if (-not (Test-Path $magic)) {
     exit 1
 }
 $projectPath = Resolve-ProjectFile $Project $root
+Set-CrashDump $magic
 
 $lines = $Commands
 $arguments = @('open', "`"$projectPath`"")
@@ -130,6 +131,7 @@ try {
     $code = if ($killed) { 1 } else { $process.ExitCode }
     $text = @(Get-Content $log -ErrorAction SilentlyContinue)
     for (; $shown -lt $text.Count; $shown++) { Write-Host $text[$shown] }
+    if (-not $killed) { Write-NativeCrash $magic $process $code $text }
     Get-Content $output -ErrorAction SilentlyContinue | ForEach-Object { Write-Output $_ }
 } finally {
     # A failure or a stop of the script after the run started must not leave the run alive.

@@ -27,7 +27,8 @@ The build configuration: Debug, Optimize or Release.
 The longest each sample run may last, in seconds, before it is killed and fails: a ceiling, not a wait.
 
 .PARAMETER Project
-The .magic files the sample runs open, relative to the repository root; every sample's by default.
+The .magic files the sample runs open, relative to the repository root; the samples' project, samples/*.magic, by
+default.
 
 .PARAMETER Only
 The steps to run when not all of them: Build, Test, Headless, Screenshot, in that order whatever order they are given.
@@ -61,7 +62,7 @@ $env:MSBUILDDISABLENODEREUSE = '1'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $solution = Join-Path (Join-Path $root 'src') 'Magic.slnx'
 if ($Project.Count -eq 0) {
-    $Project = @(Get-ChildItem (Join-Path $root 'samples') -Directory | ForEach-Object { Get-ChildItem $_.FullName -Filter '*.magic' } | Sort-Object FullName | ForEach-Object { $_.FullName })
+    $Project = @(Get-ChildItem (Join-Path $root 'samples') -Filter '*.magic' -File | Sort-Object FullName | ForEach-Object { $_.FullName })
     if ($Project.Count -eq 0) {
         Write-Output 'There are no projects under samples/ to run.'
         exit 1
@@ -84,14 +85,16 @@ function Invoke-Headless {
     $code = 0
     try {
         Set-Content -Path $commands -Value @('wait loaded', 'exit')
+        Set-CrashDump $magic
         foreach ($one in $Project) {
             $projectPath = if ([System.IO.Path]::IsPathRooted($one)) { $one } else { Join-Path $root $one }
             $log = Join-Path ([System.IO.Path]::GetTempPath()) ('Validate-' + [guid]::NewGuid() + '.log')
             $process = Start-Process -FilePath $magic -ArgumentList "open `"$projectPath`" --headless true --fail-on-error --configure `"Debug.IsValidationOn=true`"" `
-                -NoNewWindow -PassThru -RedirectStandardInput $commands -RedirectStandardOutput $log
+                -NoNewWindow -PassThru -RedirectStandardInput $commands -RedirectStandardOutput $log `
+                -RedirectStandardError "$log.err"
             # Reading the handle keeps the exit code readable after the process ends.
             $null = $process.Handle
-            $runs.Add([pscustomobject]@{ Project = $projectPath; Process = $process; Log = $log })
+            $runs.Add([pscustomobject]@{ Project = $projectPath; Process = $process; Log = $log; Errors = "$log.err" })
         }
 
         $started = [System.Diagnostics.Stopwatch]::StartNew()
@@ -110,8 +113,12 @@ function Invoke-Headless {
                 Write-Output "FAILED: $($run.Project) exited $($run.Process.ExitCode)."
                 $result = $run.Process.ExitCode
             }
+            # The log and the stack that .NET prints when Magic crashes go to stderr, which is shown whole.
+            $errors = @(Get-Content $run.Errors -ErrorAction SilentlyContinue)
+            $errors
             if ($result -ne 0) {
                 Get-Content $run.Log -Tail 60 -ErrorAction SilentlyContinue
+                if ($hasEnded) { Write-NativeCrash $magic $run.Process $result $errors }
                 if ($code -eq 0) { $code = $result }
             }
         }
@@ -119,7 +126,7 @@ function Invoke-Headless {
         # A failure or a stop of the script after the runs started must not leave a run alive.
         foreach ($run in $runs) {
             Stop-Run $run.Process
-            Remove-Item $run.Log -ErrorAction SilentlyContinue
+            Remove-Item $run.Log, $run.Errors -ErrorAction SilentlyContinue
         }
         Remove-Item $commands -ErrorAction SilentlyContinue
         $slot.Dispose()

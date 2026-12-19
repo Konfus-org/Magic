@@ -17,7 +17,7 @@ when the user asks for them (docs/skills/rendering/SKILL.md, The visual tests).
 The script first formats the change, so what is validated, stamped and reviewed is the formatted code, then runs those
 steps, and when all pass, stamps the checkout's state: the git tree of every file in it, tracked or new, as git add -A
 would record it, so the stamp names content rather than a time. When every file that the change touches, Markdown
-aside, is in the folder of a sample, only the samples that it touches run. A checkout whose files changed while it ran is not
+aside, is in samples/, only the samples' project runs. A checkout whose files changed while it ran is not
 stamped. The stamps are kept in the repository's git folder, which every worktree shares, so a merge from the main
 checkout finds the stamp its branch's worktree wrote. A stamp keeps its level and its screenshots, and a state already
 stamped at the level asked for or a higher one is not validated again, so a run after a pull that brought in
@@ -164,9 +164,8 @@ function Set-Stamp([string] $checkout, [string] $tree, [string[]] $lines) {
     Set-Content -Path $stamp -Value $lines -Encoding utf8
 }
 
-# The sample projects a change can affect, when every file it changes against the merge base with its merge target,
-# Markdown aside, is in the folder of one or more samples: those samples' projects. Nothing, which Validate.ps1 takes
-# as every sample, otherwise.
+# The sample project a change can affect, when every file it changes against the merge base with its merge target,
+# Markdown aside, is in samples/: the samples' project. Nothing, which Validate.ps1 takes as every sample, otherwise.
 function Get-AffectedProjects([string] $checkout) {
     $base = Get-MergeBase $checkout
     if (-not $base) { return @() }
@@ -176,17 +175,12 @@ function Get-AffectedProjects([string] $checkout) {
     } finally {
         $ErrorActionPreference = 'Stop'
     }
-    $folders = @()
     foreach ($file in $files) {
         if (-not $file -or $file -like '*.md') { continue }
-        # Shared is the samples' shared gem, which every sample loads.
-        if ($file -notmatch '^samples/([^/]+)/' -or $Matches[1] -eq 'Shared') { return @() }
-        $folders += $Matches[1]
+        if ($file -notlike 'samples/*') { return @() }
     }
 
-    return @($folders | Sort-Object -Unique | ForEach-Object {
-            Get-ChildItem (Join-Path (Join-Path $checkout 'samples') $_) -Filter '*.magic' | ForEach-Object { $_.FullName }
-        })
+    return @(Get-ChildItem (Join-Path $checkout 'samples') -Filter '*.magic' -File | ForEach-Object { $_.FullName })
 }
 
 # A Git Bash path (/c/Users/...) as Windows takes it.

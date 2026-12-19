@@ -1,0 +1,5 @@
+{
+    "entities": [
+        {"name": "Terrain", "tags": ["static"], "components": {"Transform": {}, "Renderer": {"materials": [{"id": 300011}]}, "Terrain": {"source": {"id": 300001}, "chunks": 16}}}
+    ]
+}

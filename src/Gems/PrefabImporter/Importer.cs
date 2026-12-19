@@ -33,7 +33,7 @@ public sealed class Importer : IAssetImporter<Prefab>
 
     internal Importer(Assets assets) => _assets = assets;
 
-    public ImmutableArray<string> Extensions { get; } = [".prefab"];
+    public ImmutableArray<string> Extensions { get; } = [".prefab", ".chunk", ".global"];
 
     public int Version => 1;
 

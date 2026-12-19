@@ -190,7 +190,10 @@ internal sealed class Cli
             return Result.Success();
 
         TakeGemCommands();
-        if (!words[0].StartsWith('-') && !_cliCommands.Subcommands.Any(subcommand => subcommand.Name == words[0]))
+        if (
+            !words[0].StartsWith('-', StringComparison.Ordinal)
+            && !_cliCommands.Subcommands.Any(subcommand => subcommand.Name == words[0])
+        )
             words[0] = (words[0].Length == 1 ? "-" : "--") + words[0];
 
         return Invoke(_cliCommands.Parse(words));

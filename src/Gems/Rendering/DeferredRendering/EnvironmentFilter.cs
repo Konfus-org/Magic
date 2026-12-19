@@ -47,11 +47,19 @@ public sealed class EnvironmentFilter
 
     private const int FaceCount = 6;
 
+    /// <summary>
+    /// Texels along an edge of the largest face of the specular map that <see cref="_radianceSplit"/> filters. A level
+    /// this small has too few texels for a thread each to fill the GPU, and its samples are the most.
+    /// </summary>
+    private const int SplitFaceSize = 16;
+
     private readonly ShaderEntry _downsampleFirst;
 
     private readonly ShaderEntry _downsampleSecond;
 
     private readonly ShaderEntry _radiance;
+
+    private readonly ShaderEntry _radianceSplit;
 
     private readonly ShaderEntry _irradiance;
 
@@ -99,6 +107,7 @@ public sealed class EnvironmentFilter
         _downsampleFirst = ShaderEntry.Create(assets, "DeferredRendering/Downsample", "DownsampleFirst");
         _downsampleSecond = ShaderEntry.Create(assets, "DeferredRendering/Downsample", "DownsampleSecond");
         _radiance = ShaderEntry.Create(assets, "DeferredRendering/EnvironmentFilter", "GenerateRadianceMap");
+        _radianceSplit = ShaderEntry.Create(assets, "DeferredRendering/EnvironmentFilter", "GenerateRadianceMapSplit");
         _irradiance = ShaderEntry.Create(assets, "DeferredRendering/EnvironmentFilter", "GenerateIrradianceMap");
         _environmentName = $"{name} environment";
         _diffuseName = $"{name} diffuse";
@@ -131,7 +140,7 @@ public sealed class EnvironmentFilter
     /// Whether the filter's shaders are built.
     /// </summary>
     public bool IsReady(in RenderFrame frame, RenderGraph graph) =>
-        graph.IsReady(frame, _downsampleFirst, _downsampleSecond, _radiance, _irradiance);
+        graph.IsReady(frame, _downsampleFirst, _downsampleSecond, _radiance, _radianceSplit, _irradiance);
 
     /// <summary>
     /// Gets the environment that a gem writes the cube into, at level 0, before <see cref="Render"/> filters it: six
@@ -355,12 +364,25 @@ public sealed class EnvironmentFilter
         GpuConstants header = new(rows.Id, (uint)part.Row, (uint)firstFace);
         if (part.Row >= 0 && part.Row < Levels)
         {
-            int block = (_faceSize >> part.Row) + 2;
-            graph
-                .Compute("Filter environment specular", _radiance, header, stage)
-                .Reads(rows, environment)
-                .Writes(maps[part.Row])
-                .DispatchOver(block, block, faceCount);
+            int faceSize = _faceSize >> part.Row;
+            int block = faceSize + 2;
+            // Level 0 is a mirror, which a thread for each texel copies.
+            if (part.Row > 0 && faceSize <= SplitFaceSize)
+            {
+                graph
+                    .Compute("Filter environment specular", _radianceSplit, header, stage)
+                    .Reads(rows, environment)
+                    .Writes(maps[part.Row])
+                    .Dispatch((uint)block, (uint)block, (uint)faceCount);
+            }
+            else
+            {
+                graph
+                    .Compute("Filter environment specular", _radiance, header, stage)
+                    .Reads(rows, environment)
+                    .Writes(maps[part.Row])
+                    .DispatchOver(block, block, faceCount);
+            }
         }
         else if (part.Row == Levels && _hasDiffuse)
         {
@@ -368,7 +390,7 @@ public sealed class EnvironmentFilter
                 .Compute("Filter environment diffuse", _irradiance, header, stage)
                 .Reads(rows, environment)
                 .Writes(maps[Levels])
-                .DispatchOver(DiffuseFaceSize + 2, DiffuseFaceSize + 2, faceCount);
+                .Dispatch(DiffuseFaceSize + 2, DiffuseFaceSize + 2, (uint)faceCount);
         }
     }
 }

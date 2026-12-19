@@ -25,7 +25,7 @@ namespace Magic.CommandLine.Commands;
 /// id, path, type and file. A field that holds the default of its type is left out, as a file leaves it out; the
 /// components query prints the defaults. With <c>--placed</c>, each entity is as the domain's files placed it: the
 /// components of its prefab part at its place in the world, and only the entities that the files placed. A gem that
-/// changes an entity as it runs, as MeshTiles gives a static entity its tiles, then changes nothing that it prints.
+/// changes an entity as it runs, as Terrain gives a terrain entity its section, then changes nothing that it prints.
 /// </remarks>
 internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, World world)
 {
@@ -93,7 +93,8 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
 
             foreach (Chunk chunk in loaded.Value.Chunks)
             {
-                places[chunk.Prefab.Id] = chunk.At;
+                Vector3 corner = new Vector3(chunk.X, chunk.Y, chunk.Z) * loaded.Value.ChunkSize;
+                places[chunk.Prefab.Id] = new Transform { Position = corner };
             }
         }
 

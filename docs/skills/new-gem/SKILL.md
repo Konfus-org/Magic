@@ -13,5 +13,5 @@
    binding to a C library follows the [native libraries](../../GEMS.md#native-libraries) rules.
 4. **Write its section** in [Gems](../../GEMS.md). Do not write a README. Say what a user of the gem must know
    ([PROJECT.md](../PROJECT.md#documentation-rules)).
-5. **Run it.** Add it to the `.magic` file of a sample that shows it. Or make a sample for it:
-   `Magic new project <Name> -o samples/<Name>`. Then validation runs it.
+5. **Run it.** Add it to the gems of `samples/Samples.magic`, and add a domain under `samples/Domains/` that shows
+   it. Then validation runs it.

@@ -39,6 +39,12 @@ namespace Magic.Media;
 /// <see cref="AssetReloaded"/>. An asset that fails to load again keeps what loaded before.
 /// </para>
 /// <para>
+/// A gem's <see cref="IAssetGenerator{T, TMade}"/> makes assets from each asset whose <c>.meta</c> has its tag, such as
+/// <c>"tags": ["terrain"]</c>. Such a generated asset is named by its source, the tag and a name
+/// (<see cref="GetGenerated{T, TMade}"/>), is kept in <see cref="Caches"/>, and loads, reloads and is let go as any
+/// other. It has its source's tags, so it can be the source of another generated asset.
+/// </para>
+/// <para>
 /// Each change replaces the state whole under one lock, so two calls in one frame can see different assets, but each
 /// sees a whole one.
 /// </para>
@@ -229,10 +235,15 @@ public sealed class Assets : Disposable
     /// its id.
     /// </summary>
     public string? GetPath<T>(Handle<T> asset)
-        where T : IAsset<T> =>
-        Database.Index.ById.TryGetValue(asset.Id, out IndexedFile? found) ? found.Path
-        : Loads.Registered.TryGetValue(asset.Id, out (string Path, object Asset) registered) ? registered.Path
-        : null;
+        where T : IAsset<T>
+    {
+        if (Database.FindFile(asset.Id) is { } found)
+            return found.Path;
+
+        return Loads.Registered.TryGetValue(asset.Id, out (string Path, object Asset) registered)
+            ? registered.Path
+            : null;
+    }
 
     /// <summary>
     /// Loads the asset, or tells why it could not be loaded.
@@ -323,6 +334,102 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
+    /// Has <paramref name="generator"/> make the generated assets of each asset of its type whose <c>.meta</c> has its
+    /// tag, until the subscription is disposed. Any thread.
+    /// </summary>
+    /// <remarks>
+    /// A tag that another generator has already stays with that one, and is an error.
+    /// </remarks>
+    public Subscription Register<T, TMade>(IAssetGenerator<T, TMade> generator)
+        where T : IAsset<T>
+        where TMade : IAsset<TMade>
+    {
+        ArgumentNullException.ThrowIfNull(generator);
+
+        object? other;
+        lock (_gate)
+        {
+            other = Types.Generators.GetValueOrDefault(generator.Tag);
+            if (other is null)
+                Types = Types with { Generators = Types.Generators.Add(generator.Tag, generator) };
+        }
+
+        if (other is not null)
+        {
+            Log.Error(
+                $"{GemRegistry.GetGemName(generator.GetType())} makes the assets tagged \"{generator.Tag}\", which "
+                    + $"{GemRegistry.GetGemName(other.GetType())} makes already, so it does not."
+            );
+
+            return new Subscription(static () => { });
+        }
+
+        return new Subscription(() =>
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(Types.Generators.GetValueOrDefault(generator.Tag), generator))
+                    Types = Types with { Generators = Types.Generators.Remove(generator.Tag) };
+            }
+        });
+    }
+
+    /// <summary>
+    /// The asset named <paramref name="name"/> that the generator of <paramref name="tag"/> makes from
+    /// <paramref name="source"/>; none when <paramref name="source"/>'s <c>.meta</c> does not have the tag, or its
+    /// generator does not make a <typeparamref name="TMade"/> from a <typeparamref name="T"/>. Any thread.
+    /// </summary>
+    /// <remarks>
+    /// It loads as any asset does, from <see cref="Caches"/> while its source and its generator are as they were when
+    /// it was cached, and else made again. Its id comes from the source's id, the tag and the name, so the same in each
+    /// run. A load of its id fails until something names it here, so a gem names each one that a save can hold as the
+    /// save's domain is read (<see cref="Worlds.IHookIntoDomainLoading.OnDomainReadAsync"/>). Its path is the source's
+    /// path, then <c>/</c>, the tag, <c>/</c> and the name. The source can be a generated asset too, which has the tags
+    /// of its own source.
+    /// </remarks>
+    public Handle<TMade> GetGenerated<T, TMade>(Handle<T> source, string tag, string name)
+        where T : IAsset<T>
+        where TMade : IAsset<TMade>
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        ArgumentNullException.ThrowIfNull(name);
+
+        if (Database.FindFile(source.Id) is not { } file || file.Type != typeof(T).Name)
+            return Handle<TMade>.None;
+
+        if (FindGenerator<T, TMade>(file, tag) is null)
+            return Handle<TMade>.None;
+
+        string named = $"{tag}/{name}";
+        ulong id = GetGeneratedId(source.Id, named);
+        lock (_gate)
+        {
+            if (!Database.Generated.ContainsKey(id))
+            {
+                IndexedFile stand = new(id, typeof(TMade).Name, $"{file.Path}/{named}", file.File, file.Settings)
+                {
+                    Tags = file.Tags,
+                };
+
+                // The generator is found at each load, not kept, so a gem that reloads gives its new generator.
+                GeneratedAsset generated = new(
+                    stand,
+                    (_, _, _, _, cancel) => GenerateAsync<T, TMade>(id, source, tag, name, cancel),
+                    () =>
+                        FindKnownVersion(source) is { } known
+                        && Database.FindFile(source.Id) is { } found
+                        && FindGenerator<T, TMade>(found, tag) is { } generator
+                            ? GetGeneratedVersion(known, generator.Version)
+                            : null
+                );
+                Database = Database with { Generated = Database.Generated.Add(id, generated) };
+            }
+        }
+
+        return new Handle<TMade>(id);
+    }
+
+    /// <summary>
     /// What <paramref name="preprocessor"/> made of <paramref name="asset"/>, from the cache, else made now on a worker
     /// and cached.
     /// </summary>
@@ -367,8 +474,8 @@ public sealed class Assets : Disposable
     /// </summary>
     /// <remarks>
     /// With no sidecar, the file is not an asset. The <see cref="IAssetExporter{T}"/> that a gem gives for the type
-    /// writes it, or Core writes it for a type marked <see cref="AssetFormatAttribute"/>. The path ends in the
-    /// exporter's extension. A value that holds the default of its type is left out, unless
+    /// writes it, or Core writes it for a type marked <see cref="AssetFormatAttribute"/>. The path ends in one of the
+    /// exporter's extensions. A value that holds the default of its type is left out, unless
     /// <paramref name="includesDefaults"/> asks for every value. Any thread.
     /// </remarks>
     public async Task<Result> ExportAsync<T>(
@@ -386,8 +493,12 @@ public sealed class Assets : Disposable
         Result<ReadOnlyMemory<byte>> bytes;
         if (Types.Exporters.GetValueOrDefault(typeof(T)) is IAssetExporter<T> exporter)
         {
-            if (!file.EndsWith(exporter.Extension, StringComparison.OrdinalIgnoreCase))
-                return Result.Failure($"a {typeof(T).Name}'s file ends in {exporter.Extension}, not {file}.");
+            if (!exporter.Extensions.Any(extension => file.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
+            {
+                string extensions = string.Join(", ", exporter.Extensions);
+
+                return Result.Failure($"a {typeof(T).Name}'s file ends in one of {extensions}, not {file}.");
+            }
 
             bytes = await exporter.ExportAsync(asset, includesDefaults, progress, cancel).ConfigureAwait(false);
         }
@@ -442,17 +553,14 @@ public sealed class Assets : Disposable
     public ulong GetVersion<T>(Handle<T> asset)
         where T : IAsset<T>
     {
-        if (Loads.Entries.TryGetValue(asset.Id, out AssetEntry? entry) && entry.Current is { } kept)
-            return kept.Version;
+        if (FindKnownVersion(asset) is { } known)
+            return known;
 
         if (!Database.Index.ById.TryGetValue(asset.Id, out IndexedFile? file))
             return 0;
 
-        int importer = Types.Importers.GetValueOrDefault(typeof(T)) is IAssetImporter<T> reader ? reader.Version : 0;
+        int importer = GetImporterVersion<T>();
         SourceVersions.Lookup lookup = _versions.Find(file.File, file.Settings, importer);
-        if (lookup.Version is { } known)
-            return known;
-
         Result<byte[]> bytes = _files.ReadBytes(file.File);
         if (!bytes.Ok)
             return 0;
@@ -1043,7 +1151,7 @@ public sealed class Assets : Disposable
     {
         // A type made with its initializers is where the defaults are; one with no parameterless constructor has none.
         object? defaults = typeof(T).GetConstructor(Type.EmptyTypes) is null ? null : Activator.CreateInstance<T>();
-        Dictionary<string, PropertyInfo> byKey = new(StringComparer.Ordinal);
+        Dictionary<string, PropertyInfo> byKey = [with(StringComparer.Ordinal)];
         ImmutableDictionary<string, object?>.Builder values = ImmutableDictionary.CreateBuilder<string, object?>(
             StringComparer.Ordinal
         );
@@ -1221,6 +1329,15 @@ public sealed class Assets : Disposable
     private static ulong GetRegisteredId(string path) =>
         XxHash64.HashToUInt64(Encoding.UTF8.GetBytes(path.ToUpperInvariant()));
 
+    // A hash of the source's id and the name, as the id of a generated asset.
+    private static ulong GetGeneratedId(ulong source, string name) =>
+        XxHash64.HashToUInt64([.. BitConverter.GetBytes(source), .. Encoding.UTF8.GetBytes(name)]);
+
+    // The version of a generated asset: its source's version and its generator's, so that a change to either dirties
+    // what the generator and each preprocessor cached of it.
+    private static ulong GetGeneratedVersion(ulong source, int generator) =>
+        XxHash3.HashToUInt64([.. BitConverter.GetBytes(source), .. BitConverter.GetBytes(generator)]);
+
     // Nothing reads type yet, and a gem that is not made yet will.
     private static bool WaitsForGem(Type type, AssetTypes types) =>
         !CanImport(type, types) && types.Expected.Values.Any(reads => reads.Contains(type));
@@ -1286,9 +1403,36 @@ public sealed class Assets : Disposable
         }
     }
 
+    // The generator of tag when source has the tag and it makes a TMade from a T, else null.
+    private IAssetGenerator<T, TMade>? FindGenerator<T, TMade>(IndexedFile source, string tag)
+        where T : IAsset<T>
+        where TMade : IAsset<TMade> =>
+        source.Tags.Contains(tag) ? Types.Generators.GetValueOrDefault(tag) as IAssetGenerator<T, TMade> : null;
+
+    // The version that a load of asset gets, when it is known without a read of its file: the version it loaded at,
+    // the record of its file, or for a generated asset the known version of its source; null when none knows it.
+    private ulong? FindKnownVersion<T>(Handle<T> asset)
+        where T : IAsset<T>
+    {
+        if (Loads.Entries.TryGetValue(asset.Id, out AssetEntry? entry) && entry.Current is { } kept)
+            return kept.Version;
+
+        if (Database.Generated.TryGetValue(asset.Id, out GeneratedAsset? generated))
+            return generated.FindKnownVersion();
+
+        return Database.Index.ById.TryGetValue(asset.Id, out IndexedFile? file)
+            ? _versions.Find(file.File, file.Settings, GetImporterVersion<T>()).Version
+            : null;
+    }
+
+    // The version of the importer of T, or 0 when Core reads it.
+    private int GetImporterVersion<T>()
+        where T : IAsset<T> =>
+        Types.Importers.GetValueOrDefault(typeof(T)) is IAssetImporter<T> reader ? reader.Version : 0;
+
     private Result<AssetType> FindType(ulong id)
     {
-        if (!Database.Index.ById.TryGetValue(id, out IndexedFile? indexed))
+        if (Database.FindFile(id) is not { } indexed)
             return Result.Failure($"no asset has the id {id}.");
 
         if (!Types.ByName.TryGetValue(indexed.Type, out AssetType? type))
@@ -1345,6 +1489,58 @@ public sealed class Assets : Disposable
         _ = Task.WhenAll(_writes.Keys)
             .ContinueWith(static _ => { }, TaskScheduler.Default)
             .Wait(TimeSpan.FromSeconds(5));
+
+    // Generated asset id from the cache, else made from source with the generator of tag and cached, once each
+    // preprocessor of its type has run on it.
+    private async Task<Made> GenerateAsync<T, TMade>(
+        ulong id,
+        Handle<T> source,
+        string tag,
+        string name,
+        CancellationToken cancel
+    )
+        where T : IAsset<T>
+        where TMade : IAsset<TMade>
+    {
+        string path = Database.GetName(id);
+        if (Database.FindFile(source.Id) is not { } file || FindGenerator<T, TMade>(file, tag) is not { } generator)
+            return Fail($"{path} is not made: no generator of the tag {tag} makes a {typeof(TMade).Name} from it.");
+
+        // It is made from its source, so a change to the source makes it again, also when it is read from the cache.
+        lock (_gate)
+        {
+            Loads = Loads.AddMadeFrom(id, source.Id);
+        }
+
+        // The cache holds it while the source is as it was, which its version tells without a read of the source.
+        if (FindKnownVersion(source) is { } known)
+        {
+            ulong cachedAt = GetGeneratedVersion(known, generator.Version);
+            Result<TMade> cached = await _caches.ReadAsync(id, cachedAt, generator, cancel).ConfigureAwait(false);
+            if (cached.Ok)
+                return await PreprocessAsync(id, cachedAt, cached.Value, cancel).ConfigureAwait(false);
+        }
+
+        Result<T> loaded = await LoadAsync(source, id, null, cancel).ConfigureAwait(false);
+        if (!loaded.Ok)
+            return Fail($"{path} is not made: {loaded.Error}");
+
+        // Another load of the asset may have cached it while the source loaded.
+        ulong version = GetGeneratedVersion(GetVersion(source), generator.Version);
+        Result<TMade> written = await _caches.ReadAsync(id, version, generator, cancel).ConfigureAwait(false);
+        if (written.Ok)
+            return await PreprocessAsync(id, version, written.Value, cancel).ConfigureAwait(false);
+
+        long start = Metrics.AssetLoadDurations.Start();
+        Result<TMade> made = generator.Generate(loaded.Value, name);
+        RecordPhase(start, typeof(TMade).Name, "generate");
+        if (!made.Ok)
+            return new Made(Result.Failure($"{path} is not made: {made.Error}"), version);
+
+        KeepWriting(_caches.WriteAsync(id, version, made.Value, generator, CancellationToken.None));
+
+        return await PreprocessAsync(id, version, made.Value, cancel).ConfigureAwait(false);
+    }
 
     // The bytes of the file of an asset that loads as a type, or why they could not be read.
     private async Task<Result<byte[]>> ReadSourceAsync(IndexedFile file, string type, CancellationToken cancel)
@@ -1420,17 +1616,11 @@ public sealed class Assets : Disposable
             }
 
             // Recorded as what the dependent is made from, so it is made again when this is.
-            if (loads.Entries.TryGetValue(dependent, out AssetEntry? by) && !by.MadeFrom.Contains(id))
-            {
-                loads = loads with
-                {
-                    Entries = loads.Entries.SetItem(dependent, by with { MadeFrom = by.MadeFrom.Add(id) }),
-                };
-            }
+            loads = loads.AddMadeFrom(dependent, id);
         }
 
         // Kept as a failed entry, so Reindex reads it, and its asker hears, once a file with the id is added.
-        if (!database.Index.ById.TryGetValue(id, out IndexedFile? file))
+        if (database.FindFile(id) is not { } file)
         {
             Made none = Fail($"No asset has the id {id}.");
             AssetEntry failed = new()
@@ -1471,10 +1661,11 @@ public sealed class Assets : Disposable
             return (loads with { Entries = loads.Entries.SetItem(id, entry) }, waiter.Task);
         }
 
+        // A generated asset is made by its generator.
         entry = new AssetEntry
         {
             Type = type,
-            Import = import,
+            Import = database.Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.Make : import,
             Stage = AssetStage.Wanted,
             Progress = progress,
             Waiting = [waiter],
@@ -1500,7 +1691,8 @@ public sealed class Assets : Disposable
     // that again. Under _gate.
     private AssetLoads StartRead(AssetDatabase database, AssetLoads loads, ulong id, AssetEntry entry)
     {
-        IndexedFile file = database.Index.ById[id];
+        IndexedFile file =
+            database.FindFile(id) ?? throw new InvalidOperationException($"No asset has the id {id} to read.");
         object? importer = Types.Importers.GetValueOrDefault(entry.Type);
         CancellationToken stopped = _app.Lifetime;
         Task.Run(() => ReadFileAsync(id, entry, file, importer, stopped), stopped).FireAndForget();

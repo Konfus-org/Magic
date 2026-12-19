@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using Magic.Utils;
 using Magic.VulkanGraphics.Device;
 using Magic.VulkanGraphics.Memory;
@@ -14,14 +15,14 @@ namespace Magic.VulkanGraphics.Heap;
 /// </remarks>
 internal sealed class VulkanResources : Disposable
 {
-    public VulkanResources(VulkanDevice device, VulkanHeap heap, VulkanPipelineCache pipelineCache)
+    public VulkanResources(VulkanDevice device, VulkanHeap heap, Meter meter)
     {
         Allocator = new VulkanAllocator(device);
         Track(Allocator);
         Buffers = new VulkanBuffers(device, Allocator, heap);
         Textures = new VulkanTextures(device, Allocator, heap);
         Samplers = new VulkanSamplers(device, heap);
-        Pipelines = new VulkanPipelines(device, heap, pipelineCache);
+        Pipelines = new VulkanPipelines(device, heap, meter);
     }
 
     public VulkanAllocator Allocator { get; }

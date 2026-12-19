@@ -1,6 +1,6 @@
-// What the renderer's passes that shade a surface read, and the surface of a fragment of a mesh from its material: a
-// port of parts of Bevy's crates/bevy_pbr/src/prepass/prepass.wesl and render/pbr_fragment.wesl, Bevy v0.20.1, MIT
-// or Apache-2.0 (THIRD-PARTY-NOTICES.md).
+// What the renderer's passes that shade a surface read, and the surface of a fragment of a mesh from its material with
+// the renderer's specular anti-aliasing: a port of parts of Bevy's crates/bevy_pbr/src/prepass/prepass.wesl, Bevy
+// v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md). Core's Surface/MaterialSurface.slang evaluates the material.
 module "DeferredRendering/Shading";
 import Core.Heap;
 import Core.Pass;
@@ -38,28 +38,11 @@ public ShadingConstants LoadShadingConstants() { return LoadConstants<ShadingCon
 
 public GpuLights LoadLights(ShadingConstants constants) { return LoadConstants<GpuLights>(constants.lights); }
 
-// Evaluates the instance's material at a fragment, with the alpha mode and the transmission of its material asset,
-// and the roughness of the geometric specular anti-aliasing. The material gets the position relative to the camera,
-// the normal and tangent in the world, and the uv with its derivatives, which the mip bias of an upscaled picture
-// scales. The normal is Bevy's prepare_world_normal, with its winding_corrected_front_facing: a back face of a
-// double-sided mesh takes the normal turned around, and a mirrored instance turns its faces around.
+// Evaluates the instance's material at a fragment (EvaluateMaterialSurface in Surface/MaterialSurface.slang), with the
+// roughness of the geometric specular anti-aliasing.
 public MaterialSurface EvaluateMaterial<TMaterial : IMaterial>(GpuView view, WorldConstants world, GpuInstance instance, MeshVaryings in, bool is_front)
 {
-    bool is_logically_front = is_front == ((instance.flags & MESH_FLAGS_SIGN_DETERMINANT_MODEL_3X3_BIT) != 0u);
-    SurfaceInputs inputs;
-    inputs.position = in.world_position - view.world_position;
-    inputs.normal = normalize(in.world_normal) * (is_logically_front ? 1.0 : -1.0);
-    inputs.tangent = normalize(in.world_tangent.xyz);
-    inputs.tangentSign = in.world_tangent.w;
-    inputs.uv = in.uv;
-    float scale = exp2(view.mip_bias);
-    inputs.uvDdx = ddx(in.uv) * scale;
-    inputs.uvDdy = ddy(in.uv) * scale;
-
-    TMaterial material = world.materials.Load<TMaterial>(instance.material);
-    GpuMaterialProperties properties = world.materials.Load<GpuMaterialProperties>(instance.material - MATERIAL_PROPERTIES_BYTES);
-    SurfaceOutputs outputs = material.Evaluate(inputs);
-    MaterialSurface surface = ToMaterialSurface(outputs, properties);
+    MaterialSurface surface = EvaluateMaterialSurface<TMaterial>(view, world, instance, in, is_front);
 
     // Filament's getRoughnessPixelParams with GEOMETRIC_SPECULAR_AA: the roughness grows where the geometric normal
     // turns fast across the pixel.
@@ -67,11 +50,4 @@ public MaterialSurface EvaluateMaterial<TMaterial : IMaterial>(GpuView view, Wor
         compute_kernel_roughness(normalize(in.world_normal)),
         surface.material.perceptual_roughness);
     return surface;
-}
-
-// Bevy's alpha_discard for a masked material: below the cutoff the fragment is discarded, else it is opaque.
-public bool IsCutOut(MaterialSurface surface)
-{
-    return (surface.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS) == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MASK
-        && surface.material.base_color.a < surface.material.alpha_cutoff;
 }

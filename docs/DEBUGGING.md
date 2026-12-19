@@ -105,11 +105,11 @@ The console command `render-doc` of the RenderDoc gem writes the next frames to 
 open in RenderDoc. It captures only when RenderDoc started Magic, on Windows. Magic never loads RenderDoc itself.
 
 1. Install [RenderDoc](https://renderdoc.org).
-2. List `RenderDoc` in the gems of the project, as the MountainCabin sample does. Build Magic.
+2. List `RenderDoc` in the gems of the project, as the samples do. Build Magic.
 3. Start Magic from RenderDoc. In the RenderDoc window, use **Launch Application**. Or, on the command line:
 
    ```powershell
-   renderdoccmd capture Build/bin/Debug/Magic.exe open samples/MountainCabin/MountainCabin.magic
+   renderdoccmd capture Build/bin/Debug/Magic.exe open samples/Samples.magic
    ```
 
 4. When the frame that you want to see shows, type `render-doc` into the terminal of Magic. To capture more than one
@@ -159,14 +159,38 @@ The recipes, each from the [rendering skill](skills/rendering/SKILL.md)'s Verifi
 | A shadow that does not fit | `actions` for the passes of the sun's shadow, then `event` on each, to see what it writes |
 | One pixel that is wrong | `pixel` on `Final` and on the depth, then the passes after the event that last wrote it |
 
+### When RenderDoc crashes
+
+RenderDoc 1.47 can crash when its window starts, before it opens a capture. This occurs when two conditions are true:
+
+- The setting "Enable python debugging" of RenderDoc is on. It is on by default.
+- RenderDoc finds a debugpy, for example the one of VS Code's Python Debugger extension.
+
+RenderDoc then loads debugpy before it loads its own Python stubs. If the load is slow, a fault in RenderDoc uses a
+stub that is not loaded yet, and qrenderdoc crashes. The load is slower when other programs use the CPU, for example
+a build or a run of Magic. The capture and Magic are not the cause.
+
+To stop the crash:
+
+1. In RenderDoc, open **Tools > Settings > Python**.
+2. Clear **Enable python debugging (restart required)**.
+3. Close RenderDoc.
+
+`ReadCapture.ps1` writes a warning when the setting is on and RenderDoc can find a debugpy. When qrenderdoc crashes,
+the script closes RenderDoc's crash report and tries again, up to 3 times.
+
+Each crash of qrenderdoc leaves a report in `%TEMP%\RenderDoc\dumps`: a `.zip` with the log and the minidump. The
+logs in `%TEMP%\RenderDoc` do not show each run, because RenderDoc deletes the log of some runs that end well.
+
 ## ImGuiDebugUI
 
 Draws the debug UI with [Dear ImGui](https://github.com/ocornut/imgui). Provides `IDebugUI`.
 
 The debug UI shows text over the game. A gem or script can show a few words at a place in the world, and lines at
-the left of the picture: what gems and scripts show each frame, then the lines logged with `onScreen`, each for some
+the right of the picture: what gems and scripts show each frame, then the lines logged with `onScreen`, each for some
 time. Other gems draw their debug windows with its widgets. A window does not go in another window, so end a window
-before the next one begins.
+before the next one begins. A window opens at the `WindowPosition` that `BeginWindow` gives it, the top-right corner
+when it gives none. New windows at the same corner go side by side, toward the middle.
 
 In the `.magic` file of a project, list it with the GPU provider and the shader compiler. Magic makes a gem
 that takes `IDebugUI` after this gem.
@@ -193,13 +217,14 @@ nothing. It needs a gem that provides `IDebugUI`.
 
 | Tool | Shows |
 | --- | --- |
-| Counter | The frame rate, the frame time, and the memory of the GPU and the process, in the top-left corner |
+| Counter | The frame rate, the frame time, and the memory of the GPU and the process, in the top-right corner |
 | Stats | Each instrument of the `Magic.*` meters and the `System.Runtime` meter of .NET |
 | Settings | The settings of each gem |
+| View | `View: <key>` while a debug view shows ([Debug views](RENDERING.md#debug-views)) |
 
 - In a Debug build, the counter shows from the start. In other builds, its key shows it.
-- The counter line is the first line of the debug text. While a load of the world runs, two lines come under it: what
-  it loads, and, indented, what it does now. `World.Loading` gives them.
+- The counter line is the first line of the debug text. The view line comes under it. While a load of the world runs,
+  two lines come under them: what it loads, and, indented, what it does now. `World.Loading` gives them.
 - The gem collects the numbers every half second, and only while the counter or the stats window shows.
 - The settings of the gem, with the key of each tool, are in `DebugToolsSettings`, in the `Debug` category.
   `query Debug` lists them.
@@ -226,9 +251,9 @@ second. A gauge shows its last value.
 
 ## Reference views
 
-A reference view is a fixed camera in a sample project, with hours and named points, where Magic's light is measured
-against a render of the same scene in Blender Cycles. The views are in `tools/Scripts/ReferenceViews.json`, and the
-limits of the rows are in `tools/Scripts/VisualTests.json`. This section tells how the tools work and how to read
+A reference view is a fixed camera in a domain of the samples, with hours and named points, where Magic's light is
+measured against a render of the same scene in Blender Cycles. The views are in `tools/Scripts/ReferenceViews.json`, and
+the limits of the rows are in `tools/Scripts/VisualTests.json`. This section tells how the tools work and how to read
 what they write. The rules for what a right picture is are in the [rendering skill](skills/rendering/SKILL.md).
 
 ### The scene and the references
@@ -382,7 +407,7 @@ the top of `tools/Blender/magic_domain/__init__.py`:
   opaque or masked casts no shadow, unless its `CastsShadows` says that it does.
 - The flicker of the fire and the lantern: Cycles uses their set intensity. A run of the visual tests holds the two
   lights at that intensity (`scene` in `VisualTests.json`), so its pictures do not have this gap.
-- The effects of a `PostProcessing`, everywhere or in a volume, such as an ambient light or a volume that keeps the
+- An `Ambiance` and the effects of a `PostProcessing`, everywhere or in a `Volume`, such as a volume that keeps the
   light of the sky out: the tool builds none of them, so the fill light in such a volume differs.
 
 A renderer, a point light or a rect light with `IsShadowless` casts no shadow in the tool, as in Magic.
@@ -395,7 +420,7 @@ for, and Magic's clear pane is the one that differs.
 To add a view:
 
 1. Add an entity named `ReferenceView.<Name>` with only a `Transform` and the tag `render-reference` to the
-   `globals.prefab` of the domain. A positive pitch turns the camera down.
+   `globals.global` of the domain. A positive pitch turns the camera down.
 2. Add the view to `ReferenceViews.json`: its name, its project, that entity's name, its hours and its named
    points. The vertical field of view of each view is `fieldOfView` in `VisualTests.json`.
 3. If the domain is not the one that the project opens first, add its name to the view as `"domain": "<name>"`.

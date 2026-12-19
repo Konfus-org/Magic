@@ -28,7 +28,7 @@ skill, follow this skill. The aim is the lighting quality of UE5 Lumen and Nanit
    rows measure only their points, so look over each part of each picture. A fault that no row measures gets a row
    or a point that measures it, in the same branch. In the report, name it a FAIL, never "open" or "a next step".
 3. **Each row passes.** A row of the visual tests that fails fails the picture, whatever the picture looks like.
-4. **Hold the frame budget** (hard). In the MountainCabin sample at 1920×1080, a Debug build runs at 200 fps or more
+4. **Hold the frame budget** (hard). In the Cabin domain of the samples at 1920×1080, a Debug build runs at 200 fps or more
    (5.0 ms each frame), and an Optimize build at 400 fps or more (2.5 ms each frame).
    `tools/Scripts/FrameBudget.ps1` judges the 99th percentile frame of each view, not the mean. A change over budget
    fails. A fix that costs frame time is not done until the frame is in budget again, or the user accepts the cost.
@@ -161,10 +161,8 @@ A rule holds while its fault can come back.
 
 - Never bend a curve or a clamp in absolute units. The light in this scene runs from 0.1 to 100,000 nits.
 - A filter must not change the mean. Measure the mean before and after it.
-- Light and shadow must not read only the screen. The tree holds three exceptions:
-  - The ambient occlusion, on the indirect light alone, within about 1 m.
-  - The contact shadows: a march of a few tens of centimetres, which only multiplies the result of a shadow map.
-  - The screen-space reflections: a ray that misses takes the sky.
+- Light and shadow must not read only the screen. The tree holds one exception: the ambient occlusion, on the
+  indirect light alone, within about 1 m.
 - A history needs a count of its frames and a clamp that keeps the mean. Read it where the surface was, by its motion
   and the jitter's move.
 - Blur a shadow by the width of its soft edge at that pixel, never by a fixed number of pixels. A shadow is sharp

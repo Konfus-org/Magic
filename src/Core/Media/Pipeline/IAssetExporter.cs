@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Magic.Utils;
 
 namespace Magic.Media.Pipeline;
@@ -14,9 +15,9 @@ public interface IAssetExporter<T>
     where T : IAsset<T>
 {
     /// <summary>
-    /// The file extension it writes, such as <c>.prefab</c>, which a file written must end in.
+    /// The file extensions it writes, such as <c>.prefab</c>, one of which a file written must end in.
     /// </summary>
-    string Extension { get; }
+    ImmutableArray<string> Extensions { get; }
 
     /// <summary>
     /// Makes the file that holds <paramref name="asset"/>, or tells why it cannot.

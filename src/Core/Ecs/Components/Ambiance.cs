@@ -1,0 +1,56 @@
+using Magic.Media;
+
+namespace Magic.Ecs.Components;
+
+/// <summary>
+/// The ambiance of a place: the light that reaches each surface from all around, and the floor, which is the least
+/// light. It holds in the entity's <see cref="Volume"/>, or everywhere, under each volume, when the entity has none.
+/// Outside each ambiance, the renderer's settings give both.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The ambient occlusion darkens the light and the floor. The floor is <see cref="Share"/> nits for each lux that the
+/// world's light gives the ground, clamped from <see cref="Floor"/> to <see cref="Ceiling"/>. A share of 0 gives a
+/// fixed floor. A room that the sun lights only through its door and its windows takes a small share. Where volumes
+/// overlap, each moves the values towards its own by its weight, in order of <see cref="Volume.Priority"/>.
+/// </para>
+/// <para>
+/// A room whose floor is a small share of the world's light, with a soft edge 10 cm deep:
+/// <code>
+/// { "Transform": { "scale": { "x": 8, "y": 3, "z": 6 } },
+///   "Volume": { "blendDistance": 0.1 },
+///   "Ambiance": { "share": 0.001 } }
+/// </code>
+/// </para>
+/// </remarks>
+public record struct Ambiance : IComponent
+{
+    /// <summary>
+    /// The colour of the light and of the floor.
+    /// </summary>
+    public Color Color = new(1, 1, 1);
+
+    /// <summary>
+    /// The light that reaches each surface from all around, in nits.
+    /// </summary>
+    public float Luminance;
+
+    /// <summary>
+    /// The nits of the floor for each lux that the world's light gives the ground, as the renderer's ambient floor
+    /// share. 0 for a fixed floor.
+    /// </summary>
+    public float Share;
+
+    /// <summary>
+    /// The least light of the floor, in nits.
+    /// </summary>
+    public float Floor;
+
+    /// <summary>
+    /// The most light of the floor, in nits. With no value, the floor has no top. It is finite, so that the ceilings of
+    /// two volumes blend.
+    /// </summary>
+    public float Ceiling = float.MaxValue;
+
+    public Ambiance() { }
+}

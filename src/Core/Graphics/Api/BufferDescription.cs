@@ -43,16 +43,34 @@ public enum BufferUsages : byte
 public readonly record struct BufferDescription(string Name, long Bytes, BufferUsages Usage = BufferUsages.Storage)
 {
     /// <summary>
+    /// The size up to which <see cref="CreateGrowing"/> takes the power of two: 8 MiB.
+    /// </summary>
+    private const long FineGrowthBytes = 8 << 20;
+
+    /// <summary>
     /// Creates the description of a buffer whose rows come and go: its size is the power of two at or above
-    /// <paramref name="bytes"/> and <paramref name="minBytes"/>, so that the buffer seldom grows.
+    /// <paramref name="bytes"/> and <paramref name="minBytes"/>, so that the buffer seldom grows. Above
+    /// <see cref="FineGrowthBytes"/>, it is the first multiple of an eighth of that power of two at or above them.
     /// </summary>
     /// <remarks>
-    /// When it grows, Core copies the old contents into the new buffer.
+    /// When it grows or shrinks, Core copies the old contents into the new buffer. A power of two wastes up to half of
+    /// a large pool, such as the vertices of the world's meshes; an eighth wastes less than a quarter. A small buffer
+    /// whose rows change each frame, such as the lights, keeps the power of two, so that it is seldom made again.
     /// </remarks>
     public static BufferDescription CreateGrowing(
         string name,
         long bytes,
         BufferUsages usage = BufferUsages.Storage,
         long minBytes = 256
-    ) => new(name, (long)BitOperations.RoundUpToPowerOf2((ulong)Math.Max(bytes, minBytes)), usage);
+    )
+    {
+        long size = Math.Max(bytes, minBytes);
+        long power = (long)BitOperations.RoundUpToPowerOf2((ulong)size);
+        if (power <= FineGrowthBytes)
+            return new(name, power, usage);
+
+        long step = power / 8;
+
+        return new(name, (size + step - 1) / step * step, usage);
+    }
 }

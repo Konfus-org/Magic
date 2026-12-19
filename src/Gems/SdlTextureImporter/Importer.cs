@@ -21,8 +21,9 @@ namespace Magic.SdlTextureImporter;
 /// Reads image files through SDL_image into textures that are ready to upload, with mip chains and BC7 blocks.
 /// </summary>
 /// <remarks>
-/// Each mip level is half the one above, made with SDL's linear scaling. Every level is packed into BC7 blocks unless
-/// its <c>.meta</c> says otherwise, in sRGB for colour and linear for normals and masks. As an
+/// Each mip level is half the one above, made with SDL's linear scaling. A texture with an alpha cutoff keeps the
+/// coverage of its cut-out in each level (<see cref="Texture.AlphaCutoff"/>). Every level is packed into BC7 blocks
+/// unless its <c>.meta</c> says otherwise, in sRGB for colour and linear for normals and masks. As an
 /// <see cref="ICache{T}"/>, it makes an image once for each change. SDL_image needs no SDL started, so files load on
 /// any worker, several at once.
 /// </remarks>
@@ -33,7 +34,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
     /// </summary>
     internal const int TexelBytes = 4;
 
-    private const int HeaderBytes = 16;
+    private const int HeaderBytes = 20;
 
     private const int BlockTexels = 4;
     private const int BlockBytes = 16;
@@ -58,7 +59,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
     /// It is the version of both the import and the cache, so a raise also makes dirty what preprocessors made of the
     /// textures.
     /// </remarks>
-    public int Version => 3;
+    public int Version => 4;
 
     public Task<Result<Texture>> ImportAsync(
         AssetFile file,
@@ -76,6 +77,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         header[13] = (byte)value.Filter;
         header[14] = (byte)value.Wrap;
         header[15] = (byte)((value.HasMipmaps ? 1 : 0) | (value.IsCompressed ? 2 : 0));
+        BinaryPrimitives.WriteSingleLittleEndian(header[16..], value.AlphaCutoff);
         bytes.Advance(HeaderBytes);
         bytes.Write(MemoryMarshal.AsBytes(value.Levels.AsSpan()));
         bytes.Write(value.Pixels.Span);
@@ -109,6 +111,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                 Wrap = (TextureWrap)header[14],
                 HasMipmaps = (header[15] & 1) != 0,
                 IsCompressed = (header[15] & 2) != 0,
+                AlphaCutoff = BinaryPrimitives.ReadSingleLittleEndian(header[16..]),
             }
         );
     }
@@ -176,6 +179,10 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
             total += levelBytes;
         }
 
+        // With an alpha cutoff, each level keeps the coverage of the full size (ScaleAlphaToCoverage).
+        float alphaCutoff = file.Metadata.Get<float>(nameof(Texture.AlphaCutoff));
+        float coverage = alphaCutoff > 0 && count > 1 ? AlphaTestCoverage(surface, alphaCutoff) : 0;
+
         // Each level is scaled from the one above. An uncompressed level is copied at once. The surfaces of a
         // compressed chain stay until all its blocks are encoded, so that one loop can encode them all. A surface SDL
         // made by converting or scaling needs no lock to be read.
@@ -194,6 +201,9 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                     DestroyAll(surfaces);
                     return Result.Failure($"{file.Path} did not scale to mip {i}: {Sdl.Error}");
                 }
+
+                if (alphaCutoff > 0)
+                    ScaleAlphaToCoverage(surfaces[i], coverage, alphaCutoff);
             }
 
             if (isCompressed)
@@ -240,6 +250,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                 Filter = file.Metadata.Get<TextureFilter>(nameof(Texture.Filter)),
                 Wrap = file.Metadata.Get<TextureWrap>(nameof(Texture.Wrap)),
                 Size = size,
+                AlphaCutoff = alphaCutoff,
             }
         );
     }
@@ -299,6 +310,119 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
             );
         }
     }
+
+    /// <summary>
+    /// The part of an RGBA8 level whose alpha, times <paramref name="alphaScale"/>, is over
+    /// <paramref name="alphaRef"/>, from 4 x 4 points between each 2 x 2 texels, which the GPU blends: NVIDIA Texture
+    /// Tools' <c>FloatImage::alphaTestCoverage</c>.
+    /// </summary>
+    /// <remarks>
+    /// A level one texel wide or high has no texels to blend, so its texels are counted, as the source's other branch
+    /// does.
+    /// </remarks>
+    private static float AlphaTestCoverage(SDL_Surface* surface, float alphaRef, float alphaScale = 1)
+    {
+        int w = surface->w;
+        int h = surface->h;
+        byte* pixels = (byte*)surface->pixels;
+        int pitch = surface->pitch;
+        float coverage = 0.0f;
+        if (w < 2 || h < 2)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    if (GetAlpha(pixels, pitch, x, y, alphaScale) > alphaRef)
+                        coverage += 1.0f;
+                }
+            }
+
+            return coverage / (w * h);
+        }
+
+        const int N = 4;
+        for (int y = 0; y < h - 1; y++)
+        {
+            for (int x = 0; x < w - 1; x++)
+            {
+                float alpha00 = GetAlpha(pixels, pitch, x + 0, y + 0, alphaScale);
+                float alpha10 = GetAlpha(pixels, pitch, x + 1, y + 0, alphaScale);
+                float alpha01 = GetAlpha(pixels, pitch, x + 0, y + 1, alphaScale);
+                float alpha11 = GetAlpha(pixels, pitch, x + 1, y + 1, alphaScale);
+
+                float texelCoverage = 0.0f;
+                for (int sy = 0; sy < N; sy++)
+                {
+                    float fy = (sy + 0.5f) / N;
+                    for (int sx = 0; sx < N; sx++)
+                    {
+                        float fx = (sx + 0.5f) / N;
+                        float alpha =
+                            (alpha00 * (1 - fx) * (1 - fy))
+                            + (alpha10 * fx * (1 - fy))
+                            + (alpha01 * (1 - fx) * fy)
+                            + (alpha11 * fx * fy);
+                        if (alpha > alphaRef)
+                            texelCoverage += 1.0f;
+                    }
+                }
+
+                coverage += texelCoverage / (N * N);
+            }
+        }
+
+        return coverage / ((w - 1) * (h - 1));
+    }
+
+    /// <summary>
+    /// Scales the alpha of an RGBA8 level so that <see cref="AlphaTestCoverage"/> is as near as it gets to
+    /// <paramref name="desiredCoverage"/>, by a binary search of 10 steps over a scale from 0 to 4: NVIDIA Texture
+    /// Tools' <c>FloatImage::scaleAlphaToCoverage</c>.
+    /// </summary>
+    private static void ScaleAlphaToCoverage(SDL_Surface* surface, float desiredCoverage, float alphaRef)
+    {
+        float minAlphaScale = 0.0f;
+        float maxAlphaScale = 4.0f;
+        float alphaScale = 1.0f;
+        float bestAlphaScale = 1.0f;
+        float bestError = float.MaxValue;
+        for (int i = 0; i < 10; i++)
+        {
+            float currentCoverage = AlphaTestCoverage(surface, alphaRef, alphaScale);
+            float error = MathF.Abs(currentCoverage - desiredCoverage);
+            if (error < bestError)
+            {
+                bestError = error;
+                bestAlphaScale = alphaScale;
+            }
+
+            if (currentCoverage < desiredCoverage)
+                minAlphaScale = alphaScale;
+            else if (currentCoverage > desiredCoverage)
+                maxAlphaScale = alphaScale;
+            else
+                break;
+
+            alphaScale = (minAlphaScale + maxAlphaScale) * 0.5f;
+        }
+
+        byte* pixels = (byte*)surface->pixels;
+        for (int y = 0; y < surface->h; y++)
+        {
+            for (int x = 0; x < surface->w; x++)
+            {
+                byte* alpha = pixels + (y * surface->pitch) + (x * TexelBytes) + 3;
+                *alpha = (byte)Math.Min(255, MathF.Round(*alpha * bestAlphaScale));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The alpha of one texel of an RGBA8 level, from 0 to 1, times <paramref name="scale"/> and clamped to 1.
+    /// </summary>
+    private static float GetAlpha(byte* pixels, int pitch, int x, int y, float scale) =>
+        Math.Clamp(pixels[(y * pitch) + (x * TexelBytes) + 3] / 255f * scale, 0f, 1f);
 
     private static void DestroyAll(SDL_Surface*[] surfaces)
     {

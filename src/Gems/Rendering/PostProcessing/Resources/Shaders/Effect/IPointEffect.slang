@@ -1,5 +1,5 @@
 // The point effect contract: an effect that holds at each point of the world inside a Volume of Core, such as the
-// ambient light of a room. A module implements it in a struct named for its file, whose fields are the effect's params
+// sky's light in a room. A module implements it in a struct named for its file, whose fields are the effect's params
 // by name: numbers alone, at most 64 bytes laid out scalar. A .mat names the module and sets the params, and a
 // PostProcessing component beside a Volume names the .mat. A shader that applies the effect reads its params at a
 // point with GetPointEffect, and mixes them into its own value by the weight.
@@ -24,14 +24,14 @@ public struct GpuVolume
     public float4 localFromWorld[3];
     // xyz: half the size of the volume's box in metres. w: the blend distance in metres.
     public float4 halfSizeAndBlend;
-    // The PostProcessingShape of Core: 0 everywhere, 1 a box, 2 a sphere.
+    // 0 everywhere, otherwise 1 plus the VolumeShape of Core: 1 a box, 2 a sphere.
     public uint shape;
     public uint pad0;
     public uint pad1;
     public uint pad2;
 
     // The weight of the volume at a point: 1 at the blend distance or more inside, down to 0 at the surface. The same
-    // as PostProcessing.GetWeight of Core.
+    // as Volume.GetWeight of Core.
     public float GetWeight(float3 worldPosition)
     {
         float4 point = float4(worldPosition, 1.0);

@@ -76,14 +76,13 @@ The gem registers one debug view, `AmbientOcclusion.Raw`, which the shading draw
 - The diffuse occlusion is Bevy's `ssao_multibounce` of the visibility. It dims the indirect diffuse light and the
   ambient floor.
 - The specular occlusion is the part of the cone of the reflection, as wide as the roughness, inside the cone of the
-  visibility around the normal (Jimenez et al. 2016). It dims the sky's reflection and the light of the reflections
-  (`ReflectionLight`). It does not dim what the screen-space reflections find, or a surface with a perceptual roughness
-  of 0.1 or less.
+  visibility around the normal (Jimenez et al. 2016). It dims the sky's reflection and the room light fill. It does
+  not dim a surface with a perceptual roughness of 0.1 or less.
 
 ## Cost
 
-At 1920 by 1080 on an RTX 3070 Ti Laptop GPU, the passes take 0.21 to 0.24 ms for the main view and a small view of a
-reflection cube together. `GenerateQ2` and `Occlusion of the surfaces` take about 0.08 ms each.
+At 1920 by 1080 on an RTX 3070 Ti Laptop GPU, the passes took 0.21 to 0.24 ms for the main view and a small
+capture view together. `GenerateQ2` and `Occlusion of the surfaces` take about 0.08 ms each.
 
 The textures of one view at 1920 by 1080 take about 7.5 MB: 2.8 MB of depths, 4.2 MB of the AO term before and after
 the blur, and 0.5 MB of the output.

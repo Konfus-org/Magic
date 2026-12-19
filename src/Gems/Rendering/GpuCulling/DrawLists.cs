@@ -34,8 +34,10 @@ public readonly record struct DrawLists
     public required GpuBuffer Counts { get; init; }
 
     /// <summary>
-    /// The slots of the lists: the index of the instance that each instance id of a draw draws. A draw pass reads it
-    /// as <c>DrawConstants.InstanceSlots</c>.
+    /// The slots of the lists: the index of the instance that each instance id of a draw draws, with the fade of the
+    /// draw in the high bits while the instance crosses a switch of its level of detail. A draw pass reads it as
+    /// <c>DrawConstants.InstanceSlots</c>, through <c>GetInstanceIndex</c> and <c>IsFadedOut</c> of
+    /// <c>Shading/Mesh.slang</c>.
     /// </summary>
     public required GpuBuffer Slots { get; init; }
 

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Graphics.Api;
 using Magic.Media;
@@ -44,7 +45,7 @@ public sealed class ViewCameraEffects
     {
         values = default;
         weight = 0;
-        int size = Marshal.SizeOf<T>();
+        int size = Unsafe.SizeOf<T>();
         foreach (CameraEffect found in EffectList)
         {
             if (found.Shader.Module != effect || found.ParamsOffset + size > Bytes.Count)

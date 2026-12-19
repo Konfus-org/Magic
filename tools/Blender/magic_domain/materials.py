@@ -235,10 +235,13 @@ def map_image(side, row, texture_id):
     return image
 
 
-def image_node(side, image):
-    """The node that reads one image in a material, which holds the image one time."""
+def image_node(side, image, texture_id=None):
+    """The node that reads one image in a material, which holds the image one time. The image of a texture that Magic
+    reads with nearest filtering reads the closest texel here too."""
     node = side.material.node_tree.nodes.new('ShaderNodeTexImage')
     node.image = image
+    if texture_id is not None and str(side.assets[texture_id][1].get('filter', 'linear')).lower() == 'nearest':
+        node.interpolation = 'Closest'
     return node
 
 
@@ -281,7 +284,7 @@ def build_translucency(side):
     back of the surface, as a second Lambertian lobe in the base colour (DeferredRendering/PbrFunctions.slang). Cycles'
     Translucent BSDF is that lobe, mixed in by the same part. The mix also dims the specular light by that part, which
     Magic does not; it is small for a rough leaf. A Translucent BSDF has no alpha, so the cut-out of a masked material
-    holds for its Principled BSDF alone: no material of the samples is both masked and translucent."""
+    holds for its Principled BSDF alone: build_cutout cuts the whole surface after this."""
     part = file_value(side, TRANSLUCENCY)
     if not part:
         return
@@ -299,6 +302,36 @@ def build_translucency(side):
     tree.links.new(mix.outputs[0], tree.nodes['Material Output'].inputs[0])
 
 
+def build_cutout(side):
+    """Magic's masked material: where the alpha of its colour map is under the material's alpha cutoff, the surface is
+    not there. Cycles has no cutoff, so a step of the alpha mixes the whole surface with a Transparent BSDF. The step
+    cuts the translucent part of a leaf too, which the Alpha of the Principled BSDF does not. The alpha of the colour
+    in the file is the alpha that Magic multiplies into the map's, as the Principled BSDF's Alpha holds it."""
+    if str(side.data.get('transparency', 'opaque')).lower() != 'masked':
+        return
+    node = map_node(side, COLOUR_MAP)[0]
+    if node is None:
+        return
+    tree = side.material.node_tree
+    output = tree.nodes['Material Output'].inputs[0]
+    surface = output.links[0].from_socket
+    alpha = tree.nodes.new('ShaderNodeMath')
+    alpha.operation = 'MULTIPLY'
+    tree.links.new(node.outputs['Alpha'], alpha.inputs[0])
+    alpha.inputs[1].default_value = file_value(side, BEHIND['Base Color']).get('a', 1)
+    # Magic keeps a texel whose alpha is the cutoff or more; Cycles' step keeps an alpha over its second input.
+    step = tree.nodes.new('ShaderNodeMath')
+    step.operation = 'GREATER_THAN'
+    tree.links.new(alpha.outputs[0], step.inputs[0])
+    step.inputs[1].default_value = float(side.data.get('alphaCutoff', 0.5)) - 1e-6
+    clear = tree.nodes.new('ShaderNodeBsdfTransparent')
+    mix = tree.nodes.new('ShaderNodeMixShader')
+    tree.links.new(step.outputs[0], mix.inputs[0])
+    tree.links.new(clear.outputs[0], mix.inputs[1])
+    tree.links.new(surface, mix.inputs[2])
+    tree.links.new(mix.outputs[0], output)
+
+
 def write_row(side, row, value):
     """Puts one value of a Magic material into the nodes of its Blender material. It is the one direction of the
     table, which read_row reads back."""
@@ -312,7 +345,8 @@ def write_row(side, row, value):
         side.material.use_backface_culling = not value
     elif row.kind == 'map':
         if value is not None:
-            build_map(side, row, image_node(side, map_image(side, row, value['texture']['id'])))
+            texture_id = value['texture']['id']
+            build_map(side, row, image_node(side, map_image(side, row, texture_id), texture_id))
     elif row.kind == 'factor':
         factor_socket(side, row)[0].default_value = value.get('x', 0)
     elif row.kind in ('colour', 'pane'):
@@ -582,6 +616,7 @@ def build_material(side):
         build_glass(side)
     else:
         build_translucency(side)
+        build_cutout(side)
 
 
 def make_material(assets, material_id, cache):

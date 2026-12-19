@@ -26,10 +26,10 @@ internal sealed record AssetIndex
     public static AssetIndex Empty { get; } =
         new()
         {
-            ById = FrozenDictionary<ulong, IndexedFile>.Empty,
-            ByPath = FrozenDictionary<string, IndexedFile>.Empty,
-            ByFolder = FrozenDictionary<string, ImmutableArray<string>>.Empty,
-            Defaults = FrozenDictionary<string, IndexedFile>.Empty,
+            ById = [],
+            ByPath = [],
+            ByFolder = [],
+            Defaults = [],
         };
 
     public required FrozenDictionary<ulong, IndexedFile> ById { get; init; }
@@ -62,9 +62,9 @@ internal sealed record AssetIndex
     public static AssetIndex Create(DirectoryListings listings, ImmutableArray<string> directories, string builtIn)
     {
         Dictionary<ulong, IndexedFile> byId = [];
-        Dictionary<string, IndexedFile> byPath = new(StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, List<string>> byFolder = new(StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, IndexedFile> defaults = new(StringComparer.Ordinal);
+        Dictionary<string, IndexedFile> byPath = [with(StringComparer.OrdinalIgnoreCase)];
+        Dictionary<string, List<string>> byFolder = [with(StringComparer.OrdinalIgnoreCase)];
+        Dictionary<string, IndexedFile> defaults = [with(StringComparer.Ordinal)];
         foreach (string directory in directories)
         {
             bool isBuiltIn = string.Equals(directory, builtIn, StringComparison.OrdinalIgnoreCase);
@@ -171,7 +171,7 @@ internal sealed record AssetIndex
     /// </summary>
     public static string GetFolder(string path)
     {
-        int slash = path.LastIndexOf('/');
+        int slash = path.LastIndexOf('/', StringComparison.Ordinal);
 
         return slash < 0 ? string.Empty : path[..slash];
     }
@@ -209,10 +209,20 @@ internal sealed record AssetIndex
             return Result.Failure("it needs a \"type\", the name of the asset type it is, such as \"Material\".");
         }
 
+        ImmutableArray<string> tags = [];
+        if (read.Value.Remove("tags", out JsonElement tagged))
+        {
+            Result<object> listed = Json.Read(tagged, typeof(ImmutableArray<string>));
+            if (listed is not { Ok: true, Value: ImmutableArray<string> names })
+                return Result.Failure($"its \"tags\" are not a list of names: {listed.Error}");
+
+            tags = names;
+        }
+
         Result<JsonElement> settings = Json.Write(read.Value, typeof(Dictionary<string, JsonElement>));
 
         return settings.Ok
-            ? Result.Success(new IndexedFile(value, typeName, path, file, settings.Value))
+            ? Result.Success(new IndexedFile(value, typeName, path, file, settings.Value) { Tags = tags })
             : Result.Failure(settings.Error);
     }
 
@@ -232,8 +242,8 @@ internal sealed record AssetIndex
     // Materials/Default for Materials/Default.mat.
     private static string WithoutExtension(string path)
     {
-        int name = path.LastIndexOf('/') + 1;
-        int dot = path.IndexOf('.', name);
+        int name = path.LastIndexOf('/', StringComparison.Ordinal) + 1;
+        int dot = path.IndexOf('.', name, StringComparison.Ordinal);
 
         return dot < 0 ? path : path[..dot];
     }
@@ -246,5 +256,12 @@ internal sealed record AssetIndex
 /// <param name="Type">The name of the asset type its sidecar says it is, such as <c>Material</c>.</param>
 /// <param name="Path">Where it is from its asset directory, with <c>/</c>.</param>
 /// <param name="File">Where it is on disk.</param>
-/// <param name="Settings">Its sidecar without the id and the type: its importer's import settings.</param>
-internal sealed record IndexedFile(ulong Id, string Type, string Path, string File, JsonElement Settings);
+/// <param name="Settings">Its sidecar without the id, the type and the tags: its importer's import settings.</param>
+internal sealed record IndexedFile(ulong Id, string Type, string Path, string File, JsonElement Settings)
+{
+    /// <summary>
+    /// The tags its sidecar gives it, such as <c>"tags": ["terrain"]</c>: each names the generator that makes assets
+    /// from it (<see cref="IAssetGenerator{T, TMade}.Tag"/>).
+    /// </summary>
+    public ImmutableArray<string> Tags { get; init; } = [];
+}

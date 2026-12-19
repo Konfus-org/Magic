@@ -24,9 +24,7 @@ public static class SurfaceImages
     /// <summary>
     /// The part of the environment's light (<see cref="EnvironmentLight"/>) that reaches the surface, from 0 to 1: of
     /// its diffuse light in red, of its specular light in green, and in blue of the light that a surface lets through
-    /// from behind it. In alpha, the part of the specular light that the screen-space reflections leave, which the sky
-    /// occlusion does not dim: the light of the reflections (<see cref="ReflectionLight"/>) reads it. All of it reaches
-    /// a surface while no gem writes the image.
+    /// from behind it. All of it reaches a surface while no gem writes the image.
     /// </summary>
     public static readonly ImageKey EnvironmentVisibility = Create(
         "Environment visibility",

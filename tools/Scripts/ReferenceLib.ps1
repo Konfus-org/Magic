@@ -239,7 +239,7 @@ function Get-ViewPose([object] $ViewJson) {
     $domain = Get-ViewDomain $ViewJson
     $poses = Get-TaggedPoses $ViewJson.project $domain
     if (-not $poses.ContainsKey($ViewJson.entity)) {
-        throw ("No entity '$($ViewJson.entity)' tagged '$script:ViewTag' in a globals.prefab of the domain $domain " +
+        throw ("No entity '$($ViewJson.entity)' tagged '$script:ViewTag' in a .global file of the domain $domain " +
             "of $($ViewJson.project).")
     }
     return $poses[$ViewJson.entity]
@@ -415,18 +415,10 @@ function Get-ReachText([object] $ViewJson) {
     [IO.File]::WriteAllText($held, $script:ReachTexts[$key])
     return $script:ReachTexts[$key]
 }
-# Every folder whose files the scene is built from: the project's own folder, and the folder of each gem of the
-# project's list that is itself a project under samples, such as the shared sample that holds the scripts and the
-# assets the cabin uses. A change to one of them moves the picture, so it must mark the references stale.
+# Every folder whose files the scene is built from: the project's own folder, which holds its assets and its code. A
+# change to it moves the picture, so it must mark the references stale.
 function Get-ProjectFolders([string] $Project) {
-    $root = Get-RepositoryRoot
-    $folders = @(Join-Path $root (Split-Path -Parent $Project))
-    $samples = @(Get-ChildItem -Directory (Join-Path $root 'samples'))
-    foreach ($gem in (Read-Json (Join-Path $root $Project)).gems) {
-        $folders += @($samples | Where-Object { Test-Path (Join-Path $_.FullName "$gem.csproj") } |
-            ForEach-Object { $_.FullName })
-    }
-    return @($folders | Sort-Object -Unique)
+    return @(Join-Path (Get-RepositoryRoot) (Split-Path -Parent $Project))
 }
 
 # The files of the look: the folders the scene is built from and the add-on that builds the scene. The render script
@@ -538,7 +530,7 @@ function Get-PlacedScene([string] $Project, [string] $Domain) {
     foreach ($file in @($digest.files)) { $read[[IO.Path]::GetFullPath($file)] = $true }
     $text = [Text.StringBuilder]::new()
     foreach ($name in Get-ProjectFiles $Project) {
-        if ($name -match '\.prefab(\.meta)?$') { continue }
+        if ($name -match '\.(prefab|chunk|global)(\.meta)?$') { continue }
         $full = [IO.Path]::GetFullPath((Join-Path $root $name))
         if ($read.ContainsKey($full)) { continue }
         [void] $text.Append("/$name|$(Get-ContentHash $full)`n")

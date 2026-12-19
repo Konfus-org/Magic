@@ -49,7 +49,7 @@ internal record struct CullConstants
     public uint LightClipFromWorld;
 
     /// <summary>
-    /// How many of the first shadow views have a receiver mask (<see cref="CasterViews.GpuViewCount"/>).
+    /// How many of the first shadow views have a receiver mask (<see cref="CasterViews.MaskedViewCount"/>).
     /// </summary>
     public uint MaskedViewCount;
 

@@ -16,5 +16,9 @@ public record struct GpuCullView
     public float TexelSize;
     public float Extra;
     public float MinRadius;
-    public float Pad;
+
+    /// <summary>
+    /// 1 when the view keeps no instance in this frame: the culling skips it, and its list has no draw.
+    /// </summary>
+    public uint IsSkipped;
 }

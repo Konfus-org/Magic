@@ -15,7 +15,7 @@ namespace Magic.DebugTools;
 public sealed class OpenWindows : ISettings
 {
     /// <summary>
-    /// Whether the line of the frame rate, the frame time and the memory shows in the top left corner. It shows from
+    /// Whether the line of the frame rate, the frame time and the memory shows in the top right corner. It shows from
     /// the start in a debug build.
     /// </summary>
 #if DEBUG

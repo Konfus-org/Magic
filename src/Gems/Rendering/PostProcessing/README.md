@@ -43,20 +43,19 @@ view.
 
 ## Point effects
 
-Each Core `PostProcessing` names its effect materials and its `Shape`. With a box or a sphere, the component is a
-volume, and the effects hold inside its shape. With `Everywhere`, they hold everywhere, under each volume.
+Each Core `PostProcessing` names its effect materials. On an entity with a Core `Volume`, a box or a sphere, the
+effects hold inside the volume. With no `Volume`, they hold everywhere, under each volume.
 
 The gem uploads a row for each point effect of each volume that a view sees: where the volume is, and the params of
 the material. The rows of one effect are in order of `Priority`, the lowest first. A shader reads an effect at a point
 with `GetPointEffect`. Each volume moves the params towards its own by its weight: 1 at `BlendDistance` or more
-inside its shape, down to 0 at its surface. `PostProcessing.GetWeight` of Core gives the same weight on the CPU.
+inside its shape, down to 0 at its surface. `Volume.GetWeight` of Core gives the same weight on the CPU.
 
 `SkyOcclusionEffect` scales the sky's diffuse and specular light, on top of the sky occlusion gem's map. The gem
 writes it into the red and green of `EnvironmentVisibility`, and the sky occlusion gem multiplies its map into each
 channel. The sky occlusion gem writes after this gem in any order of the gems, because its passes run in a later
 stage, so it skips the march where the volumes leave none of the sky's light. The renderer's light applies the image
-to each surface. The screen-space reflections scale the sky's light
-where a ray misses in the same way. The blue channel, the light that a surface lets through, takes the map only.
+to each surface. The blue channel, the light that a surface lets through, takes the map only.
 
 Each roofed room needs a volume with `SkyOcclusionEffect`. The sky occlusion map holds heights only, so it cannot
 tell a room from the ground under an eave. It takes each roof as thin, so that the ground under an eave has the sky's
@@ -70,15 +69,14 @@ The blend is inside the shape, so place the boxes of `SkyOcclusionEffect` by the
   sky through, and the parts multiply: two half weights leave a quarter of the sky's light.
 - No face comes out through a roof or a wall, or the outside loses the sky's light.
 
-`AmbianceEffect` sets the ambiance inside a volume, or everywhere with no volume: a `color`, a `luminance` in nits,
-and a floor in nits, the least light. The ambient occlusion darkens both. The floor is `share` nits for each lux
-that the world's light gives the ground, clamped from `floor` to `ceiling`: a `share` of 0 gives a fixed floor, and a
-room that the sun lights only through its door and windows takes a small share. The gem writes it into
-`AmbientLight` and `AmbientFloor`, which the renderer's light reads. At a point, both take the place of the
-renderer's by the weight of the effect there. A value that a material leaves out takes the initializer of the shader,
-which is 0 for each value but the colour: a ceiling of 0 gives no floor, so a material sets it. With the renderer's
-`Rendering.IsAmbientFloorLit` off, as in the visual tests, the fixed floor holds everywhere and the ambiance's floor
-does not apply. The `Volumes` domain and the cabin's room of MountainCabin show them.
+A Core `Ambiance` sets the ambiance in the entity's `Volume`, or everywhere with no `Volume`: a `Color`, a
+`Luminance` in nits, and a floor in nits, the least light. The ambient occlusion darkens both. The floor is `Share`
+nits for each lux that the world's light gives the ground, clamped from `Floor` to `Ceiling`: a `Share` of 0 gives a
+fixed floor, and a room that the sun lights only through its door and windows takes a small share. The gem gives
+each `Ambiance` a row, as it does a point effect, and writes them into `AmbientLight` and `AmbientFloor`, which the
+renderer's light reads. At a point, both take the place of the renderer's by the weight of the ambiances there. With
+the renderer's `Rendering.IsAmbientFloorLit` off, as in the visual tests, the fixed floor holds everywhere and the
+ambiance's floor does not apply. The `Volumes` domain and the cabin's room of the samples show them.
 
 An effect whose shader does not implement `IPointEffect` is not a point effect and has no rows. The gem blends its
 params at the camera of each view (`CameraView.CameraEffects`), for the part or the gem that applies it.
@@ -92,7 +90,7 @@ which apply over the others, and the gem logs a warning one time.
 The gem runs the pixel effects of Core's `PostProcessing` components: each effect material whose shader implements
 `IPixelEffect` of the shader library (`Effect/IPixelEffect.slang`). `VolumeEffects` gives each view the effects
 that hold at its camera, with their params as the volumes there blend them and with their weight
-(`CameraView.CameraEffects`). A `PostProcessing` with the shape `Everywhere` holds everywhere, at a weight of 1.
+(`CameraView.CameraEffects`). A `PostProcessing` with no `Volume` holds everywhere, at a weight of 1.
 
 Each effect is one compute pass, `ApplyPixelEffect` of `PostProcessing/PixelEffect.slang`, generic over the effect's
 struct. It reads the HDR picture, and writes the effect's colour mixed with the picture's by the weight. So an effect

@@ -503,8 +503,8 @@ public float3 rect_light(
     return (spec_weight * spec + diffuse_color * diff) * light.color.rgb * range_falloff;
 }
 
-// Bevy's sample_visible_ggx of crates/bevy_pbr/src/render/pbr_lighting.wesl, which the reflections and the sky's light
-// filter share.
+// Bevy's sample_visible_ggx of crates/bevy_pbr/src/render/pbr_lighting.wesl, which the filter of the environment
+// uses.
 // https://gpuopen.com/download/Bounded_VNDF_Sampling_for_Smith-GGX_Reflections.pdf (Listing 1)
 public float3 sample_visible_ggx(float2 xi, float roughness, float3 normal, float3 view)
 {

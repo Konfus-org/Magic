@@ -1,5 +1,6 @@
 using System.Numerics;
 using Magic.Graphics.Api;
+using Magic.Media;
 
 namespace Magic.Graphics.Worlds;
 
@@ -129,4 +130,22 @@ public readonly record struct GpuWorld
     /// The greatest corner of that box.
     /// </summary>
     public Vector3 MovedMax { get; init; }
+
+    /// <summary>
+    /// Whether each mesh of <see cref="MeshList"/> waits for Core to bake the occlusion of its vertices, by the index
+    /// of the mesh. Empty for a mesh past the end.
+    /// </summary>
+    internal ReadOnlyMemory<bool> PendingOcclusion { get; init; }
+
+    /// <summary>
+    /// Whether Core still bakes the occlusion of the vertices (<see cref="Vertex.Occlusion"/>) of the mesh of index
+    /// <paramref name="mesh"/> of <see cref="MeshList"/>. A gem that bakes something of a mesh from its vertices
+    /// waits until it is false.
+    /// </summary>
+    /// <remarks>
+    /// Core bakes the occlusion of a porous mesh that an opaque or masked material draws, one mesh a frame, before the
+    /// passes of this frame that read the vertices.
+    /// </remarks>
+    public bool IsOcclusionPending(int mesh) =>
+        (uint)mesh < (uint)PendingOcclusion.Length && PendingOcclusion.Span[mesh];
 }

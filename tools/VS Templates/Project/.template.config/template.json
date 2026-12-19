@@ -4,7 +4,7 @@
   "classifications": [ "Magic", "Game" ],
   "identity": "Magic.Templates.Project",
   "name": "Magic Project",
-  "description": "A sample project for this repository: its .magic file and the csproj whose Run opens it. Make it at samples/<Name>.",
+  "description": "A project: its .magic file and the csproj whose Run opens it. Make it outside samples/, which is one project.",
   "shortName": "magic-project",
   "sourceName": "ProjectName",
   "preferNameDirectory": true,

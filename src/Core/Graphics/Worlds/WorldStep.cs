@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Ecs;
 using Magic.Graphics.Api;
@@ -41,6 +42,8 @@ internal sealed class WorldStep(
     private readonly RendererPublisher _publisher = new();
 
     private readonly Instances _instances = new(assets, meshes, materials, failures);
+
+    private readonly OcclusionBaker _occlusion = new(assets);
 
     private DrawBatch[] _batchArray = [];
 
@@ -137,6 +140,12 @@ internal sealed class WorldStep(
         // A pass that draws the world's meshes reads the constants, and with them the buffers that they name.
         graph.Link(gpuWorld.Constants, gpuWorld.Vertices, gpuWorld.Instances, gpuWorld.Meshes, gpuWorld.Materials);
 
+        // The occlusion of the vertices comes before the passes of the gems, which read it with the vertices.
+        gpuWorld = gpuWorld with
+        {
+            PendingOcclusion = _occlusion.Bake(frame, graph, gpuWorld),
+        };
+
         CheckSettled();
 
         return gpuWorld;
@@ -161,10 +170,7 @@ internal sealed class WorldStep(
     /// </summary>
     private GpuBuffer GetRows<T>(in RenderFrame frame, string name, List<T> rows)
         where T : struct =>
-        gpu.GetBuffer(
-            frame,
-            BufferDescription.CreateGrowing(name, (long)Math.Max(rows.Count, 1) * Marshal.SizeOf<T>())
-        );
+        gpu.GetBuffer(frame, BufferDescription.CreateGrowing(name, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>()));
 
     private void CheckSettled()
     {
@@ -186,7 +192,7 @@ internal sealed class WorldStep(
         GpuBuffer instances = GetRows(frame, "Instances", _instances.Rows);
         GpuBuffer batches = GetRows(frame, "Batches", _instances.BatchRows);
         GpuBuffer groups = GetRows(frame, "Draw groups", _instances.GroupMeshes);
-        GpuBuffer constants = gpu.GetBuffer(frame, new BufferDescription("World", Marshal.SizeOf<WorldConstants>()));
+        GpuBuffer constants = gpu.GetBuffer(frame, new BufferDescription("World", Unsafe.SizeOf<WorldConstants>()));
         failures.Update(frame);
         if (frame.LacksResource)
             return false;

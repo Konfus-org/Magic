@@ -7,10 +7,11 @@ Filament's TAA.
 ## What it does
 
 - Each frame, it moves the projection of each view by a part of a pixel. The offset comes from the Halton sequence
-  (2, 3). The sequence starts again after 18 points: 8 for each pixel of the output in a pixel drawn, as Filament's
-  `HALTON_23_SCALED` pattern.
-- It asks the views to draw 1.5 times smaller than their output on each axis, so they shade 44 % of the pixels. It
-  gives the materials Bevy's mip bias of -1, less log2(1.5) for the smaller picture.
+  (2, 3). The sequence starts again after 8 points for each pixel of the output in a pixel drawn, as Filament's
+  `HALTON_23_SCALED` pattern: 32 points at the default upscaling of 2.
+- It asks the views to draw `Upscaling` times smaller than their output on each axis. At 1.5 they shade 44 % of the
+  pixels, at the default 2 they shade 25 %. It gives the materials Bevy's mip bias of -1, less log2 of `Upscaling`
+  for the smaller picture.
 - For each pixel of the output, it makes the current sample from the 3 by 3 pixels drawn around it. Each has the
   Lanczos-2 weight of its distance from the output pixel, with the jitter. A sample that is far from the pixel
   blends in less. This is Filament's upscaling.
@@ -28,7 +29,12 @@ The resolved picture goes to the post effects, at the view's output size.
 
 ## How to use it
 
-Add `TemporalAntiAliasing` to the `gems` of the project. The gem has no settings.
+Add `TemporalAntiAliasing` to the `gems` of the project. With the gem, `View.RenderScale` has no effect.
+
+## Settings
+
+`TemporalAntiAliasingSettings`, category `TemporalAntiAliasing`: `Upscaling` (2), how much smaller than its output
+each view draws on each axis, 1 or more. A larger value costs less and gives a softer picture.
 
 ## Limits
 

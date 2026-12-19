@@ -5,35 +5,68 @@ using Magic.Utils;
 namespace Magic.SlangShaderCompiler;
 
 /// <summary>
-/// One compiler of the pool: its own global session, and a session for each optimization level that keeps the modules
-/// it loaded for the next compile.
+/// One compiler of the pool: a thread of its own, which runs one piece of work at a time, with its own global session
+/// and a session for each optimization level that keeps the modules it loaded for the next compile.
 /// </summary>
 /// <remarks>
-/// Only one thread at a time uses a worker and all that it made: Slang lets distinct global sessions run at the same
-/// time, but not two calls into one global session or what it made.
+/// Slang lets distinct global sessions run at the same time, but not two calls into one global session or what it
+/// made. It also keeps, for each thread, the global session that the thread made last, and reflection reads types
+/// through it. On a thread that ran the work of another worker, that is a global session that is in use or freed, and
+/// the read crashes. So a worker makes, uses and releases its global session only on its own thread.
 /// </remarks>
 internal sealed class SlangWorker : Disposable
 {
-    private readonly nint _globalSession;
-
     private readonly Dictionary<ShaderOptimization, LoadedSession> _sessions = [];
 
-    private SlangWorker(nint globalSession) => _globalSession = globalSession;
+    private readonly Thread _thread;
 
     /// <summary>
-    /// Creates a worker with a global session of its own. It gives false when the compiler does not start.
+    /// Released one time for each piece of work put in <see cref="_work"/>, and one time to stop.
     /// </summary>
-    public static unsafe bool TryCreate([NotNullWhen(true)] out SlangWorker? worker)
-    {
-        void* globalSession = Slang.CreateGlobalSession();
-        worker = globalSession == null ? null : new SlangWorker((nint)globalSession);
+    private readonly SemaphoreSlim _posted = new(0);
 
-        return worker is not null;
+    /// <summary>
+    /// The next piece of work, until the thread takes it. The pool gives a worker one piece of work at a time.
+    /// </summary>
+    private Action? _work;
+
+    private volatile bool _isStopping;
+
+    /// <summary>
+    /// The global session, made on the thread by the first work. Zero until then, and while the compiler does not
+    /// start.
+    /// </summary>
+    private nint _globalSession;
+
+    /// <summary>
+    /// Starts the worker's thread, which waits for work.
+    /// </summary>
+    public SlangWorker()
+    {
+        Track(_posted);
+        _thread = new Thread(Serve) { Name = "Slang worker", IsBackground = true };
+        _thread.Start();
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on the worker's thread.
+    /// </summary>
+    /// <remarks>
+    /// Give the worker its next work only after this task ends. The work fails when the compiler does not start. An
+    /// exception that the work throws ends the task.
+    /// </remarks>
+    public Task<Result<T>> RunAsync<T>(Func<SlangWorker, Result<T>> work)
+    {
+        TaskCompletionSource<Result<T>> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Volatile.Write(ref _work, () => Run(work, done));
+        _posted.Release();
+
+        return done.Task;
     }
 
     /// <summary>
     /// Loads into the session at <paramref name="optimization"/> each of <paramref name="modules"/> that it has not
-    /// loaded yet; or the first module that does not compile.
+    /// loaded yet; or the first module that does not compile. The worker's thread.
     /// </summary>
     /// <remarks>
     /// The session owns the modules, and frees them with itself. Modules that later compiles share, such as the heap,
@@ -67,7 +100,7 @@ internal sealed class SlangWorker : Disposable
             if (!created.Ok)
                 return Result.Failure(created.Error);
 
-            session = new LoadedSession(created.Value, new(StringComparer.Ordinal));
+            session = new LoadedSession(created.Value, [with(StringComparer.Ordinal)]);
             _sessions[optimization] = session;
         }
 
@@ -102,16 +135,15 @@ internal sealed class SlangWorker : Disposable
     }
 
     /// <summary>
-    /// Releases each session, then the global session that made them.
+    /// Stops the thread, which releases each session, then the global session that made them.
     /// </summary>
-    protected override unsafe void OnDispose()
+    protected override void OnDispose()
     {
-        foreach (LoadedSession session in _sessions.Values)
-        {
-            Slang.Release((void*)session.Handle);
-        }
+        _isStopping = true;
+        _posted.Release();
 
-        Slang.Release((void*)_globalSession);
+        // A wait at a boundary: the pool disposes only a free worker, whose thread has no work left to end.
+        _thread.Join();
     }
 
     /// <summary>
@@ -190,5 +222,55 @@ internal sealed class SlangWorker : Disposable
     {
         if (_sessions.Remove(optimization, out LoadedSession? dropped))
             Slang.Release((void*)dropped.Handle);
+    }
+
+    /// <summary>
+    /// The thread's loop: it runs each piece of work as it comes. When the worker stops, it releases what Slang made.
+    /// </summary>
+    private unsafe void Serve()
+    {
+        while (true)
+        {
+            _posted.Wait();
+            if (_isStopping)
+                break;
+
+            Interlocked.Exchange(ref _work, null)?.Invoke();
+        }
+
+        foreach (LoadedSession session in _sessions.Values)
+        {
+            Slang.Release((void*)session.Handle);
+        }
+
+        if (_globalSession != 0)
+            Slang.Release((void*)_globalSession);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> and gives its result to <paramref name="done"/>. It makes the global session first,
+    /// if the thread has none yet. The worker's thread.
+    /// </summary>
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "The exception goes to the task of the work, as when the work ran on the caller's thread."
+    )]
+    private unsafe void Run<T>(Func<SlangWorker, Result<T>> work, TaskCompletionSource<Result<T>> done)
+    {
+        try
+        {
+            if (_globalSession == 0)
+                _globalSession = (nint)Slang.CreateGlobalSession();
+
+            if (_globalSession == 0)
+                done.SetResult(Result.Failure("the Slang compiler could not start."));
+            else
+                done.SetResult(work(this));
+        }
+        catch (Exception ex)
+        {
+            done.SetException(ex);
+        }
     }
 }

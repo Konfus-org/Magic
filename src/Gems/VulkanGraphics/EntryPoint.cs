@@ -1,4 +1,3 @@
-using Magic.Files;
 using Magic.Graphics.Shaders;
 using Magic.Platform;
 using Magic.Projects;
@@ -18,12 +17,11 @@ public sealed class EntryPoint : Disposable, IGem
         App app,
         Threads threads,
         IShaderCompiler compiler,
-        Caches caches,
         IWindow? window = null
     )
     {
         Settings = settings;
-        GraphicsApi = new(settings, app, threads, compiler, caches, window);
+        GraphicsApi = new(settings, app, threads, compiler, window);
         Track(GraphicsApi);
     }
 

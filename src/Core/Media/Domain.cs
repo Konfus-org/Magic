@@ -1,6 +1,4 @@
 using System.Collections.Immutable;
-using System.Numerics;
-using Magic.Ecs.Components;
 
 namespace Magic.Media;
 
@@ -13,9 +11,9 @@ namespace Magic.Media;
 public sealed class Domain : IAsset<Domain>
 {
     /// <summary>
-    /// Metres a chunk covers on each axis: a chunk's positions are relative to its corner.
+    /// Metres each chunk of the domain covers on each axis: a chunk's positions are relative to its corner.
     /// </summary>
-    public const float ChunkSize = 128;
+    public float ChunkSize { get; set; } = 128;
 
     public ImmutableArray<Chunk> Chunks { get; init; } = [];
 
@@ -28,10 +26,4 @@ public sealed class Domain : IAsset<Domain>
 /// <summary>
 /// One chunk of a <see cref="Domain"/>: which, counted in chunks along each axis, and what it holds.
 /// </summary>
-public readonly record struct Chunk(int X, int Y, int Z, Handle<Prefab> Prefab)
-{
-    /// <summary>
-    /// Where its corner is.
-    /// </summary>
-    public Transform At => new() { Position = new Vector3(X, Y, Z) * Domain.ChunkSize };
-}
+public readonly record struct Chunk(int X, int Y, int Z, Handle<Prefab> Prefab);

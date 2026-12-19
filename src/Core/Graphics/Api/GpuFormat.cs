@@ -10,6 +10,7 @@ public enum GpuFormat : byte
 {
     Unknown,
     R8Unorm,
+    R8G8Unorm,
     R8G8B8A8Unorm,
     R8G8B8A8Srgb,
     B8G8R8A8Unorm,

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
+using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Utils;
@@ -11,8 +12,8 @@ namespace Magic.DomainImporter;
 /// Reads <c>.domain</c> files into <see cref="Domain"/>s, each in its own folder beside its prefabs.
 /// </summary>
 /// <remarks>
-/// Each prefab in the folder named <c>x_y_z</c> is a chunk, and any other prefab is at the domain's origin. The file
-/// itself holds nothing, so <c>{}</c> is enough.
+/// Each <c>.chunk</c> file in the folder, named <c>x_y_z</c>, is that chunk, and each <c>.global</c> file is at the
+/// domain's origin. The file holds the domain's settings, such as <c>chunkSize</c>, so <c>{}</c> is enough.
 /// </remarks>
 public sealed class Importer : IAssetImporter<Domain>
 {
@@ -22,10 +23,24 @@ public sealed class Importer : IAssetImporter<Domain>
 
     public ImmutableArray<string> Extensions { get; } = [".domain"];
 
-    public int Version => 1;
+    public int Version => 2;
 
-    public Task<Result<Domain>> ImportAsync(AssetFile file, IProgress<LoadProgress>? progress, CancellationToken cancel)
+    public Task<Result<Domain>> ImportAsync(
+        AssetFile file,
+        IProgress<LoadProgress>? progress,
+        CancellationToken cancel
+    ) => Task.FromResult(Read(file));
+
+    private Result<Domain> Read(AssetFile file)
     {
+        Result<Domain> settings = Json.Read<Domain>(file.Bytes.Span);
+        if (!settings.Ok)
+            return Result.Failure(settings.Error);
+
+        float size = settings.Value.ChunkSize;
+        if (!float.IsFinite(size) || size <= 0)
+            return Result.Failure($"its chunkSize is {size}, not a size above 0.");
+
         ImmutableArray<Chunk>.Builder chunks = ImmutableArray.CreateBuilder<Chunk>();
         ImmutableArray<Handle<Prefab>>.Builder globals = ImmutableArray.CreateBuilder<Handle<Prefab>>();
         foreach (string path in _assets.GetNeighbors(file))
@@ -34,20 +49,35 @@ public sealed class Importer : IAssetImporter<Domain>
             if (prefab == Handle<Prefab>.None)
                 continue;
 
-            // A prefab named x_y_z is that chunk; any other is at the domain's origin.
-            if (
-                Path.GetFileNameWithoutExtension(path).Split('_') is [string xs, string ys, string zs]
-                && int.TryParse(xs, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int x)
-                && int.TryParse(ys, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int y)
-                && int.TryParse(zs, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int z)
-            )
-                chunks.Add(new Chunk(x, y, z, prefab));
-            else
+            string extension = Path.GetExtension(path);
+            if (extension.Equals(".global", StringComparison.OrdinalIgnoreCase))
+            {
                 globals.Add(prefab);
+
+                continue;
+            }
+
+            if (!extension.Equals(".chunk", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (
+                Path.GetFileNameWithoutExtension(path).Split('_') is not [string xs, string ys, string zs]
+                || !int.TryParse(xs, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int x)
+                || !int.TryParse(ys, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int y)
+                || !int.TryParse(zs, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int z)
+            )
+                return Result.Failure($"the chunk {path} is not named x_y_z.");
+
+            chunks.Add(new Chunk(x, y, z, prefab));
         }
 
-        Domain domain = new() { Chunks = chunks.ToImmutable(), Globals = globals.ToImmutable() };
+        Domain domain = new()
+        {
+            ChunkSize = size,
+            Chunks = chunks.ToImmutable(),
+            Globals = globals.ToImmutable(),
+        };
 
-        return Task.FromResult(Result.Success(domain));
+        return Result.Success(domain);
     }
 }

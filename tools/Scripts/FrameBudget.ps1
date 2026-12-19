@@ -3,17 +3,25 @@
 Measures the frame time of the cabin sample at held views, and compares it with the frame budget.
 
 .DESCRIPTION
-One run of Magic at 1920x1080 with no frame cap. The run holds the camera and the hour, and for each view of -Views it
-goes to the view, waits -Settle seconds and measures -Seconds seconds with `query stats all`. For each view the script
-prints the mean, the 99th percentile and the worst frame, the GPU time of a frame, and the passes that take the most
-GPU time in a frame. The budget is 5.0 ms in Debug and 2.5 ms in the other configurations (the rendering skill, The
-ranked rules). The script exits 1 when the 99th percentile frame of a view is over the budget.
+One run of Magic with no frame cap, in a 1920x1080 window or full screen (-Mode), on -Display. The run holds the
+camera and the hour, and for each view of -Views it goes to the view, waits -Settle seconds and measures -Seconds
+seconds with `query stats all`. For each view the script prints the mean, the 99th percentile and the worst frame, the
+same three for the GPU time of a frame, and the passes that take the most GPU time in a frame. The budget is 5.0 ms in
+Debug and 2.5 ms in the other configurations (the rendering skill, The ranked rules). The script exits 1 when the 99th
+percentile frame of a view is over the budget.
 
 Take a profiling turn first (tools/Scripts/Profiling.ps1), so that no other run shares the GPU. The script does not
 build. Needs a display and a GPU. Runs from any current directory.
 
 .PARAMETER Configuration
 The build configuration whose Magic runs: Debug, Optimize or Release.
+
+.PARAMETER Display
+The display that the window opens on, as Run.ps1 -Display. Only full screen on a display that the GPU of the run
+drives has no stalls of the window system (docs/TOOLS.md).
+
+.PARAMETER Mode
+Windowed opens a 1920x1080 window. Fullscreen fills the display at its own size, without a border.
 
 .PARAMETER Views
 The reference views to measure, in the order of the run.
@@ -37,12 +45,19 @@ More settings that the run starts with, as `Category.Member=value`.
 tools/Scripts/FrameBudget.ps1 -Configuration Optimize
 
 .EXAMPLE
+tools/Scripts/FrameBudget.ps1 -Display 0 -Mode Fullscreen
+
+.EXAMPLE
 tools/Scripts/FrameBudget.ps1 -Configuration Debug -Views cabin-trees -Configure 'ShadowMaps.MaxSpotLightShadowMaps=0'
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Optimize', 'Release')]
     [string] $Configuration = 'Optimize',
+    [ValidateRange(0, 16)]
+    [int] $Display = 1,
+    [ValidateSet('Windowed', 'Fullscreen')]
+    [string] $Mode = 'Windowed',
     [string[]] $Views = @('cabin-room', 'cabin-outside', 'cabin-trees'),
     [ValidateRange(0, 24)]
     [double] $Hour = 12,
@@ -79,11 +94,11 @@ foreach ($view in $Views) {
 }
 $commands += 'exit'
 
-$settings = @('Window.Mode=Windowed', 'Window.WindowedSize=1920 1080', 'Window.MaxFrameRate=0',
+$settings = @("Window.Mode=$Mode", 'Window.WindowedSize=1920 1080', 'Window.MaxFrameRate=0',
     'Window.UnfocusedMaxFrameRate=0') + $Configure
 $limit = 120 + ($Views.Count * ($Settle + $Seconds + 2))
-$log = @(& (Join-Path $PSScriptRoot 'Run.ps1') -Configuration $Configuration -Seconds $limit -Configure $settings `
-        -Commands $commands *>&1 | ForEach-Object { "$_" })
+$log = @(& (Join-Path $PSScriptRoot 'Run.ps1') -Configuration $Configuration -Seconds $limit -Display $Display `
+        -Configure $settings -Commands $commands *>&1 | ForEach-Object { "$_" })
 if ($LASTEXITCODE -ne 0) {
     $log | Select-Object -Last 30 | Write-Host
     Write-Host "FAILED: the run exited $LASTEXITCODE."
@@ -117,7 +132,11 @@ if ($blocks.Count -ne $Views.Count) {
 }
 
 $gpu = @($log | Where-Object { $_ -like '*] GPU: *' } | Select-Object -First 1) -replace '^.*\] GPU: ', '' -replace ' \(Vulkan.*$', ''
-Write-Output "Frame budget, $Configuration, 1920x1080, hour $($Hour.ToString($invariant)), $budgetMs ms: $gpu"
+# Full screen takes the size of the display.
+$size = @($log | Where-Object { $_ -match 'Window images: \d+ of \d+x\d+' } | Select-Object -Last 1) -replace
+    '^.*images: \d+ of (\d+x\d+).*$', '$1'
+$hour = $Hour.ToString($invariant)
+Write-Output "Frame budget, $Configuration, $size $Mode on display $Display, hour $hour, $budgetMs ms: $gpu"
 $isOver = $false
 for ($i = 0; $i -lt $Views.Count; $i++) {
     $rows = $blocks[$i]
@@ -130,8 +149,10 @@ for ($i = 0; $i -lt $Views.Count; $i++) {
     $verdict = 'in budget'
     if ($frame.P99 -gt $budgetMs) { $verdict = 'OVER'; $isOver = $true }
     Write-Output ([string]::Format($invariant,
-            '{0}: frame {1:0.00} ms mean, {2:0.00} p99, {3:0.00} worst ({4:0} fps); GPU {5:0.00} ms mean, {6:0.00} p99: {7}',
-            $Views[$i], $frame.Mean, $frame.P99, $frame.Max, $frame.Rate, $gpuFrame.Mean, $gpuFrame.P99, $verdict))
+            '{0}: frame {1:0.00} ms mean, {2:0.00} p99, {3:0.00} worst ({4:0} fps); ' +
+            'GPU {5:0.00} ms mean, {6:0.00} p99, {7:0.00} worst: {8}',
+            $Views[$i], $frame.Mean, $frame.P99, $frame.Max, $frame.Rate,
+            $gpuFrame.Mean, $gpuFrame.P99, $gpuFrame.Max, $verdict))
     # A pass that runs more than one time in a frame counts each time.
     $passes = @($rows | Where-Object { $_.Name -like '*.gpu.pass.duration' } |
         ForEach-Object { [pscustomobject]@{ Name = $_.Tags; Ms = $_.Mean * $_.Rate / $frame.Rate; Times = $_.Rate / $frame.Rate } } |

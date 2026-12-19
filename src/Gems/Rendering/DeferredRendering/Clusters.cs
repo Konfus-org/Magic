@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.InteropServices;
 
 namespace Magic.DeferredRendering;
 
@@ -14,7 +13,8 @@ namespace Magic.DeferredRendering;
 /// Changes from the source: the views are perspective and have no scale; the lights are the world's point, spot and
 /// rect lights, with no render layers; the cluster config is Bevy's default (<c>FixedZ</c> of 4096 clusters in 24
 /// slices, the first 5 m deep, the far z the farthest light's), with storage buffers, so it never resizes; and the
-/// lists are written straight into the arrays that the GPU reads.
+/// lists of the clusters are one list of pairs of a cluster and a light, in the order that Bevy adds them, which
+/// <see cref="Write"/> sorts by cluster into the arrays that the GPU reads.
 /// </para>
 /// <para>
 /// The work is in Bevy's view space, which looks along -Z: Magic's view z is turned around on the way in. Bevy's
@@ -40,23 +40,52 @@ internal sealed class Clusters
     /// </summary>
     private static readonly Matrix4x4 _flipZ = Matrix4x4.CreateScale(1, 1, -1);
 
-    private readonly List<HalfSpace> _xPlanes = [];
+    private HalfSpace[] _xPlanes = [];
 
-    private readonly List<HalfSpace> _yPlanes = [];
+    private HalfSpace[] _yPlanes = [];
 
-    private readonly List<HalfSpace> _zPlanes = [];
+    private HalfSpace[] _zPlanes = [];
 
-    private readonly List<Sphere?> _clusterAabbSpheres = [];
+    private Sphere[] _clusterAabbSpheres = [];
 
     /// <summary>
-    /// The lights of each cluster, the point lights first, then the spot lights, then the rect lights: an index list
-    /// for each cluster.
+    /// Whether each cluster has its bounding sphere in <see cref="_clusterAabbSpheres"/> this frame.
     /// </summary>
-    private readonly List<List<int>> _objects = [];
+    private bool[] _hasClusterAabbSphere = [];
 
-    private readonly List<(uint Points, uint Spots, uint Rects)> _counts = [];
+    private (uint Points, uint Spots, uint Rects)[] _counts = [];
+
+    /// <summary>
+    /// The lights in the view's frustum, in their order, with what the z slices need of each.
+    /// </summary>
+    private LightBounds[] _lightBounds = [];
+
+    private int _lightBoundCount;
+
+    /// <summary>
+    /// The pairs of a cluster and a light of each z slice, the first of <see cref="_slicePairCounts"/>, in the order
+    /// added: each cluster's lights come in the order of the lights, the point lights first, then the spot lights,
+    /// then the rect lights.
+    /// </summary>
+    private (int Cluster, int Light)[][] _slicePairs = [];
+
+    private int[] _slicePairCounts = [];
+
+    /// <summary>
+    /// The next index of each cluster's list in <see cref="Write"/>.
+    /// </summary>
+    private int[] _nextIndex = [];
 
     private float? _lastFrameFarthestZ;
+
+    // The values of the frame that the z slices read on the workers.
+    private float _farZ;
+
+    private Vector2 _screenSize;
+
+    private Matrix4x4 _viewFromClip;
+
+    private Action<int>? _assignSlice;
 
     private Vector2 _tileSize;
 
@@ -73,19 +102,7 @@ internal sealed class Clusters
     /// <summary>
     /// How many light indices the clusters hold.
     /// </summary>
-    public int IndexCount
-    {
-        get
-        {
-            int count = 0;
-            for (int cluster = 0; cluster < ClusterCount; cluster++)
-            {
-                count += _objects[cluster].Count;
-            }
-
-            return count;
-        }
-    }
+    public int IndexCount { get; private set; }
 
     /// <summary>
     /// Assigns each light of <paramref name="lights"/> to the clusters of the view that it reaches.
@@ -118,15 +135,16 @@ internal sealed class Clusters
         farZ = MathF.Max(farZ, FirstSliceDepth);
         Vector2 clusterFactors = CalculateClusterFactors(FirstSliceDepth, farZ, requested.Z);
         Update(screenSize, requested);
+        UInt3 dimensions = Dimensions;
         Factors = new Vector4(
-            Dimensions.X / screenSize.X,
-            Dimensions.Y / screenSize.Y,
+            dimensions.X / screenSize.X,
+            dimensions.Y / screenSize.Y,
             clusterFactors.X,
             clusterFactors.Y
         );
 
         int clusterCount = ClusterCount;
-        ResetForNewFrame(clusterCount);
+        ResetForNewFrame(clusterCount, lights.Length);
         float farthestZ = 0;
         Vector4 viewFromWorldRow2 = new(
             viewFromWorldBevy.M13,
@@ -135,19 +153,12 @@ internal sealed class Clusters
             viewFromWorldBevy.M43
         );
 
-        // initialize empty cluster bounding spheres
-        _clusterAabbSpheres.Clear();
-        for (int i = 0; i < clusterCount; i++)
-        {
-            _clusterAabbSpheres.Add(null);
-        }
-
         // Calculate the x/y/z cluster frustum planes in view space
-        _xPlanes.Clear();
-        _yPlanes.Clear();
-        _zPlanes.Clear();
-        float xSlices = Dimensions.X;
-        for (uint x = 0; x <= Dimensions.X; x++)
+        EnsureLength(ref _xPlanes, (int)dimensions.X + 1);
+        EnsureLength(ref _yPlanes, (int)dimensions.Y + 1);
+        EnsureLength(ref _zPlanes, (int)dimensions.Z + 1);
+        float xSlices = dimensions.X;
+        for (uint x = 0; x <= dimensions.X; x++)
         {
             float xProportion = x / xSlices;
             float xPos = (xProportion * 2) - 1;
@@ -155,11 +166,11 @@ internal sealed class Clusters
             Vector3 nt = ToVector3(ClipToView(viewFromClip, new Vector4(xPos, 1, 1, 1)));
             Vector3 normal = Vector3.Cross(nb, nt);
             float d = Vector3.Dot(nb, normal);
-            _xPlanes.Add(new HalfSpace(new Vector4(normal, d)));
+            _xPlanes[x] = new HalfSpace(new Vector4(normal, d));
         }
 
-        float ySlices = Dimensions.Y;
-        for (uint y = 0; y <= Dimensions.Y; y++)
+        float ySlices = dimensions.Y;
+        for (uint y = 0; y <= dimensions.Y; y++)
         {
             float yProportion = 1 - (y / ySlices);
             float yPos = (yProportion * 2) - 1;
@@ -167,16 +178,16 @@ internal sealed class Clusters
             Vector3 nr = ToVector3(ClipToView(viewFromClip, new Vector4(1, yPos, 1, 1)));
             Vector3 normal = Vector3.Cross(nr, nl);
             float d = Vector3.Dot(nr, normal);
-            _yPlanes.Add(new HalfSpace(new Vector4(normal, d)));
+            _yPlanes[y] = new HalfSpace(new Vector4(normal, d));
         }
 
-        uint zSlices = Dimensions.Z;
+        uint zSlices = dimensions.Z;
         for (uint z = 0; z <= zSlices; z++)
         {
             float viewZ = ZSliceToViewZ(FirstSliceDepth, farZ, zSlices, z);
             Vector3 normal = -Vector3.UnitZ;
             float d = viewZ * normal.Z;
-            _zPlanes.Add(new HalfSpace(new Vector4(normal, d)));
+            _zPlanes[z] = new HalfSpace(new Vector4(normal, d));
         }
 
         for (int light = 0; light < lights.Length; light++)
@@ -200,8 +211,8 @@ internal sealed class Clusters
                 clipFromViewBevy,
                 clusterableObjectSphere
             );
-            UInt3 minCluster = NdcPositionToCluster(Dimensions, clusterFactors, aabbMin, aabbMin.Z);
-            UInt3 maxCluster = NdcPositionToCluster(Dimensions, clusterFactors, aabbMax, aabbMax.Z);
+            UInt3 minCluster = NdcPositionToCluster(dimensions, clusterFactors, aabbMin, aabbMin.Z);
+            UInt3 maxCluster = NdcPositionToCluster(dimensions, clusterFactors, aabbMax, aabbMax.Z);
             (minCluster, maxCluster) = (UInt3.Min(minCluster, maxCluster), UInt3.Max(minCluster, maxCluster));
 
             // What follows is the Iterative Sphere Refinement algorithm from Just Cause 3
@@ -235,7 +246,7 @@ internal sealed class Clusters
             );
             Vector3 objectCenterNdc = ToVector3(clusterableObjectCenterClip) / clusterableObjectCenterClip.W;
             UInt3 clusterCoordinates = NdcPositionToCluster(
-                Dimensions,
+                dimensions,
                 clusterFactors,
                 objectCenterNdc,
                 viewClusterableObjectSphere.Center.Z
@@ -243,122 +254,33 @@ internal sealed class Clusters
             uint? zCenter = objectCenterNdc.Z <= 1 ? clusterCoordinates.Z : null;
             uint? yCenter =
                 objectCenterNdc.Y > 1 ? null
-                : objectCenterNdc.Y < -1 ? Dimensions.Y + 1
+                : objectCenterNdc.Y < -1 ? dimensions.Y + 1
                 : clusterCoordinates.Y;
-            for (uint z = minCluster.Z; z <= maxCluster.Z; z++)
-            {
-                Sphere zObject = viewClusterableObjectSphere;
-                if (zCenter is not { } zc || z != zc)
-                {
-                    // The z plane closer to the clusterable object has the
-                    // larger radius circle where the light sphere
-                    // intersects the z plane.
-                    HalfSpace zPlane = zCenter is { } zcLess && z < zcLess ? _zPlanes[(int)z + 1] : _zPlanes[(int)z];
-
-                    // Project the sphere to this z plane and use its radius as the radius of a
-                    // new, refined sphere.
-                    if (ProjectToPlaneZ(zObject, zPlane) is { } projected)
-                        zObject = projected;
-                    else
-                        continue;
-                }
-
-                for (uint y = minCluster.Y; y <= maxCluster.Y; y++)
-                {
-                    Sphere yObject = zObject;
-                    if (yCenter is not { } yc || y != yc)
-                    {
-                        // The y plane closer to the clusterable object has
-                        // the larger radius circle where the light sphere
-                        // intersects the y plane.
-                        HalfSpace yPlane =
-                            yCenter is { } ycLess && y < ycLess ? _yPlanes[(int)y + 1] : _yPlanes[(int)y];
-
-                        // Project the refined sphere to this y plane and use its radius as the
-                        // radius of a new, even more refined sphere.
-                        if (ProjectToPlaneY(yObject, yPlane) is { } projected)
-                            yObject = projected;
-                        else
-                            continue;
-                    }
-
-                    // Loop from the left to find the first affected cluster
-                    uint minX = minCluster.X;
-                    while (
-                        minX < maxCluster.X
-                        && -GetDistanceX(_xPlanes[(int)minX + 1], yObject.Center) + yObject.Radius <= 0
-                    )
-                    {
-                        minX++;
-                    }
-
-                    // Loop from the right to find the last affected cluster
-                    uint maxX = maxCluster.X;
-                    while (maxX > minX && GetDistanceX(_xPlanes[(int)maxX], yObject.Center) + yObject.Radius <= 0)
-                    {
-                        maxX--;
-                    }
-
-                    int clusterIndex = (int)((((y * Dimensions.X) + minX) * Dimensions.Z) + z);
-                    if (spotLightDirSinCos is { } spot)
-                    {
-                        for (uint x = minX; x <= maxX; x++)
-                        {
-                            // further culling for spot lights
-                            // get or initialize cluster bounding sphere
-                            Sphere clusterAabbSphere = _clusterAabbSpheres[clusterIndex] ??= ToSphere(
-                                ComputeAabbForCluster(
-                                    FirstSliceDepth,
-                                    farZ,
-                                    _tileSize,
-                                    screenSize,
-                                    viewFromClip,
-                                    Dimensions,
-                                    new UInt3(x, y, z)
-                                )
-                            );
-
-                            // test -- based on https://bartwronski.com/2017/04/13/cull-that-cone/
-                            Vector3 spotLightOffset = viewClusterableObjectSphere.Center - clusterAabbSphere.Center;
-                            float spotLightDistSq = spotLightOffset.LengthSquared();
-                            float v1Len = Vector3.Dot(spotLightOffset, spot.Direction);
-                            float distanceClosestPoint =
-                                (spot.Cos * MathF.Sqrt(spotLightDistSq - (v1Len * v1Len))) - (v1Len * spot.Sin);
-                            bool angleCull = distanceClosestPoint > clusterAabbSphere.Radius;
-                            bool frontCull = v1Len > clusterAabbSphere.Radius + range;
-                            bool backCull = v1Len < -clusterAabbSphere.Radius;
-                            if (!angleCull && !frontCull && !backCull)
-                            {
-                                // this cluster is affected by the spot light
-                                AddSpotLight(clusterIndex, light);
-                            }
-
-                            clusterIndex += (int)Dimensions.Z;
-                        }
-                    }
-                    else if (clusterableObject.IsRect)
-                    {
-                        // This might be worth refining to cull clusters behind the light
-                        for (uint x = minX; x <= maxX; x++)
-                        {
-                            AddRectLight(clusterIndex, light);
-                            clusterIndex += (int)Dimensions.Z;
-                        }
-                    }
-                    else
-                    {
-                        for (uint x = minX; x <= maxX; x++)
-                        {
-                            // all clusters within range are affected by point lights
-                            AddPointLight(clusterIndex, light);
-                            clusterIndex += (int)Dimensions.Z;
-                        }
-                    }
-                }
-            }
+            _lightBounds[_lightBoundCount++] = new LightBounds(
+                light,
+                viewClusterableObjectSphere,
+                minCluster,
+                maxCluster,
+                zCenter,
+                yCenter,
+                spotLightDirSinCos,
+                clusterableObject.IsRect
+            );
         }
 
         _lastFrameFarthestZ = farthestZ;
+
+        // The z slices on the workers: each writes only its own clusters, and takes the lights in their order.
+        _farZ = farZ;
+        _screenSize = screenSize;
+        _viewFromClip = viewFromClip;
+        _assignSlice ??= AssignSlice;
+        Parallel.For(0, (int)dimensions.Z, _assignSlice);
+        IndexCount = 0;
+        for (int z = 0; z < dimensions.Z; z++)
+        {
+            IndexCount += _slicePairCounts[z];
+        }
     }
 
     /// <summary>
@@ -367,16 +289,29 @@ internal sealed class Clusters
     /// </summary>
     public void Write(Span<UInt4> offsetsAndCounts, Span<uint> indices)
     {
-        int written = 0;
-        for (int cluster = 0; cluster < ClusterCount; cluster++)
+        // Most clusters have no light, and a cluster with no light reads no index: one clear writes them all, and only
+        // the clusters of the pairs get an offset, at their first pair. A cluster's run of indices can be anywhere, as
+        // the shader reads its offset.
+        offsetsAndCounts[..(ClusterCount * 2)].Clear();
+        _nextIndex.AsSpan(0, ClusterCount).Fill(-1);
+        int offset = 0;
+
+        // The pairs are in the order added, and a cluster is in one slice only, so each cluster's lights keep their
+        // order.
+        for (int z = 0; z < Dimensions.Z; z++)
         {
-            List<int> objects = _objects[cluster];
-            (uint points, uint spots, uint rects) = _counts[cluster];
-            offsetsAndCounts[cluster * 2] = new UInt4((uint)written, points, spots, rects);
-            offsetsAndCounts[(cluster * 2) + 1] = default;
-            foreach (int index in CollectionsMarshal.AsSpan(objects))
+            ReadOnlySpan<(int Cluster, int Light)> pairs = _slicePairs[z].AsSpan(0, _slicePairCounts[z]);
+            foreach ((int cluster, int light) in pairs)
             {
-                indices[written++] = (uint)index;
+                if (_nextIndex[cluster] < 0)
+                {
+                    (uint points, uint spots, uint rects) = _counts[cluster];
+                    offsetsAndCounts[cluster * 2] = new UInt4((uint)offset, points, spots, rects);
+                    _nextIndex[cluster] = offset;
+                    offset += (int)(points + spots + rects);
+                }
+
+                indices[_nextIndex[cluster]++] = (uint)light;
             }
         }
     }
@@ -576,8 +511,9 @@ internal sealed class Clusters
     private static float GetDistanceX(HalfSpace plane, Vector3 point) =>
         (plane.NormalD.X * point.X) + (plane.NormalD.Z * point.Z);
 
-    // NOTE: This exploits the fact that a z-plane normal has only a z component
-    private static Sphere? ProjectToPlaneZ(Sphere zObject, HalfSpace zPlane)
+    // NOTE: This exploits the fact that a z-plane normal has only a z component. Bevy returns None where this returns
+    // false and leaves the sphere as it was.
+    private static bool ProjectToPlaneZ(ref Sphere zObject, HalfSpace zPlane)
     {
         // p = sphere center
         // n = plane normal
@@ -586,27 +522,31 @@ internal sealed class Clusters
         float z = zPlane.NormalD.W / zPlane.NormalD.Z;
         float distanceToPlane = z - zObject.Center.Z;
         if (MathF.Abs(distanceToPlane) > zObject.Radius)
-            return null;
+            return false;
 
-        return new Sphere(
+        zObject = new Sphere(
             new Vector3(zObject.Center.X, zObject.Center.Y, z),
             MathF.Sqrt((zObject.Radius * zObject.Radius) - (distanceToPlane * distanceToPlane))
         );
+
+        return true;
     }
 
-    // NOTE: This exploits the fact that a y-plane normal has only y and z components
-    private static Sphere? ProjectToPlaneY(Sphere yObject, HalfSpace yPlane)
+    // NOTE: This exploits the fact that a y-plane normal has only y and z components. Bevy returns None where this
+    // returns false and leaves the sphere as it was.
+    private static bool ProjectToPlaneY(ref Sphere yObject, HalfSpace yPlane)
     {
         float distanceToPlane = -((yObject.Center.Y * yPlane.NormalD.Y) + (yObject.Center.Z * yPlane.NormalD.Z));
         if (MathF.Abs(distanceToPlane) > yObject.Radius)
-            return null;
+            return false;
 
         Vector3 normal = new(yPlane.NormalD.X, yPlane.NormalD.Y, yPlane.NormalD.Z);
-
-        return new Sphere(
+        yObject = new Sphere(
             yObject.Center + (distanceToPlane * normal),
             MathF.Sqrt((yObject.Radius * yObject.Radius) - (distanceToPlane * distanceToPlane))
         );
+
+        return true;
     }
 
     // Bevy's Frustum::intersects_sphere with the far plane: out when the sphere is wholly behind one plane.
@@ -625,27 +565,161 @@ internal sealed class Clusters
 
     private static Sphere ToSphere(Aabb aabb) => new(aabb.Center, aabb.HalfExtents.Length());
 
-    // Bevy's ObjectsInClusterCpu::add_point_light. The lights come in the order of the kinds, so a cluster's list
-    // does too.
-    private void AddPointLight(int cluster, int light)
+    private static void EnsureLength<T>(ref T[] array, int length)
     {
-        _objects[cluster].Add(light);
-        (uint points, uint spots, uint rects) = _counts[cluster];
-        _counts[cluster] = (points + 1, spots, rects);
+        if (array.Length < length)
+            array = new T[length];
     }
 
-    private void AddSpotLight(int cluster, int light)
+    // Bevy's ObjectsInClusterCpu::add_*_light, into the pairs of a slice, without the count of the kind, which the
+    // caller adds. The lights come in the order of the kinds, so a cluster's list does too.
+    private static void Add(ref (int Cluster, int Light)[] pairs, ref int count, int cluster, int light)
     {
-        _objects[cluster].Add(light);
-        (uint points, uint spots, uint rects) = _counts[cluster];
-        _counts[cluster] = (points, spots + 1, rects);
+        if (count == pairs.Length)
+            Array.Resize(ref pairs, Math.Max(256, pairs.Length * 2));
+
+        pairs[count++] = (cluster, light);
     }
 
-    private void AddRectLight(int cluster, int light)
+    // The z loop of Bevy's light loop for slice zIndex: the clusters of the slice, which no other slice writes.
+    private void AssignSlice(int zIndex)
     {
-        _objects[cluster].Add(light);
-        (uint points, uint spots, uint rects) = _counts[cluster];
-        _counts[cluster] = (points, spots, rects + 1);
+        uint z = (uint)zIndex;
+        UInt3 dimensions = Dimensions;
+        float farZ = _farZ;
+        Vector2 screenSize = _screenSize;
+        Matrix4x4 viewFromClip = _viewFromClip;
+        (int Cluster, int Light)[] pairs = _slicePairs[zIndex];
+        int pairCount = 0;
+        for (int i = 0; i < _lightBoundCount; i++)
+        {
+            (
+                int light,
+                Sphere viewClusterableObjectSphere,
+                UInt3 minCluster,
+                UInt3 maxCluster,
+                uint? zCenter,
+                uint? yCenter,
+                (Vector3 Direction, float Sin, float Cos)? spotLightDirSinCos,
+                bool isRect
+            ) = _lightBounds[i];
+            if (z < minCluster.Z || z > maxCluster.Z)
+                continue;
+
+            float range = viewClusterableObjectSphere.Radius;
+            Sphere zObject = viewClusterableObjectSphere;
+            if (zCenter is not { } zc || z != zc)
+            {
+                // The z plane closer to the clusterable object has the
+                // larger radius circle where the light sphere
+                // intersects the z plane.
+                HalfSpace zPlane = zCenter is { } zcLess && z < zcLess ? _zPlanes[z + 1] : _zPlanes[z];
+
+                // Project the sphere to this z plane and use its radius as the radius of a
+                // new, refined sphere.
+                if (!ProjectToPlaneZ(ref zObject, zPlane))
+                    continue;
+            }
+
+            for (uint y = minCluster.Y; y <= maxCluster.Y; y++)
+            {
+                Sphere yObject = zObject;
+                if (yCenter is not { } yc || y != yc)
+                {
+                    // The y plane closer to the clusterable object has
+                    // the larger radius circle where the light sphere
+                    // intersects the y plane.
+                    HalfSpace yPlane = yCenter is { } ycLess && y < ycLess ? _yPlanes[y + 1] : _yPlanes[y];
+
+                    // Project the refined sphere to this y plane and use its radius as the
+                    // radius of a new, even more refined sphere.
+                    if (!ProjectToPlaneY(ref yObject, yPlane))
+                        continue;
+                }
+
+                // Loop from the left to find the first affected cluster
+                uint minX = minCluster.X;
+                while (minX < maxCluster.X && -GetDistanceX(_xPlanes[minX + 1], yObject.Center) + yObject.Radius <= 0)
+                {
+                    minX++;
+                }
+
+                // Loop from the right to find the last affected cluster
+                uint maxX = maxCluster.X;
+                while (maxX > minX && GetDistanceX(_xPlanes[(int)maxX], yObject.Center) + yObject.Radius <= 0)
+                {
+                    maxX--;
+                }
+
+                int clusterIndex = (int)((((y * dimensions.X) + minX) * dimensions.Z) + z);
+                if (spotLightDirSinCos is { } spot)
+                {
+                    for (uint x = minX; x <= maxX; x++)
+                    {
+                        // further culling for spot lights
+                        // get or initialize cluster bounding sphere
+                        if (!_hasClusterAabbSphere[clusterIndex])
+                        {
+                            _clusterAabbSpheres[clusterIndex] = ToSphere(
+                                ComputeAabbForCluster(
+                                    FirstSliceDepth,
+                                    farZ,
+                                    _tileSize,
+                                    screenSize,
+                                    viewFromClip,
+                                    dimensions,
+                                    new UInt3(x, y, z)
+                                )
+                            );
+                            _hasClusterAabbSphere[clusterIndex] = true;
+                        }
+
+                        Sphere clusterAabbSphere = _clusterAabbSpheres[clusterIndex];
+
+                        // test -- based on https://bartwronski.com/2017/04/13/cull-that-cone/
+                        Vector3 spotLightOffset = viewClusterableObjectSphere.Center - clusterAabbSphere.Center;
+                        float spotLightDistSq = spotLightOffset.LengthSquared();
+                        float v1Len = Vector3.Dot(spotLightOffset, spot.Direction);
+                        float distanceClosestPoint =
+                            (spot.Cos * MathF.Sqrt(spotLightDistSq - (v1Len * v1Len))) - (v1Len * spot.Sin);
+                        bool angleCull = distanceClosestPoint > clusterAabbSphere.Radius;
+                        bool frontCull = v1Len > clusterAabbSphere.Radius + range;
+                        bool backCull = v1Len < -clusterAabbSphere.Radius;
+                        if (!angleCull && !frontCull && !backCull)
+                        {
+                            // this cluster is affected by the spot light
+                            Add(ref pairs, ref pairCount, clusterIndex, light);
+                            _counts[clusterIndex].Spots++;
+                        }
+
+                        clusterIndex += (int)dimensions.Z;
+                    }
+                }
+                else if (isRect)
+                {
+                    // This might be worth refining to cull clusters behind the light
+                    for (uint x = minX; x <= maxX; x++)
+                    {
+                        Add(ref pairs, ref pairCount, clusterIndex, light);
+                        _counts[clusterIndex].Rects++;
+                        clusterIndex += (int)dimensions.Z;
+                    }
+                }
+                else
+                {
+                    for (uint x = minX; x <= maxX; x++)
+                    {
+                        // all clusters within range are affected by point lights
+                        Add(ref pairs, ref pairCount, clusterIndex, light);
+                        _counts[clusterIndex].Points++;
+                        clusterIndex += (int)dimensions.Z;
+                    }
+                }
+            }
+        }
+
+        _slicePairs[zIndex] = pairs;
+        _slicePairCounts[zIndex] = pairCount;
     }
 
     // Bevy's Clusters::update.
@@ -666,20 +740,28 @@ internal sealed class Clusters
         );
     }
 
-    // Bevy's Clusters::reset_for_new_frame, with the lists kept to be filled again.
-    private void ResetForNewFrame(int clusterCount)
+    // Bevy's Clusters::reset_for_new_frame, with the arrays kept to be filled again, and the cluster bounding spheres
+    // of Bevy's assign_objects_to_clusters made empty.
+    private void ResetForNewFrame(int clusterCount, int lightCount)
     {
-        while (_objects.Count < clusterCount)
+        EnsureLength(ref _lightBounds, lightCount);
+        _lightBoundCount = 0;
+        if (_slicePairs.Length < Dimensions.Z)
         {
-            _objects.Add([]);
-            _counts.Add(default);
+            Array.Resize(ref _slicePairs, (int)Dimensions.Z);
+            Array.Resize(ref _slicePairCounts, (int)Dimensions.Z);
+            for (int z = 0; z < _slicePairs.Length; z++)
+            {
+                _slicePairs[z] ??= [];
+            }
         }
 
-        for (int i = 0; i < clusterCount; i++)
-        {
-            _objects[i].Clear();
-            _counts[i] = default;
-        }
+        EnsureLength(ref _counts, clusterCount);
+        EnsureLength(ref _nextIndex, clusterCount);
+        EnsureLength(ref _clusterAabbSpheres, clusterCount);
+        EnsureLength(ref _hasClusterAabbSphere, clusterCount);
+        Array.Clear(_counts, 0, clusterCount);
+        Array.Clear(_hasClusterAabbSphere, 0, clusterCount);
     }
 
     /// <summary>
@@ -688,6 +770,19 @@ internal sealed class Clusters
     private readonly record struct HalfSpace(Vector4 NormalD);
 
     private readonly record struct Sphere(Vector3 Center, float Radius);
+
+    // A light in the view's frustum: its index, its sphere in view space, the clusters of its bounds, the slice and the
+    // row of its center (none when it is out of the view), and the direction and the angle of a spot light.
+    private readonly record struct LightBounds(
+        int Light,
+        Sphere ViewSphere,
+        UInt3 MinCluster,
+        UInt3 MaxCluster,
+        uint? ZCenter,
+        uint? YCenter,
+        (Vector3 Direction, float Sin, float Cos)? Spot,
+        bool IsRect
+    );
 
     private readonly record struct Aabb(Vector3 Center, Vector3 HalfExtents)
     {

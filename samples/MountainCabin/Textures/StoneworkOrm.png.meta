@@ -1,8 +1,0 @@
-{
-    "id": 300104,
-    "type": "Texture",
-    "usage": "mask",
-    "wrap": "repeat",
-    "filter": "linear",
-    "hasMipmaps": true
-}

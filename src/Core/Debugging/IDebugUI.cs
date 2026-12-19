@@ -51,6 +51,15 @@ public interface IDebugUI
     void Text(string text, Color? color = null);
 
     /// <summary>
+    /// Shows <paramref name="text"/> in a box in the middle of the screen in the next frame drawn. Call it in each frame
+    /// that it shows, in Update and outside a window.
+    /// </summary>
+    /// <remarks>
+    /// It is for a few words that the user waits on, such as "Please wait". It takes no input.
+    /// </remarks>
+    void Notice(string text);
+
+    /// <summary>
     /// Opens a movable window titled <paramref name="title"/> that holds what is drawn until <see cref="EndWindow"/>. Its
     /// close button sets <paramref name="isOpen"/> to false.
     /// </summary>
@@ -62,8 +71,16 @@ public interface IDebugUI
     /// <para>
     /// With <paramref name="scrollable"/>, the user sizes the window and it scrolls; otherwise it fits its contents.
     /// </para>
+    /// <para>
+    /// A window opens at <paramref name="position"/>. The user can then move it.
+    /// </para>
     /// </remarks>
-    void BeginWindow(string title, ref bool isOpen, bool scrollable = false);
+    void BeginWindow(
+        string title,
+        ref bool isOpen,
+        bool scrollable = false,
+        WindowPosition position = WindowPosition.TopRight
+    );
 
     void EndWindow();
 
@@ -86,6 +103,18 @@ public interface IDebugUI
     /// takes.
     /// </remarks>
     bool Input(string label, ref string text, string? hint = null, bool focus = false);
+
+    /// <summary>
+    /// Draws a text field of <paramref name="lines"/> lines that edits <paramref name="text"/>, where Enter starts a
+    /// new line. True when changed.
+    /// </summary>
+    /// <remarks>
+    /// With <paramref name="focus"/>, it takes the keyboard when its window appears. A line wider than the field wraps.
+    /// When the text has more lines than the field shows, a scrollbar appears. With <paramref name="lines"/> 0, the
+    /// field fills the height that is left in its window, less one row for a button under it, and grows as the user
+    /// sizes a scrollable window.
+    /// </remarks>
+    bool TextArea(string label, ref string text, int lines, bool focus = false);
 
     /// <summary>
     /// True when changed.

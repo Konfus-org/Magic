@@ -6,4 +6,5 @@ namespace Magic.Graphics.Worlds;
 /// <param name="InstanceCount">The instances that draw it.</param>
 /// <param name="FirstInstance">The index of the first of them in <see cref="GpuWorld.Instances"/>.</param>
 /// <param name="Batch">The batch of that instance in <see cref="GpuWorld.Batches"/>.</param>
-public readonly record struct MeshUse(int InstanceCount, int FirstInstance, int Batch);
+/// <param name="Flags">The flags of that instance.</param>
+public readonly record struct MeshUse(int InstanceCount, int FirstInstance, int Batch, InstanceBits Flags);

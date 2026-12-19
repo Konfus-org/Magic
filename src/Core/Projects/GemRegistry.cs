@@ -40,11 +40,13 @@ internal static class GemRegistry
         typeof(IRenderInto<>),
     ];
 
-    // Returns the gems in the order to make them. The services must already hold what the host provides.
+    // Returns the gems in the order to make them: the listed gems, then the project's code, which is a gem too. The
+    // services must already hold what the host provides.
     public static List<RegisteredGem> Register(
         Assemblies assemblies,
         IFileSystem files,
         ImmutableArray<string> listed,
+        string? projectCode,
         ServiceCollection services
     )
     {
@@ -52,8 +54,8 @@ internal static class GemRegistry
             Log.Info($"Loading {string.Join(", ", listed)}.");
 
         // Add each listed gem's code before any loads, so a gem's code finds a gem it references in any list order.
-        List<(string Name, string Wanted)> named = [];
-        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        List<(string Name, string Wanted, string Path)> named = [];
+        HashSet<string> names = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (string listing in listed)
         {
             // A listing is the gem's name, then optionally @ and the version it must have.
@@ -73,15 +75,30 @@ internal static class GemRegistry
             }
 
             assemblies.Add(path);
-            named.Add((name, at < 0 ? string.Empty : listing[(at + 1)..]));
+            named.Add((name, at < 0 ? string.Empty : listing[(at + 1)..], path));
+        }
+
+        // The project's code comes after the listed gems, so a listed gem that it uses is made before it.
+        if (projectCode is not null)
+        {
+            string name = System.IO.Path.GetFileNameWithoutExtension(projectCode);
+            if (names.Add(name))
+            {
+                assemblies.Add(projectCode);
+                named.Add((name, string.Empty, projectCode));
+            }
+            else
+            {
+                Log.Error($"The project's code is named {name}, as a gem that the project lists; it is not loaded.");
+            }
         }
 
         // Register each gem with the services as its class, its parts and each interface they provide.
         List<RegisteredGem> registered = [];
         Dictionary<Type, RegisteredGem> providers = [];
-        foreach ((string name, string wanted) in named)
+        foreach ((string name, string wanted, string path) in named)
         {
-            Result<RegisteredGem> found = Find(assemblies, files, name);
+            Result<RegisteredGem> found = Find(assemblies, files, name, path, path == projectCode);
             if (!found.Ok)
             {
                 Log.Error(found.Error);
@@ -210,13 +227,21 @@ internal static class GemRegistry
 
     internal static string GetGemName(Type type) => type.Assembly.GetName().Name ?? type.Name;
 
-    // A gem holds one IGem class with one public constructor. Its public instance properties are its parts.
-    private static Result<RegisteredGem> Find(Assemblies assemblies, IFileSystem files, string name)
+    // A gem holds one IGem class with one public constructor. Its public instance properties are its parts. The
+    // project's code is a gem whose assets are the project's folder, which the run already reads first, so it has no
+    // folder of its own assets.
+    private static Result<RegisteredGem> Find(
+        Assemblies assemblies,
+        IFileSystem files,
+        string name,
+        string path,
+        bool isProject
+    )
     {
-        string path = GetPath(name);
+        string what = isProject ? "The project's code" : $"Gem {name}";
         Result<Assembly> loaded = assemblies.Load(name);
         if (!loaded.Ok)
-            return Result.Failure($"Gem {name} could not be loaded from {path}: {loaded.Error}");
+            return Result.Failure($"{what} could not be loaded from {path}: {loaded.Error}");
 
         // A referenced assembly named like a listed gem is that gem. One named like a gem beside Magic, and not in this
         // gem's folder, is a gem the project must list.
@@ -232,9 +257,7 @@ internal static class GemRegistry
             if (assemblies.Has(referenced))
                 references.Add(referenced);
             else if (!isCarried && files.FileExists(GetPath(referenced)))
-                return Result.Failure(
-                    $"Gem {name} was not made: it needs {referenced}, which the project doesn't list."
-                );
+                return Result.Failure($"{what} was not made: it needs {referenced}, which the project doesn't list.");
         }
 
         List<Type> gems = [];
@@ -245,12 +268,12 @@ internal static class GemRegistry
         }
 
         if (gems.Count != 1)
-            return Result.Failure($"Gem {name} must hold one class that implements IGem; it holds {gems.Count}.");
+            return Result.Failure($"{what} must hold one class that implements IGem; it holds {gems.Count}.");
 
         Type gem = gems[0];
         int constructors = gem.GetConstructors().Length;
         if (constructors != 1)
-            return Result.Failure($"Gem {name}: {gem.Name} must have one public constructor; it has {constructors}.");
+            return Result.Failure($"{what}: {gem.Name} must have one public constructor; it has {constructors}.");
 
         List<PropertyInfo> parts = [.. gem.GetProperties(BindingFlags.Public | BindingFlags.Instance)];
         List<Type> provides = [];
@@ -266,7 +289,7 @@ internal static class GemRegistry
         Version version = assembly.GetName().Version ?? new Version(1, 0, 0);
 
         string resources = Assets.GetResources(assembly, folder);
-        bool hasResources = files.DirectoryExists(resources);
+        bool hasResources = !isProject && files.DirectoryExists(resources);
 
         return Result.Success(
             new RegisteredGem(

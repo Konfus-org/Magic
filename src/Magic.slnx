@@ -21,24 +21,23 @@
     <Project Path="Gems/SlangShaderCompiler/SlangShaderCompiler.csproj" />
     <Project Path="Gems/SdlBindings/SdlBindings.csproj" />
     <Project Path="Gems/SdlTextureImporter/SdlTextureImporter.csproj" />
+    <Project Path="Gems/Terrain/Terrain.csproj" />
     <Project Path="Gems/VulkanGraphics/VulkanGraphics.csproj" />
     <Project Path="Gems/ErrorReport/ErrorReport.csproj" />
     <Project Path="Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
     <Project Path="Gems/DebugTools/DebugTools.csproj" />
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
-    <Project Path="Gems/Rendering/SSCMReflections/SSCMReflections.csproj" />
     <Project Path="Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
     <Project Path="Gems/Rendering/GpuCulling/GpuCulling.csproj" />
     <Project Path="Gems/RenderDoc/RenderDoc.csproj" />
     <Project Path="Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj" />
     <Project Path="Gems/Rendering/Impostors/Impostors.csproj" />
     <Project Path="Gems/Rendering/LevelsOfDetail/LevelsOfDetail.csproj" />
+    <Project Path="Gems/Rendering/ProbeReflections/ProbeReflections.csproj" />
     <Project Path="Gems/Rendering/ShadowMaps/ShadowMaps.csproj" />
     <Project Path="Gems/Rendering/Sky/Sky.csproj" />
     <Project Path="Gems/Rendering/SkyOcclusion/SkyOcclusion.csproj" />
-    <Project Path="Gems/Rendering/ScreenSpaceReflections/ScreenSpaceReflections.csproj" />
     <Project Path="Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.csproj" />
-    <Project Path="Gems/Rendering/MeshTiles/MeshTiles.csproj" />
     <Project Path="Gems/Rendering/PostProcessing/PostProcessing.csproj" />
   </Folder>
   <Folder Name="/Docs/">
@@ -57,13 +56,8 @@
     <Project Path="../tests/Magic.Core.Tests/Magic.Core.Tests.csproj" />
   </Folder>
   <Folder Name="/Samples/">
-  </Folder>
-    <Folder Name="/Samples/MountainCabin/">
-      <File Path="../samples/MountainCabin/MountainCabin.magic" />
-      <Project Path="../samples/MountainCabin/Samples.MountainCabin.csproj" />
-    </Folder>
-  <Folder Name="/Samples/Shared/">
-    <Project Path="../samples/Shared/SamplesShared.csproj" />
+    <File Path="../samples/Samples.magic" />
+    <Project Path="../samples/Samples.csproj" />
   </Folder>
   <Folder Name="/Tools/">
   </Folder>

@@ -37,7 +37,7 @@ internal sealed partial class ShaderModules(Assets assets)
     public async Task<Result<ImmutableArray<SlangModule>>> LoadAsync(List<string> roots, CancellationToken cancel)
     {
         // Each module's text and the paths that it imports, by its path.
-        Dictionary<string, (string Text, string[] Imports)> read = new(StringComparer.Ordinal);
+        Dictionary<string, (string Text, string[] Imports)> read = [with(StringComparer.Ordinal)];
 
         // The paths to read next, each with the module that imports it, or empty for a root.
         List<(string Path, string ImportedBy)> level = [.. roots.Distinct().Select(root => (root, string.Empty))];
@@ -73,7 +73,7 @@ internal sealed partial class ShaderModules(Assets assets)
         }
 
         ImmutableArray<SlangModule>.Builder ordered = ImmutableArray.CreateBuilder<SlangModule>(read.Count);
-        HashSet<string> visited = new(StringComparer.Ordinal);
+        HashSet<string> visited = [with(StringComparer.Ordinal)];
         foreach (string root in roots)
         {
             Visit(root);

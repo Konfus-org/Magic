@@ -3,9 +3,10 @@
 // "Improved Batching via Texture Atlases" (Wloka, 2004, "Mipmapping") asks of an atlas, whose levels stop while a view
 // still has texels. The draw picks the level from the size of a view on the screen (Draw.slang).
 //
-// The colour, the normal and depth, and the occlusion, roughness and metallic of the four texels are averaged with the
-// coverage of each as its weight, so the empty texels around a view's silhouette, which the bake cleared to 0, do not
-// darken it. The coverage is the plain average.
+// Each texel of each atlas holds its values times its coverage in the albedo's alpha: the bake writes a coverage of 1
+// and clears the empty texels to 0. So a level is the plain average of the four texels of the level above, and the
+// draw divides a value by the coverage (Draw.slang). The empty texels around a view's silhouette then do not darken
+// it, at any level and in the filter between two texels.
 module "Impostors/Mips";
 import Core.Heap;
 import Core.Pass;
@@ -29,19 +30,15 @@ public void DownsampleImpostorAtlases(uint3 id : SV_DispatchThreadID)
     float4 color = float4(0.0);
     float4 normal_depth = float4(0.0);
     float4 surface = float4(0.0);
-    float coverage = 0.0;
     for (uint i = 0u; i < 4u; i++)
     {
         uint2 texel = id.xy * 2u + uint2(i & 1u, i >> 1u);
-        float4 a = albedo_above.Load(texel);
-        color += float4(a.rgb * a.a, a.a);
-        normal_depth += normal_above.Load(texel) * a.a;
-        surface += orm_above.Load(texel) * a.a;
-        coverage += a.a;
+        color += albedo_above.Load(texel);
+        normal_depth += normal_above.Load(texel);
+        surface += orm_above.Load(texel);
     }
 
-    float weight = 1.0 / max(coverage, 1e-6);
-    albedo.Store(id.xy, float4(color.rgb * weight, coverage * 0.25));
-    normal.Store(id.xy, normal_depth * weight);
-    orm.Store(id.xy, surface * weight);
+    albedo.Store(id.xy, color * 0.25);
+    normal.Store(id.xy, normal_depth * 0.25);
+    orm.Store(id.xy, surface * 0.25);
 }

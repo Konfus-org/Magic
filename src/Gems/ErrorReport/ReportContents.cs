@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Magic.Files;
 
 namespace Magic.ErrorReport;
 
@@ -7,14 +8,21 @@ namespace Magic.ErrorReport;
 /// </summary>
 /// <param name="Name">The zip's name without its extension, as <c>Error_Cabin_1.0_2.0_3.0_20261128-101500</c>.</param>
 /// <param name="Folder">The folder that the zip goes in.</param>
-/// <param name="Screenshots">Each screenshot that was written.</param>
+/// <param name="Screenshots">Each screenshot that was written, in <see cref="WorkFolder"/>.</param>
 /// <param name="Details">The state of the run, which <c>report.json</c> holds.</param>
 public sealed record ReportContents(
     string Name,
     string Folder,
     IReadOnlyList<Screenshot> Screenshots,
     JsonObject Details
-);
+)
+{
+    /// <summary>
+    /// The report's own folder, <c>&lt;Folder&gt;/&lt;Name&gt;</c>, which holds its screenshots until the zip holds
+    /// them.
+    /// </summary>
+    public string WorkFolder => IFileSystem.Combine(Folder, Name);
+}
 
 /// <summary>
 /// One screenshot of a report, which is a file on disk until the zip holds it.

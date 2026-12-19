@@ -65,6 +65,40 @@ if (-not (Test-Path $QRenderDoc)) { throw "No qrenderdoc at $QRenderDoc. Install
 if ($Ask -eq 'pixel' -and ($X -lt 0 -or $Y -lt 0)) { throw 'pixel needs -X and -Y.' }
 if ($Ask -eq 'event' -and $Event -le 0) { throw 'event needs -Event.' }
 
+# Whether qrenderdoc loads a debugpy when it starts: its setting Python_DebugEnabled is on, which it is when the
+# setting is not there, and it finds a debugpy in the setting Python_DebugPyDir or in VS Code's extensions. RenderDoc
+# 1.47 then can crash at start, before it opens the capture (docs/DEBUGGING.md, "When RenderDoc crashes").
+function Test-PythonDebugging {
+    $file = Join-Path $env:APPDATA 'qrenderdoc\UI.config'
+    $config = if (Test-Path $file) { Get-Content -Raw $file | ConvertFrom-Json } else { [pscustomobject] @{} }
+    $names = @($config.PSObject.Properties | ForEach-Object Name)
+    if ($names -contains 'Python_DebugEnabled' -and -not $config.Python_DebugEnabled) { return $false }
+    if ($names -contains 'Python_DebugPyDir' -and $config.Python_DebugPyDir -and
+        (Test-Path (Join-Path $config.Python_DebugPyDir '__init__.py'))) { return $true }
+    $extensions = Join-Path $HOME '.vscode\extensions'
+    return @(Get-ChildItem $extensions -Directory -Filter 'ms-python.debugpy*' -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path (Join-Path $_.FullName 'bundled\libs') }).Count -gt 0
+}
+
+# Closes the crash handlers and crash reports that started since a try began. After a crash, the report can open
+# some seconds after the crashed qrenderdoc ended, so it looks again for that long.
+function Close-CrashProcess([datetime] $Since, [bool] $Crashed) {
+    $until = (Get-Date).AddSeconds($(if ($Crashed) { 15 } else { 0 }))
+    do {
+        # The crash handler of RenderDoc and the crash report that it opens in a new qrenderdoc, which waits for a
+        # person.
+        Get-CimInstance Win32_Process -Filter "Name='qrenderdoc.exe' or Name='renderdoccmd.exe'" |
+            Where-Object { $_.CreationDate -ge $Since -and $_.CommandLine -match '--crash|crashhandle' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        if ((Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }
+    } while ((Get-Date) -lt $until)
+}
+
+if (Test-PythonDebugging) {
+    Write-Warning ('RenderDoc loads debugpy at start, and then can crash before it opens the capture. Turn off ' +
+        'Tools > Settings > Python > "Enable python debugging" in RenderDoc (docs/DEBUGGING.md, "When RenderDoc crashes").')
+}
+
 $work = Join-Path ([IO.Path]::GetTempPath()) "ReadCapture-$([guid]::NewGuid())"
 New-Item -ItemType Directory $work | Out-Null
 try {
@@ -77,24 +111,30 @@ try {
     [IO.File]::WriteAllText($request, ($asked | ConvertTo-Json))
     $env:MAGIC_RENDERDOC_REQUEST = $request
     $script = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'Reference') 'RenderDoc.py'
-    # A replay can crash, more often while another program uses the GPU. RenderDoc then opens its crash report in a
-    # new qrenderdoc, which waits for a person: the read closes it, with RenderDoc's crash handlers, and tries again.
+    # qrenderdoc can crash, at start or in the replay. RenderDoc then opens its crash report in a new qrenderdoc,
+    # which waits for a person: the read closes it, with RenderDoc's crash handler, and tries again.
     for ($try = 1; $try -le 3 -and -not (Test-Path $out) -and -not (Test-Path $failed); $try++) {
         $started = Get-Date
         $process = Start-Process -FilePath $QRenderDoc -ArgumentList @('--ui-python', "`"$script`"") -PassThru
+        # Windows PowerShell gives the exit code only of a process whose handle it read while the process ran.
+        $null = $process.Handle
         if (-not $process.WaitForExit($Seconds * 1000)) {
             $process.Kill()
+            Close-CrashProcess $started $false
             throw "qrenderdoc was still going after $Seconds s."
         }
-        $crashed = @(Get-CimInstance Win32_Process -Filter "Name='qrenderdoc.exe' or Name='renderdoccmd.exe'" |
-            Where-Object { $_.CreationDate -ge $started -and $_.CommandLine -match '--crash|crashhandle' })
-        $crashed | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-        if ($crashed.Count -gt 0 -and -not (Test-Path $out) -and -not (Test-Path $failed)) {
-            Write-Warning "The replay crashed on try $try."
+        # RenderDoc.py ends qrenderdoc with the exit code 0, and a crash ends it with another.
+        $crashed = $process.ExitCode -ne 0
+        Close-CrashProcess $started $crashed
+        if ($crashed -and -not (Test-Path $out) -and -not (Test-Path $failed)) {
+            Write-Warning "qrenderdoc crashed on try $try."
         }
     }
     if (Test-Path $failed) { throw "The read of $Capture failed. $((Get-Content -Raw $failed).Trim())" }
-    if (-not (Test-Path $out)) { throw 'qrenderdoc wrote nothing in 3 tries: read its log in %TEMP%\RenderDoc.' }
+    if (-not (Test-Path $out)) {
+        throw ('qrenderdoc wrote nothing in 3 tries: read its log in %TEMP%\RenderDoc and its crash reports in ' +
+            '%TEMP%\RenderDoc\dumps.')
+    }
     Get-Content $out
 }
 finally {

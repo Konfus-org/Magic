@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
@@ -32,8 +33,12 @@ namespace Magic.LevelsOfDetail;
 /// <para>
 /// The step runs on the render thread, once a frame.
 /// </para>
+/// <para>
+/// The gem gives Core the extra vertices of the pruned levels (<see cref="IExtraVertices"/>), which Core puts after
+/// each mesh's own vertices.
+/// </para>
 /// </remarks>
-public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
+public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IExtraVertices
 {
     /// <summary>
     /// The threads in one row of the copy's dispatch: <c>COPY_WIDTH</c> in <c>LevelsOfDetail/CopyIndices.slang</c>.
@@ -107,6 +112,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
         _assets = assets;
         _copy = ShaderEntry.Create(assets, "LevelsOfDetail/CopyIndices", "CopyIndices");
         Track(assets.Register(_preprocessor));
+        Track(assets.Register(new CoarseGenerator(_preprocessor)));
     }
 
     public MeshLods? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
@@ -155,10 +161,23 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
             return null;
 
         // A row that is not sent here keeps its old levels on the GPU, which still hold, and is sent next frame.
-        SendLevels(graph, pool);
+        SendLevels(graph, pool, meshes);
         SendRows(graph, rows);
 
         return new MeshLods(rows, pool);
+    }
+
+    public async Task<Result<ImmutableArray<ReadOnlyMemory<Vertex>>>> LoadExtraVerticesAsync(
+        Handle<Model> model,
+        Model loaded,
+        CancellationToken cancel
+    )
+    {
+        Result<ModelLevels> levels = await _assets
+            .LoadPreprocessedAsync(model, _preprocessor, cancel)
+            .ConfigureAwait(false);
+
+        return levels.Ok ? levels.Value.CreateExtraVertices(loaded) : Result.Failure(levels.Error);
     }
 
     /// <summary>
@@ -349,7 +368,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
     /// Copies the levels that wait into the pool, as many as the upload ring holds, and adds them to their meshes'
     /// rows.
     /// </summary>
-    private void SendLevels(RenderGraph graph, GpuBuffer pool)
+    private void SendLevels(RenderGraph graph, GpuBuffer pool, ReadOnlySpan<WorldMesh> meshes)
     {
         while (_waiting.TryPeek(out (int FirstMesh, uint Version, ModelLevels Levels) next))
         {
@@ -374,6 +393,12 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>
             int meshCount = 0;
             foreach (LevelRange level in next.Levels.Levels)
             {
+                // A level whose extra vertices are not in the world's pool would draw other meshes' vertices. Core
+                // logged why they are not there.
+                int extra = next.Levels.VertexCounts[level.Mesh];
+                if (extra > 0 && meshes[next.FirstMesh + level.Mesh].ExtraVertexCount != extra)
+                    continue;
+
                 Span<GpuMeshLod> levels = GetLevels(next.FirstMesh + level.Mesh);
                 uint levelCount = levels[0].LevelCount;
                 levels[(int)levelCount] = new GpuMeshLod

@@ -105,6 +105,8 @@ public sealed class Input : Disposable, IInput
 
     public bool IsKeyboardTaken { get; set; }
 
+    public bool IsBlocked { get; set; }
+
     public ControlState this[Control control]
     {
         get
@@ -222,9 +224,11 @@ public sealed class Input : Disposable, IInput
     }
 
     /// <summary>
-    /// Whether <paramref name="control"/> is a key that a text field has now.
+    /// Whether <paramref name="control"/> reads as up and at zero now: all input is blocked, or it is a key that a text
+    /// field has.
     /// </summary>
-    private bool IsHidden(Control control) => IsKeyboardTaken && control.DeviceKind == DeviceKind.Keyboard;
+    private bool IsHidden(Control control) =>
+        IsBlocked || (IsKeyboardTaken && control.DeviceKind == DeviceKind.Keyboard);
 
     /// <summary>
     /// Applies the SDL events that the platform thread handed over since the last frame to the devices, in order.

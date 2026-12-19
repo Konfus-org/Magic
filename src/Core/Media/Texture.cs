@@ -139,4 +139,12 @@ public sealed class Texture : IAsset<Texture>
     /// </summary>
     [AssetMeta]
     public TextureWrap Wrap { get; set; } = TextureWrap.Repeat;
+
+    /// <summary>
+    /// For the colour map of a masked material: the material's alpha cutoff. Each mip level then keeps the part of the
+    /// texture at or over the cutoff that the full size has, so that the cut-out does not thin out or fill in far
+    /// away. 0 for none.
+    /// </summary>
+    [AssetMeta]
+    public float AlphaCutoff { get; set; }
 }

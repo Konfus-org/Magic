@@ -23,6 +23,13 @@ namespace Magic.VulkanGraphics.Heap;
 /// the lowest offset where no texture whose lifetime overlaps it is. Two textures whose lifetimes do not overlap share
 /// memory.
 /// </para>
+/// <para>
+/// A texture is placed by its held lifetime: the union of its lifetimes in each frame since it was made. The passes of
+/// a frame change from one frame to the next, as views update in turns, and a placement by each frame's own lifetimes
+/// moved the textures each frame, which made their images again. So each texture that lives is placed, also when the
+/// frame does not ask for it, and a held lifetime only grows: the placement settles, and changes only when a texture is
+/// made or destroyed, or a held lifetime grows.
+/// </para>
 /// </remarks>
 internal sealed class VulkanTransients(
     VulkanDevice device,
@@ -55,11 +62,14 @@ internal sealed class VulkanTransients(
     private readonly Dictionary<uint, Transient> _byId = [];
 
     /// <summary>
-    /// The transients that the current frame asked for, in the order of their placement.
+    /// The transients that the current frame asked for.
     /// </summary>
     private readonly List<Transient> _asked = [];
 
-    private readonly List<ulong> _offsets = [];
+    /// <summary>
+    /// Each transient that lives, in the order of the placement.
+    /// </summary>
+    private readonly List<Transient> _placed = [];
 
     /// <summary>
     /// The ids of the asked transients that have no memory this frame.
@@ -74,6 +84,22 @@ internal sealed class VulkanTransients(
     private (int Frames, ulong Bytes) _small;
 
     private bool _hasLoggedNoMemory;
+
+    /// <summary>
+    /// Whether a transient was made or destroyed, or a held lifetime grew, since the last placement.
+    /// </summary>
+    private bool _isPlacementStale;
+
+    /// <summary>
+    /// The bytes that the last placement needs, and the memory types that suit each of its transients.
+    /// </summary>
+    private (ulong Bytes, uint Types) _placement;
+
+    /// <summary>
+    /// The number of the next transient that is made: it breaks the ties of the placement's order, so the order is the
+    /// same in each frame.
+    /// </summary>
+    private int _nextNumber;
 
     /// <summary>
     /// Gets the transient texture under the description's name for frame <paramref name="frame"/>.
@@ -99,8 +125,9 @@ internal sealed class VulkanTransients(
 
         if (transient is null)
         {
-            transient = new Transient(description);
+            transient = new Transient(description, _nextNumber++);
             _named[description.Name] = transient;
+            _isPlacementStale = true;
         }
 
         transient.Asked = serial;
@@ -146,38 +173,22 @@ internal sealed class VulkanTransients(
             return false;
 
         FindLifetimes(commands, recordings);
+        if (_isPlacementStale)
+            PlaceAll();
 
-        // The longest lifetime first, then the biggest: the sand fills the glass around the stones.
-        _asked.Sort(
-            static (a, b) =>
-                a.Last - a.First != b.Last - b.First
-                    ? (b.Last - b.First).CompareTo(a.Last - a.First)
-                    : b.Requirements.size.CompareTo(a.Requirements.size)
-        );
-        ulong bytes = 0;
-        uint types = uint.MaxValue;
-        _offsets.Clear();
-        for (int i = 0; i < _asked.Count; i++)
-        {
-            ulong offset = FindOffset(i);
-            _offsets.Add(offset);
-            bytes = Math.Max(bytes, offset + _asked[i].Requirements.size);
-            types &= _asked[i].Requirements.memoryTypeBits;
-        }
-
+        (ulong bytes, uint types) = _placement;
         _missing.Clear();
         bool hasBlock = HasBlockFor(bytes, types)
             ? ShrinkIfLarge(bytes, types)
             : TryGrowBlock(AlignUp(bytes, BlockGranularity), types);
         if (hasBlock)
         {
-            for (int i = 0; i < _asked.Count; i++)
+            foreach (Transient transient in _asked)
             {
-                uint id = _asked[i].Ids[frame];
-                if (Bind(_asked[i], frame, _offsets[i]))
-                    SetAliasWait(i, frame);
+                if (Bind(transient, frame))
+                    SetAliasWait(transient, frame);
                 else
-                    _missing.Add(id);
+                    _missing.Add(transient.Ids[frame]);
             }
         }
         else
@@ -221,7 +232,19 @@ internal sealed class VulkanTransients(
             allocator.FreeBlock(_block);
     }
 
-    private static bool IsOverlapping(Transient a, Transient b) => a.First <= b.Last && b.First <= a.Last;
+    private static bool IsOverlapping(Transient a, Transient b) =>
+        a.HeldFirst <= b.HeldLast && b.HeldFirst <= a.HeldLast;
+
+    private static int ComparePlacement(Transient a, Transient b)
+    {
+        if (a.HeldLast - a.HeldFirst != b.HeldLast - b.HeldFirst)
+            return (b.HeldLast - b.HeldFirst).CompareTo(a.HeldLast - a.HeldFirst);
+
+        if (a.Requirements.size != b.Requirements.size)
+            return b.Requirements.size.CompareTo(a.Requirements.size);
+
+        return a.Number.CompareTo(b.Number);
+    }
 
     private static ulong AlignUp(ulong value, ulong alignment) => (value + alignment - 1) / alignment * alignment;
 
@@ -257,7 +280,8 @@ internal sealed class VulkanTransients(
     }
 
     /// <summary>
-    /// Sets the first and last batch that use each asked texture, and the stages and access of its last batch.
+    /// Sets the first and last batch that use each asked texture, the stages and access of its last batch, and grows
+    /// its held lifetime to hold them.
     /// </summary>
     /// <remarks>
     /// A texture that no pass uses lives in the first batch alone.
@@ -303,21 +327,52 @@ internal sealed class VulkanTransients(
 
         foreach (Transient transient in _asked)
         {
-            if (transient.Last >= 0)
+            if (transient.Last < 0)
+            {
+                transient.First = 0;
+                transient.Last = 0;
+            }
+
+            if (transient.First >= transient.HeldFirst && transient.Last <= transient.HeldLast)
                 continue;
 
-            transient.First = 0;
-            transient.Last = 0;
+            transient.HeldFirst = Math.Min(transient.HeldFirst, transient.First);
+            transient.HeldLast = Math.Max(transient.HeldLast, transient.Last);
+            _isPlacementStale = true;
         }
     }
 
     /// <summary>
-    /// The lowest offset, at the texture's alignment, where texture <paramref name="index"/> overlaps no texture placed
-    /// before it whose lifetime overlaps its own.
+    /// Places each transient that lives in the block, by its held lifetime, and keeps what the placement needs.
+    /// </summary>
+    private void PlaceAll()
+    {
+        // The longest lifetime first, then the biggest: the sand fills the glass around the stones. The number of each
+        // transient breaks a tie, so equal transients keep their order.
+        _placed.Clear();
+        _placed.AddRange(_named.Values);
+        _placed.Sort(ComparePlacement);
+        _placement = (0, uint.MaxValue);
+        for (int i = 0; i < _placed.Count; i++)
+        {
+            Transient transient = _placed[i];
+            transient.Offset = FindOffset(i);
+            _placement = (
+                Math.Max(_placement.Bytes, transient.Offset + transient.Requirements.size),
+                _placement.Types & transient.Requirements.memoryTypeBits
+            );
+        }
+
+        _isPlacementStale = false;
+    }
+
+    /// <summary>
+    /// The lowest offset, at the texture's alignment, where texture <paramref name="index"/> of the placement overlaps
+    /// no texture placed before it whose lifetime overlaps its own.
     /// </summary>
     private ulong FindOffset(int index)
     {
-        Transient transient = _asked[index];
+        Transient transient = _placed[index];
         ulong alignment = Math.Max(1, transient.Requirements.alignment);
         ulong size = transient.Requirements.size;
 
@@ -326,7 +381,9 @@ internal sealed class VulkanTransients(
         for (int candidate = -1; candidate < index; candidate++)
         {
             ulong offset =
-                candidate < 0 ? 0 : AlignUp(_offsets[candidate] + _asked[candidate].Requirements.size, alignment);
+                candidate < 0
+                    ? 0
+                    : AlignUp(_placed[candidate].Offset + _placed[candidate].Requirements.size, alignment);
             if (offset < best && Fits(index, offset, size))
                 best = offset;
         }
@@ -338,9 +395,9 @@ internal sealed class VulkanTransients(
     {
         for (int placed = 0; placed < index; placed++)
         {
-            ulong start = _offsets[placed];
-            ulong end = start + _asked[placed].Requirements.size;
-            if (IsOverlapping(_asked[placed], _asked[index]) && offset < end && start < offset + size)
+            ulong start = _placed[placed].Offset;
+            ulong end = start + _placed[placed].Requirements.size;
+            if (IsOverlapping(_placed[placed], _placed[index]) && offset < end && start < offset + size)
                 return false;
         }
 
@@ -462,12 +519,12 @@ internal sealed class VulkanTransients(
 
     /// <summary>
     /// Allocates a block of <paramref name="bytes"/> of a type in <paramref name="types"/>, at the largest alignment
-    /// of the frame's transients.
+    /// of the placed transients.
     /// </summary>
     private Result<VulkanMemoryBlock> AllocateBlock(ulong bytes, uint types)
     {
         ulong alignment = 1;
-        foreach (Transient transient in _asked)
+        foreach (Transient transient in _placed)
         {
             alignment = Math.Max(alignment, transient.Requirements.alignment);
         }
@@ -517,14 +574,15 @@ internal sealed class VulkanTransients(
     }
 
     /// <summary>
-    /// Places the frame's image of <paramref name="transient"/> at <paramref name="offset"/> of the block, unless it is
-    /// there already, and moves it to no access. False when the texture has no memory this frame.
+    /// Places the frame's image of <paramref name="transient"/> at its offset in the block, unless it is there already,
+    /// and moves it to no access. False when the texture has no memory this frame.
     /// </summary>
     /// <remarks>
     /// The old image is freed at once: only this frame used it, and its fence has signalled.
     /// </remarks>
-    private bool Bind(Transient transient, int frame, ulong offset)
+    private bool Bind(Transient transient, int frame)
     {
+        ulong offset = transient.Offset;
         uint id = transient.Ids[frame];
         if (_block is not { } block || textures[id] is not { } texture)
             return false;
@@ -556,25 +614,23 @@ internal sealed class VulkanTransients(
     }
 
     /// <summary>
-    /// Sets what the first use of texture <paramref name="index"/> waits for: the last uses of each texture that ends
+    /// Sets what the first use of <paramref name="transient"/> waits for: the last uses of each asked texture that ends
     /// before it begins, in memory that it shares.
     /// </summary>
-    private void SetAliasWait(int index, int frame)
+    private void SetAliasWait(Transient transient, int frame)
     {
-        Transient transient = _asked[index];
-        ulong start = _offsets[index];
+        ulong start = transient.Offset;
         ulong end = start + transient.Requirements.size;
         (VkPipelineStageFlags2 Stages, VkAccessFlags2 Access) wait = (
             VkPipelineStageFlags2.TopOfPipe,
             VkAccessFlags2.None
         );
-        for (int other = 0; other < _asked.Count; other++)
+        foreach (Transient other in _asked)
         {
-            ulong otherStart = _offsets[other];
-            ulong otherEnd = otherStart + _asked[other].Requirements.size;
-            bool isShared = otherStart < end && start < otherEnd;
-            if (isShared && _asked[other].Last < transient.First)
-                wait = (wait.Stages | _asked[other].LastUse.Stages, wait.Access | _asked[other].LastUse.Access);
+            ulong otherEnd = other.Offset + other.Requirements.size;
+            bool isShared = other.Offset < end && start < otherEnd;
+            if (isShared && other.HeldLast < transient.HeldFirst)
+                wait = (wait.Stages | other.LastUse.Stages, wait.Access | other.LastUse.Access);
         }
 
         if (textures[transient.Ids[frame]] is { } texture)
@@ -586,6 +642,7 @@ internal sealed class VulkanTransients(
     /// </summary>
     private void Destroy(Transient transient, List<Trash> trash)
     {
+        _isPlacementStale = true;
         foreach (uint id in transient.Ids)
         {
             if (id != 0 && textures.Remove(id) is { } removed)
@@ -594,11 +651,17 @@ internal sealed class VulkanTransients(
     }
 
     /// <summary>
-    /// One transient texture: its id and place for each frame in flight, and its lifetime in the frame being placed.
+    /// One transient texture: its id and place for each frame in flight, its lifetime in the frame being placed, and
+    /// its held lifetime.
     /// </summary>
-    private sealed class Transient(TextureDescription description)
+    private sealed class Transient(TextureDescription description, int number)
     {
         public TextureDescription Description { get; } = description;
+
+        /// <summary>
+        /// The order in which the transients were made.
+        /// </summary>
+        public int Number { get; } = number;
 
         public uint[] Ids { get; } = new uint[VulkanFrames.InFlight];
 
@@ -614,6 +677,21 @@ internal sealed class VulkanTransients(
         public int First { get; set; }
 
         public int Last { get; set; }
+
+        /// <summary>
+        /// The texture's offset in the block, from the last placement.
+        /// </summary>
+        public ulong Offset { get; set; }
+
+        /// <summary>
+        /// The first batch of the union of the texture's lifetimes since it was made.
+        /// </summary>
+        public int HeldFirst { get; set; } = int.MaxValue;
+
+        /// <summary>
+        /// The last batch of the union of the texture's lifetimes since it was made.
+        /// </summary>
+        public int HeldLast { get; set; } = -1;
 
         public (VkPipelineStageFlags2 Stages, VkAccessFlags2 Access) LastUse { get; set; }
     }

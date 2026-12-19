@@ -1,0 +1,145 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The samples' code, beside their .magic file: a gem of the project, as it holds an IGem (docs/GEMS.md, A project's
+       code is a gem). Its Run is Magic opening the samples headless. -->
+  <PropertyGroup>
+    <!-- Shown beside the gem as Magic starts it. -->
+    <Description>The samples' scripts and the day that the console holds.</Description>
+    <Version>1.0.0</Version>
+    <Authors>Konfus</Authors>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RunCommand>$(MagicBin)Magic</RunCommand>
+    <RunCommand Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(MagicBin)Magic.exe</RunCommand>
+    <RunArguments>open "$(MSBuildProjectDirectory)/Samples.magic" --headless true</RunArguments>
+    <RunWorkingDirectory>$(MagicRoot)</RunWorkingDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Built against, never copied: the code uses the Magic it runs in, and the scripting gem's copy of the scripts'
+         contract, which the samples list. -->
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+    <ProjectReference Include="$(MagicRoot)src/Gems/CSharpScripting/CSharpScripting.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Built before the sample so its Run has a Magic, and the gems it lists, to start; nothing of them is referenced
+         or copied. -->
+    <ProjectReference
+      Include="$(MagicRoot)src/Host/Magic.Host.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/SdlPlatform/SdlPlatform.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/VulkanGraphics/VulkanGraphics.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/SlangShaderCompiler/SlangShaderCompiler.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/ArchEcs/ArchEcs.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/AssimpModelImporter/AssimpModelImporter.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/SdlTextureImporter/SdlTextureImporter.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/ImGuiDebugUI/ImGuiDebugUI.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/DebugTools/DebugTools.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/DeferredRendering/DeferredRendering.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/GpuCulling/GpuCulling.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/LevelsOfDetail/LevelsOfDetail.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/ShadowMaps/ShadowMaps.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/Sky/Sky.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/PostProcessing/PostProcessing.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/PrefabImporter/PrefabImporter.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/DomainImporter/DomainImporter.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/SaveFiles/SaveFiles.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
+  </ItemGroup>
+</Project>

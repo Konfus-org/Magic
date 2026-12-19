@@ -156,15 +156,15 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
     {
         private readonly object _gate = new();
 
-        private readonly Dictionary<ISymbol, Creation> _owned = new(SymbolEqualityComparer.Default);
+        private readonly Dictionary<ISymbol, Creation> _owned = [with(SymbolEqualityComparer.Default)];
 
-        private readonly HashSet<ISymbol> _tracked = new(SymbolEqualityComparer.Default);
+        private readonly HashSet<ISymbol> _tracked = [with(SymbolEqualityComparer.Default)];
 
-        private readonly Dictionary<ISymbol, HashSet<ISymbol>> _disposedIn = new(SymbolEqualityComparer.Default);
+        private readonly Dictionary<ISymbol, HashSet<ISymbol>> _disposedIn = [with(SymbolEqualityComparer.Default)];
 
-        private readonly Dictionary<ISymbol, HashSet<ISymbol>> _calls = new(SymbolEqualityComparer.Default);
+        private readonly Dictionary<ISymbol, HashSet<ISymbol>> _calls = [with(SymbolEqualityComparer.Default)];
 
-        private readonly HashSet<ISymbol> _trackCallbackCalls = new(SymbolEqualityComparer.Default);
+        private readonly HashSet<ISymbol> _trackCallbackCalls = [with(SymbolEqualityComparer.Default)];
 
         private readonly bool _isMagicDisposable = types.IsMagicDisposable(type);
 
@@ -308,7 +308,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
         {
             if (!map.TryGetValue(key, out HashSet<T>? values))
             {
-                values = new HashSet<T>(SymbolEqualityComparer.Default);
+                values = [with(SymbolEqualityComparer.Default)];
                 map[key] = values;
             }
 

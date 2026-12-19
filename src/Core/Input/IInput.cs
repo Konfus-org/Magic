@@ -41,6 +41,16 @@ public interface IInput
     bool IsKeyboardTaken { get; set; }
 
     /// <summary>
+    /// Whether every control of every device reads as up and at zero, for each reader, the UI too. Set it while the
+    /// game must not move, such as while an error report captures.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Text"/> does not change. A control that is down when this changes gets no press and no release for
+    /// the change: it only reads as up, or as down again.
+    /// </remarks>
+    bool IsBlocked { get; set; }
+
+    /// <summary>
     /// The state of a control, combined over every device that has it.
     /// </summary>
     /// <remarks>

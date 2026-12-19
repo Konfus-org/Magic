@@ -63,12 +63,6 @@ internal static class DeferredDebugViews
             "The light that each surface gives off."
         ),
         CreateShaded(
-            "Unlit",
-            SurfaceDebugView.Unlit,
-            OutputMode.Display,
-            "The base colour with the light that each surface gives off, with no other light."
-        ),
-        CreateShaded(
             "LightingOnly",
             SurfaceDebugView.LightingOnly,
             null,

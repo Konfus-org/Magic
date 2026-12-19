@@ -13,18 +13,19 @@
 // - A rect light takes its shadow from the LocalLightVisibility image, as a point light does. Bevy's rect light has no
 //   shadow, so this is Magic's own.
 // - The sky's diffuse light is scaled by how much of the sky the point sees.
-// - A gem's light of the reflections (ReflectionLight.cs) replaces the sky's specular light on smooth surfaces. The
-//   sky occlusion does not dim it, as it holds what covers the sky. Each surface follows its reflection through the
-//   distances of that light (ReflectionTrace.slang), and keeps the sky's light where the path is hidden.
+// - Where the point does not see the sky, the sky's specular light gives way to the room light fill (FILL_BELOW).
+//   Where a reflection probe reaches and sees the point, the specular light gives way to the probe's
+//   (get_probe_specular).
 // - The view, the lights and the features are passed in, as Magic reads them from the heap.
 module "DeferredRendering/PbrFunctions";
 import Core.Heap;
+import Core.Math;
+import Core.Pass;
 import Surface.MaterialSurface;
 import View.View;
 import DeferredRendering.Lights;
 import DeferredRendering.PbrLighting;
 import DeferredRendering.EnvironmentLight;
-import DeferredRendering.ReflectionTrace;
 import DeferredRendering.LightVisibility;
 import DeferredRendering.Transmission;
 
@@ -64,15 +65,34 @@ public struct LightingFeatures
     public ImageRef local_light_visibility;
     // The ambient occlusion of each surface (the SurfaceOcclusion image, SurfaceImages.cs).
     public ImageRef surface_occlusion;
-    // The light of the reflections of smooth surfaces, and the perceptual roughness at which it starts to fade into
-    // the sky's and at which it is gone (ReflectionLight.cs).
-    public EnvironmentMapRef reflections;
-    // The distances to what that light shows, and the point that they are from (ReflectionTrace.slang).
-    public TextureRef reflections_distances;
-    public float3 reflections_centre;
-    public float reflections_fade_roughness;
-    public float reflections_max_roughness;
+    // The mean light of the view's picture in the frames before, in nits: texel 0 of its top half, texel 1 of its
+    // bottom half (RoomLight.slang). Id 0 while it holds none.
+    public TextureRef room_light;
+    // The reflection probes of the view: the heap id of its GpuReflectionProbes, 0 for none.
+    public uint reflection_probes;
 }
+
+// The twin of GpuReflectionProbe in ReflectionProbes.cs: a probe's place, reach and cubes.
+public struct GpuReflectionProbe
+{
+    // The point that the cubes were drawn from.
+    public float3 centre;
+    // The metres from the centre that the probe's light reaches.
+    public float radius;
+    // The metres inside the radius over which the probe's light fades into the light behind it.
+    public float blend;
+    // The constants of the probe's filtered light (EnvironmentLight.slang).
+    public uint environment;
+    // The heap id of the distance cube: the metres from the centre to the surface that each texel sees, with the faces
+    // side by side in the order of dir_to_cube_uv.
+    public uint distance;
+    // Texels along an edge of a face of the distance cube.
+    public uint face_size;
+}
+
+// The twin of GpuReflectionProbes.MaxCount in ReflectionProbes.cs: the rows of a view's GpuReflectionProbes, nearest
+// the camera first. The first probe whose environment is 0 ends the list.
+static const uint MAX_REFLECTION_PROBES = 8u;
 
 public float3 calculate_view(GpuView view, float4 world_position, bool is_orthographic)
 {
@@ -106,6 +126,152 @@ public float3 calculate_F0(float3 base_color, float metallic, float3 reflectance
 // that a camera's light meter is set to.
 static const float MEAN_ALBEDO = 0.18;
 
+// The room light fill's scale, before the first measure of the room light, where a reflection points down, to a
+// floor, and up, to a ceiling: a room is lit from its windows and its floor, so its ceiling is the darker. The two
+// meet at a soft horizon of FILL_HORIZON in the y of the reflection, so a smooth surface shows a floor and a ceiling.
+static const float FILL_BELOW = 1.4;
+static const float FILL_ABOVE = 0.6;
+static const float FILL_HORIZON = 0.15;
+
+// The part of the room light fill below the horizon that a surface facing straight down loses: the ground under it is
+// in its own shade.
+static const float FILL_UNDER = 0.6;
+
+// The least part of the room light fill that the shade under a surface leaves: light from all around still reaches
+// the ground near a ball, so its reflection is dim, not black.
+static const float FILL_UNDER_LEAST = 0.35;
+
+// The power of the room light fill's glow towards a point or spot light: the walls near a lamp are the brightest
+// part of a room that the lamp lights.
+static const float FILL_GLOW_POWER = 4.0;
+
+// The four texels of a probe's distance cube round a direction, from one gather, with their bilinear weights.
+struct ProbeTexels
+{
+    // The metres from the centre to the surface that each texel sees.
+    float4 distances;
+    float4 weights;
+}
+
+// The texels of the distance cube round dir. The position stays half a texel inside the face, so the gather does not
+// reach the next face of the cube.
+ProbeTexels gather_probe_texels(GpuReflectionProbe probe, TextureRef distance, SamplerRef sampler, float3 dir)
+{
+    CubeUV cube_uv = dir_to_cube_uv(dir);
+    float size = float(probe.face_size);
+    float2 position = clamp(cube_uv.uv * size, float2(0.5), float2(size - 0.5));
+    float2 uv = float2((float(cube_uv.face) * size + position.x) / (6.0 * size), position.y / size);
+    float2 part = frac(position - 0.5);
+    ProbeTexels texels;
+    texels.distances = distance.GatherRed(sampler, uv);
+    // The order of GatherRed: x the lower left, y the lower right, z the upper right and w the upper left texel.
+    texels.weights = float4(
+        (1.0 - part.x) * part.y, part.x * part.y, part.x * (1.0 - part.y), (1.0 - part.x) * (1.0 - part.y));
+    return texels;
+}
+
+// The metres from a probe's centre to the surface that the probe sees in the direction dir, by the bilinear weights of
+// the texels round dir, so a flat surface stays flat between the texels.
+float get_probe_distance(GpuReflectionProbe probe, TextureRef distance, SamplerRef sampler, float3 dir)
+{
+    ProbeTexels texels = gather_probe_texels(probe, distance, sampler, dir);
+    return dot(texels.distances, texels.weights);
+}
+
+// The part of the surface at `offset` from a probe's centre, with the normal N, that the probe sees, from 0 to 1: the
+// test of a shadow map against the distance cube. A texel of the cube spans at most 2 / face_size of the distance
+// across, at the middle of a face. The point moves out along its normal by that footprint, and passes where it is no
+// farther than the cube's surface plus the footprint, so a surface does not shade itself. The four texels round the
+// point give their tests by their bilinear weights, so the edge of the sight is as soft as a texel.
+float get_probe_sight(GpuReflectionProbe probe, TextureRef distance, SamplerRef sampler, float3 offset, float3 N)
+{
+    float footprint = length(offset) * 2.0 / float(probe.face_size);
+    float3 moved = offset + N * footprint;
+    float reach = length(moved);
+    ProbeTexels texels = gather_probe_texels(probe, distance, sampler, moved / reach);
+    return dot(select(float4(reach) <= texels.distances + footprint, float4(1.0), float4(0.0)), texels.weights);
+}
+
+// The direction from a probe's centre in which the reflection R from `offset` meets the room, from one read of the
+// distance cube. The room is taken as the sphere round the centre at the distance that the cube sees along R, and the
+// map is read at the point of the reflection nearest that sphere: where it meets the sphere, or, from a point outside
+// the sphere, where the reflection comes nearest the centre, or the point itself when the reflection goes away from the
+// centre. That point moves smoothly with the surface, so a smooth surface shows no seam where it leaves the sphere. A
+// wall is where the sphere is, so a smooth surface shows the walls in their place. A thing nearer the probe than the
+// walls behind it is less exactly in its place.
+float3 get_probe_direction(GpuReflectionProbe probe, TextureRef distance, SamplerRef sampler, float3 offset, float3 R)
+{
+    float room = get_probe_distance(probe, distance, sampler, R);
+    float b = dot(offset, R);
+    float c = dot(offset, offset) - room * room;
+    float along = max(-b + sqrt(max(b * b - c, 0.0)), 0.0);
+    return normalize(offset + R * along);
+}
+
+// Magic: the specular light of the reflection probes that reach P and see it, over `behind`, the specular light that a
+// surface takes where no probe reaches. A probe gives no diffuse light: it informs reflections only. Each probe's
+// weight is its fade at its radius times its sight of P (get_probe_sight). Where the weights of the probes sum to more
+// than 1, they are scaled to 1; what they leave of 1 goes to `behind`. The map is read in the direction of
+// get_probe_direction.
+float3 get_probe_specular(uint id, LightingInput input, float3 irradiance_N, float3 behind)
+{
+    // Each probe is read as a row on its own, so the compiler keeps no array of the probes.
+    ArrayRef<GpuReflectionProbe> probes = { id };
+    float3 P = input.P;
+    float3 N = input.layers[LAYER_BASE].N;
+    float3 R = input.layers[LAYER_BASE].R;
+    float3 specular = float3(0.0);
+    float total = 0.0;
+    for (uint i = 0u; i < MAX_REFLECTION_PROBES; i++)
+    {
+        GpuReflectionProbe probe = probes[i];
+        if (probe.environment == 0u)
+            break;
+
+        float3 offset = P - probe.centre;
+        float reach = length(offset);
+        if (reach >= probe.radius)
+            continue;
+
+        float fade = probe.blend > 0.0 ? saturate((probe.radius - reach) / probe.blend) : 1.0;
+        TextureRef distance = { probe.distance };
+        SamplerRef sampler = LoadConstants<EnvironmentLightConstants>(probe.environment).environment_map_sampler;
+        float weight = fade * get_probe_sight(probe, distance, sampler, offset, N);
+        if (weight <= 0.0)
+            continue;
+
+        LightingInput corrected = input;
+        corrected.layers[LAYER_BASE].R = get_probe_direction(probe, distance, sampler, offset, R);
+        EnvironmentMapRef environment = { probe.environment };
+        specular += environment_map_light(environment, corrected, irradiance_N).specular * weight;
+        total += weight;
+    }
+
+    if (total > 1.0)
+        return specular / total;
+
+    return specular + behind * (1.0 - total);
+}
+
+// The light that a point or spot light gives a white surface around a point, as point_light gives it with a normal
+// towards the light and Burley's 1 / pi, half of it for the surfaces that face away: what the room light fill takes of
+// the lamp there.
+float3 get_fill_lamp(GpuLight light, float3 P)
+{
+    float3 to_light = light.position_radius.xyz - P;
+    float distance_square = max(dot(to_light, to_light), 0.0001);
+    return light.color_inverse_square_range.rgb
+        * getDistanceAttenuation(distance_square, light.color_inverse_square_range.w) * 0.5 / Pi;
+}
+
+// The scale of a lamp's light in the room light fill in the direction R: a lobe of ((1 + R.L) / 2)^n times (n + 1) / 2,
+// whose mean over all directions is 1, so the glow moves the light towards the lamp and keeps its sum.
+float get_fill_glow(GpuLight light, float3 P, float3 R)
+{
+    float3 L = normalize(light.position_radius.xyz - P);
+    return pow(0.5 + 0.5 * dot(R, L), FILL_GLOW_POWER) * (FILL_GLOW_POWER + 1.0) * 0.5;
+}
+
 // The ambient light and its floor at a point, in nits for each channel.
 public struct Ambient
 {
@@ -132,44 +298,6 @@ public float3 get_environment_visibility(LightingFeatures features, PbrInput in)
     return features.environment_visibility.Load(uint2(in.frag_coord.xy), in.layer).rgb;
 }
 
-// The part of the light of the reflections that reaches the surface of a fragment: what the screen-space reflections
-// leave of it, which the sky occlusion does not dim (the alpha of the EnvironmentVisibility image).
-float get_reflections_visibility(LightingFeatures features, PbrInput in)
-{
-    return features.environment_visibility.Load(uint2(in.frag_coord.xy), in.layer).a;
-}
-
-// The weight of the light of the reflections at a perceptual roughness: 1 up to the roughness at which it starts to
-// fade, 0 from the roughness at which it is gone, and 0 when no gem makes it.
-float get_reflections_weight(LightingFeatures features, float perceptual_roughness)
-{
-    if (features.reflections.id == 0u)
-        return 0.0;
-
-    float fade = features.reflections_max_roughness - features.reflections_fade_roughness;
-    if (fade <= 0.0)
-        return step(perceptual_roughness, features.reflections_max_roughness);
-
-    return saturate((features.reflections_max_roughness - perceptual_roughness) / fade);
-}
-
-// The specular light of the reflections that a surface takes from a source, times the source's weight.
-float3 get_reflected_light(LightingFeatures features, LightingInput input, ReflectionSource source)
-{
-    if (source.weight <= 0.0)
-        return float3(0.0);
-
-    // The light is filtered for the cone of a reflection at its centre. The cone from the surface is as wide at what it
-    // meets as one from the centre whose angle is smaller by the ratio of the distances. The angle goes by the square
-    // of the perceptual roughness. Lagarde and de Rousiers 2014, "Moving Frostbite to Physically Based Rendering 3.0",
-    // 4.9.5, scales the roughness by the same ratio.
-    LightingInput source_input = input;
-    source_input.layers[LAYER_BASE].N = source.direction;
-    source_input.layers[LAYER_BASE].R = source.direction;
-    source_input.layers[LAYER_BASE].perceptual_roughness *= FILTER_ROUGHNESS_SCALE * sqrt(source.distance_ratio);
-    return environment_map_light(features.reflections, source_input, source.direction).specular * source.weight;
-}
-
 // What a white diffuse surface reflects at a fragment of the light that reaches it indirectly: the indirect diffuse
 // terms of apply_pbr_lighting with a diffuse colour of 1, which the IndirectDiffuse debug view shows.
 public float3 indirect_diffuse_light(GpuView view, GpuLights lights, LightingFeatures features, PbrInput in)
@@ -191,9 +319,11 @@ public float3 indirect_diffuse_light(GpuView view, GpuLights lights, LightingFea
     lighting_input.F_ab = F_AB(1.0, NdotV);
 
     float3 light = float3(0.0);
-    EnvironmentMapLight environment_light = environment_map_light(features.environment, lighting_input, normalize(in.N + in.bent_normal));
+    float3 irradiance_N = normalize(in.N + in.bent_normal);
+    EnvironmentMapLight environment_light = environment_map_light(features.environment, lighting_input, irradiance_N);
     float3 environment_visibility = get_environment_visibility(features, in);
-    light += environment_light.diffuse * in.diffuse_occlusion * environment_visibility.r;
+    environment_light.diffuse *= environment_visibility.r;
+    light += environment_light.diffuse * in.diffuse_occlusion;
     Ambient ambient = get_ambient(lights, features, in);
     light += EnvBRDFApprox(white, F_AB(1.0, NdotV)) * ambient.color * in.diffuse_occlusion;
     light = max(light, ambient.floor * in.diffuse_occlusion);
@@ -284,6 +414,12 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     float4 local_shadows = features.local_light_visibility.Load(pixel, in.layer);
     uint shadow_channel = 0u;
 
+    // The light that the point and spot lights give the room light fill, in the direction of the reflection, and the
+    // light of those lamps around the point with and without their shadows.
+    float3 fill_glow = float3(0.0);
+    float3 lamps = float3(0.0);
+    float3 lamps_shadowed = float3(0.0);
+
     // Point lights, then spot lights (direct)
     for (uint i = clusterable_object_index_ranges.first_point_light_index_offset;
          i < clusterable_object_index_ranges.first_rect_light_index_offset;
@@ -293,6 +429,11 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         GpuLight light = lights.clustered_lights[light_id];
 
         uint channel = takes_shadow_channel(light, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
+        float shadow = channel < LOCAL_SHADOW_CHANNELS ? local_shadows[channel] : 1.0;
+        float3 lamp = get_fill_lamp(light, in.world_position.xyz);
+        fill_glow += lamp * get_fill_glow(light, in.world_position.xyz, R) * shadow;
+        lamps += lamp;
+        lamps_shadowed += lamp * shadow;
         float3 light_contrib;
         if (i < clusterable_object_index_ranges.first_spot_light_index_offset)
             light_contrib = point_light(light, lighting_input, true);
@@ -301,7 +442,6 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         if (!any(light_contrib > 0.0))
             continue;
 
-        float shadow = channel < LOCAL_SHADOW_CHANNELS ? local_shadows[channel] : 1.0;
         direct_light += light_contrib * shadow;
     }
 
@@ -326,8 +466,8 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         direct_light += light_contrib * shadow;
     }
 
-    // The directional light (direct): the world has one at most (MAX_DIRECTIONAL_LIGHTS). Its shadow, of its map and
-    // its contact shadows, is the DirectionalVisibility image.
+    // The directional light (direct): the world has one at most (MAX_DIRECTIONAL_LIGHTS). Its shadow, of its map, is
+    // the DirectionalVisibility image.
     if (lights.n_directional_lights > 0u)
     {
         float directional_visibility = features.directional_visibility.Load(pixel, in.layer).r;
@@ -361,56 +501,51 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
 
     // Environment map light (indirect)
     // The sky's diffuse light comes in along normalize(N + bent normal), as XeGTAO's sample's evaluateIBL reads it.
-    EnvironmentMapLight environment_light = environment_map_light(features.environment, lighting_input, normalize(in.N + in.bent_normal));
+    float3 irradiance_N = normalize(in.N + in.bent_normal);
+    EnvironmentMapLight environment_light = environment_map_light(features.environment, lighting_input, irradiance_N);
     float3 environment_visibility = get_environment_visibility(features, in);
-
-    indirect_diffuse += environment_light.diffuse * diffuse_occlusion * environment_visibility.r;
-    // Magic: Bevy leaves the specular part to its SSR shader where the reflections cover the roughness. Here the
-    // specular channel of the EnvironmentVisibility image holds what the reflections leave of the sky, so the light
-    // adds it for every surface.
-    float3 environment_specular = environment_light.specular * environment_visibility.g;
 
     Ambient ambient = get_ambient(lights, features, in);
     float3 specular_ambient = EnvBRDFApprox(F0, F_ab);
     float ambient_specular_occlusion = saturate(dot(F0, float3(50.0 * 0.33)));
 
-    // Magic: on a smooth surface, the light of the reflections replaces the sky's specular light by its weight. The
-    // ambient occlusion's specular occlusion dims both: the reflections come from one point, so they do not hold the
-    // contacts of each surface. It leaves a surface as smooth as a mirror as it is (SpecularAO_Cones).
-    float reflections_weight = get_reflections_weight(features, perceptual_roughness);
-    float reflections_visibility = get_reflections_visibility(features, in);
-    if (reflections_weight > 0.0 && reflections_visibility > 0.0)
+    // Magic: the room light fill. Where the point does not see the sky, a smooth surface reflects the room in place of
+    // the sky: the mean light of what the view showed in the frames before, of its top half above the horizon and of
+    // its bottom half below it, and a glow of the colour of each point and spot light towards it. So a smooth surface
+    // in a closed room shows the colour, the brightness and the lamps of the room. Before the first measure, the room
+    // is the ambient floor on a surface of a mean colour. Bevy leaves the specular part to its SSR shader; here every
+    // surface takes it.
+    float above = smoothstep(-FILL_HORIZON, FILL_HORIZON, R.y);
+    float3 room = ambient.floor * MEAN_ALBEDO * lerp(FILL_BELOW, FILL_ABOVE, above);
+    if (features.room_light.id != 0u)
     {
-        // Where the light does not know what the surface reflects, the surface keeps the sky's light, which the sky
-        // occlusion dims. It is at least what the ambient floor leaves on a surface of a mean colour, so a smooth
-        // surface in a closed room is not black.
-        float3 floor_specular = specular_ambient * ambient_specular_occlusion * ambient.floor * MEAN_ALBEDO;
-        float3 unknown_specular = max(environment_specular, floor_specular * reflections_visibility);
-
-        float3 direction = normalize(radiance_sample_direction(in.N, R, roughness));
-        float3 reflections_specular = float3(0.0);
-        uint paths = in.layer == 0u ? SOLID_PATHS : LAYER_PATHS;
-        for (uint i = 0u; i < paths; i++)
-        {
-            ReflectionPath path = TraceReflection(
-                features.reflections_distances,
-                features.reflections_centre,
-                in.world_position.xyz,
-                in.N,
-                direction,
-                roughness,
-                in.frag_coord.xy,
-                view.frame_count * paths + i);
-            float3 known_specular = get_reflected_light(features, lighting_input, path.met)
-                + get_reflected_light(features, lighting_input, path.beside);
-            reflections_specular += known_specular * reflections_visibility
-                + unknown_specular * (1.0 - path.met.weight - path.beside.weight);
-        }
-
-        environment_specular = lerp(environment_specular, reflections_specular / float(paths), reflections_weight);
+        float3 room_above = features.room_light.Load(uint2(0u, 0u), 0u).rgb;
+        float3 room_below = features.room_light.Load(uint2(1u, 0u), 0u).rgb;
+        room = lerp(room_below, room_above, above);
     }
-
-    indirect_light += environment_specular * specular_occlusion;
+    // A shadow of a lamp darkens the room light by the lamp's part of the light around the point, on a surface of a
+    // mean colour. So a smooth surface shows the shadow that a lamp casts on it, as a rough one does.
+    float3 lit = room + lamps * MEAN_ALBEDO;
+    room *= (room + lamps_shadowed * MEAN_ALBEDO) / max(lit, float3(0.0001));
+    room += fill_glow * MEAN_ALBEDO;
+    // A surface that faces down reflects the ground under it, which the surface itself shades, as under a ball: the
+    // fill loses most of the room below the horizon there, and takes the ambient occlusion, which is darkest where the
+    // surface meets the ground. Both follow the surface's own normal, so they gather at the bottom, where it faces
+    // down.
+    float down = saturate(-in.N.y);
+    float3 under = (1.0 - FILL_UNDER * down * (1.0 - above)) * lerp(float3(1.0), diffuse_occlusion, down);
+    under = max(under, float3(FILL_UNDER_LEAST));
+    float3 fill = specular_ambient * ambient_specular_occlusion * room * under;
+    EnvironmentMapLight environment;
+    environment.diffuse = environment_light.diffuse * environment_visibility.r;
+    environment.specular = lerp(fill, environment_light.specular, environment_visibility.g);
+    // Magic: where a reflection probe reaches and sees the surface, the probe's specular light, which holds what covers
+    // the sky, so the sky's visibility does not dim it.
+    if (features.reflection_probes != 0u)
+        environment.specular = get_probe_specular(features.reflection_probes, lighting_input, irradiance_N,
+            environment.specular);
+    indirect_diffuse += environment.diffuse * diffuse_occlusion;
+    indirect_light += environment.specular * specular_occlusion;
 
     // Ambient light: Bevy's ambient_light, which it adds to the environment map light. Unlike Bevy's, it keeps its
     // diffuse part apart, which the ambient floor counts. No real world material has specular values under 0.02, so
@@ -462,7 +597,10 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         transmissive_environment_light_input.F_ab = float2(0.1);
 
         EnvironmentMapLight transmitted_environment_light = environment_map_light(features.environment, transmissive_environment_light_input, -in.N);
-        transmitted_light += transmitted_environment_light.diffuse * diffuse_transmissive_color * environment_visibility.b;
+        // Magic: the sky light that reaches the back of a leaf goes through the same crown as the light that reaches
+        // its front, so it takes the same diffuse occlusion as the reflected sky light. Bevy leaves it unoccluded.
+        transmitted_light += transmitted_environment_light.diffuse * diffuse_transmissive_color
+            * environment_visibility.b * diffuse_occlusion;
         specular_transmitted_environment_light = transmitted_environment_light.specular * specular_transmissive_color * environment_visibility.b;
     }
 

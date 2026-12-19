@@ -69,7 +69,7 @@ public sealed class GemRegistryTests
 
         using Assemblies assemblies = new(_files);
 
-        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Lender", "Borrower"], []);
+        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Lender", "Borrower"], null, []);
 
         // The class of a gem is its first part, so the lender has its class and its one property.
         RegisteredGem lending = gems.Single(gem => gem.Name == "Lender");
@@ -85,7 +85,7 @@ public sealed class GemRegistryTests
 
         using Assemblies assemblies = new(_files);
 
-        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Borrower", "Lender"], []);
+        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Borrower", "Lender"], null, []);
 
         Assert.Equal(["Lender", "Borrower"], gems.ConvertAll(gem => gem.Name));
     }
@@ -99,7 +99,7 @@ public sealed class GemRegistryTests
 
         using Assemblies assemblies = new(_files);
 
-        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Orphan"], []);
+        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Orphan"], null, []);
         listening.Dispose();
 
         Assert.Empty(gems);
@@ -119,7 +119,7 @@ public sealed class GemRegistryTests
 
         using Assemblies assemblies = new(_files);
 
-        RegisteredGem gem = Assert.Single(GemRegistry.Register(assemblies, _files, ["Parted"], services));
+        RegisteredGem gem = Assert.Single(GemRegistry.Register(assemblies, _files, ["Parted"], null, services));
 
         using ServiceProvider provider = services.BuildServiceProvider();
         object? part = Assert.Single(gem.Parts).GetValue(provider.GetRequiredService(gem.Type));

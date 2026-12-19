@@ -40,8 +40,11 @@ public sealed class RenderGraph
 
     private const string NoProvider = "there is no GPU provider.";
 
-    // This view's passes in stage order, and in the order recorded inside a stage.
+    // This view's passes in the order recorded. SortPasses puts them in stage order when the view ends.
     private readonly List<GpuPass> _passes = [];
+
+    // The sort key of each pass of _passes: its stage's order, then the order recorded.
+    private readonly List<long> _passKeys = [];
 
     // The uses of the frame's passes. The open pass's uses start at _openUses.
     private readonly FrameList<GpuUse> _uses = new();
@@ -73,7 +76,10 @@ public sealed class RenderGraph
 
     private readonly FrameList<GpuResource> _linked = new();
 
-    private GpuPass? _pass;
+    // The open pass, while _isPassOpen. A plain field, not a nullable one: each read of a nullable copied the pass.
+    private GpuPass _pass;
+
+    private bool _isPassOpen;
 
     private int _openUses;
 
@@ -590,6 +596,7 @@ public sealed class RenderGraph
     internal void OrderPasses()
     {
         EndOpenPass();
+        SortPasses();
         if (_images.Count > 0)
             ResolveImages();
 
@@ -604,17 +611,9 @@ public sealed class RenderGraph
     internal void EndPass()
     {
         ThrowIfNotInPass();
-        GpuPass pass = _pass.GetValueOrDefault();
-        WarnIfWritesNothing(pass);
-
-        // The pass goes after the last pass of its stage or of an earlier stage, so the passes stay in stage order.
-        int at = _passes.Count;
-        while (at > 0 && _passes[at - 1].Stage.Order > pass.Stage.Order)
-        {
-            at--;
-        }
-
-        InsertPass(at);
+        WarnIfWritesNothing(_pass);
+        _passKeys.Add(((long)_pass.Stage.Order << 32) | (uint)_passes.Count);
+        InsertPass(_passes.Count);
     }
 
     // Records the copy of what GpuResources staged into the buffer, in a transfer of the stage that prepares.
@@ -715,13 +714,13 @@ public sealed class RenderGraph
     // Leaves out the open compute or draw pass of a gem that threw. Its failure is already told.
     internal void LeaveOutOpenPass()
     {
-        if (_pass is not { Kind: not GpuPassKind.Transfer })
+        if (!_isPassOpen || _pass.Kind == GpuPassKind.Transfer)
             return;
 
         _uses.RemoveFrom(_openUses);
         _commands.RemoveFrom(_openCommands);
         _imageUses.RemoveFrom(_openImageUses);
-        _pass = null;
+        _isPassOpen = false;
     }
 
     private static GpuUse GetUse(GpuResource resource, GpuAccess access, int level = -1) =>
@@ -921,23 +920,31 @@ public sealed class RenderGraph
     {
         EndOpenPass();
         _pass = pass;
+        _isPassOpen = true;
     }
 
     // Ends the open transfer pass, or leaves out a compute or draw pass that a gem never ended.
     private void EndOpenPass()
     {
-        if (_pass is not { } open)
+        if (!_isPassOpen)
             return;
 
-        if (open.Kind == GpuPassKind.Transfer)
+        if (_pass.Kind == GpuPassKind.Transfer)
         {
             EndPass();
             return;
         }
 
         // The gem forgot to end the pass: the other gems' passes still draw.
-        Log.Error($"The pass {open.Name} was never ended, so it is left out of the frame.");
+        Log.Error($"The pass {_pass.Name} was never ended, so it is left out of the frame.");
         LeaveOutOpenPass();
+    }
+
+    // Puts this view's passes in stage order, and in the order recorded inside a stage.
+    private void SortPasses()
+    {
+        CollectionsMarshal.AsSpan(_passKeys).Sort(CollectionsMarshal.AsSpan(_passes));
+        _passKeys.Clear();
     }
 
     // Inserts the open pass, with its uses and commands, at index at of this view's passes.
@@ -945,7 +952,7 @@ public sealed class RenderGraph
     {
         _passes.Insert(
             at,
-            _pass.GetValueOrDefault() with
+            _pass with
             {
                 Uses = _uses.GetFrom(_openUses),
                 Commands = _commands.GetFrom(_openCommands),
@@ -955,14 +962,14 @@ public sealed class RenderGraph
         _openUses = _uses.Count;
         _openCommands = _commands.Count;
         _openImageUses = _imageUses.Count;
-        _pass = null;
+        _isPassOpen = false;
     }
 
     // A pass's barriers come before all its commands, so a use that conflicts with the open pass starts a new one.
     private void UseInTransfer(in GpuUse use, RenderStage stage)
     {
         bool isUsedOtherwise = false;
-        if (_pass is { Kind: GpuPassKind.Transfer })
+        if (_isPassOpen && _pass.Kind == GpuPassKind.Transfer)
         {
             foreach (GpuUse held in _uses.GetFrom(_openUses).Span)
             {
@@ -978,7 +985,7 @@ public sealed class RenderGraph
         if (isUsedOtherwise)
             EndPass();
 
-        if (_pass is not { Kind: GpuPassKind.Transfer } open || open.Stage != stage)
+        if (!_isPassOpen || _pass.Kind != GpuPassKind.Transfer || _pass.Stage != stage)
             Begin(new() { Name = "Transfers", Stage = stage });
 
         AddUse(use);
@@ -1027,7 +1034,7 @@ public sealed class RenderGraph
 
     private void ThrowIfNotInPass()
     {
-        if (_pass is null)
+        if (!_isPassOpen)
             throw new InvalidOperationException("No pass has begun.");
     }
 

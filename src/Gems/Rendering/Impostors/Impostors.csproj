@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/Impostors/Impostors.dll when a project lists Impostors. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>Octahedral impostors, ported from Godot-Octahedral-Impostors: it bakes the views of each mesh that many instances draw into atlases on the GPU, and draws an instance far away as a quad that blends the three views nearest its camera, lit and shadowed as a mesh.</Description>
+    <Description>Octahedral impostors, ported from Godot-Octahedral-Impostors: it bakes the views of each mesh that many instances draw into atlases on the GPU, and draws an instance far away as a quad turned to its camera that shows one view, lit and shadowed as a mesh.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->

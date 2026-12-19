@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -25,7 +26,7 @@ public sealed class Exporter : IAssetExporter<Prefab>
 
     internal Exporter(Assets assets) => _assets = assets;
 
-    public string Extension => ".prefab";
+    public ImmutableArray<string> Extensions { get; } = [".prefab", ".chunk", ".global"];
 
     public async Task<Result<ReadOnlyMemory<byte>>> ExportAsync(
         Prefab asset,

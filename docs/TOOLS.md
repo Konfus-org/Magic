@@ -143,9 +143,16 @@ options: `Get-Help tools/Scripts/FrameBudget.ps1 -Full`.
 
 The script does not read the `domain` field of a view: its views are in the domain that the project opens first.
 
+The run opens a 1920x1080 window on display 1, as `Run.ps1` does. A window that the system composes stalls the GPU
+for about 3.5 ms about 15 times a second, in whatever pass runs then. This sets the 99th percentile. Only full screen
+on a display that the GPU of the run drives has no such stalls (`-Display`, `-Mode Fullscreen`). Full screen takes
+the size of the display: set `TemporalAntiAliasing.Upscaling` to keep the pixels that the views draw near those of
+the window. On the RTX 3070 Ti laptop, display 0 is the monitor that the NVIDIA GPU drives, and the AMD GPU drives the
+laptop panel.
+
 ## Templates
 
-`tools/VS Templates/` holds the `dotnet new` templates for a gem and a sample project. Each template is a project in
+`tools/VS Templates/` holds the `dotnet new` templates for a gem and a project. Each template is a project in
 the solution, so a template that does not compile fails the build. To install the templates, run
 `tools/VS Templates/InstallTemplates.ps1`. Run it again after a template changes.
 
@@ -166,13 +173,19 @@ Magic new gem Foo -o src/Gems/Foo --native foo --repository https://github.com/e
 
 For other metadata of the `NativeLibrary` item, such as `Url`, `Unbound` or `Language`, edit the csproj.
 
-### Make a sample project
+### Make a project
 
-1. From the root of the repository, run `Magic new project Foo -o samples/Foo`.
-2. Run `dotnet sln src/Magic.slnx add samples/Foo/Samples.Foo.csproj --solution-folder Samples/Foo`.
-3. In `src/Magic.slnx`, add `<File Path="../samples/Foo/Foo.magic" />` to the `/Samples/Foo/` folder.
+1. Outside `samples/`, run `Magic new project Foo -o <folder>/Foo`.
 
 The new `Foo.magic` lists no gems. `Project` in `src/Core/Projects/Project.cs` has each key that the file can hold.
+
+The samples are one project, `samples/Samples.magic`. To add a sample, add a domain to it:
+
+1. Make the folder `samples/Domains/Foo/`, with `Foo.domain` that holds `{}` and a `globals.global` with the domain's
+   entities.
+2. Open the samples, and type `import samples/Domains/Foo/Foo.domain` and `import samples/Domains/Foo/globals.global`.
+   Each file gets its `.meta` with a new id.
+3. Type `open Foo`.
 
 ## Analyzers
 

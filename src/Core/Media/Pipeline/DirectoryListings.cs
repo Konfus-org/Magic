@@ -17,7 +17,10 @@ internal sealed class DirectoryListings(IFileSystem files)
 {
     private readonly Lock _gate = new();
 
-    private readonly Dictionary<string, ImmutableArray<IndexedFile>> _listings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ImmutableArray<IndexedFile>> _listings =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+    ];
 
     /// <summary>
     /// Reads <paramref name="directory"/> and keeps it, replacing what was kept for it.
@@ -97,7 +100,11 @@ internal sealed class DirectoryListings(IFileSystem files)
         if (paths.Contains(path))
             return true;
 
-        for (int slash = path.LastIndexOf('/'); slash > 0; slash = path.LastIndexOf('/', slash - 1))
+        for (
+            int slash = path.LastIndexOf('/', StringComparison.Ordinal);
+            slash > 0;
+            slash = path.LastIndexOf('/', slash - 1, StringComparison.Ordinal)
+        )
         {
             if (paths.Contains(path[..slash]))
                 return true;

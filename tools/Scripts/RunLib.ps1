@@ -18,6 +18,53 @@ function Get-MagicPath([string] $Configuration = 'Debug') {
     return $magic
 }
 
+# Makes each Magic that the script starts after this call write a minidump to Logs/Magic_<process id>.dmp beside
+# $Magic, when it ends with a fault in native code. .NET cannot catch such a fault, so Magic writes no crash file for
+# it. The dump holds the stack of each thread and the memory that the stacks point to.
+function Set-CrashDump([string] $Magic) {
+    $env:DOTNET_DbgEnableMiniDump = '1'
+    $env:DOTNET_DbgMiniDumpType = '2'
+    $env:DOTNET_DbgMiniDumpName = Join-Path (Join-Path (Split-Path -Parent $Magic) 'Logs') 'Magic_%p.dmp'
+}
+
+# Writes Logs/<time>.crash beside $Magic when $Code is a fault in native code, as Magic writes one for its own crashes.
+# The file holds the exit code, the last lines of $Errors (the stack that .NET printed to stderr), and the paths of the
+# log and the minidump of the run (Set-CrashDump). A fault on Windows is an NTSTATUS error code, such as 0xC0000005,
+# and elsewhere a signal, as 128 + its number. Nothing is written when Magic wrote a crash file for the run itself.
+function Write-NativeCrash([string] $Magic, [System.Diagnostics.Process] $Process, [int] $Code, [string[]] $Errors) {
+    $status = [int64]$Code -band 0xFFFFFFFFL
+    if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+        # 0xC000013A is the end of a run by Ctrl+C.
+        if ($status -lt 0xC0000000L -or $status -eq 0xC000013AL) { return }
+    } elseif ($Code -le 128 -or $Code -gt 128 + 64) {
+        return
+    }
+    $logs = Join-Path (Split-Path -Parent $Magic) 'Logs'
+    $started = $Process.StartTime
+    $written = @(Get-ChildItem $logs -Filter '*.crash' -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -ge $started })
+    if ($written.Count -gt 0) { return }
+
+    # The stack starts at the line where .NET says why the process ends; without one, the last lines show what ran.
+    $lines = @($Errors)
+    $first = -1
+    for ($i = $lines.Count - 1; $i -ge 0 -and $first -lt 0; $i--) {
+        if ($lines[$i] -match '^(Fatal error\.|Unhandled exception\.|Process terminated\.)') { $first = $i }
+    }
+    if ($first -lt 0) { $first = [Math]::Max(0, $lines.Count - 40) }
+    $text = @("Crash: Magic ended with the native fault 0x$($status.ToString('X8')) (exit code $Code).")
+    $text += $lines[$first..($lines.Count - 1)] | Where-Object { $null -ne $_ }
+    $log = Get-ChildItem $logs -Filter "*_$($Process.Id).log" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($log) { $text += "Log: $($log.FullName)" }
+    $dump = Join-Path $logs "Magic_$($Process.Id).dmp"
+    $text += if (Test-Path $dump) { "Dump: $dump" } else { 'Dump: none was written.' }
+
+    New-Item -ItemType Directory -Force -Path $logs | Out-Null
+    $path = Join-Path $logs ((Get-Date).ToString('yyyy-MM-dd_HH-mm-ss.fff') + '.crash')
+    [IO.File]::WriteAllText($path, (($text -join "`n") + "`n"))
+    Write-Host "Crash file: $path"
+}
+
 # Stops when a configuration's build is older than the C# that it is built from: a .cs or .csproj file under src that
 # is newer than the newest assembly that its project's last build wrote under Build/obj. A run of such a build mixes
 # old code with the shaders of the sources, which compile when Magic runs, so it can draw a picture that no commit

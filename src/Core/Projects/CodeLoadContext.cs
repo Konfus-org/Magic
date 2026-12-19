@@ -29,7 +29,7 @@ namespace Magic.Projects;
 internal sealed class CodeLoadContext : AssemblyLoadContext
 {
     // Loaded one time for all gems and never freed. Two copies would each keep their own state, such as a window.
-    private static readonly Dictionary<string, nint> _natives = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, nint> _natives = [with(StringComparer.Ordinal)];
     private static readonly Lock _loadingNative = new();
 
     private readonly string _path;

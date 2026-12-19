@@ -92,7 +92,7 @@ internal sealed class SlangWorkers : Disposable
     }
 
     /// <summary>
-    /// Runs <paramref name="work"/> on a free worker, on a thread of the pool, when a slot is free. It records the
+    /// Runs <paramref name="work"/> on the thread of a free worker, when a slot is free. It records the
     /// wait for the slot, and the work under <paramref name="phase"/>.
     /// </summary>
     /// <remarks>
@@ -124,10 +124,10 @@ internal sealed class SlangWorkers : Disposable
                 try
                 {
                     long workStart = _loadDuration.Start();
-                    if (!_free.TryPop(out worker) && !SlangWorker.TryCreate(out worker))
-                        return Result.Failure("the Slang compiler could not start.");
+                    if (!_free.TryPop(out worker))
+                        worker = new SlangWorker();
 
-                    Result<T> result = work(worker);
+                    Result<T> result = await worker.RunAsync(work).ConfigureAwait(false);
                     _loadDuration.RecordSince(workStart, new KeyValuePair<string, object?>(Metrics.PhaseTag, phase));
 
                     return result;

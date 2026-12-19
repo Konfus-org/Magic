@@ -14,5 +14,6 @@ public struct GpuCullView
     public float extra;
     // The least radius in metres of an instance's bounding sphere that the view keeps.
     public float min_radius;
-    public float pad;
+    // 1 when the view keeps no instance in this frame: the culling skips it, and its list has no draw.
+    public uint is_skipped;
 }

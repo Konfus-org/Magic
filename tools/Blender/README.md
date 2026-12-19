@@ -126,7 +126,8 @@ says each stage on the console.
 | An entity with a `DirectionalLight` | One sun lamp |
 
 The import puts the domain under one collection of the domain's name. In it, the objects of each chunk of the world
-stand in a collection of the chunk's name, and the objects of the prefabs that are no chunk stand in `Globals`.
+stand in a collection of the chunk's name, and the objects of the `.global` files stand in `Globals`. A chunk is a
+`x_y_z.chunk` file, and it covers the `chunkSize` of the `.domain` file on each axis (128 m when the file gives none).
 
 The prefab collections stand under a collection named `MagicPrefabs`, which the view layer leaves out: Blender draws a
 prefab where its instances stand and nowhere else. To edit a prefab, open its collection there and move, delete or add
@@ -265,8 +266,8 @@ the console.
 
 It writes:
 
-- Each entity where its object stands now, in the prefab of the chunk that the place falls in. An object that moved
-  over a chunk's border moves to the other chunk's prefab, and the collection that holds the object says nothing
+- Each entity where its object stands now, in the `.chunk` file of the chunk that the place falls in. An object that
+  moved over a chunk's border moves to the other chunk's file, and the collection that holds the object says nothing
   about which chunk it belongs to. Every chunk is written, a chunk that the Magic Domain panel hides as well.
 - An entity gone for each object that is gone.
 - A new entity for each copy of an object, which draws the same model with the same materials, and a new instance of

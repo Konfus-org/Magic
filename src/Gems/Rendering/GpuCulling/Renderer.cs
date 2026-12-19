@@ -1,6 +1,6 @@
 using System.Drawing;
 using System.Numerics;
-using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Resources;
@@ -36,6 +36,11 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
     /// Threads in a group of the culling passes, as the shaders' <c>numthreads</c>.
     /// </summary>
     private const int CullGroupSize = 64;
+
+    /// <summary>
+    /// The most instances that a world can have: the index of an instance takes the low 24 bits of a slot.
+    /// </summary>
+    private const int MaxInstances = (1 << 24) - 1;
 
     /// <summary>
     /// Texels of the depth buffer, along each side, that a group of the first downsample covers.
@@ -123,6 +128,18 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         ReadOnlySpan<Matrix4x4> auxiliaryViews = auxiliary.ClipFromWorld.Span;
         ReadOnlySpan<GpuFrustum> auxiliaryFrustums = auxiliary.Frustums.Span;
         ReadOnlySpan<float> auxiliaryTexels = auxiliary.TexelSizes.Span;
+        // A slot holds an instance's index in its low 24 bits and the fade of its draw above them (Shading/Mesh.slang).
+        if (world.InstanceCount > MaxInstances)
+        {
+            frame.Fail(
+                RenderFailure.Resource,
+                "The world was not culled",
+                $"it has more than {MaxInstances} instances."
+            );
+
+            return null;
+        }
+
         int lightViewCount = casterViews.Length + auxiliaryViews.Length;
         int listCount = DrawLists.FirstCasterList + lightViewCount;
         int batchCount = world.Batches.Length;
@@ -169,11 +186,11 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         );
         GpuBuffer kept = graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing("Kept instances", listSlots * 2 * sizeof(uint))
+            BufferDescription.CreateGrowing("Kept instances", listSlots * 4 * sizeof(uint))
         );
         GpuBuffer slots = graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing("Instance slots", listSlots * sizeof(uint))
+            BufferDescription.CreateGrowing("Instance slots", listSlots * 2 * sizeof(uint))
         );
         GpuBuffer workItems = graph.GetBuffer(
             frame,
@@ -181,13 +198,13 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         );
         GpuBuffer lateDispatch = graph.GetBuffer(
             frame,
-            new BufferDescription("Late dispatch", Marshal.SizeOf<LatePreprocessWorkItemIndirectParameters>(), Indirect)
+            new BufferDescription("Late dispatch", Unsafe.SizeOf<LatePreprocessWorkItemIndirectParameters>(), Indirect)
         );
         GpuBuffer lightFrustums = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
                 "Light frustums",
-                (long)Math.Max(lightViewCount, 1) * Marshal.SizeOf<GpuFrustum>()
+                (long)Math.Max(lightViewCount, 1) * Unsafe.SizeOf<GpuFrustum>()
             )
         );
         GpuBuffer lightTexels = graph.GetBuffer(
@@ -211,7 +228,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         if (frame.LacksResource)
             return null;
 
-        int maskedCount = Math.Min(casters.GpuViewCount, casterViews.Length);
+        int maskedCount = Math.Min(Math.Min(casters.MaskedViewCount, casters.GpuViewCount), casterViews.Length);
         ReceiverMasks? masks = GetReceiverMasks(frame, graph, view, casters, casterViews[..maskedCount]);
         CullConstants row = new()
         {
@@ -298,7 +315,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             .Reads(pyramid)
             .Writes(keyCounts, kept, workItems, lateDispatch)
             .Dispatch(cullGroups);
-        BuildDraws(reads, DrawLists.EarlyList, 1, CullStage.Early);
+        BuildDraws(reads, GpuBuffer.None, DrawLists.EarlyList, 1, CullStage.Early);
 
         // The views of the lights are culled once the whole prepass is drawn, after the GPU views are written in
         // the same stage, so that the culling reads the GPU views of this frame.
@@ -330,7 +347,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
                 .Reads(masks?.Masks ?? GpuBuffer.None, masks?.ClipFromWorld ?? GpuBuffer.None)
                 .Writes(keyCounts, kept)
                 .Dispatch(cullGroups, (uint)lightViewCount);
-            BuildDraws(reads, DrawLists.FirstCasterList, lightViewCount, CullStage.LightViewSetup);
+            BuildDraws(reads, gpuViews, DrawLists.FirstCasterList, lightViewCount, CullStage.LightViewSetup);
         }
 
         // Bevy's early_downsample_depth, from the early prepass, then the late culling against it.
@@ -379,19 +396,20 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         };
 
         // Builds the draws of count lists from first on, after their culling: each key's draw with its kept instances,
-        // in batchGroups groups for each list, one for each batch, then each kept instance in its slot.
-        void BuildDraws(ReadOnlySpan<GpuResource> read, int first, int count, RenderStage stage)
+        // in batchGroups groups for each list, one for each batch, then each kept instance in its slot. The GPU views
+        // tell which lists to skip.
+        void BuildDraws(ReadOnlySpan<GpuResource> read, GpuBuffer views, int first, int count, RenderStage stage)
         {
             graph
                 .Compute("Build draws", _buildIndirect, new GpuConstants(constants.Id, (uint)first), stage)
                 .Reads(read)
-                .Reads(keyCounts)
+                .Reads(keyCounts, views)
                 .Writes(arguments, counts, proxyArguments, proxyCounts, keyBases)
                 .Dispatch(batchGroups, (uint)count);
             graph
                 .Compute("Scatter instances", _scatter, new GpuConstants(constants.Id, (uint)first), stage)
                 .Reads(read)
-                .Reads(kept, keyBases, workItems)
+                .Reads(kept, keyBases, workItems, views)
                 .Writes(slots)
                 .Dispatch(cullGroups, (uint)count);
         }

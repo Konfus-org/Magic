@@ -4,27 +4,6 @@
 // Bevy's orthonormalize (crates/bevy_render/src/maths.wesl) is GetOrthonormalBasis of Core/Math.slang, and its
 // interleaved_gradient_noise and the taps of its spiral (SpiralOffsets) are in Core/Noise.slang.
 //
-// The sun's soft shadow is a port of sample_directional_soft_shadow and its call in the directional light loop, of
-// servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl and forward_clustered/scene_forward_clustered.glsl,
-// with get_vogel_disk of servers/rendering/renderer_rd/renderer_scene_render_rd.cpp, Godot 4.5-stable, MIT
-// (THIRD-PARTY-NOTICES.md). Changes from that source:
-// - The disc turns with Bevy's random_rotation_matrix, which is Godot's quick_hash with the same step for each frame.
-// - The comparison of textureProj on a sampler2DShadow is sample_shadow_map_hardware.
-// - The width of the penumbra is Fernando 2005, "Percentage-Closer Soft Shadows", equation 1, for a light at
-//   infinity: (receiver - blocker) times the tangent of half the sun's angle. Godot divides by the blocker's distance
-//   from the near plane, which is 0 for a caster that clamps to that plane, and takes the tangent of the whole angle.
-// - Bevy's least blur stays the least, so the edge where a shadow meets its caster is as Bevy's PCSS draws it.
-// - A tap is a blocker when its depth is above blocker_depth, which is the receiver's depth for a cascade's map, as
-//   Godot's. For a far caster map it is the depth of the plane that splits the casters of the two maps.
-//
-// The far caster maps are Magic's own, with no source (sample_directional_cascade). Godot's filter takes one mean
-// distance of the blockers around a receiver. Where a tree far towards the sun and a window frame near the receiver
-// were both blockers, the frame's edge took the wide penumbra of the tree, and the sun patch on a floor had no straight
-// edge. A map keeps only the first surface from the light, so one map cannot give both blockers. So each of the first
-// cascades has two maps: its own with the casters within the caster reach, and a far caster map with the casters
-// farther towards the sun. Each map takes Godot's filter with the mean distance of its own blockers, and the product
-// of the two is the part of the sun that a receiver sees, as for two blockers that do not depend on each other.
-//
 // Changes from the source:
 // - Magic has no cube textures, no texture arrays and no comparison samplers. So each shadow view has a 2D depth
 //   texture of its own, and the constants hold the heap id of each: the cascades of the sun, and for each clustered
@@ -48,8 +27,7 @@
 //   anti-aliasing takes the mean of the frames. The hardware 2x2 filter is not ported, so its parameters are gone.
 // - The lights, the cascades and the maps are passed in, as Magic reads them from the heap, and the loops over the
 //   8 samples are loops, not 8 written-out lines.
-// - A depth of 0, the far plane, is outside a cascade. The PCSS divides by the depth, and a receiver on the far plane
-//   with no blocker gave 0/0, a NaN.
+// - A depth of 0, the far plane, is outside a cascade.
 // - Each sample of a point light's PCSS compares with the depth of the receiver's plane along its own direction
 //   (get_receiver_plane_depth), not with the receiver's one depth: the receiver plane depth bias of Isidoro 2006, as
 //   MJP's Shadows sample does it for cascades.
@@ -57,6 +35,9 @@
 //   its rectangle. Its soft_shadow_size is the radius of a disc with the area of the rectangle, and its cube face
 //   projection comes from get_cube_face_projection of DeferredRendering/Lights.slang, as its row holds its rotation in
 //   light_custom_data.
+// - In the overlap of two cascades, fetch_directional_shadow reads one cascade, which a dither picks with the blend
+//   weight as its chance, where Bevy reads both and blends them. The temporal anti-aliasing takes the mean of the
+//   frames, as for the dithered switches of the levels of detail, so the mean is Bevy's blend at half the reads.
 module "ShadowMaps/Shadows";
 import Core.Noise;
 import Core.Math;
@@ -66,10 +47,6 @@ import GpuCulling.CullView;
 
 // The most cascades of the directional light: Bevy's MAX_CASCADES_PER_LIGHT.
 public static const uint MAX_CASCADES_PER_LIGHT = 4u;
-
-// The first cascades of the directional light that have a far caster map: the twin of FarCasterMapCount in the gem's
-// Renderer.cs.
-static const uint FAR_CASTER_MAP_COUNT = 2u;
 
 // The proportion of overlap of each cascade with the cascade before it: Bevy's CascadeShadowConfig default, the twin
 // of OverlapProportion in the gem's Renderer.cs.
@@ -94,20 +71,14 @@ public struct ShadowConstants
 {
     // The depth of each cascade of the directional light.
     public TextureRef cascades[MAX_CASCADES_PER_LIGHT];
-    // The far caster map of each of the first cascades: the depth of the casters that are farther towards the light
-    // than the cascade's near plane. Its row in fitted is after the rows of the cascades, with the depth of that
-    // plane in extra.
-    public TextureRef far_caster_maps[FAR_CASTER_MAP_COUNT];
     // Linear and clamped: the gathers of the comparisons and the depth of the blocker search.
     public SamplerRef sampler;
     // A row for each clustered light, by its index.
     public ArrayRef<GpuShadowLight> lights;
-    // The cascades of the sun that the gem fitted on the GPU in this frame, which replace the light's own, each with
-    // its far bound in extra; none when fitted_count is 0.
+    // The rows of the sun's views, which replace the light's own: the rows fitted in this frame, then the rows that the
+    // kept maps were drawn with, each with this frame's far bound in extra; none when fitted_count is 0.
     public ArrayRef<GpuCullView> fitted;
     public uint fitted_count;
-    // How many of the first cascades have a far caster map: none in a capture view.
-    public uint far_caster_count;
 }
 
 static const float SQRT_2 = 1.4142135623730951;
@@ -146,48 +117,6 @@ static const float D3D_SAMPLE_POINT_COEFFS[8] = {
     0.079001,
 };
 
-// Godot's get_vogel_disk for the 32 samples of its SHADOW_QUALITY_SOFT_ULTRA: for sample i, a radius of
-// sqrt(i + 0.5) / sqrt(32) at an angle of i * 2.4, its golden angle. Godot's directional shadow uses this one kernel
-// and its count for the blocker search and for the filter, so both loops take 32 samples.
-// Magic: SOFT_LOW's 8 samples were too few. Where the sun comes through trees, the penumbra is wide and only a few
-// percent of the sun is visible, less than one sample's 1/8. Each pixel then flickered between 0 and 1/8, and the
-// neighbourhood clamp of the temporal anti-aliasing removed the rare lit samples, so the patch was grainy and too dark.
-// The cost in the cabin room is about 0.45 ms more in Debug.
-static const float2 DIRECTIONAL_PENUMBRA_SHADOW_KERNEL[32] = {
-    float2(0.125000, 0.000000),
-    float2(-0.159650, 0.146242),
-    float2(0.024457, -0.278436),
-    float2(0.201193, 0.262481),
-    float2(-0.369258, -0.065373),
-    float2(0.349843, -0.222451),
-    float2(-0.117098, 0.435216),
-    float2(-0.223025, -0.429692),
-    float2(0.484063, 0.176940),
-    float2(-0.503710, 0.207729),
-    float2(0.242979, -0.518735),
-    float2(0.179183, 0.572074),
-    float2(-0.540619, -0.313618),
-    float2(0.634436, -0.139161),
-    float2(-0.387429, 0.550476),
-    float2(-0.089059, -0.690249),
-    float2(0.548799, 0.463081),
-    float2(-0.738897, 0.030093),
-    float2(0.539310, -0.535976),
-    float2(-0.036603, 0.779766),
-    float2(-0.512365, -0.614904),
-    float2(0.812275, 0.109929),
-    float2(-0.688698, 0.478352),
-    float2(0.188793, -0.835902),
-    float2(0.434363, 0.759575),
-    float2(-0.850199, -0.272098),
-    float2(0.826467, -0.380890),
-    float2(-0.358737, 0.854800),
-    float2(-0.318493, -0.888362),
-    float2(0.849432, 0.447594),
-    float2(-0.944309, 0.247803),
-    float2(0.537547, -0.833918)
-};
-
 static const uint X_PLUS = 0u;
 static const uint X_MINUS = 1u;
 static const uint Y_PLUS = 2u;
@@ -221,19 +150,6 @@ TextureRef get_cascade_map(ShadowConstants constants, uint index)
     {
         if (index == i)
             map = constants.cascades[i];
-    }
-    return map;
-}
-
-// The far caster map of one of the first cascades of the sun.
-TextureRef get_far_caster_map(ShadowConstants constants, uint index)
-{
-    TextureRef map = constants.far_caster_maps[0];
-    [unroll]
-    for (uint i = 1u; i < FAR_CASTER_MAP_COUNT; i++)
-    {
-        if (index == i)
-            map = constants.far_caster_maps[i];
     }
     return map;
 }
@@ -442,8 +358,7 @@ float sample_shadow_map_pcss(TextureRef shadow_map, SamplerRef shadow_sampler, f
 {
     // Determine the average Z value of the closest blocker.
     float z_blocker = search_for_blockers_in_shadow_map(shadow_map, shadow_sampler, light_local, depth, texel_size, light_size);
-    // Magic: no blocker found, so no shadow, as Godot's sample_directional_soft_shadow below. The search gives 0 only
-    // then: a blocker's reversed depth is above 0.
+    // Magic: no blocker found, so no shadow. The search gives 0 only then: a blocker's reversed depth is above 0.
     if (z_blocker == 0.0)
         return 1.0;
     // Don't let the blur size go below 0.5, or shadows will look unacceptably aliased.
@@ -455,53 +370,6 @@ float sample_shadow_map_pcss(TextureRef shadow_map, SamplerRef shadow_sampler, f
     // future by generating a mip chain of the shadow map and using that to
     // provide better blurs.
     return sample_shadow_map_jimenez_fourteen(shadow_map, shadow_sampler, light_local, depth, frag_coord_xy, frame, texel_size, blur_size);
-}
-
-/// Godot's sample_directional_soft_shadow: the soft shadow of a directional light.
-///
-/// `tex_scale` is the radius of the blocker search in the map's UV: the penumbra of a blocker on the map's near
-/// plane, the widest that a blocker in the map can throw on this receiver. `min_tex_scale` is the least radius of the
-/// filter. A texel of the map is a blocker when its depth is above `blocker_depth`.
-float sample_directional_soft_shadow(TextureRef shadow, SamplerRef shadow_sampler, float3 pssm_coord, float blocker_depth, float2 tex_scale, float2 min_tex_scale, float2 frag_coord_xy, uint frame)
-{
-    //find blocker
-    float blocker_count = 0.0;
-    float blocker_average = 0.0;
-
-    float2x2 disk_rotation = random_rotation_matrix(frag_coord_xy, frame);
-
-    [unroll]
-    for (uint i = 0u; i < 32u; i++)
-    {
-        float2 suv = pssm_coord.xy + mul(DIRECTIONAL_PENUMBRA_SHADOW_KERNEL[i], disk_rotation) * tex_scale;
-        float d = shadow.SampleLevel(shadow_sampler, suv, 0.0).r;
-        if (d > blocker_depth)
-        {
-            blocker_average += d;
-            blocker_count += 1.0;
-        }
-    }
-
-    //no blockers found, so no shadow
-    if (blocker_count == 0.0)
-        return 1.0;
-
-    //blockers found, do soft shadow
-    blocker_average /= blocker_count;
-    // Magic: the depth is linear and 1 at the near plane, so this is (receiver - blocker) / (receiver - near plane),
-    // the blocker's part of the search radius. A blocker was found, so the receiver is behind the near plane.
-    float penumbra = (blocker_average - pssm_coord.z) / (1.0 - pssm_coord.z);
-    tex_scale = max(tex_scale * penumbra, min_tex_scale);
-
-    float s = 0.0;
-    [unroll]
-    for (uint j = 0u; j < 32u; j++)
-    {
-        float2 suv = pssm_coord.xy + mul(DIRECTIONAL_PENUMBRA_SHADOW_KERNEL[j], disk_rotation) * tex_scale;
-        s += sample_shadow_map_hardware(shadow, shadow_sampler, suv, blocker_depth);
-    }
-
-    return s / 32.0;
 }
 
 // The lookup of a point light's cube: the face that the direction points at, compared with 2x2 PCF.
@@ -773,7 +641,7 @@ float4 world_to_directional_light_local(GpuCullView cascade, float4 offset_posit
         return float4(0.0);
     float3 offset_position_ndc = offset_position_clip.xyz / offset_position_clip.w;
     // No shadow outside the orthographic projection volume
-    // The far plane, at a depth of 0, is outside too: the soft shadows divide by the depth.
+    // The far plane, at a depth of 0, is outside too.
     if (any(offset_position_ndc.xy < float2(-1.0)) || offset_position_ndc.z <= 0.0 || any(offset_position_ndc > float3(1.0)))
         return float4(0.0);
 
@@ -787,27 +655,9 @@ float4 world_to_directional_light_local(GpuCullView cascade, float4 offset_posit
     return float4(light_local, depth, 1.0);
 }
 
-// The part of the directional light that the blockers in one map of a view of the light leave at light_local, the
-// receiver's place in that map. A texel is a blocker when its depth is above blocker_depth.
-float sample_directional_view(TextureRef shadow_map, SamplerRef shadow_sampler, GpuDirectionalLight light, GpuCullView view, float3 light_local, float blocker_depth, float2 frag_coord_xy, uint frame)
-{
-    // A sun with a size gets a penumbra that grows with the caster's distance, as Godot's directional soft shadow.
-    if (light.soft_shadow_size > 0.0)
-    {
-        // Godot's test_radius: the receiver's distance from the near plane (its range_pos - range_begin) times the
-        // tangent of the light's angle. The depth is 1 - distance / range, and the z column of the view's
-        // projection has a length of 1 / range. Godot's uv_scale is 1 / the width of the map in metres.
-        float3 depth_axis = float3(view.clip_from_world[0][2], view.clip_from_world[1][2], view.clip_from_world[2][2]);
-        float test_radius = (1.0 - light_local.z) / length(depth_axis) * light.soft_shadow_size;
-        float2 tex_scale = test_radius / (view.texel_size * float2(shadow_map.GetSize(0u)));
-        float2 min_tex_scale = calculate_uv_offset_scale_jimenez_fourteen(shadow_map, view.texel_size, 0.5);
-        return sample_directional_soft_shadow(shadow_map, shadow_sampler, light_local, blocker_depth, tex_scale, min_tex_scale, frag_coord_xy, frame);
-    }
-
-    return sample_shadow_map(shadow_map, shadow_sampler, light_local.xy, blocker_depth);
-}
-
-float sample_directional_cascade(ShadowConstants constants, GpuDirectionalLight light, GpuCullView cascade, uint cascade_index, float4 frag_position, float3 surface_normal, float2 frag_coord_xy, uint frame)
+float sample_directional_cascade(
+    ShadowConstants constants, GpuDirectionalLight light, GpuCullView cascade, uint cascade_index, float4 frag_position,
+    float3 surface_normal)
 {
     // The normal bias is scaled to the texel size. Bevy's extraction scales it by sqrt(2) for the worst-case diagonal
     // offset.
@@ -819,19 +669,8 @@ float sample_directional_cascade(ShadowConstants constants, GpuDirectionalLight 
     if (light_local.w == 0.0)
         return 1.0;
 
-    float visibility = sample_directional_view(get_cascade_map(constants, cascade_index), constants.sampler, light, cascade, light_local.xyz, light_local.z, frag_coord_xy, frame);
-    if (cascade_index >= min(constants.far_caster_count, FAR_CASTER_MAP_COUNT) || visibility == 0.0)
-        return visibility;
-
-    // Magic: the casters farther towards the light than the cascade's near plane are in its far caster map alone. Each
-    // of them is in front of each receiver of the cascade, so the depth of that plane tells a blocker, not the
-    // receiver's depth.
-    GpuCullView far_casters = constants.fitted[MAX_CASCADES_PER_LIGHT + cascade_index];
-    float4 far_local = world_to_directional_light_local(far_casters, offset_position);
-    if (far_local.w == 0.0)
-        return visibility;
-
-    return visibility * sample_directional_view(get_far_caster_map(constants, cascade_index), constants.sampler, light, far_casters, far_local.xyz, far_casters.extra, frag_coord_xy, frame);
+    TextureRef map = get_cascade_map(constants, cascade_index);
+    return sample_shadow_map(map, constants.sampler, light_local.xy, light_local.z);
 }
 
 // The cascades of the sun that the gem fitted on the GPU in this frame: the depth range that they split is this
@@ -852,7 +691,9 @@ uint get_cascade_index(ShadowConstants constants, float view_z)
     return count;
 }
 
-public float fetch_directional_shadow(ShadowsRef shadows, GpuDirectionalLight light, float4 frag_position, float3 surface_normal, float view_z, float2 frag_coord_xy, uint frame)
+public float fetch_directional_shadow(
+    ShadowsRef shadows, GpuDirectionalLight light, float4 frag_position, float3 surface_normal, float view_z,
+    float2 frag_coord_xy, uint frame)
 {
     ShadowConstants constants = load_shadow_constants(shadows);
     uint count = get_cascade_count(constants);
@@ -860,21 +701,18 @@ public float fetch_directional_shadow(ShadowsRef shadows, GpuDirectionalLight li
     if (cascade_index >= count)
         return 1.0;
 
-    GpuCullView cascade = constants.fitted[cascade_index];
-    float shadow = sample_directional_cascade(constants, light, cascade, cascade_index, frag_position, surface_normal, frag_coord_xy, frame);
-
-    // Blend with the next cascade, if there is one.
+    // In the overlap with the next cascade, a dither picks the next cascade, with the blend weight as its chance. The
+    // noise takes the pixel's coordinates swapped, so that it does not follow the rotation of the shadow filter.
     uint next_cascade_index = cascade_index + 1u;
     if (next_cascade_index < count)
     {
-        float this_far_bound = cascade.extra;
+        float this_far_bound = constants.fitted[cascade_index].extra;
         float next_near_bound = (1.0 - CASCADES_OVERLAP_PROPORTION) * this_far_bound;
-        if (view_z >= next_near_bound)
-        {
-            GpuCullView next = constants.fitted[next_cascade_index];
-            float next_shadow = sample_directional_cascade(constants, light, next, next_cascade_index, frag_position, surface_normal, frag_coord_xy, frame);
-            shadow = lerp(shadow, next_shadow, (view_z - next_near_bound) / (this_far_bound - next_near_bound));
-        }
+        float weight = (view_z - next_near_bound) / (this_far_bound - next_near_bound);
+        if (GetInterleavedGradientNoise(frag_coord_xy.yx, frame) < weight)
+            cascade_index = next_cascade_index;
     }
-    return shadow;
+
+    return sample_directional_cascade(
+        constants, light, constants.fitted[cascade_index], cascade_index, frag_position, surface_normal);
 }

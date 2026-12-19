@@ -7,7 +7,7 @@ using Magic.Media;
 namespace Magic.ImGuiDebugUI;
 
 /// <summary>
-/// The text that shows over the game: what gems show at places in the world this frame, and the lines down the left of
+/// The text that shows over the game: what gems show at places in the world this frame, and the lines down the right of
 /// the picture, which are what gems show this frame and then the lines logged to show on screen, each for its seconds.
 /// </summary>
 /// <remarks>

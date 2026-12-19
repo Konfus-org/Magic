@@ -60,6 +60,12 @@ internal sealed record AssetTypes
     public ImmutableDictionary<Type, ImmutableArray<AssetPreprocessRun>> Preprocessors { get; init; } = [];
 
     /// <summary>
+    /// The generator registered for each tag (<see cref="IAssetGenerator{T, TMade}.Tag"/>), which makes assets from the
+    /// assets whose <c>.meta</c> has the tag.
+    /// </summary>
+    public ImmutableDictionary<string, object> Generators { get; init; } = [];
+
+    /// <summary>
     /// The asset types each gem not made yet will read, by the gem's type: a load of one waits for it.
     /// </summary>
     public ImmutableDictionary<Type, ImmutableArray<Type>> Expected { get; init; } = [];

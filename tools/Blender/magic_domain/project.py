@@ -26,8 +26,11 @@ SWAP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 # Lumens to a watt of light, which turns Magic's photometric values into Blender's radiometric ones.
 LUMENS_PER_WATT = 683
 
-# Metres that a chunk of a domain covers on each axis: Domain.ChunkSize.
+# Metres that a chunk of a domain covers on each axis when its .domain file gives no chunkSize: Domain.ChunkSize.
 CHUNK_SIZE = 128
+
+# The prefab files of a domain that Magic places: a .chunk at its chunk's corner, and a .global at the domain's origin.
+DOMAIN_PREFABS = ('.chunk', '.global')
 
 # The folders under a project that hold no asset and no prefab: what a build and git keep there.
 SKIPPED = ('bin', 'obj', 'Build', '.git')
@@ -183,7 +186,7 @@ def project_state(project_path):
     files = [os.path.abspath(project_path)]
     for top, dirs, names in os.walk(folder):
         dirs[:] = [name for name in dirs if name not in SKIPPED]
-        files += [os.path.join(top, name) for name in names if name.endswith('.prefab')]
+        files += [os.path.join(top, name) for name in names if name.endswith(('.prefab', *DOMAIN_PREFABS))]
     return [[path, os.path.getmtime(path)] for path in sorted(files)]
 
 
@@ -364,9 +367,10 @@ def record_at(data, path):
 
 
 def chunk_of_name(prefab_name):
-    """The chunk that a prefab's name names, or nothing when the name is no chunk's."""
-    parts = os.path.splitext(os.path.basename(prefab_name))[0].split('_')
-    if len(parts) != 3:
+    """The chunk that a .chunk file's name names, or nothing when the file is no chunk."""
+    stem, extension = os.path.splitext(os.path.basename(prefab_name))
+    parts = stem.split('_')
+    if extension != '.chunk' or len(parts) != 3:
         return None
     try:
         return tuple(int(part) for part in parts)
@@ -374,21 +378,29 @@ def chunk_of_name(prefab_name):
         return None
 
 
-def chunk_corner(prefab_name):
-    """Where a prefab of a domain stands: a name of three whole numbers is that chunk, at its corner, and any other
-    name is a prefab at the domain's origin (the domain importer)."""
+def chunk_size(folder):
+    """Metres that each chunk of the domain in a folder covers on each axis: the chunkSize of its .domain file."""
+    for name in os.listdir(folder):
+        if name.endswith('.domain'):
+            return float(json.load(open(os.path.join(folder, name), encoding='utf-8-sig')).get('chunkSize', CHUNK_SIZE))
+    raise ValueError(f'The folder {folder} holds no .domain file, so it is no domain.')
+
+
+def chunk_corner(prefab_name, size):
+    """Where a prefab of a domain stands: a .chunk file at its chunk's corner, with chunks of that size, and a .global
+    file at the domain's origin (the domain importer)."""
     chunk = chunk_of_name(prefab_name)
-    return Matrix.Translation(Vector(chunk) * CHUNK_SIZE) if chunk else Matrix.Identity(4)
+    return Matrix.Translation(Vector(chunk) * size) if chunk else Matrix.Identity(4)
 
 
-def chunk_at(position):
-    """The chunk that a point of Magic's world belongs to: the inverse of chunk_corner."""
-    return tuple(int(position[axis] // CHUNK_SIZE) for axis in range(3))
+def chunk_at(position, size):
+    """The chunk that a point of Magic's world belongs to, with chunks of that size: the inverse of chunk_corner."""
+    return tuple(int(position[axis] // size) for axis in range(3))
 
 
 def chunk_name(chunk):
-    """The prefab file of a chunk."""
-    return '{}_{}_{}.prefab'.format(*chunk)
+    """The .chunk file of a chunk."""
+    return '{}_{}_{}.chunk'.format(*chunk)
 
 
 def own_walk(record, world, where):
@@ -437,8 +449,8 @@ def model_ids(assets, datas):
 
 
 def domain_prefabs(folder):
-    """The prefab files of a domain, in the order that a walk of the domain reads them."""
-    return sorted(name for name in os.listdir(folder) if name.endswith('.prefab'))
+    """The prefab files that a domain places, in the order that a walk of the domain reads them."""
+    return sorted(name for name in os.listdir(folder) if name.endswith(DOMAIN_PREFABS))
 
 
 def domain_folder(assets, project_path, domain=None):
