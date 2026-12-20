@@ -12,11 +12,12 @@ public static class UserFolders
     /// <c>Magic</c> under the user's local application data: the folder of what is the user's own but not one
     /// project's.
     /// </summary>
-    public static string GetAppFolder() =>
+    public static string GetProjectAgnosticFolder() =>
         IFileSystem.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Magic");
 
     /// <summary>
     /// <c>Magic/&lt;project&gt;</c> under the user's local application data.
     /// </summary>
-    public static string GetProjectFolder(Project project) => IFileSystem.Combine(GetAppFolder(), project.Name);
+    public static string GetProjectFolder(Project project) =>
+        IFileSystem.Combine(GetProjectAgnosticFolder(), project.Name);
 }

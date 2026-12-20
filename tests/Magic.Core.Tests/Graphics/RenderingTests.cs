@@ -1,19 +1,19 @@
+using Magic.Graphics;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
 using Magic.Projects;
 using Xunit;
 
-namespace Magic.Tests.Graphics.Steps;
+namespace Magic.Tests.Graphics;
 
 /// <summary>
-/// The gems' parts that render: how they are ordered, refused and pumped each frame.
+/// The gems' parts that render: how they are ordered, refused and run by the render scheduler.
 /// </summary>
 /// <remarks>
 /// Parts are ordered as they register, from what each takes and makes. They are refused when two make one type or they
 /// form a cycle. Each takes what the parts before it made this frame.
 /// </remarks>
-public sealed class RenderStepsTests
+public sealed class RenderingTests
 {
     private static readonly Frame _frame = new()
     {
@@ -54,16 +54,25 @@ public sealed class RenderStepsTests
     [Fact]
     public void RegisterThrowsWhenTwoGemsMakeOneType()
     {
+        using Rendering rendering = new();
+        RenderSteps steps = new(rendering.State);
+        steps.Register(new World([], new View(1)));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-            Register(new World([], new View(1)), new World([], new View(2)))
+            steps.Register(new World([], new View(2)))
         );
 
         Assert.Contains(nameof(View), error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void RegisterThrowsWhenInputsFormACycle() =>
-        Assert.Throws<InvalidOperationException>(() => Register(new Egg(), new Hen()));
+    public void RegisterThrowsWhenInputsFormACycle()
+    {
+        using Rendering rendering = new();
+        RenderSteps steps = new(rendering.State);
+        steps.Register(new Egg());
+
+        Assert.Throws<InvalidOperationException>(() => steps.Register(new Hen()));
+    }
 
     [Fact]
     public void PumpHandsEachOutputToItsTakers()
@@ -101,21 +110,17 @@ public sealed class RenderStepsTests
         Assert.Equal(["World", "Overlay"], calls);
     }
 
-    private static RenderSteps Register(params object[] parts)
+    private static void Pump(params object[] parts)
     {
-        RenderSteps steps = new(new DebugViews());
+        using Rendering rendering = new();
+        RenderSteps steps = new(rendering.State);
         foreach (object part in parts)
         {
             steps.Register(part);
         }
 
-        return steps;
-    }
-
-    private static void Pump(params object[] parts)
-    {
-        RenderSteps steps = Register(parts);
-        steps.Pump(_frame, new RenderGraph(steps));
+        steps.Run(_frame, rendering.Graph, null);
+        rendering.Graph.Finish();
     }
 
     private readonly record struct View(int Id);

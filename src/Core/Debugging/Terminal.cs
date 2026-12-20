@@ -44,8 +44,22 @@ public static class Terminal
     /// </summary>
     public static IProgress<LoadProgress> Progress { get; } = new Bar();
 
+    internal static bool IsHeadless { get; set; }
+
     // The first use starts the reader and greets a person. A process that never reads, such as a test, does neither.
     internal static ChannelReader<string> Typed => _typed.Value;
+
+    /// <summary>
+    /// Draws the state of a world load where a bar is left now, on standard error. Nothing when it is piped.
+    /// </summary>
+    public static void WriteLoading(string what, string step)
+    {
+        if (Console.IsErrorRedirected)
+            return;
+
+        lock (_screen)
+            Console.Error.Write($"{ClearLine}{what} {step}");
+    }
 
     /// <summary>
     /// Writes <paramref name="line"/>, a command's result, to standard output, over any bar or prompt.
@@ -72,6 +86,9 @@ public static class Terminal
 
     internal static void WriteLog(in Log.Entry line)
     {
+        if (IsHeadless && line.Level < Log.Level.Error)
+            return;
+
         string text = line.ToString();
         if (Console.IsErrorRedirected)
         {

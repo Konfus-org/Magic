@@ -24,8 +24,6 @@ public sealed class EntryPoint : Disposable, IGem
         Track(
             debugViews.Register(
                 new SurfaceDebugView(
-                    "SkyOcclusion",
-                    "Visibility",
                     "The part of the sky's diffuse light that reaches each surface, after each gem that writes it, "
                         + "from black for none to white for all.",
                     SurfaceDebugView.EnvironmentVisibility,

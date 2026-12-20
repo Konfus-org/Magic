@@ -76,6 +76,11 @@ public sealed class World : Disposable, IEcs, IWorldClock
 
     private ImmutableArray<IHookIntoDomainLoading> _hooks = [];
 
+    private ImmutableArray<Func<ImmutableArray<ImmutableArray<IComponent>>, CancellationToken, Task>> _domainLoading =
+    [];
+
+    private ImmutableArray<Func<CancellationToken, Task>> _domainArrived = [];
+
     private ImmutableArray<IHookIntoWorldSave> _saveHooks = [];
 
     // The write of the last save, which reads the script values of the world that it took. Game thread.
@@ -539,6 +544,22 @@ public sealed class World : Disposable, IEcs, IWorldClock
         return new Subscription(() => _hooks = _hooks.Remove(hooks));
     }
 
+    internal Subscription SubscribeDomainLoading(
+        Func<ImmutableArray<ImmutableArray<IComponent>>, CancellationToken, Task> subscriber
+    )
+    {
+        _domainLoading = _domainLoading.Add(subscriber);
+
+        return new Subscription(() => _domainLoading = _domainLoading.Remove(subscriber));
+    }
+
+    internal Subscription SubscribeDomainArrived(Func<CancellationToken, Task> subscriber)
+    {
+        _domainArrived = _domainArrived.Add(subscriber);
+
+        return new Subscription(() => _domainArrived = _domainArrived.Remove(subscriber));
+    }
+
     internal Subscription Register(IHookIntoWorldSave hooks)
     {
         _saveHooks = _saveHooks.Add(hooks);
@@ -692,6 +713,31 @@ public sealed class World : Disposable, IEcs, IWorldClock
         return entities.ToImmutable();
     }
 
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "A failed world-event subscriber is logged and the world change continues; other subscribers still run."
+    )]
+    private static async Task RunSubscribersAsync<T>(ImmutableArray<T> subscribers, Func<T, Task> invoke, string doing)
+    {
+        await Task.WhenAll(subscribers.Select(RunOneAsync)).ConfigureAwait(false);
+
+        async Task RunOneAsync(T subscriber)
+        {
+            try
+            {
+                await invoke(subscriber).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                string name = subscriber is Delegate callback
+                    ? callback.Method.DeclaringType?.Name ?? callback.Method.Name
+                    : typeof(T).Name;
+                Log.Error($"{name} failed {doing} as the world changed, and it goes on without it: {ex}");
+            }
+        }
+    }
+
     // Waits until no other work on the world runs. The caller then enters the game thread itself, as the await of
     // this task can continue on any thread. The end of the subscription hides the loading screen and lets the next
     // work in.
@@ -821,7 +867,10 @@ public sealed class World : Disposable, IEcs, IWorldClock
             await starting.ConfigureAwait(false);
             await _threads.Enter(EngineThread.Game);
             ShowLoadingStep($"Preparing {arriving.Length} entities...");
-            await RunHooksAsync(hooks => hooks.OnDomainLoadingAsync(arriving, cancel), "preparing")
+            await Task.WhenAll(
+                    RunHooksAsync(hooks => hooks.OnDomainLoadingAsync(arriving, cancel), "preparing"),
+                    RunSubscribersAsync(_domainLoading, subscriber => subscriber(arriving, cancel), "preparing")
+                )
                 .ConfigureAwait(false);
             MarkLoad(ref phaseStart, "on_domain_loading");
 
@@ -882,7 +931,10 @@ public sealed class World : Disposable, IEcs, IWorldClock
     private async Task SettleAsync(CancellationToken cancel)
     {
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        Task settled = RunHooksAsync(hooks => hooks.OnDomainArrivedAsync(limit.Token), "settling");
+        Task settled = Task.WhenAll(
+            RunHooksAsync(hooks => hooks.OnDomainArrivedAsync(limit.Token), "settling"),
+            RunSubscribersAsync(_domainArrived, subscriber => subscriber(limit.Token), "settling")
+        );
         long start = Stopwatch.GetTimestamp();
         uint lastFrame = DrawnFrame + SettleLimitFrames;
         while (

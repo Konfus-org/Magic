@@ -12,9 +12,12 @@ namespace Magic.CommandLine;
 /// <c>save</c>.
 /// </para>
 /// <para>
-/// The method runs on the game thread. When it returns a <see cref="Task"/> or a <see cref="ValueTask"/>, that is the
-/// work of the command, which <c>wait loaded</c> waits for. Give the command a name that no other command has: the
+/// The method starts on the game thread. When it returns a <see cref="Task"/> or a <see cref="ValueTask"/>, the CLI
+/// waits for it to complete before it runs another command. Give the command a name that no other command has: the
 /// first one that Magic adds keeps the name.
+/// </para>
+/// <para>
+/// A command target with ongoing work can implement <see cref="ICommandPump"/> to advance it once per game frame.
 /// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method)]
@@ -31,8 +34,9 @@ public sealed class ConsoleCommandAttribute(string name, string description) : A
 /// </summary>
 /// <remarks>
 /// Put it on a method of a part of a gem, or of the gem's entry point. Its parameters are as a
-/// <see cref="ConsoleCommandAttribute"/> command's. It runs on the game thread. It can return a <c>Task</c> of the
-/// object, and the lines after the query wait until it prints. A null object prints nothing: the method logs why.
+/// <see cref="ConsoleCommandAttribute"/> command's. The method starts on the game thread. It can return a <c>Task</c>
+/// of the object, and the CLI waits for it to complete before it runs another command. A null object prints nothing:
+/// the method logs why.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class ConsoleQueryAttribute(string name, string description) : Attribute

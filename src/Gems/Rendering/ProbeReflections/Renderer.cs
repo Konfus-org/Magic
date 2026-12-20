@@ -47,8 +47,6 @@ public sealed class Renderer(Assets assets)
     /// The debug view of the probes: the six faces of the cube of the nearest probe that the view sees.
     /// </summary>
     internal static readonly DebugView FacesView = new(
-        "ProbeReflections",
-        "Faces",
         "The six faces of the cube of the nearest probe that the view sees, +X, -X and +Y on top, -Y, +Z and -Z below."
     );
 

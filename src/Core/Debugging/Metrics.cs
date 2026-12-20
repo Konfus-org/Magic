@@ -68,6 +68,8 @@ public static class Metrics
     /// </summary>
     public const string TypeTag = "magic.core.assets.type";
 
+    private static readonly string[] _hookNames = Enum.GetNames<Hook>();
+
     internal static Meter Meter { get; } = new("Magic.Core");
 
     internal static Histogram<double> FrameDurations { get; } =
@@ -110,4 +112,14 @@ public static class Metrics
             "" or ['{', ..] => value.ToString("0.###", CultureInfo.InvariantCulture),
             _ => string.Create(CultureInfo.InvariantCulture, $"{value:0.###} {unit}"),
         };
+
+    internal static string HookName(Hook hook) => _hookNames[(int)hook];
+
+    internal enum Hook : byte
+    {
+        Update,
+        FixedUpdate,
+        LateUpdate,
+        Render,
+    }
 }

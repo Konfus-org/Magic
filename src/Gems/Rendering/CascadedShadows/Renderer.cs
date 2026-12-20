@@ -53,8 +53,6 @@ public sealed class Renderer
     /// for it.
     /// </summary>
     internal static readonly DebugView CascadesView = new SurfaceDebugView(
-        "CascadedShadows",
-        "Cascades",
         "The sun's cascade that shadows each surface, a hue for each, as Bevy's cascade view.",
         SurfaceDebugView.Albedo,
         OutputMode.Display
@@ -64,8 +62,6 @@ public sealed class Renderer
     /// The debug view of <see cref="SurfaceImages.DirectionalVisibility"/>, which the shading draws.
     /// </summary>
     internal static readonly DebugView SunVisibilityView = new SurfaceDebugView(
-        "CascadedShadows",
-        "SunVisibility",
         "The part of the sun's or the moon's light that its shadow map leaves at each surface, from 0 to 1.",
         SurfaceDebugView.DirectionalVisibility,
         OutputMode.RawValue

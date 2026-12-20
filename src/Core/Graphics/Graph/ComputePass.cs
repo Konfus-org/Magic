@@ -57,37 +57,33 @@ public readonly ref struct ComputePass
         return this;
     }
 
-    public void Dispatch(uint groupsX, uint groupsY = 1, uint groupsZ = 1)
-    {
-        _graph.Add(
-            new()
+    public void Dispatch(uint groupsX, uint groupsY = 1, uint groupsZ = 1) =>
+        _graph.Record(
+            new GpuCommand
             {
                 Kind = GpuCommandKind.Dispatch,
                 X = groupsX,
                 Y = groupsY,
                 Z = groupsZ,
-            }
+            },
+            endPass: true
         );
-        _graph.EndPass();
-    }
 
     /// <summary>
     /// Dispatches one thread per pixel over <paramref name="width"/> by <paramref name="height"/> in each of
     /// <paramref name="depth"/> slices, in enough groups of the pass's shader to cover them.
     /// </summary>
-    public void DispatchOver(int width, int height, int depth = 1)
-    {
-        _graph.Add(
-            new()
+    public void DispatchOver(int width, int height, int depth = 1) =>
+        _graph.Record(
+            new GpuCommand
             {
                 Kind = GpuCommandKind.DispatchThreads,
                 X = (uint)width,
                 Y = (uint)height,
                 Z = (uint)depth,
-            }
+            },
+            endPass: true
         );
-        _graph.EndPass();
-    }
 
     /// <summary>
     /// Dispatches three unsigned group counts read from <paramref name="arguments"/> at <paramref name="offset"/>, and
@@ -96,15 +92,15 @@ public readonly ref struct ComputePass
     public void DispatchIndirect(GpuBuffer arguments, ulong offset)
     {
         _graph.Use(arguments, GpuAccess.Indirect);
-        _graph.Add(
-            new()
+        _graph.Record(
+            new GpuCommand
             {
                 Kind = GpuCommandKind.DispatchIndirect,
                 Id = arguments.Id,
                 Offset = offset,
-            }
+            },
+            endPass: true
         );
-        _graph.EndPass();
     }
 
     private ComputePass Use(scoped ReadOnlySpan<Resource> resources, GpuAccess access)

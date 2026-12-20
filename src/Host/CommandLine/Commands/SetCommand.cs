@@ -17,7 +17,7 @@ namespace Magic.CommandLine.Commands;
 /// an entity, and <see cref="CommandLookups.FindAssetPath"/> the path of an asset. <c>export</c> writes a changed asset
 /// back to its own file.
 /// </remarks>
-internal sealed class SetCommand(App app, Settings settings, Assets assets, World world, CommandQueue queue)
+internal sealed class SetCommand(App app, Settings settings, Assets assets, World world, Threads threads)
 {
     /// <summary>
     /// The assets that set changed, held so that the GC frees none of them before an export writes it: an asset stays
@@ -29,7 +29,7 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
         "set",
         "Sets a setting, as View.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Materials/Carpet.mat.params.color then its JSON in single quotes"
     )]
-    public void Set(
+    public async Task SetAsync(
         [Argument(
             "A setting's key, as View.Resolution, then its members; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members",
             Name = "setting"
@@ -71,7 +71,7 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
         // Else a value of the asset that the path names before its members.
         if (CommandLookups.FindAssetPath(assets, what) is { } asset)
         {
-            SetAsset(asset, values);
+            await SetAssetAsync(asset, values).ConfigureAwait(false);
 
             return;
         }
@@ -79,38 +79,31 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
         Log.Error($"{what} was not set: {written.Error}");
     }
 
-    // Loads the asset, which holds the lines after this one, then writes the values into it on the game thread,
-    // where an asset is changed.
-    private void SetAsset((IndexedFile Asset, string[] Members) asset, string[] values)
+    // Loads the asset, then writes the values into it on the game thread, where an asset is changed.
+    private async Task SetAssetAsync((IndexedFile Asset, string[] Members) asset, string[] values)
     {
-        Result<object> loaded = default;
-        Task loading = LoadAsync();
-        loading.FireAndForget();
-        queue.Hold(loading, Write);
+        Result<object> loaded = await assets
+            .LoadAsync(asset.Asset.Id, Terminal.Progress, app.Lifetime)
+            .ConfigureAwait(false);
+        await threads.Enter(EngineThread.Game);
 
-        async Task LoadAsync() =>
-            loaded = await assets.LoadAsync(asset.Asset.Id, Terminal.Progress, app.Lifetime).ConfigureAwait(false);
-
-        void Write()
+        string path = $"{asset.Asset.Path}.{string.Join('.', asset.Members)}";
+        if (!loaded.Ok)
         {
-            string path = $"{asset.Asset.Path}.{string.Join('.', asset.Members)}";
-            if (!loaded.Ok)
-            {
-                Log.Error($"{path} was not set: {loaded.Error}");
+            Log.Error($"{path} was not set: {loaded.Error}");
 
-                return;
-            }
-
-            Result written = EntityPaths.WriteMembers(loaded.Value, loaded.Value.GetType(), asset.Members, values);
-            if (!written.Ok)
-            {
-                Log.Error($"{path} was not set: {written.Error}");
-
-                return;
-            }
-
-            _changed[asset.Asset.Id] = loaded.Value;
-            Log.Info($"Set {path} to {string.Join(' ', values)}.");
+            return;
         }
+
+        Result written = EntityPaths.WriteMembers(loaded.Value, loaded.Value.GetType(), asset.Members, values);
+        if (!written.Ok)
+        {
+            Log.Error($"{path} was not set: {written.Error}");
+
+            return;
+        }
+
+        _changed[asset.Asset.Id] = loaded.Value;
+        Log.Info($"Set {path} to {string.Join(' ', values)}.");
     }
 }

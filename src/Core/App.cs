@@ -15,7 +15,7 @@ namespace Magic;
 /// Commands change it at launch and while it runs. It lasts for the whole process, so a value that a command sets stays
 /// set across runs.
 /// </remarks>
-public sealed class App : Disposable, IRunOptions
+public sealed class App : Disposable
 {
     // Exit cancels it. That also cancels the Lifetime of each run.
     private readonly CancellationTokenSource _exiting;
@@ -106,14 +106,10 @@ public sealed class App : Disposable, IRunOptions
                 return;
 
             field = value;
+            Terminal.IsHeadless = value;
             Restart();
         }
     }
-
-    /// <summary>
-    /// Whether the run exits with code 2 once an error is logged.
-    /// </summary>
-    public bool ShouldExitOnError { get; set; }
 
     /// <summary>
     /// A token that is cancelled when the run ends.
@@ -129,14 +125,6 @@ public sealed class App : Disposable, IRunOptions
 
     // Pumps the OS events on the platform thread while the run lasts. The gem that provides it owns it.
     internal IPlatform? Platform { get; set; }
-
-    internal bool HasFailed => ShouldExitOnError && Log.ErrorCount > 0;
-
-    Log.Level IRunOptions.Verbosity
-    {
-        get => Log.MinLevel;
-        set => Log.MinLevel = value;
-    }
 
     /// <summary>
     /// Ends the run and then the process. While a <see cref="MustFinish"/> is open, the exit waits until the last one

@@ -588,7 +588,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         if (Interlocked.Exchange(ref _isFlushAsked, false))
             Flush();
 
-        if (graph.RenderSteps.HasPausedStep)
+        if (graph.State.HasPausedStep)
             return;
 
         DestroyUnasked(_textures, static (resources, texture) => resources.Destroy(texture));
@@ -883,7 +883,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         GpuUpload upload = api.BeginUpload(bytes);
         if (upload.Buffer.IsNone)
         {
-            graph.RenderSteps.FailUpload(isAlone);
+            graph.State.FailUpload(isAlone);
 
             return upload;
         }
