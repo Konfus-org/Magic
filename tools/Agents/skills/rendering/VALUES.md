@@ -12,7 +12,7 @@ Each row is true of Magic's renderer. To change one is the user's decision
 | Host | C#. Vulkan through Vortice.Vulkan. Slang through its C library, in process | `VulkanGraphics.csproj`, `Slang.cs` |
 | Axes | Left-handed: +Y up, +X right, +Z forward. 1 unit is 1 m. Front faces are clockwise | `Transform.cs`, `VulkanPipelines.cs` |
 | Matrices | Row vectors (System.Numerics). Slang compiles row-major | `ViewMatrices.cs`, `SlangWorker.cs` |
-| Depth | Reverse-Z with no far plane: 1 at the near plane, 0 at infinity. `D32Sfloat`, `GreaterOrEqual`, a clear to 0 | `ViewStep.cs`, `DepthMode.cs` |
+| Depth | Reverse-Z with no far plane: 1 at the near plane, 0 at infinity. `D32Sfloat`, `GreaterOrEqual`, a clear to 0 | `Rendering.cs`, `DepthMode.cs` |
 | API | Vulkan 1.3 or later, with `synchronization2` and dynamic rendering. No `VkRenderPass` | `VulkanDevice.cs` |
 | Barriers | A pass declares what it reads and writes. The GPU provider puts in the barriers. Never write a barrier by hand | [Change the renderer](../../RENDERING.md#change-the-renderer) |
 | Bindings | One bindless heap in set 0, and a push constant of 16 bytes. A shader reads each resource through a heap reference | `Core/Heap.slang`, `Core/Pass.slang` |

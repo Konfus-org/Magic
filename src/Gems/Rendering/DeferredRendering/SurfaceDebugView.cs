@@ -6,8 +6,6 @@ namespace Magic.DeferredRendering;
 /// A debug view that the renderer's shading draws in place of the light. A gem that writes an image of
 /// <see cref="SurfaceImages"/> registers one to show its image.
 /// </summary>
-/// <param name="Owner">The gem that owns the view, as the project lists it.</param>
-/// <param name="Name">Its name in its gem, unique there.</param>
 /// <param name="Summary">What it shows, in one sentence.</param>
 /// <param name="ShaderView">Its number in the <c>DebugView</c> of <c>DeferredRendering/GBuffer.slang</c>.</param>
 /// <param name="Mode">
@@ -15,8 +13,7 @@ namespace Magic.DeferredRendering;
 /// for a value, which a tool reads back with no curve. Null for light, which goes through the post effects as the
 /// picture does.
 /// </param>
-public sealed record SurfaceDebugView(string Owner, string Name, string Summary, uint ShaderView, OutputMode? Mode)
-    : DebugView(Owner, Name, Summary)
+public sealed record SurfaceDebugView(string Summary, uint ShaderView, OutputMode? Mode) : DebugView(Summary)
 {
     // The numbers of the shaders' DebugView.
     public const uint Albedo = 1;

@@ -3,6 +3,7 @@ using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
+using Magic.Graphics;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Threading;
@@ -87,11 +88,12 @@ internal static class Program
         using IDisposable loadRecording = MetricsLog.RecordLoads();
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
 
-        // What outlasts a run: the app, which the commands set, the gems' settings, and the world as the last run saved
-        // it. The app's own settings, which the console reads and sets, last as the app does.
+        // What outlasts a run: the app, which the commands set, the debug settings, and the world as the last run saved
+        // it. The console reads and sets the debug settings, which last as the process does.
         using App app = new();
+        DebugSettings debug = new();
         Settings settings = new(app, new FileSystem());
-        using Subscription appSettings = settings.Register(app);
+        using Subscription debugSettings = settings.Register(debug);
         Task<Result<byte[]>>? worldRestorePoint = null;
         string[]? launchCommands = commandLine;
 
@@ -100,7 +102,7 @@ internal static class Program
         // a job that failed or a project that does not open; and 2 at the first error under --fail-on-error.
         while (true)
         {
-            (int? exitCode, worldRestorePoint) = Run(app, settings, launchCommands, worldRestorePoint);
+            (int? exitCode, worldRestorePoint) = Run(app, debug, settings, launchCommands, worldRestorePoint);
             if (exitCode is { } code)
                 return code;
 
@@ -118,6 +120,7 @@ internal static class Program
     /// </remarks>
     private static (int? ExitCode, Task<Result<byte[]>>? WorldRestorePoint) Run(
         App app,
+        DebugSettings debug,
         Settings settings,
         string[]? launchCommands,
         Task<Result<byte[]>>? worldRestorePoint
@@ -126,14 +129,15 @@ internal static class Program
         FileSystem files = new();
         EventCoordinator events = new();
         Threads threads = new();
+        using Rendering rendering = new();
         BuildCache buildCache = new(files, app);
         using Assets assets = new(files, buildCache, events, app);
         using World world = new(assets, events, threads, app);
-        Cli cli = new(app, settings, files, events, assets, world);
+        Cli cli = new(app, debug, settings, files, events, threads, rendering, assets, world);
 
         if (launchCommands is not null)
         {
-            Result ran = cli.Execute(launchCommands);
+            Result ran = cli.Commands.Execute(launchCommands);
             if (!ran.Ok)
             {
                 Log.Critical($"Couldn't run the command line: {ran.Error}");
@@ -145,7 +149,7 @@ internal static class Program
                 AppOwnerLink.WatchAsync(app, owner).FireAndForget();
         }
 
-        if (app.HasFailed)
+        if (debug.ExitOnError && Log.ErrorCount > 0)
             return (ExitFailed(), null);
 
         // A job, like new or --version, is done once it ran, and failed if it logged an error, as a project that
@@ -170,7 +174,7 @@ internal static class Program
         services.AddSingleton(buildCache);
         services.AddSingleton(assets);
         services.AddSingleton(world);
-        services.AddSingleton(cli.Commands);
+        services.AddSingleton<ICommandRegistrar>(cli.Commands);
 
         Log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
 
@@ -190,8 +194,10 @@ internal static class Program
             settings,
             files,
             assets,
-            world
+            world,
+            rendering
         );
+        cli.Commands.Register(new FlushCommand(rendering, world));
         settings.ReportUnknownKeys();
 
         // A run with a window needs a gem that provides the window.
@@ -217,9 +223,17 @@ internal static class Program
         // ends, before the gems do. The world starts on this thread while this thread is still the game thread. Then the
         // game thread runs the frames, and this thread, the platform thread, pumps the OS's events until the run ends.
         // Then the game thread's last frame finishes, and this thread is the game thread for what ends.
-        using Subscription renderThread = threads.Start(EngineThread.Render, () => PumpRendering(world, gems));
+        using Subscription renderThread = threads.Start(
+            EngineThread.Render,
+            () => PumpRendering(world, gems, rendering)
+        );
         world.StartAsync(worldRestorePoint?.WaitAsync(app.Lifetime), Terminal.Progress, app.Lifetime).FireAndForget();
-        using (threads.Start(EngineThread.Game, () => PumpGame(app, world, events, assemblies, gems, cli)))
+        using (
+            threads.Start(
+                EngineThread.Game,
+                () => PumpGame(app, debug, world, events, assemblies, gems, cli, rendering)
+            )
+        )
         {
             while (!app.Lifetime.IsCancellationRequested)
             {
@@ -227,7 +241,7 @@ internal static class Program
             }
         }
 
-        if (app.HasFailed)
+        if (debug.ExitOnError && Log.ErrorCount > 0)
             return (ExitFailed(), null);
 
         // The world is saved while the gems are still whole, for a restart of this same project; they end as this run
@@ -267,14 +281,16 @@ internal static class Program
     /// </summary>
     private static void PumpGame(
         App app,
+        DebugSettings debug,
         World world,
         EventCoordinator events,
         Assemblies assemblies,
         Gems gems,
-        Cli cli
+        Cli cli,
+        Rendering rendering
     )
     {
-        if (app.HasFailed)
+        if (debug.ExitOnError && Log.ErrorCount > 0)
             app.Exit();
 
         if (assemblies.IsBuilt)
@@ -324,6 +340,8 @@ internal static class Program
             _owedSec = 0;
 
         gems.LateUpdate(frame);
+        if (rendering.CanPresent)
+            rendering.Publish(world);
 
         // The frame is published. The one wait on the render thread in a frame, so the game thread never runs more than
         // a frame ahead of it; the render thread never waits for this one. The wait ends when a render frame starts with
@@ -346,11 +364,10 @@ internal static class Program
 
     /// <summary>
     /// One frame of the render thread, after what was posted to it, as fast as the GPU and the display let it, never
-    /// waiting for the game thread. It takes the newest published frame and wakes the game thread, if that waits for it.
-    /// Then every gem's Render and the GPU's present, and it tells the world which published frame it drew at least, the
-    /// gems taking what was published when it began or newer.
+    /// waiting for the game thread. It schedules the gems' render steps, presents the commands and tells the world
+    /// which published frame it drew at least.
     /// </summary>
-    private static void PumpRendering(World world, Gems gems)
+    private static void PumpRendering(World world, Gems gems, Rendering rendering)
     {
         uint published = world.PublishedFrame;
         Volatile.Write(ref _takenFrame, published);
@@ -361,7 +378,14 @@ internal static class Program
             Metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
 
         gems.Render(frame);
+        rendering.Render();
         world.DrawnFrame = published;
+    }
+
+    private static Task FlushAsync(Rendering rendering, World world)
+    {
+        rendering.Flush();
+        return world.FlushAsync(CancellationToken.None);
     }
 
     /// <summary>
@@ -383,5 +407,14 @@ internal static class Program
             SimSec = last.SimSec + simDeltaSec,
             SimDeltaSec = simDeltaSec,
         };
+    }
+
+    private sealed class FlushCommand(Rendering rendering, World world)
+    {
+        [ConsoleCommand(
+            "flush",
+            "Forgets what the renderers keep from the frames before, and frees the memory that the run holds and does not use"
+        )]
+        public Task FlushAsync() => Program.FlushAsync(rendering, world);
     }
 }

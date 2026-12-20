@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using Magic.Debugging;
+using Magic.Graphics.Output;
 using Magic.Projects;
 using Magic.Threading;
 
@@ -15,7 +16,7 @@ namespace Magic.DebugTools;
 /// change is set at once, and the setting's summary shows while the mouse rests on the control. A setting that restarts
 /// the run says so, and is set only when its button is clicked. Save writes the settings for this user and project.
 /// </remarks>
-internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
+internal sealed class SettingsWindow(IDebugUI ui, Settings settings, DebugViews debugViews)
 {
     /// <summary>
     /// The categories in the order their first setting is listed, gathered each frame drawn.
@@ -125,6 +126,13 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
         }
 
         object? value = _pending.GetValueOrDefault(setting.Key) ?? setting.Value;
+        if (setting.Category == nameof(DebugViews) && setting.Name == nameof(DebugViews.Shown))
+        {
+            DrawDebugView(setting, row, value);
+
+            return;
+        }
+
         if (Edit(setting, row, value) is { } changed)
         {
             if (setting.RequiresRestart)
@@ -138,6 +146,24 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings)
             _pending.Remove(setting.Key);
             setting.Value = pending;
         }
+    }
+
+    private void DrawDebugView(SettingProperty setting, Row row, object? value)
+    {
+        var views = debugViews.All;
+        string[] options = ["Final", .. views.Select(view => view.Summary)];
+        Guid? shown = value is Guid id ? id : null;
+        int index = 0;
+        for (int i = 0; i < views.Length; i++)
+        {
+            if (views[i].Id == shown)
+                index = i + 1;
+        }
+
+        if (ui.Choice(row.Label, ref index, options))
+            setting.Value = index == 0 ? null : views[index - 1].Id;
+
+        ShowSummary(setting);
     }
 
     /// <summary>

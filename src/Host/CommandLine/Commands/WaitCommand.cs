@@ -1,35 +1,56 @@
 using System.Diagnostics;
 using System.Globalization;
 using Magic.Debugging;
+using Magic.Graphics;
+using Magic.Threading;
 using Magic.Worlds;
 
 namespace Magic.CommandLine.Commands;
 
 /// <summary>
-/// <c>wait</c>: holds the lines after it for a number of frames, or of seconds that end in <c>s</c>.
+/// <c>wait</c>: waits for a number of frames, seconds ending in <c>s</c>, a loaded world or the first drawn frame.
 /// </summary>
 /// <remarks>
-/// With <c>loaded</c>, it holds until the world has content and does not load. With <c>drawn</c>, it holds until the
+/// With <c>loaded</c>, it waits until the world has content and does not load. With <c>drawn</c>, it waits until the
 /// first frame is drawn.
 /// </remarks>
-internal sealed class WaitCommand(CommandQueue queue, World world)
+internal sealed class WaitCommand(World world, Threads threads, Rendering rendering) : ICommandPump
 {
+    private TaskCompletionSource<bool>? _nextFrame;
+
     [ConsoleCommand(
         "wait",
-        "Holds the lines after it for a number of frames, or of seconds ending in s, or until the world has loaded or the first frame is drawn"
+        "Waits for a number of frames, seconds ending in s, a loaded world or the first drawn frame"
     )]
-    public void Wait([Argument("How many frames pass first, or seconds as 10s, or loaded, or drawn")] string until)
+    public async Task WaitAsync(
+        [Argument("How many frames pass first, or seconds as 10s, or loaded, or drawn")] string until
+    )
     {
         if (until == "loaded")
         {
-            queue.Hold(() => queue.IsChangingWorld || world.IsLoading || world.Domains.IsEmpty);
+            while (world.IsLoading || world.Domains.IsEmpty)
+            {
+                await NextFrameAsync().ConfigureAwait(false);
+                await threads.Enter(EngineThread.Game);
+            }
 
             return;
         }
 
         if (until == "drawn")
         {
-            queue.Hold(() => !queue.HasDrawn);
+            if (!rendering.CanPresent)
+            {
+                Log.Error("wait drawn cannot finish: this run has no GPU provider.");
+
+                return;
+            }
+
+            while (rendering.FrameIndex == 0)
+            {
+                await NextFrameAsync().ConfigureAwait(false);
+                await threads.Enter(EngineThread.Game);
+            }
 
             return;
         }
@@ -48,13 +69,30 @@ internal sealed class WaitCommand(CommandQueue queue, World world)
         if (isSeconds)
         {
             long end = Stopwatch.GetTimestamp() + (long)(count * Stopwatch.Frequency);
-            queue.Hold(() => Stopwatch.GetTimestamp() < end);
+            while (Stopwatch.GetTimestamp() < end)
+            {
+                await NextFrameAsync().ConfigureAwait(false);
+                await threads.Enter(EngineThread.Game);
+            }
         }
         else
         {
-            // Each TryDequeue counts as one frame.
             int left = (int)count;
-            queue.Hold(() => left-- > 0);
+            while (left-- > 0)
+            {
+                await NextFrameAsync().ConfigureAwait(false);
+                await threads.Enter(EngineThread.Game);
+            }
         }
     }
+
+    public void Pump()
+    {
+        TaskCompletionSource<bool>? nextFrame = _nextFrame;
+        _nextFrame = null;
+        nextFrame?.TrySetResult(true);
+    }
+
+    private Task<bool> NextFrameAsync() =>
+        (_nextFrame ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
 }

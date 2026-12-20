@@ -106,7 +106,7 @@ public sealed class ErrorReportWriter
         string folder =
             _settings.Folder.Length > 0
                 ? _settings.Folder
-                : IFileSystem.Combine(UserFolders.GetAppFolder(), "Bug Reports");
+                : IFileSystem.Combine(UserFolders.GetProjectAgnosticFolder(), "Bug Reports");
         (Vector3 Position, Quaternion Rotation)? player = FindPlayer();
         Vector3 position = player?.Position ?? Vector3.Zero;
         string[] domains =
@@ -158,9 +158,9 @@ public sealed class ErrorReportWriter
             return Result.Failure($"the folder {work} could not be made: {created.Error}");
 
         // The frame as it shows comes first, then each other view, the finished picture among them.
-        string shown = _debugViews.Shown;
-        details["shownView"] = shown;
-        List<(string View, Screenshot Screenshot)> asked =
+        Guid? shown = _debugViews.Shown;
+        details["shownView"] = shown?.ToString();
+        List<(Guid? View, Screenshot Screenshot)> asked =
         [
             (shown, new Screenshot(IFileSystem.Combine(work, "screenshot.png"), "screenshot.png")),
         ];
@@ -169,10 +169,15 @@ public sealed class ErrorReportWriter
 
         if (_settings.IncludesDebugViews)
         {
-            foreach (string view in _debugViews.All.Select(view => view.Key).Prepend(DebugViews.Final))
+            foreach (Guid? view in _debugViews.All.Select(view => (Guid?)view.Id).Prepend(null))
             {
                 if (view != shown)
-                    asked.Add((view, new Screenshot(IFileSystem.Combine(work, $"{view}.png"), $"views/{view}.png")));
+                {
+                    string fileName = view?.ToString() ?? "final";
+                    asked.Add(
+                        (view, new Screenshot(IFileSystem.Combine(work, $"{fileName}.png"), $"views/{fileName}.png"))
+                    );
+                }
             }
         }
 
@@ -181,7 +186,7 @@ public sealed class ErrorReportWriter
         bool isCaptured = false;
         try
         {
-            foreach ((string view, Screenshot screenshot) in asked)
+            foreach ((Guid? view, Screenshot screenshot) in asked)
             {
                 bool isShown = await ShowAsync(view, cancel).ConfigureAwait(false);
                 if (isShown)
@@ -205,7 +210,7 @@ public sealed class ErrorReportWriter
         finally
         {
             // The view that showed comes back, or the finished picture when its gem is gone.
-            _debugViews.Shown = _debugViews.All.Any(view => view.Key == shown) ? shown : DebugViews.Final;
+            _debugViews.Shown = _debugViews.All.Any(view => view.Id == shown) ? shown : null;
 
             // A capture that failed or was cancelled leaves nothing behind.
             if (!isCaptured)
@@ -343,7 +348,7 @@ public sealed class ErrorReportWriter
     /// of the game again. So the screenshot waits two frames of the game: the frame that takes its event then starts
     /// only when a frame that began after the change is drawn.
     /// </remarks>
-    private async Task<bool> ShowAsync(string view, CancellationToken cancel)
+    private async Task<bool> ShowAsync(Guid? view, CancellationToken cancel)
     {
         if (_debugViews.Shown == view)
             return true;

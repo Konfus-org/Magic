@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Linq;
 using Magic.Debugging;
 using Magic.Graphics.Output;
 using Magic.Input;
@@ -59,9 +60,9 @@ internal sealed class DebugWindows : Disposable
     private string _loadingStepLine = string.Empty;
 
     /// <summary>
-    /// The key of the debug view that <see cref="_debugViewLine"/> names, so the line is made once for each view.
+    /// The identity of the debug view that <see cref="_debugViewLine"/> names, so the line is made once for each view.
     /// </summary>
-    private string _debugView = DebugViews.Final;
+    private Guid? _debugView;
 
     private string _debugViewLine = string.Empty;
 
@@ -83,7 +84,7 @@ internal sealed class DebugWindows : Disposable
         _debugViews = debugViews;
         Track(() => _metrics?.Dispose());
         _stats = new StatsWindow(ui);
-        _settingsWindow = new SettingsWindow(ui, allSettings);
+        _settingsWindow = new SettingsWindow(ui, allSettings, debugViews);
     }
 
     /// <summary>
@@ -141,13 +142,12 @@ internal sealed class DebugWindows : Disposable
         if (_open.IsCounterShown)
             _ui.Text(_stats.CounterLine);
 
-        string debugView = _debugViews.Shown;
-        if (debugView != DebugViews.Final)
+        if (_debugViews.Shown is { } id && _debugViews.All.FirstOrDefault(view => view.Id == id) is { } view)
         {
-            if (debugView != _debugView)
+            if (id != _debugView)
             {
-                _debugView = debugView;
-                _debugViewLine = $"View: {debugView}";
+                _debugView = id;
+                _debugViewLine = $"View: {view.Summary}";
             }
 
             _ui.Text(_debugViewLine);

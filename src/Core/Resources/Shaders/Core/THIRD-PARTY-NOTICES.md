@@ -15,7 +15,7 @@ a0577b5c6a7b208719dd761c5c6a7a539e472a97:
   `crates/bevy_pbr/src/render/view_transformations.wesl`.
 - `Core/Output.slang`: the full-screen triangle ports
   `crates/bevy_core_pipeline/src/fullscreen_vertex_shader.wesl`.
-- `Graphics/Views/ViewStep.cs` of Core ports the view matrices and the exposure of Bevy.
+- `Graphics/Rendering.cs` of Core ports the view matrices and the exposure of Bevy.
 
 Bevy is under the MIT licence or the Apache License 2.0, at your choice. Magic uses it under the MIT licence:
 

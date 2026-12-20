@@ -15,13 +15,13 @@ namespace Magic.CommandLine.Commands;
 /// A tool that makes an asset of its own, as the Blender add-on makes a material, makes it here, then writes its
 /// values with <c>set</c> and <c>export</c>: the type and the format stay Magic's.
 /// </remarks>
-internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, CommandQueue queue)
+internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, Threads threads)
 {
     [ConsoleCommand(
         "new asset",
         "Makes a new asset file with the values of Magic's default asset of its type, and prints the id, the path and the type of the asset"
     )]
-    public void Make(
+    public async Task MakeAsync(
         [Argument(
             "The file to make, in a folder that this run reads assets from, as Materials/Spruce.mat: it gets the values of Magic's default asset of that extension's type and the next id free in its folder"
         )]
@@ -51,17 +51,13 @@ internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, Co
             return;
         }
 
-        Result written = default;
-        Task writing = WriteAsync();
-        writing.FireAndForget();
+        Result written = await assets
+            .ExportAsync(standard.Value.Id, file, includesDefaults: false, Terminal.Progress, app.Lifetime)
+            .ConfigureAwait(false);
+        await threads.Enter(EngineThread.Game);
 
         // The .meta is written on the game thread, where the asset folders are read again.
-        queue.Hold(writing, WriteMeta);
-
-        async Task WriteAsync() =>
-            written = await assets
-                .ExportAsync(standard.Value.Id, file, includesDefaults: false, Terminal.Progress, app.Lifetime)
-                .ConfigureAwait(false);
+        WriteMeta();
 
         void WriteMeta()
         {

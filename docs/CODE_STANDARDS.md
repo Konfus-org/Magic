@@ -63,11 +63,13 @@ things:
   gems. Only code that builds objects from constructors takes `IServiceProvider`. Gems are made in the order of their
   dependencies, then in the order that the project lists them. They are disposed in the reverse order.
 - The hooks `Update`, `FixedUpdate` and `LateUpdate` of `IGem` run in that order over the gems, on the game thread.
-  Then the `Render` of each gem that renders runs on the render thread, which owns the GPU.
+  `Gems.Render` runs the gems' render steps in dependency order on the render thread. They record GPU work into the
+  shared graph, which orders the passes. `Program` presents the graph's commands through the GPU provider.
 - The platform thread is the first thread of the process. It pumps the OS's window and events through the part that
   implements `IPlatform`. That part gives the game thread the input from them as data.
-- `Render` records into the frame's `RenderGraph`, each pass in its `RenderStage`. When every gem has recorded, Core
-  gives the graph to the GPU provider. A gem's `Renderer` renders through the form that fits it:
+- A gem's `Renderer` records into the frame's `RenderGraph`, each pass in its `RenderStage`. `Gems.Render` orders Core
+  and gem steps by their typed inputs; the graph orders their GPU passes by stage. `Program` presents the resulting
+  commands through the GPU provider. A renderer uses the form that fits it:
   - `IRender` takes nothing from other gems and makes nothing for them.
   - `IRenderFrom<TInput>` takes their output.
   - `IRenderInto<TOutput>` makes its own output.
@@ -213,8 +215,8 @@ things:
 - A namespace is the project's root namespace (`Magic` for Core and the host, `Magic.<Name>` otherwise) plus its
   folders.
 - Core is one project, `src/Core/Magic.Core.csproj`. It is the API that the gems compile against. Its root holds only
-  the `App` of the run and its `IRunOptions`. Every other type goes in the folder of its area, such as `Files` or
-  `Plugins`. A new area is a new folder, never a new project.
+  the `App` of the run. Every other type goes in the folder of its area, such as `Debugging`, `Files` or `Plugins`. A
+  new area is a new folder, never a new project.
 - The host, `src/Host/Magic.Host.csproj`, is the `Magic` program: what starts the process, the command line and the
   console's own commands. A gem never references it.
 - A folder exists only when it holds something. Split a big folder into a subfolder for each area. Never name a

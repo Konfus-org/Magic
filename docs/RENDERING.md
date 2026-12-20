@@ -1,8 +1,11 @@
 # Rendering
 
-The rendering gems draw the world into the window. Core keeps the world on the GPU, makes the views, runs the steps
-of the gems in order, manages the resources of the GPU, and shows each view. The renderer, `DeferredRendering`, lights
-the opaque surfaces of each view in one deferred pass and its glass as two layers over them. The other gems add parts
+The rendering gems draw the world into the window. `Program` publishes each world frame, and `Gems.Render` runs Core and
+gem render steps in dependency order on the render thread. The steps record GPU passes on the shared `RenderGraph`, which
+orders and batches them; `Program` then presents the finished commands. Core makes the views and manages GPU resources. The frame index counts only frames
+that the GPU presents successfully. The renderer,
+`DeferredRendering`, lights the opaque surfaces of
+each view in one deferred pass and its glass as two layers over them. The other gems add parts
 of the picture: culling, levels of detail, impostors, shadows, ambient occlusion, the sky and its light, the effects
 of the volumes, reflections, anti-aliasing, upscaling and the post effects. A project lists the gems that it wants in
 its `.magic` file.
@@ -37,19 +40,19 @@ Core's part is in `src/Core/Graphics/`. Each folder is an area, with the namespa
 | `Resources/` | The resources of the GPU by name, which the render graph gives to the gems, and the meshes, textures and materials of the assets on the GPU |
 | `Shaders/` | `IShaderCompiler` and the entries that it compiles |
 | `Graph/` | The `RenderGraph` that the steps record their passes into, Core's stages, and the images of a view |
-| `Steps/` | The forms of a render step (`IRender`), the frame that a step gets, and the order of the steps |
+| `Steps/` | The forms of a render step (`IRender`) and the frame that a step gets |
 | `Worlds/` | The world on the GPU: its instances, meshes and batches, the lists of its lights and volumes, and the rows of it that the shaders read |
 | `Views/` | The views of the frame: their depth, matrices and rows, and the jitter of a view |
 | `Output/` | What shows each view in the window: the `Picture`, the output, the debug views and the failure banner |
 
 ## Steps
 
-Each gem that records passes has a `Renderer` with one or more render steps. Core runs a step after the steps that
-make its inputs. A step that takes `RenderViews`, or the output of such a step, runs one time for each view of the
-frame.
+Each gem that records passes has a `Renderer` with one or more render steps. `Gems.Render` runs each step after the
+steps that make its inputs. A step that takes `RenderViews`, or the output of such a step, runs one time for each view
+of the frame. The steps record GPU passes in the shared `RenderGraph`, which orders and batches them in `Finish`.
 
-Core's view step makes each view's `RenderView`: its depth, its row and its matrices. The `VolumeEffects` part of
-the PostProcessing gem makes its `CameraView`: the pixel effects and the camera effects at its camera, and the point
+Core's `Rendering` makes each view's `RenderView`: its depth, its row and its matrices. The `VolumeEffects` part of the
+PostProcessing gem makes its `CameraView`: the pixel effects and the camera effects at its camera, and the point
 effects that it sees. `DeferredRendering` makes the `GBuffer` of the view, draws the prepass and the transparency
 list into it, lights it, lights the glass's layers over the lit picture, and gives the `Picture`. A later step that
 takes the `Picture` gives a newer one: TemporalAntiAliasing resolves it, and PostProcessing adds the picture for the
@@ -336,28 +339,10 @@ What each failure looks like, and how a gem reports one, are in [Debugging](DEBU
 
 ## Debug views
 
-Each gem registers the debug views of its own data with Core's `DebugViews`, each as `Owner.Name` with a summary. The
-deferred renderer registers the views that its shading draws (`DeferredDebugViews.cs`), and Core's output registers
-the depth. `query DebugViews.All` lists the views. `set DebugViews.Shown <key>` shows one in place of the picture,
-and `Final` shows the finished frame. While a view shows, the debug UI names it in a line on screen:
-
-| Key | Stage | What it shows |
-| --- | --- | --- |
-| `DeferredRendering.Albedo` | Data | The base colour |
-| `DeferredRendering.Normal` | Data | The normal that lights each surface |
-| `DeferredRendering.Roughness` | Data | The perceptual roughness |
-| `DeferredRendering.Metalness` | Data | The metalness |
-| `DeferredRendering.Occlusion` | Data | The least of the ambient occlusion and the material's |
-| `DeferredRendering.IndirectDiffuse` | Light | What a white diffuse surface reflects of the indirect light, in nits |
-| `DeferredRendering.Emissive` | Data | The light that each surface gives off |
-| `DeferredRendering.LightingOnly` | Light | All the light that a white, rough, non-metal surface reflects, in nits |
-| `DeferredRendering.LayerCount` | Data | The transparency layers of each pixel: none black, one green, two red |
-| `CascadedShadows.Cascades` | Data | The sun's cascade of each surface, a hue for each, as Bevy's cascade view |
-| `CascadedShadows.SunVisibility` | Data | The part of the sun's or the moon's light that its map leaves |
-| `AmbientOcclusion.Raw` | Data | The visibility that CACAO gives each pixel, before the material |
-| `SkyOcclusion.Visibility` | Data | The part of the sky's diffuse light that reaches each surface, after each gem that writes it: black for none, white for all |
-| `Output.Depth` | Data | The distance to the nearest surface, black at 100 m |
-| `DeferredRendering.Motion` | Data | The motion of each pixel |
+Each gem registers the debug views of its own data with Core's `DebugViews`. Every view has a unique `Guid` identity
+for this run and a summary. Query `DebugViews.All` to get the identities for the current run. Set
+`DebugViews.Shown` to one of those identities to show it in place of the picture, or set it to `null` to show the
+finished frame. The debug UI shows the view's summary while it is active.
 
 - A step compares `RenderFrame.DebugView` with the `DebugView` that it registered, and does work for its own views
   only while one shows. The renderer gives the target that a view draws into.
