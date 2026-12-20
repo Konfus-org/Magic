@@ -6,7 +6,6 @@ using Magic.Debugging;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
-using Magic.Threading;
 using Magic.Utils;
 
 namespace Magic.CommandLine.Commands;
@@ -17,15 +16,15 @@ namespace Magic.CommandLine.Commands;
 /// file that the project holds already gets its <c>.meta</c> where it stands, with no copy.
 /// </summary>
 /// <remarks>
-/// It holds the lines after it until the asset is loaded, so what its importer makes is cached when the next line runs.
+/// The command completes after the asset loads, so its importer makes are cached before the next line runs.
 /// </remarks>
-internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, CommandQueue queue)
+internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
 {
     [ConsoleCommand(
         "import",
         "Copies a file into the project as an asset, and prints the id, the path and the type of the asset"
     )]
-    public void Import(
+    public Task ImportAsync(
         [Argument(
             "The file to copy into the project; one that the project holds already gets its .meta where it stands"
         )]
@@ -49,15 +48,14 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, C
         {
             Log.Error($"{file} was not imported: {settings.Error}");
 
-            return;
+            return Task.CompletedTask;
         }
 
-        Load(
-            file,
+        Result<IndexedFile> made =
             InProject(file) is { } held ? assets.CreateSidecar(held, settings.Value)
-                : replace ? Replace(file, folder, settings.Value)
-                : Add(file, folder, settings.Value)
-        );
+            : replace ? Replace(file, folder, settings.Value)
+            : Add(file, folder, settings.Value);
+        return LoadAssetAsync(file, made);
     }
 
     // The import settings that --meta names, and nothing to set when it names none.
@@ -72,18 +70,16 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, C
     }
 
     // Loads the asset that one of the two writes made, or says why it made none.
-    private void Load(string file, Result<IndexedFile> made)
+    private Task LoadAssetAsync(string file, Result<IndexedFile> made)
     {
         if (!made.Ok)
         {
             Log.Error($"{file} was not imported: {made.Error}");
 
-            return;
+            return Task.CompletedTask;
         }
 
-        Task loading = LoadAsync(made.Value);
-        loading.FireAndForget();
-        queue.Hold(() => !loading.IsCompleted);
+        return LoadAssetAsync(made.Value);
     }
 
     // The file as it stands in the project, which gets its .meta there: nothing is copied, and the asset keeps the
@@ -173,7 +169,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, C
         return copied.Ok ? Result.Success() : Result.Failure($"{copy} was not written: {copied.Error}");
     }
 
-    private async Task LoadAsync(IndexedFile made)
+    private async Task LoadAssetAsync(IndexedFile made)
     {
         Result<ImmutableArray<ulong>> loaded = await assets
             .BakeAsync(made.Path, Terminal.Progress, app.Lifetime)

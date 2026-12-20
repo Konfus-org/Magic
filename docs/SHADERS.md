@@ -24,8 +24,8 @@ below are the folders on disk. Thus Core's `Core/Heap` is the module `Magic/Core
 
 - `Core/` has what each module needs: the heap that each resource is read through (`Heap`), the data of a pass
   (`Pass`), math (`Math`), the noise that more than one pass reads (`Noise`), the full-screen triangle and the last
-  passes of a frame (`Output`), and the font of a failure's text (`Font`). `Font` is not in the folder: it is
-  `Embedded/Font.slang` in Core's assembly, with the failure banner, so the banner builds when no shader file is
+  passes of a frame (`Output`), and the font of a failure's text (`Font`). `Font` is in `Resources/Shaders/Core/Font.slang`
+  in Core's assembly, with `FailureBanner.slang` in `Resources/Shaders/`, so the banner builds when no shader file is
   found.
 - `Surface/` has the data that a material gets for a pixel and the data that it gives back (`Surface`), and the
   surface that a renderer lights, which is made from that data (`MaterialSurface`).

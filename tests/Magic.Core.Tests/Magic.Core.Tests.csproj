@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The tests of Core: how the gems load and reference one another, and how their render steps are ordered and run. They run on the testing platform xunit v3
+  <!-- The tests of Core: how the gems load and reference one another, and how rendering orders and runs gem steps. They run on the testing platform xunit v3
        carries, which dotnet test drives. -->
   <PropertyGroup>
     <RootNamespace>Magic.Tests</RootNamespace>

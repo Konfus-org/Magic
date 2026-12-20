@@ -54,7 +54,7 @@ A part that a gem makes, such as the window, can give its properties a path too
 the settings.
 
 - The window gives the path `Window`, as in `set Window.Title "my run"`.
-- Magic gives the paths `World` and `App`, as in `set World.TimeScale 0.5`.
+- Magic gives the paths `World` and `Debug`, as in `set World.TimeScale 0.5` or `set Debug.Verbosity verbose`.
 - The samples' code gives the path `Day`. `set Day.Hour 12` holds the sun of each day cycle at that
   hour, and the moon 12 hours from it.
 - The `Sky` gem gives the path `Sky`. `query Sky.Sun` prints the light that lights the world at the call: the
@@ -66,9 +66,9 @@ the settings.
 - `open <domain>` opens a domain of the project that runs, by its path or its name, in place of the world. It puts
   the player at the spawn of the domain.
 - `set player.transform.position 10 2 5` moves the player.
-- `view <view>` puts the player's camera at a reference view: the entity tagged `render-reference` that is named
-  `ReferenceView.<Name>`, as `view cabin-wall` or `view ReferenceView.CabinWall`. `view` alone lists the views. A script
-  that turns the player goes on turning it, and the field of view stays.
+- `go-to <x y z>` moves the player to a position. `go-to <domain>` opens a domain by its path or name.
+  `go-to <domain> <x y z>` opens the domain and moves the player. `go-to <entity-id>` or `go-to <name>` goes to an
+  entity or named place.
 - `spawn <prefab> [x y z]` puts a prefab, by its path or its name, at the position that you give. Without a
   position, it puts the prefab a few metres in front of the player. It prints the ids of the entities that it made
   as JSON.
@@ -78,7 +78,8 @@ the settings.
 - `bake [path]` loads an asset by its path and caches what the importers and the gems make of it.
   - With a folder, as in `bake Materials`, it loads each asset under the folder.
   - Without a path, it loads every asset.
-  - The lines after it wait until it ends. Thus `bake`, then `exit`, fills the caches and stops.
+  - The CLI runs one command at a time, so `exit` runs after the bake ends. Thus `bake`, then `exit`, fills the
+    caches and stops.
 - `import <file> [folder]` copies a file into the project as an asset, as in `import C:/Art/Bark.png Textures`.
   - It gives the copy its `.meta`, with the next free id in the folder that it goes in, and loads the asset one
     time. Thus the ids of a project, of a gem and of Magic stay apart.
@@ -109,8 +110,8 @@ the settings.
     is a member of the asset, as in `set Materials/Carpet.mat.transparency masked`.
   - A param of a material has its own name, letter for letter, and is set whole, as in
     `set 300124.params.color '{"r":0.1,"g":0.2,"b":0.3,"a":1}'`.
-  - Magic loads the asset for the line, and the lines after it wait for the load. `export <asset>` then writes the
-    change into the file of the asset.
+  - Magic loads the asset for the command, and the CLI runs the next command after the load. `export <asset>` then
+    writes the change into the file of the asset.
 
 ### Queries
 
@@ -170,10 +171,11 @@ The options:
 ## Output and exit codes
 
 - Standard output holds only the result of a command, for example the values from `query` or the path of a screenshot.
-  The log, the progress bars and the prompt go to standard error.
+  The log, the progress bars and the prompt go to standard error. In headless mode, the console hides non-error log
+  lines but still shows command results, loading feedback and errors.
 - The exit code is `0` for a clean exit. It is `1` for a bad command line, a command that failed or a project that
   does not open. It is `2` at the first error that Magic logs under `--fail-on-error`.
-- Each run writes its log to a file of its own, `Logs/<time>_<process id>.log` next to the program. The file has
-  each line that the terminal shows. Thus it has the verbose lines only with `--verbosity verbose`. The folder
-  keeps only the files of the last runs.
+- Each run writes its log to a file of its own, `Logs/<time>_<process id>.log` next to the program. The file keeps the
+  logged lines, including lines hidden from the console in headless mode. It has verbose lines only with
+  `--verbosity verbose`. The folder keeps only the files of the last runs.
 - After a crash, Magic writes `Logs/<time>.crash` next to the program.

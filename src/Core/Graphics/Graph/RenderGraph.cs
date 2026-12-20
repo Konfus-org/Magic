@@ -17,8 +17,9 @@ namespace Magic.Graphics.Graph;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Core holds one graph. Each gem's step records into it, and Core gives the result of <see cref="Finish"/> to
-/// <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears, blits and readbacks.
+/// Core holds one graph. <c>Gems.Render</c> schedules Core and gem render steps, which record passes into the graph. The
+/// result of <see cref="Finish"/> goes to <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears, blits and
+/// readbacks.
 /// </para>
 /// <para>
 /// A gem shares an image of each view with other gems through an <see cref="ImageKey"/>: <see cref="Write"/> and
@@ -39,11 +40,15 @@ public sealed class RenderGraph
 
     private const string NoProvider = "there is no GPU provider.";
 
-    // This view's passes in the order recorded. SortPasses puts them in stage order when the view ends.
+    // The frame's passes in view order, before Finish sorts each view by stage.
     private readonly List<GpuPass> _passes = [];
 
-    // The sort key of each pass of _passes: its stage's order, then the order recorded.
+    // The sort key of each recorded pass: its stage's order, then the order recorded.
     private readonly List<long> _passKeys = [];
+
+    private readonly FrameList<ViewPasses> _viewPasses = new();
+
+    private readonly FrameList<Image> _viewImages = new();
 
     // The uses of the frame's passes. The open pass's uses start at _openUses.
     private readonly FrameList<GpuUse> _uses = new();
@@ -94,7 +99,9 @@ public sealed class RenderGraph
 
     private int _viewRow;
 
-    internal RenderGraph(RenderSteps renderSteps) => RenderSteps = renderSteps;
+    private int _viewPassStart;
+
+    internal RenderGraph(RenderState state) => State = state;
 
     /// <summary>
     /// The image that the frame shows in the window, or none without a GPU provider.
@@ -104,8 +111,7 @@ public sealed class RenderGraph
     // The resources of the GPU, which the asks of the gems go to. Null while no gem provides the GPU.
     internal Resources? Gpu { get; set; }
 
-    // The gems' steps, which keep what failed in the frame.
-    internal RenderSteps RenderSteps { get; }
+    internal RenderState State { get; }
 
     /// <summary>
     /// Begins a compute pass that runs <paramref name="shader"/> with <paramref name="constants"/>. A dispatch ends it.
@@ -124,7 +130,7 @@ public sealed class RenderGraph
                 Shader = shader,
             }
         );
-        PushConstants(constants);
+        Record(new GpuCommand { Kind = GpuCommandKind.PushConstants, Constants = constants });
 
         return new ComputePass(this);
     }
@@ -161,7 +167,7 @@ public sealed class RenderGraph
         if (targets.Depth is { } depth)
             Use(depth.Texture, GpuAccess.DepthTarget, 0);
 
-        PushConstants(constants);
+        Record(new GpuCommand { Kind = GpuCommandKind.PushConstants, Constants = constants });
 
         return new DrawPass(this);
     }
@@ -589,18 +595,45 @@ public sealed class RenderGraph
         Add(new() { Kind = GpuCommandKind.FillBuffer, Id = buffer.Id });
     }
 
-    // Takes the frame's passes and empties the graph. A compute or draw pass that was never ended is left out.
+    // Resolves and orders each view's passes, then empties the graph. An open pass is left out.
     internal GpuCommands Finish()
     {
-        OrderPasses();
+        EndView();
+
+        int insertedPasses = 0;
+        foreach (ViewPasses view in _viewPasses.Memory.Span)
+        {
+            _images.Clear();
+            foreach (Image image in _viewImages.Memory.Span.Slice(view.ImageStart, view.ImageCount))
+            {
+                _images.Add(image);
+            }
+
+            _viewRow = view.Row;
+            int passStart = view.PassStart + insertedPasses;
+            SortPasses(view.PassStart, passStart, view.PassCount);
+            int passCount = _passes.Count;
+            if (_images.Count > 0)
+                ResolveImages(passStart, view.PassCount);
+
+            int viewPassCount = view.PassCount + (_passes.Count - passCount);
+            _batches.Order(CollectionsMarshal.AsSpan(_passes).Slice(passStart, viewPassCount), _ordered, _batchStarts);
+            insertedPasses += viewPassCount - view.PassCount;
+        }
 
         // The lists keep their arrays, so the commands hold until the next frame writes over them.
         GpuCommands commands = new(_ordered.Memory, _batchStarts.Memory);
+        _passes.Clear();
+        _passKeys.Clear();
+        _viewPasses.Clear();
+        _viewImages.Clear();
         _ordered.Clear();
         _batchStarts.Clear();
         _uses.Clear();
         _commands.Clear();
         _imageUses.Clear();
+        _images.Clear();
+        _imageIndices.Clear();
         _links.Clear();
         _linked.Clear();
         _openUses = 0;
@@ -609,32 +642,21 @@ public sealed class RenderGraph
         _table = GpuBuffer.None;
         _view = 0;
         _viewRow = 0;
+        _viewPassStart = 0;
 
         return commands;
     }
 
-    // Puts this view's passes into batches after those of the views before. Core calls it between two views.
-    internal void OrderPasses()
+    // Runs the work of each view, keeping the view boundaries inside the graph.
+    internal void View(int count, Action<int> record)
     {
-        EndOpenPass();
-        SortPasses();
-        if (_images.Count > 0)
-            ResolveImages();
+        for (int view = 0; view < count; view++)
+        {
+            if (view > 0)
+                EndView();
 
-        _batches.Order(CollectionsMarshal.AsSpan(_passes), _ordered, _batchStarts);
-        _passes.Clear();
-        _viewRow += _images.Count;
-        _images.Clear();
-        _imageIndices.Clear();
-        _view++;
-    }
-
-    internal void EndPass()
-    {
-        ThrowIfNotInPass();
-        WarnIfWritesNothing(_pass);
-        _passKeys.Add(((long)_pass.Stage.Order << 32) | (uint)_passes.Count);
-        InsertPass(_passes.Count);
+            record(view);
+        }
     }
 
     // Records the copy of what Resources staged into the buffer, in a transfer of the stage that prepares.
@@ -671,14 +693,13 @@ public sealed class RenderGraph
         );
     }
 
-    internal void Add(in GpuCommand command)
+    internal void Record(in GpuCommand? command, bool endPass = false)
     {
-        ThrowIfNotInPass();
-        _commands.Add(command);
+        if (command is { } value)
+            Add(value);
+        if (endPass)
+            EndPass();
     }
-
-    internal void PushConstants(in GpuConstants constants) =>
-        Add(new() { Kind = GpuCommandKind.PushConstants, Constants = constants });
 
     // A shader read of a buffer also reads what Link said that its rows name. A use that the pass holds already
     // brought them in before.
@@ -753,6 +774,20 @@ public sealed class RenderGraph
             Level = level,
         };
 
+    private void Add(in GpuCommand command)
+    {
+        ThrowIfNotInPass();
+        _commands.Add(command);
+    }
+
+    private void EndPass()
+    {
+        ThrowIfNotInPass();
+        WarnIfWritesNothing(_pass);
+        _passKeys.Add(((long)_pass.Stage.Order << 32) | (uint)_passes.Count);
+        InsertPass(_passes.Count);
+    }
+
     // Gives the GPU's resources, or tells the frame that its step lacks what it asks for.
     private bool TryGetGpu(in RenderFrame frame, [NotNullWhen(true)] out Resources? gpu)
     {
@@ -782,7 +817,7 @@ public sealed class RenderGraph
             Result<GpuTexture> texture = gpu.GetTransientTexture(description, _view);
             if (!texture.Ok)
             {
-                RenderSteps.Fail(RenderFailure.Resource, "Images are not made", texture.Error);
+                State.Fail(RenderFailure.Resource, "Images are not made", texture.Error);
                 return ImageRef.None;
             }
 
@@ -791,7 +826,7 @@ public sealed class RenderGraph
 
         if (image.Writes >= MaxWrites)
         {
-            RenderSteps.Fail(
+            State.Fail(
                 RenderFailure.Pass,
                 "An image is not written",
                 $"{key.Handle.Name} has {MaxWrites} writes already."
@@ -833,7 +868,7 @@ public sealed class RenderGraph
                 : Result.Failure(NoProvider);
             if (!table.Ok)
             {
-                RenderSteps.Fail(RenderFailure.Resource, "Images are not made", table.Error);
+                State.Fail(RenderFailure.Resource, "Images are not made", table.Error);
                 return -1;
             }
 
@@ -842,7 +877,7 @@ public sealed class RenderGraph
 
         if (_viewRow + _images.Count >= TableRows)
         {
-            RenderSteps.Fail(
+            State.Fail(
                 RenderFailure.Resource,
                 "Images are not made",
                 $"the frame uses more than {TableRows} images, which the image table holds."
@@ -857,11 +892,11 @@ public sealed class RenderGraph
     }
 
     // Gives each read of an image the texture that a pass writes, and uploads the view's rows of the image table.
-    private void ResolveImages()
+    private void ResolveImages(int passStart, int passCount)
     {
         // The write that runs first is the first in the order of the passes, and of the uses of one pass.
         Span<Image> images = CollectionsMarshal.AsSpan(_images);
-        for (int i = 0; i < _passes.Count; i++)
+        for (int i = passStart; i < passStart + passCount; i++)
         {
             // A pass that the provider leaves out writes nothing: the first write that runs is the first of the passes
             // that it keeps, so that no later write blends into memory that nobody wrote.
@@ -880,7 +915,7 @@ public sealed class RenderGraph
         }
 
         // A read of an image that no pass writes uses no texture, and its shader reads the default.
-        for (int i = 0; i < _passes.Count; i++)
+        for (int i = passStart; i < passStart + passCount; i++)
         {
             GpuPass pass = _passes[i];
             int start = _uses.Count;
@@ -891,7 +926,7 @@ public sealed class RenderGraph
                     continue;
 
                 if (i < image.FirstWritePass)
-                    RenderSteps.Fail(
+                    State.Fail(
                         RenderFailure.Pass,
                         "An image is read before a pass writes it",
                         $"{pass.Name} reads {image.Key.Handle.Name}, which a later pass writes."
@@ -939,7 +974,7 @@ public sealed class RenderGraph
                 Size = (ulong)bytes,
             }
         );
-        InsertPass(0);
+        InsertPass(passStart);
     }
 
     private void Begin(in GpuPass pass)
@@ -966,11 +1001,13 @@ public sealed class RenderGraph
         LeaveOutOpenPass();
     }
 
-    // Puts this view's passes in stage order, and in the order recorded inside a stage.
-    private void SortPasses()
+    // Puts one view's passes in stage order, and in the order recorded inside a stage.
+    private void SortPasses(int keyStart, int passStart, int count)
     {
-        CollectionsMarshal.AsSpan(_passKeys).Sort(CollectionsMarshal.AsSpan(_passes));
-        _passKeys.Clear();
+        CollectionsMarshal
+            .AsSpan(_passKeys)
+            .Slice(keyStart, count)
+            .Sort(CollectionsMarshal.AsSpan(_passes).Slice(passStart, count));
     }
 
     // Inserts the open pass, with its uses and commands, at index at of this view's passes.
@@ -1064,6 +1101,21 @@ public sealed class RenderGraph
             throw new InvalidOperationException("No pass has begun.");
     }
 
+    // Records this view's boundary. Finish resolves and orders its passes with the other views.
+    private void EndView()
+    {
+        EndOpenPass();
+        _viewPasses.Add(
+            new ViewPasses(_viewPassStart, _passes.Count - _viewPassStart, _viewImages.Count, _images.Count, _viewRow)
+        );
+        CollectionsMarshal.AsSpan(_images).CopyTo(_viewImages.Append(_images.Count));
+        _viewPassStart = _passes.Count;
+        _viewRow += _images.Count;
+        _images.Clear();
+        _imageIndices.Clear();
+        _view++;
+    }
+
     /// <summary>
     /// An image of the view: its key, its texture once a pass is given it to write, how many writes were given, and
     /// the write that runs first with its index in the view's passes.
@@ -1084,6 +1136,8 @@ public sealed class RenderGraph
         // A bit for each write, by its number, that runs after the write that runs first.
         public uint Earlier { get; init; }
     }
+
+    private readonly record struct ViewPasses(int PassStart, int PassCount, int ImageStart, int ImageCount, int Row);
 }
 
 /// <summary>

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Magic.Debugging;
 using Magic.Graphics.Output;
 using Magic.Projects;
 
@@ -13,12 +15,12 @@ public readonly record struct RenderFrame
 {
     private readonly Frame _frame;
 
-    private readonly RenderSteps _renderSteps;
+    private readonly RenderState _state;
 
-    internal RenderFrame(in Frame frame, int? view, DebugView? debugView, RenderSteps renderSteps)
+    internal RenderFrame(in Frame frame, int? view, DebugView? debugView, RenderState state)
     {
         _frame = frame;
-        _renderSteps = renderSteps;
+        _state = state;
         OwnView = view;
         DebugView = debugView;
     }
@@ -55,7 +57,7 @@ public readonly record struct RenderFrame
     /// <remarks>
     /// Read it late in the frame, after the other gems have recorded.
     /// </remarks>
-    public ReadOnlySpan<(RenderFailure Kind, string What)> Failures => _renderSteps.Failures;
+    public ReadOnlySpan<(RenderFailure Kind, string What)> Failures => _state.Failures;
 
     /// <summary>
     /// Whether an ask or an upload of this step failed in this run, so that the step lacks what it uses.
@@ -65,7 +67,7 @@ public readonly record struct RenderFrame
     /// uploads that are dropped. A step reads it after its asks and before it records its passes, and returns when it
     /// is true.
     /// </remarks>
-    public bool LacksResource => _renderSteps.LacksResource;
+    public bool LacksResource => _state.LacksResource;
 
     /// <summary>
     /// The view that an ask with this frame gives a resource of its own, or none for what the views share.
@@ -75,13 +77,13 @@ public readonly record struct RenderFrame
     /// <summary>
     /// This frame with no view: an ask with it gives the one resource that the views share.
     /// </summary>
-    public RenderFrame ForAllViews() => new(_frame, null, DebugView, _renderSteps);
+    public RenderFrame ForAllViews() => new(_frame, null, DebugView, _state);
 
     /// <summary>
     /// This frame for the view <paramref name="view"/>: an ask with it gives that view's resource, such as a map around
     /// the camera that a capture view shares (<see cref="Views.RenderView.CaptureOf"/>).
     /// </summary>
-    public RenderFrame ForView(int view) => new(_frame, view, DebugView, _renderSteps);
+    public RenderFrame ForView(int view) => new(_frame, view, DebugView, _state);
 
     /// <summary>
     /// Tells that <paramref name="what"/> failed in this frame, so that it shows in the picture.
@@ -91,11 +93,79 @@ public readonly record struct RenderFrame
     /// a good one logs it one time, with <paramref name="reason"/>, the full error. Tell it in each frame that fails,
     /// and try again in the next.
     /// </remarks>
-    public void Fail(RenderFailure kind, string what, string reason) => _renderSteps.Fail(kind, what, reason);
+    public void Fail(RenderFailure kind, string what, string reason) => _state.Fail(kind, what, reason);
 
     // Tells that an ask of this step failed with the reason, so that the step lacks a resource.
-    internal void FailAsk(string reason) => _renderSteps.FailAsk(reason);
+    internal void FailAsk(string reason) => _state.FailAsk(reason);
 
     // Tells that a shader that this step runs was not built.
-    internal void FailShader() => _renderSteps.FailShader();
+    internal void FailShader() => _state.FailShader();
+}
+
+internal sealed class RenderState
+{
+    private List<(RenderFailure Kind, string What)> _failures = [];
+
+    private List<(RenderFailure Kind, string What)> _failedBefore = [];
+
+    private string? _lacksResource;
+
+    private string? _lacksShader;
+
+    internal ReadOnlySpan<(RenderFailure Kind, string What)> Failures => CollectionsMarshal.AsSpan(_failures);
+
+    internal bool LacksResource { get; private set; }
+
+    internal bool HasPausedStep { get; set; }
+
+    internal void BeginFrame()
+    {
+        (_failedBefore, _failures) = (_failures, _failedBefore);
+        _failures.Clear();
+        LacksResource = false;
+        HasPausedStep = false;
+    }
+
+    internal void BeginStep(string lacksResource, string lacksShader)
+    {
+        LacksResource = false;
+        _lacksResource = lacksResource;
+        _lacksShader = lacksShader;
+    }
+
+    internal void EndStep()
+    {
+        _lacksResource = null;
+        _lacksShader = null;
+    }
+
+    internal void Fail(RenderFailure kind, string what, string reason)
+    {
+        (RenderFailure, string) failure = (kind, what);
+        if (_failures.Contains(failure))
+            return;
+
+        _failures.Add(failure);
+        if (!_failedBefore.Contains(failure))
+            Log.Error($"{kind} failed: {what}. {reason}");
+    }
+
+    internal void FailAsk(string reason)
+    {
+        LacksResource = true;
+        Fail(RenderFailure.Resource, _lacksResource ?? "The frame lacks a resource", reason);
+    }
+
+    internal void FailShader() =>
+        Fail(
+            RenderFailure.Shader,
+            _lacksShader ?? "The frame lacks a shader",
+            "a shader that the step runs was not built."
+        );
+
+    internal void FailUpload(bool isAlone)
+    {
+        LacksResource |= !isAlone;
+        Fail(RenderFailure.Resource, "Uploads are dropped", "the GPU provider has no room to stage them.");
+    }
 }

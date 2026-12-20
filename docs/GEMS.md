@@ -40,7 +40,8 @@ public void Capture([Option("--frames", "How many frames in a row the capture ho
 - `[Argument]` gives an argument its help text, and a name of its own when the parameter's name is not the one to
   show.
 - A parameter with a default value can be left out. An array takes each value that is left.
-- A method that returns a `Task` or a `ValueTask` starts work that `wait loaded` waits for.
+- A command that returns a `Task` or a `ValueTask` completes only after its work ends. The CLI waits before it runs the next command.
+- A command target that implements `ICommandPump` gets its `Pump` called once per game frame. Use it for ongoing command work that must advance between frames.
 - A name of more words is a subcommand, as `save settings`.
 
 To let a tool read values, put `[ConsoleQuery]` on a method that returns a `JsonObject`, or a `Task` of one:

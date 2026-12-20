@@ -1,7 +1,6 @@
 using Magic.Debugging;
 using Magic.Media;
 using Magic.Media.Pipeline;
-using Magic.Threading;
 using Magic.Utils;
 
 namespace Magic.CommandLine.Commands;
@@ -11,14 +10,14 @@ namespace Magic.CommandLine.Commands;
 /// the asset's own file when no file is named.
 /// </summary>
 /// <remarks>
-/// The gem that writes the asset's type makes the file, or Core for a type that it reads itself. It holds the lines
-/// after it until the file is written. The asset's own file keeps the <c>.meta</c> beside it, and so the asset keeps
-/// its id: that is how a value which <c>set</c> changed goes back into the project.
+/// The gem that writes the asset's type makes the file, or Core for a type that it reads itself. The command completes
+/// after the file is written. The asset's own file keeps the <c>.meta</c> beside it, and so the asset keeps its id: that
+/// is how a value which <c>set</c> changed goes back into the project.
 /// </remarks>
-internal sealed class ExportCommand(App app, Assets assets, CommandQueue queue)
+internal sealed class ExportCommand(App app, Assets assets)
 {
     [ConsoleCommand("export", "Writes an asset, by its path or its id, to a file, or to its own file")]
-    public void Export(
+    public Task ExportAsync(
         [Argument("The asset's path under its project, gem or Magic, as Materials/Carpet.mat, or its id")] string asset,
         [Argument(
             "The file to write, which ends in the extension of the asset's type, as Carpet.png; the asset's own file when left out"
@@ -29,14 +28,12 @@ internal sealed class ExportCommand(App app, Assets assets, CommandQueue queue)
     )
     {
         if (!CommandLookups.IsProjectOpen(app, "export an asset of"))
-            return;
+            return Task.CompletedTask;
 
-        Task exporting = ExportAsync(asset, file, defaults);
-        exporting.FireAndForget();
-        queue.Hold(() => !exporting.IsCompleted);
+        return WriteAsync(asset, file, defaults);
     }
 
-    private async Task ExportAsync(string asked, string? file, bool includesDefaults)
+    private async Task WriteAsync(string asked, string? file, bool includesDefaults)
     {
         Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
         if (!found.Ok)

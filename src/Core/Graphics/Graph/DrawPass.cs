@@ -46,15 +46,15 @@ public readonly ref struct DrawPass
     public void DrawIndexed(GpuBuffer indices, scoped ReadOnlySpan<IndexedDraw> draws)
     {
         _graph.Use(indices, GpuAccess.Index);
-        _graph.Add(new() { Kind = GpuCommandKind.BindIndexBuffer, Id = indices.Id });
+        _graph.Record(new GpuCommand { Kind = GpuCommandKind.BindIndexBuffer, Id = indices.Id });
         foreach (IndexedDraw draw in draws)
         {
             if (!SetScissor(draw.Scissor))
                 continue;
 
-            _graph.PushConstants(draw.Constants);
-            _graph.Add(
-                new()
+            _graph.Record(new GpuCommand { Kind = GpuCommandKind.PushConstants, Constants = draw.Constants });
+            _graph.Record(
+                new GpuCommand
                 {
                     Kind = GpuCommandKind.DrawIndexed,
                     X = draw.IndexCount,
@@ -63,7 +63,7 @@ public readonly ref struct DrawPass
             );
         }
 
-        _graph.EndPass();
+        _graph.Record(null, endPass: true);
     }
 
     /// <summary>
@@ -74,9 +74,9 @@ public readonly ref struct DrawPass
     public void DrawTriangle(Rectangle scissor)
     {
         if (SetScissor(scissor))
-            _graph.Add(new() { Kind = GpuCommandKind.Draw, X = 3 });
+            _graph.Record(new GpuCommand { Kind = GpuCommandKind.Draw, X = 3 });
 
-        _graph.EndPass();
+        _graph.Record(null, endPass: true);
     }
 
     /// <summary>
@@ -92,8 +92,8 @@ public readonly ref struct DrawPass
         UseIndirect(arguments, count);
         foreach (IndirectRange range in ranges)
         {
-            _graph.Add(
-                new()
+            _graph.Record(
+                new GpuCommand
                 {
                     Kind = GpuCommandKind.DrawIndirectCount,
                     Id = arguments.Id,
@@ -106,7 +106,7 @@ public readonly ref struct DrawPass
             );
         }
 
-        _graph.EndPass();
+        _graph.Record(null, endPass: true);
     }
 
     /// <summary>
@@ -126,11 +126,11 @@ public readonly ref struct DrawPass
     {
         _graph.Use(indices, GpuAccess.Index);
         UseIndirect(arguments, count);
-        _graph.Add(new() { Kind = GpuCommandKind.BindIndexBuffer, Id = indices.Id });
+        _graph.Record(new GpuCommand { Kind = GpuCommandKind.BindIndexBuffer, Id = indices.Id });
         foreach (IndirectRange range in ranges)
         {
-            _graph.Add(
-                new()
+            _graph.Record(
+                new GpuCommand
                 {
                     Kind = GpuCommandKind.DrawIndexedIndirectCount,
                     Id = arguments.Id,
@@ -143,7 +143,7 @@ public readonly ref struct DrawPass
             );
         }
 
-        _graph.EndPass();
+        _graph.Record(null, endPass: true);
     }
 
     /// <summary>
@@ -155,8 +155,8 @@ public readonly ref struct DrawPass
         if (scissor.Width <= 0 || scissor.Height <= 0)
             return false;
 
-        _graph.Add(
-            new()
+        _graph.Record(
+            new GpuCommand
             {
                 Kind = GpuCommandKind.SetScissor,
                 X = (uint)scissor.X,

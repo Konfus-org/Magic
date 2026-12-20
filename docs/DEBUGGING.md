@@ -444,7 +444,7 @@ point that falls outside the picture at any of the three camera angles, or neare
 
 To find the world position of a pixel:
 
-1. Take a screenshot with the `Output.Depth` debug view.
+1. Query `DebugViews.All`, then set `DebugViews.Shown` to the identity of the depth view.
 2. Run `tools/Reference/Compare.py` with the view, its pose, `--pick <x> <y>` and `--depth <screenshot>`.
 
 The view is linear from white at the camera to black at 100 m, and a picture holds 256 steps of it, about 0.4 m each.

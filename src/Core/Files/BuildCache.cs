@@ -54,7 +54,7 @@ public sealed class BuildCache
         _app = app;
     }
 
-    private static string UserCacheRoot => IFileSystem.Combine(UserFolders.GetAppFolder(), "Cache");
+    private static string UserCacheRoot => IFileSystem.Combine(UserFolders.GetProjectAgnosticFolder(), "Cache");
 
     // Read first, and never written.
     private string ProjectCacheFolder => IFileSystem.Combine(IFileSystem.GetParent(Project.Path), "Cache");
