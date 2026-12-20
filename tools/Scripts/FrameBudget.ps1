@@ -48,7 +48,7 @@ tools/Scripts/FrameBudget.ps1 -Configuration Optimize
 tools/Scripts/FrameBudget.ps1 -Display 0 -Mode Fullscreen
 
 .EXAMPLE
-tools/Scripts/FrameBudget.ps1 -Configuration Debug -Views cabin-trees -Configure 'ShadowMaps.MaxSpotLightShadowMaps=0'
+tools/Scripts/FrameBudget.ps1 -Configuration Debug -Views cabin-trees -Configure 'Rendering.MaxSpotLightShadowMaps=0'
 #>
 [CmdletBinding()]
 param(

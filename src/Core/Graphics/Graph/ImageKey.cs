@@ -17,10 +17,10 @@ namespace Magic.Graphics.Graph;
 /// image that no pass writes in a frame is not made, and each read of it gives <see cref="Default"/>.
 /// </para>
 /// </remarks>
-/// <param name="Name">The image's name, unique among the keys, which a GPU debugger shows.</param>
+/// <param name="Handle">The image's texture, whose name a GPU debugger shows. Each key has its own.</param>
 /// <param name="Format">The format of its texels. A shader writes it as a storage image.</param>
 /// <param name="Default">What a read gives when no pass writes the image in the frame.</param>
-public readonly record struct ImageKey(string Name, GpuFormat Format, Vector4 Default)
+public readonly record struct ImageKey(ResourceHandle<GpuTexture> Handle, GpuFormat Format, Vector4 Default)
 {
     /// <summary>
     /// How many layers the image holds at each texel. An image of more than one layer is a

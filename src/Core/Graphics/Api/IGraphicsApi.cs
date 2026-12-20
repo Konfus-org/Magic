@@ -75,6 +75,15 @@ public interface IGraphicsApi
     GpuState GetState(in ShaderEntry shader);
 
     /// <summary>
+    /// Whether <see cref="Present"/> leaves <paramref name="pass"/> out because its shaders or its pipeline are not
+    /// built, so that Core can tell it before it makes the image table. It starts the builds that the pass needs.
+    /// </summary>
+    /// <remarks>
+    /// A draw pass that only clears its targets is not left out: its targets hold the clear.
+    /// </remarks>
+    bool IsLeftOut(in GpuPass pass);
+
+    /// <summary>
     /// Gets room for <paramref name="bytes"/> in this frame's staging ring, to fill and copy from in this frame's
     /// commands.
     /// </summary>

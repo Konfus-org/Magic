@@ -8,7 +8,7 @@ The ImGuiDebugUI gem compiles the code below into its native library, and contai
 - Compiled into the gem: `imgui.cpp`, `imgui_draw.cpp`, `imgui_tables.cpp`, `imgui_widgets.cpp` and `imgui_demo.cpp`,
   with the headers that they include.
 - File of the port: `backends/imgui_impl_vulkan.cpp`: the shaders `glsl_shader.vert` and `glsl_shader.frag`.
-- Ported into: `Resources/Shaders/ImGuiDebugUI/DrawDebugUI.slang`.
+- Ported into: `Resources/DrawDebugUI.slang`.
 - Licence: MIT.
 
 ```text

@@ -48,6 +48,3 @@ Cache/
 
 # Python caches of the reference tools.
 __pycache__/
-
-# NRD's shader front end, which the indirect light's build writes
-src/Gems/Rendering/GlobalIllumination/Resources/Shaders/Nrd.slang*

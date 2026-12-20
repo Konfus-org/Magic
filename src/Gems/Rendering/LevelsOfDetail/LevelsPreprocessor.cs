@@ -28,8 +28,9 @@ namespace Magic.LevelsOfDetail;
 /// the stochastic pruning of the same paper where the chain stopped: each level keeps half the small parts of the level
 /// before, in a fixed random order, and grows each part that it keeps about its centre, so that the parts cover the
 /// area of the small parts.
+/// The changes from the paper are in the gem's THIRD-PARTY-NOTICES.md, "Stochastic pruning".
 /// A grown part needs new vertices, which go after the mesh's own as its extra vertices (Core's
-/// <c>IExtraVertices</c>).
+/// <c>IExtraGeometry</c>).
 /// </para>
 /// <para>
 /// A mesh that shares a vertex position with another mesh of its model, as the tiles of a cut mesh do, is joined to it
@@ -41,25 +42,28 @@ namespace Magic.LevelsOfDetail;
 internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels>
 {
     /// <summary>
-    /// The least part of the area of a mesh's triangles that a level keeps.
+    /// The least part of the area of a mesh's triangles that a level keeps. Magic's own value: no source gives one.
     /// </summary>
     private const float MinAreaRatio = 0.9f;
 
     /// <summary>
     /// The part of the level before that a step of meshopt_simplify keeps, above which it stalled and the chain stops.
+    /// Source: meshoptimizer v1.3, <c>demo/clusterlod.h</c>, <c>clodDefaultConfig</c>: <c>simplify_threshold</c> 0.85,
+    /// which "considers clusters that don't reach the threshold stuck".
     /// </summary>
-    private const float StallRatio = 0.8f;
+    private const float StallRatio = 0.85f;
 
     /// <summary>
     /// The most pruned levels of a mesh. The last keeps 1/16 of the small parts, each grown to 4 times its size; a
-    /// tree smaller on the screen than that draws as its proxy.
+    /// tree smaller on the screen than that draws as its proxy. Magic's own value, with no source: four steps give a
+    /// proxy 16 times smaller in the area of its small parts, and a fifth step grows the parts past a leaf.
     /// </summary>
     private const int MaxPrunedSteps = 4;
 
     /// <summary>
     /// Raised when the bytes written change shape, or the levels are made in a different way.
     /// </summary>
-    public int Version => 15;
+    public int Version => 16;
 
     public ModelLevels Preprocess(Model asset)
     {

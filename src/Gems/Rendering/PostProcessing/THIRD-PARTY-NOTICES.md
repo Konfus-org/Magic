@@ -7,11 +7,11 @@ a0577b5c6a7b208719dd761c5c6a7a539e472a97). Bevy is under MIT or Apache-2.0. Magi
 
 | File | Source |
 | --- | --- |
-| `Resources/Shaders/PostProcessing/AutoExposure.slang` | `crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl` |
+| `Resources/AutoExposure.slang` | `crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl` |
 | `AutoExposure.cs`, `Constants.cs` | `crates/bevy_post_process/src/auto_exposure/settings.rs`, `buffers.rs`, `compensation_curve.rs` |
-| `Resources/Shaders/PostProcessing/Bloom.slang` | `crates/bevy_post_process/src/bloom/bloom.wesl` |
+| `Resources/Bloom.slang` | `crates/bevy_post_process/src/bloom/bloom.wesl` |
 | `Bloom.cs`, `Constants.cs` | `crates/bevy_post_process/src/bloom/mod.rs`, `settings.rs`, `upsampling_pipeline.rs` |
-| `Resources/Shaders/PostProcessing/Tonemapping.slang` | `crates/bevy_core_pipeline/src/tonemapping.wesl`, `tonemapping/tonemapping_frag.wesl`, `crates/bevy_render/src/maths.wesl` |
+| `Resources/Tonemapping.slang` | `crates/bevy_core_pipeline/src/tonemapping.wesl`, `tonemapping/tonemapping_frag.wesl`, `crates/bevy_render/src/maths.wesl` |
 | `Resources/Luts/AgX-default_contrast.ktx2` | `crates/bevy_core_pipeline/src/tonemapping/luts/AgX-default_contrast.ktx2`, with its supercompression taken off |
 
 ```

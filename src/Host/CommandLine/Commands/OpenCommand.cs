@@ -29,10 +29,10 @@ internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, Wor
         [Argument("The .magic file to run; or the path or the name of a domain of the running project")] string project
     )
     {
-        Handle<Domain> domain = app.Project is null
-            ? Handle<Domain>.None
+        AssetHandle<Domain> domain = app.Project is null
+            ? AssetHandle<Domain>.None
             : CommandLookups.FindAsset<Domain>(assets, project);
-        if (domain != Handle<Domain>.None)
+        if (domain != AssetHandle<Domain>.None)
             return OpenDomainAsync(project, domain);
 
         if (project.EndsWith(".domain", StringComparison.OrdinalIgnoreCase))
@@ -62,7 +62,7 @@ internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, Wor
         return Task.CompletedTask;
     }
 
-    private async Task OpenDomainAsync(string path, Handle<Domain> domain)
+    private async Task OpenDomainAsync(string path, AssetHandle<Domain> domain)
     {
         Result opened = await world.OpenAsync(domain, Terminal.Progress, CancellationToken.None).ConfigureAwait(false);
         if (!opened.Ok)

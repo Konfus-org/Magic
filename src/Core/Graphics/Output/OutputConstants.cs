@@ -12,8 +12,4 @@ internal record struct OutputConstants
     public uint Sampler;
     public uint Mode;
     public float Near;
-    public float DepthFar;
-    public uint Pad0;
-    public uint Pad1;
-    public uint Pad2;
 }

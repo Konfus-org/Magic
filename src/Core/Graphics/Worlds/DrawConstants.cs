@@ -13,7 +13,7 @@ public record struct DrawConstants
     public uint World;
 
     /// <summary>
-    /// The slots of the view's lists of draws, which the culling gem makes: the instance that each instance id of a
+    /// The slots of the view's lists of draws, which the renderer's culling makes: the instance that each instance id of a
     /// draw draws.
     /// </summary>
     public uint InstanceSlots;

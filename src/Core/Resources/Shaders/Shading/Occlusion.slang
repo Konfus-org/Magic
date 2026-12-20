@@ -12,22 +12,22 @@
 // - BNAO's camera has the box's largest half extent as its half size and its distance from the centre. Here it is the
 //   radius of the box's sphere, so that no corner of the box leaves a view.
 // - BNAO moves the point along its normal by a fixed bias of 0.01. Here the bias is in texels of a view, so that it
-//   holds for a mesh of any size, and the point moves to the side of its own face that the direction sees: a leaf
-//   is a card with two sides.
-// - The half sphere is around the normal that the vertex lights with (GetCrownNormal in Shading/Mesh.slang), as BNAO's
-//   is around the normal that the texel lights with.
+//   holds for a mesh of any size.
 // - BNAO keeps a running mean of the visibility over its samples, then divides it by its AO bias, 0.5 by default
 //   (BNAO_PostProcess.shader). Here the mean is a sum over the directions, divided by the same bias. The occlusion is
 //   1 minus that, so 0 sees all of its half sphere.
-module "Shading/Occlusion";
-import Core.Heap;
-import Core.Math;
-import Core.Pass;
-import Material.IMaterial;
-import Surface.MaterialSurface;
-import View.View;
-import World.World;
-import Shading.Mesh;
+// - There are 256 directions, 16 by 16 tiles of the atlas, where BNAO's default is 1024. A vertex sees half of them.
+// - Each view is 128 by 128 texels, so that a needle of a fir is about one texel wide. OcclusionBaker.cs holds both
+//   values (Sides and ViewTexels).
+module "Magic/Shading/Occlusion";
+import Magic.Core.Heap;
+import Magic.Core.Math;
+import Magic.Core.Pass;
+import Magic.Material.IMaterial;
+import Magic.Surface.MaterialSurface;
+import Magic.View.View;
+import Magic.World.World;
+import Magic.Shading.Mesh;
 
 // The twin of BakeOcclusionConstants in BakeOcclusionConstants.cs.
 public struct BakeOcclusionConstants
@@ -93,7 +93,7 @@ public OcclusionVaryings BakeOcclusionVertex(uint vertex_index : SV_VulkanVertex
     WorldConstants world = LoadConstants<WorldConstants>(constants.world);
     GpuInstance instance = world.instances[constants.instance];
     GpuMesh mesh = world.meshes[instance.mesh];
-    Vertex vertex = world.vertices[uint(int(vertex_index) + mesh.vertex_offset)];
+    Vertex vertex = unpack_vertex(world.vertices[uint(int(vertex_index) + mesh.vertex_offset)], mesh);
 
     uint direction = GetPassHeader().y;
     float3 dir = points_on_sphere(direction, constants.sides * constants.sides);
@@ -156,13 +156,15 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
         return;
 
     uint index = uint(mesh.vertex_offset) + id.x;
-    Vertex vertex = world.vertices[index];
+    GpuVertex packed = world.vertices[index];
+    Vertex vertex = unpack_vertex(packed, mesh);
     TextureRef depth = { constants.depth };
     float radius = max(length(mesh.aabb_half_extents), 1e-6);
     float bias = SHADOW_BIAS_TEXELS * 2.0 * radius / float(constants.view_texels);
     float3 p = vertex.position - mesh.aabb_center;
-    float3 normal = normalize(GetCrownNormal(mesh, instance.flags, vertex.position, vertex.normal));
-    float3 face = normalize(vertex.normal);
+    float3 normal = normalize(vertex.normal);
+    // BNAO's normal offset: the point moves out along its normal.
+    float3 offset = p + normal * bias;
 
     uint count = constants.sides * constants.sides;
     float visible = 0.0;
@@ -173,8 +175,7 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
         if (dot(normal, dir) <= 0.0)
             continue;
 
-        // BNAO's normal offset, to the side of the vertex's face that the direction sees.
-        float3 view_point = get_view_point(p + face * (dot(face, dir) < 0.0 ? -bias : bias), dir, radius);
+        float3 view_point = get_view_point(offset, dir, radius);
         uint2 tile = uint2(direction % constants.sides, direction / constants.sides);
         uint2 texel = tile * constants.view_texels
             + uint2(clamp(view_point.xy * float(constants.view_texels), 0.0, float(constants.view_texels) - 1.0));
@@ -183,6 +184,5 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
             visible += 1.0;
     }
 
-    vertex.occlusion = 1.0 - saturate(visible / float(count) / AO_BIAS);
-    world.vertices[index] = vertex;
+    world.vertices[index] = with_occlusion(packed, 1.0 - saturate(visible / float(count) / AO_BIAS));
 }

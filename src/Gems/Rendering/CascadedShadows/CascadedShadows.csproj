@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A gem: Magic loads it from Gems/CascadedShadows/CascadedShadows.dll when a project lists CascadedShadows. -->
+  <PropertyGroup>
+    <!-- Shown beside the gem as Magic starts it. -->
+    <Description>The shadow of the sun and the moon, ported from Bevy: cascades that the GPU fits to the depth of each frame, the far ones kept across frames, read with PCF, and Bend Studio's screen-space shadow for what is smaller than a texel.</Description>
+    <Version>1.0.0</Version>
+    <Authors>Konfus</Authors>
+    <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its interfaces. -->
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+    <!-- The G-buffer that the gem reads: Magic gives the gem the renderer gem's copy, which the project lists. -->
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Rendering/DeferredRendering/DeferredRendering.csproj"
+      Private="false"
+    />
+  </ItemGroup>
+</Project>

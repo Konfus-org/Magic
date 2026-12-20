@@ -24,10 +24,11 @@ namespace Magic.Media;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The asset directories are the project's folder, then each gem's <c>Resources/</c>, then Magic's built-in one. When
-/// two hold the same path, the first wins. A file is an asset when a <c>.meta</c> sidecar is beside it. The sidecar
-/// holds the id that a <see cref="Handle{T}"/> holds, and the import settings. An asset path is relative to its asset
-/// directory, with <c>/</c> between folders on every OS.
+/// The asset directories are the project's folder, then each gem's <c>Resources/</c>, then Magic's built-in one. A file
+/// is an asset when a <c>.meta</c> sidecar is beside it. The sidecar holds the id that a <see cref="AssetHandle{T}"/>
+/// holds, and the import settings. An asset path starts with the root of its asset directory: the project's name, the
+/// gem's name, or <c>Magic</c>. Then comes its path in that directory, with <c>/</c> between folders on every OS, as
+/// <c>DeferredRendering/Prepass.slang</c>.
 /// </para>
 /// <para>
 /// A gem's directory is indexed before the gem is made, so a constructor can find and load an asset. A load of a type
@@ -41,7 +42,7 @@ namespace Magic.Media;
 /// <para>
 /// A gem's <see cref="IAssetGenerator{T, TMade}"/> makes assets from each asset whose <c>.meta</c> has its tag, such as
 /// <c>"tags": ["terrain"]</c>. Such a generated asset is named by its source, the tag and a name
-/// (<see cref="GetGenerated{T, TMade}"/>), is kept in <see cref="Caches"/>, and loads, reloads and is let go as any
+/// (<see cref="GetGenerated{T, TMade}"/>), is kept in <see cref="BuildCache"/>, and loads, reloads and is let go as any
 /// other. It has its source's tags, so it can be the source of another generated asset.
 /// </para>
 /// <para>
@@ -51,6 +52,11 @@ namespace Magic.Media;
 /// </remarks>
 public sealed class Assets : Disposable
 {
+    /// <summary>
+    /// The root of the asset paths in Magic's built-in <c>Resources/</c>.
+    /// </summary>
+    internal const string BuiltInRoot = "Magic";
+
     // The assembly metadata that holds the source folder of a part's assets (the root Directory.Build.props).
     private const string ResourcesKey = "Magic.Resources";
 
@@ -59,7 +65,7 @@ public sealed class Assets : Disposable
 
     private readonly IFileSystem _files;
 
-    private readonly Caches _caches;
+    private readonly BuildCache _buildCache;
 
     private readonly AssetWatches _watches;
 
@@ -79,17 +85,17 @@ public sealed class Assets : Disposable
     /// Makes the assets with Magic's built-in folder and Core's asset types; add the rest with
     /// <see cref="AddDirectory"/> and <see cref="AddTypes"/>.
     /// </summary>
-    internal Assets(IFileSystem files, Caches caches, EventCoordinator events, App app)
+    internal Assets(IFileSystem files, BuildCache buildCache, EventCoordinator events, App app)
     {
         _files = files;
-        _caches = caches;
+        _buildCache = buildCache;
         _events = events;
         _app = app;
         _listings = new DirectoryListings(files);
         _watches = new AssetWatches(files, this);
-        _versions = Track(new SourceVersions(files, caches));
+        _versions = Track(new SourceVersions(files, buildCache));
         BuiltIn = GetResources(typeof(Assets).Assembly, AppContext.BaseDirectory);
-        AddDirectory(BuiltIn);
+        AddDirectory(BuiltIn, BuiltInRoot);
         AddTypes(typeof(Assets).Assembly);
     }
 
@@ -134,17 +140,17 @@ public sealed class Assets : Disposable
     /// <summary>
     /// The <typeparamref name="T"/> at <paramref name="path"/>, or none when no asset there is one.
     /// </summary>
-    public Handle<T> Find<T>(string path)
+    public AssetHandle<T> Find<T>(string path)
         where T : IAsset<T>
     {
         if (Database.Index.ByPath.TryGetValue(path, out IndexedFile? found))
-            return found.Type == typeof(T).Name ? new Handle<T>(found.Id) : Handle<T>.None;
+            return found.Type == typeof(T).Name ? new AssetHandle<T>(found.Id) : AssetHandle<T>.None;
 
         ulong id = GetRegisteredId(path);
 
         return Loads.Registered.TryGetValue(id, out (string Path, object Asset) registered) && registered.Asset is T
-            ? new Handle<T>(id)
-            : Handle<T>.None;
+            ? new AssetHandle<T>(id)
+            : AssetHandle<T>.None;
     }
 
     /// <summary>
@@ -185,15 +191,15 @@ public sealed class Assets : Disposable
     /// one.
     /// </summary>
     /// <remarks>
-    /// It is the asset named Default, of any extension, in the folder named for the type: <c>Materials/Default.mat</c>,
-    /// or <c>Domains/Default/Default.domain</c> for an asset that is a folder. A project's or a gem's file at that path
-    /// is an ordinary asset. When the default is missing, it returns none and logs an error on each call.
+    /// It is the asset named Default, of any extension, in the folder named for the type:
+    /// <c>Magic/Materials/Default.mat</c>, or <c>Magic/Domains/Default/Default.domain</c> for an asset that is a folder.
+    /// When the default is missing, it returns none and logs an error on each call.
     /// </remarks>
-    public Handle<T> GetDefault<T>()
+    public AssetHandle<T> GetDefault<T>()
         where T : IAsset<T>
     {
         if (Database.Index.Defaults.TryGetValue(typeof(T).Name, out IndexedFile? found))
-            return new Handle<T>(found.Id);
+            return new AssetHandle<T>(found.Id);
 
         string folder = typeof(T).Name + "s";
         Log.Error(
@@ -201,7 +207,7 @@ public sealed class Assets : Disposable
                 + $"under {BuiltIn}."
         );
 
-        return Handle<T>.None;
+        return AssetHandle<T>.None;
     }
 
     /// <summary>
@@ -234,7 +240,7 @@ public sealed class Assets : Disposable
     /// Where <paramref name="asset"/> is, as <see cref="Find{T}"/> takes it; null when no file or registered asset has
     /// its id.
     /// </summary>
-    public string? GetPath<T>(Handle<T> asset)
+    public string? GetPath<T>(AssetHandle<T> asset)
         where T : IAsset<T>
     {
         if (Database.FindFile(asset.Id) is { } found)
@@ -254,7 +260,11 @@ public sealed class Assets : Disposable
     /// while the asset is made again waits for the new asset. A failed load is remembered until its file changes.
     /// <paramref name="cancel"/> stops only the wait of this caller.
     /// </remarks>
-    public Task<Result<T>> LoadAsync<T>(Handle<T> asset, IProgress<LoadProgress>? progress, CancellationToken cancel)
+    public Task<Result<T>> LoadAsync<T>(
+        AssetHandle<T> asset,
+        IProgress<LoadProgress>? progress,
+        CancellationToken cancel
+    )
         where T : IAsset<T> => LoadAsync(asset, 0, progress, cancel);
 
     /// <summary>
@@ -268,14 +278,14 @@ public sealed class Assets : Disposable
     /// other for ever.
     /// </remarks>
     public async Task<Result<T>> LoadAsync<T>(
-        Handle<T> asset,
+        AssetHandle<T> asset,
         ulong dependent,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
         where T : IAsset<T>
     {
-        if (asset == Handle<T>.None)
+        if (asset == AssetHandle<T>.None)
             return Result.Failure($"No {typeof(T).Name} was asked for: the handle is none.");
 
         if (
@@ -325,11 +335,11 @@ public sealed class Assets : Disposable
         // write, so a LoadPreprocessedAsync that waits for the load finds the entry.
         async Task RunAsync(ulong id, ulong version, object asset, CancellationToken cancel)
         {
-            if (_caches.Has(id, version, preprocessor))
+            if (_buildCache.Has(id, version, preprocessor))
                 return;
 
             TMade made = preprocessor.Preprocess((T)asset);
-            await _caches.WriteAsync(id, version, made, preprocessor, cancel).ConfigureAwait(false);
+            await _buildCache.WriteAsync(id, version, made, preprocessor, cancel).ConfigureAwait(false);
         }
     }
 
@@ -380,14 +390,14 @@ public sealed class Assets : Disposable
     /// generator does not make a <typeparamref name="TMade"/> from a <typeparamref name="T"/>. Any thread.
     /// </summary>
     /// <remarks>
-    /// It loads as any asset does, from <see cref="Caches"/> while its source and its generator are as they were when
+    /// It loads as any asset does, from <see cref="BuildCache"/> while its source and its generator are as they were when
     /// it was cached, and else made again. Its id comes from the source's id, the tag and the name, so the same in each
     /// run. A load of its id fails until something names it here, so a gem names each one that a save can hold as the
     /// save's domain is read (<see cref="Worlds.IHookIntoDomainLoading.OnDomainReadAsync"/>). Its path is the source's
     /// path, then <c>/</c>, the tag, <c>/</c> and the name. The source can be a generated asset too, which has the tags
     /// of its own source.
     /// </remarks>
-    public Handle<TMade> GetGenerated<T, TMade>(Handle<T> source, string tag, string name)
+    public AssetHandle<TMade> GetGenerated<T, TMade>(AssetHandle<T> source, string tag, string name)
         where T : IAsset<T>
         where TMade : IAsset<TMade>
     {
@@ -395,10 +405,10 @@ public sealed class Assets : Disposable
         ArgumentNullException.ThrowIfNull(name);
 
         if (Database.FindFile(source.Id) is not { } file || file.Type != typeof(T).Name)
-            return Handle<TMade>.None;
+            return AssetHandle<TMade>.None;
 
         if (FindGenerator<T, TMade>(file, tag) is null)
-            return Handle<TMade>.None;
+            return AssetHandle<TMade>.None;
 
         string named = $"{tag}/{name}";
         ulong id = GetGeneratedId(source.Id, named);
@@ -426,7 +436,7 @@ public sealed class Assets : Disposable
             }
         }
 
-        return new Handle<TMade>(id);
+        return new AssetHandle<TMade>(id);
     }
 
     /// <summary>
@@ -434,7 +444,7 @@ public sealed class Assets : Disposable
     /// and cached.
     /// </summary>
     public async Task<Result<TMade>> LoadPreprocessedAsync<T, TMade>(
-        Handle<T> asset,
+        AssetHandle<T> asset,
         IAssetPreprocessor<T, TMade> preprocessor,
         CancellationToken cancel
     )
@@ -443,7 +453,9 @@ public sealed class Assets : Disposable
         // The version may read and hash the file, so it is found on a worker: the caller can be the render thread.
         long start = Metrics.AssetLoadDurations.Start();
         ulong version = await Task.Run(() => GetVersion(asset), cancel).ConfigureAwait(false);
-        Result<TMade> cached = await _caches.ReadAsync(asset.Id, version, preprocessor, cancel).ConfigureAwait(false);
+        Result<TMade> cached = await _buildCache
+            .ReadAsync(asset.Id, version, preprocessor, cancel)
+            .ConfigureAwait(false);
         RecordPhase(start, typeof(T).Name, "preprocessed_cache_read");
         if (cached.Ok)
             return cached;
@@ -455,14 +467,14 @@ public sealed class Assets : Disposable
         // An import of the asset cached it before the load landed, under the version the load made it at: before the
         // type's importer is made, the version asked first lacks the importer's.
         version = GetVersion(asset);
-        cached = await _caches.ReadAsync(asset.Id, version, preprocessor, cancel).ConfigureAwait(false);
+        cached = await _buildCache.ReadAsync(asset.Id, version, preprocessor, cancel).ConfigureAwait(false);
         if (cached.Ok)
             return cached;
 
         // No import cached it: the asset loaded before the preprocessor was registered, or the write failed.
         start = Metrics.AssetLoadDurations.Start();
         TMade made = await Task.Run(() => preprocessor.Preprocess(loaded.Value), cancel).ConfigureAwait(false);
-        KeepWriting(_caches.WriteAsync(asset.Id, version, made, preprocessor, CancellationToken.None));
+        KeepWriting(_buildCache.WriteAsync(asset.Id, version, made, preprocessor, CancellationToken.None));
         RecordPhase(start, typeof(T).Name, "preprocessed_make");
 
         return Result.Success(made);
@@ -550,7 +562,7 @@ public sealed class Assets : Disposable
     /// <remarks>
     /// Compare it with the version that an asset was loaded at to know whether to load it again.
     /// </remarks>
-    public ulong GetVersion<T>(Handle<T> asset)
+    public ulong GetVersion<T>(AssetHandle<T> asset)
         where T : IAsset<T>
     {
         if (FindKnownVersion(asset) is { } known)
@@ -730,21 +742,24 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Adds <paramref name="directory"/> to the asset directories, indexes them again, and watches it.
+    /// Adds <paramref name="folder"/> to the asset directories, with the asset paths in it under
+    /// <paramref name="root"/>, indexes them again, and watches it.
     /// </summary>
     /// <remarks>
     /// It comes after the directories added before it, which win a path that it shares with them, and before Magic's
-    /// built-in one, which all of them win over. A directory that does not exist, or that is added already, is left
-    /// out. Game thread.
+    /// built-in one, which all of them win over. A folder that does not exist, or that is added already, is left out.
+    /// Game thread.
     /// </remarks>
-    internal void AddDirectory(string directory)
+    internal void AddDirectory(string folder, string root)
     {
-        directory = directory.TrimEnd('/', '\\');
-        if (!_files.DirectoryExists(directory))
+        folder = folder.TrimEnd('/', '\\');
+        if (!_files.DirectoryExists(folder))
             return;
 
-        if (Database.Directories.Contains(directory, StringComparer.OrdinalIgnoreCase))
+        if (Database.Directories.Any(added => added.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)))
             return;
+
+        AssetDirectory directory = new(folder, root);
 
         // Watched before it is read, so nothing written meanwhile is missed. Only this directory is read: the others
         // are as their listings have them.
@@ -757,7 +772,7 @@ public sealed class Assets : Disposable
         while (true)
         {
             AssetDatabase database = Database;
-            ImmutableArray<string> directories = database.Directories.IsEmpty
+            ImmutableArray<AssetDirectory> directories = database.Directories.IsEmpty
                 ? [directory]
                 : database.Directories.Insert(database.Directories.Length - 1, directory);
             long indexStart = Metrics.AssetIndexDurations.Start();
@@ -778,7 +793,9 @@ public sealed class Assets : Disposable
             }
 
             TellUnloaded(told, unloaded);
-            Log.Info($"Assets indexed: {directory}. {index.ById.Count} assets under {directories.Length} folders.");
+            Log.Info(
+                $"Assets indexed: {folder} as {root}. {index.ById.Count} assets under {directories.Length} folders."
+            );
 
             return;
         }
@@ -906,11 +923,11 @@ public sealed class Assets : Disposable
     /// changed assets again. Any thread.
     /// </summary>
     /// <remarks>
-    /// <paramref name="touched"/> holds paths from their asset directories. A held asset is read again when its file
+    /// <paramref name="touched"/> holds asset paths. A held asset is read again when its file
     /// changed, it lists a folder that changed, or it was made from one of those. An asset that nothing holds is
     /// forgotten. It returns false and does nothing when a directory was added during the read.
     /// </remarks>
-    internal bool Reindex(ImmutableArray<string> directories, IReadOnlySet<string> touched)
+    internal bool Reindex(ImmutableArray<AssetDirectory> directories, IReadOnlySet<string> touched)
     {
         long start = Metrics.AssetIndexDurations.Start();
         _listings.Refresh(directories, touched);
@@ -1066,7 +1083,7 @@ public sealed class Assets : Disposable
         if (cache is not null)
         {
             start = Metrics.AssetLoadDurations.Start();
-            Result<T> cached = await _caches.ReadAsync(id, version, cache, cancel).ConfigureAwait(false);
+            Result<T> cached = await _buildCache.ReadAsync(id, version, cache, cancel).ConfigureAwait(false);
             RecordPhase(start, typeName, "cache_read");
             if (cached.Ok)
             {
@@ -1101,7 +1118,7 @@ public sealed class Assets : Disposable
         if (cache is not null)
         {
             start = Metrics.AssetLoadDurations.Start();
-            KeepWriting(_caches.WriteAsync(id, version, imported.Value, cache, CancellationToken.None));
+            KeepWriting(_buildCache.WriteAsync(id, version, imported.Value, cache, CancellationToken.None));
             RecordPhase(start, typeName, "cache_write");
         }
 
@@ -1411,7 +1428,7 @@ public sealed class Assets : Disposable
 
     // The version that a load of asset gets, when it is known without a read of its file: the version it loaded at,
     // the record of its file, or for a generated asset the known version of its source; null when none knows it.
-    private ulong? FindKnownVersion<T>(Handle<T> asset)
+    private ulong? FindKnownVersion<T>(AssetHandle<T> asset)
         where T : IAsset<T>
     {
         if (Loads.Entries.TryGetValue(asset.Id, out AssetEntry? entry) && entry.Current is { } kept)
@@ -1454,7 +1471,7 @@ public sealed class Assets : Disposable
     )
         where T : IAsset<T>
     {
-        Result<T> loaded = await LoadAsync(new Handle<T>(id), progress, cancel).ConfigureAwait(false);
+        Result<T> loaded = await LoadAsync(new AssetHandle<T>(id), progress, cancel).ConfigureAwait(false);
 
         return loaded.Ok
             ? await ExportAsync(loaded.Value, file, includesDefaults, progress, cancel).ConfigureAwait(false)
@@ -1494,7 +1511,7 @@ public sealed class Assets : Disposable
     // preprocessor of its type has run on it.
     private async Task<Made> GenerateAsync<T, TMade>(
         ulong id,
-        Handle<T> source,
+        AssetHandle<T> source,
         string tag,
         string name,
         CancellationToken cancel
@@ -1516,7 +1533,7 @@ public sealed class Assets : Disposable
         if (FindKnownVersion(source) is { } known)
         {
             ulong cachedAt = GetGeneratedVersion(known, generator.Version);
-            Result<TMade> cached = await _caches.ReadAsync(id, cachedAt, generator, cancel).ConfigureAwait(false);
+            Result<TMade> cached = await _buildCache.ReadAsync(id, cachedAt, generator, cancel).ConfigureAwait(false);
             if (cached.Ok)
                 return await PreprocessAsync(id, cachedAt, cached.Value, cancel).ConfigureAwait(false);
         }
@@ -1527,7 +1544,7 @@ public sealed class Assets : Disposable
 
         // Another load of the asset may have cached it while the source loaded.
         ulong version = GetGeneratedVersion(GetVersion(source), generator.Version);
-        Result<TMade> written = await _caches.ReadAsync(id, version, generator, cancel).ConfigureAwait(false);
+        Result<TMade> written = await _buildCache.ReadAsync(id, version, generator, cancel).ConfigureAwait(false);
         if (written.Ok)
             return await PreprocessAsync(id, version, written.Value, cancel).ConfigureAwait(false);
 
@@ -1537,7 +1554,7 @@ public sealed class Assets : Disposable
         if (!made.Ok)
             return new Made(Result.Failure($"{path} is not made: {made.Error}"), version);
 
-        KeepWriting(_caches.WriteAsync(id, version, made.Value, generator, CancellationToken.None));
+        KeepWriting(_buildCache.WriteAsync(id, version, made.Value, generator, CancellationToken.None));
 
         return await PreprocessAsync(id, version, made.Value, cancel).ConfigureAwait(false);
     }

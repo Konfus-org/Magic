@@ -18,17 +18,17 @@ public readonly record struct Project
     /// <summary>
     /// The domain the run opens first; none opens the default one.
     /// </summary>
-    public Handle<Domain> EntryPoint { get; init; }
+    public AssetHandle<Domain> EntryPoint { get; init; }
 
     /// <summary>
     /// What shows while a domain replaces the world; none shows the engine's.
     /// </summary>
-    public Handle<Domain> LoadingScreen { get; init; }
+    public AssetHandle<Domain> LoadingScreen { get; init; }
 
     /// <summary>
     /// What is put at a domain's spawn as it replaces the world; none puts nothing.
     /// </summary>
-    public Handle<Prefab> Player { get; init; }
+    public AssetHandle<Prefab> Player { get; init; }
 
     /// <summary>
     /// The <c>.magic</c> file that the project was read from.

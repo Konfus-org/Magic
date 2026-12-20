@@ -1,4 +1,5 @@
 using System.Numerics;
+using Magic.Graphics.Views;
 
 namespace Magic.DeferredRendering;
 
@@ -78,15 +79,6 @@ internal sealed class Clusters
 
     private float? _lastFrameFarthestZ;
 
-    // The values of the frame that the z slices read on the workers.
-    private float _farZ;
-
-    private Vector2 _screenSize;
-
-    private Matrix4x4 _viewFromClip;
-
-    private Action<int>? _assignSlice;
-
     private Vector2 _tileSize;
 
     public UInt3 Dimensions { get; private set; }
@@ -110,7 +102,7 @@ internal sealed class Clusters
     /// <param name="viewFromWorld">Magic's view from the world, which looks along +Z.</param>
     /// <param name="clipFromView">Magic's projection, reversed and infinite, without the jitter.</param>
     /// <param name="screenSize">The pixels of the view.</param>
-    /// <param name="frustum">The planes of the view's frustum in the world, facing in.</param>
+    /// <param name="frustum">The view's frustum in the world.</param>
     /// <param name="lights">The point lights, then the spot lights, then the rect lights.</param>
     /// <param name="hasAreaLightLuts">
     /// Whether the shading has the table of the rect lights. Without it, no cluster gets a rect light.
@@ -119,7 +111,7 @@ internal sealed class Clusters
         Matrix4x4 viewFromWorld,
         Matrix4x4 clipFromView,
         Vector2 screenSize,
-        ReadOnlySpan<Vector4> frustum,
+        in GpuFrustum frustum,
         ReadOnlySpan<GpuLight> lights,
         bool hasAreaLightLuts
     )
@@ -200,7 +192,7 @@ internal sealed class Clusters
             Sphere clusterableObjectSphere = new(clusterableObject.Position, range);
 
             // Check if the clusterable object is within the view frustum
-            if (!IntersectsSphere(frustum, clusterableObjectSphere))
+            if (!frustum.IntersectsSphere(clusterableObjectSphere.Center, clusterableObjectSphere.Radius))
                 continue;
 
             Vector3 centerView = Vector3.Transform(clusterableObjectSphere.Center, viewFromWorldBevy);
@@ -270,12 +262,11 @@ internal sealed class Clusters
 
         _lastFrameFarthestZ = farthestZ;
 
-        // The z slices on the workers: each writes only its own clusters, and takes the lights in their order.
-        _farZ = farZ;
-        _screenSize = screenSize;
-        _viewFromClip = viewFromClip;
-        _assignSlice ??= AssignSlice;
-        Parallel.For(0, (int)dimensions.Z, _assignSlice);
+        // The z slices, in order: each writes only its own clusters, and takes the lights in their order.
+        for (int z = 0; z < dimensions.Z; z++)
+        {
+            AssignSlice(z, farZ, screenSize, viewFromClip);
+        }
         IndexCount = 0;
         for (int z = 0; z < dimensions.Z; z++)
         {
@@ -549,18 +540,6 @@ internal sealed class Clusters
         return true;
     }
 
-    // Bevy's Frustum::intersects_sphere with the far plane: out when the sphere is wholly behind one plane.
-    private static bool IntersectsSphere(ReadOnlySpan<Vector4> frustum, Sphere sphere)
-    {
-        foreach (Vector4 plane in frustum)
-        {
-            if (Vector3.Dot(new Vector3(plane.X, plane.Y, plane.Z), sphere.Center) + plane.W + sphere.Radius <= 0)
-                return false;
-        }
-
-        return true;
-    }
-
     private static Vector3 ToVector3(Vector4 v) => new(v.X, v.Y, v.Z);
 
     private static Sphere ToSphere(Aabb aabb) => new(aabb.Center, aabb.HalfExtents.Length());
@@ -582,13 +561,10 @@ internal sealed class Clusters
     }
 
     // The z loop of Bevy's light loop for slice zIndex: the clusters of the slice, which no other slice writes.
-    private void AssignSlice(int zIndex)
+    private void AssignSlice(int zIndex, float farZ, Vector2 screenSize, Matrix4x4 viewFromClip)
     {
         uint z = (uint)zIndex;
         UInt3 dimensions = Dimensions;
-        float farZ = _farZ;
-        Vector2 screenSize = _screenSize;
-        Matrix4x4 viewFromClip = _viewFromClip;
         (int Cluster, int Light)[] pairs = _slicePairs[zIndex];
         int pairCount = 0;
         for (int i = 0; i < _lightBoundCount; i++)

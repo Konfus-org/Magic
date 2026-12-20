@@ -29,43 +29,43 @@ internal sealed class DirectoryListings(IFileSystem files)
     /// A sidecar without its file is warned about, and a broken one is an error and gives no asset. The sidecars are
     /// read in parallel.
     /// </remarks>
-    public void Read(string directory)
+    public void Read(AssetDirectory directory)
     {
-        Result<IndexedFile[]> read = ReadUnder(directory, directory);
+        Result<IndexedFile[]> read = ReadUnder(directory, directory.Folder);
         if (!read.Ok)
-            Log.Error($"The assets under {directory} could not be listed: {read.Error}");
+            Log.Error($"The assets under {directory.Folder} could not be listed: {read.Error}");
 
         lock (_gate)
         {
-            _listings[directory] = Sort(read.Ok ? read.Value : []);
+            _listings[directory.Folder] = Sort(read.Ok ? read.Value : []);
         }
     }
 
     /// <summary>
     /// The files of <paramref name="directory"/> as last read, empty for a directory that was not.
     /// </summary>
-    public ImmutableArray<IndexedFile> Get(string directory)
+    public ImmutableArray<IndexedFile> Get(AssetDirectory directory)
     {
         lock (_gate)
         {
-            return _listings.TryGetValue(directory, out ImmutableArray<IndexedFile> found) ? found : [];
+            return _listings.TryGetValue(directory.Folder, out ImmutableArray<IndexedFile> found) ? found : [];
         }
     }
 
     /// <summary>
-    /// Reads again only <paramref name="touched"/>, paths from their asset directories, in each of
+    /// Reads again only <paramref name="touched"/>, asset paths, in each of
     /// <paramref name="directories"/> that was read: what is gone leaves, and what is there is read.
     /// </summary>
     /// <remarks>
     /// A touched path can be a file, its sidecar (counted as the file) or a folder, which stands for what is under it.
     /// </remarks>
-    public void Refresh(ImmutableArray<string> directories, IReadOnlySet<string> touched)
+    public void Refresh(ImmutableArray<AssetDirectory> directories, IReadOnlySet<string> touched)
     {
         lock (_gate)
         {
-            foreach (string directory in directories)
+            foreach (AssetDirectory directory in directories)
             {
-                if (!_listings.TryGetValue(directory, out ImmutableArray<IndexedFile> before))
+                if (!_listings.TryGetValue(directory.Folder, out ImmutableArray<IndexedFile> before))
                     continue;
 
                 List<IndexedFile> now = [];
@@ -77,7 +77,10 @@ internal sealed class DirectoryListings(IFileSystem files)
 
                 foreach (string path in touched)
                 {
-                    string full = $"{directory}/{path}";
+                    // A path under another root is not in this directory.
+                    if (directory.FindFile(path) is not { } full)
+                        continue;
+
                     if (files.FileExists(full + AssetIndex.Sidecar))
                     {
                         if (ReadOne(directory, full + AssetIndex.Sidecar) is { } read)
@@ -89,7 +92,7 @@ internal sealed class DirectoryListings(IFileSystem files)
                     }
                 }
 
-                _listings[directory] = Sort(now);
+                _listings[directory.Folder] = Sort(now);
             }
         }
     }
@@ -120,7 +123,7 @@ internal sealed class DirectoryListings(IFileSystem files)
 
     // The assets that the sidecars under folder, in directory, make, read in parallel, or why the folder could not
     // be listed.
-    private Result<IndexedFile[]> ReadUnder(string directory, string folder)
+    private Result<IndexedFile[]> ReadUnder(AssetDirectory directory, string folder)
     {
         Result<string[]> sidecars = files.EnumerateFiles(folder, "*" + AssetIndex.Sidecar, recursive: true);
         if (!sidecars.Ok)
@@ -133,10 +136,10 @@ internal sealed class DirectoryListings(IFileSystem files)
     }
 
     // The file that sidecar makes an asset, or null, with a log, when it is not one.
-    private IndexedFile? ReadOne(string directory, string sidecar)
+    private IndexedFile? ReadOne(AssetDirectory directory, string sidecar)
     {
         string file = sidecar[..^AssetIndex.Sidecar.Length];
-        string path = file[(directory.Length + 1)..].Replace('\\', '/');
+        string path = directory.GetPath(file);
         if (!files.FileExists(file))
         {
             Log.Warn($"{path}{AssetIndex.Sidecar} has no {path} beside it.");

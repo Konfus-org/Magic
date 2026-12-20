@@ -5,8 +5,7 @@ using Magic.Projects;
 namespace Magic.Graphics.Views;
 
 /// <summary>
-/// The size of each view's picture, the camera's exposure, which the renderer reads, and the far end of the depth
-/// debug view. Game thread.
+/// The size of each view's picture, and the camera's exposure, which the renderer reads. Game thread.
 /// </summary>
 [Category("View")]
 public sealed class ViewSettings : ISettings
@@ -25,10 +24,12 @@ public sealed class ViewSettings : ISettings
     /// <summary>
     /// The camera's exposure value at ISO 100, as Bevy's <c>Exposure</c>. 9.7 matches Blender's default exposure.
     /// </summary>
-    public float Ev100 { get; set; } = 9.7f;
+    public float Exposure { get; set; } = 9.7f;
 
     /// <summary>
-    /// Metres at which the <c>Output.Depth</c> debug view turns black.
+    /// The size of the picture of the views that draw into the window, whose drawn area is <paramref name="window"/>:
+    /// <see cref="Resolution"/> when it is set, else the window's size, else 1280 by 720 for a run with no window.
     /// </summary>
-    public float DepthViewFar { get; set; } = 100;
+    public Size GetWindowPictureSize(Size? window) =>
+        Resolution is { Width: > 0, Height: > 0 } ? Resolution : window ?? new Size(1280, 720);
 }

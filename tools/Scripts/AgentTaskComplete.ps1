@@ -124,7 +124,7 @@ function Get-CodeChanges([string] $checkout) {
 # compiler gem, the engine's graphics code or its shaders.
 function Get-RenderingChanges([string[]] $code) {
     return @($code | Where-Object {
-            $_ -match '\.slang$' -or $_ -match '^src/(Gems/(Rendering|VulkanGraphics|SlangShaderCompiler)|Core/Graphics|Core/Resources/Shaders)/'
+            $_ -match '\.slang$' -or $_ -match '^src/(Gems/Rendering|Core/Graphics|Core/Resources/Shaders)/'
         })
 }
 

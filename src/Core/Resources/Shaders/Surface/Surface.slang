@@ -1,9 +1,10 @@
-// What a material is handed for a pixel and what it gives back: the contract between the visibility resolve, which
-// finds the pixel's triangle, and every material, which decides what the surface there is made of.
-module "Surface/Surface";
+// What a material is handed for a fragment and what it gives back: the contract between the pass that draws a mesh,
+// which interpolates its vertices at the fragment, and every material, which decides what the surface there is made
+// of.
+module "Magic/Surface/Surface";
 
-import Core.Heap;
-import Core.Math;
+import Magic.Core.Heap;
+import Magic.Core.Math;
 
 public struct SurfaceInputs
 {

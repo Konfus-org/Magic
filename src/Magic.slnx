@@ -18,27 +18,29 @@
     <Project Path="Gems/PrefabImporter/PrefabImporter.csproj" />
     <Project Path="Gems/SaveFiles/SaveFiles.csproj" />
     <Project Path="Gems/SdlPlatform/SdlPlatform.csproj" />
-    <Project Path="Gems/SlangShaderCompiler/SlangShaderCompiler.csproj" />
     <Project Path="Gems/SdlBindings/SdlBindings.csproj" />
     <Project Path="Gems/SdlTextureImporter/SdlTextureImporter.csproj" />
     <Project Path="Gems/Terrain/Terrain.csproj" />
-    <Project Path="Gems/VulkanGraphics/VulkanGraphics.csproj" />
     <Project Path="Gems/ErrorReport/ErrorReport.csproj" />
     <Project Path="Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
     <Project Path="Gems/DebugTools/DebugTools.csproj" />
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
-    <Project Path="Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
-    <Project Path="Gems/Rendering/GpuCulling/GpuCulling.csproj" />
-    <Project Path="Gems/RenderDoc/RenderDoc.csproj" />
+  </Folder>
+  <Folder Name="/Gems/Rendering/">
     <Project Path="Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj" />
+    <Project Path="Gems/Rendering/CascadedShadows/CascadedShadows.csproj" />
+    <Project Path="Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
     <Project Path="Gems/Rendering/Impostors/Impostors.csproj" />
     <Project Path="Gems/Rendering/LevelsOfDetail/LevelsOfDetail.csproj" />
+    <Project Path="Gems/Rendering/PostProcessing/PostProcessing.csproj" />
     <Project Path="Gems/Rendering/ProbeReflections/ProbeReflections.csproj" />
+    <Project Path="Gems/Rendering/RenderDoc/RenderDoc.csproj" />
     <Project Path="Gems/Rendering/ShadowMaps/ShadowMaps.csproj" />
     <Project Path="Gems/Rendering/Sky/Sky.csproj" />
     <Project Path="Gems/Rendering/SkyOcclusion/SkyOcclusion.csproj" />
+    <Project Path="Gems/Rendering/SlangShaderCompiler/SlangShaderCompiler.csproj" />
     <Project Path="Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.csproj" />
-    <Project Path="Gems/Rendering/PostProcessing/PostProcessing.csproj" />
+    <Project Path="Gems/Rendering/VulkanGraphics/VulkanGraphics.csproj" />
   </Folder>
   <Folder Name="/Docs/">
     <File Path="../AGENTS.md" />

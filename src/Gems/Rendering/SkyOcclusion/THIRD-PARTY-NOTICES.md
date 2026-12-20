@@ -1,6 +1,6 @@
 # Third-party notices
 
-The shader `Resources/Shaders/SkyOcclusion/DrawHeights.slang` draws with Core's `GetMeshVaryings`,
+The shader `Resources/DrawHeights.slang` draws with Core's `GetMeshVaryings`,
 a port of the vertex stage of Bevy (https://github.com/bevyengine/bevy), v0.20.1:
 `crates/bevy_pbr/src/prepass/prepass.wesl`. It replaces that stage's `UNCLIPPED_DEPTH_ORTHO_EMULATION` with the
 pipeline's depth clamp. Bevy is under the MIT licence or the Apache License 2.0, at your
@@ -34,7 +34,7 @@ sources. Each is used under the MIT licence, whose text is above.
 - xarray-spatial (https://github.com/xarray-contrib/xarray-spatial), commit a796dbf79ec813b682cd45c3899ab41ad89800be,
   Copyright (c) 2020-2026 makepath, MIT: `_svf_cpu` of `xrspatial/sky_view_factor.py`, the march over the heights along
   each direction and the horizon angle of each.
-- Intel XeGTAO (https://github.com/GameTechDev/XeGTAO), version 1.30, commit a5b1686c, Copyright (C) 2016-2021 Intel
+- Intel XeGTAO (https://github.com/GameTechDev/XeGTAO), version 1.30, commit a5b1686c7ea37788eeb3576b5be47f7c03db532c, Copyright (C) 2016-2021 Intel
   Corporation, MIT: the slice integral of `XeGTAO_MainPass` in `Source/Rendering/Shaders/XeGTAO.hlsli`, the weight
   of an arc of the sky by the normal.
 
@@ -49,19 +49,19 @@ The rest of the gem holds no third-party code. It is written from these talks, w
   ambient light only.
 - Jean-Francois St-Amour, "Rendering Assassin's Creed III", GDC 2013, which first showed World Ambient Occlusion.
 
-The talks give no numbers and no fade. The size of the map (`SkyOcclusionSettings`), the offset along the normal and
-the fade under the occluders' height (`NORMAL_OFFSET` and `FALLOFF` in `SkyOcclusion/Occlusion.slang`) are Magic's.
+The talks give no numbers and no fade. The size of the map, the offset along the normal, the fade under the
+occluders' height and the other metres of the gem's tests are Magic's: each is in `SkyOcclusionSettings`.
 
 ## The half-size map of the view
 
-`Resources/Shaders/SkyOcclusion/ScreenVisibility.slang` makes the part of the sky that each solid surface of the view
+`Resources/ScreenVisibility.slang` makes the part of the sky that each solid surface of the view
 sees at half the view's size, and `get_screen_sky_visibility` in `SkyOcclusion/Occlusion.slang` reads it. Each
 uses a port:
 
-- Intel XeGTAO (https://github.com/GameTechDev/XeGTAO), commit e7698f874e90f2516fca26c696ec3cd2c70e505a, Copyright (C)
+- Intel XeGTAO (https://github.com/GameTechDev/XeGTAO), version 1.30, commit a5b1686c7ea37788eeb3576b5be47f7c03db532c, Copyright (C)
   2016-2021 Intel Corporation, MIT, whose text is above: `XeGTAO_CalculateEdges`, `XeGTAO_CalculateNormal` and
   `XeGTAO_ComputeViewspaceNormal` of `Source/Rendering/Shaders/XeGTAO.hlsli`, the normal of a surface from the depths
-  around it. The port is `get_depth_normal` in Core's `DeferredRendering/DepthNormal.slang`, which `ScreenVisibility.slang`
+  around it. The port is `get_depth_normal` in the DeferredRendering gem's `DeferredRendering/DepthNormal.slang`, which `ScreenVisibility.slang`
   calls.
 - Google Filament (https://github.com/google/filament), commit 9dd8684df84fe0b4d32a6029a3f0fd9397330395: the
   high-quality upsampling of `evaluateSSAO` in `shaders/src/surface_ambient_occlusion.fs`, the four texels weighed by

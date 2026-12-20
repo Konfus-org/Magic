@@ -52,15 +52,16 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
     private const float BackgroundIntensityNits = 30000;
 
     /// <summary>
-    /// The illuminance of the full sun, in lux, as <see cref="DirectionalLightMode.Sun"/> has it.
+    /// The illuminance of the full sun, in lux, as <see cref="DirectionalLightMode.Sun"/> has it. Magic\'s own round
+    /// value, a little under the solar illuminance constant of about 128 000 lux (Wikipedia, "Sunlight").
     /// </summary>
     private const float FullSunLux = 120000;
 
     private readonly Assets _assets;
 
-    private readonly Handle<Shader> _shader;
+    private readonly AssetHandle<Shader> _shader;
 
-    private readonly Handle<Material> _defaultMaterial;
+    private readonly AssetHandle<Material> _defaultMaterial;
 
     /// <summary>
     /// The shaders of the sky behind a view. The triangle is at depth 0, so the test lets it draw only where the
@@ -73,18 +74,29 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
     /// <summary>
     /// The material whose load was started last.
     /// </summary>
-    private Handle<Material> _asked;
+    private AssetHandle<Material> _asked;
 
     /// <summary>
     /// The load of <see cref="_asked"/>, or null before the first ask.
     /// </summary>
     private Task<Result<Material>>? _material;
 
+    /// <summary>
+    /// What the load of <see cref="_asked"/> gave, once it ended, with the text of a failure made one time.
+    /// </summary>
+    private Result<Material>? _loaded;
+
+    /// <summary>
+    /// The constants that <see cref="CreateConstants"/> made last, and what it made them from: the material, the
+    /// version of its params, the sky's brightness and the sun.
+    /// </summary>
+    private (SkyConstants Constants, Material Material, long Params, float Brightness, Sun? Sun)? _made;
+
     internal Renderer(Assets assets)
     {
         _assets = assets;
-        _shader = assets.Find<Shader>("Shaders/Sky/ProceduralSky.slang");
-        _defaultMaterial = assets.Find<Material>("Materials/Sky.mat");
+        _shader = assets.Find<Shader>("Sky/ProceduralSky.slang");
+        _defaultMaterial = assets.Find<Material>("Sky/Materials/Sky.mat");
         _shaders = DrawShaders.CreateFullscreen(assets, "Sky/Skybox", "DrawSkyboxPixel") with
         {
             Depth = DepthMode.Test,
@@ -109,7 +121,7 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
 
     /// <summary>
     /// The cube step: the sky in all directions, filtered into the light that the surfaces get from the sky. It draws
-    /// and filters again only when the sky or its light changed.
+    /// and filters again only when the sky or its light changed, or the sun turned by a texel of the cube.
     /// </summary>
     /// <returns>
     /// The sky's light, or none without a sky, while its material or a shader loads, or when what it writes is not
@@ -131,14 +143,14 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
 
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
-        GpuBuffer buffer = graph.GetConstants(frame, "Sky constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, SkyResources.SkyConstants, constants);
         if (frame.LacksResource)
             return;
 
         // The lit picture of the view, and its prepass depth to test against.
         GpuRenderTargets targets = new()
         {
-            Colors = [new GpuTarget { Texture = gbuffer.Final }],
+            Colors = gbuffer.FinalTargets,
             Depth = new GpuTarget { Texture = gbuffer.Depth },
         };
         // A capture view has no disc: the directional light gives its light to what the capture lights.
@@ -163,11 +175,6 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
         material.Params.TryGetValue(name, out MaterialParam? param) ? param.X : fallback;
 
     /// <summary>
-    /// The luminance of a linear colour, by the weights of Rec. 709.
-    /// </summary>
-    private static float GetLuminance(Vector3 color) => Vector3.Dot(color, new Vector3(0.2126f, 0.7152f, 0.0722f));
-
-    /// <summary>
     /// Godot's uniforms of <paramref name="material"/>, as the setters of <c>ProceduralSkyMaterial</c> write them, and
     /// the light of the sky and of <paramref name="sun"/>.
     /// </summary>
@@ -176,8 +183,9 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
         float skyEnergy = GetScalar(material, "skyEnergyMultiplier", 1);
         float groundEnergy = GetScalar(material, "groundEnergyMultiplier", 1);
 
-        // The night: the sky darkens with the light that lights the world.
-        float night = sun is { } light ? GetLuminance(light.Illuminance) / FullSunLux : 0;
+        // The part of the full sun's light that the world's directional light gives: 1 at full sun and near 0 at night.
+        // The sky darkens with it, which Godot's sky does not do (a change from the source).
+        float dayShare = sun is { } light ? Sun.GetLuminance(light.Illuminance) / FullSunLux : 0;
         SkyConstants constants = new()
         {
             SkyTopColor = GetColor(material, "skyTopColor", DefaultSkyTopColor) * skyEnergy,
@@ -192,7 +200,7 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
             SunAngleMax = MathF.Cos(GetScalar(material, "sunAngleMax", 30) * (MathF.PI / 180)),
             InvSunCurve = 1.6f / MathF.Pow(GetScalar(material, "sunCurve", 0.15f), 1.4f),
             Exposure = GetScalar(material, "energyMultiplier", 1),
-            LuminanceMultiplier = BackgroundIntensityNits * brightness * night,
+            LuminanceMultiplier = BackgroundIntensityNits * brightness * dayShare,
         };
 
         // A light alone is nothing in the sky: only the sun and the moon draw their disc and halo.
@@ -204,7 +212,7 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
         float half = disc.AngularSize / 2;
         float sinQuarter = MathF.Sin(half / 2);
         float solidAngle = 4 * MathF.PI * sinQuarter * sinQuarter;
-        float luminance = GetLuminance(disc.Illuminance);
+        float luminance = Sun.GetLuminance(disc.Illuminance);
 
         return constants with
         {
@@ -227,22 +235,27 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
             return false;
 
         // With no material, the sky is Godot's default. The first ask of a material starts to load it.
-        Handle<Material> handle = sky.Material == Handle<Material>.None ? _defaultMaterial : sky.Material;
+        AssetHandle<Material> handle = sky.Material == AssetHandle<Material>.None ? _defaultMaterial : sky.Material;
         if (_material is null || handle != _asked)
         {
             _asked = handle;
             _material = _assets.LoadAsync(handle, null, CancellationToken.None);
+            _loaded = null;
         }
 
-        Task<Result<Material>> load = _material;
-        if (!load.IsCompleted)
-            return false;
+        if (_loaded is not { } loaded)
+        {
+            Task<Result<Material>> load = _material;
+            if (!load.IsCompleted)
+                return false;
 
-        Result<Material> loaded;
-        if (load.IsCompletedSuccessfully)
-            loaded = load.Result;
-        else
-            loaded = Result.Failure($"its load threw: {load.Exception?.GetBaseException().Message}");
+            if (load.IsCompletedSuccessfully)
+                loaded = load.Result;
+            else
+                loaded = Result.Failure($"its load threw: {load.Exception?.GetBaseException().Message}");
+
+            _loaded = loaded;
+        }
 
         if (!loaded.Ok)
         {
@@ -258,7 +271,22 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
             return false;
         }
 
-        constants = CreateConstants(loaded.Value, sky.Brightness, world.Sun);
+        // The constants change only with the material's params, the brightness or the sun, and two steps ask for them.
+        Material material = loaded.Value;
+        long version = material.Params.Version;
+        if (
+            _made is not { } made
+            || !ReferenceEquals(made.Material, material)
+            || made.Params != version
+            || made.Brightness != sky.Brightness
+            || made.Sun != world.Sun
+        )
+        {
+            made = (CreateConstants(material, sky.Brightness, world.Sun), material, version, sky.Brightness, world.Sun);
+            _made = made;
+        }
+
+        constants = made.Constants;
 
         return true;
     }

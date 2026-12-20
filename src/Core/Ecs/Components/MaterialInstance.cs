@@ -15,7 +15,7 @@ namespace Magic.Ecs.Components;
 /// </remarks>
 public record struct MaterialInstance
 {
-    public Handle<Material> Handle;
+    public AssetHandle<Material> Handle;
 
     public MaterialOverrides Overrides;
 }

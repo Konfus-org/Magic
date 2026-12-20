@@ -1,10 +1,10 @@
 // The last passes of a frame: a view's picture encoded for its target, and the cover of a load. The full-screen
 // triangle is a port of Bevy's crates/bevy_core_pipeline/src/fullscreen_vertex_shader.wesl, Bevy v0.20.1, MIT or
 // Apache-2.0 (THIRD-PARTY-NOTICES.md).
-module "Core/Output";
-import Core.Heap;
-import Core.Math;
-import Core.Pass;
+module "Magic/Core/Output";
+import Magic.Core.Heap;
+import Magic.Core.Math;
+import Magic.Core.Pass;
 
 public struct FullscreenVaryings
 {
@@ -63,13 +63,12 @@ public struct OutputConstants
     public TextureRef source;
     public SamplerRef sampler;
     public uint mode;
-    // The near plane of the view, and the distance at which the depth view turns black.
+    // The near plane of the view.
     public float near;
-    public float depth_far;
-    public uint pad0;
-    public uint pad1;
-    public uint pad2;
 }
+
+// The distance in metres at which the depth view turns black.
+static const float DepthViewFar = 100.0;
 
 [shader("pixel")]
 public float4 EncodeOutputPixel(FullscreenVaryings in) : SV_Target0
@@ -82,8 +81,8 @@ public float4 EncodeOutputPixel(FullscreenVaryings in) : SV_Target0
         return float4(saturate(source.rgb), 1.0);
     case OutputMode.Depth:
     {
-        float view_z = source.r > 0.0 ? ToViewZ(source.r, constants.near) : constants.depth_far;
-        return float4(float3(saturate(1.0 - view_z / constants.depth_far)), 1.0);
+        float view_z = source.r > 0.0 ? ToViewZ(source.r, constants.near) : DepthViewFar;
+        return float4(float3(saturate(1.0 - view_z / DepthViewFar)), 1.0);
     }
     case OutputMode.Motion:
         return float4(saturate(abs(source.rg) * 50.0), 0.0, 1.0);

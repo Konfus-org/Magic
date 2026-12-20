@@ -15,7 +15,7 @@ namespace Magic.Ecs.Components;
 /// </remarks>
 public record struct Renderer : IComponent
 {
-    public Handle<Model> Model;
+    public AssetHandle<Model> Model;
 
     public MaterialSet Materials;
 

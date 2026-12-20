@@ -97,12 +97,12 @@ public sealed class Importer : IAssetImporter<Prefab>
 
     private static void CollectPlaced(
         ImmutableArray<PrefabFileEntity> entities,
-        Dictionary<ulong, Handle<Prefab>> handles
+        Dictionary<ulong, AssetHandle<Prefab>> handles
     )
     {
         foreach (PrefabFileEntity entity in entities)
         {
-            if (entity.Prefab != Handle<Prefab>.None)
+            if (entity.Prefab != AssetHandle<Prefab>.None)
                 handles.TryAdd(entity.Prefab.Id, entity.Prefab);
 
             CollectPlaced(entity.Children, handles);
@@ -167,7 +167,7 @@ public sealed class Importer : IAssetImporter<Prefab>
         }
 
         ImmutableArray<PrefabPart>.Builder children = ImmutableArray.CreateBuilder<PrefabPart>();
-        if (entity.Prefab != Handle<Prefab>.None)
+        if (entity.Prefab != AssetHandle<Prefab>.None)
         {
             Prefab prefab = placed[entity.Prefab.Id];
             children.AddRange(prefab.Parts);
@@ -201,7 +201,7 @@ public sealed class Importer : IAssetImporter<Prefab>
         CancellationToken cancel
     )
     {
-        Dictionary<ulong, Handle<Prefab>> handles = [];
+        Dictionary<ulong, AssetHandle<Prefab>> handles = [];
         CollectPlaced(entities, handles);
         if (handles.Count == 0)
             return Result.Success();

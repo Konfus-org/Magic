@@ -7,5 +7,5 @@ namespace Magic.Media;
 [AssetFormat(AssetFileFormat.Json)]
 public sealed class Icon : IAsset<Icon>
 {
-    public required Handle<Texture> Image { get; init; }
+    public required AssetHandle<Texture> Image { get; init; }
 }

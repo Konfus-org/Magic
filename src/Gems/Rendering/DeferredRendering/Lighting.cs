@@ -1,8 +1,8 @@
 using System.Drawing;
 using System.Numerics;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
@@ -17,7 +17,7 @@ namespace Magic.DeferredRendering;
 /// <remarks>
 /// Render thread.
 /// </remarks>
-internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings)
+internal sealed class Lighting(Assets assets)
 {
     /// <summary>
     /// The table that the rect lights read: Bevy's <c>area_light_luts</c>. Its first layer holds the inverse matrix
@@ -26,8 +26,8 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
     /// </summary>
     private readonly GpuLookupTable _areaLightTable = new(
         assets,
-        "Luts/ltc.ktx2",
-        "Area light LUTs",
+        "DeferredRendering/Luts/ltc.ktx2",
+        DeferredRenderingResources.AreaLightLuts,
         "The rect lights give no light"
     );
 
@@ -72,12 +72,11 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
 
         // The clusters of the view, and its Lights: the directional light, the ambient light and the cluster tables.
         Clusters clusters = _clusters[view.Index];
-        GpuFrustum frustum = GpuFrustum.FromClipFromWorld(view.Matrices.ClipFromWorld);
         clusters.Assign(
             view.Matrices.ViewFromWorld,
             view.Matrices.ClipFromView,
             new Vector2(view.Size.Width, view.Size.Height),
-            frustum.AsSpan(),
+            GpuFrustum.FromClipFromWorld(view.Matrices.ClipFromWorld),
             lightList,
             areaLightLuts is not null
         );
@@ -85,11 +84,14 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
         int indexCount = Math.Max(clusters.IndexCount, 1);
         GpuBuffer offsets = graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing("Cluster offsets and counts", (long)clusterCount * 2 * 16)
+            BufferDescription.CreateGrowing(
+                DeferredRenderingResources.ClusterOffsetsAndCounts,
+                (long)clusterCount * 2 * 16
+            )
         );
         GpuBuffer indices = graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing("Cluster indices", (long)indexCount * 4)
+            BufferDescription.CreateGrowing(DeferredRenderingResources.ClusterIndices, (long)indexCount * 4)
         );
         GpuSampler tableSampler = graph.GetSampler(frame, Samplers.LinearClamp);
         if (frame.LacksResource)
@@ -103,19 +105,10 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
 
         clusters.Write(offsetRows, indexRows);
         UInt3 dimensions = clusters.Dimensions;
-        float ambientFloor = settings.IsAmbientFloorLit
-            ? settings.AmbientFloorShare * world.Illuminance
-            : settings.AmbientFloor;
-        float ambient = settings.AmbientLuminance;
         GpuLights lightsRow = new()
         {
-            AmbientColor = new Vector4(ambient, ambient, ambient, 1),
-            AmbientFloor = new Vector4(
-                settings.AmbientFloorColor.R * ambientFloor,
-                settings.AmbientFloorColor.G * ambientFloor,
-                settings.AmbientFloorColor.B * ambientFloor,
-                settings.IsAmbientFloorLit ? 0 : 1
-            ),
+            Ambiance = GpuAmbiance.Create(world.Frame.Ambiance),
+            Illuminance = world.Illuminance,
             ClusterDimensionsX = dimensions.X,
             ClusterDimensionsY = dimensions.Y,
             ClusterDimensionsZ = dimensions.Z,
@@ -133,7 +126,7 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
             lightsRow.DirectionalLightCount = 1;
         }
 
-        GpuBuffer lights = graph.GetConstants(frame, "View lights", lightsRow);
+        GpuBuffer lights = graph.GetConstants(frame, DeferredRenderingResources.ViewLights, lightsRow);
 
         ShadingImages images = ShadingImages.Read(graph);
         constants = constants with
@@ -153,7 +146,7 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
             Metallic = gbuffer.Metallic.Id,
             Emission = gbuffer.Emission.Id,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, "Draw constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.DrawConstants, constants);
         if (frame.LacksResource)
             return null;
 
@@ -182,7 +175,7 @@ internal sealed class Lighting(Assets assets, DeferredRenderingSettings settings
             .Draw(
                 "Light surfaces",
                 Shaders,
-                new GpuRenderTargets { Colors = [new GpuTarget { Texture = gbuffer.Final, Load = TargetLoad.Clear }] },
+                new GpuRenderTargets { Colors = gbuffer.ClearedFinalTargets },
                 header,
                 DeferredStage.Opaque
             )

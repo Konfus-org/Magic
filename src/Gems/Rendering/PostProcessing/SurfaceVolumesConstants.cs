@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.DeferredRendering;
 using Magic.Graphics.Graph;
 
 namespace Magic.PostProcessing;
@@ -17,5 +18,6 @@ internal record struct SurfaceVolumesConstants
     public ImageRef EnvironmentVisibility;
     public ImageRef AmbientLight;
     public ImageRef AmbientFloor;
+    public GpuAmbiance WorldAmbiance;
     public float WorldIlluminance;
 }

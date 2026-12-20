@@ -34,6 +34,9 @@ skill, follow this skill. The aim is the lighting quality of UE5 Lumen and Nanit
    fails. A fix that costs frame time is not done until the frame is in budget again, or the user accepts the cost.
 5. **No row WORSE than the control.** A fix makes the rows that it aims at BETTER and leaves each other row SAME or
    BETTER. What a verdict means is in [Reference views](../../DEBUGGING.md#reference-views).
+   The Cycles references are the only reference of the picture (hard). Never judge a picture by its difference from
+   a capture of the merge target: a change of the picture is often on purpose. The control only measures how far
+   each row of the merge target is from its Cycles reference, and the frame time to compare.
 6. **Ported techniques only** (hard). Each technique is a port of a named, shipped implementation with a permissive
    licence: MIT, BSD, Apache 2.0 or zlib. Never port GPL or LGPL code. Before you write the code, name the source,
    its file, its commit and its licence. Keep the port close to the source: its names, its structure and its
@@ -161,8 +164,10 @@ A rule holds while its fault can come back.
 
 - Never bend a curve or a clamp in absolute units. The light in this scene runs from 0.1 to 100,000 nits.
 - A filter must not change the mean. Measure the mean before and after it.
-- Light and shadow must not read only the screen. The tree holds one exception: the ambient occlusion, on the
-  indirect light alone, within about 1 m.
+- Light and shadow must not read only the screen. The tree holds two exceptions:
+  - The ambient occlusion, on the indirect light alone, within about 1 m.
+  - Bend's screen-space shadow of the sun (`CascadedShadows.ScreenSpaceShadows`), on by default. Its limit: a caster
+    off the screen gives no contact shadow.
 - A history needs a count of its frames and a clamp that keeps the mean. Read it where the surface was, by its motion
   and the jitter's move.
 - Blur a shadow by the width of its soft edge at that pixel, never by a fixed number of pixels. A shadow is sharp

@@ -34,7 +34,7 @@ internal sealed class PrefabFileEntity
 {
     public string Name { get; set; } = string.Empty;
 
-    public Handle<Prefab> Prefab { get; set; }
+    public AssetHandle<Prefab> Prefab { get; set; }
 
     public ImmutableArray<string> Tags { get; set; } = [];
 

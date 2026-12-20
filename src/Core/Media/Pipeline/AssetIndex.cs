@@ -40,13 +40,14 @@ internal sealed record AssetIndex
     public required FrozenDictionary<string, IndexedFile> ByPath { get; init; }
 
     /// <summary>
-    /// The paths directly in each folder, an asset directory's own being the empty folder.
+    /// The paths directly in each folder, an asset directory's own being its root, as <c>Magic</c>.
     /// </summary>
     public required FrozenDictionary<string, ImmutableArray<string>> ByFolder { get; init; }
 
     /// <summary>
     /// The default asset of each type, by the type's name: the built-in asset named Default in the folder named for the
-    /// type, as <c>Materials/Default.mat</c>, or in its own folder, as <c>Domains/Default/Default.domain</c>.
+    /// type, as <c>Magic/Materials/Default.mat</c>, or in its own folder, as
+    /// <c>Magic/Domains/Default/Default.domain</c>.
     /// </summary>
     public required FrozenDictionary<string, IndexedFile> Defaults { get; init; }
 
@@ -59,15 +60,19 @@ internal sealed record AssetIndex
     /// already is an error and gives no asset, unless it is at the same path in a later directory, which the first
     /// overrides.
     /// </remarks>
-    public static AssetIndex Create(DirectoryListings listings, ImmutableArray<string> directories, string builtIn)
+    public static AssetIndex Create(
+        DirectoryListings listings,
+        ImmutableArray<AssetDirectory> directories,
+        string builtIn
+    )
     {
         Dictionary<ulong, IndexedFile> byId = [];
         Dictionary<string, IndexedFile> byPath = [with(StringComparer.OrdinalIgnoreCase)];
         Dictionary<string, List<string>> byFolder = [with(StringComparer.OrdinalIgnoreCase)];
         Dictionary<string, IndexedFile> defaults = [with(StringComparer.Ordinal)];
-        foreach (string directory in directories)
+        foreach (AssetDirectory directory in directories)
         {
-            bool isBuiltIn = string.Equals(directory, builtIn, StringComparison.OrdinalIgnoreCase);
+            bool isBuiltIn = string.Equals(directory.Folder, builtIn, StringComparison.OrdinalIgnoreCase);
             foreach (IndexedFile indexed in listings.Get(directory))
             {
                 string path = indexed.Path;
@@ -85,7 +90,7 @@ internal sealed record AssetIndex
                     }
                     else if (isBuiltIn)
                     {
-                        AddDefault(defaults, path, other);
+                        AddDefault(defaults, directory, other);
                     }
 
                     continue;
@@ -93,7 +98,7 @@ internal sealed record AssetIndex
 
                 byId.Add(indexed.Id, indexed);
                 if (isBuiltIn)
-                    AddDefault(defaults, path, indexed);
+                    AddDefault(defaults, directory, indexed);
 
                 // The first directory to have a path wins it, and only that one's file is listed in its folder.
                 if (!byPath.TryAdd(path, indexed))
@@ -129,7 +134,7 @@ internal sealed record AssetIndex
     /// </summary>
     /// <remarks>
     /// These are the assets whose file is gone, is another file now, or was touched. <paramref name="touched"/> holds
-    /// paths from their asset directories, and a <c>.meta</c> counts as its file.
+    /// asset paths, and a <c>.meta</c> counts as its file.
     /// </remarks>
     public static HashSet<ulong> Diff(AssetIndex before, AssetIndex now, IReadOnlySet<string> touched)
     {
@@ -166,7 +171,8 @@ internal sealed record AssetIndex
     }
 
     /// <summary>
-    /// The folder <paramref name="path"/> is in: <c>Materials</c> for <c>Materials/Default.mat</c>, empty at the top.
+    /// The folder <paramref name="path"/> is in: <c>Magic/Materials</c> for <c>Magic/Materials/Default.mat</c>, empty at
+    /// the top.
     /// Each place that needs the folder of a path gets it here, so the folders match.
     /// </summary>
     public static string GetFolder(string path)
@@ -226,11 +232,11 @@ internal sealed record AssetIndex
             : Result.Failure(settings.Error);
     }
 
-    // Keeps file as the default of its type when its path names it so. The first one found wins: in path order,
-    // Materials/Default.mat comes before Materials/Default/Default.mat.
-    private static void AddDefault(Dictionary<string, IndexedFile> defaults, string path, IndexedFile file)
+    // Keeps file, of directory, as the default of its type when its path under the root names it so. The first one
+    // found wins: in path order, Materials/Default.mat comes before Materials/Default/Default.mat.
+    private static void AddDefault(Dictionary<string, IndexedFile> defaults, AssetDirectory directory, IndexedFile file)
     {
-        string name = WithoutExtension(path);
+        string name = WithoutExtension(file.Path[(directory.Root.Length + 1)..]);
         string folder = $"{file.Type}s/Default";
         if (
             name.Equals(folder, StringComparison.OrdinalIgnoreCase)
@@ -254,7 +260,10 @@ internal sealed record AssetIndex
 /// </summary>
 /// <param name="Id">The id its sidecar holds.</param>
 /// <param name="Type">The name of the asset type its sidecar says it is, such as <c>Material</c>.</param>
-/// <param name="Path">Where it is from its asset directory, with <c>/</c>.</param>
+/// <param name="Path">
+/// Its asset path: its asset directory's root, then where it is in that directory, with <c>/</c>
+/// (<see cref="AssetDirectory"/>).
+/// </param>
 /// <param name="File">Where it is on disk.</param>
 /// <param name="Settings">Its sidecar without the id, the type and the tags: its importer's import settings.</param>
 internal sealed record IndexedFile(ulong Id, string Type, string Path, string File, JsonElement Settings)

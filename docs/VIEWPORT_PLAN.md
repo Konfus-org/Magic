@@ -164,7 +164,7 @@ Add one public property to `RenderView`, and set it in `ViewStep`:
        /// <remarks>
        /// A gem compares it with the handle of an asset path, for example to send the picture of one camera target.
        /// </remarks>
-       public Handle<RenderTexture> Target { get; init; }
+       public AssetHandle<RenderTexture> Target { get; init; }
    ```
 
 2. In `src/Core/Graphics/Views/ViewStep.cs`, in the `new RenderView { … }` of the view step, add:
@@ -173,14 +173,14 @@ Add one public property to `RenderView`, and set it in `ViewStep`:
                Target = target.Camera.Target.Texture,
    ```
 
-   `ViewTarget` already holds the `Camera`. `CameraTarget.Texture` is `Handle<RenderTexture>.None` for the window
+   `ViewTarget` already holds the `Camera`. `CameraTarget.Texture` is `AssetHandle<RenderTexture>.None` for the window
    (`src/Core/Ecs/Components/Camera.cs`).
 
 - **Why `init` and not `required`.** The other members of `RenderView` are `required`. A new `required` member breaks
   each other place that makes a `RenderView`. Today only `ViewStep` makes one, so `required` is also correct. Pick one
   and tell the maintainer.
 - **The name `RenderTexture` in the type argument.** `RenderView` has a property named `RenderTexture`. In
-  `Handle<RenderTexture>`, C# looks up only types, so the name finds the asset class.
+  `AssetHandle<RenderTexture>`, C# looks up only types, so the name finds the asset class.
 
 ## Part 2: The Bridge gem (Magic)
 
@@ -330,10 +330,10 @@ The gem draws the picture into its copy with one pixel shader. Read [Shader Stan
 
 Write 3 files:
 
-1. `src/Gems/Bridge/Resources/Shaders/Bridge/Bridge.slang`: the module `Bridge/Bridge`, with the struct
+1. `src/Gems/Bridge/Resources/Bridge.slang`: the module `Bridge/Bridge`, with the struct
    `BridgeConstants` and the pixel shader `EncodeBridgePixel`. Use `EncodeOutputPixel` in
    `src/Core/Resources/Shaders/Core/Output.slang` as the model.
-2. `src/Gems/Bridge/Resources/Shaders/Bridge/Bridge.slang.meta`: a new random 64-bit `id` and `"type": "Shader"`, as
+2. `src/Gems/Bridge/Resources/Bridge.slang.meta`: a new random 64-bit `id` and `"type": "Shader"`, as
    `Taa.slang.meta` of TemporalAntiAliasing has. The id must be unique in the project.
 3. `src/Gems/Bridge/BridgeConstants.cs`: the C# twin of `BridgeConstants`. Use `TaaConstants.cs` of
    TemporalAntiAliasing as the model.
@@ -346,7 +346,7 @@ Write 3 files:
 - **Alpha 1.** A canvas mixes a pixel with the page by its alpha. The renderer can keep other data in alpha, so the
   shader returns an opaque pixel, as `EncodeOutputPixel` does.
 - **The full-screen triangle is Core's.** `DrawShaders.CreateFullscreen` takes Core's `DrawFullscreenVertex` and your
-  pixel shader (`src/Core/Graphics/Api/DrawShaders.cs`). Import `Core.Output` for its `FullscreenVaryings`.
+  pixel shader (`src/Core/Graphics/Api/DrawShaders.cs`). Import `Magic.Core.Output` for its `FullscreenVaryings`.
 - **The twin.** The C# struct is sequential with `Pack = 4`, holds the heap handles as `GpuTexture` and `GpuSampler`,
   and names the Slang struct and its module in its summary. Nothing checks that the two match, so change them
   together. Pad both to 16 bytes, as `OutputConstants` pads to 32.
@@ -356,9 +356,9 @@ Write 3 files:
 ```slang
 // The copy that the Bridge gem reads back: the picture of a view, encoded for the owner of Magic.
 module "Bridge/Bridge";
-import Core.Heap;
-import Core.Output;
-import Core.Pass;
+import Magic.Core.Heap;
+import Magic.Core.Output;
+import Magic.Core.Pass;
 
 // The twin of BridgeConstants in BridgeConstants.cs.
 public struct BridgeConstants
@@ -612,7 +612,7 @@ using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Media;
@@ -680,7 +680,7 @@ public sealed class Renderer(BridgeSettings settings, App app, Assets assets) : 
     /// <summary>
     /// The render texture to send, or none for the window.
     /// </summary>
-    private Handle<RenderTexture> _target;
+    private AssetHandle<RenderTexture> _target;
 
     /// <summary>
     /// The frame that the stream last took a view of, so it takes one view a frame.
@@ -711,12 +711,12 @@ public sealed class Renderer(BridgeSettings settings, App app, Assets assets) : 
             if (settings.StreamTarget.Length > 0)
             {
                 _target = assets.Find<RenderTexture>(settings.StreamTarget);
-                if (_target == Handle<RenderTexture>.None)
+                if (_target == AssetHandle<RenderTexture>.None)
                     Log.Error($"Bridge.StreamTarget {settings.StreamTarget} is no render texture, so no frames are sent.");
             }
         }
 
-        if (settings.StreamTarget.Length > 0 && _target == Handle<RenderTexture>.None)
+        if (settings.StreamTarget.Length > 0 && _target == AssetHandle<RenderTexture>.None)
             return;
 
         // A capture view, such as a face of a reflection probe, is not seen. The window can have more than one view,
@@ -1749,17 +1749,17 @@ Replace the first-frame flag:
 -            if (settings.StreamTarget.Length > 0)
 -            {
 -                _target = assets.Find<RenderTexture>(settings.StreamTarget);
--                if (_target == Handle<RenderTexture>.None)
+-                if (_target == AssetHandle<RenderTexture>.None)
 -                    Log.Error($"Bridge.StreamTarget {settings.StreamTarget} is no render texture, so no frames are sent.");
 -            }
 +            _readTarget = path;
-+            _target = path.Length > 0 ? assets.Find<RenderTexture>(path) : Handle<RenderTexture>.None;
-+            if (path.Length > 0 && _target == Handle<RenderTexture>.None)
++            _target = path.Length > 0 ? assets.Find<RenderTexture>(path) : AssetHandle<RenderTexture>.None;
++            if (path.Length > 0 && _target == AssetHandle<RenderTexture>.None)
 +                Log.Error($"Bridge.StreamTarget {path} is no render texture, so no frames are sent.");
          }
 
--        if (settings.StreamTarget.Length > 0 && _target == Handle<RenderTexture>.None)
-+        if (path.Length > 0 && _target == Handle<RenderTexture>.None)
+-        if (settings.StreamTarget.Length > 0 && _target == AssetHandle<RenderTexture>.None)
++        if (path.Length > 0 && _target == AssetHandle<RenderTexture>.None)
              return;
 ```
 

@@ -8,7 +8,7 @@ using Magic.Ecs.Components;
 namespace Magic.Media.Pipeline;
 
 /// <summary>
-/// Finds what an asset depends on without loading anything else: the ids of the <see cref="Handle{T}"/>s it holds,
+/// Finds what an asset depends on without loading anything else: the ids of the <see cref="AssetHandle{T}"/>s it holds,
 /// however deep in its properties and collections.
 /// </summary>
 internal static class AssetHandles
@@ -19,7 +19,7 @@ internal static class AssetHandles
     private static readonly ConcurrentDictionary<Type, bool> _canHoldHandle = new();
 
     /// <summary>
-    /// The ids of every <see cref="Handle{T}"/> in <paramref name="asset"/> except <c>None</c>, each once.
+    /// The ids of every <see cref="AssetHandle{T}"/> in <paramref name="asset"/> except <c>None</c>, each once.
     /// </summary>
     public static ImmutableArray<ulong> Find(object asset)
     {
@@ -52,7 +52,7 @@ internal static class AssetHandles
         if (type.IsPrimitive || type.IsEnum || type.IsPointer || type == typeof(decimal) || type == typeof(string))
             return false;
 
-        if (!type.IsValueType || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Handle<>)))
+        if (!type.IsValueType || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(AssetHandle<>)))
             return true;
 
         // A renderer's material set holds its slots in the process's store, behind an id, and shows them as a property.
@@ -79,9 +79,9 @@ internal static class AssetHandles
             return;
 
         Type type = value.GetType();
-        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Handle<>))
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(AssetHandle<>))
         {
-            if (type.GetProperty(nameof(Handle<>.Id))?.GetValue(value) is ulong id and not 0)
+            if (type.GetProperty(nameof(AssetHandle<>.Id))?.GetValue(value) is ulong id and not 0)
                 found.Add(id);
 
             return;

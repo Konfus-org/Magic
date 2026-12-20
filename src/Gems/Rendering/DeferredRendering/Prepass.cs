@@ -1,4 +1,4 @@
-using Magic.GpuCulling;
+using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
@@ -20,12 +20,12 @@ internal sealed class Prepass(Assets assets)
 {
     private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
         assets,
-        "Shading/Mesh",
+        "Magic/Shading/Mesh",
         "DrawMeshVertex",
         ShaderStage.Vertex
     );
 
-    private readonly Handle<Shader> _prepass = assets.Find<Shader>("Shaders/DeferredRendering/Prepass.slang");
+    private readonly AssetHandle<Shader> _prepass = assets.Find<Shader>("DeferredRendering/Prepass.slang");
 
     private readonly Dictionary<(ShaderTypeArgument, BatchPhase, bool), (DrawShaders Shaders, string Name)> _shaders =
     [];
@@ -33,7 +33,11 @@ internal sealed class Prepass(Assets assets)
     /// <summary>
     /// The shaders of the pass that only clears the prepass targets.
     /// </summary>
-    private readonly DrawShaders _clear = DrawShaders.CreateFullscreen(assets, "Core/Output", "EncodeOutputPixel") with
+    private readonly DrawShaders _clear = DrawShaders.CreateFullscreen(
+        assets,
+        "Magic/Core/Output",
+        "EncodeOutputPixel"
+    ) with
     {
         Depth = DepthMode.Always,
     };
@@ -55,13 +59,13 @@ internal sealed class Prepass(Assets assets)
     )
     {
         RenderView view = gbuffer.View;
-        GpuBuffer buffer = graph.GetConstants(frame, "Prepass constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.PrepassConstants, constants);
         if (frame.LacksResource)
             return GpuBuffer.None;
 
         ReadOnlySpan<DrawBatch> batches = world.Batches.Span;
         GpuConstants header = new(buffer.Id);
-        ReadOnlySpan<GpuResource> reads = [buffer, view.Row, world.Failures, draws.Slots];
+        ReadOnlySpan<Resource> reads = [buffer, view.Row, world.Failures, draws.Slots];
 
         // Early then late, the batches that occlude: the first draw clears its targets, and each draw after it keeps
         // them.

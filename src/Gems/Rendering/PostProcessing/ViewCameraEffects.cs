@@ -40,7 +40,7 @@ public sealed class ViewCameraEffects
     /// the camera has it.
     /// </summary>
     /// <typeparam name="T">The twin of the effect's struct.</typeparam>
-    public bool TryGet<T>(Handle<Shader> effect, out T values, out float weight)
+    public bool TryGet<T>(AssetHandle<Shader> effect, out T values, out float weight)
         where T : unmanaged
     {
         values = default;

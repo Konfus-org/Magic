@@ -36,7 +36,7 @@
 #   disc with the area of the rectangle does (LightRows.cs of DeferredRendering, ToRect). Cycles traces a shadow ray to
 #   each point of the rectangle, so its shadow is softer along the long side of the rectangle.
 # - The soft edge of a shadow. Magic draws its shadows with shadow maps, and softens the sun's by the angle of the sun
-#   (ShadowMaps/Shadows.slang). Cycles traces each shadow. This add-on gives the sun lamp the same angle across
+#   (CascadedShadows/Cascades.slang). Cycles traces each shadow. This add-on gives the sun lamp the same angle across
 #   (lights.SHADOW_DISC_DEGREES), for the sun and for the moon.
 # - The shadow of a pane of glass. A material of Magic that is not opaque or masked casts no shadow, unless it says
 #   that it does (Material.CastsShadows). The pane here dims the light behind it (materials.build_glass).

@@ -25,6 +25,10 @@
         {"name": "Sky", "tags": ["sky"], "components": {"Sky": {"material": {"id": 4569236087865836549}, "brightness": 1.6}}},
         // The eye: a PostProcessing with no shape holds in all of the domain.
         {"name": "Eye", "components": {"PostProcessing": {"effects": [{"id": 300810}]}}},
+        // The ambiance of all the domain: an Ambiance with no Volume, under each volume. Its floor follows the world's
+        // light: 0.0095 nits for each lux, 0.15 of the light that a level surface of albedo 0.2 reflects
+        // (0.15 x 0.2 / pi). A shadow in the open then shows as a dark shade, and the night stays dark.
+        {"name": "Ambiance", "tags": ["ambiance"], "components": {"Ambiance": {"share": 0.0095}}},
         // The sun faces west along the door wall, so at noon it stands south, on the door wall's normal, the cabin's -Z:
         // through the middle of the day it shines into the room through the doorway and the door wall's window, and the
         // open door panel, which stands out from that wall, throws a shadow on the wall and the doorstep.

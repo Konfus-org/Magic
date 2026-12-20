@@ -1,13 +1,26 @@
 # Shaders
 
 The shader library is the Slang code that each renderer and each game shader imports. Core's part is in
-`src/Core/Resources/Shaders/`. A rendering gem adds the modules of what it makes, in its `Resources/Shaders/` folder.
+`src/Core/Resources/Shaders/`. A rendering gem adds the modules of what it makes, directly in its `Resources/` folder.
 The rules for shader code, and the form of a file that is a port, are in [Shader Standards](SHADER_STANDARDS.md).
 
 ## Modules
 
 The shader compiler loads a module and its imports from the assets. A module in the `Shaders/` folder of a game adds
 to the library.
+
+The name of a module starts with the root of its asset directory. The engine adds the root, so no folder on disk
+holds it:
+
+| Asset directory | Root | File | Import |
+| --- | --- | --- | --- |
+| Core's `Resources/` | `Magic` | `Shaders/Core/Heap.slang` | `import Magic.Core.Heap;` |
+| A gem's `Resources/` | The gem's name | `Prepass.slang` | `import DeferredRendering.Prepass;` |
+| The game's folder | The project's name | `Shaders/Water.slang` | `import Samples.Water;` |
+
+`import R.X.Y;` loads `R/Shaders/X/Y.slang` when that asset exists. Otherwise it loads `R/X/Y.slang`. The folders
+below are the folders on disk. Thus Core's `Core/Heap` is the module `Magic/Core/Heap`, and DeferredRendering's
+`Culling/CullView` is the module `DeferredRendering/Culling/CullView`.
 
 - `Core/` has what each module needs: the heap that each resource is read through (`Heap`), the data of a pass
   (`Pass`), math (`Math`), the noise that more than one pass reads (`Noise`), the full-screen triangle and the last
@@ -24,10 +37,11 @@ to the library.
 - `View/` has the view that a pass draws (`View`): `GpuView`, the twin of `GpuView.cs`, and its transforms.
 - `World/` has the world on the GPU (`World`): the meshes, the instances and the rows of their materials.
 - `Shading/` has the vertex stage of the passes that draw the world's meshes (`Mesh`).
-- `DeferredRendering/`, in that gem, has what the gems that draw into the renderer share: the G-buffer, the
+- The DeferredRendering gem's own folder has what the gems that draw into the renderer share: the G-buffer, the
   transparency's layers, the lights of a view and their clusters (`Lights`), and the shading of a surface
   ([The shading modules](#the-shading-modules)).
-- `GpuCulling/`, in that gem, has the rows that the culling reads from other gems (`MeshLods`, `CullView`).
+- `Culling/`, in the DeferredRendering gem, has the rows that the culling reads from other gems (`MeshLods`,
+  `CullView`).
 - `Effect/`, in the PostProcessing gem, has the three effect contracts of a `PostProcessing` component:
   `IPointEffect` with `GetPointEffect`, `IPixelEffect` and `ICameraEffect`. What each kind of effect does is in
   [The gems](RENDERING.md#the-gems), and how to add one is in [Contracts](#contracts).
@@ -44,8 +58,8 @@ of the gems that it references ([Rendering](RENDERING.md)).
 
 ### The shading modules
 
-`Mesh` is in Core's `Shading/` folder, `MeshLods` and `CullView` are in `GpuCulling/`, and the others are in
-`DeferredRendering/`.
+`Mesh` is in Core's `Shading/` folder, `MeshLods` and `CullView` are in `Culling/`, and the others are in the
+DeferredRendering gem's own folder.
 
 | Module | What it has |
 | --- | --- |
@@ -59,6 +73,7 @@ of the gems that it references ([Rendering](RENDERING.md)).
 | `EnvironmentLight` | The light of the environment at a surface |
 | `Occlusion` | The ambient occlusion that the shading reads |
 | `LightVisibility` | The rule of the channels of the local lights' shadows |
+| `ShadowSampling` | The filters that read a 2D shadow map: the 2x2 comparison, Castano '13 and PCSS |
 | `SpecularAntiAliasing` | The roughness of a surface whose normal turns fast across a pixel |
 | `HalfSize` | The weights that bring a half-size texture to a pixel |
 | `Failures` | What the shading draws over a surface whose asset failed |
@@ -71,13 +86,13 @@ Call the helper. Do not write its maths again in a module.
 
 | Helper | Module | What it gives |
 | --- | --- | --- |
-| `DrawFullscreenVertex` | `Core/Output` | The vertex of a triangle that covers the view, with its UV |
-| `GetLuminance` | `Core/Math` | The Rec. 709 luminance of a linear colour |
-| `EncodeGamma`, `DecodeGamma` | `Core/Math` | A colour on the gamma curve of 2.2, and back |
-| `DecodeSrgb` | `Core/Math` | The linear colour of an sRGB colour |
-| `ToViewZ` | `Core/Math` | The view z of a reversed depth, from the near plane |
-| `NormalizeSafe`, `GetOrthonormalBasis` | `Core/Math` | A unit vector that allows a length of zero, and a basis round a direction |
-| `IsFontDot` | `Core/Font` | Whether the 5 by 7 font has a dot at a place of a character's cell |
+| `DrawFullscreenVertex` | `Magic/Core/Output` | The vertex of a triangle that covers the view, with its UV |
+| `GetLuminance` | `Magic/Core/Math` | The Rec. 709 luminance of a linear colour |
+| `EncodeGamma`, `DecodeGamma` | `Magic/Core/Math` | A colour on the gamma curve of 2.2, and back |
+| `DecodeSrgb` | `Magic/Core/Math` | The linear colour of an sRGB colour |
+| `ToViewZ` | `Magic/Core/Math` | The view z of a reversed depth, from the near plane |
+| `NormalizeSafe`, `GetOrthonormalBasis` | `Magic/Core/Math` | A unit vector that allows a length of zero, and a basis round a direction |
+| `IsFontDot` | `Magic/Core/Font` | Whether the 5 by 7 font has a dot at a place of a character's cell |
 | `DecodeNormal` | `DeferredRendering/GBuffer` | The world normal of the prepass's normal target |
 | `get_world_position`, `get_depth_normal` | `DeferredRendering/DepthNormal` | The world position and the normal of a pixel from the depths |
 | `WriteSurfaceLayers` | `DeferredRendering/Layers` | The write of each layer of a pixel of a surface image, through `ISurfaceWriter` |
@@ -115,5 +130,4 @@ To add a pixel effect, which changes the picture and fades in as the camera goes
    a `Volume` to hold inside it, or with no `Volume` to hold everywhere.
 
 Nothing else is necessary. The PostProcessing gem tells the kinds apart by the contract that the struct implements, and
-runs each pixel effect in a pass of its own
-([PostProcessing](../src/Gems/Rendering/PostProcessing/README.md#pixel-effects)).
+runs each pixel effect in a pass of its own.

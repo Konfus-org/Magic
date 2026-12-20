@@ -1,4 +1,4 @@
-using Magic.Graphics.Output;
+using Magic.DeferredRendering;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Utils;
@@ -6,31 +6,20 @@ using Magic.Utils;
 namespace Magic.ShadowMaps;
 
 /// <summary>
-/// The gem: the shadow maps, ported from Bevy.
+/// The gem: the shadow maps of the point, spot and rect lights of each view, ported from Bevy.
 /// </summary>
 /// <remarks>
-/// <see cref="Renderer"/> finds the views of the lights that cast shadows for each view, draws their maps after the
-/// culling has kept what each one sees, and writes the shadows at each surface into the images that the shading reads.
+/// <see cref="Renderer"/> makes the views of the lights that cast shadows, draws their maps after the culling has kept
+/// what each one sees, and writes the shadows at each surface into the image that the shading reads.
 /// </remarks>
-public sealed class EntryPoint : Disposable, IGem
+public sealed class EntryPoint(ShadowMapsSettings settings, DeferredRenderingSettings deferred, Assets assets)
+    : Disposable,
+        IGem
 {
     /// <summary>
-    /// Makes the gem's parts, and registers its debug views: <c>ShadowMaps.Cascades</c>, which the gem draws over the
-    /// shading's base colour, and <c>ShadowMaps.SunVisibility</c>, which the shading draws from the image that the gem
-    /// writes.
+    /// The size, the count and the reach of the maps, which the renderer reads each frame.
     /// </summary>
-    public EntryPoint(ShadowMapsSettings settings, Assets assets, DebugViews debugViews)
-    {
-        Settings = settings;
-        Renderer = new Renderer(settings, assets);
-        Track(debugViews.Register(Renderer.CascadesView));
-        Track(debugViews.Register(Renderer.SunVisibilityView));
-    }
+    public ShadowMapsSettings Settings { get; } = settings;
 
-    /// <summary>
-    /// The sizes of the maps, the cascades and how many lights have a map, which the renderer reads each frame.
-    /// </summary>
-    public ShadowMapsSettings Settings { get; }
-
-    public Renderer Renderer { get; }
+    public Renderer Renderer { get; } = new Renderer(settings, deferred, assets);
 }

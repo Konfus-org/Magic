@@ -38,14 +38,23 @@ public enum BufferUsages : byte
 }
 
 /// <summary>
-/// How to make a buffer, and the name a GPU debugger shows it as.
+/// How to make a buffer: the resource it is, its size and usage.
 /// </summary>
-public readonly record struct BufferDescription(string Name, long Bytes, BufferUsages Usage = BufferUsages.Storage)
+public readonly record struct BufferDescription(
+    ResourceHandle<GpuBuffer> Id,
+    long Bytes,
+    BufferUsages Usage = BufferUsages.Storage
+)
 {
     /// <summary>
-    /// The size up to which <see cref="CreateGrowing"/> takes the power of two: 8 MiB.
+    /// The size up to which <see cref="CreateGrowing(ResourceHandle{GpuBuffer}, long, BufferUsages, long)"/> takes the power of two: 8 MiB.
     /// </summary>
     private const long FineGrowthBytes = 8 << 20;
+
+    /// <summary>
+    /// The name that a GPU debugger shows the buffer as.
+    /// </summary>
+    public string Name => Id.Name;
 
     /// <summary>
     /// Creates the description of a buffer whose rows come and go: its size is the power of two at or above
@@ -58,7 +67,7 @@ public readonly record struct BufferDescription(string Name, long Bytes, BufferU
     /// whose rows change each frame, such as the lights, keeps the power of two, so that it is seldom made again.
     /// </remarks>
     public static BufferDescription CreateGrowing(
-        string name,
+        ResourceHandle<GpuBuffer> id,
         long bytes,
         BufferUsages usage = BufferUsages.Storage,
         long minBytes = 256
@@ -67,10 +76,10 @@ public readonly record struct BufferDescription(string Name, long Bytes, BufferU
         long size = Math.Max(bytes, minBytes);
         long power = (long)BitOperations.RoundUpToPowerOf2((ulong)size);
         if (power <= FineGrowthBytes)
-            return new(name, power, usage);
+            return new(id, power, usage);
 
         long step = power / 8;
 
-        return new(name, (size + step - 1) / step * step, usage);
+        return new(id, (size + step - 1) / step * step, usage);
     }
 }

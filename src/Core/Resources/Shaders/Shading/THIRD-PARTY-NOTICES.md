@@ -5,6 +5,10 @@
 
 - `Mesh` ports the vertex of `crates/bevy_pbr` (`render/mesh*.wesl` and `prepass/prepass.wesl`) and
   `crates/bevy_render/src/maths.wesl`.
+- `Mesh` also ports the dithered cross-fade of visibility ranges: `get_visibility_range_dither_level` of
+  `crates/bevy_pbr/src/render/mesh_functions.wesl`, and `visibility_range_dither` and `DITHER_THRESHOLD_MAP` of
+  `crates/bevy_pbr/src/render/pbr_functions.wesl`. Magic's culling picks the two levels and their shares, and the
+  dither level is in the high bits of the instance's slot.
 
 Bevy is under the MIT licence or the Apache License 2.0, at your choice. Magic uses it under the MIT licence:
 
@@ -32,7 +36,7 @@ SOFTWARE.
 
 ## BNAO
 
-`Occlusion` and `Graphics/Resources/OcclusionBaker.cs` of Core are a port of the ambient occlusion bake of BNAO
+`Occlusion` and `Graphics/Gpu/OcclusionBaker.cs` of Core are a port of the ambient occlusion bake of BNAO
 (https://github.com/Fewes/BNAO), commit `bb5dc55fd7fe456dbbb87e82af08938eedb429ce`:
 
 - `Assets/BNAO/Editor/BNAO.cs`: `PointsOnSphere`, and the camera of each sample direction.

@@ -68,7 +68,7 @@ public sealed class Exporter : IAssetExporter<Prefab>
 
         // The parts of the prefab that it places are the first under it, and the file holds only the handle.
         int placedParts = 0;
-        if (part.Placed != Handle<Prefab>.None)
+        if (part.Placed != AssetHandle<Prefab>.None)
         {
             Result<Prefab> placed = await _assets.LoadAsync(part.Placed, null, cancel).ConfigureAwait(false);
             if (!placed.Ok)

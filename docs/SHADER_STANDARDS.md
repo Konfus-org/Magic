@@ -2,8 +2,9 @@
 
 The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers the C# that shares their structs.
 
-- Slang 2026, warnings as errors. One module in each file, named by its path: `Core/Heap.slang` starts with
-  `module "Core/Heap";`, and another module imports it with `import Core.Heap;`.
+- Slang 2026, warnings as errors. One module in each file, named by its root and its path
+  ([Shaders](SHADERS.md#modules)): Core's `Shaders/Core/Heap.slang` starts with `module "Magic/Core/Heap";`, and
+  another module imports it with `import Magic.Core.Heap;`.
 - Read every resource through the heap's references in `Core/Heap.slang`. Never declare one.
 - Name a pass for its job, a verb and what it acts on (`ResolveLayers`, `CopyFarTiles`), in its feature's module. Its
   constants are uniform parameters: the pass header, then one struct.
@@ -32,7 +33,7 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
   - Slang's `f16tof32` and `f32tof16` emit 16-bit types (the Int16 and Float16 capabilities) in SPIR-V. Pack a float
     into 16 bits with 32-bit bit math, as `PackTop16` and `UnpackTop16` in `DeferredRendering/Transparency.slang` do.
 - Index an array that a struct holds by value only with a constant: unroll the loop, or pick the item with a helper
-  that does (`get_cascade_map` in `ShadowMaps/Shadows.slang`). An index that is known only as the shader runs
+  that does (`get_cascade_map` in `CascadedShadows/Cascades.slang`). An index that is known only as the shader runs
   makes the compiler keep the whole array in memory for each pixel. A table in a buffer (`ArrayRef`) takes any index.
 - Guard values where they go wrong: clamp roughness where the BRDF takes it, keep n·v above 0, normalise with the
   helper that allows zero, and use `SampleGrad` or `SampleLevel` inside a branch.
@@ -40,7 +41,7 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
 - Few variants: a generic for what changes the pipeline, a `[branch]` on a draw-wide value for the rest.
 - The material contract lives once, in Core's part of the shader library (`src/Core/Resources/Shaders/Material/`).
   The shading models and the materials are in the gem of the renderer
-  (`src/Gems/Rendering/DeferredRendering/Resources/Shaders/`), with its own tables and techniques.
+  (`src/Gems/Rendering/DeferredRendering/Resources/`), with its own tables and techniques.
 - The first comment of a ported file names the source, its version and its licence, and lists each change from the
   source under "Changes from the source". The `THIRD-PARTY-NOTICES.md` of the gem, or the one beside the file in
   Core's part of the library, lists the source. Which sources a port can have, and what it keeps of its source, is

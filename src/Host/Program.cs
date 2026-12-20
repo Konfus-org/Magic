@@ -126,8 +126,8 @@ internal static class Program
         FileSystem files = new();
         EventCoordinator events = new();
         Threads threads = new();
-        Caches caches = new(files, app);
-        using Assets assets = new(files, caches, events, app);
+        BuildCache buildCache = new(files, app);
+        using Assets assets = new(files, buildCache, events, app);
         using World world = new(assets, events, threads, app);
         Cli cli = new(app, settings, files, events, assets, world);
 
@@ -156,8 +156,9 @@ internal static class Program
         // The world's settings, which the console reads and sets, with what the last run of the project left.
         using Subscription worldSettings = settings.Register(world);
 
-        // The project's folder comes first, as the first winning a path two directories have.
-        assets.AddDirectory(IFileSystem.GetParent(project.Path));
+        // The project's folder comes first, as the first winning a path two directories have, with its asset paths
+        // under the project's name.
+        assets.AddDirectory(IFileSystem.GetParent(project.Path), project.Name);
 
         // The services, which the gems the project lists join as they are made.
         ServiceCollection services = [];
@@ -166,7 +167,7 @@ internal static class Program
         services.AddSingleton<IFileSystem>(files);
         services.AddSingleton(events);
         services.AddSingleton(threads);
-        services.AddSingleton(caches);
+        services.AddSingleton(buildCache);
         services.AddSingleton(assets);
         services.AddSingleton(world);
         services.AddSingleton(cli.Commands);
@@ -174,7 +175,7 @@ internal static class Program
         Log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
 
         app.Start();
-        Task.Run(caches.Sweep).FireAndForget();
+        Task.Run(buildCache.Sweep).FireAndForget();
 
         // The code of the run, which outlives the gems and the project's code that use it.
         using Assemblies assemblies = new(files);

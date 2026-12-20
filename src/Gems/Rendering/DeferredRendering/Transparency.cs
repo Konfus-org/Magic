@@ -1,10 +1,10 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
-using Magic.GpuCulling;
+using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -29,7 +29,11 @@ namespace Magic.DeferredRendering;
 internal sealed class Transparency(Assets assets)
 {
     /// <summary>
-    /// The rows of the pool for each pixel of the view.
+    /// The rows of the pool for each pixel of the view. The pool has a fixed size for the view, as Bevy's linked list of
+    /// order-independent transparency (<c>bevy_core_pipeline/src/oit/mod.rs</c>, <c>fragments_per_pixel_average</c>):
+    /// with <see cref="RowBytes"/>, about 133 MB at 1920x1080 and 530 MB at 3840x2160. A pool sized from the measured
+    /// need would get the measure frames late, so glass would be missing for some frames each time the need grows.
+    /// Magic: 2 rows for each pixel, where Bevy's default is 4 fragments.
     /// </summary>
     private const int RowsPerPixel = 2;
 
@@ -56,12 +60,12 @@ internal sealed class Transparency(Assets assets)
 
     private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
         assets,
-        "Shading/Mesh",
+        "Magic/Shading/Mesh",
         "DrawMeshVertex",
         ShaderStage.Vertex
     );
 
-    private readonly Handle<Shader> _module = assets.Find<Shader>("Shaders/DeferredRendering/Transparency.slang");
+    private readonly AssetHandle<Shader> _module = assets.Find<Shader>("DeferredRendering/Transparency.slang");
 
     private readonly ShaderEntry _resolve = ShaderEntry.Create(
         assets,
@@ -127,8 +131,6 @@ internal sealed class Transparency(Assets assets)
         }
 
         ViewList list = _lists[view.Index];
-        Size emptied = list.Size;
-        list.Size = Size.Empty;
         ReadOnlySpan<DrawBatch> batches = world.Batches.Span;
         bool isShowingCount = frame.DebugView == DeferredDebugViews.LayerCount;
         bool hasBatch = false;
@@ -150,27 +152,44 @@ internal sealed class Transparency(Assets assets)
         int tilesX = (width + TileSize - 1) / TileSize;
         int tiles = tilesX * ((height + TileSize - 1) / TileSize);
         long pixels = (long)width * height;
-        GpuBuffer heads = graph.GetBuffer(frame, new BufferDescription("Transparency heads", pixels * 4));
+        // The resolve empties the heads, so heads that stay hold no list in the next frame. New heads, such as after
+        // frames in which the view made no list and the heads were given back, hold no zeros: the list clears them.
+        Kept<GpuBuffer> keptHeads = graph.GetKept(
+            frame,
+            new BufferDescription(DeferredRenderingResources.TransparencyHeads, pixels * 4),
+            view.Size
+        );
+        GpuBuffer heads = keptHeads.Resource;
         GpuBuffer rows = graph.GetBuffer(
             frame,
-            new BufferDescription("Transparency rows", pixels * RowsPerPixel * RowBytes)
+            new BufferDescription(DeferredRenderingResources.TransparencyRows, pixels * RowsPerPixel * RowBytes)
         );
         GpuBuffer counters = graph.GetBuffer(
             frame,
-            new BufferDescription("Transparency counters", 16, BufferUsages.Storage | BufferUsages.Readback)
+            new BufferDescription(
+                DeferredRenderingResources.TransparencyCounters,
+                16,
+                BufferUsages.Storage | BufferUsages.Readback
+            )
         );
-        GpuBuffer tileCounts = graph.GetBuffer(frame, new BufferDescription("Transparency tile counts", tiles * 4L));
+        GpuBuffer tileCounts = graph.GetBuffer(
+            frame,
+            new BufferDescription(DeferredRenderingResources.TransparencyTileCounts, tiles * 4L)
+        );
         GpuBuffer tileList = graph.GetBuffer(
             frame,
             new BufferDescription(
-                "Transparency tiles",
+                DeferredRenderingResources.TransparencyTiles,
                 TilesStart + (tiles * 4L * SurfaceImages.TransparentLayers),
                 BufferUsages.Storage | BufferUsages.Indirect
             )
         );
         GpuBuffer layers = graph.GetBuffer(
             frame,
-            new BufferDescription("Transparency layers", pixels * SurfaceImages.TransparentLayers * 4)
+            new BufferDescription(
+                DeferredRenderingResources.TransparencyLayers,
+                pixels * SurfaceImages.TransparentLayers * 4
+            )
         );
         TransparencyConstants row = new()
         {
@@ -185,7 +204,7 @@ internal sealed class Transparency(Assets assets)
             Tiles = tileList.Id,
             Layers = layers.Id,
         };
-        GpuBuffer listConstants = graph.GetConstants(frame, "Transparency constants", row);
+        GpuBuffer listConstants = graph.GetConstants(frame, DeferredRenderingResources.TransparencyConstants, row);
         graph.Upload(
             tileList,
             [new UInt4(0, 1, 1, 0), new UInt4(6, 0, 0, 0), new UInt4(6, 0, 0, 0), new UInt4(0, 1, 1, 0)]
@@ -193,10 +212,8 @@ internal sealed class Transparency(Assets assets)
         if (frame.LacksResource)
             return null;
 
-        if (emptied != view.Size)
+        if (keptHeads.IsStale)
             graph.Clear(heads);
-
-        list.Size = view.Size;
 
         graph.Clear(counters);
         graph.Clear(tileCounts);
@@ -245,7 +262,7 @@ internal sealed class Transparency(Assets assets)
                 .Draw(
                     "Show layer count",
                     _layerCount,
-                    new GpuRenderTargets { Colors = [new GpuTarget { Texture = gbuffer.Final }] },
+                    new GpuRenderTargets { Colors = gbuffer.FinalTargets },
                     header,
                     DeferredStage.Resolve
                 )
@@ -281,7 +298,7 @@ internal sealed class Transparency(Assets assets)
         GpuTexture background = graph.GetTexture(
             frame,
             new TextureDescription(
-                "Transmission background",
+                DeferredRenderingResources.TransmissionBackground,
                 view.Size.Width,
                 view.Size.Height,
                 GpuFormat.R16G16B16A16Sfloat,
@@ -292,7 +309,7 @@ internal sealed class Transparency(Assets assets)
         constants.TransmissionBackground = background.Id;
         constants.TransmissionDepth = gbuffer.Depth.Id;
         constants.TransmissionSampler = graph.GetSampler(frame, Samplers.TrilinearClamp).Id;
-        GpuBuffer buffer = graph.GetConstants(frame, "Layer constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.LayerConstants, constants);
         if (frame.LacksResource)
             return;
 
@@ -300,7 +317,7 @@ internal sealed class Transparency(Assets assets)
         // buffer and the 1 of the resolve's dispatch as the count. The far layer's list is empty when no pixel has two
         // layers. After it draws, only its tiles of the background differ from the picture, and only they are copied
         // again.
-        GpuRenderTargets targets = new() { Colors = [new GpuTarget { Texture = gbuffer.Final }] };
+        GpuRenderTargets targets = new() { Colors = gbuffer.FinalTargets };
         ShadingImages images = ShadingImages.Read(graph);
         graph.Copy(gbuffer.Final, background, DeferredStage.Transmissive);
         for (int layer = 1; layer >= 0; layer--)
@@ -400,13 +417,6 @@ internal sealed class Transparency(Assets assets)
     /// </summary>
     private sealed class ViewList
     {
-        /// <summary>
-        /// The size of the heads when the last frame made the list, and empty when it made none. Another size empties
-        /// the heads: a frame without the list does not ask for them, so the next list can get new ones, which hold no
-        /// zeros.
-        /// </summary>
-        public Size Size;
-
         /// <summary>
         /// Whether a read of the counts is not done yet. The render thread sets it and the thread that ends the read
         /// clears it, so each of them reads and writes it with <see cref="Volatile"/>.

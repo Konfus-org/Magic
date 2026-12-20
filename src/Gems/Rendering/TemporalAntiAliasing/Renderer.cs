@@ -2,9 +2,9 @@ using System.Drawing;
 using System.Numerics;
 using Magic.DeferredRendering;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -69,7 +69,12 @@ public sealed class Renderer(TemporalAntiAliasingSettings settings, Assets asset
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
         Size size = view.OutputSize;
-        TextureDescription history = new("TAA history", size.Width, size.Height, GpuFormat.R16G16B16A16Sfloat);
+        TextureDescription history = new(
+            TemporalAntiAliasingResources.TaaHistory,
+            size.Width,
+            size.Height,
+            GpuFormat.R16G16B16A16Sfloat
+        );
         // None after a frame that did not resolve. Then the pass starts again from the lit picture.
         GpuTexture read = graph.GetPrevious(frame, history);
         GpuTexture write = graph.GetTexture(frame, history);
@@ -78,7 +83,7 @@ public sealed class Renderer(TemporalAntiAliasingSettings settings, Assets asset
             frame,
             history with
             {
-                Name = "TAA output",
+                Id = TemporalAntiAliasingResources.TaaOutput,
                 Usage = history.Usage | TextureUsages.CopySource,
             }
         );
@@ -97,7 +102,7 @@ public sealed class Renderer(TemporalAntiAliasingSettings settings, Assets asset
             Jitter = view.Matrices.Jitter,
             Scale = size.Width / (float)view.Size.Width,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, "TAA constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, TemporalAntiAliasingResources.TaaConstants, constants);
         if (frame.LacksResource)
             return null;
 
@@ -116,7 +121,9 @@ public sealed class Renderer(TemporalAntiAliasingSettings settings, Assets asset
 
     /// <summary>
     /// The jitter of frame <paramref name="index"/> in pixels: Filament's <c>HALTON_23_SCALED</c> pattern, the Halton
-    /// sequence (2, 3) less 0.5, which starts again after 8 points for each pixel of the output in a pixel drawn, when
+    /// sequence (2, 3) less 0.5 (Halton, "On the efficiency of certain quasi-random sequences of points in evaluating
+    /// multi-dimensional integrals", Numerische Mathematik 2, 1960; the pattern is from Filament,
+    /// <c>PostProcessManager.cpp</c>, commit 56fd585c, as THIRD-PARTY-NOTICES.md lists), which starts again after 8 points for each pixel of the output in a pixel drawn, when
     /// a view draws <paramref name="upscaling"/> times smaller than its output.
     /// </summary>
     private static Vector2 GetJitter(uint index, float upscaling)

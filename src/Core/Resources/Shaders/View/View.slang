@@ -9,8 +9,8 @@
 //   view z take this sign.
 // - The previous view of the prepass is in the same struct, and the color grading is not (the post effects own it).
 // - depth_ndc_to_view_z is ToViewZ of Core/Math.slang with the view's near plane.
-module "View/View";
-import Core.Math;
+module "Magic/View/View";
+import Magic.Core.Math;
 
 // The twin of GpuView in GpuView.cs.
 public struct GpuView
@@ -37,6 +37,11 @@ public struct GpuView
     public float2 jitter;
     public float mip_bias;
     public uint frame_count;
+    // The part of the output's size that the view draws at: 1 when nothing upscales the view.
+    public float render_scale;
+    // 1 for the view of a light, whose impostors show the view nearest the light; 0 for a camera, whose impostors show
+    // the one view next to the horizon.
+    public uint is_light_view;
 }
 
 // What a pass gets: the view's row in the heap.

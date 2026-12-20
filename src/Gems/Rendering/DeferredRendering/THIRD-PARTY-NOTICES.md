@@ -1,6 +1,6 @@
 # Third-party notices
 
-The shaders in `Resources/Shaders/DeferredRendering/` (`Prepass`, `Lighting` and `Transparency`) and the passes of the prepass, the transparency and the deferred lighting (`Prepass.cs`, `Transparency.cs`, `Lighting.cs`), and the light clusters (`Clusters.cs`, from `crates/bevy_light/src/cluster/assign.rs` and `cluster/mod.rs`), are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1: `crates/bevy_pbr` (`deferred/deferred_lighting.wesl`, `deferred/functions.wesl`, `render/pbr.wesl`, `render/pbr_fragment.wesl`, `render/pbr_prepass.wesl`, `render/clustered_forward.wesl`, `prepass/` and `material.rs`) and Bevy's order-independent transparency (`crates/bevy_core_pipeline/src/oit`). The table of the rect lights, `Resources/Luts/ltc.ktx2`, is Bevy's `crates/bevy_pbr/src/ltc/ltc.ktx2` with its supercompression taken off, and `AreaLightLuts.cs`, `AreaLightTable.cs` and `Importer.cs` hold it as the `AreaLightLuts` of `crates/bevy_pbr/src/lib.rs` does. The section "The shading modules" below names the sources of the modules that they import. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
+The shaders in `Resources/` (`Prepass`, `Lighting` and `Transparency`) and the passes of the prepass, the transparency and the deferred lighting (`Prepass.cs`, `Transparency.cs`, `Lighting.cs`), and the light clusters (`Clusters.cs`, from `crates/bevy_light/src/cluster/assign.rs` and `cluster/mod.rs`), are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1: `crates/bevy_pbr` (`deferred/deferred_lighting.wesl`, `deferred/functions.wesl`, `render/pbr.wesl`, `render/pbr_fragment.wesl`, `render/pbr_prepass.wesl`, `render/clustered_forward.wesl`, `prepass/` and `material.rs`) and Bevy's order-independent transparency (`crates/bevy_core_pipeline/src/oit`). The table of the rect lights, `Resources/Luts/ltc.ktx2`, is Bevy's `crates/bevy_pbr/src/ltc/ltc.ktx2` with its supercompression taken off, and `AreaLightLuts.cs`, `AreaLightTable.cs` and `Importer.cs` hold it as the `AreaLightLuts` of `crates/bevy_pbr/src/lib.rs` does. The section "The shading modules" below names the sources of the modules that they import. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
 
 ```
 MIT License
@@ -26,7 +26,7 @@ SOFTWARE.
 
 ## The shading modules
 
-The other modules in `Resources/Shaders/DeferredRendering/` are ports of parts of Bevy v0.20.1, under the MIT licence
+The other modules in `Resources/` are ports of parts of Bevy v0.20.1, under the MIT licence
 above:
 
 - `PbrLighting`, `PbrFunctions`, `Transmission`, `Shading`, `Depth`, `GBuffer` and `Layers` port `crates/bevy_pbr`
@@ -43,6 +43,8 @@ above:
   `extract_lights`).
 - `EnvironmentLight` ports `crates/bevy_pbr/src/light_probe/environment_map.wesl` and the helpers of
   `crates/bevy_pbr/src/render/utils.wesl`.
+- `ShadowSampling` ports the filters of a 2D shadow map of `crates/bevy_pbr/src/render/shadow_sampling.wesl`: the
+  2x2 comparison, Castano '13, Jimenez '14 and the blocker search of PCSS.
 - `Occlusion` ports `crates/bevy_pbr/src/ssao/utils.wesl` (`ssao_multibounce`) and the
   `SCREEN_SPACE_AMBIENT_OCCLUSION` branch of `pbr_input_from_standard_material` in
   `crates/bevy_pbr/src/render/pbr_fragment.wesl`.
@@ -52,8 +54,8 @@ above:
 The normal of a surface from the depths around its pixel, in `DepthNormal.slang`, is a port of
 `XeGTAO_CalculateEdges`, `XeGTAO_CalculateNormal` and `XeGTAO_ComputeViewspaceNormal` of Intel XeGTAO
 (https://github.com/GameTechDev/XeGTAO), `Source/Rendering/Shaders/XeGTAO.hlsli`, commit
-e7698f874e90f2516fca26c696ec3cd2c70e505a. The specular occlusion of `Occlusion.slang` ports XeGTAO's sample,
-commit a5b1686c (`Source/Rendering/Shaders/vaShared.hlsl` and the Filament files below). XeGTAO is Copyright (C)
+a5b1686c7ea37788eeb3576b5be47f7c03db532c. The specular occlusion of `Occlusion.slang` ports XeGTAO's sample,
+commit a5b1686c7ea37788eeb3576b5be47f7c03db532c (`Source/Rendering/Shaders/vaShared.hlsl` and the Filament files below). XeGTAO is Copyright (C)
 2016-2021 Intel Corporation, under the MIT licence, whose text is above.
 
 ## Filament
@@ -62,7 +64,8 @@ These are ports of Google's Filament (https://github.com/google/filament), branc
 
 - The geometric specular anti-aliasing in `SpecularAntiAliasing.slang` (`computeKernelRoughness` and
   `normalFiltering`) ports `shaders/src/surface_lighting.fs`, with the default variance and threshold of
-  `libs/filamat/include/filamat/MaterialBuilder.h`.
+  `libs/filamat/include/filamat/MaterialBuilder.h`, and the derivatives scale of `FRenderer::prepareUpscaler` in
+  `filament/src/details/Renderer.cpp` (commit 3cd45c52).
 - The specular occlusion of the bent normal in `Occlusion.slang` (`SpecularAO_Cones`,
   `sphericalCapsIntersection`, `FastAcos`, `FastAcosPositive`), and the read of the sky's diffuse light along
   `normalize(N + bent normal)` in `PbrFunctions.slang`, port XeGTAO's
@@ -327,8 +330,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   crates/bevy_pbr/src/light_probe/environment_map.wesl, crates/bevy_core_pipeline/src/mip_generation/downsample.wesl,
   and the helpers that they import from crates/bevy_pbr/src/render/utils.wesl,
   crates/bevy_pbr/src/render/pbr_lighting.wesl and crates/bevy_render/src/maths.wesl.
-- Ported into: EnvironmentFilter.cs, Resources/Shaders/DeferredRendering/CubeFaces.slang,
-  Resources/Shaders/DeferredRendering/Downsample.slang and Resources/Shaders/DeferredRendering/EnvironmentFilter.slang.
+- Ported into: EnvironmentFilter.cs, Resources/CubeFaces.slang,
+  Resources/Downsample.slang and Resources/EnvironmentFilter.slang.
 - Licence: MIT or Apache-2.0, used under MIT.
 
 ```text
@@ -358,7 +361,7 @@ SOFTWARE.
 - Source: https://github.com/GPUOpen-Effects/FidelityFX-FSR2, FSR 2.2, commit 1680d1ed. Bevy's downsample.wesl is
   itself a port of FidelityFX SPD.
 - File: src/ffx-fsr2-api/shaders/ffx_spd.h: `SpdReduceLoadSourceImage4`, the average of four texels of the source.
-- Ported into: Resources/Shaders/DeferredRendering/Downsample.slang.
+- Ported into: Resources/Downsample.slang.
 - Licence: MIT.
 
 ```text
@@ -384,3 +387,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## The culling
+
+The culling's shaders in `Resources/Culling/` (`Cull.slang`, `OcclusionCulling.slang` and `DownsampleDepth.slang`) and the order of its passes in `Culling/Renderer.cs` are a port of Bevy v0.20.1 (https://github.com/bevyengine/bevy, tag v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97): `crates/bevy_pbr/src/render/mesh_preprocess.wesl`, `occlusion_culling.wesl`, `build_indirect_params.wesl` and `reset_indirect_batch_sets.wesl`, `crates/bevy_render/src/occlusion_culling/mesh_preprocess_types.wesl`, `crates/bevy_render/src/maths.wesl`, `crates/bevy_core_pipeline/src/mip_generation/experimental/downsample_depth.wesl` and `depth.rs`, and `crates/bevy_pbr/src/render/gpu_preprocess.rs`. Magic uses it under the MIT licence at the top of this file.
+
+Bevy bases `downsample_depth.wesl` on AMD's FidelityFX SPD v2.1 (https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK, `sdk/include/FidelityFX/gpu/spd/ffx_spd.h`). Magic ports Bevy's shader, not SPD's code.
+
+The choice of a level of detail follows the method in the README of meshoptimizer (https://github.com/zeux/meshoptimizer, "Simplification"). Magic copies no code of it.
+
+The receiver mask of the shadow views (`ReceiverMask.slang`, and its test in `Cull.slang`) follows the fragment mask of Bittner, Mattausch, Silvennoinen and Wimmer, "Shadow Caster Culling for Efficient Shadow Mapping", I3D 2011, section 4.4. The paper has no code, so Magic copies none.

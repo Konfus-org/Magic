@@ -18,7 +18,7 @@ namespace Magic.Samples.Code.Scripts;
 /// </remarks>
 public sealed class CameraController(Entity owner, World world, IInput input, Assets assets) : IBehavior
 {
-    private Handle<Script> _spin;
+    private AssetHandle<Script> _spin;
 
     /// <summary>
     /// How fast the camera moves, in metres a second.
@@ -35,7 +35,7 @@ public sealed class CameraController(Entity owner, World world, IInput input, As
     /// </summary>
     public float DegreesPerPixel { get; set; } = 0.15f;
 
-    public void Start() => _spin = assets.Find<Script>("Scripts/Spin.cs");
+    public void Start() => _spin = assets.Find<Script>("Samples/Code/Scripts/Spin.cs");
 
     public void Update(in Frame frame)
     {

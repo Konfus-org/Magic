@@ -28,7 +28,7 @@ namespace Magic.ProbeReflections;
 /// </para>
 /// <para>
 /// The capture step runs once a frame, before the views. A probe that a view saw in the last frames, and whose cube is
-/// missing, that moved, or whose sun turned more than <see cref="MaxSunTurnDegrees"/> since its cube was drawn, asks
+/// missing, that moved, or whose sun turned more than a texel of its cube since its cube was drawn, asks
 /// for one capture view a frame from its place: a face of its cube. One probe draws at a time. The face step copies the
 /// capture view's picture into the face of the light cube, in nits, and the distance to its nearest surfaces into the
 /// face of the distance cube. A probe keeps its cubes while no view sees it, and draws them again only when one is lost,
@@ -53,17 +53,23 @@ public sealed class Renderer(Assets assets)
     );
 
     /// <summary>
-    /// Texels along an edge of a face of a cube.
+    /// Texels along an edge of a face of a cube. 128 is the lower-end value of Godot's setting
+    /// <c>rendering/reflections/reflection_atlas/reflection_size</c> (godotengine/godot, commit
+    /// 1c20993ef3873430525f437aba20de7a7996c312, <c>servers/rendering/rendering_server.cpp</c>: 256 on desktop, 128 on
+    /// mobile; MIT). Magic takes the lower value because the cost is six capture views of <see cref="Supersampling"/>
+    /// times this size, one a frame, and the filter's mip chain of the cube. The probes are for the rough reflection
+    /// of the sky and the nearby scene, so a face of 128 texels (about 0.7 degrees a texel) is enough.
     /// </summary>
     private const int CubeFaceSize = 128;
 
     /// <summary>
     /// How many times larger than a face a capture view draws along each edge. The copy averages each block of texels
-    /// into one, which smooths the steps of the edges: a capture view has no temporal anti-aliasing.
+    /// into one, which smooths the steps of the edges: a capture view has no temporal anti-aliasing. 2 is the least
+    /// that averages. It is Magic's own value, and no engine's default holds it: the copy is a box filter, so 2 gives
+    /// four samples for each texel at four times the cost of a capture view, and a larger value costs more for a
+    /// small gain on a cube that the filter blurs.
     /// </summary>
     private const int Supersampling = 2;
-
-    private const int FaceCount = 6;
 
     /// <summary>
     /// The format of the distance cube: a 32-bit float, which a storage image of every GPU can hold.
@@ -76,35 +82,10 @@ public sealed class Renderer(Assets assets)
     private const float FaceFieldOfView = 90;
 
     /// <summary>
-    /// How far the sun turns before a probe draws its cube again, in degrees.
+    /// The frames after a view last saw a probe in which the probe still draws its cube. The capture step runs before
+    /// the light step of the views, so a probe that a view saw in the frame before is 1 frame old.
     /// </summary>
-    private const float MaxSunTurnDegrees = 5;
-
-    /// <summary>
-    /// The frames after a view last saw a probe in which the probe still draws its cube.
-    /// </summary>
-    private const uint SeenFrames = 2;
-
-    /// <summary>
-    /// The metres within which a probe's place counts as where its cube was drawn.
-    /// </summary>
-    private const float SamePlace = 0.001f;
-
-    private static readonly float _maxSunTurnCosine = MathF.Cos(MaxSunTurnDegrees * MathF.PI / 180);
-
-    /// <summary>
-    /// How each face is turned: it looks along its axis, with the texels in the directions of <c>sample_cube_dir</c> in
-    /// <c>DeferredRendering/CubeFaces.slang</c>. Each row is the world direction of the view's x, y and z.
-    /// </summary>
-    private static readonly Quaternion[] _faceRotations =
-    [
-        CreateFaceRotation(new Vector3(0, 0, -1), Vector3.UnitY, Vector3.UnitX),
-        CreateFaceRotation(Vector3.UnitZ, Vector3.UnitY, -Vector3.UnitX),
-        CreateFaceRotation(Vector3.UnitX, -Vector3.UnitZ, Vector3.UnitY),
-        CreateFaceRotation(Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitY),
-        Quaternion.Identity,
-        CreateFaceRotation(-Vector3.UnitX, Vector3.UnitY, -Vector3.UnitZ),
-    ];
+    private const uint SeenFrames = 1;
 
     private readonly Mailbox<WorldProbes> _published = new();
 
@@ -131,7 +112,7 @@ public sealed class Renderer(Assets assets)
     /// <summary>
     /// The light and the distance cube of each probe of a view, which its row of the shading names.
     /// </summary>
-    private readonly GpuResource[] _linked = new GpuResource[2 * GpuReflectionProbes.MaxCount];
+    private readonly Resource[] _linked = new Resource[2 * GpuReflectionProbes.MaxCount];
 
     private readonly CaptureView[] _capture = new CaptureView[1];
 
@@ -180,6 +161,12 @@ public sealed class Renderer(Assets assets)
             return null;
 
         Vector3 sun = world.Sun?.DirectionToLight ?? Vector3.Zero;
+
+        // A cube draws one face a frame, so a sun that turns a texel costs a sixth of a cube in each of 6 frames, and
+        // not a whole cube in one. The source of the method: Godot's reflection probe update, which runs one step of a
+        // probe each frame, in RendererSceneCull::_render_reflection_probe_step and reflection_probe_render_list of
+        // servers/rendering/renderer_scene_cull.cpp (godotengine/godot, commit 1c20993ef3873430525f437aba20de7a7996c312,
+        // MIT). The order of the faces and the restart on a turn of the sun are Magic's own.
         if (_capturing is null)
         {
             foreach (ProbeCube cube in _cubes.Values)
@@ -199,9 +186,10 @@ public sealed class Renderer(Assets assets)
         if (_capturing is not { } capturing)
             return null;
 
+        // A face's texels lie in the directions of sample_cube_dir in DeferredRendering/CubeFaces.slang.
         _capture[0] = new CaptureView(
             capturing.CaptureCentre,
-            _faceRotations[capturing.NextFace],
+            Quaternion.CreateFromRotationMatrix(CubeFaces.GetRotation(capturing.NextFace)),
             FaceFieldOfView,
             new Size(CubeFaceSize * Supersampling, CubeFaceSize * Supersampling),
             capturing.View
@@ -221,7 +209,8 @@ public sealed class Renderer(Assets assets)
         if (view.CaptureOf is null)
             return frame.DebugView == FacesView ? ShowFaces(frame, graph, view, input.Picture) : null;
 
-        if (_capturing is not { } cube || Vector3.Distance(view.Matrices.Position, cube.CaptureCentre) >= SamePlace)
+        // The capture step asks for one capture view a frame, the one of the cube that it draws.
+        if (_capturing is not { } cube || view.CaptureOf != cube.View)
             return null;
 
         RenderFrame cubeFrame = frame.ForView(cube.View);
@@ -230,7 +219,7 @@ public sealed class Renderer(Assets assets)
         GpuTexture picture = input.Picture.Hdr;
         GpuBuffer constants = graph.GetConstants(
             frame,
-            "Probe face constants",
+            ProbeReflectionsResources.ProbeFaceConstants,
             new CopyProbeFaceConstants
             {
                 Picture = picture.Id,
@@ -253,7 +242,7 @@ public sealed class Renderer(Assets assets)
             .Writes(distance, 0)
             .DispatchOver(CubeFaceSize, CubeFaceSize);
         cube.NextFace++;
-        if (cube.NextFace == FaceCount)
+        if (cube.NextFace == CubeFaces.Count)
         {
             cube.HasCube = true;
             cube.IsNew = true;
@@ -270,8 +259,15 @@ public sealed class Renderer(Assets assets)
     public ReflectionProbes? Render(in RenderFrame frame, RenderGraph graph, in RenderView view)
     {
         // A capture view takes the room light fill, so a probe does not reflect itself.
-        if (view.CaptureOf is not null || _probes is not { Probes.Count: > 0 } world)
+        if (view.CaptureOf is not null)
             return null;
+
+        if (_probes is not { Probes.Count: > 0 } world)
+        {
+            _nearest.Remove(view.Index);
+
+            return null;
+        }
 
         FindInView(view, world.Probes);
         GpuReflectionProbes rows = default;
@@ -321,10 +317,15 @@ public sealed class Renderer(Assets assets)
             count++;
         }
 
+        // A view that sees no lit probe shows none in the debug view.
         if (count == 0)
-            return null;
+        {
+            _nearest.Remove(view.Index);
 
-        GpuBuffer buffer = graph.GetConstants(frame, "Reflection probes", rows);
+            return null;
+        }
+
+        GpuBuffer buffer = graph.GetConstants(frame, ProbeReflectionsResources.ReflectionProbes, rows);
         if (frame.LacksResource)
             return null;
 
@@ -334,27 +335,21 @@ public sealed class Renderer(Assets assets)
     }
 
     /// <summary>
-    /// The rotation of a view whose x, y and z look along <paramref name="x"/>, <paramref name="y"/> and
-    /// <paramref name="z"/> in the world.
-    /// </summary>
-    private static Quaternion CreateFaceRotation(Vector3 x, Vector3 y, Vector3 z) =>
-        Quaternion.CreateFromRotationMatrix(
-            new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1)
-        );
-
-    /// <summary>
-    /// Whether a probe draws its cube again: it has none, it moved, or its sun turned too far.
+    /// Whether a probe draws its cube again: it has none, it moved, or its sun turned more than a texel of the cube
+    /// (<see cref="EnvironmentFilter.TexelAngleCosine"/>), so that the light and the shadows in the cube moved by a
+    /// texel.
     /// </summary>
     private static bool IsOld(ProbeCube cube, Vector3 sun)
     {
-        if (!cube.HasCube || Vector3.Distance(cube.Position, cube.CaptureCentre) > SamePlace)
+        // The places are copies of the same value, so a probe that did not move has its capture centre exactly.
+        if (!cube.HasCube || cube.Position != cube.CaptureCentre)
             return true;
 
         // A sun that rises or sets turns the light more than any turn.
         if (sun == Vector3.Zero || cube.CaptureSun == Vector3.Zero)
             return sun != cube.CaptureSun;
 
-        return Vector3.Dot(sun, cube.CaptureSun) < _maxSunTurnCosine;
+        return Vector3.Dot(sun, cube.CaptureSun) < cube.Filter.TexelAngleCosine;
     }
 
     private static GpuReflectionProbe CreateRow(
@@ -374,22 +369,6 @@ public sealed class Renderer(Assets assets)
         };
 
     /// <summary>
-    /// Whether the sphere that <paramref name="probe"/> reaches meets <paramref name="frustum"/>: no plane has all of it
-    /// outside.
-    /// </summary>
-    private static bool IsInView(in GpuFrustum frustum, in WorldProbe probe)
-    {
-        foreach (Vector4 plane in frustum.AsSpan())
-        {
-            Vector3 normal = new(plane.X, plane.Y, plane.Z);
-            if (Vector3.Dot(normal, probe.Position) + plane.W + probe.Probe.Radius < 0)
-                return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>
     /// The metres from <paramref name="point"/> to the sphere that <paramref name="probe"/> reaches: 0 inside it.
     /// </summary>
     private static float GetDistanceToSphere(Vector3 point, in WorldProbe probe) =>
@@ -406,7 +385,7 @@ public sealed class Renderer(Assets assets)
     ) =>
         graph.GetKept(
             frame,
-            new TextureDescription(cube.DistanceNames[index], FaceCount * CubeFaceSize, CubeFaceSize, DistanceFormat)
+            new TextureDescription(cube.Distances[index], CubeFaces.Count * CubeFaceSize, CubeFaceSize, DistanceFormat)
         );
 
     /// <summary>
@@ -420,7 +399,12 @@ public sealed class Renderer(Assets assets)
         GpuTexture environment = cube.Filter.GetEnvironment(frame.ForView(cube.View), graph).Resource;
         GpuTexture shown = graph.GetTexture(
             frame,
-            new TextureDescription("Probe faces", picture.Size.Width, picture.Size.Height, GpuFormat.R16G16B16A16Sfloat)
+            new TextureDescription(
+                ProbeReflectionsResources.ProbeFaces,
+                picture.Size.Width,
+                picture.Size.Height,
+                GpuFormat.R16G16B16A16Sfloat
+            )
         );
         if (frame.LacksResource)
             return null;
@@ -451,7 +435,7 @@ public sealed class Renderer(Assets assets)
         _inView.Clear();
         for (int i = 0; i < probes.Count; i++)
         {
-            if (IsInView(frustum, probes[i]))
+            if (frustum.IntersectsSphere(probes[i].Position, probes[i].Probe.Radius))
                 _inView.Add((GetDistanceToSphere(view.Matrices.Position, probes[i]), i));
         }
 
@@ -470,7 +454,7 @@ public sealed class Renderer(Assets assets)
             cube = new ProbeCube(
                 view,
                 new EnvironmentFilter(assets, $"Probe {name}", CubeFaceSize, hasDiffuse: false),
-                [$"Probe {name} distance 0", $"Probe {name} distance 1"]
+                [new($"Probe {name} distance 0"), new($"Probe {name} distance 1")]
             );
             _cubes.Add((view, probe.Entity), cube);
         }
@@ -574,7 +558,7 @@ public sealed class Renderer(Assets assets)
     /// <summary>
     /// The cube of one probe for one camera's view: where it was drawn from, and its light.
     /// </summary>
-    private sealed class ProbeCube(int view, EnvironmentFilter filter, string[] distanceNames)
+    private sealed class ProbeCube(int view, EnvironmentFilter filter, ResourceHandle<GpuTexture>[] distances)
     {
         /// <summary>
         /// The camera's view whose shadows and light the capture views use, and whose graph keeps the cube.
@@ -584,10 +568,10 @@ public sealed class Renderer(Assets assets)
         public EnvironmentFilter Filter { get; } = filter;
 
         /// <summary>
-        /// The names of the probe's two distance cubes in the graph: the one that the shading reads, and the one that
-        /// the capture draws.
+        /// The probe's two distance cubes in the graph: the one that the shading reads, and the one that the capture
+        /// draws.
         /// </summary>
-        public string[] DistanceNames { get; } = distanceNames;
+        public ResourceHandle<GpuTexture>[] Distances { get; } = distances;
 
         /// <summary>
         /// The index of the distance cube that the shading reads: that of the cube whose light the filter made last.

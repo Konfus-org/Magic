@@ -10,13 +10,18 @@ namespace Magic.DeferredRendering;
 public record struct GpuLights
 {
     public GpuDirectionalLight DirectionalLight;
-    public Vector4 AmbientColor;
 
     /// <summary>
-    /// The ambient floor, which the ambient occlusion darkens, in nits for each channel, as the renderer sets it. W is
-    /// 1 for a fixed floor, which the floor of an ambiance image does not replace, and 0 for one that it does.
+    /// The world's ambiance (<see cref="Graphics.Worlds.WorldFrame.Ambiance"/>), which holds where no ambiance of a
+    /// volume does.
     /// </summary>
-    public Vector4 AmbientFloor;
+    public GpuAmbiance Ambiance;
+
+    /// <summary>
+    /// The light that the brightest directional light gives the ground, in lux, which the floor of an ambiance follows
+    /// (<see cref="Graphics.Worlds.GpuWorld.Illuminance"/>).
+    /// </summary>
+    public float Illuminance;
     public uint ClusterDimensionsX;
     public uint ClusterDimensionsY;
     public uint ClusterDimensionsZ;

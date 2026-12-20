@@ -79,7 +79,7 @@ about a third of them in the same time.
 The path of blender.exe.
 
 .PARAMETER Configure
-Settings for each load of Magic, as Key=Value, such as ShadowMaps.MaxSpotLightShadowMaps=0: an A/B of a setting, or a tier,
+Settings for each load of Magic, as Key=Value, such as Rendering.MaxSpotLightShadowMaps=0: an A/B of a setting, or a tier,
 is a run with it and a run without, not a rebuild.
 
 .EXAMPLE

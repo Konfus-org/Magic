@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
@@ -27,13 +26,13 @@ internal sealed class FailureBanner : Disposable
     /// <summary>
     /// The asset path of the banner's shader, and the name of the assembly's resource that holds it.
     /// </summary>
-    private const string ShaderPath = "Shaders/FailureBanner.slang";
+    private const string ShaderPath = "Magic/Shaders/FailureBanner.slang";
 
     /// <summary>
-    /// The asset path of the font that the banner's shader and <c>DeferredRendering/Failures.slang</c> import, and the
+    /// The asset path of the font that the banner's shader and <c>World/Failures.slang</c> import, and the
     /// name of the assembly's resource that holds it.
     /// </summary>
-    private const string FontPath = "Shaders/Core/Font.slang";
+    private const string FontPath = "Magic/Shaders/Core/Font.slang";
 
     /// <summary>
     /// The most lines drawn; the last says how many more there are when there are more.
@@ -56,10 +55,10 @@ internal sealed class FailureBanner : Disposable
     /// </summary>
     private static readonly string[] _kinds = ["Pass", "Resource", "Shader"];
 
-    private readonly GpuResources _gpu;
+    private readonly Resources _gpu;
     private readonly DrawShaders _shaders;
 
-    internal FailureBanner(Assets assets, GpuResources gpu)
+    internal FailureBanner(Assets assets, Resources gpu)
     {
         _gpu = gpu;
 
@@ -67,8 +66,8 @@ internal sealed class FailureBanner : Disposable
         Track(assets.Register(FontPath, new Shader { Text = ReadShader(FontPath) }));
         Track(assets.Register(ShaderPath, new Shader { Text = ReadShader(ShaderPath) }));
         _shaders = new DrawShaders(
-            ShaderEntry.Create(assets, "FailureBanner", "DrawFailureBannerVertex", ShaderStage.Vertex),
-            ShaderEntry.Create(assets, "FailureBanner", "DrawFailureBannerPixel", ShaderStage.Pixel)
+            ShaderEntry.Create(assets, "Magic/FailureBanner", "DrawFailureBannerVertex", ShaderStage.Vertex),
+            ShaderEntry.Create(assets, "Magic/FailureBanner", "DrawFailureBannerPixel", ShaderStage.Pixel)
         )
         {
             Cull = CullMode.None,
@@ -92,7 +91,9 @@ internal sealed class FailureBanner : Disposable
         if (failures.IsEmpty || target.IsNone)
             return;
 
-        Result<GpuBuffer> lines = _gpu.GetBuffer(new("Failure banner", MaxLines * LineWords * sizeof(uint)));
+        Result<GpuBuffer> lines = _gpu.GetBuffer(
+            new(Resources.Buffers.FailureBanner, MaxLines * LineWords * sizeof(uint))
+        );
         if (!lines.Ok)
             return;
 
@@ -120,7 +121,7 @@ internal sealed class FailureBanner : Disposable
             .Draw(
                 "Failure banner",
                 _shaders,
-                new GpuRenderTargets { Colors = [new GpuTarget { Texture = target }] },
+                new GpuRenderTargets { Color = new GpuTarget { Texture = target } },
                 constants,
                 RenderStage.Overlay
             )

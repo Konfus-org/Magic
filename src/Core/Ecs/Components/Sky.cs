@@ -10,7 +10,7 @@ namespace Magic.Ecs.Components;
 /// </remarks>
 public record struct Sky : IComponent
 {
-    public Handle<Material> Material;
+    public AssetHandle<Material> Material;
 
     /// <summary>
     /// What the sky's light is multiplied by, from 0: the sky that is seen, the light it gives the surfaces and what

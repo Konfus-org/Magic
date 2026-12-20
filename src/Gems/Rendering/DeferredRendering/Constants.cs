@@ -74,7 +74,7 @@ public record struct ShadingConstants
     public ImageRef SurfaceOcclusion;
 
     /// <summary>
-    /// The room light of the frames before (<see cref="DeferredRendering.RoomLight"/>), 0 while it holds no measure.
+    /// The room light of the frame before (<see cref="DeferredRendering.RoomLight"/>), 0 while it holds no measure.
     /// </summary>
     public uint RoomLight;
 

@@ -4,7 +4,7 @@ using Magic.Media.Pipeline;
 namespace Magic.Media;
 
 /// <summary>
-/// Marks a sealed class that implements this of itself as an asset type, which a <see cref="Handle{T}"/> names and
+/// Marks a sealed class that implements this of itself as an asset type, which a <see cref="AssetHandle{T}"/> names and
 /// <see cref="Assets"/> loads.
 /// </summary>
 /// <remarks>
@@ -15,7 +15,7 @@ namespace Magic.Media;
 [SuppressMessage(
     "Design",
     "CA1040:Avoid empty interfaces",
-    Justification = "A marker: what makes a type an asset type, which Handle<T> and every load constrain T to."
+    Justification = "A marker: what makes a type an asset type, which AssetHandle<T> and every load constrain T to."
 )]
 public interface IAsset<TSelf>
     where TSelf : IAsset<TSelf>;

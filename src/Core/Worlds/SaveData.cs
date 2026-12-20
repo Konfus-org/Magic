@@ -12,4 +12,4 @@ namespace Magic.Worlds;
 /// them are values that the world copied, so a writer must finish before the next save frees the script state that
 /// those values refer to.
 /// </remarks>
-public sealed record SaveData(ImmutableArray<Handle<Domain>> Domains, WorldChanges Changes);
+public sealed record SaveData(ImmutableArray<AssetHandle<Domain>> Domains, WorldChanges Changes);

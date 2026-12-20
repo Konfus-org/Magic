@@ -16,7 +16,7 @@ namespace Magic.Graphics.Worlds;
 public readonly record struct GpuWorld
 {
     /// <summary>
-    /// The most levels of detail a mesh has: each draw group has a draw for each.
+    /// The most levels of detail a mesh has, its own indices included (<see cref="WorldMesh.LevelCount"/>).
     /// </summary>
     public const int MaxLevels = 8;
 
@@ -76,14 +76,16 @@ public readonly record struct GpuWorld
     public required GpuBuffer BatchRows { get; init; }
 
     /// <summary>
-    /// The mesh of each draw group, by its index: the instances of one batch and one mesh, which draw together.
+    /// A <c>GpuDraw</c> row for each draw, by its index: the mesh and the level of detail that it draws. The
+    /// instances of one batch and one mesh are a draw group, which has a draw for each level of detail of the mesh,
+    /// from the instance's first draw on.
     /// </summary>
-    public required GpuBuffer Groups { get; init; }
+    public required GpuBuffer Draws { get; init; }
 
     public required ReadOnlyMemory<DrawBatch> Batches { get; init; }
 
     /// <summary>
-    /// The draws of all the batches together: one for each instance.
+    /// The draws of all the batches together: one for each level of detail of each draw group.
     /// </summary>
     public required int DrawCount { get; init; }
 
@@ -136,6 +138,28 @@ public readonly record struct GpuWorld
     /// of the mesh. Empty for a mesh past the end.
     /// </summary>
     internal ReadOnlyMemory<bool> PendingOcclusion { get; init; }
+
+    /// <summary>
+    /// Whether an instance moved since the caller last looked, and where. <paramref name="seenVersion"/> is the
+    /// <see cref="MovedVersion"/> that the caller last took in, and is set to the current one.
+    /// </summary>
+    /// <returns>
+    /// False when nothing moved. True when something moved: <paramref name="isPlaceKnown"/> is true when
+    /// <see cref="MovedMin"/> and <see cref="MovedMax"/> hold the place of all the moves, and false when the caller
+    /// missed a frame, so a move can be anywhere.
+    /// </returns>
+    public bool TakeMoves(ref uint seenVersion, out bool isPlaceKnown)
+    {
+        isPlaceKnown = true;
+        if (seenVersion == MovedVersion)
+            return false;
+
+        // The box tells only where the last move was.
+        isPlaceKnown = MovedVersion - seenVersion <= 1;
+        seenVersion = MovedVersion;
+
+        return true;
+    }
 
     /// <summary>
     /// Whether Core still bakes the occlusion of the vertices (<see cref="Vertex.Occlusion"/>) of the mesh of index

@@ -7,7 +7,7 @@ namespace Magic.Graphics.Views;
 /// Six planes of a frustum, each as its normal into the frustum and its distance.
 /// </summary>
 /// <remarks>
-/// A shader reads them as six <c>float4</c> in this order, as <c>GpuFrustum</c> in <c>GpuCulling/Cull.slang</c>.
+/// A shader reads them as six <c>float4</c> in this order, as <c>GpuFrustum</c> in <c>Culling/Cull.slang</c>.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public record struct GpuFrustum
@@ -54,6 +54,21 @@ public record struct GpuFrustum
     /// The six planes, in the order of the fields.
     /// </summary>
     public readonly ReadOnlySpan<Vector4> AsSpan() => MemoryMarshal.CreateReadOnlySpan(in Left, 6);
+
+    /// <summary>
+    /// Bevy's <c>Frustum::intersects_sphere</c> with the far plane: whether the sphere at <paramref name="center"/>
+    /// meets this frustum. It is out when it is wholly behind one plane.
+    /// </summary>
+    public readonly bool IntersectsSphere(Vector3 center, float radius)
+    {
+        foreach (Vector4 plane in AsSpan())
+        {
+            if (Vector3.Dot(new Vector3(plane.X, plane.Y, plane.Z), center) + plane.W + radius <= 0)
+                return false;
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// This frustum without its near plane, as Bevy tests the casters of a directional light's cascade with

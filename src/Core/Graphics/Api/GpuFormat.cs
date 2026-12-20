@@ -23,6 +23,9 @@ public enum GpuFormat : byte
     D32Sfloat,
     Bc7Unorm,
     Bc7Srgb,
+    Bc3Unorm,
+    Bc4Unorm,
+    Bc5Unorm,
 }
 
 public static class GpuFormatExtensions

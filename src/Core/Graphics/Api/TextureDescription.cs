@@ -55,13 +55,13 @@ public enum TextureUsages : byte
 }
 
 /// <summary>
-/// How to make a texture: its debugger name, kind, size, levels, format and usage.
+/// How to make a texture: the resource it is, its kind, size, levels, format and usage.
 /// </summary>
 /// <remarks>
 /// Level 0 is the full size, and each level is half the size of the level before it.
 /// </remarks>
 public readonly record struct TextureDescription(
-    string Name,
+    ResourceHandle<GpuTexture> Id,
     int Width,
     int Height,
     GpuFormat Format,
@@ -69,6 +69,11 @@ public readonly record struct TextureDescription(
     int Levels = 1
 )
 {
+    /// <summary>
+    /// The name that a GPU debugger shows the texture as.
+    /// </summary>
+    public string Name => Id.Name;
+
     public TextureKind Kind { get; init; } = TextureKind.Texture2D;
 
     /// <summary>

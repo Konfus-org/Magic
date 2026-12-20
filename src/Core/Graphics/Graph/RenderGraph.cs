@@ -6,7 +6,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Graphics.Api;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Utils;
@@ -66,7 +65,7 @@ public sealed class RenderGraph
     // The images of this view, in the order of their first use, and the index of each by its key's name.
     private readonly List<Image> _images = [];
 
-    private readonly Dictionary<string, int> _imageIndices = [];
+    private readonly Dictionary<ResourceHandle<GpuTexture>, int> _imageIndices = [];
 
     // The image uses of the frame's passes. The open pass's image uses start at _openImageUses.
     private readonly FrameList<ImageUse> _imageUses = new();
@@ -74,7 +73,7 @@ public sealed class RenderGraph
     // What Link said in this frame: for the id of a buffer, where the resources that its rows name are in _linked.
     private readonly Dictionary<uint, (int Start, int Count)> _links = [];
 
-    private readonly FrameList<GpuResource> _linked = new();
+    private readonly FrameList<Resource> _linked = new();
 
     // The open pass, while _isPassOpen. A plain field, not a nullable one: each read of a nullable copied the pass.
     private GpuPass _pass;
@@ -103,7 +102,7 @@ public sealed class RenderGraph
     public GpuTexture WindowTarget => Gpu?.WindowTarget ?? default;
 
     // The resources of the GPU, which the asks of the gems go to. Null while no gem provides the GPU.
-    internal GpuResources? Gpu { get; set; }
+    internal Resources? Gpu { get; set; }
 
     // The gems' steps, which keep what failed in the frame.
     internal RenderSteps RenderSteps { get; }
@@ -154,9 +153,9 @@ public sealed class RenderGraph
                 DrawShaders = shaders,
             }
         );
-        foreach (GpuTarget color in targets.Colors)
+        for (int i = 0; i < targets.ColorCount; i++)
         {
-            Use(color.Texture, GpuAccess.ColorTarget, 0);
+            Use(targets.ColorAt(i).Texture, GpuAccess.ColorTarget, 0);
         }
 
         if (targets.Depth is { } depth)
@@ -185,8 +184,8 @@ public sealed class RenderGraph
     /// No texture when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuTexture GetTexture(in RenderFrame frame, in TextureDescription description) =>
-        TryGetGpu(frame, out GpuResources? gpu)
-            ? GpuResources.Take(frame, gpu.GetFrameTexture(description, frame.OwnView))
+        TryGetGpu(frame, out Resources? gpu)
+            ? Resources.Take(frame, gpu.GetFrameTexture(description, frame.OwnView))
             : default;
 
     /// <summary>
@@ -209,8 +208,8 @@ public sealed class RenderGraph
     /// (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuTexture GetPrevious(in RenderFrame frame, in TextureDescription description) =>
-        TryGetGpu(frame, out GpuResources? gpu)
-            ? GpuResources.Take(frame, gpu.GetPrevious(description, frame.OwnView))
+        TryGetGpu(frame, out Resources? gpu)
+            ? Resources.Take(frame, gpu.GetPrevious(description, frame.OwnView))
             : default;
 
     /// <summary>
@@ -303,7 +302,7 @@ public sealed class RenderGraph
     /// No buffer when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuBuffer GetBuffer(in RenderFrame frame, in BufferDescription description) =>
-        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetBuffer(frame, description) : default;
+        TryGetGpu(frame, out Resources? gpu) ? gpu.GetBuffer(frame, description) : default;
 
     /// <summary>
     /// Gets the sampler for <paramref name="description"/>: the same one for each ask with the same description, in
@@ -313,28 +312,27 @@ public sealed class RenderGraph
     /// No sampler when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuSampler GetSampler(in RenderFrame frame, in SamplerDescription description) =>
-        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetSampler(frame, description) : default;
+        TryGetGpu(frame, out Resources? gpu) ? gpu.GetSampler(frame, description) : default;
 
     /// <summary>
-    /// Gets the buffer <paramref name="name"/> of the frame's view with <paramref name="constants"/> in it: the
+    /// Gets the buffer <paramref name="id"/> of the frame's view with <paramref name="constants"/> in it: the
     /// constants of a pass.
     /// </summary>
     /// <returns>
     /// No buffer on a failure, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
-    public GpuBuffer GetConstants<T>(in RenderFrame frame, string name, in T constants)
-        where T : unmanaged =>
-        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetConstants(frame, name, constants) : default;
+    public GpuBuffer GetConstants<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, in T constants)
+        where T : unmanaged => TryGetGpu(frame, out Resources? gpu) ? gpu.GetConstants(frame, id, constants) : default;
 
     /// <summary>
-    /// Gets the buffer <paramref name="name"/> of the frame's view with <paramref name="rows"/> in it. The buffer
+    /// Gets the buffer <paramref name="id"/> of the frame's view with <paramref name="rows"/> in it. The buffer
     /// grows to hold them. No rows give no buffer.
     /// </summary>
     /// <returns>
     /// No buffer on a failure, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
-    public GpuBuffer GetRows<T>(in RenderFrame frame, string name, ReadOnlySpan<T> rows)
-        where T : unmanaged => TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetRows(frame, name, rows) : default;
+    public GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, ReadOnlySpan<T> rows)
+        where T : unmanaged => TryGetGpu(frame, out Resources? gpu) ? gpu.GetRows(frame, id, rows) : default;
 
     /// <summary>
     /// Gets the state of all <paramref name="shaders"/>: failed if any failed, loading while any loads, else ready.
@@ -355,7 +353,7 @@ public sealed class RenderGraph
     /// <see cref="GetState"/>.
     /// </remarks>
     public bool IsReady(in RenderFrame frame, params ReadOnlySpan<ShaderEntry> shaders) =>
-        TryGetGpu(frame, out GpuResources? gpu) && gpu.IsReady(frame, shaders);
+        TryGetGpu(frame, out Resources? gpu) && gpu.IsReady(frame, shaders);
 
     /// <summary>
     /// Copies <paramref name="rows"/> into <paramref name="to"/> at <paramref name="offset"/> bytes, before the
@@ -518,6 +516,29 @@ public sealed class RenderGraph
     }
 
     /// <summary>
+    /// Copies the blocks of a whole level of a block compressed texture from <paramref name="from"/>, tightly packed
+    /// from byte <paramref name="offset"/>, into level <paramref name="level"/> of <paramref name="to"/>.
+    /// </summary>
+    /// <remarks>
+    /// A pass of the same stage can write the buffer first, as the order of recording sets.
+    /// </remarks>
+    public void CopyBufferToTexture(GpuBuffer from, ulong offset, GpuTexture to, int level, RenderStage stage)
+    {
+        UseInTransfer(GetUse(from, GpuAccess.CopySource), stage);
+        UseInTransfer(GetUse(to, GpuAccess.CopyDestination, level), stage);
+        Add(
+            new()
+            {
+                Kind = GpuCommandKind.CopyBufferToTexture,
+                Id = from.Id,
+                Offset = offset,
+                Id2 = to.Id,
+                X = (uint)level,
+            }
+        );
+    }
+
+    /// <summary>
     /// Copies level 0 of the first layer of <paramref name="from"/>, tightly packed, into the
     /// <see cref="BufferUsages.Readback"/> buffer <paramref name="into"/>.
     /// </summary>
@@ -553,7 +574,7 @@ public sealed class RenderGraph
     /// <remarks>
     /// The maker of the buffer calls it after its own passes that write one of <paramref name="resources"/>.
     /// </remarks>
-    public void Link(GpuBuffer buffer, params ReadOnlySpan<GpuResource> resources)
+    public void Link(GpuBuffer buffer, params ReadOnlySpan<Resource> resources)
     {
         _links[buffer.Id] = (_linked.Count, resources.Length);
         resources.CopyTo(_linked.Append(resources.Length));
@@ -616,7 +637,7 @@ public sealed class RenderGraph
         InsertPass(_passes.Count);
     }
 
-    // Records the copy of what GpuResources staged into the buffer, in a transfer of the stage that prepares.
+    // Records the copy of what Resources staged into the buffer, in a transfer of the stage that prepares.
     internal void Copy(in GpuUpload from, GpuBuffer to, ulong offset, int bytes)
     {
         UseInTransfer(GetUse(to, GpuAccess.CopyDestination), RenderStage.Prepare);
@@ -633,7 +654,7 @@ public sealed class RenderGraph
         );
     }
 
-    // Records the copy of what GpuResources staged into the level. The same level filled two times in a frame gets a
+    // Records the copy of what Resources staged into the level. The same level filled two times in a frame gets a
     // pass each.
     internal void Copy(in GpuUpload from, GpuTexture to, int level)
     {
@@ -661,7 +682,7 @@ public sealed class RenderGraph
 
     // A shader read of a buffer also reads what Link said that its rows name. A use that the pass holds already
     // brought them in before.
-    internal void Use(GpuResource resource, GpuAccess access, int level = -1)
+    internal void Use(Resource resource, GpuAccess access, int level = -1)
     {
         GpuUse use = GetUse(resource, access, level);
         bool isLinked =
@@ -680,9 +701,9 @@ public sealed class RenderGraph
         }
     }
 
-    internal void Use(scoped ReadOnlySpan<GpuResource> resources, GpuAccess access)
+    internal void Use(scoped ReadOnlySpan<Resource> resources, GpuAccess access)
     {
-        foreach (GpuResource resource in resources)
+        foreach (Resource resource in resources)
         {
             Use(resource, access);
         }
@@ -723,7 +744,7 @@ public sealed class RenderGraph
         _isPassOpen = false;
     }
 
-    private static GpuUse GetUse(GpuResource resource, GpuAccess access, int level = -1) =>
+    private static GpuUse GetUse(Resource resource, GpuAccess access, int level = -1) =>
         new()
         {
             Id = resource.Id,
@@ -733,7 +754,7 @@ public sealed class RenderGraph
         };
 
     // Gives the GPU's resources, or tells the frame that its step lacks what it asks for.
-    private bool TryGetGpu(in RenderFrame frame, [NotNullWhen(true)] out GpuResources? gpu)
+    private bool TryGetGpu(in RenderFrame frame, [NotNullWhen(true)] out Resources? gpu)
     {
         gpu = Gpu;
         if (gpu is not null)
@@ -753,7 +774,7 @@ public sealed class RenderGraph
         ref Image image = ref CollectionsMarshal.AsSpan(_images)[index];
         if (image.Texture.IsNone)
         {
-            TextureDescription description = new(key.Name, view.Width, view.Height, key.Format)
+            TextureDescription description = new(key.Handle, view.Width, view.Height, key.Format)
             {
                 Kind = key.Layers > 1 ? TextureKind.Texture3D : TextureKind.Texture2D,
                 Depth = key.Layers,
@@ -773,7 +794,7 @@ public sealed class RenderGraph
             RenderSteps.Fail(
                 RenderFailure.Pass,
                 "An image is not written",
-                $"{key.Name} has {MaxWrites} writes already."
+                $"{key.Handle.Name} has {MaxWrites} writes already."
             );
 
             return ImageRef.None;
@@ -793,11 +814,11 @@ public sealed class RenderGraph
     // room in it.
     private int FindImage(in ImageKey key)
     {
-        if (_imageIndices.TryGetValue(key.Name, out int found))
+        if (_imageIndices.TryGetValue(key.Handle, out int found))
         {
             ImageKey held = _images[found].Key;
             if (held != key)
-                throw new InvalidOperationException($"The image {key.Name} is used as {held} and as {key}.");
+                throw new InvalidOperationException($"The image {key.Handle.Name} is used as {held} and as {key}.");
 
             return found;
         }
@@ -806,7 +827,9 @@ public sealed class RenderGraph
         if (_table.IsNone)
         {
             Result<GpuBuffer> table = Gpu is { } gpu
-                ? gpu.GetBuffer(new BufferDescription("Image table", TableRows * Unsafe.SizeOf<ImageRow>()))
+                ? gpu.GetBuffer(
+                    new BufferDescription(Resources.Buffers.ImageTable, TableRows * Unsafe.SizeOf<ImageRow>())
+                )
                 : Result.Failure(NoProvider);
             if (!table.Ok)
             {
@@ -827,7 +850,7 @@ public sealed class RenderGraph
             return -1;
         }
 
-        _imageIndices.Add(key.Name, _images.Count);
+        _imageIndices.Add(key.Handle, _images.Count);
         _images.Add(new(key));
 
         return _images.Count - 1;
@@ -840,10 +863,13 @@ public sealed class RenderGraph
         Span<Image> images = CollectionsMarshal.AsSpan(_images);
         for (int i = 0; i < _passes.Count; i++)
         {
+            // A pass that the provider leaves out writes nothing: the first write that runs is the first of the passes
+            // that it keeps, so that no later write blends into memory that nobody wrote.
+            bool isLeftOut = Gpu is { } provider && provider.IsLeftOut(_passes[i]);
             foreach (ImageUse use in _passes[i].Images.Span)
             {
                 ref Image image = ref images[use.Image];
-                if (use.Write == 0)
+                if (use.Write == 0 || isLeftOut)
                     continue;
 
                 if (image.FirstWrite > 0)
@@ -868,7 +894,7 @@ public sealed class RenderGraph
                     RenderSteps.Fail(
                         RenderFailure.Pass,
                         "An image is read before a pass writes it",
-                        $"{pass.Name} reads {image.Key.Name}, which a later pass writes."
+                        $"{pass.Name} reads {image.Key.Handle.Name}, which a later pass writes."
                     );
 
                 if (_uses.Count == start)

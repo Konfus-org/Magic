@@ -4,9 +4,9 @@ using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Media;
@@ -86,7 +86,7 @@ public sealed class Renderer(BridgeSettings settings, App app, Assets assets) : 
     /// <summary>
     /// The render texture to send, or none for the window.
     /// </summary>
-    private Handle<RenderTexture> _target;
+    private AssetHandle<RenderTexture> _target;
 
     /// <summary>
     /// The frame that the stream last took a view of, so it takes one view a frame.
@@ -117,14 +117,14 @@ public sealed class Renderer(BridgeSettings settings, App app, Assets assets) : 
             if (settings.StreamTarget?.Length > 0)
             {
                 _target = assets.Find<RenderTexture>(settings.StreamTarget);
-                if (_target == Handle<RenderTexture>.None)
+                if (_target == AssetHandle<RenderTexture>.None)
                     Log.Error(
                         $"Bridge.StreamTarget {settings.StreamTarget} is no render texture, so no frames are sent."
                     );
             }
         }
 
-        if (settings.StreamTarget?.Length > 0 && _target == Handle<RenderTexture>.None)
+        if (settings.StreamTarget?.Length > 0 && _target == AssetHandle<RenderTexture>.None)
             return;
 
         // A capture view, such as a face of a reflection probe, is not seen. The window can have more than one view,
@@ -153,7 +153,7 @@ public sealed class Renderer(BridgeSettings settings, App app, Assets assets) : 
         GpuTexture copy = graph.GetTexture(
             frame,
             new TextureDescription(
-                "Bridge copy",
+                BridgeResources.Copy,
                 size.Width,
                 size.Height,
                 GpuFormat.R8G8B8A8Srgb,
@@ -162,11 +162,11 @@ public sealed class Renderer(BridgeSettings settings, App app, Assets assets) : 
         );
         GpuBuffer readback = graph.GetBuffer(
             frame,
-            new BufferDescription("Bridge readback", (long)size.Width * size.Height * 4, BufferUsages.Readback)
+            new BufferDescription(BridgeResources.Readback, (long)size.Width * size.Height * 4, BufferUsages.Readback)
         );
         GpuBuffer constants = graph.GetConstants(
             frame,
-            "Bridge constants",
+            BridgeResources.Constants,
             new BridgeConstants { Source = picture, Sampler = graph.GetSampler(frame, Samplers.TrilinearClamp) }
         );
         if (frame.LacksResource || Interlocked.CompareExchange(ref _isSending, 1, 0) != 0)

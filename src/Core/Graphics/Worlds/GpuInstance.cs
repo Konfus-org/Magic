@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Graphics.Resources;
+using Magic.Graphics.Gpu;
 
 namespace Magic.Graphics.Worlds;
 
@@ -30,14 +30,10 @@ internal record struct GpuInstance
     public uint Failure;
 
     /// <summary>
-    /// Its draw group: its batch and its mesh, whose instances draw together. Its index in
-    /// <c>GpuWorld.Groups</c>.
+    /// The first draw of its draw group, its batch and its mesh, whose instances draw together: its index in
+    /// <c>GpuWorld.Draws</c>. The group has a draw for each level of detail of the mesh, from it on.
     /// </summary>
-    public uint Group;
-
-    public uint Pad0;
-    public uint Pad1;
-    public uint Pad2;
+    public uint FirstDraw;
 }
 
 /// <summary>

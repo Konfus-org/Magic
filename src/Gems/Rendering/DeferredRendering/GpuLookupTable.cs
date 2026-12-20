@@ -16,11 +16,11 @@ namespace Magic.DeferredRendering;
 /// </remarks>
 /// <param name="assets">The assets, which load the table.</param>
 /// <param name="path">The asset path of the table. Its load starts at once.</param>
-/// <param name="name">The name of the texture of the table.</param>
+/// <param name="id">The texture of the table.</param>
 /// <param name="failure">
 /// What a frame without the table tells, as <see cref="RenderFrame.Fail"/> takes it.
 /// </param>
-public sealed class GpuLookupTable(Assets assets, string path, string name, string failure)
+public sealed class GpuLookupTable(Assets assets, string path, ResourceHandle<GpuTexture> id, string failure)
 {
     /// <summary>
     /// The load of the table: the table, or why it did not load.
@@ -60,7 +60,7 @@ public sealed class GpuLookupTable(Assets assets, string path, string name, stri
         Kept<GpuTexture> texture = graph.GetKept(
             frame.ForAllViews(),
             new TextureDescription(
-                name,
+                id,
                 asset.Size,
                 asset.Size,
                 GpuFormat.R16G16B16A16Sfloat,

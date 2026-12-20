@@ -117,21 +117,21 @@ internal static class CommandLookups
     /// The name is in any case and without its extension (<c>Tree</c> for <c>Prefabs/Tree.prefab</c>). It is none
     /// when there is neither.
     /// </remarks>
-    public static Handle<T> FindAsset<T>(Assets assets, string pathOrName)
+    public static AssetHandle<T> FindAsset<T>(Assets assets, string pathOrName)
         where T : IAsset<T>
     {
-        Handle<T> atPath = assets.Find<T>(pathOrName);
-        if (atPath != Handle<T>.None)
+        AssetHandle<T> atPath = assets.Find<T>(pathOrName);
+        if (atPath != AssetHandle<T>.None)
             return atPath;
 
         foreach (IndexedFile other in FindNamed(assets, pathOrName))
         {
-            Handle<T> named = assets.Find<T>(other.Path);
-            if (named != Handle<T>.None)
+            AssetHandle<T> named = assets.Find<T>(other.Path);
+            if (named != AssetHandle<T>.None)
                 return named;
         }
 
-        return Handle<T>.None;
+        return AssetHandle<T>.None;
     }
 
     /// <summary>

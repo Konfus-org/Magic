@@ -30,7 +30,7 @@ public readonly record struct RenderView
     /// <remarks>
     /// A gem compares it with the handle of an asset path, for example to send the picture of one camera target.
     /// </remarks>
-    public Handle<RenderTexture> Target { get; init; }
+    public AssetHandle<RenderTexture> Target { get; init; }
 
     /// <summary>
     /// The render texture that the view draws into, or none for a view of the window.

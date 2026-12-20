@@ -65,11 +65,14 @@ function Write-NativeCrash([string] $Magic, [System.Diagnostics.Process] $Proces
     Write-Host "Crash file: $path"
 }
 
-# Stops when a configuration's build is older than the C# that it is built from: a .cs or .csproj file under src that
-# is newer than the newest assembly that its project's last build wrote under Build/obj. A run of such a build mixes
-# old code with the shaders of the sources, which compile when Magic runs, so it can draw a picture that no commit
-# draws. A project that was never built is left out.
+# Stops when a configuration has no Magic to run, or when its build is older than the C# that it is built from: a .cs
+# or .csproj file under src that is newer than the newest assembly that its project's last build wrote under
+# Build/obj. A run of such a build mixes old code with the shaders of the sources, which compile when Magic runs, so it
+# can draw a picture that no commit draws. A project that was never built is left out.
 function Assert-BuildCurrent([string] $Configuration = 'Debug') {
+    $build = "tools/Scripts/Validate.ps1 -Only Build -Configuration $Configuration"
+    $magic = Get-MagicPath $Configuration
+    if (-not (Test-Path $magic)) { throw "There is no $magic to run: build first ($build)." }
     $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     $objRoot = Join-Path (Join-Path (Join-Path $root 'Build') 'obj') $Configuration
     $projects = @(Get-ChildItem (Join-Path $root 'src') -Recurse -Filter '*.csproj' |
@@ -91,8 +94,7 @@ function Assert-BuildCurrent([string] $Configuration = 'Debug') {
             Sort-Object LastWriteTimeUtc -Descending)
         if ($built.Count -eq 0) { continue }
         if ($newest[$project.FullName].LastWriteTimeUtc -gt $built[0].LastWriteTimeUtc) {
-            throw ("VisualTests: the build is older than the sources, run Build first " +
-                "(tools/Scripts/Validate.ps1 -Only Build -Configuration $Configuration): " +
+            throw ("The $Configuration build is older than the sources, build first ($build): " +
                 "$($newest[$project.FullName].FullName) is newer than $($built[0].FullName).")
         }
     }

@@ -352,8 +352,8 @@ rows judge contrast, not brightness (rule 9 of the [rendering skill](skills/rend
 | The settle rows and the noise rows of a move | Only in a run with `-Tier Full` |
 | `GPU time of a frame in ms` | Not in a run whose loads go at the same time. `-Serial` keeps it ([Tools](TOOLS.md#visualtestsps1)) |
 
-- For the leak rows, each run turns off the ambient floor that follows the world's light, which the Cycles
-  reference does not have, and sets a fixed, white floor ([The gems](RENDERING.md#the-gems)). A view of leak points
+- For the leak rows, each run sets each `Ambiance` of the domain to a fixed, white floor with no ambient light, as
+  the Cycles reference has no floor that follows the world's light ([The gems](RENDERING.md#the-gems)). A view of leak points
   alone, as the sealed room, runs with no floor, so its rows measure all the light. In each other view the floor is
   the `ambientFloor` of `scene` in `VisualTests.json`, and the row takes the whole floor away.
 - A row whose limit key is not in the limits file prints "no limit yet" and fails nothing. A row with no limit key
@@ -445,11 +445,9 @@ point that falls outside the picture at any of the three camera angles, or neare
 To find the world position of a pixel:
 
 1. Take a screenshot with the `Output.Depth` debug view.
-2. Run `tools/Reference/Compare.py` with the view, its pose, `--pick <x> <y>` and `--depth <screenshot>`. If the run
-   did not use the default of `View.DepthViewFar`, give the value with `--far`.
+2. Run `tools/Reference/Compare.py` with the view, its pose, `--pick <x> <y>` and `--depth <screenshot>`.
 
-The view is linear from white at the camera to black at `View.DepthViewFar`, and a picture holds 256 steps of it.
-Thus a smaller `View.DepthViewFar` gives a more accurate position.
+The view is linear from white at the camera to black at 100 m, and a picture holds 256 steps of it, about 0.4 m each.
 
 ## Measuring
 

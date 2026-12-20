@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Magic.Debugging;
 using Magic.Media;
 using Magic.Media.Pipeline;
@@ -30,14 +31,21 @@ namespace Magic.Terrain;
 internal sealed class Sections : IAssetGenerator<Model, Model>
 {
     /// <summary>
-    /// The most triangles that a node of tiles holds before it splits into its quarters, down to one tile.
+    /// The most triangles that a node of tiles holds before it splits into its quarters, down to one tile. Magic's own value,
+    /// with no source: a tile of that many triangles is one cheap draw, and many of them cull well.
     /// </summary>
     private const int TrianglesPerTile = 8192;
 
     /// <summary>
-    /// The tiles along each side of a section.
+    /// The tiles along each side of a section. Magic's own value, with no source: 16 tiles let the culling drop the
+    /// parts of a section that are out of view.
     /// </summary>
     private const int TilesPerSection = 4;
+
+    /// <summary>
+    /// The triangles of each mesh that a section was cut from, by section, so that the next section scans none of them.
+    /// </summary>
+    private readonly ConditionalWeakTable<Mesh, SectionBuckets> _buckets = [];
 
     public string Tag => "terrain";
 
@@ -148,31 +156,66 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         JoinQuarters(cells, triangles, x, z, side, nodes);
     }
 
+    private static Vector3 GetCentre(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, int first) =>
+        (
+            vertices[(int)indices[first]].Position
+            + vertices[(int)indices[first + 1]].Position
+            + vertices[(int)indices[first + 2]].Position
+        ) / 3;
+
+    /// <summary>
+    /// The first index of each triangle of <paramref name="mesh"/> whose centre is in the column of
+    /// <paramref name="size"/> metres at <paramref name="section"/>. The first ask for a mesh sorts all its triangles
+    /// into their columns, so a later ask for another section of the mesh scans none.
+    /// </summary>
+    private List<int> GetSectionTriangles(Mesh mesh, (int X, int Z) section, float size)
+    {
+        SectionBuckets buckets = _buckets.GetValue(mesh, _ => new SectionBuckets());
+        lock (buckets)
+        {
+            if (buckets.Size != size)
+            {
+                buckets.Size = size;
+                buckets.Triangles.Clear();
+                ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
+                ReadOnlySpan<uint> indices = mesh.Indices.Span;
+                for (int i = 0; i + 2 < indices.Length; i += 3)
+                {
+                    Vector3 centre = GetCentre(vertices, indices, i);
+                    (int X, int Z) column = ((int)MathF.Floor(centre.X / size), (int)MathF.Floor(centre.Z / size));
+                    if (!buckets.Triangles.TryGetValue(column, out List<int>? list))
+                    {
+                        list = [];
+                        buckets.Triangles[column] = list;
+                    }
+
+                    list.Add(i);
+                }
+            }
+
+            return buckets.Triangles.TryGetValue(section, out List<int>? found) ? found : [];
+        }
+    }
+
     /// <summary>
     /// Adds to <paramref name="meshes"/> a mesh for each node of the triangles of <paramref name="mesh"/> whose
     /// centre is in the column of <paramref name="size"/> metres at <paramref name="section"/>, each with the vertices
     /// that its triangles use, relative to the column's corner at height 0.
     /// </summary>
-    private static void Cut(Mesh mesh, (int X, int Z) section, float size, List<Mesh> meshes)
+    private void Cut(Mesh mesh, (int X, int Z) section, float size, List<Mesh> meshes)
     {
         ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
         ReadOnlySpan<uint> indices = mesh.Indices.Span;
         Vector3 corner = new Vector3(section.X, 0, section.Z) * size;
         float tile = size / TilesPerSection;
 
-        // Each triangle is in the column that holds its centre, so each is in one section of the model.
+        // Each triangle is in the column that holds its centre, so each is in one section of the model. The model's
+        // triangles are sorted into their sections one time, so a section reads only its own.
         Dictionary<(int X, int Z), List<int>> triangles = [];
         int kept = 0;
-        for (int i = 0; i + 2 < indices.Length; i += 3)
+        foreach (int i in GetSectionTriangles(mesh, section, size))
         {
-            Vector3 centre =
-                (
-                    vertices[(int)indices[i]].Position
-                    + vertices[(int)indices[i + 1]].Position
-                    + vertices[(int)indices[i + 2]].Position
-                ) / 3;
-            if ((int)MathF.Floor(centre.X / size) != section.X || (int)MathF.Floor(centre.Z / size) != section.Z)
-                continue;
+            Vector3 centre = GetCentre(vertices, indices, i);
 
             // A centre on the column's far side can round into the next tile: it stays in the last one.
             Vector3 local = centre - corner;
@@ -244,5 +287,15 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
                 }
             );
         }
+    }
+
+    /// <summary>
+    /// The triangles of a mesh by the column that holds their centre, for the size of the column that was asked last.
+    /// </summary>
+    private sealed class SectionBuckets
+    {
+        public float Size;
+
+        public Dictionary<(int X, int Z), List<int>> Triangles { get; } = [];
     }
 }

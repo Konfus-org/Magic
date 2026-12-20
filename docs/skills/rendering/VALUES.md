@@ -93,7 +93,5 @@ These settings turn off one stage. Set one with `set <setting> <off>`, or at the
 
 | Setting | Off | What it turns off |
 | --- | --- | --- |
-| `ShadowMaps.MaxPointLightShadowMaps` | `0` | The shadows of the point lights and the rect lights |
-| `ShadowMaps.MaxSpotLightShadowMaps` | `0` | The shadows of the spot lights |
-| `Rendering.IsAmbientFloorLit` | `false` | The ambient floor that follows the world's light |
-| `Rendering.AmbientFloor` | `0` | The fixed ambient floor, when the one that follows the world's light is off |
+| `Rendering.MaxPointLightShadowMaps` | `0` | The shadows of the point lights and the rect lights |
+| `Rendering.MaxSpotLightShadowMaps` | `0` | The shadows of the spot lights |

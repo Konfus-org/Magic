@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/ShadowMaps/ShadowMaps.dll when a project lists ShadowMaps. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>Shadow maps, ported from Bevy: the cascades of the sun, the cube of each point light and the map of each spot light, drawn each frame and read with PCF, or with PCSS for a point, spot or rect light that has a size.</Description>
+    <Description>Shadow maps, ported from Bevy: the cube of each point and rect light and the map of each spot light, drawn each frame and read with PCF, or with PCSS for a point, spot or rect light that has a size.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->
@@ -16,7 +16,5 @@
       Include="$(MagicRoot)src/Gems/Rendering/DeferredRendering/DeferredRendering.csproj"
       Private="false"
     />
-    <!-- The draw lists that the gem draws: Magic gives the gem the culling gem's copy, which the project lists. -->
-    <ProjectReference Include="$(MagicRoot)src/Gems/Rendering/GpuCulling/GpuCulling.csproj" Private="false" />
   </ItemGroup>
 </Project>

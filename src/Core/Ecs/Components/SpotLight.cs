@@ -11,7 +11,7 @@ namespace Magic.Ecs.Components;
 public record struct SpotLight : IComponent
 {
     /// <summary>
-    /// The illuminance in lux, about that of a full moon, below which the light of a point or spot light is gone.
+    /// The illuminance in lux, Magic's own choice of about a fifteenth of a full moon's 0.3 lux (Wikipedia, "Lux"), below which the light of a point or spot light is gone.
     /// </summary>
     /// <remarks>
     /// The default range of such a light ends there.

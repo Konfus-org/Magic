@@ -33,20 +33,16 @@ public static class SurfaceImages
     );
 
     /// <summary>
-    /// The ambient light of the surface, which replaces the renderer's own by a weight: in red, green and blue the
-    /// light in nits times the weight, and in alpha the part of the renderer's own light that stays, 1 minus the
-    /// weight. A gem writes it. The renderer's own light holds while no gem writes it.
+    /// The ambient light of the surface where an ambiance of a volume holds: in red, green and blue the light in nits,
+    /// and in alpha the weight that moves the world's ambient light (<see cref="GpuLights.Ambiance"/>) towards it. A
+    /// gem writes it. The world's light holds while no gem writes it.
     /// </summary>
-    public static readonly ImageKey AmbientLight = Create(
-        "Ambient light",
-        GpuFormat.R16G16B16A16Sfloat,
-        new(0, 0, 0, 1)
-    );
+    public static readonly ImageKey AmbientLight = Create("Ambient light", GpuFormat.R16G16B16A16Sfloat, Vector4.Zero);
 
     /// <summary>
-    /// The floor of the ambient light of the surface, which the ambient occlusion darkens: in red, green and blue the
-    /// floor in nits, and in alpha the weight that moves the renderer's own floor towards the larger of the two. A gem
-    /// writes it. The renderer's own floor holds while no gem writes it.
+    /// The floor of the ambient light of the surface, which the ambient occlusion darkens, as
+    /// <see cref="AmbientLight"/> holds the light: in red, green and blue the floor in nits, and in alpha the weight
+    /// that moves the world's floor towards it. A gem writes it. The world's floor holds while no gem writes it.
     /// </summary>
     public static readonly ImageKey AmbientFloor = Create("Ambient floor", GpuFormat.R16G16B16A16Sfloat, Vector4.Zero);
 
@@ -88,5 +84,5 @@ public static class SurfaceImages
     /// A key of an image with a layer for the opaque surfaces and one for each of the transparency's layers.
     /// </summary>
     private static ImageKey Create(string name, GpuFormat format, Vector4 value) =>
-        new(name, format, value) { Layers = Layers };
+        new(new ResourceHandle<GpuTexture>(name), format, value) { Layers = Layers };
 }

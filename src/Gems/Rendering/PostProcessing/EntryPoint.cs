@@ -1,6 +1,6 @@
 using System.Diagnostics.Metrics;
 using System.Linq;
-using Magic.Graphics.Resources;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Projects;
@@ -22,7 +22,7 @@ public sealed class EntryPoint : Disposable, IGem
     public EntryPoint(GpuMaterials materials, IShaderCompiler compiler, Assets assets)
     {
         Effects = new VolumeEffects(materials, compiler, assets);
-        Renderer = new Renderer(assets);
+        Renderer = new Renderer(assets, materials);
         _meter.CreateObservableGauge(
             "magic.gems.post_processing.middle_grey",
             () =>

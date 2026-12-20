@@ -181,11 +181,8 @@ foreach ($step in $steps) {
     if ($Only -notcontains $step.Name) { continue }
     if ($step.Name -in 'Headless', 'Screenshot') {
         # Named here rather than at the start: on Windows it is Magic.exe, which the Build step may have just made.
+        Assert-BuildCurrent $Configuration
         $magic = Get-MagicPath $Configuration
-        if (-not (Test-Path $magic)) {
-            Write-Output "There is no $magic to run: build first (tools/Scripts/Validate.ps1 -Only Build)."
-            exit 1
-        }
     }
 
     # Another branch's profiling turn must not be disturbed: wait for it to end before each step but the build, which

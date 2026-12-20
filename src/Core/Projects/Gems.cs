@@ -7,10 +7,11 @@ using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
+using Magic.Graphics;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -82,13 +83,13 @@ internal sealed class Gems : Disposable
         // The world's assets on the GPU, made at a renderer's first ask, as they need the gems that provide the GPU and
         // the shader compiler.
         services.AddSingleton(_graph);
-        services.AddSingleton<GpuResources>();
+        services.AddSingleton<Resources>();
         services.AddSingleton<GpuMeshes>();
         services.AddSingleton<GpuTextures>();
         services.AddSingleton<GpuFailures>();
         services.AddSingleton(static provider => new GpuMaterials(
             provider.GetRequiredService<Assets>(),
-            provider.GetRequiredService<GpuResources>(),
+            provider.GetRequiredService<Resources>(),
             provider.GetRequiredService<IShaderCompiler>(),
             provider.GetRequiredService<GpuTextures>(),
             provider.GetRequiredService<GpuFailures>()
@@ -120,7 +121,7 @@ internal sealed class Gems : Disposable
         foreach ((RegisteredGem gem, Subscription waits) in registered.Zip(expected))
         {
             if (gem.Resources is not null)
-                assets.AddDirectory(gem.Resources);
+                assets.AddDirectory(gem.Resources, gem.Name);
 
             assets.AddTypes(gem.Type.Assembly);
             Subscription code = Assemblies.Register(gem.Type.Assembly);
@@ -223,7 +224,7 @@ internal sealed class Gems : Disposable
         }
 
         _gpuProvider = _loaded.Find(static gem => gem.Parts.OfType<IGraphicsApi>().Any());
-        _graph.Gpu = _gpuProvider is null ? null : provider.GetRequiredService<GpuResources>();
+        _graph.Gpu = _gpuProvider is null ? null : provider.GetRequiredService<Resources>();
         if (_graph.Gpu is { } resources)
             commands.Add(resources);
 

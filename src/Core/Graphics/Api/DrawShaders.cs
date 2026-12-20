@@ -28,7 +28,7 @@ public readonly record struct DrawShaders(ShaderEntry Vertex, ShaderEntry Pixel)
     /// </summary>
     public static DrawShaders CreateFullscreen(Assets assets, string module, string name) =>
         new(
-            ShaderEntry.Create(assets, "Core/Output", "DrawFullscreenVertex", ShaderStage.Vertex),
+            ShaderEntry.Create(assets, "Magic/Core/Output", "DrawFullscreenVertex", ShaderStage.Vertex),
             ShaderEntry.Create(assets, module, name, ShaderStage.Pixel)
         )
         {

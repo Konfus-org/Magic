@@ -18,12 +18,16 @@ namespace Magic.Worlds;
 /// <summary>
 /// A prefab a domain places, where, and the prefab as it was read.
 /// </summary>
-internal readonly record struct PlacedPrefab(Handle<Prefab> Handle, Transform At, Prefab Prefab);
+internal readonly record struct PlacedPrefab(AssetHandle<Prefab> Handle, Transform At, Prefab Prefab);
 
 /// <summary>
 /// A domain, as it was read, and the prefabs it places.
 /// </summary>
-internal readonly record struct DomainRead(Handle<Domain> Handle, Domain Domain, ImmutableArray<PlacedPrefab> Prefabs);
+internal readonly record struct DomainRead(
+    AssetHandle<Domain> Handle,
+    Domain Domain,
+    ImmutableArray<PlacedPrefab> Prefabs
+);
 
 /// <summary>
 /// The game world: what is in it, the one place to load content into it, and the way to its entities.
@@ -59,7 +63,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
     private readonly SemaphoreSlim _turn;
 
     // Each open domain as it was read, which a save and a reopen compare the entities with. Game thread.
-    private readonly Dictionary<Handle<Domain>, DomainRead> _read = [];
+    private readonly Dictionary<AssetHandle<Domain>, DomainRead> _read = [];
 
     private IEcs? _ecs;
 
@@ -132,7 +136,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
     /// <summary>
     /// The domains open, in the order they came. It is empty while the loading screen shows.
     /// </summary>
-    public ImmutableArray<Handle<Domain>> Domains { get; private set; } = [];
+    public ImmutableArray<AssetHandle<Domain>> Domains { get; private set; } = [];
 
     /// <summary>
     /// The last frame whose hooks before Render ran. Set it on the game thread, and read it on any thread.
@@ -343,7 +347,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
     /// gives the ECS. Then the world stays as it was.
     /// </remarks>
     public async Task<Result> OpenAsync(
-        Handle<Domain> domain,
+        AssetHandle<Domain> domain,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
@@ -358,7 +362,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
 
         // The loading screen and the player are read at the same time as the domain.
         Task<ImmutableArray<ImmutableArray<IComponent>>> screen = ReadLoadingScreenAsync();
-        Handle<Prefab> playerPrefab = _app.Project?.Player ?? Handle<Prefab>.None;
+        AssetHandle<Prefab> playerPrefab = _app.Project?.Player ?? AssetHandle<Prefab>.None;
         Task<Result<Prefab>> playerRead = _assets.LoadAsync(playerPrefab, progress, cancel);
         Result<DomainRead> read = await ReadDomainAsync(domain, progress, cancel).ConfigureAwait(false);
         Result<Prefab> playerLoaded = await playerRead.ConfigureAwait(false);
@@ -369,7 +373,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
         DomainRead opened = read.Value;
         ImmutableArray<ImmutableArray<IComponent>> placed = GetEntities(opened);
         ImmutableArray<ImmutableArray<IComponent>> player =
-            playerPrefab == Handle<Prefab>.None ? [] : GetPlayer(domain, placed, playerLoaded);
+            playerPrefab == AssetHandle<Prefab>.None ? [] : GetPlayer(domain, placed, playerLoaded);
         await ReplaceAsync(
                 [.. placed, .. player],
                 loadingScreen,
@@ -399,7 +403,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
     /// <see cref="Create"/>.
     /// </remarks>
     public async Task<Result<ImmutableArray<Entity>>> SpawnAsync(
-        Handle<Prefab> prefab,
+        AssetHandle<Prefab> prefab,
         Transform at,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
@@ -439,7 +443,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
         RunSaveHooks();
         FreeKeptScriptState();
 
-        ImmutableArray<Handle<Domain>> open = Domains;
+        ImmutableArray<AssetHandle<Domain>> open = Domains;
         ImmutableArray<DomainRead> domains = [.. open.Select(domain => _read[domain])];
 
         // A copy of each entity's components: the placed by their keys, the others as made.
@@ -576,9 +580,9 @@ public sealed class World : Disposable, IEcs, IWorldClock
             return;
         }
 
-        Handle<Domain> fallback = _assets.GetDefault<Domain>();
-        Handle<Domain> entry = _app.Project?.EntryPoint ?? Handle<Domain>.None;
-        Handle<Domain> first = entry == Handle<Domain>.None ? fallback : entry;
+        AssetHandle<Domain> fallback = _assets.GetDefault<Domain>();
+        AssetHandle<Domain> entry = _app.Project?.EntryPoint ?? AssetHandle<Domain>.None;
+        AssetHandle<Domain> first = entry == AssetHandle<Domain>.None ? fallback : entry;
         Result opened = await OpenAsync(first, progress, cancel).ConfigureAwait(false);
         if (opened.Ok)
             return;
@@ -660,7 +664,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
         );
 
     // Where the domain places each of its prefabs: its globals first, then its chunks.
-    private static ImmutableArray<(Handle<Prefab> Prefab, Transform At)> GetPlaces(Domain domain) =>
+    private static ImmutableArray<(AssetHandle<Prefab> Prefab, Transform At)> GetPlaces(Domain domain) =>
         [
             .. domain.Globals.Select(static global => (global, new Transform())),
             .. domain.Chunks.Select(chunk =>
@@ -674,7 +678,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
         ImmutableArray<ImmutableArray<IComponent>>.Builder entities = ImmutableArray.CreateBuilder<
             ImmutableArray<IComponent>
         >();
-        Dictionary<Handle<Prefab>, int> spawned = [];
+        Dictionary<AssetHandle<Prefab>, int> spawned = [];
         foreach (PlacedPrefab placed in domain.Prefabs)
         {
             foreach (ImmutableArray<IComponent> part in GetEntities(placed.Prefab, placed.At))
@@ -739,7 +743,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
         }
     }
 
-    private string GetName(Handle<Domain> domain) => _assets.GetPath(domain) ?? "a domain";
+    private string GetName(AssetHandle<Domain> domain) => _assets.GetPath(domain) ?? "a domain";
 
     // Puts what arrives in place of the world through the loading screen, and shows nothing half ready or left over.
     private async Task ReplaceAsync(
@@ -981,7 +985,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
     {
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         await _threads.Enter(EngineThread.Game);
-        foreach (Handle<Domain> open in Domains)
+        foreach (AssetHandle<Domain> open in Domains)
         {
             bool isChanged =
                 changed.Contains(open.Id)
@@ -992,7 +996,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
     }
 
     // Makes the entities of the domain again from its files. A value that the game changed keeps that change.
-    private async Task ReopenAsync(Handle<Domain> domain, CancellationToken cancel)
+    private async Task ReopenAsync(AssetHandle<Domain> domain, CancellationToken cancel)
     {
         Result<DomainRead> read = await ReadDomainAsync(domain, null, cancel).ConfigureAwait(false);
         if (!read.Ok)
@@ -1043,10 +1047,12 @@ public sealed class World : Disposable, IEcs, IWorldClock
     // The entities of the loading screen of the project, or else of the engine.
     private async Task<ImmutableArray<ImmutableArray<IComponent>>> ReadLoadingScreenAsync()
     {
-        Handle<Domain> project = _app.Project?.LoadingScreen ?? Handle<Domain>.None;
-        Handle<Domain> screen =
-            project == Handle<Domain>.None ? _assets.Find<Domain>("Domains/Loading/Loading.domain") : project;
-        if (screen == Handle<Domain>.None)
+        AssetHandle<Domain> project = _app.Project?.LoadingScreen ?? AssetHandle<Domain>.None;
+        AssetHandle<Domain> screen =
+            project == AssetHandle<Domain>.None
+                ? _assets.Find<Domain>("Magic/Domains/Loading/Loading.domain")
+                : project;
+        if (screen == AssetHandle<Domain>.None)
             return [];
 
         Result<DomainRead> read = await ReadDomainAsync(screen, null, _app.Lifetime).ConfigureAwait(false);
@@ -1060,7 +1066,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
 
     // Loads the domain and the prefabs that it places. A prefab that does not load is an error, and is left out.
     private async Task<Result<DomainRead>> ReadDomainAsync(
-        Handle<Domain> handle,
+        AssetHandle<Domain> handle,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
@@ -1072,7 +1078,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
             if (!domain.Ok)
                 return Result.Failure(domain.Error);
 
-            ImmutableArray<(Handle<Prefab> Prefab, Transform At)> places = GetPlaces(domain.Value);
+            ImmutableArray<(AssetHandle<Prefab> Prefab, Transform At)> places = GetPlaces(domain.Value);
             if (places.Length > 0 && !_assets.CanImport<Prefab>())
                 return Result.Failure($"{GetName(handle)} holds prefabs, and no gem the project lists reads them.");
 
@@ -1098,7 +1104,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
 
             return Result.Success(new DomainRead(handle, domain.Value, read.ToImmutable()));
 
-            async Task<Result<Prefab>> LoadOneAsync(Handle<Prefab> prefab)
+            async Task<Result<Prefab>> LoadOneAsync(AssetHandle<Prefab> prefab)
             {
                 Result<Prefab> one = await _assets.LoadAsync(prefab, null, cancel).ConfigureAwait(false);
                 progress?.Report(new LoadProgress(Work, Interlocked.Increment(ref done), places.Length));
@@ -1114,7 +1120,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
 
     // The entities of the player. No domain owns them, so they stay when the domain opens again.
     private ImmutableArray<ImmutableArray<IComponent>> GetPlayer(
-        Handle<Domain> domain,
+        AssetHandle<Domain> domain,
         ImmutableArray<ImmutableArray<IComponent>> placed,
         Result<Prefab> loaded
     )

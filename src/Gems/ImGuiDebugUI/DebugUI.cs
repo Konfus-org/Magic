@@ -605,6 +605,7 @@ public sealed class DebugUI : Disposable, IDebugUI
             | (Byte(Encode(color.G)) << 8)
             | Byte(Encode(color.R));
 
+        // The sRGB curve and its constants: IEC 61966-2-1:1999, "Default RGB colour space - sRGB".
         static float Encode(float linear) =>
             linear <= 0.0031308f ? linear * 12.92f : (1.055f * MathF.Pow(linear, 1 / 2.4f)) - 0.055f;
 

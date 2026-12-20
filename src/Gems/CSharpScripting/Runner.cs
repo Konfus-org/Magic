@@ -35,7 +35,7 @@ public sealed class Runner(World world, Assets assets, IServiceProvider services
     /// <summary>
     /// The copies that run, by their entity and script, in the order that they started.
     /// </summary>
-    private readonly OrderedDictionary<(Entity Entity, Handle<Script> Script), Copy> _attached = [];
+    private readonly OrderedDictionary<(Entity Entity, AssetHandle<Script> Script), Copy> _attached = [];
 
     /// <summary>
     /// The slots whose copy is to be started or given the values that changed, found in the query and worked on after
@@ -54,7 +54,7 @@ public sealed class Runner(World world, Assets assets, IServiceProvider services
     /// </summary>
     public void OnWorldSaving()
     {
-        foreach (((Entity entity, Handle<Script> script), Copy copy) in _attached)
+        foreach (((Entity entity, AssetHandle<Script> script), Copy copy) in _attached)
         {
             if (!IsNamed(entity, script))
                 continue;
@@ -122,7 +122,7 @@ public sealed class Runner(World world, Assets assets, IServiceProvider services
     /// The values that the slot of <paramref name="script"/> holds in <paramref name="container"/>, or none when no
     /// slot holds it.
     /// </summary>
-    private static ScriptValues GetValues(in ScriptContainer container, Handle<Script> script)
+    private static ScriptValues GetValues(in ScriptContainer container, AssetHandle<Script> script)
     {
         foreach (ScriptSlot slot in container)
         {
@@ -146,7 +146,7 @@ public sealed class Runner(World world, Assets assets, IServiceProvider services
             {
                 foreach (ScriptSlot slot in chunk.First[i])
                 {
-                    if (slot.Script != Handle<Script>.None && !IsTakenUp(chunk.Entities[i], slot))
+                    if (slot.Script != AssetHandle<Script>.None && !IsTakenUp(chunk.Entities[i], slot))
                         _matching.Add((chunk.Entities[i], slot));
                 }
             }
@@ -239,14 +239,14 @@ public sealed class Runner(World world, Assets assets, IServiceProvider services
     /// <summary>
     /// Whether <paramref name="entity"/> is alive and its <see cref="ScriptContainer"/> holds <paramref name="script"/>.
     /// </summary>
-    private bool IsNamed(Entity entity, Handle<Script> script) =>
+    private bool IsNamed(Entity entity, AssetHandle<Script> script) =>
         world.IsAlive(entity) && world.Has<ScriptContainer>(entity) && world.Get<ScriptContainer>(entity).Has(script);
 
     /// <summary>
     /// Logs why <paramref name="script"/> failed on <paramref name="entity"/>, and takes its handle off the entity, so it
     /// is not tried again.
     /// </summary>
-    private void TakeOff(Entity entity, Handle<Script> script, string why)
+    private void TakeOff(Entity entity, AssetHandle<Script> script, string why)
     {
         Log.Error($"Script {assets.GetPath(script) ?? script.ToString()} on {entity} {why}");
         if (IsNamed(entity, script))
@@ -257,7 +257,7 @@ public sealed class Runner(World world, Assets assets, IServiceProvider services
     /// Finds the <see cref="IScript"/> class with the name of the C# file of <paramref name="handle"/>, or null when the
     /// script is in another language.
     /// </summary>
-    private Result<Type>? FindClass(Handle<Script> handle)
+    private Result<Type>? FindClass(AssetHandle<Script> handle)
     {
         if (assets.GetPath(handle) is not { } path)
             return Result.Failure("no asset has its id.");
@@ -348,7 +348,7 @@ public sealed class Runner(World world, Assets assets, IServiceProvider services
     {
         for (int i = 0; i < _attached.Count; i++)
         {
-            ((Entity entity, Handle<Script> script), Copy copy) = _attached.GetAt(i);
+            ((Entity entity, AssetHandle<Script> script), Copy copy) = _attached.GetAt(i);
             if (!IsNamed(entity, script))
             {
                 End(entity, copy.Script);
