@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// The twin of <c>BakeOcclusionConstants</c> in <c>Shading/Occlusion.slang</c>.

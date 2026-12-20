@@ -23,7 +23,12 @@ internal sealed class RoomLight(Assets assets)
     /// </summary>
     private const int GroupSize = 16;
 
-    private static readonly TextureDescription _description = new("Room light", 2, 1, GpuFormat.R16G16B16A16Sfloat);
+    private static readonly TextureDescription _description = new(
+        DeferredRenderingResources.RoomLight,
+        2,
+        1,
+        GpuFormat.R16G16B16A16Sfloat
+    );
 
     private readonly ShaderEntry _measure = ShaderEntry.Create(
         assets,
@@ -51,7 +56,7 @@ internal sealed class RoomLight(Assets assets)
 
         GpuBuffer constants = graph.GetConstants(
             frame,
-            "Room light constants",
+            DeferredRenderingResources.RoomLightConstants,
             new RoomLightConstants
             {
                 Picture = picture.Id,

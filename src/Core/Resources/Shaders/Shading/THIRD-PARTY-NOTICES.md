@@ -36,7 +36,7 @@ SOFTWARE.
 
 ## BNAO
 
-`Occlusion` and `Graphics/Resources/OcclusionBaker.cs` of Core are a port of the ambient occlusion bake of BNAO
+`Occlusion` and `Graphics/Gpu/OcclusionBaker.cs` of Core are a port of the ambient occlusion bake of BNAO
 (https://github.com/Fewes/BNAO), commit `bb5dc55fd7fe456dbbb87e82af08938eedb429ce`:
 
 - `Assets/BNAO/Editor/BNAO.cs`: `PointsOnSphere`, and the camera of each sample direction.

@@ -20,13 +20,13 @@ public readonly ref struct DrawPass
 
     internal DrawPass(RenderGraph graph) => _graph = graph;
 
-    public DrawPass Reads(params ReadOnlySpan<GpuResource> resources) => Use(resources, GpuAccess.ShaderRead);
+    public DrawPass Reads(params ReadOnlySpan<Resource> resources) => Use(resources, GpuAccess.ShaderRead);
 
     /// <summary>
     /// Declares the buffers and storage images that the pass's shaders write, besides its targets, such as a list
     /// that a pixel shader appends to.
     /// </summary>
-    public DrawPass Writes(params ReadOnlySpan<GpuResource> resources) => Use(resources, GpuAccess.ShaderWrite);
+    public DrawPass Writes(params ReadOnlySpan<Resource> resources) => Use(resources, GpuAccess.ShaderWrite);
 
     /// <summary>
     /// Declares that the pass reads <paramref name="image"/>, from <see cref="RenderGraph.Read"/>. None declares
@@ -175,7 +175,7 @@ public readonly ref struct DrawPass
         _graph.Use(count, GpuAccess.Indirect);
     }
 
-    private DrawPass Use(scoped ReadOnlySpan<GpuResource> resources, GpuAccess access)
+    private DrawPass Use(scoped ReadOnlySpan<Resource> resources, GpuAccess access)
     {
         _graph.Use(resources, access);
 

@@ -25,7 +25,7 @@ public interface IWindow : ISettings
     /// <remarks>
     /// It is the default icon until you set it. A new icon shows after it loads.
     /// </remarks>
-    Handle<Icon> Icon { get; set; }
+    AssetHandle<Icon> Icon { get; set; }
 
     /// <summary>
     /// The width of the area drawn into, in pixels.

@@ -117,7 +117,7 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets, Wo
         bool isDrawn = false;
         bool isLamp = false;
         bool isMarker = true;
-        Handle<Model> model = Handle<Model>.None;
+        AssetHandle<Model> model = AssetHandle<Model>.None;
 
         // The part's components but its tags, which no render reads, with its transform where the domain put it.
         IComponent[] components = [part.At, .. part.Part.Components.Where(held => held is not Transform and not Tags)];
@@ -221,7 +221,7 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets, Wo
     }
 
     // The sphere around the box of a model's vertices, in its own space; null when it does not load, which it logs.
-    private async Task<(Vector3 Centre, float Radius)?> GetModelSphereAsync(Handle<Model> model)
+    private async Task<(Vector3 Centre, float Radius)?> GetModelSphereAsync(AssetHandle<Model> model)
     {
         if (_models.TryGetValue(model.Id, out (Vector3 Centre, float Radius)? known))
             return known;

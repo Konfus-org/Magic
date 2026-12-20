@@ -56,7 +56,7 @@ internal sealed class SkyLight(Assets assets)
         GpuTexture environment = kept.Resource;
         GpuBuffer cubeConstants = graph.GetBuffer(
             frame,
-            new BufferDescription("Sky cube constants", Unsafe.SizeOf<SkyConstants>())
+            new BufferDescription(SkyResources.SkyCubeConstants, Unsafe.SizeOf<SkyConstants>())
         );
 
         bool isStale = kept.IsStale || _filter.IsLightStale(frame, graph);

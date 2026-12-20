@@ -6,14 +6,13 @@ using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
-using Magic.Graphics.Views;
 using Magic.Threading;
 using Magic.Utils;
 
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics;
 
 /// <summary>
-/// The resources of the GPU: each texture and buffer by name, made on the first ask and destroyed when no frame asks
+/// The resources of the GPU: each texture and buffer by its resource ID, made on the first ask and destroyed when no frame asks
 /// for it, each sampler by its description, made on the first ask and kept until the GPU provider shuts down, and each
 /// upload into them.
 /// </summary>
@@ -23,7 +22,7 @@ namespace Magic.Graphics.Resources;
 /// <see cref="IGraphicsApi"/> of the GPU provider, and keeps what each one got.
 /// Call members on the render thread, unless a member says otherwise.
 /// </remarks>
-internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph graph)
+internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph graph)
 {
     /// <summary>
     /// The seconds that a copy of an asset on the GPU, such as a model, a texture or a material's row, can go unasked
@@ -42,9 +41,9 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // The named textures and buffers, each with the frame that last asked for it, as a count of the frames in which
     // each step could ask.
-    private readonly Dictionary<string, Named<TextureDescription, GpuTexture>> _textures = [];
+    private readonly Dictionary<int, Named<TextureDescription, GpuTexture>> _textures = [];
 
-    private readonly Dictionary<string, Named<BufferDescription, GpuBuffer>> _buffers = [];
+    private readonly Dictionary<int, Named<BufferDescription, GpuBuffer>> _buffers = [];
 
     // The samplers by description. A sampler lives until the provider shuts down.
     private readonly Dictionary<SamplerDescription, GpuSampler> _samplers = [];
@@ -54,8 +53,8 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     private readonly Dictionary<uint, Uploads> _textureUploads = [];
 
-    // The histories by name: each texture that a step writes in one frame and reads in the next.
-    private readonly Dictionary<string, History> _histories = [];
+    // The histories by the ID of their resource: each texture that a step writes in one frame and reads in the next.
+    private readonly Dictionary<int, History> _histories = [];
 
     // What each texture that outlives its frame holds, by the id of its handle: the textures of the histories, and
     // the textures that GetKept gave.
@@ -151,31 +150,31 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         Take(frame, GetSampler(description));
 
     /// <summary>
-    /// Gets the buffer <paramref name="name"/> of the frame's view with <paramref name="constants"/> in it: the
+    /// Gets the buffer <paramref name="id"/> of the frame's view with <paramref name="constants"/> in it: the
     /// constants of a pass.
     /// </summary>
     /// <returns>No buffer on a failure, as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/>.</returns>
-    public GpuBuffer GetConstants<T>(in RenderFrame frame, string name, in T constants)
+    public GpuBuffer GetConstants<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, in T constants)
         where T : unmanaged
     {
-        GpuBuffer buffer = GetBuffer(frame, new BufferDescription(name, Unsafe.SizeOf<T>()));
+        GpuBuffer buffer = GetBuffer(frame, new BufferDescription(id, Unsafe.SizeOf<T>()));
 
         return Upload(buffer, new ReadOnlySpan<T>(in constants)) ? buffer : default;
     }
 
     /// <summary>
-    /// Gets the buffer <paramref name="name"/> of the frame's view with <paramref name="rows"/> in it. The buffer
+    /// Gets the buffer <paramref name="id"/> of the frame's view with <paramref name="rows"/> in it. The buffer
     /// grows to hold them. No rows give no buffer.
     /// </summary>
     /// <returns>No buffer on a failure, as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/>.</returns>
-    public GpuBuffer GetRows<T>(in RenderFrame frame, string name, ReadOnlySpan<T> rows)
+    public GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, ReadOnlySpan<T> rows)
         where T : unmanaged
     {
         if (rows.IsEmpty)
             return default;
 
         long bytes = (long)rows.Length * Unsafe.SizeOf<T>();
-        GpuBuffer buffer = GetBuffer(frame, BufferDescription.CreateGrowing(name, bytes));
+        GpuBuffer buffer = GetBuffer(frame, BufferDescription.CreateGrowing(id, bytes));
 
         return Upload(buffer, rows) ? buffer : default;
     }
@@ -326,11 +325,11 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         {
             Add(uploads, _bufferUploads);
             Add(uploads, _textureUploads);
-            foreach ((string name, History history) in _histories)
+            foreach (History history in _histories.Values)
             {
                 // The frame that records now may have swapped the two already, so the last frame's is either of them.
                 bool isWritten = IsWrittenInFrameBefore(history.Current) || IsWrittenInFrameBefore(history.Previous);
-                histories[name] = new JsonObject { ["hasPrevious"] = isWritten };
+                histories[history.Description.Name] = new JsonObject { ["hasPrevious"] = isWritten };
             }
 
             foreach (Fill fill in _fills.Values)
@@ -382,32 +381,30 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // the world, the image table of the render graph and the failure banner.
     internal Result<GpuTexture> GetTexture(in TextureDescription description, int view = 0)
     {
-        string name = ViewNames.Get(description.Name, view);
+        TextureDescription ofView = description with { Id = description.Id.ForView(view) };
 
         return GetNamed(
             _textures,
-            name,
-            description with
-            {
-                Name = name,
-            },
+            ofView.Id.Id,
+            ofView.Name,
+            ofView,
             static (resources, made) => resources.Create(made),
             static (resources, texture) => resources.Destroy(texture)
         );
     }
 
     internal Result<GpuTexture> GetTransientTexture(in TextureDescription description, int view) =>
-        api.GetTransientTexture(description with { Name = ViewNames.Get(description.Name, view) });
+        api.GetTransientTexture(description with { Id = description.Id.ForView(view) });
 
     // The texture of this frame under the name: the one that a history keeps for the next frame, when a step asked
     // for the previous of the name, else a transient texture.
     internal Result<GpuTexture> GetFrameTexture(in TextureDescription description, int? view)
     {
-        string name = ViewNames.Get(description.Name, view ?? 0);
-        if (!_histories.ContainsKey(name))
+        ResourceHandle<GpuTexture> id = description.Id.ForView(view ?? 0);
+        if (!_histories.ContainsKey(id.Id))
             return GetTransientTexture(description, view ?? 0);
 
-        Result<History> history = GetHistory(description with { Name = name }, view);
+        Result<History> history = GetHistory(description with { Id = id }, view);
 
         return history.Ok ? Result.Success(history.Value.Current) : Result.Failure(history.Error);
     }
@@ -421,7 +418,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         if (!texture.Ok)
             return Result.Failure(texture.Error);
 
-        string name = ViewNames.Get(description.Name, view ?? 0);
+        string name = description.Id.ForView(view ?? 0).Name;
         bool isStale = IsStale(_fills, texture.Value.Id, name, view, madeFrom);
 
         return Result.Success(new Kept<GpuTexture>(texture.Value, isStale));
@@ -435,7 +432,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         if (!buffer.Ok)
             return Result.Failure(buffer.Error);
 
-        string name = ViewNames.Get(description.Name, view ?? 0);
+        string name = description.Id.ForView(view ?? 0).Name;
         bool isStale = IsStale(_bufferFills, buffer.Value.Id, name, view, madeFrom);
 
         return Result.Success(new Kept<GpuBuffer>(buffer.Value, isStale));
@@ -445,8 +442,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // is kept from that ask on.
     internal Result<GpuTexture> GetPrevious(in TextureDescription description, int? view)
     {
-        string name = ViewNames.Get(description.Name, view ?? 0);
-        Result<History> history = GetHistory(description with { Name = name }, view);
+        Result<History> history = GetHistory(description with { Id = description.Id.ForView(view ?? 0) }, view);
         if (!history.Ok)
             return Result.Failure(history.Error);
 
@@ -459,10 +455,10 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     internal Result<GpuBuffer> GetBuffer(in BufferDescription asked, int view = 0)
     {
-        BufferDescription description = asked with { Name = ViewNames.Get(asked.Name, view) };
+        BufferDescription description = asked with { Id = asked.Id.ForView(view) };
         ref Named<BufferDescription, GpuBuffer> old = ref CollectionsMarshal.GetValueRefOrNullRef(
             _buffers,
-            description.Name
+            description.Id.Id
         );
         bool isResized =
             !Unsafe.IsNullRef(ref old)
@@ -473,6 +469,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
         return GetNamed(
             _buffers,
+            description.Id.Id,
             description.Name,
             description,
             static (resources, made) => resources.Create(made),
@@ -596,10 +593,10 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
         DestroyUnasked(_textures, static (resources, texture) => resources.Destroy(texture));
         DestroyUnasked(_buffers, static (resources, buffer) => resources.Destroy(buffer));
-        foreach ((string name, History history) in _histories)
+        foreach ((int id, History history) in _histories)
         {
             if (_askFrame - history.Asked >= UnusedFrames)
-                Destroy(name, history);
+                Destroy(id, history);
         }
 
         _askFrame++;
@@ -700,13 +697,13 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
             fill.Written = Frame;
     }
 
-    // Gets the history under the description's name, made on the first ask or when the description changes. The
+    // Gets the history of the description's resource, made on the first ask or when the description changes. The
     // first ask of each frame swaps its two textures, so the texture of the last frame that asked is the previous.
     private Result<History> GetHistory(in TextureDescription description, int? view)
     {
         ThrowIfNotOnRender();
-        string name = description.Name;
-        ref History kept = ref CollectionsMarshal.GetValueRefOrNullRef(_histories, name);
+        int id = description.Id.Id;
+        ref History kept = ref CollectionsMarshal.GetValueRefOrNullRef(_histories, id);
         if (!Unsafe.IsNullRef(ref kept) && kept.Description == description)
         {
             if (kept.Swapped != Frame)
@@ -718,11 +715,14 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         }
 
         if (!Unsafe.IsNullRef(ref kept))
-            Destroy(name, kept);
+            Destroy(id, kept);
 
         // The two swap, so neither name says which one is the previous.
-        Result<GpuTexture> first = Create(description with { Name = $"{name} 1" });
-        Result<GpuTexture> second = first.Ok ? Create(description with { Name = $"{name} 2" }) : first;
+        string name = description.Name;
+        Result<GpuTexture> first = Create(description with { Id = new ResourceHandle<GpuTexture>($"{name} 1") });
+        Result<GpuTexture> second = first.Ok
+            ? Create(description with { Id = new ResourceHandle<GpuTexture>($"{name} 2") })
+            : first;
         if (!second.Ok)
         {
             if (first.Ok)
@@ -734,7 +734,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         History made = new(description, first.Value, second.Value, Frame, _askFrame);
         lock (_made)
         {
-            _histories[name] = made;
+            _histories[id] = made;
             _fills[first.Value.Id] = new Fill(name, view);
             _fills[second.Value.Id] = new Fill(name, view);
         }
@@ -742,14 +742,14 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return Result.Success(made);
     }
 
-    // The history is a copy, as the entry of its name is gone before the last read of it.
-    private void Destroy(string name, History history)
+    // The history is a copy, as the entry of its ID is gone before the last read of it.
+    private void Destroy(int id, History history)
     {
         Destroy(history.Current);
         Destroy(history.Previous);
         lock (_made)
         {
-            _histories.Remove(name);
+            _histories.Remove(id);
         }
     }
 
@@ -780,16 +780,17 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // Makes the resource on the first ask or when its description changes, and marks it as asked for this frame.
     private Result<T> GetNamed<TDescription, T>(
-        Dictionary<string, Named<TDescription, T>> named,
+        Dictionary<int, Named<TDescription, T>> named,
+        int id,
         string name,
         TDescription description,
-        Func<GpuResources, TDescription, Result<T>> create,
-        Action<GpuResources, T> destroy
+        Func<Resources, TDescription, Result<T>> create,
+        Action<Resources, T> destroy
     )
         where TDescription : struct, IEquatable<TDescription>
     {
         ThrowIfNotOnRender();
-        ref Named<TDescription, T> old = ref CollectionsMarshal.GetValueRefOrNullRef(named, name);
+        ref Named<TDescription, T> old = ref CollectionsMarshal.GetValueRefOrNullRef(named, id);
         if (!Unsafe.IsNullRef(ref old))
         {
             if (old.Description.Equals(description))
@@ -800,30 +801,30 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
             }
 
             destroy(this, old.Made);
-            named.Remove(name);
+            named.Remove(id);
         }
 
         Result<T> created = create(this, description);
         if (!created.Ok)
             return Result.Failure($"the {name} was not made: {created.Error}");
 
-        named[name] = new Named<TDescription, T>(description, created.Value, _askFrame);
+        named[id] = new Named<TDescription, T>(description, created.Value, _askFrame);
 
         return created;
     }
 
     private void DestroyUnasked<TDescription, T>(
-        Dictionary<string, Named<TDescription, T>> named,
-        Action<GpuResources, T> destroy
+        Dictionary<int, Named<TDescription, T>> named,
+        Action<Resources, T> destroy
     )
     {
-        foreach ((string name, Named<TDescription, T> entry) in named)
+        foreach ((int id, Named<TDescription, T> entry) in named)
         {
             if (_askFrame - entry.Asked < UnusedFrames)
                 continue;
 
             destroy(this, entry.Made);
-            named.Remove(name);
+            named.Remove(id);
         }
     }
 
@@ -951,6 +952,76 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         long FrameBytes = 0,
         long UsedBytes = -1
     );
+
+    /// <summary>
+    /// The constants of Core's own steps.
+    /// </summary>
+    internal static class Constants
+    {
+        /// <summary>
+        /// The row of each view, as <c>View/View.slang</c>'s <c>GpuView</c>.
+        /// </summary>
+        internal static readonly ResourceHandle<GpuBuffer> View = new("View");
+
+        /// <summary>
+        /// The world's constants.
+        /// </summary>
+        internal static readonly ResourceHandle<GpuBuffer> World = new("World");
+
+        internal static readonly ResourceHandle<GpuBuffer> OutputConstants = new("Output constants");
+
+        internal static readonly ResourceHandle<GpuBuffer> Cover = new("Cover");
+
+        internal static readonly ResourceHandle<GpuBuffer> OcclusionBakeConstants = new("Occlusion bake constants");
+
+        internal static readonly ResourceHandle<GpuBuffer> OcclusionBakeView = new("Occlusion bake view");
+    }
+
+    /// <summary>
+    /// The buffers of Core's own steps.
+    /// </summary>
+    internal static class Buffers
+    {
+        internal static readonly ResourceHandle<GpuBuffer> Instances = new("Instances");
+
+        internal static readonly ResourceHandle<GpuBuffer> Batches = new("Batches");
+
+        internal static readonly ResourceHandle<GpuBuffer> Draws = new("Draws");
+
+        internal static readonly ResourceHandle<GpuBuffer> FailureTable = new("Failure table");
+
+        internal static readonly ResourceHandle<GpuBuffer> ImageTable = new("Image table");
+
+        internal static readonly ResourceHandle<GpuBuffer> Materials = new("Materials");
+
+        internal static readonly ResourceHandle<GpuBuffer> WorldIndices = new("World indices");
+
+        internal static readonly ResourceHandle<GpuBuffer> WorldMeshes = new("World meshes");
+
+        internal static readonly ResourceHandle<GpuBuffer> WorldVertices = new("World vertices");
+
+        internal static readonly ResourceHandle<GpuBuffer> FailureBanner = new("Failure banner");
+
+        internal static readonly ResourceHandle<GpuBuffer> Screenshot = new("Screenshot");
+
+        internal static readonly ResourceHandle<GpuBuffer> HdrScreenshot = new("HDR screenshot");
+    }
+
+    /// <summary>
+    /// The textures of Core's own steps.
+    /// </summary>
+    internal static class Textures
+    {
+        internal static readonly ResourceHandle<GpuTexture> Depth = new("Depth");
+
+        internal static readonly ResourceHandle<GpuTexture> OcclusionBakeDepth = new("Occlusion bake depth");
+
+        internal static readonly ResourceHandle<GpuTexture> Output = new("Output");
+
+        internal static readonly ResourceHandle<GpuTexture> ComposedWindow = new("Composed window");
+
+        internal static readonly ResourceHandle<GpuTexture> HdrWindow = new("HDR window");
+    }
 
     /// <summary>
     /// Holds what a kept resource is made from, so that the value is compared and set with no boxing.

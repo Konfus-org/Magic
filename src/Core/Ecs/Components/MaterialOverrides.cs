@@ -176,7 +176,7 @@ internal struct MaterialOverride
 
     public float A;
 
-    public Handle<Texture> Texture;
+    public AssetHandle<Texture> Texture;
 
     private MaterialOverrideName _name;
 

@@ -1,8 +1,8 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
@@ -67,18 +67,18 @@ public sealed class EnvironmentFilter
 
     private readonly bool _hasDiffuse;
 
-    private readonly string _environmentName;
+    private readonly ResourceHandle<GpuTexture> _environment;
 
-    private readonly string _diffuseName;
+    private readonly ResourceHandle<GpuTexture> _diffuse;
 
-    private readonly string _rowsName;
+    private readonly ResourceHandle<GpuBuffer> _rowsId;
 
-    private readonly string _constantsName;
+    private readonly ResourceHandle<GpuBuffer> _constants;
 
     /// <summary>
-    /// The names of the textures of the specular map's levels, made once so that a frame formats no string.
+    /// The textures of the specular map's levels, made once so that a frame formats no string.
     /// </summary>
-    private readonly string[] _specularNames;
+    private readonly ResourceHandle<GpuTexture>[] _specular;
 
     /// <summary>
     /// The rows of the filter's constants: one for each level of the specular map, then the diffuse map's.
@@ -109,11 +109,11 @@ public sealed class EnvironmentFilter
         _radiance = ShaderEntry.Create(assets, "DeferredRendering/EnvironmentFilter", "GenerateRadianceMap");
         _radianceSplit = ShaderEntry.Create(assets, "DeferredRendering/EnvironmentFilter", "GenerateRadianceMapSplit");
         _irradiance = ShaderEntry.Create(assets, "DeferredRendering/EnvironmentFilter", "GenerateIrradianceMap");
-        _environmentName = $"{name} environment";
-        _diffuseName = $"{name} diffuse";
-        _rowsName = $"{name} filter constants";
-        _constantsName = $"{name} constants";
-        _specularNames = new string[Levels];
+        _environment = new ResourceHandle<GpuTexture>($"{name} environment");
+        _diffuse = new ResourceHandle<GpuTexture>($"{name} diffuse");
+        _rowsId = new ResourceHandle<GpuBuffer>($"{name} filter constants");
+        _constants = new ResourceHandle<GpuBuffer>($"{name} constants");
+        _specular = new ResourceHandle<GpuTexture>[Levels];
         _rows = new FilteringConstants[Levels + 1];
         _whole = new FilterPart[hasDiffuse ? Levels + 1 : Levels];
         for (int row = 0; row < _whole.Length; row++)
@@ -122,7 +122,7 @@ public sealed class EnvironmentFilter
         }
         for (int level = 0; level < Levels; level++)
         {
-            _specularNames[level] = $"{name} specular {level}";
+            _specular[level] = new ResourceHandle<GpuTexture>($"{name} specular {level}");
         }
     }
 
@@ -197,7 +197,7 @@ public sealed class EnvironmentFilter
         GetMaps(frame, graph, maps);
         GpuBuffer rows = graph.GetBuffer(
             frame,
-            new BufferDescription(_rowsName, _rows.Length * Unsafe.SizeOf<FilteringConstants>())
+            new BufferDescription(_rowsId, _rows.Length * Unsafe.SizeOf<FilteringConstants>())
         );
         GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
 
@@ -216,7 +216,7 @@ public sealed class EnvironmentFilter
             row.SpecularEnvironmentMaps[level] = maps[level].Id;
         }
 
-        GpuBuffer constants = graph.GetConstants(frame, _constantsName, row);
+        GpuBuffer constants = graph.GetConstants(frame, _constants, row);
         if (isFiltered)
         {
             FillRows(environment, maps, sampler);
@@ -235,7 +235,7 @@ public sealed class EnvironmentFilter
         }
 
         // What the shading reads with the constants.
-        Span<GpuResource> reads = stackalloc GpuResource[_whole.Length];
+        Span<Resource> reads = stackalloc Resource[_whole.Length];
         for (int map = 0; map < reads.Length; map++)
         {
             reads[map] = maps[map];
@@ -260,7 +260,7 @@ public sealed class EnvironmentFilter
             int block = (isDiffuse ? DiffuseFaceSize : _faceSize >> map) + 2;
             Kept<GpuTexture> kept = graph.GetKept(
                 frame,
-                new TextureDescription(isDiffuse ? _diffuseName : _specularNames[map], 6 * block, block, Format)
+                new TextureDescription(isDiffuse ? _diffuse : _specular[map], 6 * block, block, Format)
             );
             maps[map] = kept.Resource;
             isStale |= kept.IsStale;
@@ -270,7 +270,7 @@ public sealed class EnvironmentFilter
     }
 
     private TextureDescription DescribeEnvironment() =>
-        new(_environmentName, 6 * _faceSize, _faceSize, Format, Levels: Levels);
+        new(_environment, 6 * _faceSize, _faceSize, Format, Levels: Levels);
 
     /// <summary>
     /// A row of the filter that reads <paramref name="environment"/> and writes <paramref name="output"/>, whose faces

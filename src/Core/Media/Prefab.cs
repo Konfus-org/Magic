@@ -78,7 +78,7 @@ public sealed class PrefabPart
     /// The prefab that the part places, whose parts are the first of <see cref="Children"/>; none when it places
     /// none.
     /// </summary>
-    public Handle<Prefab> Placed { get; init; }
+    public AssetHandle<Prefab> Placed { get; init; }
 
     public ImmutableArray<PrefabPart> Children { get; init; } = [];
 }

@@ -1,6 +1,6 @@
 using Magic.Media;
 
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// The geometry that a gem puts after one mesh on the GPU (<see cref="IExtraGeometry"/>).

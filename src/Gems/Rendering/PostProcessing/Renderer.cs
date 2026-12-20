@@ -4,9 +4,9 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -47,9 +47,9 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     /// <summary>
     /// The modules of the camera effects that set the bloom and the eye's adaptation.
     /// </summary>
-    private readonly Handle<Shader> _bloomEffect;
+    private readonly AssetHandle<Shader> _bloomEffect;
 
-    private readonly Handle<Shader> _autoExposureEffect;
+    private readonly AssetHandle<Shader> _autoExposureEffect;
 
     private readonly GpuMaterials _materials;
 
@@ -68,7 +68,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     /// <summary>
     /// The module of the pass that runs a pixel effect.
     /// </summary>
-    private readonly Handle<Shader> _pixelEffect;
+    private readonly AssetHandle<Shader> _pixelEffect;
 
     /// <summary>
     /// The entry of the pixel effect pass for each effect's struct, and the line of the failure banner for an effect
@@ -114,7 +114,12 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         _pixelEffect = assets.Find<Shader>("PostProcessing/PixelEffect.slang");
         _bloomEffect = assets.Find<Shader>("PostProcessing/BloomEffect.slang");
         _autoExposureEffect = assets.Find<Shader>("PostProcessing/AutoExposureEffect.slang");
-        _lut = new GpuLookupTable(assets, LutPath, "Tonemapping LUT", "The tonemap's LUT did not load");
+        _lut = new GpuLookupTable(
+            assets,
+            LutPath,
+            PostProcessingResources.TonemappingLut,
+            "The tonemap's LUT did not load"
+        );
     }
 
     /// <summary>
@@ -181,7 +186,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         Kept<GpuTexture> keptCompensation = graph.GetKept(
             frame,
             new TextureDescription(
-                "Exposure compensation",
+                PostProcessingResources.ExposureCompensation,
                 AutoExposure.LutSize,
                 1,
                 GpuFormat.R8Unorm,
@@ -193,7 +198,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             ? graph.GetTexture(
                 frame,
                 new TextureDescription(
-                    "Bloom",
+                    PostProcessingResources.Bloom,
                     bloomSize.Width,
                     bloomSize.Height,
                     GpuFormat.R16G16B16A16Sfloat,
@@ -205,7 +210,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             ? graph.GetTexture(
                 frame,
                 new TextureDescription(
-                    "Display picture",
+                    PostProcessingResources.DisplayPicture,
                     view.OutputSize.Width,
                     view.OutputSize.Height,
                     GpuFormat.R16G16B16A16Sfloat
@@ -216,7 +221,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         // Bevy's does, so it lasts across frames.
         Kept<GpuBuffer> keptHistogram = graph.GetKept(
             frame,
-            new BufferDescription("Histogram", AutoExposure.HistogramBinCount * sizeof(uint))
+            new BufferDescription(PostProcessingResources.Histogram, AutoExposure.HistogramBinCount * sizeof(uint))
         );
         GpuBuffer histogram = keptHistogram.Resource;
 
@@ -224,7 +229,11 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         // grey stat.
         Kept<GpuBuffer> keptExposure = graph.GetKept(
             frame,
-            new BufferDescription("Exposure", sizeof(float), BufferUsages.Storage | BufferUsages.Readback)
+            new BufferDescription(
+                PostProcessingResources.Exposure,
+                sizeof(float),
+                BufferUsages.Storage | BufferUsages.Readback
+            )
         );
         GpuBuffer exposure = keptExposure.Resource;
 
@@ -256,9 +265,17 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             Display = display.Id,
             BloomConstant = bloomConstant,
         };
-        GpuBuffer exposureConstants = graph.GetConstants(frame, "Auto exposure constants", exposureRow);
-        GpuBuffer bloomConstants = graph.GetConstants(frame, "Bloom constants", bloomRow);
-        GpuBuffer tonemapConstants = graph.GetConstants(frame, "Tonemapping constants", tonemapRow);
+        GpuBuffer exposureConstants = graph.GetConstants(
+            frame,
+            PostProcessingResources.AutoExposureConstants,
+            exposureRow
+        );
+        GpuBuffer bloomConstants = graph.GetConstants(frame, PostProcessingResources.BloomConstants, bloomRow);
+        GpuBuffer tonemapConstants = graph.GetConstants(
+            frame,
+            PostProcessingResources.TonemappingConstants,
+            tonemapRow
+        );
         if (frame.LacksResource)
             return null;
 
@@ -381,7 +398,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     /// <paramref name="effect"/> by its weight at the camera of <paramref name="camera"/>. <typeparamref name="T"/>
     /// holds only floats.
     /// </summary>
-    private static T Blend<T>(CameraView camera, Handle<Shader> effect, T defaults)
+    private static T Blend<T>(CameraView camera, AssetHandle<Shader> effect, T defaults)
         where T : unmanaged
     {
         if (!camera.CameraEffects.TryGet(effect, out T values, out float weight))
@@ -405,7 +422,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     /// its struct, as <see cref="GpuMaterials.GetDefaultParams"/> reads them. False while they load, or when the
     /// shader failed.
     /// </summary>
-    private bool TryGetDefaults<T>(in RenderFrame frame, Handle<Shader> effect, out T defaults)
+    private bool TryGetDefaults<T>(in RenderFrame frame, AssetHandle<Shader> effect, out T defaults)
         where T : unmanaged
     {
         defaults = default;
@@ -485,7 +502,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
 
         // Two pictures in turn: each pass reads the one that the pass before wrote.
         TextureDescription description = new(
-            "Pixel effects A",
+            PostProcessingResources.PixelEffectsA,
             sourceSize.Width,
             sourceSize.Height,
             GpuFormat.R16G16B16A16Sfloat
@@ -493,7 +510,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         ReadOnlySpan<GpuTexture> pictures =
         [
             graph.GetTexture(frame, description),
-            graph.GetTexture(frame, description with { Name = "Pixel effects B" }),
+            graph.GetTexture(frame, description with { Id = PostProcessingResources.PixelEffectsB }),
         ];
         GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
         Span<PixelEffectConstants> rows = CollectionsMarshal.AsSpan(_pixelEffectRows);
@@ -505,7 +522,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             read = written;
         }
 
-        GpuBuffer constants = graph.GetRows(frame, "Pixel effect constants", rows);
+        GpuBuffer constants = graph.GetRows(frame, PostProcessingResources.PixelEffectConstants, rows);
         if (frame.LacksResource)
             return false;
 

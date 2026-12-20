@@ -40,7 +40,7 @@ internal sealed class SourceVersions : Disposable
 
     private readonly IFileSystem _files;
 
-    private readonly Caches _caches;
+    private readonly BuildCache _buildCache;
 
     private readonly Lazy<ConcurrentDictionary<string, Entry>> _entries;
 
@@ -48,11 +48,11 @@ internal sealed class SourceVersions : Disposable
     // stopped.
     private Task _saving = Task.CompletedTask;
 
-    public SourceVersions(IFileSystem files, Caches caches)
+    public SourceVersions(IFileSystem files, BuildCache buildCache)
     {
         _files = files;
-        _caches = caches;
-        _entries = new(() => Load(caches));
+        _buildCache = buildCache;
+        _entries = new(() => Load(buildCache));
         _save = new Timer(_ => _saving = SaveAsync(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -119,10 +119,10 @@ internal sealed class SourceVersions : Disposable
         return hash.GetCurrentHashAsUInt64();
     }
 
-    private static ConcurrentDictionary<string, Entry> Load(Caches caches)
+    private static ConcurrentDictionary<string, Entry> Load(BuildCache buildCache)
     {
         ConcurrentDictionary<string, Entry> entries = new(StringComparer.Ordinal);
-        if (caches.ReadRecord(RecordName) is not { } bytes)
+        if (buildCache.ReadRecord(RecordName) is not { } bytes)
             return entries;
 
         try
@@ -182,9 +182,9 @@ internal sealed class SourceVersions : Disposable
 
         // A record that is the same as the one on disk is not written again, so a run that changed nothing leaves it.
         byte[] bytes = stream.ToArray();
-        return _caches.ReadRecord(RecordName) is { } saved && saved.AsSpan().SequenceEqual(bytes)
+        return _buildCache.ReadRecord(RecordName) is { } saved && saved.AsSpan().SequenceEqual(bytes)
             ? Task.CompletedTask
-            : _caches.WriteRecordAsync(RecordName, bytes);
+            : _buildCache.WriteRecordAsync(RecordName, bytes);
     }
 
     /// <summary>

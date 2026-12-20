@@ -68,7 +68,7 @@ internal sealed class MaterialSlotsJsonConverter : JsonConverter<MaterialSlots>
             JsonElement handle = element.TryGetProperty("handle", out JsonElement held) ? held : element;
             slots[slot++] = new MaterialInstance
             {
-                Handle = handle.Deserialize<Handle<Material>>(options),
+                Handle = handle.Deserialize<AssetHandle<Material>>(options),
                 Overrides = element.TryGetProperty("overrides", out JsonElement overrides)
                     ? overrides.Deserialize<MaterialOverrides>(options)
                     : default,
@@ -81,7 +81,7 @@ internal sealed class MaterialSlotsJsonConverter : JsonConverter<MaterialSlots>
     public override void Write(Utf8JsonWriter writer, MaterialSlots value, JsonSerializerOptions options)
     {
         int count = MaterialSlots.Capacity;
-        while (count > 0 && value[count - 1].Handle == Handle<Material>.None)
+        while (count > 0 && value[count - 1].Handle == AssetHandle<Material>.None)
         {
             count--;
         }
@@ -205,7 +205,7 @@ internal sealed class ScriptContainerJsonConverter : JsonConverter<ScriptContain
             // A save took the copy of this script after it started, so its keys are the state of that copy, which Keep
             // puts in the slot as a set of its own that the sweep frees once no slot holds it. The keys of a prefab are
             // the values that the script starts with, one set that every file of equal values shares.
-            Handle<Script> script = new(asset);
+            AssetHandle<Script> script = new(asset);
             bool isStarted =
                 slot.TryGetProperty("started", out JsonElement started) && started.ValueKind == JsonValueKind.True;
             if (!scripts.Add(script, isStarted ? ScriptValues.None : ScriptValues.Of(CollectionsMarshal.AsSpan(held))))
@@ -223,7 +223,7 @@ internal sealed class ScriptContainerJsonConverter : JsonConverter<ScriptContain
         writer.WriteStartArray();
         foreach (ScriptSlot slot in value)
         {
-            if (slot.Script == Handle<Script>.None)
+            if (slot.Script == AssetHandle<Script>.None)
                 continue;
 
             writer.WriteStartObject();

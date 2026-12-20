@@ -2,7 +2,7 @@ using Magic.Graphics.Shaders;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// A material on the GPU, as a mesh draws with it: the material shader's struct, where in the frame it draws, its

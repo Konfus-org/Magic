@@ -43,7 +43,7 @@ internal sealed class SurfaceShadows(Assets assets)
 
         GpuBuffer shadowed = graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing("Shadowed lights", _shadowed.Count * sizeof(uint))
+            BufferDescription.CreateGrowing(ShadowMapsResources.ShadowedLights, _shadowed.Count * sizeof(uint))
         );
         graph.Upload(shadowed, CollectionsMarshal.AsSpan(_shadowed));
         ImageRef localLightVisibility = graph.Write(SurfaceImages.LocalLightVisibility, view.Size);
@@ -60,7 +60,7 @@ internal sealed class SurfaceShadows(Assets assets)
             ShadowedCount = (uint)_shadowed.Count,
             LocalLightVisibility = localLightVisibility,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, "Surface shadows constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, ShadowMapsResources.SurfaceShadowsConstants, constants);
         if (frame.LacksResource)
             return;
 

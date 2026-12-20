@@ -112,7 +112,7 @@ public sealed class Renderer(Assets assets)
     /// <summary>
     /// The light and the distance cube of each probe of a view, which its row of the shading names.
     /// </summary>
-    private readonly GpuResource[] _linked = new GpuResource[2 * GpuReflectionProbes.MaxCount];
+    private readonly Resource[] _linked = new Resource[2 * GpuReflectionProbes.MaxCount];
 
     private readonly CaptureView[] _capture = new CaptureView[1];
 
@@ -219,7 +219,7 @@ public sealed class Renderer(Assets assets)
         GpuTexture picture = input.Picture.Hdr;
         GpuBuffer constants = graph.GetConstants(
             frame,
-            "Probe face constants",
+            ProbeReflectionsResources.ProbeFaceConstants,
             new CopyProbeFaceConstants
             {
                 Picture = picture.Id,
@@ -325,7 +325,7 @@ public sealed class Renderer(Assets assets)
             return null;
         }
 
-        GpuBuffer buffer = graph.GetConstants(frame, "Reflection probes", rows);
+        GpuBuffer buffer = graph.GetConstants(frame, ProbeReflectionsResources.ReflectionProbes, rows);
         if (frame.LacksResource)
             return null;
 
@@ -385,12 +385,7 @@ public sealed class Renderer(Assets assets)
     ) =>
         graph.GetKept(
             frame,
-            new TextureDescription(
-                cube.DistanceNames[index],
-                CubeFaces.Count * CubeFaceSize,
-                CubeFaceSize,
-                DistanceFormat
-            )
+            new TextureDescription(cube.Distances[index], CubeFaces.Count * CubeFaceSize, CubeFaceSize, DistanceFormat)
         );
 
     /// <summary>
@@ -404,7 +399,12 @@ public sealed class Renderer(Assets assets)
         GpuTexture environment = cube.Filter.GetEnvironment(frame.ForView(cube.View), graph).Resource;
         GpuTexture shown = graph.GetTexture(
             frame,
-            new TextureDescription("Probe faces", picture.Size.Width, picture.Size.Height, GpuFormat.R16G16B16A16Sfloat)
+            new TextureDescription(
+                ProbeReflectionsResources.ProbeFaces,
+                picture.Size.Width,
+                picture.Size.Height,
+                GpuFormat.R16G16B16A16Sfloat
+            )
         );
         if (frame.LacksResource)
             return null;
@@ -454,7 +454,7 @@ public sealed class Renderer(Assets assets)
             cube = new ProbeCube(
                 view,
                 new EnvironmentFilter(assets, $"Probe {name}", CubeFaceSize, hasDiffuse: false),
-                [$"Probe {name} distance 0", $"Probe {name} distance 1"]
+                [new($"Probe {name} distance 0"), new($"Probe {name} distance 1")]
             );
             _cubes.Add((view, probe.Entity), cube);
         }
@@ -558,7 +558,7 @@ public sealed class Renderer(Assets assets)
     /// <summary>
     /// The cube of one probe for one camera's view: where it was drawn from, and its light.
     /// </summary>
-    private sealed class ProbeCube(int view, EnvironmentFilter filter, string[] distanceNames)
+    private sealed class ProbeCube(int view, EnvironmentFilter filter, ResourceHandle<GpuTexture>[] distances)
     {
         /// <summary>
         /// The camera's view whose shadows and light the capture views use, and whose graph keeps the cube.
@@ -568,10 +568,10 @@ public sealed class Renderer(Assets assets)
         public EnvironmentFilter Filter { get; } = filter;
 
         /// <summary>
-        /// The names of the probe's two distance cubes in the graph: the one that the shading reads, and the one that
-        /// the capture draws.
+        /// The probe's two distance cubes in the graph: the one that the shading reads, and the one that the capture
+        /// draws.
         /// </summary>
-        public string[] DistanceNames { get; } = distanceNames;
+        public ResourceHandle<GpuTexture>[] Distances { get; } = distances;
 
         /// <summary>
         /// The index of the distance cube that the shading reads: that of the cube whose light the filter made last.

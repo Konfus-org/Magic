@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
@@ -47,13 +47,13 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
     private readonly List<ViewShadows> _views = [];
 
     // The names of the resources, made once each, so that a frame formats no text.
-    private readonly List<string> _pointNames = [];
+    private readonly List<ResourceHandle<GpuTexture>> _pointMaps = [];
 
-    private readonly List<string> _spotNames = [];
+    private readonly List<ResourceHandle<GpuTexture>> _spotMaps = [];
 
-    private readonly List<string> _viewRowNames = [];
+    private readonly List<ResourceHandle<GpuBuffer>> _viewRows = [];
 
-    private readonly List<string> _drawConstantNames = [];
+    private readonly List<ResourceHandle<GpuBuffer>> _drawConstants = [];
 
     /// <summary>
     /// The sizes of the maps and how many lights have a map, which the renderer reads each frame.
@@ -112,11 +112,11 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
             bool isDrawn = false;
             for (int face = 0; face < faces; face++)
             {
-                string name = isSpot
-                    ? GetName(_spotNames, "Spot shadow map", index)
-                    : GetName(_pointNames, "Point shadow map", (index * faces) + face);
-                isDrawn |= graph.GetKept(frame, CasterDepth.CreateTarget(name, size), key).IsStale;
-                shadows.Faces.Add(new LightFace(name, size, -1, key));
+                ResourceHandle<GpuTexture> map = isSpot
+                    ? GetId(_spotMaps, "Spot shadow map", index)
+                    : GetId(_pointMaps, "Point shadow map", (index * faces) + face);
+                isDrawn |= graph.GetKept(frame, CasterDepth.CreateTarget(map, size), key).IsStale;
+                shadows.Faces.Add(new LightFace(map, size, -1, key));
             }
 
             // The culling gets the views of the light only when its kept maps are drawn in this frame. Only then are
@@ -171,7 +171,10 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
         GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
         GpuBuffer lightRows = graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing("Shadow lights", (long)lights.Length * Unsafe.SizeOf<GpuShadowLight>())
+            BufferDescription.CreateGrowing(
+                ShadowMapsResources.ShadowLights,
+                (long)lights.Length * Unsafe.SizeOf<GpuShadowLight>()
+            )
         );
 
         // The map of each face of the lights. A kept map whose pass waits for a shader is drawn again in the next
@@ -198,7 +201,7 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
         // The row of each clustered light: its cube faces or its spot map, or none.
         Span<GpuShadowLight> rows = graph.Upload<GpuShadowLight>(lightRows, lights.Length);
         ShadowConstants row = new() { Sampler = sampler, Lights = lightRows };
-        GpuBuffer constants = graph.GetConstants(frame, "Shadow constants", row);
+        GpuBuffer constants = graph.GetConstants(frame, ShadowMapsResources.ShadowConstants, row);
         if (frame.LacksResource)
             return null;
 
@@ -277,16 +280,18 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
     }
 
     /// <summary>
-    /// The name at <paramref name="index"/> in <paramref name="names"/>, made the first time it is asked for.
+    /// The resource at <paramref name="index"/> in <paramref name="ids"/>, named as <paramref name="prefix"/> and the
+    /// index, made the first time it is asked for.
     /// </summary>
-    private static string GetName(List<string> names, string prefix, int index)
+    private static ResourceHandle<T> GetId<T>(List<ResourceHandle<T>> ids, string prefix, int index)
+        where T : struct
     {
-        while (names.Count <= index)
+        while (ids.Count <= index)
         {
-            names.Add($"{prefix} {names.Count}");
+            ids.Add(new ResourceHandle<T>($"{prefix} {ids.Count}"));
         }
 
-        return names[index];
+        return ids[index];
     }
 
     /// <summary>
@@ -349,7 +354,7 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
         RenderView view = input.View;
         GpuWorld world = input.World;
         DrawLists draws = input.Draws;
-        map = graph.GetKept(frame, CasterDepth.CreateTarget(face.Name, face.Size), face.Key).Resource;
+        map = graph.GetKept(frame, CasterDepth.CreateTarget(face.Map, face.Size), face.Key).Resource;
         if (index < 0)
             return !frame.LacksResource;
 
@@ -357,7 +362,7 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
         // The draws read the shadow view as their view, and the world; the material's depth needs nothing else.
         GpuBuffer viewRow = graph.GetBuffer(
             frame,
-            new BufferDescription(GetName(_viewRowNames, "Shadow view", index), Unsafe.SizeOf<GpuView>())
+            new BufferDescription(GetId(_viewRows, "Shadow view", index), Unsafe.SizeOf<GpuView>())
         );
         DrawConstants constants = new()
         {
@@ -381,7 +386,7 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
 
         GpuBuffer drawConstants = graph.GetConstants(
             frame,
-            GetName(_drawConstantNames, "Shadow draw constants", index),
+            GetId(_drawConstants, "Shadow draw constants", index),
             constants
         );
         if (frame.LacksResource)
@@ -406,7 +411,7 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
     /// the map, its index in the views that the step adds, which is -1 when its kept map is not drawn in this frame,
     /// and what its kept map is made from.
     /// </summary>
-    private readonly record struct LightFace(string Name, int Size, int DrawIndex, LightKey Key);
+    private readonly record struct LightFace(ResourceHandle<GpuTexture> Map, int Size, int DrawIndex, LightKey Key);
 
     /// <summary>
     /// What a kept map of a light is made from: a change to any of it draws the map again.
@@ -488,7 +493,7 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
         /// </summary>
         public List<GpuTexture> Maps { get; } = [];
 
-        public List<GpuResource> Reads { get; } = [];
+        public List<Resource> Reads { get; } = [];
     }
 }
 

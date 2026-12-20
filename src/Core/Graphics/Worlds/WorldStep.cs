@@ -4,8 +4,8 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Magic.Ecs;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Threading;
@@ -23,7 +23,7 @@ namespace Magic.Graphics.Worlds;
 /// Core makes it when a gem provides the GPU.
 /// </remarks>
 internal sealed class WorldStep(
-    GpuResources gpu,
+    Resources gpu,
     GpuMeshes meshes,
     GpuTextures textures,
     GpuMaterials materials,
@@ -48,7 +48,7 @@ internal sealed class WorldStep(
 
     private MeshUse[] _meshUseArray = [];
 
-    private ImmutableArray<Handle<Domain>> _domains = [];
+    private ImmutableArray<AssetHandle<Domain>> _domains = [];
 
     private uint _frameCount;
 
@@ -91,12 +91,12 @@ internal sealed class WorldStep(
     )
     {
         // What the entities draw starts to load now, and the loading screen waits until the models are on the GPU.
-        HashSet<Handle<Model>> drawn = [];
+        HashSet<AssetHandle<Model>> drawn = [];
         foreach (ImmutableArray<IComponent> components in entities)
         {
             foreach (IComponent component in components)
             {
-                if (component is RendererComponent renderer && renderer.Model != Handle<Model>.None)
+                if (component is RendererComponent renderer && renderer.Model != AssetHandle<Model>.None)
                     drawn.Add(renderer.Model);
             }
         }
@@ -132,9 +132,9 @@ internal sealed class WorldStep(
         // An asset that no frame asked for since this time unloads. An unload keeps what the last frame asked for.
         double keepSinceSec = Interlocked.Exchange(ref _isUnloadAsked, false)
             ? _lastSec
-            : frame.AppSec - GpuResources.AssetUnusedSec;
+            : frame.AppSec - Resources.AssetUnusedSec;
         _lastSec = frame.AppSec;
-        textures.Update(frame.AppSec, keepSinceSec);
+        textures.Update(frame, keepSinceSec);
         meshes.Update(frame, keepSinceSec);
         materials.Update(frame, graph, keepSinceSec);
         if (frame.LacksResource)
@@ -181,9 +181,9 @@ internal sealed class WorldStep(
     /// <summary>
     /// A buffer of <paramref name="rows"/>, which holds at least one row.
     /// </summary>
-    private GpuBuffer GetRows<T>(in RenderFrame frame, string name, List<T> rows)
+    private GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, List<T> rows)
         where T : struct =>
-        gpu.GetBuffer(frame, BufferDescription.CreateGrowing(name, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>()));
+        gpu.GetBuffer(frame, BufferDescription.CreateGrowing(id, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>()));
 
     private void CheckSettled()
     {
@@ -202,10 +202,13 @@ internal sealed class WorldStep(
     private bool TryUpload(in RenderFrame frame, out GpuWorld world, WorldFrame worldFrame)
     {
         world = default;
-        GpuBuffer instances = GetRows(frame, "Instances", _instances.Rows);
-        GpuBuffer batches = GetRows(frame, "Batches", _instances.BatchRows);
-        GpuBuffer draws = GetRows(frame, "Draws", _instances.Draws);
-        GpuBuffer constants = gpu.GetBuffer(frame, new BufferDescription("World", Unsafe.SizeOf<WorldConstants>()));
+        GpuBuffer instances = GetRows(frame, Resources.Buffers.Instances, _instances.Rows);
+        GpuBuffer batches = GetRows(frame, Resources.Buffers.Batches, _instances.BatchRows);
+        GpuBuffer draws = GetRows(frame, Resources.Buffers.Draws, _instances.Draws);
+        GpuBuffer constants = gpu.GetBuffer(
+            frame,
+            new BufferDescription(Resources.Constants.World, Unsafe.SizeOf<WorldConstants>())
+        );
         failures.Update(frame);
         if (frame.LacksResource)
             return false;

@@ -25,7 +25,7 @@ internal sealed class Prepass(Assets assets)
         ShaderStage.Vertex
     );
 
-    private readonly Handle<Shader> _prepass = assets.Find<Shader>("DeferredRendering/Prepass.slang");
+    private readonly AssetHandle<Shader> _prepass = assets.Find<Shader>("DeferredRendering/Prepass.slang");
 
     private readonly Dictionary<(ShaderTypeArgument, BatchPhase, bool), (DrawShaders Shaders, string Name)> _shaders =
     [];
@@ -59,13 +59,13 @@ internal sealed class Prepass(Assets assets)
     )
     {
         RenderView view = gbuffer.View;
-        GpuBuffer buffer = graph.GetConstants(frame, "Prepass constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.PrepassConstants, constants);
         if (frame.LacksResource)
             return GpuBuffer.None;
 
         ReadOnlySpan<DrawBatch> batches = world.Batches.Span;
         GpuConstants header = new(buffer.Id);
-        ReadOnlySpan<GpuResource> reads = [buffer, view.Row, world.Failures, draws.Slots];
+        ReadOnlySpan<Resource> reads = [buffer, view.Row, world.Failures, draws.Slots];
 
         // Early then late, the batches that occlude: the first draw clears its targets, and each draw after it keeps
         // them.

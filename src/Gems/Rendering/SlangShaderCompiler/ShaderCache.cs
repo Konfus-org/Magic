@@ -12,7 +12,7 @@ using Magic.Utils;
 namespace Magic.SlangShaderCompiler;
 
 /// <summary>
-/// What the gem keeps in <see cref="Caches"/>: the key and the version of each compiled shader and each reflection,
+/// What the gem keeps in <see cref="BuildCache"/>: the key and the version of each compiled shader and each reflection,
 /// and their bytes.
 /// </summary>
 /// <remarks>

@@ -59,9 +59,9 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
 
     private readonly Assets _assets;
 
-    private readonly Handle<Shader> _shader;
+    private readonly AssetHandle<Shader> _shader;
 
-    private readonly Handle<Material> _defaultMaterial;
+    private readonly AssetHandle<Material> _defaultMaterial;
 
     /// <summary>
     /// The shaders of the sky behind a view. The triangle is at depth 0, so the test lets it draw only where the
@@ -74,7 +74,7 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
     /// <summary>
     /// The material whose load was started last.
     /// </summary>
-    private Handle<Material> _asked;
+    private AssetHandle<Material> _asked;
 
     /// <summary>
     /// The load of <see cref="_asked"/>, or null before the first ask.
@@ -143,7 +143,7 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
 
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
-        GpuBuffer buffer = graph.GetConstants(frame, "Sky constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, SkyResources.SkyConstants, constants);
         if (frame.LacksResource)
             return;
 
@@ -235,7 +235,7 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
             return false;
 
         // With no material, the sky is Godot's default. The first ask of a material starts to load it.
-        Handle<Material> handle = sky.Material == Handle<Material>.None ? _defaultMaterial : sky.Material;
+        AssetHandle<Material> handle = sky.Material == AssetHandle<Material>.None ? _defaultMaterial : sky.Material;
         if (_material is null || handle != _asked)
         {
             _asked = handle;

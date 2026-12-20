@@ -107,7 +107,7 @@ internal sealed unsafe class VulkanStaging
     private Result<Ring> CreateRing(long bytes)
     {
         Result<GpuBuffer> made = _buffers.Create(
-            new BufferDescription($"Staging {_frame}", bytes, BufferUsages.Upload)
+            new BufferDescription(new ResourceHandle<GpuBuffer>($"Staging {_frame}"), bytes, BufferUsages.Upload)
         );
         if (!made.Ok)
             return Result.Failure($"the staging ring of {bytes} bytes was not made: {made.Error}");

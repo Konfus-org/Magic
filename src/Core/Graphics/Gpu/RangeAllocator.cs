@@ -1,4 +1,4 @@
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// Gives out ranges of a pool, such as the indices of the meshes in one buffer, and takes them back.

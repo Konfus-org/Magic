@@ -313,7 +313,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         _targets = new GpuTexture[imageCount];
         _rendered = new VkSemaphore[imageCount];
         TextureDescription description = new(
-            "Window",
+            new ResourceHandle<GpuTexture>("Window"),
             (int)width,
             (int)height,
             format.format.ToGpu(),

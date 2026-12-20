@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
@@ -56,10 +55,10 @@ internal sealed class FailureBanner : Disposable
     /// </summary>
     private static readonly string[] _kinds = ["Pass", "Resource", "Shader"];
 
-    private readonly GpuResources _gpu;
+    private readonly Resources _gpu;
     private readonly DrawShaders _shaders;
 
-    internal FailureBanner(Assets assets, GpuResources gpu)
+    internal FailureBanner(Assets assets, Resources gpu)
     {
         _gpu = gpu;
 
@@ -92,7 +91,9 @@ internal sealed class FailureBanner : Disposable
         if (failures.IsEmpty || target.IsNone)
             return;
 
-        Result<GpuBuffer> lines = _gpu.GetBuffer(new("Failure banner", MaxLines * LineWords * sizeof(uint)));
+        Result<GpuBuffer> lines = _gpu.GetBuffer(
+            new(Resources.Buffers.FailureBanner, MaxLines * LineWords * sizeof(uint))
+        );
         if (!lines.Ok)
             return;
 

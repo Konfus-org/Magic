@@ -55,7 +55,7 @@ public sealed class SectionLoader : Disposable, IGem, IHookIntoDomainLoading
 
     public async Task OnDomainReadAsync(ImmutableArray<ImmutableArray<IComponent>> entities, CancellationToken cancel)
     {
-        Dictionary<Handle<Domain>, (float Size, Dictionary<Handle<Prefab>, Chunk> Chunks)> domains = [];
+        Dictionary<AssetHandle<Domain>, (float Size, Dictionary<AssetHandle<Prefab>, Chunk> Chunks)> domains = [];
         // The sections of the domains that left are dropped, and those that this read names stay. This happens before
         // the first await: the world runs its unload hooks more than once while this read still loads, so a set that
         // they fill and clear would drop the sections that this read makes.
@@ -86,7 +86,9 @@ public sealed class SectionLoader : Disposable, IGem, IHookIntoDomainLoading
                     continue;
             }
 
-            if (!domains.TryGetValue(key.Domain, out (float Size, Dictionary<Handle<Prefab>, Chunk> Chunks) domain))
+            if (
+                !domains.TryGetValue(key.Domain, out (float Size, Dictionary<AssetHandle<Prefab>, Chunk> Chunks) domain)
+            )
             {
                 Result<Domain> loaded = await _assets.LoadAsync(key.Domain, null, cancel).ConfigureAwait(false);
                 if (!loaded.Ok)
@@ -120,8 +122,8 @@ public sealed class SectionLoader : Disposable, IGem, IHookIntoDomainLoading
 
             float size = domain.Size * span;
             string name = Sections.GetName(size, chunk.X / span, chunk.Z / span);
-            Handle<Model> full = _assets.GetGenerated<Model, Model>(key.Terrain.Source, _generator.Tag, name);
-            if (full == Handle<Model>.None)
+            AssetHandle<Model> full = _assets.GetGenerated<Model, Model>(key.Terrain.Source, _generator.Tag, name);
+            if (full == AssetHandle<Model>.None)
             {
                 Log.Error(
                     $"The source of a terrain entity of {_assets.GetPath(key.Prefab)}, "
@@ -176,9 +178,9 @@ public sealed class SectionLoader : Disposable, IGem, IHookIntoDomainLoading
     /// <summary>
     /// Gives each terrain entity the full model of its section, and returns the models. Game thread.
     /// </summary>
-    private HashSet<Handle<Model>> Assign()
+    private HashSet<AssetHandle<Model>> Assign()
     {
-        HashSet<Handle<Model>> models = [];
+        HashSet<AssetHandle<Model>> models = [];
         List<(Entity Entity, Renderer Renderer)> changes = [];
         foreach (EcsChunk<Terrain, Renderer> chunk in _world.Query<Terrain, Renderer>())
         {
@@ -213,10 +215,10 @@ public sealed class SectionLoader : Disposable, IGem, IHookIntoDomainLoading
     /// <summary>
     /// A terrain in one chunk of a domain: which section it draws.
     /// </summary>
-    private readonly record struct SectionKey(Handle<Domain> Domain, Handle<Prefab> Prefab, Terrain Terrain);
+    private readonly record struct SectionKey(AssetHandle<Domain> Domain, AssetHandle<Prefab> Prefab, Terrain Terrain);
 
     /// <summary>
     /// The section of a terrain entity, and the metres of its sides.
     /// </summary>
-    private readonly record struct Section(Handle<Model> Full, float Size);
+    private readonly record struct Section(AssetHandle<Model> Full, float Size);
 }

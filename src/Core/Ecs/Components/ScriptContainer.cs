@@ -12,7 +12,7 @@ namespace Magic.Ecs.Components;
 /// <remarks>
 /// <para>
 /// It holds up to <see cref="Capacity"/> scripts, in no order, each one time. A free slot holds
-/// <see cref="Handle{T}.None"/>. To give an entity a script, add its handle. To take the script off, remove the handle.
+/// <see cref="AssetHandle{T}.None"/>. To give an entity a script, add its handle. To take the script off, remove the handle.
 /// </para>
 /// <para>
 /// As JSON, it is an array of slots, each the handle of the script with the values of the script beside it:
@@ -50,19 +50,19 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
         return hash.ToHashCode();
     }
 
-    public readonly bool Has(Handle<Script> script) => script != Handle<Script>.None && Slot(script) >= 0;
+    public readonly bool Has(AssetHandle<Script> script) => script != AssetHandle<Script>.None && Slot(script) >= 0;
 
     /// <summary>
     /// Adds <paramref name="script"/>, with <paramref name="values"/> for the gem of its language to set on it; false
     /// when it is none, there already, or there is no room for it.
     /// </summary>
-    public bool Add(Handle<Script> script, ScriptValues values = default)
+    public bool Add(AssetHandle<Script> script, ScriptValues values = default)
     {
         Span<ScriptSlot> held = this;
 
         // A free slot holds no script.
-        int free = Slot(Handle<Script>.None);
-        if (script == Handle<Script>.None || Has(script) || free < 0)
+        int free = Slot(AssetHandle<Script>.None);
+        if (script == AssetHandle<Script>.None || Has(script) || free < 0)
             return false;
 
         held[free] = new ScriptSlot(script, values);
@@ -79,11 +79,11 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     /// The set it makes of <paramref name="state"/> belongs to this slot, so a later save frees it once no slot holds
     /// it.
     /// </remarks>
-    public bool Keep(Handle<Script> script, ReadOnlySpan<KeyValuePair<string, JsonElement>> state)
+    public bool Keep(AssetHandle<Script> script, ReadOnlySpan<KeyValuePair<string, JsonElement>> state)
     {
         Span<ScriptSlot> held = this;
         int slot = Slot(script);
-        if (script == Handle<Script>.None || slot < 0)
+        if (script == AssetHandle<Script>.None || slot < 0)
             return false;
 
         held[slot] = new ScriptSlot(script, ScriptValues.OfSave(state), Started: true);
@@ -94,11 +94,11 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     /// <summary>
     /// Removes <paramref name="script"/> and its values; false when it is not there.
     /// </summary>
-    public bool Remove(Handle<Script> script)
+    public bool Remove(AssetHandle<Script> script)
     {
         Span<ScriptSlot> held = this;
         int slot = Slot(script);
-        if (script == Handle<Script>.None || slot < 0)
+        if (script == AssetHandle<Script>.None || slot < 0)
             return false;
 
         held[slot] = default;
@@ -107,7 +107,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     }
 
     // The slot that holds the script, or -1 when none does.
-    private readonly int Slot(Handle<Script> script)
+    private readonly int Slot(AssetHandle<Script> script)
     {
         ReadOnlySpan<ScriptSlot> held = this;
         for (int slot = 0; slot < held.Length; slot++)
@@ -124,4 +124,4 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
 /// One script of an entity: the <see cref="Script"/> asset, the values that a prefab gives it or that a save kept of
 /// its copy, and whether that copy had started when the save took it.
 /// </summary>
-public readonly record struct ScriptSlot(Handle<Script> Script, ScriptValues Values, bool Started = false);
+public readonly record struct ScriptSlot(AssetHandle<Script> Script, ScriptValues Values, bool Started = false);

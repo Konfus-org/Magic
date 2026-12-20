@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Api;
-using Magic.Graphics.Resources;
+using Magic.Graphics.Gpu;
 using Magic.Media;
 
 namespace Magic.Graphics.Worlds;
@@ -23,9 +23,9 @@ namespace Magic.Graphics.Worlds;
 internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials materials, GpuFailures failures)
 {
     // Read one time: a default that is missing logs an error on each read.
-    private readonly Handle<Material> _defaultMaterial = assets.GetDefault<Material>();
+    private readonly AssetHandle<Material> _defaultMaterial = assets.GetDefault<Material>();
 
-    private readonly Handle<Model> _defaultModel = assets.GetDefault<Model>();
+    private readonly AssetHandle<Model> _defaultModel = assets.GetDefault<Model>();
 
     private readonly Dictionary<Entity, Tracked> _tracked = [];
 
@@ -76,7 +76,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
     private bool _isUnsent;
 
     // The models and the materials that the rows use. Each frame asks for them, so that they stay on the GPU.
-    private readonly HashSet<Handle<Model>> _usedModels = [];
+    private readonly HashSet<AssetHandle<Model>> _usedModels = [];
 
     private readonly HashSet<MaterialInstance> _usedMaterials = [];
 
@@ -134,7 +134,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
             if (!exists || tracked.Item.Renderer != item.Renderer)
             {
                 // It keeps the model that it drew, to draw while its new model loads.
-                Handle<Model> drawn = exists ? tracked.Drawn : Handle<Model>.None;
+                AssetHandle<Model> drawn = exists ? tracked.Drawn : AssetHandle<Model>.None;
                 tracked = new Tracked(item, item.WorldFromLocal, 0, 0) { Drawn = drawn };
                 _isAllDirty = true;
 
@@ -170,7 +170,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
     /// </summary>
     public void Prepare()
     {
-        foreach (Handle<Model> used in _usedModels)
+        foreach (AssetHandle<Model> used in _usedModels)
         {
             meshes.Get(used);
         }
@@ -197,7 +197,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
     /// those of what moved.
     /// </summary>
     /// <returns>False when the upload ring has no room; the rows are sent again next frame.</returns>
-    public bool Update(GpuResources gpu, GpuBuffer rows, GpuBuffer batchRows, GpuBuffer draws)
+    public bool Update(Resources gpu, GpuBuffer rows, GpuBuffer batchRows, GpuBuffer draws)
     {
         // What moved last frame and not since gets its previous transform caught up.
         foreach (Entity entity in _movedBefore)
@@ -287,23 +287,23 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
             tracked.FirstRow = Rows.Count;
             tracked.RowCount = 0;
             Renderer renderer = tracked.Item.Renderer;
-            if (renderer.Model == Handle<Model>.None)
+            if (renderer.Model == AssetHandle<Model>.None)
                 continue;
 
-            ModelEntry model = meshes.Get(renderer.Model);
+            GpuResource<GpuModel> model = meshes.Get(renderer.Model);
             _usedModels.Add(renderer.Model);
-            Handle<Model> drawn = renderer.Model;
+            AssetHandle<Model> drawn = renderer.Model;
             bool isFailed = model.State == GpuState.Failed;
-            string? modelError = model.Error;
+            string? modelError = meshes.GetError(renderer.Model);
             if (isFailed)
             {
                 model = meshes.Get(_defaultModel);
                 _usedModels.Add(_defaultModel);
             }
-            else if (model.State != GpuState.Ready && tracked.Drawn != Handle<Model>.None)
+            else if (model.State != GpuState.Ready && tracked.Drawn != AssetHandle<Model>.None)
             {
                 // While its new model loads, a renderer draws the model that it drew before, so a swap shows no hole.
-                ModelEntry before = meshes.Get(tracked.Drawn);
+                GpuResource<GpuModel> before = meshes.Get(tracked.Drawn);
                 if (before.State == GpuState.Ready)
                 {
                     model = before;
@@ -333,7 +333,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
 
             MaterialSet set = renderer.Materials;
             _draws.Clear();
-            for (int mesh = 0; mesh < model.MaterialSlots.Length; mesh++)
+            for (int mesh = 0; mesh < model.Value.MaterialSlots.Length; mesh++)
             {
                 if (isFailed)
                 {
@@ -346,10 +346,10 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
                 MaterialInstance instance =
                     set.Count == 0
                         ? new MaterialInstance { Handle = _defaultMaterial }
-                        : set[model.MaterialSlots[mesh]];
+                        : set[model.Value.MaterialSlots[mesh]];
 
                 // A mesh whose slot is empty, when the renderer has materials, does not draw.
-                if (instance.Handle == Handle<Material>.None)
+                if (instance.Handle == AssetHandle<Material>.None)
                     continue;
 
                 _usedMaterials.Add(instance);
@@ -374,11 +374,11 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
                     new GpuInstance
                     {
                         Flags = (uint)flags,
-                        Mesh = (uint)(model.FirstMesh + mesh),
+                        Mesh = (uint)(model.Value.FirstMesh + mesh),
                         Material = material.Row,
                         Batch = (uint)batch,
                         Failure = material.Failure,
-                        FirstDraw = GetGroup(batch, (uint)(model.FirstMesh + mesh)),
+                        FirstDraw = GetGroup(batch, (uint)(model.Value.FirstMesh + mesh)),
                     }
                 );
                 tracked.RowCount++;
@@ -615,6 +615,6 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         /// <summary>
         /// The model that the renderer last drew when it was ready: what it draws while a new model loads.
         /// </summary>
-        public Handle<Model> Drawn { get; set; }
+        public AssetHandle<Model> Drawn { get; set; }
     }
 }

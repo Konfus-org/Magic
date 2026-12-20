@@ -38,7 +38,12 @@ internal sealed class ScreenSpaceShadows(Assets assets)
         RenderView view = gbuffer.View;
         GpuTexture output = graph.GetTexture(
             frame,
-            new TextureDescription("Screen-space shadow", view.Size.Width, view.Size.Height, GpuFormat.R8Unorm)
+            new TextureDescription(
+                CascadedShadowsResources.ScreenSpaceShadow,
+                view.Size.Width,
+                view.Size.Height,
+                GpuFormat.R8Unorm
+            )
         );
         Vector4 lightProjection = Vector4.Transform(new Vector4(directionToLight, 0), view.Matrices.ClipFromWorld);
         int count = BuildDispatchList(lightProjection, view.Size.Width, view.Size.Height, out Vector4 coordinate);
@@ -50,7 +55,7 @@ internal sealed class ScreenSpaceShadows(Assets assets)
             Width = (uint)view.Size.Width,
             Height = (uint)view.Size.Height,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, "Screen-space shadow constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, CascadedShadowsResources.ScreenSpaceShadowConstants, constants);
         if (frame.LacksResource)
             return GpuTexture.None;
 

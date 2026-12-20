@@ -68,7 +68,7 @@ public sealed class WorldFrame
 
     public float CoverOpacity { get; private set; }
 
-    public ImmutableArray<Handle<Domain>> Domains { get; private set; } = [];
+    public ImmutableArray<AssetHandle<Domain>> Domains { get; private set; } = [];
 
     /// <summary>
     /// Adds each component of type <typeparamref name="T"/> of <paramref name="ecs"/> to <paramref name="into"/>, with

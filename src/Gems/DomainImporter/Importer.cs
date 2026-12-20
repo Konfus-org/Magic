@@ -42,11 +42,11 @@ public sealed class Importer : IAssetImporter<Domain>
             return Result.Failure($"its chunkSize is {size}, not a size above 0.");
 
         ImmutableArray<Chunk>.Builder chunks = ImmutableArray.CreateBuilder<Chunk>();
-        ImmutableArray<Handle<Prefab>>.Builder globals = ImmutableArray.CreateBuilder<Handle<Prefab>>();
+        ImmutableArray<AssetHandle<Prefab>>.Builder globals = ImmutableArray.CreateBuilder<AssetHandle<Prefab>>();
         foreach (string path in _assets.GetNeighbors(file))
         {
-            Handle<Prefab> prefab = _assets.Find<Prefab>(path);
-            if (prefab == Handle<Prefab>.None)
+            AssetHandle<Prefab> prefab = _assets.Find<Prefab>(path);
+            if (prefab == AssetHandle<Prefab>.None)
                 continue;
 
             string extension = Path.GetExtension(path);

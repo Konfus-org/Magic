@@ -61,7 +61,7 @@ public record struct Sound : IComponent
     /// <summary>
     /// What it plays; none plays nothing.
     /// </summary>
-    public Handle<Audio> Audio;
+    public AssetHandle<Audio> Audio;
 
     /// <summary>
     /// Whether it plays: playing by default, so a sound placed in the world is heard when it spawns.

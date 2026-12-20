@@ -20,10 +20,10 @@ public sealed class Domain : IAsset<Domain>
     /// <summary>
     /// The prefabs that are no chunk, at the domain's origin.
     /// </summary>
-    public ImmutableArray<Handle<Prefab>> Globals { get; init; } = [];
+    public ImmutableArray<AssetHandle<Prefab>> Globals { get; init; } = [];
 }
 
 /// <summary>
 /// One chunk of a <see cref="Domain"/>: which, counted in chunks along each axis, and what it holds.
 /// </summary>
-public readonly record struct Chunk(int X, int Y, int Z, Handle<Prefab> Prefab);
+public readonly record struct Chunk(int X, int Y, int Z, AssetHandle<Prefab> Prefab);

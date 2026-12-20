@@ -34,8 +34,8 @@ internal sealed class SpawnCommand(App app, World world, Assets assets)
         if (!CommandLookups.IsProjectOpen(app, $"spawn {name} in"))
             return;
 
-        Handle<Prefab> found = CommandLookups.FindAsset<Prefab>(assets, name);
-        if (found == Handle<Prefab>.None)
+        AssetHandle<Prefab> found = CommandLookups.FindAsset<Prefab>(assets, name);
+        if (found == AssetHandle<Prefab>.None)
         {
             Log.Error($"There is no prefab at or named {name}.");
 

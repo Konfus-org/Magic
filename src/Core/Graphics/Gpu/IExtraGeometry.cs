@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using Magic.Media;
 using Magic.Utils;
 
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// Gives the geometry that a gem puts after each mesh of a model on the GPU: vertices after the mesh's own vertices,
@@ -30,7 +30,7 @@ public interface IExtraGeometry
     /// alone.
     /// </remarks>
     Task<Result<ImmutableArray<ExtraGeometry>>> LoadExtraGeometryAsync(
-        Handle<Model> model,
+        AssetHandle<Model> model,
         Model loaded,
         CancellationToken cancel
     );

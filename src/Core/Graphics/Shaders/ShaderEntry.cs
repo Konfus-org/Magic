@@ -14,7 +14,7 @@ public readonly record struct ShaderEntry
 {
     public ShaderEntry() { }
 
-    public required Handle<Shader> Module { get; init; }
+    public required AssetHandle<Shader> Module { get; init; }
 
     public required string Name { get; init; }
 

@@ -88,7 +88,7 @@ public sealed class Window : IWindow
     /// Set it only on the game thread. It reaches the window after it and its image load, unless another icon was set
     /// meanwhile.
     /// </remarks>
-    public unsafe Handle<Icon> Icon
+    public unsafe AssetHandle<Icon> Icon
     {
         get;
         set
@@ -164,9 +164,9 @@ public sealed class Window : IWindow
     /// SDL copies the image. It does nothing if the run ended or another icon was set meanwhile. If the icon does not
     /// load or is compressed, it logs a warning, and the window keeps its icon.
     /// </remarks>
-    private async Task ShowIconAsync(Handle<Icon> icon)
+    private async Task ShowIconAsync(AssetHandle<Icon> icon)
     {
-        if (icon == Handle<Icon>.None)
+        if (icon == AssetHandle<Icon>.None)
             return;
 
         CancellationToken lifetime = _app.Lifetime;

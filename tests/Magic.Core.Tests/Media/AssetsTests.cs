@@ -18,11 +18,11 @@ public sealed class AssetsTests
     {
         using App app = new();
         FileSystem files = new();
-        using Assets assets = new(files, new Caches(files, app), new EventCoordinator(), app);
+        using Assets assets = new(files, new BuildCache(files, app), new EventCoordinator(), app);
         string path = "Shaders/Tests/FromMemory.slang";
 
         using Subscription registered = assets.Register(path, new Shader { Text = "// from memory" });
-        Handle<Shader> found = assets.Find<Shader>(path);
+        AssetHandle<Shader> found = assets.Find<Shader>(path);
         Result<Shader> loaded = await assets.LoadAsync(found, null, TestContext.Current.CancellationToken);
 
         Assert.Equal(path, assets.GetPath(found));
@@ -34,13 +34,13 @@ public sealed class AssetsTests
     {
         using App app = new();
         FileSystem files = new();
-        using Assets assets = new(files, new Caches(files, app), new EventCoordinator(), app);
+        using Assets assets = new(files, new BuildCache(files, app), new EventCoordinator(), app);
         string path = "Magic/Shaders/Core/Heap.slang";
-        Handle<Shader> file = assets.Find<Shader>(path);
+        AssetHandle<Shader> file = assets.Find<Shader>(path);
 
         using Subscription registered = assets.Register(path, new Shader { Text = "// from memory" });
 
-        Assert.NotEqual(Handle<Shader>.None, file);
+        Assert.NotEqual(AssetHandle<Shader>.None, file);
         Assert.Equal(file, assets.Find<Shader>(path));
     }
 
@@ -49,14 +49,14 @@ public sealed class AssetsTests
     {
         using App app = new();
         FileSystem files = new();
-        using Assets assets = new(files, new Caches(files, app), new EventCoordinator(), app);
+        using Assets assets = new(files, new BuildCache(files, app), new EventCoordinator(), app);
         string path = "Shaders/Tests/FromMemory.slang";
 
         Subscription first = assets.Register(path, new Shader { Text = "// first" });
         using Subscription second = assets.Register(path, new Shader { Text = "// second" });
         first.Dispose();
 
-        Assert.NotEqual(Handle<Shader>.None, assets.Find<Shader>(path));
+        Assert.NotEqual(AssetHandle<Shader>.None, assets.Find<Shader>(path));
     }
 
     [Fact]
@@ -67,12 +67,12 @@ public sealed class AssetsTests
         try
         {
             using App app = new();
-            using Assets assets = new(files, new Caches(files, app), new EventCoordinator(), app);
+            using Assets assets = new(files, new BuildCache(files, app), new EventCoordinator(), app);
             using Subscription registered = assets.Register(
                 "Shaders/Tests/FromMemory.slang",
                 new Shader { Text = "// from memory" }
             );
-            Handle<Shader> found = assets.Find<Shader>("Shaders/Tests/FromMemory.slang");
+            AssetHandle<Shader> found = assets.Find<Shader>("Shaders/Tests/FromMemory.slang");
             files.CreateDirectory(IFileSystem.Combine(directory, "Shaders"));
             files.Write(IFileSystem.Combine(directory, "Shaders", "FromFile.slang"), "// from a file");
             files.Write(
@@ -101,10 +101,10 @@ public sealed class AssetsTests
         {
             using App app = new();
             EventCoordinator events = new();
-            using Assets assets = new(files, new Caches(files, app), events, app);
+            using Assets assets = new(files, new BuildCache(files, app), events, app);
             files.CreateDirectory(IFileSystem.Combine(directory, "Shaders"));
             assets.AddDirectory(directory, "Tests");
-            Handle<Shader> missing = new(0x5EED_0000_0000_0001);
+            AssetHandle<Shader> missing = new(0x5EED_0000_0000_0001);
             Result<Shader> failed = await assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
 
             files.Write(IFileSystem.Combine(directory, "Shaders", "Added.slang"), "// added");

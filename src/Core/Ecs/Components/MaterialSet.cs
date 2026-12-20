@@ -206,7 +206,7 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
     private static Slots ToSlots(ReadOnlySpan<MaterialInstance> instances)
     {
         int count = instances.Length;
-        while (count > 0 && instances[count - 1].Handle == Handle<Material>.None)
+        while (count > 0 && instances[count - 1].Handle == AssetHandle<Material>.None)
         {
             count--;
         }

@@ -6,8 +6,8 @@ using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
@@ -36,7 +36,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
 
     private readonly Assets _assets;
 
-    private readonly GpuResources _gpu;
+    private readonly Resources _gpu;
 
     private readonly IFileSystem _files;
 
@@ -93,13 +93,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
 
     private bool _hasShown;
 
-    public OutputStep(
-        Assets assets,
-        GpuResources gpu,
-        IFileSystem files,
-        EventCoordinator events,
-        DebugViews debugViews
-    )
+    public OutputStep(Assets assets, Resources gpu, IFileSystem files, EventCoordinator events, DebugViews debugViews)
     {
         _assets = assets;
         _gpu = gpu;
@@ -170,7 +164,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
             into = _gpu.GetTransientTexture(
                 frame,
                 new TextureDescription(
-                    "Output",
+                    Resources.Textures.Output,
                     view.OutputSize.Width,
                     view.OutputSize.Height,
                     GpuFormat.R8G8B8A8Srgb,
@@ -186,7 +180,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
             Mode = (uint)mode,
             Near = view.Matrices.Near,
         };
-        GpuBuffer constants = _gpu.GetConstants(frame, "Output constants", row);
+        GpuBuffer constants = _gpu.GetConstants(frame, Resources.Constants.OutputConstants, row);
         if (frame.LacksResource)
             return;
 
@@ -291,7 +285,11 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
                 _sun is not { } light
                 || (light.Mode != Ecs.Components.DirectionalLightMode.Moon && light.Illuminance != Vector3.Zero);
             Vector3 color = isDay ? new Vector3(0.93f, 0.92f, 0.9f) : Vector3.Zero;
-            GpuBuffer cover = _gpu.GetConstants(frame, "Cover", new Vector4(color * _coverOpacity, _coverOpacity));
+            GpuBuffer cover = _gpu.GetConstants(
+                frame,
+                Resources.Constants.Cover,
+                new Vector4(color * _coverOpacity, _coverOpacity)
+            );
             TextureDescription window = _gpu.GetDescription(_window);
             if (!frame.LacksResource)
             {
@@ -340,7 +338,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
         GpuBuffer readback = _gpu.GetBuffer(
             frame,
             new BufferDescription(
-                isHdr ? "HDR screenshot" : "Screenshot",
+                isHdr ? Resources.Buffers.HdrScreenshot : Resources.Buffers.Screenshot,
                 (long)description.Width * description.Height * texelBytes,
                 BufferUsages.Readback
             )
@@ -387,7 +385,7 @@ internal sealed class OutputStep : Disposable, IRenderFrom<GpuWorld>, IRenderFro
         GpuTexture composed = _gpu.GetTransientTexture(
             frame,
             new TextureDescription(
-                isHdr ? "HDR window" : "Composed window",
+                isHdr ? Resources.Textures.HdrWindow : Resources.Textures.ComposedWindow,
                 _windowSize.Width,
                 _windowSize.Height,
                 isHdr ? GpuFormat.R16G16B16A16Sfloat : GpuFormat.R8G8B8A8Srgb,

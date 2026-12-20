@@ -33,7 +33,7 @@ namespace Magic.Files;
 /// there that was made from another version is dirty too, and the machine's entry is read, or made, in its place.
 /// </para>
 /// </remarks>
-public sealed class Caches
+public sealed class BuildCache
 {
     // The version that the entry was made from, then the Version of the type's cache.
     private const int HeaderSize = sizeof(ulong) + sizeof(int);
@@ -48,7 +48,7 @@ public sealed class Caches
 
     private Project? _project;
 
-    internal Caches(IFileSystem files, App app)
+    internal BuildCache(IFileSystem files, App app)
     {
         _files = files;
         _app = app;

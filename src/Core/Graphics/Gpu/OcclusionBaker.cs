@@ -8,7 +8,7 @@ using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// Bakes the occlusion of each vertex (<see cref="Vertex.Occlusion"/>) of each porous mesh, such as a tree's crown, on
@@ -191,7 +191,7 @@ internal sealed class OcclusionBaker(Assets assets)
         GpuTexture depth = graph.GetTexture(
             frame,
             new TextureDescription(
-                "Occlusion bake depth",
+                Resources.Textures.OcclusionBakeDepth,
                 AtlasTexels,
                 AtlasTexels,
                 GpuFormat.D32Sfloat,
@@ -208,7 +208,7 @@ internal sealed class OcclusionBaker(Assets assets)
             exposure: 1,
             frameCount: 0
         );
-        GpuBuffer viewRow = graph.GetConstants(frame, "Occlusion bake view", view);
+        GpuBuffer viewRow = graph.GetConstants(frame, Resources.Constants.OcclusionBakeView, view);
         BakeOcclusionConstants row = new()
         {
             View = viewRow.Id,
@@ -218,7 +218,7 @@ internal sealed class OcclusionBaker(Assets assets)
             ViewTexels = ViewTexels,
             Depth = depth.Id,
         };
-        GpuBuffer constants = graph.GetConstants(frame, "Occlusion bake constants", row);
+        GpuBuffer constants = graph.GetConstants(frame, Resources.Constants.OcclusionBakeConstants, row);
         if (frame.LacksResource)
             return;
 

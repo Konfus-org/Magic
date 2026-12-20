@@ -1,8 +1,8 @@
 using System.Drawing;
 using System.Numerics;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
@@ -27,7 +27,7 @@ internal sealed class Lighting(Assets assets)
     private readonly GpuLookupTable _areaLightTable = new(
         assets,
         "DeferredRendering/Luts/ltc.ktx2",
-        "Area light LUTs",
+        DeferredRenderingResources.AreaLightLuts,
         "The rect lights give no light"
     );
 
@@ -84,11 +84,14 @@ internal sealed class Lighting(Assets assets)
         int indexCount = Math.Max(clusters.IndexCount, 1);
         GpuBuffer offsets = graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing("Cluster offsets and counts", (long)clusterCount * 2 * 16)
+            BufferDescription.CreateGrowing(
+                DeferredRenderingResources.ClusterOffsetsAndCounts,
+                (long)clusterCount * 2 * 16
+            )
         );
         GpuBuffer indices = graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing("Cluster indices", (long)indexCount * 4)
+            BufferDescription.CreateGrowing(DeferredRenderingResources.ClusterIndices, (long)indexCount * 4)
         );
         GpuSampler tableSampler = graph.GetSampler(frame, Samplers.LinearClamp);
         if (frame.LacksResource)
@@ -123,7 +126,7 @@ internal sealed class Lighting(Assets assets)
             lightsRow.DirectionalLightCount = 1;
         }
 
-        GpuBuffer lights = graph.GetConstants(frame, "View lights", lightsRow);
+        GpuBuffer lights = graph.GetConstants(frame, DeferredRenderingResources.ViewLights, lightsRow);
 
         ShadingImages images = ShadingImages.Read(graph);
         constants = constants with
@@ -143,7 +146,7 @@ internal sealed class Lighting(Assets assets)
             Metallic = gbuffer.Metallic.Id,
             Emission = gbuffer.Emission.Id,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, "Draw constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.DrawConstants, constants);
         if (frame.LacksResource)
             return null;
 

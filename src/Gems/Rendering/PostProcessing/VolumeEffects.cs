@@ -5,8 +5,8 @@ using Magic.Debugging;
 using Magic.DeferredRendering;
 using Magic.Ecs.Components;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -100,7 +100,7 @@ public sealed class VolumeEffects
     /// <summary>
     /// The module of the point effect that scales the sky's light.
     /// </summary>
-    private readonly Handle<Shader> _skyOcclusionEffect;
+    private readonly AssetHandle<Shader> _skyOcclusionEffect;
 
     private readonly ShaderEntry _surfaceVolumes;
 
@@ -131,7 +131,7 @@ public sealed class VolumeEffects
             foreach (MaterialInstance effect in effects.Effects)
             {
                 if (
-                    effect.Handle == Handle<Material>.None
+                    effect.Handle == AssetHandle<Material>.None
                     || !_materials.TryGetParams(effect, out ShaderTypeArgument shader, out ReadOnlySpan<byte> packed)
                     || !TryGetContracts(shader, out bool isPoint, out bool isPixel)
                 )
@@ -232,7 +232,11 @@ public sealed class VolumeEffects
             list[index] = effect with { Weight = total };
         }
 
-        cameraEffects.Params = graph.GetRows(frame, "View camera effects", CollectionsMarshal.AsSpan(bytes));
+        cameraEffects.Params = graph.GetRows(
+            frame,
+            PostProcessingResources.ViewCameraEffects,
+            CollectionsMarshal.AsSpan(bytes)
+        );
         if (frame.LacksResource)
             cameraEffects.Clear();
 
@@ -276,7 +280,11 @@ public sealed class VolumeEffects
             firstOfShader = pointEffects.Shaders.Count;
         }
 
-        pointEffects.Rows = graph.GetRows(frame, "View point effects", CollectionsMarshal.AsSpan(pointEffects.Bytes));
+        pointEffects.Rows = graph.GetRows(
+            frame,
+            PostProcessingResources.ViewPointEffects,
+            CollectionsMarshal.AsSpan(pointEffects.Bytes)
+        );
         if (frame.LacksResource)
             pointEffects.Clear();
 
@@ -330,7 +338,7 @@ public sealed class VolumeEffects
             WorldAmbiance = GpuAmbiance.Create(input.World.Frame.Ambiance),
             WorldIlluminance = input.World.Illuminance,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, "Surface volumes constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, PostProcessingResources.SurfaceVolumesConstants, constants);
         if (frame.LacksResource)
             return;
 

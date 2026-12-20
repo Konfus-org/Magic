@@ -164,7 +164,7 @@ Add one public property to `RenderView`, and set it in `ViewStep`:
        /// <remarks>
        /// A gem compares it with the handle of an asset path, for example to send the picture of one camera target.
        /// </remarks>
-       public Handle<RenderTexture> Target { get; init; }
+       public AssetHandle<RenderTexture> Target { get; init; }
    ```
 
 2. In `src/Core/Graphics/Views/ViewStep.cs`, in the `new RenderView { … }` of the view step, add:
@@ -173,14 +173,14 @@ Add one public property to `RenderView`, and set it in `ViewStep`:
                Target = target.Camera.Target.Texture,
    ```
 
-   `ViewTarget` already holds the `Camera`. `CameraTarget.Texture` is `Handle<RenderTexture>.None` for the window
+   `ViewTarget` already holds the `Camera`. `CameraTarget.Texture` is `AssetHandle<RenderTexture>.None` for the window
    (`src/Core/Ecs/Components/Camera.cs`).
 
 - **Why `init` and not `required`.** The other members of `RenderView` are `required`. A new `required` member breaks
   each other place that makes a `RenderView`. Today only `ViewStep` makes one, so `required` is also correct. Pick one
   and tell the maintainer.
 - **The name `RenderTexture` in the type argument.** `RenderView` has a property named `RenderTexture`. In
-  `Handle<RenderTexture>`, C# looks up only types, so the name finds the asset class.
+  `AssetHandle<RenderTexture>`, C# looks up only types, so the name finds the asset class.
 
 ## Part 2: The Bridge gem (Magic)
 
@@ -612,7 +612,7 @@ using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Media;
@@ -680,7 +680,7 @@ public sealed class Renderer(BridgeSettings settings, App app, Assets assets) : 
     /// <summary>
     /// The render texture to send, or none for the window.
     /// </summary>
-    private Handle<RenderTexture> _target;
+    private AssetHandle<RenderTexture> _target;
 
     /// <summary>
     /// The frame that the stream last took a view of, so it takes one view a frame.
@@ -711,12 +711,12 @@ public sealed class Renderer(BridgeSettings settings, App app, Assets assets) : 
             if (settings.StreamTarget.Length > 0)
             {
                 _target = assets.Find<RenderTexture>(settings.StreamTarget);
-                if (_target == Handle<RenderTexture>.None)
+                if (_target == AssetHandle<RenderTexture>.None)
                     Log.Error($"Bridge.StreamTarget {settings.StreamTarget} is no render texture, so no frames are sent.");
             }
         }
 
-        if (settings.StreamTarget.Length > 0 && _target == Handle<RenderTexture>.None)
+        if (settings.StreamTarget.Length > 0 && _target == AssetHandle<RenderTexture>.None)
             return;
 
         // A capture view, such as a face of a reflection probe, is not seen. The window can have more than one view,
@@ -1749,17 +1749,17 @@ Replace the first-frame flag:
 -            if (settings.StreamTarget.Length > 0)
 -            {
 -                _target = assets.Find<RenderTexture>(settings.StreamTarget);
--                if (_target == Handle<RenderTexture>.None)
+-                if (_target == AssetHandle<RenderTexture>.None)
 -                    Log.Error($"Bridge.StreamTarget {settings.StreamTarget} is no render texture, so no frames are sent.");
 -            }
 +            _readTarget = path;
-+            _target = path.Length > 0 ? assets.Find<RenderTexture>(path) : Handle<RenderTexture>.None;
-+            if (path.Length > 0 && _target == Handle<RenderTexture>.None)
++            _target = path.Length > 0 ? assets.Find<RenderTexture>(path) : AssetHandle<RenderTexture>.None;
++            if (path.Length > 0 && _target == AssetHandle<RenderTexture>.None)
 +                Log.Error($"Bridge.StreamTarget {path} is no render texture, so no frames are sent.");
          }
 
--        if (settings.StreamTarget.Length > 0 && _target == Handle<RenderTexture>.None)
-+        if (path.Length > 0 && _target == Handle<RenderTexture>.None)
+-        if (settings.StreamTarget.Length > 0 && _target == AssetHandle<RenderTexture>.None)
++        if (path.Length > 0 && _target == AssetHandle<RenderTexture>.None)
              return;
 ```
 

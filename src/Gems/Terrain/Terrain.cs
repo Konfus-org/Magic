@@ -15,7 +15,7 @@ namespace Magic.Terrain;
 /// </remarks>
 public record struct Terrain : IComponent
 {
-    public Handle<Model> Source;
+    public AssetHandle<Model> Source;
 
     /// <summary>
     /// The chunks that a section spans along x and along z, 1 or more.

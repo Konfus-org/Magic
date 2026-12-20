@@ -109,7 +109,7 @@ public sealed record MaterialTransmission
 [AssetFormat(AssetFileFormat.Json)]
 public sealed class Material : IAsset<Material>
 {
-    public required Handle<Shader> Shader { get; init; }
+    public required AssetHandle<Shader> Shader { get; init; }
 
     /// <summary>
     /// How much of what is behind it shows through.
@@ -188,14 +188,14 @@ public sealed record MaterialParam
 
     public float A { get; init; }
 
-    public Handle<Texture> Texture { get; init; }
+    public AssetHandle<Texture> Texture { get; init; }
 
     /// <summary>
     /// A texture a camera draws into, sampled in place of <see cref="Texture"/>.
     /// </summary>
-    public Handle<RenderTexture> RenderTexture { get; init; }
+    public AssetHandle<RenderTexture> RenderTexture { get; init; }
 
-    public Handle<Curve> Curve { get; init; }
+    public AssetHandle<Curve> Curve { get; init; }
 
     /// <summary>
     /// A scalar, or a bool as 0 or 1.
@@ -230,5 +230,5 @@ public sealed record MaterialParam
             A = color.A,
         };
 
-    public static implicit operator MaterialParam(Handle<Texture> texture) => new() { Texture = texture };
+    public static implicit operator MaterialParam(AssetHandle<Texture> texture) => new() { Texture = texture };
 }

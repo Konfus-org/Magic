@@ -54,7 +54,7 @@ internal sealed class VulkanTransients(
     /// </summary>
     private const int ShrinkFrames = 300;
 
-    private readonly Dictionary<string, Transient> _named = [];
+    private readonly Dictionary<int, Transient> _named = [];
 
     /// <summary>
     /// The transient asked for under each heap id of the current frame.
@@ -102,16 +102,16 @@ internal sealed class VulkanTransients(
     private int _nextNumber;
 
     /// <summary>
-    /// Gets the transient texture under the description's name for frame <paramref name="frame"/>.
+    /// Gets the transient texture of the description's resource for frame <paramref name="frame"/>.
     /// </summary>
     /// <remarks>
-    /// The same name gives the same id in each frame that runs as the same frame in flight. A changed description
-    /// makes the texture again, and puts the old one in <paramref name="trash"/>. A frame that asks for one name with
-    /// two descriptions has two textures under one name, so the second ask fails.
+    /// The same resource gives the same id in each frame that runs as the same frame in flight. A changed description
+    /// makes the texture again, and puts the old one in <paramref name="trash"/>. A frame that asks for one resource
+    /// with two descriptions has two textures for one resource, so the second ask fails.
     /// </remarks>
     public Result<GpuTexture> Get(in TextureDescription description, int frame, ulong serial, List<Trash> trash)
     {
-        if (_named.TryGetValue(description.Name, out Transient? transient) && transient.Description != description)
+        if (_named.TryGetValue(description.Id.Id, out Transient? transient) && transient.Description != description)
         {
             if (transient.Asked == serial)
                 return Result.Failure(
@@ -119,14 +119,14 @@ internal sealed class VulkanTransients(
                 );
 
             Destroy(transient, trash);
-            _named.Remove(description.Name);
+            _named.Remove(description.Id.Id);
             transient = null;
         }
 
         if (transient is null)
         {
             transient = new Transient(description, _nextNumber++);
-            _named[description.Name] = transient;
+            _named[description.Id.Id] = transient;
             _isPlacementStale = true;
         }
 
@@ -215,13 +215,13 @@ internal sealed class VulkanTransients(
     /// </summary>
     public void DestroyUnasked(ulong serial, List<Trash> trash)
     {
-        foreach ((string name, Transient transient) in _named)
+        foreach ((int id, Transient transient) in _named)
         {
             if (serial - transient.Asked < UnusedFrames)
                 continue;
 
             Destroy(transient, trash);
-            _named.Remove(name);
+            _named.Remove(id);
         }
     }
 

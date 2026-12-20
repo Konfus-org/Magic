@@ -76,7 +76,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
     )
     {
         Dictionary<ulong, Transform> places = [];
-        foreach (Handle<Domain> open in world.Domains)
+        foreach (AssetHandle<Domain> open in world.Domains)
         {
             Result<Domain> loaded = await assets.LoadAsync(open, null, app.Lifetime).ConfigureAwait(false);
             if (!loaded.Ok)
@@ -86,7 +86,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
                 continue;
             }
 
-            foreach (Handle<Prefab> global in loaded.Value.Globals)
+            foreach (AssetHandle<Prefab> global in loaded.Value.Globals)
             {
                 places[global.Id] = new Transform();
             }
@@ -105,7 +105,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
         foreach (ulong id in spawned.Select(entity => entity.Owner?.Prefab.Id ?? 0).Where(id => id != 0).Distinct())
         {
             Result<Prefab> loaded = await assets
-                .LoadAsync(new Handle<Prefab>(id), null, app.Lifetime)
+                .LoadAsync(new AssetHandle<Prefab>(id), null, app.Lifetime)
                 .ConfigureAwait(false);
             if (loaded.Ok)
                 prefabs[id] = loaded.Value.Place(places.GetValueOrDefault(id, new Transform()));
@@ -384,7 +384,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
         int number = 0;
         foreach (MaterialInstance slot in renderer.Materials.All)
         {
-            if (slot.Handle != Handle<Material>.None && !used.ContainsKey(slot.Handle.Id))
+            if (slot.Handle != AssetHandle<Material>.None && !used.ContainsKey(slot.Handle.Id))
             {
                 Result<Material> read = await assets.LoadAsync(slot.Handle, null, app.Lifetime).ConfigureAwait(false);
                 if (read.Ok)
@@ -429,7 +429,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
         foreach (ulong id in drawn.Order())
         {
             Result<Model> loaded = await assets
-                .LoadAsync(new Handle<Model>(id), null, app.Lifetime)
+                .LoadAsync(new AssetHandle<Model>(id), null, app.Lifetime)
                 .ConfigureAwait(false);
             if (!loaded.Ok)
             {

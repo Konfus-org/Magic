@@ -60,7 +60,10 @@ public sealed class Renderer
 
         // The buffer holds at least one row.
         long size = (long)Math.Max(rows.Length, 1) * Unsafe.SizeOf<GpuLight>();
-        GpuBuffer buffer = graph.GetBuffer(frame, BufferDescription.CreateGrowing("Lights", size));
+        GpuBuffer buffer = graph.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing(DeferredRenderingResources.Lights, size)
+        );
         graph.Upload(buffer, rows.Span);
 
         return frame.LacksResource ? null : new WorldLights(buffer, rows);
@@ -74,7 +77,7 @@ public sealed class Renderer
     {
         RenderView view = input.View;
         TextureDescription target = new(
-            "Normal",
+            DeferredRenderingResources.Normal,
             view.Size.Width,
             view.Size.Height,
             GpuFormat.A2B10G10R10Unorm,
@@ -82,14 +85,21 @@ public sealed class Renderer
         );
         TextureDescription colour = target with { Format = GpuFormat.R8G8B8A8Unorm };
         GpuTexture normal = graph.GetTexture(frame, target);
-        GpuTexture motion = graph.GetTexture(frame, target with { Name = "Motion", Format = GpuFormat.R16G16Sfloat });
-        GpuTexture albedo = graph.GetTexture(frame, colour with { Name = "Albedo" });
-        GpuTexture metallic = graph.GetTexture(frame, colour with { Name = "Metallic" });
+        GpuTexture motion = graph.GetTexture(
+            frame,
+            target with
+            {
+                Id = DeferredRenderingResources.Motion,
+                Format = GpuFormat.R16G16Sfloat,
+            }
+        );
+        GpuTexture albedo = graph.GetTexture(frame, colour with { Id = DeferredRenderingResources.Albedo });
+        GpuTexture metallic = graph.GetTexture(frame, colour with { Id = DeferredRenderingResources.Metallic });
         GpuTexture emission = graph.GetTexture(
             frame,
             target with
             {
-                Name = "Emission",
+                Id = DeferredRenderingResources.Emission,
                 Format = GpuFormat.R16G16B16A16Sfloat,
             }
         );
@@ -97,7 +107,7 @@ public sealed class Renderer
             frame,
             target with
             {
-                Name = "Final",
+                Id = DeferredRenderingResources.Final,
                 Format = GpuFormat.R16G16B16A16Sfloat,
                 Usage = target.Usage | TextureUsages.Storage | TextureUsages.CopySource,
             }

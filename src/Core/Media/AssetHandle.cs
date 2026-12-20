@@ -10,7 +10,7 @@ namespace Magic.Media;
 /// It holds only the id, so a component that holds one stays plain unmanaged data. The compiler checks the type: a
 /// texture's handle cannot go where a model's handle is necessary.
 /// </remarks>
-public readonly record struct Handle<T>(ulong Id)
+public readonly record struct AssetHandle<T>(ulong Id)
     where T : IAsset<T>
 {
     /// <summary>
@@ -19,7 +19,7 @@ public readonly record struct Handle<T>(ulong Id)
     [SuppressMessage(
         "Design",
         "CA1000:Do not declare static members on generic types",
-        Justification = "Every nothing value is .None, and Handle<Material>.None names the type it is none of."
+        Justification = "Every nothing value is .None, and AssetHandle<Material>.None names the type it is none of."
     )]
-    public static Handle<T> None => default;
+    public static AssetHandle<T> None => default;
 }

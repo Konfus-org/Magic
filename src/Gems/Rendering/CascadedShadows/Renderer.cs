@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -140,12 +140,12 @@ public sealed class Renderer
 
     private static readonly float[] _noTexelSizes = new float[CascadeCount];
 
-    // The names of the resources of each cascade, made once each, so that a frame formats no text.
-    private static readonly string[] _mapNames = CreateNames("Cascade shadow map");
+    // The resources of each cascade, made once each, so that a frame formats no text.
+    private static readonly ResourceHandle<GpuTexture>[] _maps = CreateIds<GpuTexture>("Cascade shadow map");
 
-    private static readonly string[] _viewRowNames = CreateNames("Cascade view");
+    private static readonly ResourceHandle<GpuBuffer>[] _viewRows = CreateIds<GpuBuffer>("Cascade view");
 
-    private static readonly string[] _drawConstantNames = CreateNames("Cascade draw constants");
+    private static readonly ResourceHandle<GpuBuffer>[] _drawConstants = CreateIds<GpuBuffer>("Cascade draw constants");
 
     private readonly CascadedShadowsSettings _settings;
 
@@ -259,7 +259,7 @@ public sealed class Renderer
             cascades.Reads.Add(map);
         }
 
-        GpuBuffer constants = graph.GetConstants(frame, "Cascade constants", row);
+        GpuBuffer constants = graph.GetConstants(frame, CascadedShadowsResources.CascadeConstants, row);
         if (frame.LacksResource)
             return null;
 
@@ -276,17 +276,18 @@ public sealed class Renderer
         _sunShadows.Draw(frame, graph, input, _settings.ScreenSpaceShadows);
 
     /// <summary>
-    /// The name of each cascade's resource, as <paramref name="prefix"/> and the index of the cascade.
+    /// The resource of each cascade, named as <paramref name="prefix"/> and the index of the cascade.
     /// </summary>
-    private static string[] CreateNames(string prefix)
+    private static ResourceHandle<T>[] CreateIds<T>(string prefix)
+        where T : struct
     {
-        string[] names = new string[CascadeCount];
-        for (int i = 0; i < names.Length; i++)
+        ResourceHandle<T>[] ids = new ResourceHandle<T>[CascadeCount];
+        for (int i = 0; i < ids.Length; i++)
         {
-            names[i] = $"{prefix} {i}";
+            ids[i] = new ResourceHandle<T>($"{prefix} {i}");
         }
 
-        return names;
+        return ids;
     }
 
     /// <summary>
@@ -294,7 +295,7 @@ public sealed class Renderer
     /// cascade write it, and the cascade's map draws with it.
     /// </summary>
     private static GpuBuffer GetViewRow(in RenderFrame frame, RenderGraph graph, int index) =>
-        graph.GetBuffer(frame, new BufferDescription(_viewRowNames[index], Unsafe.SizeOf<GpuView>()));
+        graph.GetBuffer(frame, new BufferDescription(_viewRows[index], Unsafe.SizeOf<GpuView>()));
 
     /// <summary>
     /// The cascades of the sun for the view, which the GPU makes in <see cref="CullStage.LightViewSetup"/>: the static
@@ -325,12 +326,15 @@ public sealed class Renderer
         int cascadeCount = isCapture ? 1 : CascadeCount;
         GpuBuffer fitted = graph.GetBuffer(
             frame,
-            new BufferDescription("Fitted cascades", CascadeCount * Unsafe.SizeOf<GpuCullView>())
+            new BufferDescription(CascadedShadowsResources.FittedCascades, CascadeCount * Unsafe.SizeOf<GpuCullView>())
         );
-        GpuBuffer fits = graph.GetBuffer(frame, new BufferDescription("Sun view fits", CascadeCount * SunViewFitBytes));
+        GpuBuffer fits = graph.GetBuffer(
+            frame,
+            new BufferDescription(CascadedShadowsResources.SunViewFits, CascadeCount * SunViewFitBytes)
+        );
         GpuBuffer partitions = graph.GetBuffer(
             frame,
-            new BufferDescription("Cascade partition bounds", CascadeCount * 6 * sizeof(uint))
+            new BufferDescription(CascadedShadowsResources.CascadePartitionBounds, CascadeCount * 6 * sizeof(uint))
         );
 
         SetupCascadesConstants row = new()
@@ -352,7 +356,7 @@ public sealed class Renderer
             ShadowNormalBias = GpuDirectionalLight.DefaultShadowNormalBias,
             KeptMapGrowth = KeptMapGrowth,
         };
-        Span<GpuResource> written = stackalloc GpuResource[cascadeCount + 2];
+        Span<Resource> written = stackalloc Resource[cascadeCount + 2];
         written[0] = fitted;
         written[1] = fits;
         for (int i = 0; i < cascadeCount; i++)
@@ -367,7 +371,7 @@ public sealed class Renderer
         if (!isCapture)
             AddKeptSunMaps(frame, graph, cascades, hasProxies, ref row);
 
-        GpuBuffer setup = graph.GetConstants(frame, "Cascade setup", row);
+        GpuBuffer setup = graph.GetConstants(frame, CascadedShadowsResources.CascadeSetup, row);
         if (frame.LacksResource)
             return;
 
@@ -438,16 +442,20 @@ public sealed class Renderer
     {
         Kept<GpuBuffer> keptFits = graph.GetKept(
             frame,
-            new BufferDescription("Kept sun fits", KeptSunViewCount * KeptFitBytes)
+            new BufferDescription(CascadedShadowsResources.KeptSunFits, KeptSunViewCount * KeptFitBytes)
         );
         row.KeptFits = keptFits.Resource;
         row.ShadingRows = graph.GetBuffer(
             frame,
-            new BufferDescription("Sun shadow views", CascadeCount * Unsafe.SizeOf<GpuCullView>())
+            new BufferDescription(CascadedShadowsResources.SunShadowViews, CascadeCount * Unsafe.SizeOf<GpuCullView>())
         );
         row.Clears = graph.GetBuffer(
             frame,
-            new BufferDescription("Kept sun map clears", KeptClearBytes, BufferUsages.Storage | BufferUsages.Indirect)
+            new BufferDescription(
+                CascadedShadowsResources.KeptSunMapClears,
+                KeptClearBytes,
+                BufferUsages.Storage | BufferUsages.Indirect
+            )
         );
         row.FirstKeptView = FirstKeptSunView;
 
@@ -456,7 +464,7 @@ public sealed class Renderer
         for (int slot = 0; slot < KeptSunViewCount; slot++)
         {
             int index = FirstKeptSunView + slot;
-            TextureDescription map = CasterDepth.CreateTarget(_mapNames[index], GetSunMapSize(index, false, true));
+            TextureDescription map = CasterDepth.CreateTarget(_maps[index], GetSunMapSize(index, false, true));
             if (keptFits.IsStale || graph.GetKept(frame, map, hasProxies).IsStale)
                 row.StaleKeptMaps |= 1u << slot;
         }
@@ -502,7 +510,7 @@ public sealed class Renderer
         CascadeView cascade = cascades.Views[index];
         GpuWorld world = input.World;
         DrawLists draws = input.Draws;
-        TextureDescription description = CasterDepth.CreateTarget(_mapNames[index], cascade.Size);
+        TextureDescription description = CasterDepth.CreateTarget(_maps[index], cascade.Size);
         map = cascade.IsKept
             ? graph.GetKept(frame, description, cascades.KeptMapsHaveProxies).Resource
             : graph.GetTexture(frame, description);
@@ -515,7 +523,7 @@ public sealed class Renderer
             World = world.Constants.Id,
             InstanceSlots = draws.Slots.Id,
         };
-        GpuBuffer drawConstants = graph.GetConstants(frame, _drawConstantNames[index], constants);
+        GpuBuffer drawConstants = graph.GetConstants(frame, _drawConstants[index], constants);
         if (frame.LacksResource)
             return false;
 
@@ -606,7 +614,7 @@ public sealed class Renderer
         /// </summary>
         public List<CascadeView> Views { get; } = [];
 
-        public List<GpuResource> Reads { get; } = [];
+        public List<Resource> Reads { get; } = [];
     }
 }
 

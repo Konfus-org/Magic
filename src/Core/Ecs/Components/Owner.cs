@@ -9,4 +9,4 @@ namespace Magic.Ecs.Components;
 /// It is the same in each run, so a save finds what changed in each entity that the files of a domain make. An entity
 /// made while the game runs has no owner.
 /// </remarks>
-public record struct Owner(Handle<Domain> Domain, Handle<Prefab> Prefab, int Index) : IComponent;
+public record struct Owner(AssetHandle<Domain> Domain, AssetHandle<Prefab> Prefab, int Index) : IComponent;

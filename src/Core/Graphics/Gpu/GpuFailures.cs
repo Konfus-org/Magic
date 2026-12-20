@@ -4,7 +4,7 @@ using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
 
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// What failed of an asset that a mesh draws, as <c>FailureKind</c> in <c>World/Failures.slang</c>. A param
@@ -26,7 +26,7 @@ internal enum FailureKind : byte
 /// <remarks>
 /// A row is made the first time that its failure is asked for, and the log gets one error for it then. Render thread.
 /// </remarks>
-internal sealed class GpuFailures(GpuResources gpu)
+internal sealed class GpuFailures(Resources gpu)
 {
     /// <summary>
     /// The bytes of a row, <c>GpuFailureBytes</c> in the shader.
@@ -86,7 +86,7 @@ internal sealed class GpuFailures(GpuResources gpu)
     {
         GpuBuffer table = gpu.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing("Failure table", _rows.Count, minBytes: 1024)
+            BufferDescription.CreateGrowing(Resources.Buffers.FailureTable, _rows.Count, minBytes: 1024)
         );
         if (table != Table)
             _isSent = false;

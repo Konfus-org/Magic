@@ -117,8 +117,8 @@ internal sealed partial class ShaderModules(Assets assets)
     /// </summary>
     private async Task<Result<Shader>> LoadShaderAsync(string path, CancellationToken cancel)
     {
-        Handle<Shader> handle = assets.Find<Shader>(path);
-        if (handle == Handle<Shader>.None)
+        AssetHandle<Shader> handle = assets.Find<Shader>(path);
+        if (handle == AssetHandle<Shader>.None)
             return Result.Failure($"there is no {path}.");
 
         Result<Shader> loaded = await assets.LoadAsync(handle, null, cancel).ConfigureAwait(false);

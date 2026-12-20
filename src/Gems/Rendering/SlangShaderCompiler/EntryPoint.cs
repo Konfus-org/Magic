@@ -10,10 +10,10 @@ namespace Magic.SlangShaderCompiler;
 /// </summary>
 public sealed class EntryPoint : Disposable, IGem
 {
-    public EntryPoint(App app, Assets assets, Caches caches, SlangShaderCompilerSettings settings)
+    public EntryPoint(App app, Assets assets, BuildCache buildCache, SlangShaderCompilerSettings settings)
     {
         Settings = settings;
-        ShaderCompiler = new ShaderCompiler(app, assets, caches, settings);
+        ShaderCompiler = new ShaderCompiler(app, assets, buildCache, settings);
         Track(ShaderCompiler);
     }
 

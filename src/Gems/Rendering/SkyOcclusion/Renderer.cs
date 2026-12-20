@@ -3,8 +3,8 @@ using System.Runtime.CompilerServices;
 using Magic.DeferredRendering;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -203,13 +203,18 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         DrawLists draws = input.Draws;
         int size = _settings.Size;
         TextureDescription depthMap = new(
-            "Sky occlusion depth",
+            SkyOcclusionResources.SkyOcclusionDepth,
             size,
             size,
             GpuFormat.D32Sfloat,
             TextureUsages.DepthTarget | TextureUsages.Sampled
         );
-        TextureDescription heightMap = new("Sky occlusion heights across", size, size, GpuFormat.R32Sfloat);
+        TextureDescription heightMap = new(
+            SkyOcclusionResources.SkyOcclusionHeightsAcross,
+            size,
+            size,
+            GpuFormat.R32Sfloat
+        );
 
         // The same maps as the views step got in this frame, so the map is stale here when that step gave its view. A
         // capture view gets the maps of its camera's view, which that view drew.
@@ -228,19 +233,28 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         {
             depth = graph.GetTexture(frame, depthMap);
             across = graph.GetTexture(frame, heightMap);
-            solidDepth = graph.GetTexture(frame, depthMap with { Name = "Sky occlusion solid depth" });
-            viewRow = graph.GetBuffer(frame, new BufferDescription("Sky occlusion view", Unsafe.SizeOf<GpuView>()));
+            solidDepth = graph.GetTexture(frame, depthMap with { Id = SkyOcclusionResources.SkyOcclusionSolidDepth });
+            viewRow = graph.GetBuffer(
+                frame,
+                new BufferDescription(SkyOcclusionResources.SkyOcclusionView, Unsafe.SizeOf<GpuView>())
+            );
             drawConstants = graph.GetBuffer(
                 frame,
-                new BufferDescription("Sky occlusion draw constants", Unsafe.SizeOf<DrawConstants>())
+                new BufferDescription(SkyOcclusionResources.SkyOcclusionDrawConstants, Unsafe.SizeOf<DrawConstants>())
             );
             blurConstants = graph.GetBuffer(
                 frame,
-                new BufferDescription("Sky occlusion blur constants", Unsafe.SizeOf<BlurHeightsConstants>())
+                new BufferDescription(
+                    SkyOcclusionResources.SkyOcclusionBlurConstants,
+                    Unsafe.SizeOf<BlurHeightsConstants>()
+                )
             );
             solidBlurConstants = graph.GetBuffer(
                 frame,
-                new BufferDescription("Sky occlusion solid blur constants", Unsafe.SizeOf<BlurHeightsConstants>())
+                new BufferDescription(
+                    SkyOcclusionResources.SkyOcclusionSolidBlurConstants,
+                    Unsafe.SizeOf<BlurHeightsConstants>()
+                )
             );
         }
         GpuTexture heights = maps.Heights;
@@ -254,7 +268,12 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         int screenHeight = (view.Size.Height + 1) / 2;
         GpuTexture screenVisibility = graph.GetTexture(
             frame,
-            new TextureDescription("Sky occlusion screen visibility", screenWidth, screenHeight, GpuFormat.R16G16Sfloat)
+            new TextureDescription(
+                SkyOcclusionResources.SkyOcclusionScreenVisibility,
+                screenWidth,
+                screenHeight,
+                GpuFormat.R16G16Sfloat
+            )
         );
         SkyOcclusionConstants occlusion = _metres with
         {
@@ -269,7 +288,11 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             HorizonsLast = horizonsLast.Id,
             ScreenVisibility = screenVisibility.Id,
         };
-        GpuBuffer occlusionConstants = graph.GetConstants(frame, "Sky occlusion constants", occlusion);
+        GpuBuffer occlusionConstants = graph.GetConstants(
+            frame,
+            SkyOcclusionResources.SkyOcclusionConstants,
+            occlusion
+        );
         ScreenVisibilityConstants screen = new()
         {
             View = view.Row.Id,
@@ -279,8 +302,8 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             Normal = gbuffer.Normal.Id,
             Layers = gbuffer.Layers.Id,
         };
-        GpuBuffer screenConstants = graph.GetConstants(frame, "Sky visibility constants", screen);
-        ReadOnlySpan<GpuResource> reads =
+        GpuBuffer screenConstants = graph.GetConstants(frame, SkyOcclusionResources.SkyVisibilityConstants, screen);
+        ReadOnlySpan<Resource> reads =
         [
             occlusionConstants,
             heights,
@@ -543,14 +566,19 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     private Maps GetMaps(in RenderFrame frame, RenderGraph graph, in DrawnMap map)
     {
         int size = _settings.Size;
-        TextureDescription heightMap = new("Sky occlusion heights", size, size, GpuFormat.R32Sfloat);
-        TextureDescription horizonMap = new("Sky occlusion horizons first", size, size, GpuFormat.R16G16B16A16Sfloat);
+        TextureDescription heightMap = new(SkyOcclusionResources.SkyOcclusionHeights, size, size, GpuFormat.R32Sfloat);
+        TextureDescription horizonMap = new(
+            SkyOcclusionResources.SkyOcclusionHorizonsFirst,
+            size,
+            size,
+            GpuFormat.R16G16B16A16Sfloat
+        );
         Kept<GpuTexture> heights = graph.GetKept(frame, heightMap, map);
         Kept<GpuTexture> solidHeights = graph.GetKept(
             frame,
             heightMap with
             {
-                Name = "Sky occlusion solid heights",
+                Id = SkyOcclusionResources.SkyOcclusionSolidHeights,
             },
             map
         );
@@ -558,7 +586,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             frame,
             heightMap with
             {
-                Name = "Sky occlusion raw solid heights",
+                Id = SkyOcclusionResources.SkyOcclusionRawSolidHeights,
             },
             map
         );
@@ -572,7 +600,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             frame,
             horizonMap with
             {
-                Name = "Sky occlusion horizons last",
+                Id = SkyOcclusionResources.SkyOcclusionHorizonsLast,
             },
             horizonKey
         );

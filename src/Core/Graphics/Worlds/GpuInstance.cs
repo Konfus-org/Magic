@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Graphics.Resources;
+using Magic.Graphics.Gpu;
 
 namespace Magic.Graphics.Worlds;
 

@@ -13,7 +13,7 @@ public sealed class MaterialSetTests
     [Fact]
     public void AnOverrideChangedEveryFrameKeepsTheStoreFlat()
     {
-        MaterialSet held = MaterialSet.Of(new MaterialInstance { Handle = new Handle<Material>(7) });
+        MaterialSet held = MaterialSet.Of(new MaterialInstance { Handle = new AssetHandle<Material>(7) });
         HashSet<int> renderers = [];
         int settled = 0;
         for (int frame = 0; frame < 100; frame++)
@@ -35,7 +35,7 @@ public sealed class MaterialSetTests
     [Fact]
     public void EqualSlotsAreOneSet()
     {
-        MaterialInstance stone = new() { Handle = new Handle<Material>(8) };
+        MaterialInstance stone = new() { Handle = new AssetHandle<Material>(8) };
 
         Assert.Equal(MaterialSet.Of(stone).Id, MaterialSet.Empty.With(0, stone).Id);
     }

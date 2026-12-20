@@ -39,7 +39,7 @@ public interface IAssetImporter<T>
     /// </summary>
     /// <remarks>
     /// Load what it is made from, such as the textures of a font's atlas or the prefabs that a prefab places, with
-    /// <see cref="Assets.LoadAsync{T}(Handle{T}, ulong, IProgress{LoadProgress}?, CancellationToken)"/>. Name the
+    /// <see cref="Assets.LoadAsync{T}(AssetHandle{T}, ulong, IProgress{LoadProgress}?, CancellationToken)"/>. Name the
     /// id of <paramref name="file"/> as the dependent, so the asset is made again when one of them changes. It runs on
     /// a worker thread, for several files at the same time.
     /// </remarks>

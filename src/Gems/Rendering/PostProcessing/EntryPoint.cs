@@ -1,6 +1,6 @@
 using System.Diagnostics.Metrics;
 using System.Linq;
-using Magic.Graphics.Resources;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Projects;

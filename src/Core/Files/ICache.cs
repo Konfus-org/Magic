@@ -5,7 +5,7 @@ namespace Magic.Files;
 
 /// <summary>
 /// Writes one type of cached thing and reads it back; the gem that makes the thing gives its own to
-/// <see cref="Caches"/>.
+/// <see cref="BuildCache"/>.
 /// </summary>
 /// <remarks>
 /// When an asset importer also implements it, Core caches what it imports by the asset's id and version. Only an

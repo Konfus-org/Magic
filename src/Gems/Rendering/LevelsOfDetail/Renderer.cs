@@ -5,8 +5,8 @@ using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
@@ -50,7 +50,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
     private readonly LevelsPreprocessor _preprocessor = new();
 
     private readonly ConcurrentQueue<(
-        Handle<Model> Model,
+        AssetHandle<Model> Model,
         int FirstMesh,
         uint Version,
         Result<ModelLevels> Levels
@@ -108,7 +108,11 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
 
         (GpuBuffer rows, bool isStale) = graph.GetKept(
             frame,
-            BufferDescription.CreateGrowing("Mesh levels", (long)_rows.Count * _rowBytes, minBytes: MinRowBytes)
+            BufferDescription.CreateGrowing(
+                LevelsOfDetailResources.MeshLevels,
+                (long)_rows.Count * _rowBytes,
+                minBytes: MinRowBytes
+            )
         );
         if (frame.LacksResource)
             return null;
@@ -130,7 +134,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
     }
 
     public async Task<Result<ImmutableArray<ExtraGeometry>>> LoadExtraGeometryAsync(
-        Handle<Model> model,
+        AssetHandle<Model> model,
         Model loaded,
         CancellationToken cancel
     )
@@ -148,7 +152,9 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
     private void TakeLoaded()
     {
         while (
-            _loaded.TryDequeue(out (Handle<Model> Model, int FirstMesh, uint Version, Result<ModelLevels> Levels) done)
+            _loaded.TryDequeue(
+                out (AssetHandle<Model> Model, int FirstMesh, uint Version, Result<ModelLevels> Levels) done
+            )
         )
         {
             if (done.Levels.Ok)
@@ -312,7 +318,7 @@ public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IE
         return true;
     }
 
-    private async Task LoadAsync(Handle<Model> model, int firstMesh, uint version) =>
+    private async Task LoadAsync(AssetHandle<Model> model, int firstMesh, uint version) =>
         _loaded.Enqueue(
             (
                 model,

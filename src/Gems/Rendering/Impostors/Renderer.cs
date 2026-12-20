@@ -5,8 +5,8 @@ using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -120,7 +120,7 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
     /// <summary>
     /// The atlases of this frame, which each pass that draws an impostor reads.
     /// </summary>
-    private readonly List<GpuResource> _reads = [];
+    private readonly List<Resource> _reads = [];
 
     /// <summary>
     /// The impostor draw of each opaque and masked batch of one list of a view.
@@ -220,7 +220,7 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
         Kept<GpuBuffer> keptTable = graph.GetKept(
             frame,
             BufferDescription.CreateGrowing(
-                "Impostor table",
+                ImpostorsResources.ImpostorTable,
                 (long)meshCount * Unsafe.SizeOf<GpuImpostor>(),
                 minBytes: 64 * Unsafe.SizeOf<GpuImpostor>()
             ),
@@ -228,7 +228,7 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
         );
         Kept<GpuBuffer> keptTexels = graph.GetKept(
             frame,
-            BufferDescription.CreateGrowing("Impostor texels", (long)meshCount * sizeof(float)),
+            BufferDescription.CreateGrowing(ImpostorsResources.ImpostorTexels, (long)meshCount * sizeof(float)),
             _rowsVersion
         );
         if (frame.LacksResource)
@@ -266,7 +266,7 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
         GpuWorld world = input.World;
         DrawLists draws = input.Draws;
         MeshProxies impostors = input.Impostors;
-        ReadOnlySpan<GpuResource> reads =
+        ReadOnlySpan<Resource> reads =
         [
             gbuffer.Constants,
             gbuffer.View.Row,
@@ -304,9 +304,9 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
     /// Creates the description of one atlas of <paramref name="format"/>. It is linear, as the mips are averaged in a
     /// compute pass, which cannot write an sRGB texture.
     /// </summary>
-    private static TextureDescription CreateAtlasDescription(string name, GpuFormat format) =>
+    private static TextureDescription CreateAtlasDescription(ResourceHandle<GpuTexture> id, GpuFormat format) =>
         new(
-            name,
+            id,
             AtlasTexels,
             AtlasTexels,
             format,
@@ -318,8 +318,8 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
     /// Creates the description of one block compressed atlas of <paramref name="format"/>, which the bake fills level
     /// by level from the blocks that it encodes.
     /// </summary>
-    private static TextureDescription CreateCompressedDescription(string name, GpuFormat format) =>
-        new(name, AtlasTexels, AtlasTexels, format, TextureUsages.Sampled | TextureUsages.CopyDestination, GetLevels());
+    private static TextureDescription CreateCompressedDescription(ResourceHandle<GpuTexture> id, GpuFormat format) =>
+        new(id, AtlasTexels, AtlasTexels, format, TextureUsages.Sampled | TextureUsages.CopyDestination, GetLevels());
 
     /// <summary>
     /// Gets the atlases of <paramref name="descriptions"/>: the same ones while each frame asks for them. They
@@ -366,7 +366,11 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
 
         GpuBuffer blocksBuffer = graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing($"Impostor blocks {target.Id}", total, BufferUsages.Storage)
+            BufferDescription.CreateGrowing(
+                new ResourceHandle<GpuBuffer>($"Impostor blocks {target.Id}"),
+                total,
+                BufferUsages.Storage
+            )
         );
         if (frame.LacksResource)
             return;
@@ -457,10 +461,19 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
             WorldMesh loaded = world.MeshList.Span[mesh];
             string name = $"{loaded.Version}.{loaded.Index}";
             AtlasDescriptions descriptions = new(
-                CreateCompressedDescription($"Impostor albedo {name}", GpuFormat.Bc3Unorm),
-                CreateCompressedDescription($"Impostor normal {name}", GpuFormat.Bc5Unorm),
-                CreateCompressedDescription($"Impostor depth {name}", GpuFormat.Bc4Unorm),
-                CreateCompressedDescription($"Impostor ORM {name}", GpuFormat.Bc5Unorm)
+                CreateCompressedDescription(
+                    new ResourceHandle<GpuTexture>($"Impostor albedo {name}"),
+                    GpuFormat.Bc3Unorm
+                ),
+                CreateCompressedDescription(
+                    new ResourceHandle<GpuTexture>($"Impostor normal {name}"),
+                    GpuFormat.Bc5Unorm
+                ),
+                CreateCompressedDescription(
+                    new ResourceHandle<GpuTexture>($"Impostor depth {name}"),
+                    GpuFormat.Bc4Unorm
+                ),
+                CreateCompressedDescription(new ResourceHandle<GpuTexture>($"Impostor ORM {name}"), GpuFormat.Bc5Unorm)
             );
             Atlases atlases = GetAtlases(frame, graph, descriptions);
             Bake(frame, graph, world, loaded, use, pixel, atlases);
@@ -502,20 +515,20 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
         // The bake and its mips go into atlases of the frame, which the compression turns into the atlases that stay.
         GpuTexture sourceAlbedo = graph.GetTexture(
             frame,
-            CreateAtlasDescription("Impostor bake albedo", GpuFormat.R8G8B8A8Unorm)
+            CreateAtlasDescription(ImpostorsResources.ImpostorBakeAlbedo, GpuFormat.R8G8B8A8Unorm)
         );
         GpuTexture sourceNormalDepth = graph.GetTexture(
             frame,
-            CreateAtlasDescription("Impostor bake normal depth", GpuFormat.R8G8B8A8Unorm)
+            CreateAtlasDescription(ImpostorsResources.ImpostorBakeNormalDepth, GpuFormat.R8G8B8A8Unorm)
         );
         GpuTexture sourceOrm = graph.GetTexture(
             frame,
-            CreateAtlasDescription("Impostor bake ORM", GpuFormat.R8G8Unorm)
+            CreateAtlasDescription(ImpostorsResources.ImpostorBakeOrm, GpuFormat.R8G8Unorm)
         );
         GpuTexture depth = graph.GetTexture(
             frame,
             new TextureDescription(
-                "Impostor bake depth",
+                ImpostorsResources.ImpostorBakeDepth,
                 AtlasTexels,
                 AtlasTexels,
                 GpuFormat.D32Sfloat,
@@ -532,7 +545,7 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
             exposure: 1,
             frameCount: 0
         );
-        GpuBuffer viewRow = graph.GetConstants(frame, "Impostor bake view", view);
+        GpuBuffer viewRow = graph.GetConstants(frame, ImpostorsResources.ImpostorBakeView, view);
         BakeImpostorConstants row = new()
         {
             View = viewRow.Id,
@@ -540,7 +553,7 @@ public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxie
             Instance = (uint)use.FirstInstance,
             Frames = Frames,
         };
-        GpuBuffer constants = graph.GetConstants(frame, "Impostor bake constants", row);
+        GpuBuffer constants = graph.GetConstants(frame, ImpostorsResources.ImpostorBakeConstants, row);
         if (frame.LacksResource)
             return;
 

@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using Magic.Graphics.Resources;
+using Magic.Graphics.Gpu;
 using Magic.Media;
 using Magic.Utils;
 

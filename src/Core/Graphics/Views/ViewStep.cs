@@ -3,8 +3,8 @@ using System.Numerics;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 
@@ -18,7 +18,7 @@ namespace Magic.Graphics.Views;
 /// once for each view, which makes the <see cref="RenderView"/>. The steps run on the render thread. Core makes it when
 /// a gem provides the GPU.
 /// </remarks>
-internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSettings settings)
+internal sealed class ViewStep(Resources gpu, GpuTextures textures, ViewSettings settings)
     : IRender<ViewsInputs, RenderViews>,
         IRender<ViewInputs, RenderView>
 {
@@ -67,7 +67,7 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
         GpuTexture depth = gpu.GetTransientTexture(
             frame,
             new TextureDescription(
-                "Depth",
+                Resources.Textures.Depth,
                 size.Width,
                 size.Height,
                 GpuFormat.D32Sfloat,
@@ -128,7 +128,7 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             IsLightView = 0,
         };
         _histories[frame.View] = current;
-        GpuBuffer view = gpu.GetConstants(frame, "View", row);
+        GpuBuffer view = gpu.GetConstants(frame, Resources.Constants.View, row);
         if (frame.LacksResource)
             return null;
 
@@ -321,7 +321,7 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
 
     /// <summary>
     /// What a view keeps from its last frame: its size, its camera, whether it was a capture view, its matrices for the
-    /// motion, and the frame that it drew in, as <see cref="GpuResources.Frame"/> counts it.
+    /// motion, and the frame that it drew in, as <see cref="Resources.Frame"/> counts it.
     /// </summary>
     private readonly record struct ViewHistory(
         Size Size,

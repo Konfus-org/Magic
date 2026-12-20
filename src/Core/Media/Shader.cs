@@ -35,7 +35,7 @@ public sealed class Shader : IAsset<Shader>
         if (slash > 0)
         {
             string inShaders = $"{name[..slash]}/{ShadersFolder}/{name[(slash + 1)..]}{Extension}";
-            if (assets.Find<Shader>(inShaders) != Handle<Shader>.None)
+            if (assets.Find<Shader>(inShaders) != AssetHandle<Shader>.None)
                 return inShaders;
         }
 

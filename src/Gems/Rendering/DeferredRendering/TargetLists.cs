@@ -10,13 +10,13 @@ namespace Magic.DeferredRendering;
 /// <remarks>
 /// The GPU provider gives a transient texture one heap id for each frame in flight, so the list of a pass comes back
 /// every few frames. A list that no pass asked for in <see cref="UnusedFrames"/> frames is dropped, as Core destroys a
-/// named resource that no frame asked for in as many frames (<c>GpuResources.UnusedFrames</c>). Render thread.
+/// named resource that no frame asked for in as many frames (<c>Resources.UnusedFrames</c>). Render thread.
 /// </remarks>
 internal sealed class TargetLists
 {
     /// <summary>
     /// The frames after which a list that no pass asked for is dropped: the twin of <c>UnusedFrames</c> in Core's
-    /// <c>GpuResources</c>.
+    /// <c>Resources</c>.
     /// </summary>
     private const uint UnusedFrames = 3;
 

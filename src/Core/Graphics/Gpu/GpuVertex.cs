@@ -2,7 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Media;
 
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// A vertex as the vertex pool holds it, 24 bytes where <see cref="Vertex"/> has 52. The twin of <c>GpuVertex</c> in

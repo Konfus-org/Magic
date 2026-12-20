@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// The twin of <c>GpuMaterialProperties</c> in <c>Surface/MaterialSurface.slang</c>: the alpha mode, the cutoff

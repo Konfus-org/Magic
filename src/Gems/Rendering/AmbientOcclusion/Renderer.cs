@@ -2,9 +2,9 @@ using System.Drawing;
 using System.Numerics;
 using Magic.DeferredRendering;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -152,7 +152,7 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
         GpuTexture depths = graph.GetTexture(
             frame,
             new TextureDescription(
-                "CACAO deinterleaved depths",
+                AmbientOcclusionResources.CacaoDeinterleavedDepths,
                 stride.Width * 2,
                 stride.Height * 2,
                 GpuFormat.R32Sfloat,
@@ -161,15 +161,30 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
         );
         GpuTexture ping = graph.GetTexture(
             frame,
-            new TextureDescription("CACAO SSAO ping", stride.Width * 2, stride.Height * 2, GpuFormat.R16G16Unorm)
+            new TextureDescription(
+                AmbientOcclusionResources.CacaoSsaoPing,
+                stride.Width * 2,
+                stride.Height * 2,
+                GpuFormat.R16G16Unorm
+            )
         );
         GpuTexture pong = graph.GetTexture(
             frame,
-            new TextureDescription("CACAO SSAO pong", stride.Width * 2, stride.Height * 2, GpuFormat.R16G16Unorm)
+            new TextureDescription(
+                AmbientOcclusionResources.CacaoSsaoPong,
+                stride.Width * 2,
+                stride.Height * 2,
+                GpuFormat.R16G16Unorm
+            )
         );
         GpuTexture output = graph.GetTexture(
             frame,
-            new TextureDescription("Ambient occlusion", half.Width, half.Height, GpuFormat.R8Unorm)
+            new TextureDescription(
+                AmbientOcclusionResources.AmbientOcclusion,
+                half.Width,
+                half.Height,
+                GpuFormat.R8Unorm
+            )
         );
         CacaoConstants row = CreateConstants(view.Matrices.ClipFromView) with
         {
@@ -203,8 +218,12 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
             OcclusionHeight = (uint)half.Height,
             SurfaceOcclusion = surfaceOcclusion,
         };
-        GpuBuffer passConstants = graph.GetConstants(frame, "CACAO constants", row);
-        GpuBuffer occlusionConstants = graph.GetConstants(frame, "Surface occlusion constants", occlusion);
+        GpuBuffer passConstants = graph.GetConstants(frame, AmbientOcclusionResources.CacaoConstants, row);
+        GpuBuffer occlusionConstants = graph.GetConstants(
+            frame,
+            AmbientOcclusionResources.SurfaceOcclusionConstants,
+            occlusion
+        );
         if (frame.LacksResource)
             return;
 

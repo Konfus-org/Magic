@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
@@ -65,7 +65,7 @@ internal sealed class Transparency(Assets assets)
         ShaderStage.Vertex
     );
 
-    private readonly Handle<Shader> _module = assets.Find<Shader>("DeferredRendering/Transparency.slang");
+    private readonly AssetHandle<Shader> _module = assets.Find<Shader>("DeferredRendering/Transparency.slang");
 
     private readonly ShaderEntry _resolve = ShaderEntry.Create(
         assets,
@@ -156,30 +156,40 @@ internal sealed class Transparency(Assets assets)
         // frames in which the view made no list and the heads were given back, hold no zeros: the list clears them.
         Kept<GpuBuffer> keptHeads = graph.GetKept(
             frame,
-            new BufferDescription("Transparency heads", pixels * 4),
+            new BufferDescription(DeferredRenderingResources.TransparencyHeads, pixels * 4),
             view.Size
         );
         GpuBuffer heads = keptHeads.Resource;
         GpuBuffer rows = graph.GetBuffer(
             frame,
-            new BufferDescription("Transparency rows", pixels * RowsPerPixel * RowBytes)
+            new BufferDescription(DeferredRenderingResources.TransparencyRows, pixels * RowsPerPixel * RowBytes)
         );
         GpuBuffer counters = graph.GetBuffer(
             frame,
-            new BufferDescription("Transparency counters", 16, BufferUsages.Storage | BufferUsages.Readback)
+            new BufferDescription(
+                DeferredRenderingResources.TransparencyCounters,
+                16,
+                BufferUsages.Storage | BufferUsages.Readback
+            )
         );
-        GpuBuffer tileCounts = graph.GetBuffer(frame, new BufferDescription("Transparency tile counts", tiles * 4L));
+        GpuBuffer tileCounts = graph.GetBuffer(
+            frame,
+            new BufferDescription(DeferredRenderingResources.TransparencyTileCounts, tiles * 4L)
+        );
         GpuBuffer tileList = graph.GetBuffer(
             frame,
             new BufferDescription(
-                "Transparency tiles",
+                DeferredRenderingResources.TransparencyTiles,
                 TilesStart + (tiles * 4L * SurfaceImages.TransparentLayers),
                 BufferUsages.Storage | BufferUsages.Indirect
             )
         );
         GpuBuffer layers = graph.GetBuffer(
             frame,
-            new BufferDescription("Transparency layers", pixels * SurfaceImages.TransparentLayers * 4)
+            new BufferDescription(
+                DeferredRenderingResources.TransparencyLayers,
+                pixels * SurfaceImages.TransparentLayers * 4
+            )
         );
         TransparencyConstants row = new()
         {
@@ -194,7 +204,7 @@ internal sealed class Transparency(Assets assets)
             Tiles = tileList.Id,
             Layers = layers.Id,
         };
-        GpuBuffer listConstants = graph.GetConstants(frame, "Transparency constants", row);
+        GpuBuffer listConstants = graph.GetConstants(frame, DeferredRenderingResources.TransparencyConstants, row);
         graph.Upload(
             tileList,
             [new UInt4(0, 1, 1, 0), new UInt4(6, 0, 0, 0), new UInt4(6, 0, 0, 0), new UInt4(0, 1, 1, 0)]
@@ -288,7 +298,7 @@ internal sealed class Transparency(Assets assets)
         GpuTexture background = graph.GetTexture(
             frame,
             new TextureDescription(
-                "Transmission background",
+                DeferredRenderingResources.TransmissionBackground,
                 view.Size.Width,
                 view.Size.Height,
                 GpuFormat.R16G16B16A16Sfloat,
@@ -299,7 +309,7 @@ internal sealed class Transparency(Assets assets)
         constants.TransmissionBackground = background.Id;
         constants.TransmissionDepth = gbuffer.Depth.Id;
         constants.TransmissionSampler = graph.GetSampler(frame, Samplers.TrilinearClamp).Id;
-        GpuBuffer buffer = graph.GetConstants(frame, "Layer constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.LayerConstants, constants);
         if (frame.LacksResource)
             return;
 

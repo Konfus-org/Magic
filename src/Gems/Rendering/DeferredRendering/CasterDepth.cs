@@ -57,8 +57,8 @@ public sealed class CasterDepth(Assets assets)
     /// The description of a square depth target of <paramref name="size"/> texels on an edge, which <see cref="Draw"/>
     /// draws into and a shadow pass samples.
     /// </summary>
-    public static TextureDescription CreateTarget(string name, int size) =>
-        new(name, size, size, GpuFormat.D32Sfloat, TextureUsages.DepthTarget | TextureUsages.Sampled);
+    public static TextureDescription CreateTarget(ResourceHandle<GpuTexture> id, int size) =>
+        new(id, size, size, GpuFormat.D32Sfloat, TextureUsages.DepthTarget | TextureUsages.Sampled);
 
     /// <summary>
     /// Finds each batch of <paramref name="world"/> whose depth shader failed, and tells <paramref name="frame"/> that it
@@ -116,7 +116,7 @@ public sealed class CasterDepth(Assets assets)
         bool isTargetCleared
     )
     {
-        ReadOnlySpan<GpuResource> reads = [drawConstants, viewRow, draws.Slots];
+        ReadOnlySpan<Resource> reads = [drawConstants, viewRow, draws.Slots];
         GpuConstants header = new(drawConstants.Id);
         ReadOnlySpan<DrawBatch> batches = world.Batches.Span;
         bool isCleared = isTargetCleared;

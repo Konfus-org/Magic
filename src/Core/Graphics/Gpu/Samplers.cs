@@ -1,7 +1,7 @@
 using Magic.Graphics.Api;
 using Magic.Media;
 
-namespace Magic.Graphics.Resources;
+namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// The samplers that the passes of the rendering gems share. Each reads past a texture's edge as the edge.

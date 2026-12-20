@@ -17,7 +17,7 @@ public readonly ref struct ComputePass
 
     internal ComputePass(RenderGraph graph) => _graph = graph;
 
-    public ComputePass Reads(params ReadOnlySpan<GpuResource> resources) => Use(resources, GpuAccess.ShaderRead);
+    public ComputePass Reads(params ReadOnlySpan<Resource> resources) => Use(resources, GpuAccess.ShaderRead);
 
     public ComputePass Reads(GpuTexture texture, int level)
     {
@@ -37,7 +37,7 @@ public readonly ref struct ComputePass
         return this;
     }
 
-    public ComputePass Writes(params ReadOnlySpan<GpuResource> resources) => Use(resources, GpuAccess.ShaderWrite);
+    public ComputePass Writes(params ReadOnlySpan<Resource> resources) => Use(resources, GpuAccess.ShaderWrite);
 
     /// <summary>
     /// Declares that the pass writes <paramref name="image"/>, from <see cref="RenderGraph.Write"/>. None declares
@@ -107,7 +107,7 @@ public readonly ref struct ComputePass
         _graph.EndPass();
     }
 
-    private ComputePass Use(scoped ReadOnlySpan<GpuResource> resources, GpuAccess access)
+    private ComputePass Use(scoped ReadOnlySpan<Resource> resources, GpuAccess access)
     {
         _graph.Use(resources, access);
 

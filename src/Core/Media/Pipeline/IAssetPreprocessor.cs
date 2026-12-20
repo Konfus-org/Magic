@@ -8,7 +8,7 @@ namespace Magic.Media.Pipeline;
 /// <remarks>
 /// A gem registers one with <see cref="Assets"/> for as long as it runs. <see cref="Assets"/> runs each
 /// preprocessor of a type on what the importer made, before the load returns and again each time the asset is made
-/// again. It keeps the result in <see cref="Caches"/> under the asset's id and version, where the gem reads it.
+/// again. It keeps the result in <see cref="BuildCache"/> under the asset's id and version, where the gem reads it.
 /// </remarks>
 public interface IAssetPreprocessor<T, TMade> : ICache<TMade>
     where T : IAsset<T>

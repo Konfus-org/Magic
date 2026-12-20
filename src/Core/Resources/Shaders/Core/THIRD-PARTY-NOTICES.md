@@ -74,7 +74,7 @@ SOFTWARE.
 
 ## meshoptimizer
 
-The vertex that the vertex pool holds (`GpuVertex.cs` in Core's `Graphics/Resources`, and its unpacking in
+The vertex that the vertex pool holds (`GpuVertex.cs` in Core's `Graphics/Gpu`, and its unpacking in
 `World/World.slang`) is quantized as meshoptimizer does it (https://github.com/zeux/meshoptimizer, tag `v1.3`, commit
 9e1f07b159d3cb777f1c67ed31fc11fd117986f4): `meshopt_encodeFilterOct` in `src/vertexfilter.cpp` with 16 bits for the
 normal and the tangent, `decodeFilterOct` in the same file for the decode, and `meshopt_quantizeUnorm` and

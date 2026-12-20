@@ -4,8 +4,8 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Resources;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
@@ -90,7 +90,7 @@ public sealed class Renderer : IRender
         GpuBuffer vertices = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
-                "Debug UI vertices",
+                ImGuiDebugUIResources.DebugUIVertices,
                 MemoryMarshal.AsBytes(vertexRows).Length,
                 minBytes: MinBufferBytes
             )
@@ -98,7 +98,7 @@ public sealed class Renderer : IRender
         GpuBuffer indices = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
-                "Debug UI indices",
+                ImGuiDebugUIResources.DebugUIIndices,
                 indexRows.Length * sizeof(uint),
                 BufferUsages.Index,
                 MinBufferBytes
@@ -107,7 +107,7 @@ public sealed class Renderer : IRender
         TextureDescription size = graph.GetDescription(target);
         GpuBuffer constants = graph.GetConstants(
             frame,
-            "Debug UI constants",
+            ImGuiDebugUIResources.DebugUIConstants,
             new DrawDebugUIConstants
             {
                 InverseSize = new Vector2(1f / size.Width, 1f / size.Height),
@@ -234,7 +234,7 @@ public sealed class Renderer : IRender
     private bool FillTexture(in RenderFrame frame, RenderGraph graph, in DebugUITextureChange change, byte[] pixels)
     {
         TextureDescription description = new(
-            $"Debug UI texture {change.Texture}",
+            new ResourceHandle<GpuTexture>($"Debug UI texture {change.Texture}"),
             change.Width,
             change.Height,
             GpuFormat.R8G8B8A8Unorm,

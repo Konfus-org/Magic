@@ -64,7 +64,7 @@ internal sealed class SunShadows(Assets assets)
             DirectionalVisibility = directionalVisibility,
             ScreenSpaceShadow = screenSpace.Id,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, "Sun shadows constants", constants);
+        GpuBuffer buffer = graph.GetConstants(frame, CascadedShadowsResources.SunShadowsConstants, constants);
         if (frame.LacksResource)
             return;
 

@@ -58,7 +58,7 @@ public record struct CameraTarget
     /// <summary>
     /// A render texture to draw into, whole; none draws into the window.
     /// </summary>
-    public Handle<RenderTexture> Texture;
+    public AssetHandle<RenderTexture> Texture;
 
     /// <summary>
     /// The part of the window to draw into.
@@ -68,7 +68,7 @@ public record struct CameraTarget
     /// </remarks>
     public ScreenSection Section;
 
-    public readonly bool IsWindow => Texture == Handle<RenderTexture>.None;
+    public readonly bool IsWindow => Texture == AssetHandle<RenderTexture>.None;
 
     /// <summary>
     /// The pixels that the <see cref="Section"/> covers of a window of the size <paramref name="window"/>, from its top
