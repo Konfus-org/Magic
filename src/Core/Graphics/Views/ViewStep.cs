@@ -7,6 +7,7 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Resources;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
+using Magic.Media;
 
 namespace Magic.Graphics.Views;
 
@@ -82,36 +83,20 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
         // when its index was another camera's, whose history the views step forgot.
         bool isReset = history.Size != size || !gpu.IsFrameBefore(history.Frame);
         ViewMatrices matrices = target.GetMatrices(size, jitter);
-        // The jitter moves the projection by its pixels, right and down for a positive offset. With row vectors, the
-        // third row multiplies the view z, which is the clip w: so this moves the NDC.
-        Matrix4x4 clipFromView = matrices.ClipFromView;
-        clipFromView.M31 += 2 * jitter.X / size.Width;
-        clipFromView.M32 -= 2 * jitter.Y / size.Height;
-        Matrix4x4 clipFromWorld = matrices.ViewFromWorld * clipFromView;
-        Matrix4x4 unjitteredClipFromWorld = matrices.ClipFromWorld;
-        Matrix4x4.Invert(clipFromWorld, out Matrix4x4 worldFromClip);
-        Matrix4x4.Invert(clipFromView, out Matrix4x4 viewFromClip);
-        ViewHistory current = new(
-            size,
-            target.Entity,
-            isCapture,
-            matrices.ViewFromWorld,
-            clipFromWorld,
-            unjitteredClipFromWorld,
-            clipFromView,
-            gpu.Frame
-        );
-        ViewHistory previous = isReset ? current : history;
+        ViewMotion motion = GetMotion(matrices, size);
+        Matrix4x4.Invert(motion.ClipFromWorld, out Matrix4x4 worldFromClip);
+        Matrix4x4.Invert(motion.ClipFromView, out Matrix4x4 viewFromClip);
+        ViewMotion previous = isReset ? motion : history.Motion;
         // Bevy's Exposure::exposure: what the light is multiplied by at the EV100.
         float exposure = MathF.Pow(2, -settings.Ev100) / 1.2f;
         GpuView row = new()
         {
-            ClipFromWorld = clipFromWorld,
-            UnjitteredClipFromWorld = unjitteredClipFromWorld,
+            ClipFromWorld = motion.ClipFromWorld,
+            UnjitteredClipFromWorld = motion.UnjitteredClipFromWorld,
             WorldFromClip = worldFromClip,
             WorldFromView = matrices.WorldFromView,
             ViewFromWorld = matrices.ViewFromWorld,
-            ClipFromView = clipFromView,
+            ClipFromView = motion.ClipFromView,
             ViewFromClip = viewFromClip,
             PreviousViewFromWorld = previous.ViewFromWorld,
             PreviousClipFromWorld = previous.ClipFromWorld,
@@ -125,7 +110,7 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             MipBias = mipBias,
             FrameCount = frameCount,
         };
-        _histories[frame.View] = current;
+        _histories[frame.View] = new ViewHistory(size, target.Entity, isCapture, motion, gpu.Frame);
         GpuBuffer view = gpu.GetConstants(frame, "View", row);
         if (frame.LacksResource)
             return null;
@@ -135,7 +120,7 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             Index = frame.View,
             Section = target.Section,
             RenderTexture = target.RenderTexture,
-            Target = target.Camera.Target.Texture,
+            Target = target.Target,
             Size = size,
             OutputSize = target.Size,
             Row = view,
@@ -187,16 +172,10 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
 
             (GpuTexture texture, TextureDescription description) = textures.GetRenderTarget(camera.Target.Texture);
             if (!texture.IsNone)
-                _views.Add(
-                    new ViewTarget(
-                        entity,
-                        transform,
-                        camera,
-                        new Size(description.Width, description.Height),
-                        texture,
-                        default
-                    )
-                );
+            {
+                Size size = new(description.Width, description.Height);
+                _views.Add(ViewTarget.OfCamera(entity, transform, camera, size, texture, default));
+            }
         }
 
         int windowViews = 0;
@@ -208,23 +187,15 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
                     continue;
 
                 Rectangle section = camera.Target.GetWindowPart(window);
-                _views.Add(new ViewTarget(entity, transform, camera, section.Size, GpuTexture.None, section));
+                _views.Add(ViewTarget.OfCamera(entity, transform, camera, section.Size, GpuTexture.None, section));
                 windowViews++;
             }
         }
 
         if (windowViews == 0)
         {
-            _views.Add(
-                new ViewTarget(
-                    default,
-                    new Transform(),
-                    new Camera(),
-                    window,
-                    GpuTexture.None,
-                    new Rectangle(Point.Empty, window)
-                )
-            );
+            Rectangle full = new(Point.Empty, window);
+            _views.Add(ViewTarget.OfCamera(default, new Transform(), new Camera(), window, GpuTexture.None, full));
         }
     }
 
@@ -245,10 +216,19 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
             if (capture.OfView >= _histories.Count || _histories[capture.OfView].Entity != owner.Entity)
                 continue;
 
-            Transform transform = new() { Position = capture.Position, Rotation = capture.Rotation };
-            Camera camera = new() { FieldOfView = capture.FieldOfView, Near = owner.Camera.Near };
             _views.Add(
-                new ViewTarget(owner.Entity, transform, camera, capture.Size, GpuTexture.None, default, capture.OfView)
+                new ViewTarget(
+                    owner.Entity,
+                    capture.Position,
+                    capture.Rotation,
+                    capture.FieldOfView,
+                    owner.Near,
+                    capture.Size,
+                    GpuTexture.None,
+                    default,
+                    default,
+                    capture.OfView
+                )
             );
         }
     }
@@ -277,43 +257,87 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
     }
 
     /// <summary>
-    /// A view of the frame as the views step found it: its camera and the entity of that camera, the size it goes out
-    /// at, its render texture or its part of the window, and for a capture view the camera's view whose shadows and
-    /// light it uses. A capture view has the entity of that view's camera.
+    /// The matrices that move with the jitter, and those that a view keeps for its next frame's motion.
     /// </summary>
+    /// <remarks>
+    /// The jitter moves the projection by its pixels, right and down for a positive offset. With row vectors, the third
+    /// row multiplies the view z, which is the clip w: so this moves the NDC.
+    /// </remarks>
+    private static ViewMotion GetMotion(in ViewMatrices matrices, Size size)
+    {
+        Matrix4x4 clipFromView = matrices.ClipFromView;
+        clipFromView.M31 += 2 * matrices.Jitter.X / size.Width;
+        clipFromView.M32 -= 2 * matrices.Jitter.Y / size.Height;
+
+        return new ViewMotion(
+            matrices.ViewFromWorld,
+            matrices.ViewFromWorld * clipFromView,
+            matrices.ClipFromWorld,
+            clipFromView
+        );
+    }
+
+    /// <summary>
+    /// A view of the frame as the views step found it: the entity of its camera, where it stands, how it is turned
+    /// and its lens, the size it goes out at, its render texture or its part of the window, and for a capture view the
+    /// camera's view whose shadows and light it uses. A capture view has the entity of that view's camera.
+    /// </summary>
+    /// <param name="FieldOfView">The vertical field of view, in degrees.</param>
+    /// <param name="Target">The render texture asset of the camera, or none.</param>
     private readonly record struct ViewTarget(
         Entity Entity,
-        Transform Transform,
-        Camera Camera,
+        Vector3 Position,
+        Quaternion Rotation,
+        float FieldOfView,
+        float Near,
         Size Size,
         GpuTexture RenderTexture,
         Rectangle Section,
+        Handle<RenderTexture> Target,
         int? CaptureOf = null
     )
     {
+        public static ViewTarget OfCamera(
+            Entity entity,
+            Transform transform,
+            Camera camera,
+            Size size,
+            GpuTexture renderTexture,
+            Rectangle section
+        ) =>
+            new(
+                entity,
+                transform.Position,
+                transform.Rotation,
+                camera.FieldOfView,
+                camera.Near,
+                size,
+                renderTexture,
+                section,
+                camera.Target.Texture
+            );
+
         public ViewMatrices GetMatrices(Size size, Vector2 jitter)
         {
             // The camera looks along its +Z, without scale.
-            Matrix4x4 worldFromCamera =
-                Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(Transform.Rotation))
-                * Matrix4x4.CreateTranslation(Transform.Position);
-            Matrix4x4.Invert(worldFromCamera, out Matrix4x4 viewFromWorld);
-            Matrix4x4.Invert(viewFromWorld, out Matrix4x4 worldFromView);
+            Matrix4x4 worldFromView =
+                Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(Rotation)) * Matrix4x4.CreateTranslation(Position);
+            Matrix4x4.Invert(worldFromView, out Matrix4x4 viewFromWorld);
 
             // Bevy's perspective_infinite_reverse_rh turned to Magic's left-handed space, with row vectors: depth is
             // 1 at the near plane and 0 at infinity.
-            float fieldOfView = Camera.FieldOfView * (MathF.PI / 180);
+            float fieldOfView = FieldOfView * (MathF.PI / 180);
             float f = 1 / MathF.Tan(fieldOfView * 0.5f);
             float aspect = size.Width / (float)size.Height;
-            Matrix4x4 clipFromView = new(f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, 0, 1, 0, 0, Camera.Near, 0);
+            Matrix4x4 clipFromView = new(f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, 0, 1, 0, 0, Near, 0);
 
             return new ViewMatrices(
                 viewFromWorld,
                 worldFromView,
                 clipFromView,
                 viewFromWorld * clipFromView,
-                Transform.Position,
-                Camera.Near,
+                Position,
+                Near,
                 fieldOfView,
                 jitter
             );
@@ -321,19 +345,20 @@ internal sealed class ViewStep(GpuResources gpu, GpuTextures textures, ViewSetti
     }
 
     /// <summary>
-    /// What a view keeps from its last frame: its size, its camera, whether it was a capture view, its matrices for the
-    /// motion, and the frame that it drew in, as <see cref="GpuResources.Frame"/> counts it.
+    /// The matrices of a view that its next frame reads for the motion, with the jitter where the name has none.
     /// </summary>
-    private readonly record struct ViewHistory(
-        Size Size,
-        Entity Entity,
-        bool IsCapture,
+    private readonly record struct ViewMotion(
         Matrix4x4 ViewFromWorld,
         Matrix4x4 ClipFromWorld,
         Matrix4x4 UnjitteredClipFromWorld,
-        Matrix4x4 ClipFromView,
-        ulong Frame
+        Matrix4x4 ClipFromView
     );
+
+    /// <summary>
+    /// What a view keeps from its last frame: its size, its camera, whether it was a capture view, its matrices for the
+    /// motion, and the frame that it drew in, as <see cref="GpuResources.Frame"/> counts it.
+    /// </summary>
+    private readonly record struct ViewHistory(Size Size, Entity Entity, bool IsCapture, ViewMotion Motion, ulong Frame);
 }
 
 /// <summary>
