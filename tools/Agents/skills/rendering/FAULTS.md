@@ -11,7 +11,7 @@ How to read the table:
   ([Debug views and stage settings](VALUES.md#debug-views-and-stage-settings)). It is not a proof. Prove the cause
   with a run before you fix it.
 - A view name, such as `cabin-room`, is a view of [VALUES.md](VALUES.md#views). `side.png`, `ratio.png`, `flip.png`
-  and the crops are files of a run ([Reference views](../../DEBUGGING.md#reference-views)).
+  and the crops are files of a run ([Reference views](../../../../docs/DEBUGGING.md#reference-views)).
 
 | Fault | Looks like | Row or limit key | Reject rule | Look first at |
 | --- | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ How to read the table:
 - A ratio against a reference of zero means nothing. The sealed room is black in Cycles, so only its leak rows judge
   it.
 - A difference that the Cycles scene leaves out is the tool's gap, not a fault of the renderer. Read the gaps in
-  [Reference views](../../DEBUGGING.md#reference-views) first.
+  [Reference views](../../../../docs/DEBUGGING.md#reference-views) first.
 - A limit that is smaller than the noise of a still frame never passes. Tell the user. Do not change the limit in a
   fix.
 - The rules for a run, a control and its spread are in [The visual tests](SKILL.md#the-visual-tests).
@@ -75,4 +75,4 @@ An open limit is a known cause, not a pass: a fault that it makes still fails th
   (DeferredRendering).
 - A transparent surface writes no depth and no motion, so its history can smear (TemporalAntiAliasing).
 - Magic draws a window pane clear where its `Glass` material asks for a frosted pane
-  ([Reference views](../../DEBUGGING.md#reference-views)).
+  ([Reference views](../../../../docs/DEBUGGING.md#reference-views)).

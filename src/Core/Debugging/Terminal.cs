@@ -17,6 +17,8 @@ namespace Magic.Debugging;
     "RS0030:Do not use banned APIs",
     Justification = "The one place that writes to the console and reads from it."
 )]
+// TODO(Konfus): Make the terminal less hacky, we need proper hooks for loading and such. Not a new method per thing,
+// the terminal should be fairly self contained. When attached to VS it should route to the VS terminal.
 public static class Terminal
 {
     private const string Prompt = "(∩^o^)⊃━☆ ";
@@ -43,8 +45,6 @@ public static class Terminal
     /// error is piped.
     /// </summary>
     public static IProgress<LoadProgress> Progress { get; } = new Bar();
-
-    internal static bool IsHeadless { get; set; }
 
     // The first use starts the reader and greets a person. A process that never reads, such as a test, does neither.
     internal static ChannelReader<string> Typed => _typed.Value;
@@ -86,7 +86,7 @@ public static class Terminal
 
     internal static void WriteLog(in Log.Entry line)
     {
-        if (IsHeadless && line.Level < Log.Level.Error)
+        if (line.Level < Log.Level.Warn)
             return;
 
         string text = line.ToString();
@@ -106,7 +106,7 @@ public static class Terminal
         if (!Console.IsInputRedirected)
         {
             lock (_screen)
-                Console.Error.Write($"Welcome to the magic CLI, type 'help' for commands.\n{Prompt}");
+                Console.Error.Write($"{ClearLine}Welcome to the magic CLI, type 'help' for commands.\n{Prompt}");
         }
 
         Channel<string> lines = Channel.CreateUnbounded<string>(new() { SingleReader = true, SingleWriter = true });

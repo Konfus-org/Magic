@@ -166,16 +166,16 @@ internal sealed class Cli
     public RuntimeCommands Commands { get; }
 
     /// <summary>
-    /// Runs the next typed line when the current command has ended.
+    /// Runs the next typed line after startup loading ends and the current command has ended.
     /// </summary>
-    public void Pump()
+    public void Pump(Task startupLoad)
     {
         Commands.Pump();
 
         if (_world.Loading is { } loading)
             Terminal.WriteLoading(loading.What, loading.Step);
 
-        if (Commands.IsRunning)
+        if (!startupLoad.IsCompleted || Commands.IsRunning)
             return;
 
         if (Terminal.Typed.TryRead(out string? line))

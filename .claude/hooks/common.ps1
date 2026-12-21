@@ -56,7 +56,7 @@ function Get-Checkout([string] $path) {
 }
 
 # Whether a branch has a name that a commit is allowed on: dev, main, or <type>/<feature> in kebab-case that does not
-# end in the six random characters that the Claude desktop app adds (docs/skills/PROJECT.md, Worktrees).
+# end in the six random characters that the Claude desktop app adds (tools/Agents/skills/PROJECT.md, Worktrees).
 # .githooks/commit-msg applies the same rule, with the types of .githooks/types: change them together.
 function Test-BranchName([string] $branch) {
     if ($branch -in @('dev', 'main')) { return $true }
@@ -79,9 +79,9 @@ function Get-ReviewStamp($checkout, [string] $branch) {
     return Join-Path (Join-Path $checkout.Common 'agent-review') (ConvertTo-BranchFileName $branch)
 }
 
-# Whether a branch is Small (docs/skills/PROJECT.md, QA size), and so merges with no QA: against its merge base with
-# $target, it changes no file that Magic builds or loads, or one such file by 20 lines or fewer. Markdown and the tool
-# files in tools/Scripts, .claude, .githooks and .github, and .worktreeinclude, do not count.
+# Whether a branch is Small (tools/Agents/skills/PROJECT.md, QA size), and so merges with no QA: against its merge base
+# with $target, it changes no file that Magic builds or loads, or one such file by 20 lines or fewer. Markdown and the
+# tool files in tools/Scripts, .claude, .githooks and .github, and .worktreeinclude, do not count.
 function Test-SmallBranch([string] $top, [string] $branch, [string] $target) {
     $base = [string](Invoke-Git $top @('merge-base', $target, $branch))
     if (-not $base) { return $false }

@@ -22,7 +22,7 @@ try {
     # The desktop app names the branch of a new session before the agent's first turn, so the agent must rename it.
     $branch = [string](Invoke-Git $checkout.Top @('symbolic-ref', '--short', '-q', 'HEAD'))
     if ($checkout.IsWorktree -and $branch -and -not (Test-BranchName $branch)) {
-        $out.Insert(2, "- Rename the branch: '$branch' is not of the form <type>/<feature>, such as fix/material-cache-leak. When the brief is agreed, run git branch -m <type>/<feature>. A commit on this branch is refused (docs/skills/PROJECT.md, Worktrees).")
+        $out.Insert(2, "- Rename the branch: '$branch' is not of the form <type>/<feature>, such as fix/material-cache-leak. When the brief is agreed, run git branch -m <type>/<feature>. A commit on this branch is refused (tools/Agents/skills/PROJECT.md, Worktrees).")
     }
     [Console]::Out.Write(($out -join "`n"))
 } catch {

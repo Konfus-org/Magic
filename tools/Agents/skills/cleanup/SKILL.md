@@ -19,9 +19,9 @@ Look for these changes, in this order. For each part, ask: "Is there a more eleg
    a constructor, build the result.
 4. Find a better data shape or a different frame that removes the special cases.
 5. Make deep nesting flat with guard clauses and early returns.
-6. Use the API shape that fits each call site ([API shape](../../CODE_STANDARDS.md#api-shape)).
-7. Make the names and the folders say what each thing is and does ([Naming](../../CODE_STANDARDS.md#naming)). Each
-   thing is where a reader looks for it first.
+6. Use the API shape that fits each call site ([API shape](../../../../docs/CODE_STANDARDS.md#api-shape)).
+7. Make the names and the folders say what each thing is and does ([Naming](../../../../docs/CODE_STANDARDS.md#naming)).
+   Each thing is where a reader looks for it first.
 8. Fix what breaks a best practice of the language or its framework. Use a current language or library feature where
    it makes the code simpler.
 
@@ -70,9 +70,9 @@ Check each change against the code before you make or write it: what calls it, a
 ## Area review
 
 1. **Select one area** with the user: a gem, or a folder of Core. A larger request is more than one review.
-2. **Read what you judge the area against:** Simplest First, the [Code Standards](../../CODE_STANDARDS.md), the root
-   README and the doc in `docs/` for the area. Then read each file in the area, and how the rest of the code calls
-   it.
+2. **Read what you judge the area against:** Simplest First, the [Code Standards](../../../../docs/CODE_STANDARDS.md),
+   the root README and the doc in `docs/` for the area. Then read each file in the area, and how the rest of the code
+   calls it.
 3. **Find the changes** above.
 4. **Write the review** to `Build/Reviews/<Area>-<yyyy-MM-dd>.md`. Git does not track that folder. The review has
    these parts:

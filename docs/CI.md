@@ -9,7 +9,7 @@ these branches.
 | --- | --- |
 | Build | Runs the Build and Headless steps of `tools/Scripts/Validate.ps1` in `Release`, on Windows, Linux and macOS ([Tools](TOOLS.md#validateps1)) |
 | Test | Runs the Test step on Linux |
-| Commits | Makes sure that the subject of each commit starts with `type: ` ([Commits](skills/PROJECT.md#commits)) |
+| Commits | Makes sure that the subject of each commit starts with `type: ` ([Commits](../tools/Agents/skills/PROJECT.md#commits)) |
 | Docs | Makes sure that each link in the Markdown files resolves |
 | CodeQL | Runs the CodeQL analysis of GitHub on the C# code |
 | Source is dev | Fails a pull request into `main` that does not come from `dev` |

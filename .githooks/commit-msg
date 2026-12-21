@@ -1,14 +1,15 @@
 #!/bin/sh
-# Refuses a commit whose subject doesn't start with type: , or has a scope, (docs/skills/PROJECT.md, Commits), the same
-# rule the Commits check applies on GitHub. prepare-commit-msg writes the prefix first, so this catches a branch that
-# gives no type and a prefix edited away. Fixups and merge commits pass. The file types holds the types.
+# Refuses a commit whose subject doesn't start with type: , or has a scope, (tools/Agents/skills/PROJECT.md, Commits),
+# the same rule the Commits check applies on GitHub. prepare-commit-msg writes the prefix first, so this catches a
+# branch that gives no type and a prefix edited away. Fixups and merge commits pass. The file types holds the types.
 #
 # Before that, refuses a commit on a branch whose name is not <type>/<feature> in kebab-case, or that ends in the six
-# random characters that the Claude desktop app adds (docs/skills/PROJECT.md, Worktrees). dev, main and a detached HEAD
-# pass. Test-BranchName in .claude/hooks/common.ps1 applies the same rule: change the two together.
+# random characters that the Claude desktop app adds (tools/Agents/skills/PROJECT.md, Worktrees). dev, main and a
+# detached HEAD pass. Test-BranchName in .claude/hooks/common.ps1 applies the same rule: change the two together.
 #
-# Then refuses a commit on dev or main that is not the commit of a merge (docs/skills/PROJECT.md, Branches and Merges):
-# dev takes the merge of a branch, and main takes only the merge of dev. A subject that starts with FORCE: passes.
+# Then refuses a commit on dev or main that is not the commit of a merge (tools/Agents/skills/PROJECT.md, Branches and
+# Merges): dev takes the merge of a branch, and main takes only the merge of dev. A subject that starts with FORCE:
+# passes.
 #
 # Then refuses a message that has a Co-Authored-By: line, or a line that starts with "Generated with" (AGENTS.md,
 # Commits): a commit names no co-author and does not hint that the work was generated.
@@ -26,7 +27,7 @@ case $branch in
             echo "commit-msg: '$branch' is not a branch name of the form <type>/<feature>." >&2
             echo "commit-msg: the type is feature or one of $types, and the name has no random suffix." >&2
             echo "commit-msg: rename the branch with 'git branch -m <type>/<feature>', then commit again." >&2
-            echo "commit-msg: an example is fix/material-cache-leak (docs/skills/PROJECT.md, Worktrees)." >&2
+            echo "commit-msg: an example is fix/material-cache-leak (tools/Agents/skills/PROJECT.md, Worktrees)." >&2
             exit 1
         fi ;;
 esac
@@ -69,5 +70,5 @@ case $first in fixup!*|squash!*|amend!*|Merge\ *) exit 0 ;; esac
 printf '%s\n' "$first" | grep -Eq "^(FORCE: )?($types)!?: [^ ]" && exit 0
 
 echo "commit-msg: start the subject with type: and no scope, such as 'feat: Add ...'." >&2
-echo "commit-msg: the types are $types (docs/skills/PROJECT.md, Commits)." >&2
+echo "commit-msg: the types are $types (tools/Agents/skills/PROJECT.md, Commits)." >&2
 exit 1

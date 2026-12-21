@@ -171,8 +171,8 @@ The options:
 ## Output and exit codes
 
 - Standard output holds only the result of a command, for example the values from `query` or the path of a screenshot.
-  The log, the progress bars and the prompt go to standard error. In headless mode, the console hides non-error log
-  lines but still shows command results, loading feedback and errors.
+  The log, the progress bars and the prompt go to standard error. In all modes, the console shows only the warnings
+  and the errors of the log, with command results and loading feedback. The prompt appears after startup loading ends.
 - The exit code is `0` for a clean exit. It is `1` for a bad command line, a command that failed or a project that
   does not open. It is `2` at the first error that Magic logs under `--fail-on-error`.
 - Each run writes its log to a file of its own, `Logs/<time>_<process id>.log` next to the program. The file keeps the

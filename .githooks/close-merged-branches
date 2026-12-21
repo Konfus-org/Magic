@@ -1,7 +1,7 @@
 #!/bin/sh
 # Deletes the branches whose work a commit on dev in the main checkout holds, and lists the rest
-# (docs/skills/PROJECT.md, Worktrees). post-commit runs it, so the commit of each final merge does it. It does nothing
-# in a worktree.
+# (tools/Agents/skills/PROJECT.md, Worktrees). post-commit runs it, so the commit of each final merge does it. It does
+# nothing in a worktree.
 #
 # A branch goes when no worktree holds it and its work is in dev: merging it into dev changes nothing, which holds after
 # a squash merge too. A branch that a worktree holds stays, because a session can run in it: Claude Code removes the
@@ -36,6 +36,6 @@ left=$(
 {
     echo "post-commit: branches with no worktree and work outside $target:"
     printf '%s\n' "$left"
-    echo "post-commit: ask the user about them (docs/skills/finish/SKILL.md, Merge)."
+    echo "post-commit: ask the user about them (tools/Agents/skills/finish/SKILL.md, Merge)."
 } >&2
 exit 0

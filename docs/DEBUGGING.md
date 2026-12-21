@@ -150,7 +150,7 @@ What it can and cannot tell:
 - `event` lists the targets of an event and the descriptors that its shaders use statically. A shader that reads
   the bindless heap reads more than RenderDoc lists.
 
-The recipes, each from the [rendering skill](skills/rendering/SKILL.md)'s Verification loop:
+The recipes, each from the [rendering skill](../tools/Agents/skills/rendering/SKILL.md)'s Verification loop:
 
 | Fault | Read |
 | --- | --- |
@@ -254,7 +254,8 @@ second. A gauge shows its last value.
 A reference view is a fixed camera in a domain of the samples, with hours and named points, where Magic's light is
 measured against a render of the same scene in Blender Cycles. The views are in `tools/Scripts/ReferenceViews.json`, and
 the limits of the rows are in `tools/Scripts/VisualTests.json`. This section tells how the tools work and how to read
-what they write. The rules for what a right picture is are in the [rendering skill](skills/rendering/SKILL.md).
+what they write. The rules for what a right picture is are in the [rendering
+skill](../tools/Agents/skills/rendering/SKILL.md).
 
 ### The scene and the references
 
@@ -286,7 +287,7 @@ hour and stores it in the repository ([Tools](TOOLS.md#updatereferencesps1)):
 - Magic finds the entity that poses the camera of a view by its tag, and the Blender scene gets the pose that Magic
   found. The two cameras thus stand in the same place ([Add a view or a point](#add-a-view-or-a-point)).
 - A tool reads the scene from the engine, not from the asset files. The commands that print what the engine knows
-  are in [the rendering values](skills/rendering/VALUES.md#the-engines-own-commands).
+  are in [the rendering values](../tools/Agents/skills/rendering/VALUES.md#the-engines-own-commands).
 
 These modules of the add-on still hold a copy of a rule of the engine's, which the engine can move away from. Read
 the engine's own code before you trust one of them, and replace the copy with a command where you can:
@@ -338,7 +339,7 @@ commit when the checkout held edits:
 
 Before it measures, the comparison divides Magic's light by the median patch ratio of the view and hour. This median
 is Magic's exposure against Cycles. All the rows, the maps and the crops after it read this relative light, so the
-rows judge contrast, not brightness (rule 9 of the [rendering skill](skills/rendering/SKILL.md)).
+rows judge contrast, not brightness (rule 9 of the [rendering skill](../tools/Agents/skills/rendering/SKILL.md)).
 
 | Row | What it is |
 | --- | --- |

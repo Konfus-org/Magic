@@ -15,14 +15,15 @@ Follow the [Code of Conduct](CODE_OF_CONDUCT.md) in every space of the project.
 9. Open a pull request from your fork into `dev`.
 
 Code follows the [Code Standards](CODE_STANDARDS.md). Tests follow [Tests](TESTS.md). Docs follow the
-[Documentation Rules](skills/PROJECT.md#documentation-rules).
+[Documentation Rules](../tools/Agents/skills/PROJECT.md#documentation-rules).
 
 ## Pull requests
 
 - Keep a branch short.
 - A maintainer reviews the pull request. The maintainer approves it when each comment has an answer.
 - The reviewer checks that the change follows the Code Standards, and the rules in
-  [Implement](skills/PROJECT.md#implement) and [Simplest First](skills/PROJECT.md#simplest-first).
+  [Implement](../tools/Agents/skills/PROJECT.md#implement) and [Simplest
+  First](../tools/Agents/skills/PROJECT.md#simplest-first).
 - The rules of the merge into `main`, and the release that it publishes, are in [CI](CI.md).
 
 ## AI-assisted work

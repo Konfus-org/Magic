@@ -13,7 +13,7 @@ holds the `Magic` program, the gems that come with it, the samples and the build
 ## Build and run
 
 Do these steps in a terminal in the root folder of the repository. They are for a person: an agent starts Magic only
-with `tools/Scripts/Run.ps1` ([Commands](docs/skills/PROJECT.md#commands)).
+with `tools/Scripts/Run.ps1` ([Commands](tools/Agents/skills/PROJECT.md#commands)).
 
 ### Build
 

@@ -14,11 +14,11 @@ Each row is true of Magic's renderer. To change one is the user's decision
 | Matrices | Row vectors (System.Numerics). Slang compiles row-major | `ViewMatrices.cs`, `SlangWorker.cs` |
 | Depth | Reverse-Z with no far plane: 1 at the near plane, 0 at infinity. `D32Sfloat`, `GreaterOrEqual`, a clear to 0 | `Rendering.cs`, `DepthMode.cs` |
 | API | Vulkan 1.3 or later, with `synchronization2` and dynamic rendering. No `VkRenderPass` | `VulkanDevice.cs` |
-| Barriers | A pass declares what it reads and writes. The GPU provider puts in the barriers. Never write a barrier by hand | [Change the renderer](../../RENDERING.md#change-the-renderer) |
+| Barriers | A pass declares what it reads and writes. The GPU provider puts in the barriers. Never write a barrier by hand | [Change the renderer](../../../../docs/RENDERING.md#change-the-renderer) |
 | Bindings | One bindless heap in set 0, and a push constant of 16 bytes. A shader reads each resource through a heap reference | `Core/Heap.slang`, `Core/Pass.slang` |
-| Shared structs | Scalar buffer layout, the same bytes as a C# struct with `Pack = 4` | [Shader Standards](../../SHADER_STANDARDS.md) |
+| Shared structs | Scalar buffer layout, the same bytes as a C# struct with `Pack = 4` | [Shader Standards](../../../../docs/SHADER_STANDARDS.md) |
 | Shaders | Profile `spirv_1_6`, entry point names kept, warnings as errors | `SlangWorker.cs` |
-| Resources | A pass asks for each texture and buffer by name and description in each frame. The same description gives the same resource. A transient texture keeps no contents between frames | [Change the renderer](../../RENDERING.md#change-the-renderer) |
+| Resources | A pass asks for each texture and buffer by name and description in each frame. The same description gives the same resource. A transient texture keeps no contents between frames | [Change the renderer](../../../../docs/RENDERING.md#change-the-renderer) |
 
 ## Files
 
@@ -26,7 +26,7 @@ Each row is true of Magic's renderer. To change one is the user's decision
 | --- | --- |
 | The views file: each view's project, entity, hours and named points | `tools/Scripts/ReferenceViews.json` |
 | The limits file: the limits, the tolerances, the frame counts, the waits and the values that a run holds still | `tools/Scripts/VisualTests.json` |
-| The folder of a run ([Reference views](../../DEBUGGING.md#reference-views) says what it holds) | `Screenshots/Reference/<date>-<time>-<commit>` beside Magic |
+| The folder of a run ([Reference views](../../../../docs/DEBUGGING.md#reference-views) says what it holds) | `Screenshots/Reference/<date>-<time>-<commit>` beside Magic |
 | The references and their previews | `tools/Reference/References` and `tools/Reference/Previews` |
 | Blender | The path in `Get-BlenderPath` of `tools/Scripts/ReferenceLib.ps1`, or the `-Blender` of a script |
 
@@ -34,7 +34,7 @@ Each row is true of Magic's renderer. To change one is the user's decision
 
 The test scene is the Cabin domain of `samples/Samples.magic`. A view of another domain names it in the views file. The
 console command `view` lists the views of the open domain. The hours and the points of each view are in the views file.
-To add a view or a point, follow [Reference views](../../DEBUGGING.md#reference-views).
+To add a view or a point, follow [Reference views](../../../../docs/DEBUGGING.md#reference-views).
 
 | Views | Where |
 | --- | --- |
@@ -57,7 +57,7 @@ To add a view or a point, follow [Reference views](../../DEBUGGING.md#reference-
 ## Commands
 
 The time limit of each command is in the [timeouts skill](../timeouts/SKILL.md). The options of each script are in
-its help and in [Tools](../../TOOLS.md).
+its help and in [Tools](../../../../docs/TOOLS.md).
 
 | Role | Command |
 | --- | --- |
@@ -75,8 +75,8 @@ its help and in [Tools](../../TOOLS.md).
 
 A tool asks the engine with `query domain`, `query components`, `query asset`, `query Sky.Sun`,
 `query Sky.Brightness` and `view`. The form of each, and what its JSON holds, is in
-[Supported Commands and Options](../../CLI.md#supported-commands-and-options). Each `query` takes `--out <file>`.
-Get the JSON from a headless run:
+[Supported Commands and Options](../../../../docs/CLI.md#supported-commands-and-options). Each `query` takes `--out
+<file>`. Get the JSON from a headless run:
 
 ```powershell
 tools/Scripts/Run.ps1 -Headless -Project samples/Samples.magic -Commands 'wait loaded', 'query domain --tags render-reference --out views.json', 'exit'
@@ -86,7 +86,7 @@ tools/Scripts/Run.ps1 -Headless -Project samples/Samples.magic -Commands 'wait l
 
 The rules for a debug view are in [Agent rules](SKILL.md#agent-rules) of the skill. `query DebugViews.All` lists the
 debug views. `set DebugViews.Shown <Owner.Name>` shows one in place of the picture, and `set DebugViews.Shown Final`
-shows the picture again. What each view shows is in [Debug views](../../RENDERING.md#debug-views).
+shows the picture again. What each view shows is in [Debug views](../../../../docs/RENDERING.md#debug-views).
 
 These settings turn off one stage. Set one with `set <setting> <off>`, or at the launch with
 `-Configure <setting>=<off>`. `query settings` prints each setting.

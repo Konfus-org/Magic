@@ -5,5 +5,5 @@ tools: Read, Grep, Glob, Bash
 model: opus
 ---
 
-Read and follow [docs/skills/qa/SKILL.md](../../docs/skills/qa/SKILL.md). Use Bash only to read, and to run the checks
-that the skill names.
+Read and follow [tools/Agents/skills/qa/SKILL.md](../../tools/Agents/skills/qa/SKILL.md). Use Bash only to read, and to
+run the checks that the skill names.

@@ -26,7 +26,7 @@ things:
 - **Composition over inheritance.** If you use inheritance, keep it shallow.
 - **Shallow.** Flat methods, flat folders, short call chains.
 
-[Simplest First](skills/PROJECT.md#simplest-first) has the rules that keep a change small.
+[Simplest First](../tools/Agents/skills/PROJECT.md#simplest-first) has the rules that keep a change small.
 
 ## Ground rules
 

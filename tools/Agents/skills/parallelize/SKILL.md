@@ -93,7 +93,7 @@ The prompt is the line below with the values of the slice. Do not write the rule
 [WORKER.md](WORKER.md) has them. Each brief names one check, the cheapest command that shows that the slice works.
 
 ```text
-Read docs/skills/parallelize/WORKER.md and follow it.
+Read tools/Agents/skills/parallelize/WORKER.md and follow it.
 <the brief, in the format of the slice skill>
 Branch: <branch>. Root: <root>. Decisions: <decisions>. Other slices that run: <each slice and its scope>.
 ```

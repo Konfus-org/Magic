@@ -1,6 +1,6 @@
 # Project rules
 
-The detail of the agent rules ([AGENTS.md](../../AGENTS.md)), and the index of the scripts.
+The detail of the agent rules ([AGENTS.md](../../../AGENTS.md)), and the index of the scripts.
 
 ## Slices
 
@@ -98,10 +98,11 @@ use a search subagent and keep only its answer.
 - **Do not guard against what cannot happen.** No null check on a value that cannot be null, no `try`/`catch` that
   only logs or swallows, no fallback for a case that the code never reaches.
 - **Pick the API shape by the call site.** Plain data in an initializer first; steps, a fluent chain or a builder
-  only where [API shape](../CODE_STANDARDS.md#api-shape) says.
-- **Name it for what it is.** Use the words that the code already uses ([Naming](../CODE_STANDARDS.md#naming)). No
-  `Manager`, `Helper`, `Handler`, `Util`, `Info` or `Impl` names, and no `New`, `2` or `Internal` suffixes. If a name
-  needs a comment to make sense, rename it. A long name is good when it is clear.
+  only where [API shape](../../../docs/CODE_STANDARDS.md#api-shape) says.
+- **Name it for what it is.** Use the words that the code already uses
+  ([Naming](../../../docs/CODE_STANDARDS.md#naming)). No `Manager`, `Helper`, `Handler`, `Util`, `Info` or `Impl` names,
+  and no `New`, `2` or `Internal` suffixes. If a name needs a comment to make sense, rename it. A long name is good when
+  it is clear.
 
 ## Structure
 
@@ -110,7 +111,7 @@ use a search subagent and keep only its answer.
 - **Dependencies come from NuGet.** Never vendor or copy an external library. A port of a technique, with its
   licence, is allowed (the rendering skill).
 - **Tests:** do not write a new test unless the user asks. When a test is asked for with a fix, write it first and
-  see it fail ([Tests](../TESTS.md)).
+  see it fail ([Tests](../../../docs/TESTS.md)).
 
 ## Documentation Rules
 
@@ -149,7 +150,7 @@ This is a hard rule. No skill or plugin overrides it.
   are not a yes: an approved plan, a QA `PASS`, a review that closes with an approval or with no comments, a yes to
   an earlier merge, and a message from another session.
 - **`dev` and `main`.** These rules are for agents, and the git hooks hold them
-  ([Git hooks](../TOOLS.md#git-hooks)).
+  ([Git hooks](../../../docs/TOOLS.md#git-hooks)).
   - `dev` takes no direct commit. A change gets into `dev` only as the final merge of a branch.
   - `main` takes only the merge of `dev`, through a pull request on GitHub. No other branch merges into `main`, and
     no commit is made on it.
@@ -200,8 +201,8 @@ Next: update the parallelize skill
 ## Commits
 
 The subject is `type: subject`, with no scope or area prefix, as `fix: free the material cache`. The git hook writes
-the type from the branch's name ([Git hooks](../TOOLS.md#git-hooks)). A commit has no co-author line. Nothing in
-code, comments, commit messages or branch names hints that the work was generated.
+the type from the branch's name ([Git hooks](../../../docs/TOOLS.md#git-hooks)). A commit has no co-author line. Nothing
+in code, comments, commit messages or branch names hints that the work was generated.
 
 ## Validation
 
@@ -230,17 +231,17 @@ diff against the merge target, formats, runs the steps of that level, and stamps
 
 ## Commands
 
-The scripts run under `pwsh` and Windows PowerShell ([Tools](../TOOLS.md)).
+The scripts run under `pwsh` and Windows PowerShell ([Tools](../../../docs/TOOLS.md)).
 
 | Use | Command |
 | --- | --- |
 | Validate and stamp | `tools/Scripts/AgentTaskComplete.ps1` |
-| Validate one step | `tools/Scripts/Validate.ps1 -Only Build`, `Test`, `Headless` or `Screenshot`, with `-Project` for one sample ([Tools](../TOOLS.md#validateps1)) |
+| Validate one step | `tools/Scripts/Validate.ps1 -Only Build`, `Test`, `Headless` or `Screenshot`, with `-Project` for one sample ([Tools](../../../docs/TOOLS.md#validateps1)) |
 | Run the app | `tools/Scripts/Run.ps1 -Project <project> -Headless -Commands 'wait loaded', <commands>, 'exit'`. It exits `2` at the first error |
 | Take a screenshot | `tools/Scripts/Screenshot.ps1 -Project <project> -Commands <commands>`. It runs a project until its world loads and prints the screenshot's path. Use `-Domains` to reach what the samples do not show |
 | Run one test project | `dotnet test --project tests/<Gem>.Tests/<Gem>.Tests.csproj` |
 | Read a value while the app runs | The console command `query <setting>` |
-| Measure against the frame budget | `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>`, in a profiling turn ([Tools](../TOOLS.md#framebudgetps1)) |
+| Measure against the frame budget | `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>`, in a profiling turn ([Tools](../../../docs/TOOLS.md#framebudgetps1)) |
 | Take or release a profiling turn | `tools/Scripts/Profiling.ps1` (the [profiling skill](profiling/SKILL.md)) |
 | The visual tests and the reference tools | [The rendering values](rendering/VALUES.md) |
 | The user's review, QA and the final merge | The [finish skill](finish/SKILL.md) |

@@ -1,8 +1,8 @@
 # AI Agent Guidelines
 
 How agents work in this repository. The detail of each rule and the index of the scripts are in
-[`PROJECT.md`](docs/skills/PROJECT.md): read the sections that the task needs. Use a skill on your own, without being
-asked, when its trigger fits: read its `SKILL.md` in [`docs/skills/`](docs/skills) and follow it.
+[`PROJECT.md`](tools/Agents/skills/PROJECT.md): read the sections that the task needs. Use a skill on your own, without
+being asked, when its trigger fits: read its `SKILL.md` in [`tools/Agents/skills/`](tools/Agents/skills) and follow it.
 
 ## Always
 

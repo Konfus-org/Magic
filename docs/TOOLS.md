@@ -31,7 +31,7 @@ Git:
 
 - Run `git commit` and `git merge` in a command of their own. The merge guard reads only one folder from a command:
   that of the first `git -C`, or else of the first `cd` or `Set-Location`
-  ([Agent hooks](skills/PROJECT.md#agent-hooks)).
+  ([Agent hooks](../tools/Agents/skills/PROJECT.md#agent-hooks)).
 - Do not send the output of a merge through `tail`. It hides the failure of the merge.
 - Do not run `git add -N .` to get a diff. It stages the deletion of tracked files.
 - All the worktrees share one stash list. Do not run a bare `git stash pop`.
@@ -78,14 +78,14 @@ The Build step fails on a warning ([Code Standards](CODE_STANDARDS.md)) and on a
 ## AgentTaskComplete.ps1
 
 Formats the change, runs the steps of `Validate.ps1` that the level of the change needs, and stamps the state that
-passed. The levels, and when to run the script, are in [Validation](skills/PROJECT.md#validation). Its options:
-`Get-Help tools/Scripts/AgentTaskComplete.ps1 -Full`.
+passed. The levels, and when to run the script, are in [Validation](../tools/Agents/skills/PROJECT.md#validation). Its
+options: `Get-Help tools/Scripts/AgentTaskComplete.ps1 -Full`.
 
 ## Run.ps1
 
 Runs Magic on a project for an agent: it names the window with the branch of the worktree, sends the console lines
 of `-Commands`, and ends the run at its time limit. An agent starts Magic only with the scripts
-([Commands](skills/PROJECT.md#commands)). Its options: `Get-Help tools/Scripts/Run.ps1 -Full`.
+([Commands](../tools/Agents/skills/PROJECT.md#commands)). Its options: `Get-Help tools/Scripts/Run.ps1 -Full`.
 
 ## Screenshot.ps1
 
@@ -134,8 +134,8 @@ The recipe for each fault is in [RenderDoc capture](DEBUGGING.md#renderdoc-captu
 ## Profiling.ps1
 
 Takes, waits for or releases a profiling turn, and gives a run slot to a script that runs Magic or the tests (the
-[profiling skill](skills/profiling/SKILL.md), [Commands](skills/PROJECT.md#commands)). Its options:
-`Get-Help tools/Scripts/Profiling.ps1 -Full`.
+[profiling skill](../tools/Agents/skills/profiling/SKILL.md), [Commands](../tools/Agents/skills/PROJECT.md#commands)).
+Its options: `Get-Help tools/Scripts/Profiling.ps1 -Full`.
 
 ## FrameBudget.ps1
 
@@ -210,9 +210,10 @@ Git runs the hooks in `.githooks/` when `core.hooksPath` names that folder. Do t
 1. Run `git config core.hooksPath .githooks`.
 2. Install `git-lfs` and run `git lfs install`. Git LFS keeps the reference pictures, and the hooks call it.
 
-The hooks apply the rules of [Commits](skills/PROJECT.md#commits), [Worktrees](skills/PROJECT.md#worktrees) and
-[Branches and Merges](skills/PROJECT.md#branches-and-merges). The comment at the start of each hook says what the
-hook checks.
+The hooks apply the rules of [Commits](../tools/Agents/skills/PROJECT.md#commits),
+[Worktrees](../tools/Agents/skills/PROJECT.md#worktrees) and [Branches and
+Merges](../tools/Agents/skills/PROJECT.md#branches-and-merges). The comment at the start of each hook says what the hook
+checks.
 
 - The checks of `commit-msg` and `pre-push` apply only to an agent, which Claude Code marks with `CLAUDECODE`. The
   user's own commits and pushes pass.

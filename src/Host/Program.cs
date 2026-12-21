@@ -227,11 +227,16 @@ internal static class Program
             EngineThread.Render,
             () => PumpRendering(world, gems, rendering)
         );
-        world.StartAsync(worldRestorePoint?.WaitAsync(app.Lifetime), Terminal.Progress, app.Lifetime).FireAndForget();
+        Task startupLoad = world.StartAsync(
+            worldRestorePoint?.WaitAsync(app.Lifetime),
+            Terminal.Progress,
+            app.Lifetime
+        );
+        startupLoad.FireAndForget();
         using (
             threads.Start(
                 EngineThread.Game,
-                () => PumpGame(app, debug, world, events, assemblies, gems, cli, rendering)
+                () => PumpGame(app, debug, world, events, assemblies, gems, cli, rendering, startupLoad)
             )
         )
         {
@@ -287,7 +292,8 @@ internal static class Program
         Assemblies assemblies,
         Gems gems,
         Cli cli,
-        Rendering rendering
+        Rendering rendering,
+        Task startupLoad
     )
     {
         if (debug.ExitOnError && Log.ErrorCount > 0)
@@ -358,7 +364,7 @@ internal static class Program
         _gameWorkStart = Stopwatch.GetTimestamp();
 
         start = Metrics.StepDurations.Start();
-        cli.Pump();
+        cli.Pump(startupLoad);
         Metrics.StepDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.StepTag, "Commands"));
     }
 

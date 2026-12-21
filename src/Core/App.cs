@@ -106,7 +106,6 @@ public sealed class App : Disposable
                 return;
 
             field = value;
-            Terminal.IsHeadless = value;
             Restart();
         }
     }

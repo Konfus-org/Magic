@@ -4,7 +4,7 @@ What an agent runs on completing a task: tools/Scripts/Format.ps1 on the change,
 change can affect needs, then a stamp of the exact state it validated, which a git merge in the main checkout needs.
 
 .DESCRIPTION
-The level says what the change can affect, and so what must run to show it works (docs/skills/PROJECT.md,
+The level says what the change can affect, and so what must run to show it works (tools/Agents/skills/PROJECT.md,
 Validation). The script picks it from the diff against the merge target, unless -Change names it. Docs is a change
 to nothing Magic builds or loads, such as Markdown, comments, docstrings and the tool files in tools/Scripts, .claude,
 .githooks and .github, and .worktreeinclude: nothing runs, no format among it, and the state is stamped at once. A change with another file is
@@ -12,7 +12,7 @@ refused as Docs, unless every line it changes in a .cs or .slang file is a // co
 name that only a run finds: the tests run too, and the sample project headless. Visual is
 a change to a .slang file or to the rendering code (Get-RenderingChanges), which can alter what is drawn: the samples run with a window through every domain instead, which load and
 render as the headless run does, ending in a screenshot of each to open and look at. The visual tests run only
-when the user asks for them (docs/skills/rendering/SKILL.md, The visual tests).
+when the user asks for them (tools/Agents/skills/rendering/SKILL.md, The visual tests).
 
 The script first formats the change, so what is validated, stamped and reviewed is the formatted code, then runs those
 steps, and when all pass, stamps the checkout's state: the git tree of every file in it, tracked or new, as git add -A
@@ -30,7 +30,7 @@ With -Hook it is a guard instead, for a tool hook that runs it before a command 
 as JSON on stdin. A git merge in the main checkout passes when the merged branch's last commit has a stamp, so an edit
 after the run, or a pull of new work, needs a new run. It then runs .claude/hooks/ReviewGuard.ps1 in the same process,
 which needs the QA verdict of the branch to be PASS, unless the branch is Small. Commits, and merges in a worktree, such as a slice into its
-root branch, pass (docs/skills/PROJECT.md, Branches and Merges). It exits 2 with the reason on stderr to refuse, which the agent is shown, and 0 to let the command run; any other
+root branch, pass (tools/Agents/skills/PROJECT.md, Branches and Merges). It exits 2 with the reason on stderr to refuse, which the agent is shown, and 0 to let the command run; any other
 command, or one it cannot place in a checkout, passes. Runs under pwsh and Windows PowerShell, from any directory.
 
 .PARAMETER Change
@@ -311,5 +311,5 @@ if (Test-Path (Get-StampPath $top $tree)) {
     exit $LASTEXITCODE
 }
 
-[Console]::Error.WriteLine("$branch as its last commit has it was never validated: run tools/Scripts/AgentTaskComplete.ps1 in the worktree of $branch, open any screenshot it prints and look at it, then try again (docs/skills/PROJECT.md, Branches and Merges). An edit after the run, or a pull of new work, needs a new run.")
+[Console]::Error.WriteLine("$branch as its last commit has it was never validated: run tools/Scripts/AgentTaskComplete.ps1 in the worktree of $branch, open any screenshot it prints and look at it, then try again (tools/Agents/skills/PROJECT.md, Branches and Merges). An edit after the run, or a pull of new work, needs a new run.")
 exit 2

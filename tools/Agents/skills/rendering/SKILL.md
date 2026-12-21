@@ -2,7 +2,7 @@
 
 [VALUES.md](VALUES.md) says where each view, file, command, debug view and stage setting is. [FAULTS.md](FAULTS.md)
 gives each fault, its row and its reject rule. How the tools measure, and how to read a row, a picture and a verdict,
-is in [Reference views](../../DEBUGGING.md#reference-views).
+is in [Reference views](../../../../docs/DEBUGGING.md#reference-views).
 
 | The work | Start with |
 | --- | --- |
@@ -33,7 +33,7 @@ skill, follow this skill. The aim is the lighting quality of UE5 Lumen and Nanit
    `tools/Scripts/FrameBudget.ps1` judges the 99th percentile frame of each view, not the mean. A change over budget
    fails. A fix that costs frame time is not done until the frame is in budget again, or the user accepts the cost.
 5. **No row WORSE than the control.** A fix makes the rows that it aims at BETTER and leaves each other row SAME or
-   BETTER. What a verdict means is in [Reference views](../../DEBUGGING.md#reference-views).
+   BETTER. What a verdict means is in [Reference views](../../../../docs/DEBUGGING.md#reference-views).
    The Cycles references are the only reference of the picture (hard). Never judge a picture by its difference from
    a capture of the merge target: a change of the picture is often on purpose. The control only measures how far
    each row of the merge target is from its Cycles reference, and the frame time to compare.
@@ -79,13 +79,13 @@ Do these for each slice that changes rendering code, shaders included. It is the
    first run asks for it. A failed compile logs an error with `are left out: <the compiler's text>`, and the passes
    that use the shader do not run. A build that passes proves no shader compiles.
 3. **Validate in a run of its own**, with the setting `Debug.IsSyncValidationOn=true`
-   ([Vulkan validation](../../DEBUGGING.md#vulkan-validation)). The `GPU:` line of the log must end with
+   ([Vulkan validation](../../../../docs/DEBUGGING.md#vulkan-validation)). The `GPU:` line of the log must end with
    `validating with sync validation`. Fix each `VUID-` or `SYNC-HAZARD-` error at its cause before you trust a
    picture. The cause is usually a wrong declaration of what a pass reads and writes.
 4. **Look at the stage alone** with its debug view ([Agent rules](#agent-rules)). Read the light before the exposure
    with `screenshot --hdr` and `tools/Reference/Probe.py` ([Commands](VALUES.md#commands)).
 5. **Capture, when the cause is inside a pass** and neither the validation nor the debug view names a cause. Follow
-   the recipe for the fault in [RenderDoc capture](../../DEBUGGING.md#renderdoc-capture).
+   the recipe for the fault in [RenderDoc capture](../../../../docs/DEBUGGING.md#renderdoc-capture).
 
 ## Agent rules
 
@@ -96,15 +96,15 @@ Do these for each slice that changes rendering code, shaders included. It is the
   `tools/Scripts/Run.ps1 -Commands`, a script or the console. Do not edit a shader, a pass or a gem to show a value
   for a time, and do not write a value into the picture in place of the light.
 - **A missing debug view is a slice of its own.** Add it as a view of the gem that owns the data, with a name, a
-  summary and a line in [Rendering](../../RENDERING.md#debug-views). Commit it before the fix that uses it.
+  summary and a line in [Rendering](../../../../docs/RENDERING.md#debug-views). Commit it before the fix that uses it.
 
 ## The visual tests
 
 Run the visual tests only when the user asks for them in the chat. No skill, script or validation level starts them,
 and the [finish skill](../finish/SKILL.md) does not run them. You can propose them in one line when a change can
 alter the picture where the screenshots of the stamp do not show it. When the user asks for a part, such as one view,
-run only that part. The options of the script are in its help and in [Tools](../../TOOLS.md#visualtestsps1). Give
-each command a time limit ([timeouts skill](../timeouts/SKILL.md)).
+run only that part. The options of the script are in its help and in [Tools](../../../../docs/TOOLS.md#visualtestsps1).
+Give each command a time limit ([timeouts skill](../timeouts/SKILL.md)).
 
 ```powershell
 # The control: the merge target's code, 3 times. It prints its folder, Screenshots/Reference/<date>-<time>-<commit>.
@@ -149,7 +149,7 @@ These rules keep a measurement honest:
 ## The reference
 
 - Before you blame the renderer, check the reference: the same scene, the same inputs and real values. The gaps of
-  the Cycles scene are in [Reference views](../../DEBUGGING.md#reference-views).
+  the Cycles scene are in [Reference views](../../../../docs/DEBUGGING.md#reference-views).
 - Never cut the reference's diffuse bounces, turn its caustics off or use Fast GI: each takes light away.
 - What Magic knows, a tool asks from Magic through a command
   ([The engine's own commands](VALUES.md#the-engines-own-commands)). A tool holds no copy of an engine rule.

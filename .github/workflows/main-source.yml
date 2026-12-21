@@ -1,5 +1,6 @@
-# Only dev merges into main (docs/skills/PROJECT.md, Branches and Merges). A ruleset on GitHub lets main change only
-# through a pull request and requires this check, which fails a pull request to main from another branch or a fork.
+# Only dev merges into main (tools/Agents/skills/PROJECT.md, Branches and Merges). A ruleset on GitHub lets main change
+# only through a pull request and requires this check, which fails a pull request to main from another branch or a
+# fork.
 name: Main source
 
 on:

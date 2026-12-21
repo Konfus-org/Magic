@@ -11,7 +11,7 @@ A **profiling turn** is a time in which one branch alone runs Magic and the test
   worker of a swarm first ends with `needs-profiling` ([WORKER.md](../parallelize/WORKER.md)).
 - Release the turn when you finish, also when you fail: `tools/Scripts/Profiling.ps1 -Release`.
 - Build and run `Optimize`. Do not compare `Debug` numbers. Validation, in PROJECT.md, gives the one exception.
-- For the frame budget, use `tools/Scripts/FrameBudget.ps1` ([Tools](../../TOOLS.md#framebudgetps1)).
+- For the frame budget, use `tools/Scripts/FrameBudget.ps1` ([Tools](../../../../docs/TOOLS.md#framebudgetps1)).
 - Attach a tool to the process of the app by its id. Do not let a tool start the app. The process id is
   `(Get-Process Magic | Where-Object Path -like '<worktree>*').Id`.
 - For GPU and VRAM, do not use `-Headless`. A headless run can use a software device.
@@ -20,8 +20,8 @@ A **profiling turn** is a time in which one branch alone runs Magic and the test
 ## The check run
 
 Magic measures itself on its `Magic.*` meters and the `System.Runtime` meter of .NET
-([Debugging](../../DEBUGGING.md#measuring)). The console command `query stats <category> --every <seconds>` logs
-them.
+([Debugging](../../../../docs/DEBUGGING.md#measuring)). The console command `query stats <category> --every <seconds>`
+logs them.
 
 ```powershell
 tools/Scripts/Run.ps1 -Configuration Optimize -Project <project> -Seconds 150 -Commands `
@@ -66,7 +66,7 @@ Start the check run as a background task. Then find the process id.
 **RAM and allocations**
 
 - To find allocations in a hot path, read its code for these
-  ([Performance](../../CODE_STANDARDS.md#performance)):
+  ([Performance](../../../../docs/CODE_STANDARDS.md#performance)):
   - LINQ, closures, string formats and boxed values.
   - `params` arrays, and `new` arrays and classes.
   - `async`.
@@ -101,7 +101,7 @@ install or start them. If the cause needs one, ask the user, with the exact step
 
 ## 3. Change and prove
 
-1. Make one change. Follow the [Performance](../../CODE_STANDARDS.md#performance) rules.
+1. Make one change. Follow the [Performance](../../../../docs/CODE_STANDARDS.md#performance) rules.
 2. Do the same check again: the same project, commands, configuration and machine state.
 3. If the change does not move the number by more than the noise, revert it, unless it makes the code simpler.
 4. Report a table: each metric, before and after (mean and maximum of 3 runs), and the change. Name the GPU, the
