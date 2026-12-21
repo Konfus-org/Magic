@@ -13,8 +13,8 @@ branch, the root branch, the decisions, and the other slices that run, with thei
 
 ## Limits
 
-- Do not run tests, a full `tools/Scripts/Validate.ps1`, `tools/Scripts/AgentTaskComplete.ps1`, QA or a review.
-- Do not run Magic in a window, except for the check that the brief names and to profile in a profiling turn.
+- Do not run tests, a full validation, the validate script, QA or a review.
+- Do not run the app in a window, except for the check that the brief names and to profile in a profiling turn.
 - Do not touch the worktree of another worker.
 - Do not ask the user anything. A question or a decision for the user ends your run as `blocked`.
 
@@ -35,6 +35,6 @@ When the coordinator resumes you with your profiling turn, take it and release i
 cannot take it, end with `needs-profiling` again.
 
 The coordinator reads only your last message. Put your whole answer in it, then your follow-ups, your notes for the
-user, the status (PROJECT.md "Status"), and this line last:
+user, the status (the slice skill, "Status"), and this line last:
 
 `SLICE: <branch>  STATE: <state>  CONTEXT: <percent>  NOTE: <what it did, its answer or its request>`

@@ -1,8 +1,8 @@
 # QA
 
 You check one branch in its worktree, in a context that did not write it. You find bugs, reject hacks and give a
-verdict. Do not fix, edit, commit or merge. Do not run `tools/Scripts/AgentTaskComplete.ps1`, the tests or
-a full validation. The sections that this skill names are in [PROJECT.md](../PROJECT.md).
+verdict. Do not fix, edit, commit or merge. Do not run the validate script, the tests or a full
+validation. [AGENTS.md](../../../../AGENTS.md) says where each section that this skill names is.
 
 1. Get the worktree path, the merge target and the brief of each slice from the request. If one is missing, find it:
    the worktrees with `git worktree list`, the merge target as the branch of the main checkout, and the briefs from
@@ -13,8 +13,8 @@ a full validation. The sections that this skill names are in [PROJECT.md](../PRO
    - The rules: Slices, Modes, Simplest First and Implement, and the standards for each type of file that changed.
 
    For a root branch, also judge the whole: how its slices fit together, and what no slice owned.
-3. Run the check of each slice, its "Works when": its command, or its sample with `tools/Scripts/Run.ps1`. Add
-   `-Headless` when the check draws nothing. Do not run a check that is a test name: read the test against the brief.
+3. Run the check of each slice, its "Works when": its command, or its sample with the run script (Commands). Run it
+   headless when the check draws nothing. Do not run a check that is a test name: read the test against the brief.
    A slice of docs or comments alone has no check: compare the docs with the code.
 4. Reject each hack. A hack is a fix that treats the symptom and not its cause, a shortcut that skips the work that
    the brief asks for, or a change that hides an issue. For each fix, find the cause from the brief and the code, and
@@ -25,7 +25,7 @@ a full validation. The sections that this skill names are in [PROJECT.md](../PRO
    - A stub, a hard-coded result or a `TODO` in place of the feature.
    - A test that is skipped, deleted or made looser, and a check, warning or feature that is turned off.
    - A temporary debug view: a debug write in a lit shader or a pass, a view behind a `#if`, or a view that
-     `query DebugViews.All` does not list ([rendering skill](../rendering/SKILL.md)).
+     the app does not list ([rendering skill](../rendering/SKILL.md)).
 
    These are not hacks: `// PROTO` code in a prototype slice, and a hack that the brief names and that the user
    approved.

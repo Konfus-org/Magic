@@ -11,13 +11,7 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 
 ## Test projects
 
-Each tested project has one xunit test project in `tests/`:
-
-| Tested project | Test project               | Root namespace      |
-| -------------- | -------------------------- | ------------------- |
-| `src/Core`     | `tests/Magic.Core.Tests/`  | `Magic.Tests`       |
-| A gem          | `tests/<Gem>.Tests/`       | `Magic.<Gem>.Tests` |
-
+- Each tested project has one xunit test project in `tests/`, with the name of the tested project and `.Tests`.
 - A gem gets a test project only when it has types with behaviour.
 - A test project references the project that it tests with a plain `<ProjectReference>`.
 - The tests must pass on all supported operating systems ([Cross platform](CODE_STANDARDS.md#cross-platform)).
@@ -40,7 +34,7 @@ Each tested project has one xunit test project in `tests/`:
 ## How to write a test
 
 - **One class, one file:** `FooTests.cs` tests `Foo`. Put the file in the test project and folder that match the source
-  file. For example, `tests/Magic.Core.Tests/Utils/ResultTests.cs` tests `src/Core/Utils/Result.cs`.
+  file.
 - **Nothing shared between files:** Test files do not share code. Write a fake as a small private class in its test
   file.
 - **One behaviour:** A test checks one behaviour of one method or property. If the test name needs "and", make two

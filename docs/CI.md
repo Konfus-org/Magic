@@ -3,18 +3,8 @@
 GitHub runs the workflows in `.github/workflows/` on each pull request into `dev` or `main`, and on each push to
 these branches.
 
-## Checks
-
-| Check | What it does |
-| --- | --- |
-| Build | Runs the Build and Headless steps of `tools/Scripts/Validate.ps1` in `Release`, on Windows, Linux and macOS ([Tools](TOOLS.md#validateps1)) |
-| Test | Runs the Test step on Linux |
-| Commits | Makes sure that the subject of each commit starts with `type: ` ([Commits](../tools/Agents/skills/PROJECT.md#commits)) |
-| Docs | Makes sure that each link in the Markdown files resolves |
-| CodeQL | Runs the CodeQL analysis of GitHub on the C# code |
-| Source is dev | Fails a pull request into `main` that does not come from `dev` |
-
-The Screenshot step does not run in CI.
+The checks run the steps of `tools/Scripts/Validate.ps1` on Windows, Linux and macOS, and check the subject of each
+commit and the links of the docs. The Screenshot step does not run in CI, because it needs a display and a GPU.
 
 ## The merge into `main`
 

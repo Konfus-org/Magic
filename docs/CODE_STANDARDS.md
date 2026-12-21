@@ -26,7 +26,7 @@ things:
 - **Composition over inheritance.** If you use inheritance, keep it shallow.
 - **Shallow.** Flat methods, flat folders, short call chains.
 
-[Simplest First](../tools/Agents/skills/PROJECT.md#simplest-first) has the rules that keep a change small.
+[Simplest First](../tools/Agents/skills/cleanup/SKILL.md#simplest-first) has the rules that keep a change small.
 
 ## Ground rules
 
@@ -63,24 +63,20 @@ things:
   gems. Only code that builds objects from constructors takes `IServiceProvider`. Gems are made in the order of their
   dependencies, then in the order that the project lists them. They are disposed in the reverse order.
 - The hooks `Update`, `FixedUpdate` and `LateUpdate` of `IGem` run in that order over the gems, on the game thread.
-  `Gems.Render` runs the gems' render steps in dependency order on the render thread. They record GPU work into the
-  shared graph, which orders the passes. `Program` presents the graph's commands through the GPU provider.
-- The platform thread is the first thread of the process. It pumps the OS's window and events through the part that
-  implements `IPlatform`. That part gives the game thread the input from them as data.
-- A gem's `Renderer` records into the frame's `RenderGraph`, each pass in its `RenderStage`. `Gems.Render` orders Core
-  and gem steps by their typed inputs; the graph orders their GPU passes by stage. `Program` presents the resulting
-  commands through the GPU provider. A renderer uses the form that fits it:
+  The render steps run on the render thread, each after the steps that make its inputs.
+- The platform thread is the first thread of the process. The part that implements `IPlatform` gets the events of
+  the OS on it, and gives the game thread the input from them as data.
+- A gem's `Renderer` records its passes into the render graph of the frame ([Rendering](RENDERING.md#steps)). It uses
+  the form that fits it:
   - `IRender` takes nothing from other gems and makes nothing for them.
   - `IRenderFrom<TInput>` takes their output.
   - `IRenderInto<TOutput>` makes its own output.
   - `IRender<TInput, TOutput>` does both.
-- A `Renderer` with more than one step in the frame implements a form for each step, and Core runs each as its own step.
-  An input is one output of another gem, or a record of the outputs of other gems. A step that takes one output takes
-  its type, without a record for it. An output is one type, made for the gems that take it.
-- Core runs each gem after the gems whose output it takes. Gems pass what they draw to one another in this way, as
-  data. They never pass it through a gem in a constructor.
-- A step that takes `RenderViews`, or the output of such a step, runs one time for each view of the frame. It keeps
-  what it holds for a view by `RenderFrame.View`.
+- A `Renderer` with more than one step in the frame implements a form for each step. An input is one output of
+  another gem, or a record of such outputs. An output is one type, made for the gems that take it.
+- Gems pass what they draw to one another as the data of these steps. They never pass it through a gem in a
+  constructor.
+- A step that runs one time for each view keeps what it holds for a view by the view of its frame.
 - `EntryPoint.LateUpdate` calls a method of `Renderer` that publishes what `Render` draws, as data. `Renderer` owns
   the hand-off. The newest value goes through a `Mailbox<T>`, and what must not be lost goes through a `Channel<T>`.
 - `Render` reads the gem's settings directly. Core writes them one member at a time, so a frame can see one old
@@ -94,11 +90,8 @@ things:
   and drops what went, as the renderer does. A gem can also need to do work when the world is replaced: drop what it
   built up, make ready what comes, or settle what it draws of the new world. Such a gem has a part that implements
   `IHookIntoDomainLoading`. The world awaits that part while the loading screen or the cover shows.
-- `Program` sets up a run, starts and stops the engine's threads, and owns their loops, which call the `Pump` of each
-  service in turn. `Program` is also the frame loop: it owns the clocks, the fixed steps, and the hand-off of each frame
-  from the game thread to the render thread. It calls the hooks of the gems through `Gems`. `App` lasts for the whole
-  process. What a run makes is new for that run, and the frames start new too. A restart keeps only the world, as JSON,
-  and the settings of the gems.
+- `Program` is the frame loop and the entry point of a run: start there to read the order of a frame. What a run
+  makes is new for that run. A restart keeps only the world and the settings of the gems.
 - A service starts in its constructor and ends in `Dispose`, not with paired start and stop calls. A step is a method.
   A class of its own is for a large piece of work.
 - A change is a call on `World`.
@@ -159,10 +152,9 @@ things:
 - Return a `Result` for anything that content or the machine can break: I/O, import, compile, readback.
 - Broken content logs `Log.Error` and shows a visible stand-in. It never stops the frame. What still works, but
   worse, logs `Log.Warn`.
-- A step of `Render` that can't draw returns for this frame and tries again in the next. The render graph tells the
-  frame when an ask or an upload of the step failed (`RenderFrame.LacksResource`), and when a shader of the step
-  failed (`RenderGraph.IsReady`). The step tells `RenderFrame.Fail` only for a failure of its own. It never logs the
-  failure itself and never stops for the run ([Failures](DEBUGGING.md#report-a-failure-from-a-gem)).
+- A step of `Render` that can't draw returns for this frame and tries again in the next. It reports only a failure
+  of its own, never logs the failure itself and never stops for the run
+  ([Failures](DEBUGGING.md#report-a-failure-from-a-gem)).
 - Throw only for a programmer's mistake or a gem that can't exist (no GPU): `ArgumentException`,
   `InvalidOperationException` or `NotSupportedException`, never `Exception` itself. Use the throw helpers
   (`ArgumentNullException.ThrowIfNull`, `ObjectDisposedException.ThrowIf` and their siblings).
@@ -214,16 +206,13 @@ things:
 
 - A namespace is the project's root namespace (`Magic` for Core and the host, `Magic.<Name>` otherwise) plus its
   folders.
-- Core is one project, `src/Core/Magic.Core.csproj`. It is the API that the gems compile against. Its root holds only
-  the `App` of the run. Every other type goes in the folder of its area, such as `Debugging`, `Files` or `Plugins`. A
-  new area is a new folder, never a new project.
-- The host, `src/Host/Magic.Host.csproj`, is the `Magic` program: what starts the process, the command line and the
-  console's own commands. A gem never references it.
+- Core is one project, the API that the gems compile against. Each type goes in the folder of its area. A new area
+  is a new folder, never a new project.
+- The host is the `Magic` program. A gem never references it.
 - A folder exists only when it holds something. Split a big folder into a subfolder for each area. Never name a
   subfolder like a type in it.
-- A gem's files are in `Magic.<Gem>`, and the files in a folder of it in `Magic.<Gem>.<Folder>`. Its `Resources/`
-  holds the assets and scripts that only it uses.
-- Built-in assets that every project can use go in `src/Core/Resources/`.
+- `Resources/` is a reserved folder: the engine loads the assets of a gem from the `Resources/` of the gem, and the
+  assets that every project can use from the `Resources/` of Core.
 - Name a file for its main type. Small types that belong with it can share the file.
 - Extension members are for a type that the project doesn't own, or for an interface. Anything else is a member of its
   type. They go in `extension(T x) { }` blocks in an `XExtensions` class. Related types share one class.
@@ -256,14 +245,9 @@ things:
 
 ## Style
 
-CSharpier decides the layout from the `[*]` block of `.editorconfig`: each line break, indent and blank line.
-
-- The editor's extension formats a file when you save it.
-- `tools/Scripts/Format.ps1` formats the files that a change touches ([Format.ps1](TOOLS.md#formatps1)).
-- A local build formats what is left.
-- `Validate.ps1` refuses a file that CSharpier would change.
-
-[tools/Analyzers](TOOLS.md#analyzers) checks the rules below that no built-in rule checks.
+CSharpier decides the layout from `.editorconfig`: each line break, indent and blank line. A local build formats the
+files, and `Validate.ps1` refuses a file that CSharpier would change. The [analyzers](TOOLS.md#analyzers) check the
+rules below that no built-in rule checks.
 
 ### Type layout
 
@@ -333,11 +317,11 @@ by what the caller does:
 
 ### Comments
 
-- Put XML doc comments on types and on members that are not obvious. A `<summary>` says what the member does. A
-  `<remarks>` or a `//` comment says why. `<summary>` and `</summary>` go on their own lines.
-- Put a `//` comment above a block whose purpose isn't obvious at a glance (a loop that does two things, a
-  calculation, an order that matters, a workaround). It covers the block down to the next blank line. Never restate
-  the line.
+- When to write a comment, and what it says, is in the
+  [ste-docs skill](../tools/Agents/skills/ste-docs/SKILL.md#code-comments).
+- A `<summary>` is one sentence that says what the member is for. A `<remarks>` or a `//` comment says why.
+  `<summary>` and `</summary>` go on their own lines.
+- A `//` comment above a block covers the block down to the next blank line.
 - Code that has its shape for a tool, such as a method kept apart so that an analyzer gives no false report, says so
   in a comment that names the tool.
 - No divider comments and no `#region`.

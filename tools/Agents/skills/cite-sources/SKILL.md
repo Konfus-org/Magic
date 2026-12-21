@@ -1,7 +1,6 @@
 # Cite sources
 
-Code names the source of each method and value that it takes from other work, with a link. The rule is in
-[Ground rules](../../../../docs/CODE_STANDARDS.md#ground-rules).
+Code names the source of each method and value that it takes from other work, with a link.
 
 1. **Find each source.** Code has a source when it implements a published or shipped method:
    - A paper or a talk.
@@ -27,7 +26,7 @@ Code names the source of each method and value that it takes from other work, wi
    /// https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_render/src/render_asset.rs).
    /// </remarks>
    ```
-5. **For a port,** also follow the port rule of the [Shader Standards](../../../../docs/SHADER_STANDARDS.md). List
-   the source in the `THIRD-PARTY-NOTICES.md` of the gem.
+5. **For a port,** also follow the port rules of the project's standards. List the source in the third-party
+   notices of its module ([Documentation Rules](../PROJECT.md#documentation-rules)).
 6. **Keep the citation correct.** When the code moves to a newer version of its source, change the version and the
    link.
