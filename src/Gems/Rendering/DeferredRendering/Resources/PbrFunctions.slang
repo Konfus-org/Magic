@@ -34,7 +34,6 @@ public struct PbrInput
 {
     public StandardMaterial material;
     public float3 diffuse_occlusion;
-    public float specular_occlusion;
     public float4 frag_coord;
     public float4 world_position;
     // Normalized normal-mapped world normal used for lighting
@@ -344,7 +343,6 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     float3 specular_transmissive_color = specular_transmission * in.material.base_color.rgb;
 
     float3 diffuse_occlusion = in.diffuse_occlusion;
-    float specular_occlusion = in.specular_occlusion;
 
     // Neubelt and Pettineo 2013, "Crafting a Next-gen Material Pipeline for The Order: 1886"
     float NdotV = max(dot(in.N, in.V), 0.0001);
@@ -530,7 +528,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         environment.specular = get_probe_specular(features.reflection_probes, lighting_input, irradiance_N,
             environment.specular);
     indirect_diffuse += environment.diffuse * diffuse_occlusion;
-    indirect_light += environment.specular * specular_occlusion;
+    indirect_light += environment.specular;
 
     // Ambient light: Bevy's ambient_light, which it adds to the environment map light. Unlike Bevy's, it keeps its
     // diffuse part apart, which the ambient floor counts. No real world material has specular values under 0.02, so

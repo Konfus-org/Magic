@@ -4,9 +4,9 @@ Captures one frame of a reference view at an hour with RenderDoc, and prints the
 
 .DESCRIPTION
 Starts Magic through RenderDoc (Screenshot.ps1 -RenderDoc), opens the view's domain when it is not the one that the
-project opens first, stops the player's own turn, puts the camera at the view with the `view` console command, holds
-the day at the hour, waits for the picture to settle and runs `render-doc`. The capture file goes to the Captures
-folder beside Magic. Read it with tools/Scripts/ReadCapture.ps1, or open it in RenderDoc. Needs RenderDoc
+project opens first, stops the player's own turn, puts the camera at the view's entity with the `go-to` console
+command, holds the day at the hour, waits for the picture to settle and runs `render-doc`. The capture file goes to
+the Captures folder beside Magic. Read it with tools/Scripts/ReadCapture.ps1, or open it in RenderDoc. Needs RenderDoc
 (renderdoc.org), which the user installs, a build, and a project that lists the RenderDoc gem.
 
 .PARAMETER View
@@ -54,7 +54,7 @@ $opens = @(Get-OpenCommands $project (Get-ViewDomain $viewJson))
 if ($opens.Count -gt 0) { $opens += 'wait drawn' }
 $commands = $opens + @(
     (Get-MoveCommand $settings.scene 0 0),
-    "view $View",
+    "go-to $($viewJson.entity)",
     "set player.camera.fov $(Format-Number $fieldOfView)",
     "set Day.Hour $(Format-Number $Hour)",
     "wait $($settings.waitFrames.settle)",

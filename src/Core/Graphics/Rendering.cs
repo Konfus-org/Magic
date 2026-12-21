@@ -571,14 +571,13 @@ internal sealed class Rendering
 
     private RenderViews? MakeViews(in ViewsInputs input)
     {
-        (Size window, float renderScale) = GetPictureSize();
+        UpscalingSettings upscaling = Upscaling ?? throw new InvalidOperationException("Rendering is not initialized.");
+        (Size window, float renderScale) = GetPictureSize(upscaling);
         FindViews(input.World.Frame, window);
         if (input.Captures is { } captures)
             AddCaptureViews(captures.Views.Span);
 
         ForgetOtherCameras();
-
-        UpscalingSettings upscaling = Upscaling ?? throw new InvalidOperationException("Rendering is not initialized.");
 
         return new RenderViews(_views.Count, window, renderScale, upscaling.Filter);
     }
@@ -693,11 +692,10 @@ internal sealed class Rendering
     /// The size of the picture of the window's views, and the part of it that the world draws at
     /// (<see cref="UpscalingSettings.GetPictureSize"/>).
     /// </summary>
-    private (Size Picture, float RenderScale) GetPictureSize()
+    private (Size Picture, float RenderScale) GetPictureSize(UpscalingSettings upscaling)
     {
         Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
         ViewSettings settings = Settings ?? throw new InvalidOperationException("Rendering is not initialized.");
-        UpscalingSettings upscaling = Upscaling ?? throw new InvalidOperationException("Rendering is not initialized.");
         if (gpu.WindowTarget.IsNone)
             return upscaling.GetPictureSize(settings, null);
 

@@ -88,9 +88,13 @@ if ($Configuration -eq 'Debug') { $budgetMs = 5.0 }
 # The player keeps its controller alone, so that the camera does not turn, and the day holds at the hour.
 $commands = @('wait loaded', "set player.scriptcontainer '[{`"id`":$($scene.controllerScript)}]'",
     "set Day.Hour $($Hour.ToString($invariant))")
+$known = Get-Content -Raw (Join-Path $PSScriptRoot 'ReferenceViews.json') | ConvertFrom-Json
 foreach ($view in $Views) {
+    $found = @($known | Where-Object { $_.name -eq $view })
+    if ($found.Count -eq 0) { throw "No view '$view' is in ReferenceViews.json." }
+    $entity = $found[0].entity
     # The log of a view starts again at the view, so its one block holds only frames of the view.
-    $commands += @("view $view", "wait ${Settle}s", "query stats all --every $Seconds", "wait $($Seconds + 1)s")
+    $commands += @("go-to $entity", "wait ${Settle}s", "query stats all --every $Seconds", "wait $($Seconds + 1)s")
 }
 $commands += 'exit'
 

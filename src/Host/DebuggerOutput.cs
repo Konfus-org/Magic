@@ -7,7 +7,7 @@ namespace Magic;
 /// Writes each line of the log to the output of a debugger while one is attached, such as the Output window of Visual
 /// Studio.
 /// </summary>
-internal sealed class VsOutput : ILogSink
+internal sealed class DebuggerOutput : ILogSink
 {
     public void Write(in Log.Entry line)
     {

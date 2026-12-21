@@ -1,9 +1,9 @@
 namespace Magic.Graphics.Gpu;
 
 /// <summary>
-/// How the materials sample each texture.
+/// The filter that the materials sample each texture with.
 /// </summary>
-public enum TextureSampling
+public enum TextureFilterChoice
 {
     /// <summary>
     /// As the asset of the texture says.

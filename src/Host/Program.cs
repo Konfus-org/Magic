@@ -91,7 +91,7 @@ internal static class Program
         // it. The console reads and sets the debug settings, which last as the process does.
         using App app = new();
         using Subscription terminal = Terminal.Start();
-        using Subscription vsOutput = Log.Register(new VsOutput());
+        using Subscription debuggerOutput = Log.Register(new DebuggerOutput());
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         DebugSettings debug = new();
         Settings settings = new(app, new FileSystem());

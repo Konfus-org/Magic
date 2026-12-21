@@ -259,7 +259,8 @@ Each row is true of Magic's renderer. To change one is the user's decision.
 ### Views
 
 The test scene is the Cabin domain of `samples/Samples.magic`. A view of another domain names it in the views file. The
-console command `view` lists the views of the open domain. The hours and the points of each view are in the views file.
+console command `go-to <entity>` moves to a view, by the entity that the views file names for it. The hours and the
+points of each view are in the views file.
 To add a view or a point, follow [Reference views](../../../docs/DEBUGGING.md#reference-views).
 
 | Views | Where |
@@ -296,7 +297,7 @@ The options of each script are in its help and in [Tools](../../../docs/TOOLS.md
 | The judging of a run again, with no run of Magic | `tools/Scripts/JudgeVisualTests.ps1 -Run <the folder of a run>` |
 | The references | `tools/Scripts/UpdateReferences.ps1`, the one script that runs Cycles |
 | The frame budget | `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>` |
-| A picture of a view | `tools/Scripts/Run.ps1 -Commands 'wait loaded', 'view <view>', 'wait 120', 'screenshot', 'wait 5s', 'exit'` |
+| A picture of a view | `tools/Scripts/Run.ps1 -Commands 'wait loaded', 'go-to ReferenceView.<Name>', 'wait 120', 'screenshot', 'wait 5s', 'exit'` |
 | Magic's light before the exposure, as a PFM | The console command `screenshot --hdr`, in place of `screenshot` |
 | The light at a point of a picture, in nits | `tools/Reference/Probe.py <picture> --point <name> --view <view> --hour <hour>`, with Blender's own `<Blender>/<version>/python/bin/python.exe` |
 | The light at an hour | The console commands `set Day.Hour <hour>`, then `query Sky.Sun` |
@@ -305,7 +306,7 @@ The options of each script are in its help and in [Tools](../../../docs/TOOLS.md
 ### The engine's own commands
 
 A tool asks the engine with `query domain`, `query components`, `query asset`, `query Sky.Sun`,
-`query Sky.Brightness` and `view`. `help` gives the form of each, and the rules of the JSON are in
+`query Sky.Brightness` and `go-to`. `help` gives the form of each, and the rules of the JSON are in
 [Queries](../../../docs/CLI.md#queries). Each `query` takes `--out <file>`. Get the JSON from a headless run:
 
 ```powershell

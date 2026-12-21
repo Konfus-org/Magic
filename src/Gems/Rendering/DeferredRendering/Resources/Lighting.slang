@@ -65,7 +65,7 @@ public float4 ShadePoint(
     pbr_input.N = surface.N;
 
     // Bevy's pbr_input_from_standard_material: the diffuse occlusion is the least of the material's texture and the
-    // ambient occlusion's. The specular occlusion is Bevy's value without its ambient occlusion: none
+    // ambient occlusion's. Magic: the input has no specular occlusion, because the ambient occlusion gives none
     // (Occlusion.slang).
     SurfaceOcclusion occlusion = get_surface_occlusion(
         constants.features.surface_occlusion,
@@ -74,7 +74,6 @@ public float4 ShadePoint(
         surface.material.base_color.rgb,
         pbr_input.N);
     pbr_input.diffuse_occlusion = min(float3(surface.occlusion), occlusion.diffuse);
-    pbr_input.specular_occlusion = 1.0;
     pbr_input.bent_normal = occlusion.bent_normal;
 
     float4 color;

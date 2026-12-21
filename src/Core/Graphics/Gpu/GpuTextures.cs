@@ -156,9 +156,9 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     {
         TextureFilter filter = _settings.Filter switch
         {
-            TextureSampling.Nearest => TextureFilter.Nearest,
-            TextureSampling.Linear => TextureFilter.Linear,
-            TextureSampling.Asset => ofAsset,
+            TextureFilterChoice.Nearest => TextureFilter.Nearest,
+            TextureFilterChoice.Linear => TextureFilter.Linear,
+            TextureFilterChoice.Asset => ofAsset,
             _ => ofAsset,
         };
         Result<GpuSampler> made = _gpu.GetSampler(
