@@ -7,7 +7,7 @@ namespace Magic.SkyOcclusion;
 /// The map of the heights from above, and the metres that its tests use. The talk that the gem comes from gives no
 /// numbers, so these are Magic's.
 /// </summary>
-[Category("SkyOcclusion")]
+[Category("Rendering.SkyOcclusion")]
 public sealed class SkyOcclusionSettings : ISettings
 {
     /// <summary>

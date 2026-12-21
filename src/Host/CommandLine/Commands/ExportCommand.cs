@@ -18,6 +18,7 @@ internal sealed class ExportCommand(App app, Assets assets)
 {
     [ConsoleCommand("export", "Writes an asset, by its path or its id, to a file, or to its own file")]
     public Task ExportAsync(
+        IProgress<LoadProgress> progress,
         [Argument("The asset's path under its project, gem or Magic, as Materials/Carpet.mat, or its id")] string asset,
         [Argument(
             "The file to write, which ends in the extension of the asset's type, as Carpet.png; the asset's own file when left out"
@@ -30,10 +31,10 @@ internal sealed class ExportCommand(App app, Assets assets)
         if (!CommandLookups.IsProjectOpen(app, "export an asset of"))
             return Task.CompletedTask;
 
-        return WriteAsync(asset, file, defaults);
+        return WriteAsync(asset, file, defaults, progress);
     }
 
-    private async Task WriteAsync(string asked, string? file, bool includesDefaults)
+    private async Task WriteAsync(string asked, string? file, bool includesDefaults, IProgress<LoadProgress> progress)
     {
         Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
         if (!found.Ok)
@@ -45,7 +46,7 @@ internal sealed class ExportCommand(App app, Assets assets)
 
         string into = file ?? found.Value.File;
         Result written = await assets
-            .ExportAsync(found.Value.Id, into, includesDefaults, Terminal.Progress, app.Lifetime)
+            .ExportAsync(found.Value.Id, into, includesDefaults, progress, app.Lifetime)
             .ConfigureAwait(false);
         if (written.Ok)
             Log.Info($"Exported {found.Value.Path} to {into}.");

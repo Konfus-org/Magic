@@ -10,8 +10,8 @@ namespace Magic.CommandLine;
 /// <c>Sky.Sun.Direction</c>.
 /// </summary>
 /// <remarks>
-/// The first two words of a path are the key of the setting. The words after them are members of its value, to any
-/// depth, each named as <see cref="EntityPaths"/> names a member.
+/// The first words of a path are the key of the setting: its category, which can hold a dot, and its name. The words
+/// after them are members of its value, to any depth, each named as <see cref="EntityPaths"/> names a member.
 /// </remarks>
 internal static class SettingPaths
 {
@@ -22,11 +22,24 @@ internal static class SettingPaths
     public static (SettingProperty Property, string[] Members)? Find(Settings settings, string path)
     {
         string[] words = path.Split('.');
-        if (words.Length < 2 || settings.Find($"{words[0]}.{words[1]}") is not { } property)
-            return null;
 
-        return (property, words[2..]);
+        // A category can hold a dot, so the key is the longest start of the path that is one.
+        for (int count = words.Length; count >= 2; count--)
+        {
+            if (settings.Find(string.Join('.', words[..count])) is { } property)
+                return (property, words[count..]);
+        }
+
+        return null;
     }
+
+    /// <summary>
+    /// Whether <paramref name="category"/> is <paramref name="named"/> or a category under it, as
+    /// <c>Rendering.Shadows</c> is under <c>Rendering</c>.
+    /// </summary>
+    public static bool IsIn(string category, string named) =>
+        category.StartsWith(named, StringComparison.OrdinalIgnoreCase)
+        && (category.Length == named.Length || category[named.Length] == '.');
 
     /// <summary>
     /// The value of <paramref name="property"/>, or of the member that <paramref name="members"/> name, as JSON, or why

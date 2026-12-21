@@ -26,6 +26,7 @@ internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, Wor
         "Opens the project at the given path and runs it, ending the run of any other; or opens a domain of the running project in place of the world"
     )]
     public Task OpenAsync(
+        IProgress<LoadProgress> progress,
         [Argument("The .magic file to run; or the path or the name of a domain of the running project")] string project
     )
     {
@@ -33,7 +34,7 @@ internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, Wor
             ? AssetHandle<Domain>.None
             : CommandLookups.FindAsset<Domain>(assets, project);
         if (domain != AssetHandle<Domain>.None)
-            return OpenDomainAsync(project, domain);
+            return OpenDomainAsync(project, domain, progress);
 
         if (project.EndsWith(".domain", StringComparison.OrdinalIgnoreCase))
         {
@@ -62,9 +63,9 @@ internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, Wor
         return Task.CompletedTask;
     }
 
-    private async Task OpenDomainAsync(string path, AssetHandle<Domain> domain)
+    private async Task OpenDomainAsync(string path, AssetHandle<Domain> domain, IProgress<LoadProgress> progress)
     {
-        Result opened = await world.OpenAsync(domain, Terminal.Progress, CancellationToken.None).ConfigureAwait(false);
+        Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
         if (!opened.Ok)
             Log.Error($"{path} did not open: {opened.Error}");
     }

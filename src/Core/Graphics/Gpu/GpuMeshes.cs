@@ -285,16 +285,17 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             }
 
             (Vector3 center, Vector3 halfExtents) = model.Bounds[i];
+            PositionGrid grid = PositionGrid.Fit(center, halfExtents);
             ReadOnlySpan<Vertex> own = mesh.Vertices.Span;
             for (int v = 0; v < own.Length; v++)
             {
-                vertices[v] = GpuVertex.Pack(in own[v], center, halfExtents);
+                vertices[v] = GpuVertex.Pack(in own[v], grid);
             }
 
             ReadOnlySpan<Vertex> added = extra.Vertices.Span;
             for (int v = 0; v < added.Length; v++)
             {
-                vertices[own.Length + v] = GpuVertex.Pack(in added[v], center, halfExtents);
+                vertices[own.Length + v] = GpuVertex.Pack(in added[v], grid);
             }
 
             mesh.Indices.Span.CopyTo(indices);
@@ -306,9 +307,10 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
                 IndexCount = (uint)mesh.Indices.Length,
                 VertexOffset = vertexOffset,
                 VertexCount = (uint)vertexCount,
-                AabbCenter = center,
-                AabbHalfExtents = halfExtents,
-                BoundingRadius = halfExtents.Length(),
+                AabbCenter = grid.Center,
+                AabbHalfExtents = grid.HalfExtents,
+                BoundingRadius = grid.HalfExtents.Length(),
+                PositionSteps = grid.Exponents,
             };
             vertexOffset += vertexCount;
             indexOffset += indexCount;

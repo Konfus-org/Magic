@@ -7,17 +7,16 @@ namespace Magic.DeferredRendering;
 
 /// <summary>
 /// The reflection probes that the shading of a view reads, which a gem gives for each view that sees one. Inside a
-/// probe's radius, a smooth surface that the probe sees reflects the probe's cube of light in place of the room light
-/// fill.
+/// probe's box, a surface reflects the probe's cube of light in place of the room light fill.
 /// </summary>
 /// <param name="Constants">
-/// The <see cref="GpuReflectionProbes"/> of the view, linked to the light and the distance cube of each probe.
+/// The <see cref="GpuReflectionProbes"/> of the view, linked to the light of each probe.
 /// </param>
 public readonly record struct ReflectionProbes(GpuBuffer Constants);
 
 /// <summary>
-/// The twin of <c>GpuReflectionProbe</c> in <c>DeferredRendering/PbrFunctions.slang</c>: one probe's place, reach and
-/// cubes.
+/// The twin of <c>GpuReflectionProbe</c> in <c>DeferredRendering/PbrFunctions.slang</c>: one probe's place, boxes and
+/// light.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public record struct GpuReflectionProbe
@@ -28,30 +27,31 @@ public record struct GpuReflectionProbe
     public Vector3 Centre;
 
     /// <summary>
-    /// The metres from <see cref="Centre"/> that the probe's light reaches.
-    /// </summary>
-    public float Radius;
-
-    /// <summary>
-    /// The metres inside <see cref="Radius"/> over which the probe's light fades into the light behind it.
-    /// </summary>
-    public float Blend;
-
-    /// <summary>
     /// The constants of the probe's filtered light (<see cref="EnvironmentLight"/>).
     /// </summary>
     public uint Environment;
 
     /// <summary>
-    /// The heap id of the probe's distance cube: for each texel of each face, the metres from <see cref="Centre"/> to the
-    /// surface that it sees. The faces lie side by side, as in the probe's light cube.
+    /// The turn of the probe's boxes in the world, as a quaternion.
     /// </summary>
-    public uint Distance;
+    public Quaternion Rotation;
 
     /// <summary>
-    /// Texels along an edge of a face of the distance cube.
+    /// Half the metres of the box round <see cref="Centre"/> that the probe lights, along each of its axes.
     /// </summary>
-    public uint FaceSize;
+    public Vector3 HalfSize;
+
+    /// <summary>
+    /// The part of the box's size, along each axis, over which the probe's light fades to none at each face (Bevy's
+    /// <c>falloff</c>).
+    /// </summary>
+    public Vector3 Falloff;
+
+    /// <summary>
+    /// Half the metres of the box round <see cref="Centre"/> that a reflection shows the cube on, along each of its
+    /// axes (Bevy's <c>parallax_correction_bounds</c>).
+    /// </summary>
+    public Vector3 ReflectedHalfSize;
 }
 
 /// <summary>

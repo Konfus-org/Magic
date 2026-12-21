@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Linq;
 using Magic.Debugging;
 using Magic.Graphics.Output;
 using Magic.Input;
@@ -60,9 +59,9 @@ internal sealed class DebugWindows : Disposable
     private string _loadingStepLine = string.Empty;
 
     /// <summary>
-    /// The identity of the debug view that <see cref="_debugViewLine"/> names, so the line is made once for each view.
+    /// The key of the debug view that <see cref="_debugViewLine"/> names, so the line is made once for each view.
     /// </summary>
-    private Guid? _debugView;
+    private string _debugView = DebugViews.Final;
 
     private string _debugViewLine = string.Empty;
 
@@ -142,12 +141,13 @@ internal sealed class DebugWindows : Disposable
         if (_open.IsCounterShown)
             _ui.Text(_stats.CounterLine);
 
-        if (_debugViews.Shown is { } id && _debugViews.All.FirstOrDefault(view => view.Id == id) is { } view)
+        string debugView = _debugViews.Shown;
+        if (debugView != DebugViews.Final)
         {
-            if (id != _debugView)
+            if (debugView != _debugView)
             {
-                _debugView = id;
-                _debugViewLine = $"View: {view.Summary}";
+                _debugView = debugView;
+                _debugViewLine = $"View: {debugView}";
             }
 
             _ui.Text(_debugViewLine);

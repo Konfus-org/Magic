@@ -8,6 +8,7 @@ using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.Graphics.Graph;
@@ -201,8 +202,8 @@ public sealed class RenderGraph
     /// <remarks>
     /// <para>
     /// It gives none for a new name and after a changed description, such as a new size. It also gives none after a
-    /// frame that did not ask, and after a frame that left out a pass that writes the texture, such as a pass whose
-    /// shader builds. A step that gets none starts again from what this frame holds.
+    /// frame that did not ask, and after a frame that left out a pass that writes the texture, or that makes what such
+    /// a pass reads, such as a pass whose shader builds. A step that gets none starts again from what this frame holds.
     /// </para>
     /// <para>
     /// Core keeps the texture of each frame for the next frame, and tells from the passes that ran if it holds what
@@ -480,10 +481,10 @@ public sealed class RenderGraph
 
     /// <summary>
     /// Level 0 of <paramref name="from"/> stretched over <paramref name="part"/> of level 0 of <paramref name="to"/>,
-    /// in pixels from its top left, or over all of it when the part is empty, read with a linear filter; the formats
-    /// may differ, in <paramref name="stage"/>.
+    /// in pixels from its top left, or over all of it when the part is empty, read with <paramref name="filter"/>; the
+    /// formats may differ, in <paramref name="stage"/>.
     /// </summary>
-    public void Blit(GpuTexture from, GpuTexture to, Rectangle part, RenderStage stage)
+    public void Blit(GpuTexture from, GpuTexture to, Rectangle part, TextureFilter filter, RenderStage stage)
     {
         UseInTransfer(GetUse(from, GpuAccess.CopySource), stage);
         UseInTransfer(GetUse(to, GpuAccess.CopyDestination), stage);
@@ -495,6 +496,7 @@ public sealed class RenderGraph
                 Id2 = to.Id,
                 Offset2 = ((ulong)(uint)part.X << 32) | (uint)part.Y,
                 Size = ((ulong)(uint)part.Width << 32) | (uint)part.Height,
+                X = (uint)filter,
             }
         );
     }

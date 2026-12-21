@@ -20,9 +20,10 @@ public struct Vertex
 }
 
 // The twin of GpuVertex in GpuVertex.cs: a vertex as the vertex pool holds it, 24 bytes. The position is 3 16-bit
-// unorm values in the mesh's bounds; the normal and the tangent are octahedral, 2 16-bit snorm values each, as
-// meshoptimizer's meshopt_encodeFilterOct with 16 bits; the high half of position_z_flags is the sign of the tangent in
-// bit 15 and the occlusion in the other 15 bits, unorm. A normal or a tangent of 0x80008000 is the zero vector.
+// counts of steps from the centre of the mesh's bounds, plus 32768 (PositionGrid.cs); the normal and the tangent are
+// octahedral, 2 16-bit snorm values each, as meshoptimizer's meshopt_encodeFilterOct with 16 bits; the high half of
+// position_z_flags is the sign of the tangent in bit 15 and the occlusion in the other 15 bits, unorm. A normal or a
+// tangent of 0x80008000 is the zero vector.
 public struct GpuVertex
 {
     public uint position_xy;
@@ -43,7 +44,8 @@ public struct GpuMesh
     public float3 aabb_center;
     public float bounding_radius;
     public float3 aabb_half_extents;
-    public uint pad;
+    // The power of two of the step of the positions along x, y and z, plus 128, a byte each from the low byte up.
+    public uint position_steps;
 }
 
 static const uint ZERO_OCTAHEDRAL = 0x80008000u;
@@ -66,11 +68,15 @@ float3 unpack_octahedral(uint packed)
 public Vertex unpack_vertex(GpuVertex packed, GpuMesh mesh)
 {
     Vertex vertex;
-    float3 unit = float3(
+    float3 count = float3(
         float(packed.position_xy & 0xFFFFu),
         float(packed.position_xy >> 16u),
-        float(packed.position_z_flags & 0xFFFFu)) / 65535.0;
-    vertex.position = mesh.aabb_center + (unit * 2.0 - 1.0) * mesh.aabb_half_extents;
+        float(packed.position_z_flags & 0xFFFFu)) - 32768.0;
+    // Each step is a power of two, made from its bits: the product and the sum are exact, so two meshes give a grid
+    // point that they share the same float (PositionGrid.cs).
+    uint3 exponents = uint3(mesh.position_steps, mesh.position_steps >> 8u, mesh.position_steps >> 16u) & 0xFFu;
+    float3 steps = asfloat((exponents - 1u) << 23u);
+    vertex.position = mesh.aabb_center + count * steps;
     vertex.normal = unpack_octahedral(packed.normal);
     float sign = (packed.position_z_flags & 0x80000000u) != 0u ? -1.0 : 1.0;
     vertex.tangent = float4(unpack_octahedral(packed.tangent), sign);

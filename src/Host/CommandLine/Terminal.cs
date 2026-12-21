@@ -1,25 +1,24 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Threading.Channels;
+using Magic.Debugging;
 using Magic.Utils;
 
-namespace Magic.Debugging;
+namespace Magic.CommandLine;
 
 /// <summary>
 /// The terminal Magic runs in. Any thread.
 /// </summary>
 /// <remarks>
 /// Standard output holds only what a command gives back, such as the values of <c>query</c> or a screenshot's path. The
-/// log, the progress bars and the prompt go to standard error, so a pipe never mixes the two.
+/// log, the status line and the prompt go to standard error, so a pipe never mixes the two.
 /// </remarks>
 [SuppressMessage(
     "ApiDesign",
     "RS0030:Do not use banned APIs",
     Justification = "The one place that writes to the console and reads from it."
 )]
-// TODO(Konfus): Make the terminal less hacky, we need proper hooks for loading and such. Not a new method per thing,
-// the terminal should be fairly self contained. When attached to VS it should route to the VS terminal.
-public static class Terminal
+internal static class Terminal
 {
     private const string Prompt = "(∩^o^)⊃━☆ ";
 
@@ -37,28 +36,25 @@ public static class Terminal
 
     private static readonly Lazy<ChannelReader<string>> _typed = new(StartReading);
 
-    // UTF-8 shows the stars, not question marks. A static constructor runs before the first line is written.
-    static Terminal() => Console.OutputEncoding = Encoding.UTF8;
-
     /// <summary>
-    /// Draws a load's progress as a bar of stars on standard error, each report over the last. Nothing when standard
-    /// error is piped.
+    /// Draws a command's progress as a bar of stars on the status line, each report over the last.
     /// </summary>
     public static IProgress<LoadProgress> Progress { get; } = new Bar();
 
-    // The first use starts the reader and greets a person. A process that never reads, such as a test, does neither.
-    internal static ChannelReader<string> Typed => _typed.Value;
+    /// <summary>
+    /// The lines that a person typed or that were piped in. The first use starts the reader and greets a person.
+    /// </summary>
+    public static ChannelReader<string> Typed => _typed.Value;
 
     /// <summary>
-    /// Draws the state of a world load where a bar is left now, on standard error. Nothing when it is piped.
+    /// Shows the warnings and the errors of the log in the terminal until the subscription is disposed.
     /// </summary>
-    public static void WriteLoading(string what, string step)
+    public static Subscription Start()
     {
-        if (Console.IsErrorRedirected)
-            return;
+        // UTF-8 shows the stars, not question marks.
+        Console.OutputEncoding = Encoding.UTF8;
 
-        lock (_screen)
-            Console.Error.Write($"{ClearLine}{what} {step}");
+        return Log.Register(new LogLines());
     }
 
     /// <summary>
@@ -84,32 +80,16 @@ public static class Terminal
         }
     }
 
-    internal static void WriteLog(in Log.Entry line)
-    {
-        if (line.Level < Log.Level.Warn)
-            return;
-
-        string text = line.ToString();
-        if (Console.IsErrorRedirected)
-        {
-            Console.Error.WriteLine(text);
-
-            return;
-        }
-
-        lock (_screen)
-            Console.Error.Write($"{ClearLine}{Colorize(line.Level, text)}\n{GetPromptLine()}");
-    }
-
     private static ChannelReader<string> StartReading()
     {
+        Channel<string> lines = Channel.CreateUnbounded<string>(new() { SingleReader = true, SingleWriter = true });
+        // The greeting goes over the last status that a load left.
         if (!Console.IsInputRedirected)
         {
             lock (_screen)
                 Console.Error.Write($"{ClearLine}Welcome to the magic CLI, type 'help' for commands.\n{Prompt}");
         }
 
-        Channel<string> lines = Channel.CreateUnbounded<string>(new() { SingleReader = true, SingleWriter = true });
         Thread reader = new(() => ReadTyped(lines.Writer)) { IsBackground = true, Name = "CLI Reader" };
         reader.Start();
 
@@ -169,7 +149,7 @@ public static class Terminal
             _ => text,
         };
 
-    // Draws, for example: [✩₊˚.⋆☾⋆⁺₊✧        ] Loading Models 3 of 9
+    // Draws, for example: [✩₊˚.⋆☾⋆⁺₊✧        ] Loading Models 3 of 9. A step that has no count shows as its text alone.
     private sealed class Bar : IProgress<LoadProgress>
     {
         public void Report(LoadProgress value)
@@ -177,13 +157,35 @@ public static class Terminal
             if (Console.IsErrorRedirected)
                 return;
 
-            int width = FullBar.Length;
-            int filled = value.Total == 0 ? width : Math.Clamp(width * value.Done / value.Total, 0, width);
-            lock (_screen)
+            string status = value.Work;
+            if (value.Total > 0)
             {
-                Console.Error.Write(
-                    $"{ClearLine}[{FullBar[..filled].PadRight(width)}] {value.Work} {value.Done} of {value.Total}"
-                );
+                int width = FullBar.Length;
+                int filled = Math.Clamp(width * value.Done / value.Total, 0, width);
+                status = $"[{FullBar[..filled].PadRight(width)}] {value.Work} {value.Done} of {value.Total}";
+            }
+
+            // On the line of the cursor, over the last status.
+            lock (_screen)
+                Console.Error.Write($"{ClearLine}{status}");
+        }
+    }
+
+    // The terminal shows only the warnings and the errors: the log file holds each line.
+    private sealed class LogLines : ILogSink
+    {
+        public void Write(in Log.Entry line)
+        {
+            if (line.Level < Log.Level.Warn)
+                return;
+
+            string text = line.ToString();
+            if (Console.IsErrorRedirected)
+                Console.Error.WriteLine(text);
+            else
+            {
+                lock (_screen)
+                    Console.Error.Write($"{ClearLine}{Colorize(line.Level, text)}\n{GetPromptLine()}");
             }
         }
     }

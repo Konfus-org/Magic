@@ -111,6 +111,8 @@ public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
         Track(
             debugViews.Register(
                 new SurfaceDebugView(
+                    "AmbientOcclusion",
+                    "Raw",
                     "The visibility that CACAO gives each pixel, before the material.",
                     SurfaceDebugView.SurfaceOcclusion,
                     OutputMode.RawValue

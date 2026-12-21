@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Collections.Immutable;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Magic.Graphics.Gpu;
 using Magic.Utils;
 
 namespace Magic.Media;
@@ -54,6 +55,15 @@ public sealed class Mesh
     /// Which of the material slots of whatever draws it it is drawn with, 0 to 7.
     /// </summary>
     public int MaterialSlot { get; init; }
+
+    /// <summary>
+    /// The step along an axis of the grid that the renderer packs the positions of a mesh on, for a mesh that reaches
+    /// <paramref name="halfExtent"/> metres from the middle of its box and whose farthest coordinate is
+    /// <paramref name="reach"/> metres from its origin. The step is a power of two, and a mesh with a smaller half
+    /// extent and a smaller reach never has a coarser step. So a vertex on the grid of this step is drawn at the same
+    /// place by each such mesh that holds it.
+    /// </summary>
+    public static float GetPositionStep(float halfExtent, float reach) => PositionGrid.GetStep(halfExtent, reach);
 }
 
 /// <summary>

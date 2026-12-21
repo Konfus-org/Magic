@@ -9,9 +9,9 @@ namespace Magic.DebugTools;
 /// </summary>
 /// <remarks>
 /// A key of <see cref="DebugToolsSettings"/> or the close button of a window changes one, and so does the console, as
-/// <c>set DebugTools.IsStatsOpen true</c>. It is state of the run and is not saved. Game thread.
+/// <c>set Debug.IsStatsOpen true</c>. It is state of the run and is not saved. Game thread.
 /// </remarks>
-[Category("DebugTools")]
+[Category("Debug")]
 public sealed class OpenWindows : ISettings
 {
     /// <summary>

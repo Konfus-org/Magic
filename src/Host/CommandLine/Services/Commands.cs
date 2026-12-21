@@ -17,8 +17,13 @@ namespace Magic.CommandLine.Services;
 /// <summary>
 /// Registers and runs the commands and query subjects that gems add to the console.
 /// </summary>
-internal sealed class Commands(RootCommand root, Command query, Option<string> output, IFileSystem files)
-    : ICommandRegistrar
+internal sealed class Commands(
+    RootCommand root,
+    Command query,
+    Option<string> output,
+    IFileSystem files,
+    IProgress<LoadProgress> progress
+) : ICommandRegistrar
 {
     private const BindingFlags AllMethods =
         BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -42,6 +47,9 @@ internal sealed class Commands(RootCommand root, Command query, Option<string> o
     private readonly Option<string> _output = output;
 
     private readonly IFileSystem _files = files;
+
+    // What each command that asks for a progress reports to.
+    private readonly IProgress<LoadProgress> _progress = progress;
 
     private Task? _running;
 
@@ -100,6 +108,16 @@ internal sealed class Commands(RootCommand root, Command query, Option<string> o
             words[0] = (words[0].Length == 1 ? "-" : "--") + words[0];
 
         return Invoke(_root.Parse(words));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> as a command runs: it gets the progress of a command, and no typed line runs
+    /// until it ends.
+    /// </summary>
+    public void Run(Func<IProgress<LoadProgress>, Task> work)
+    {
+        _running = work(_progress);
+        _running.FireAndForget();
     }
 
     /// <summary>
@@ -182,48 +200,6 @@ internal sealed class Commands(RootCommand root, Command query, Option<string> o
 
     private static bool IsCommandReturn(Type type) =>
         type == typeof(void) || type.IsAssignableTo(typeof(Task)) || type == typeof(ValueTask);
-
-    /// <summary>
-    /// The command <paramref name="name"/>'s last word, with an option or an argument for each parameter of
-    /// <paramref name="method"/>, and <paramref name="run"/>, which calls the method with the values that a parse
-    /// gives them.
-    /// </summary>
-    private static Command Create(
-        Func<MethodInfo, object?[], object?> invoke,
-        MethodInfo method,
-        string name,
-        string description,
-        out Func<ParseResult, object?> run
-    )
-    {
-        Command command = new(name.Split(' ')[^1], description);
-        ParameterInfo[] parameters = method.GetParameters();
-        Func<ParseResult, object?>[] reads = new Func<ParseResult, object?>[parameters.Length];
-        for (int i = 0; i < parameters.Length; i++)
-        {
-            ParameterInfo parameter = parameters[i];
-            object? added = parameter.GetCustomAttribute<OptionAttribute>() is { } option
-                ? _addOption.MakeGenericMethod(parameter.ParameterType).Invoke(null, [command, parameter, option])
-                : _addArgument.MakeGenericMethod(parameter.ParameterType).Invoke(null, [command, parameter]);
-            reads[i] =
-                added as Func<ParseResult, object?>
-                ?? throw new InvalidOperationException($"{parameter.Name} of {method.Name} has no reader.");
-        }
-
-        run = parsed =>
-        {
-            object?[] values = new object?[reads.Length];
-            for (int i = 0; i < reads.Length; i++)
-            {
-                values[i] = reads[i](parsed);
-            }
-
-            // What the method throws is the method's, so it goes on as it is, not wrapped.
-            return invoke(method, values);
-        };
-
-        return command;
-    }
 
     /// <summary>
     /// Puts <paramref name="command"/> under <paramref name="parent"/> at the place that the words of
@@ -325,6 +301,54 @@ internal sealed class Commands(RootCommand root, Command query, Option<string> o
             Terminal.WriteResult(output.ToString().TrimEnd());
         if (errors.GetStringBuilder().Length > 0)
             Log.Error(errors.ToString().TrimEnd());
+    }
+
+    /// <summary>
+    /// The command <paramref name="name"/>'s last word, with an option or an argument for each parameter of
+    /// <paramref name="method"/>, and <paramref name="run"/>, which calls the method with the values that a parse
+    /// gives them. A parameter that is a progress gets the progress of the command.
+    /// </summary>
+    private Command Create(
+        Func<MethodInfo, object?[], object?> invoke,
+        MethodInfo method,
+        string name,
+        string description,
+        out Func<ParseResult, object?> run
+    )
+    {
+        Command command = new(name.Split(' ')[^1], description);
+        ParameterInfo[] parameters = method.GetParameters();
+        Func<ParseResult, object?>[] reads = new Func<ParseResult, object?>[parameters.Length];
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            ParameterInfo parameter = parameters[i];
+            if (parameter.ParameterType == typeof(IProgress<LoadProgress>))
+            {
+                reads[i] = _ => _progress;
+                continue;
+            }
+
+            object? added = parameter.GetCustomAttribute<OptionAttribute>() is { } option
+                ? _addOption.MakeGenericMethod(parameter.ParameterType).Invoke(null, [command, parameter, option])
+                : _addArgument.MakeGenericMethod(parameter.ParameterType).Invoke(null, [command, parameter]);
+            reads[i] =
+                added as Func<ParseResult, object?>
+                ?? throw new InvalidOperationException($"{parameter.Name} of {method.Name} has no reader.");
+        }
+
+        run = parsed =>
+        {
+            object?[] values = new object?[reads.Length];
+            for (int i = 0; i < reads.Length; i++)
+            {
+                values[i] = reads[i](parsed);
+            }
+
+            // What the method throws is the method's, so it goes on as it is, not wrapped.
+            return invoke(method, values);
+        };
+
+        return command;
     }
 
     private void RegisterAdded()

@@ -25,6 +25,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
         "Copies a file into the project as an asset, and prints the id, the path and the type of the asset"
     )]
     public Task ImportAsync(
+        IProgress<LoadProgress> progress,
         [Argument(
             "The file to copy into the project; one that the project holds already gets its .meta where it stands"
         )]
@@ -55,7 +56,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
             InProject(file) is { } held ? assets.CreateSidecar(held, settings.Value)
             : replace ? Replace(file, folder, settings.Value)
             : Add(file, folder, settings.Value);
-        return LoadAssetAsync(file, made);
+        return LoadAssetAsync(file, made, progress);
     }
 
     // The import settings that --meta names, and nothing to set when it names none.
@@ -70,7 +71,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
     }
 
     // Loads the asset that one of the two writes made, or says why it made none.
-    private Task LoadAssetAsync(string file, Result<IndexedFile> made)
+    private Task LoadAssetAsync(string file, Result<IndexedFile> made, IProgress<LoadProgress> progress)
     {
         if (!made.Ok)
         {
@@ -79,7 +80,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
             return Task.CompletedTask;
         }
 
-        return LoadAssetAsync(made.Value);
+        return LoadAssetAsync(made.Value, progress);
     }
 
     // The file as it stands in the project, which gets its .meta there: nothing is copied, and the asset keeps the
@@ -169,10 +170,10 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
         return copied.Ok ? Result.Success() : Result.Failure($"{copy} was not written: {copied.Error}");
     }
 
-    private async Task LoadAssetAsync(IndexedFile made)
+    private async Task LoadAssetAsync(IndexedFile made, IProgress<LoadProgress> progress)
     {
         Result<ImmutableArray<ulong>> loaded = await assets
-            .BakeAsync(made.Path, Terminal.Progress, app.Lifetime)
+            .BakeAsync(made.Path, progress, app.Lifetime)
             .ConfigureAwait(false);
         if (!loaded.Ok)
             Log.Error($"{made.Path} was imported, but did not load: {loaded.Error}");

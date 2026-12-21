@@ -42,12 +42,12 @@ public sealed class EntryPoint(App app, World world, IFileSystem files) : IGem
     }
 
     [ConsoleCommand("load", "Puts the game back as the save named <name> holds it")]
-    public async Task LoadAsync([Argument("The save's name")] string name)
+    public async Task LoadAsync(IProgress<LoadProgress> progress, [Argument("The save's name")] string name)
     {
         if (!TryGetPath(name, "load", out string path))
             return;
 
-        Result loaded = await ReadAsync(path).ConfigureAwait(false);
+        Result loaded = await ReadAsync(path, progress).ConfigureAwait(false);
         if (!loaded.Ok)
             Log.Error($"The save {name} was not loaded: {loaded.Error}");
     }
@@ -61,13 +61,13 @@ public sealed class EntryPoint(App app, World world, IFileSystem files) : IGem
             : Result.Failure(bytes.Error);
     }
 
-    private async Task<Result> ReadAsync(string path)
+    private async Task<Result> ReadAsync(string path, IProgress<LoadProgress> progress)
     {
         await _lastWrite.ConfigureAwait(false);
         Result<byte[]> bytes = await files.ReadBytesAsync(path, CancellationToken.None).ConfigureAwait(false);
 
         return bytes.Ok
-            ? await world.RestoreAsync(bytes.Value, Terminal.Progress, CancellationToken.None).ConfigureAwait(false)
+            ? await world.RestoreAsync(bytes.Value, progress, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
     }
 

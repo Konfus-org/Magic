@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using Magic.Debugging;
 using Magic.Platform;
 using Magic.Utils;
@@ -34,6 +36,8 @@ internal sealed unsafe class VulkanDevice : Disposable
 
     private const string MemoryBudgetExtension = "VK_EXT_memory_budget";
 
+    private const string DeviceFaultExtension = "VK_EXT_device_fault";
+
     private const string FullScreenExclusiveExtension = "VK_EXT_full_screen_exclusive";
 
     private const string SurfaceCapabilities2Extension = "VK_KHR_get_surface_capabilities2";
@@ -50,6 +54,8 @@ internal sealed unsafe class VulkanDevice : Disposable
     /// Dozen's manifests, such as <c>dzn_icd.x64.json</c>.
     /// </summary>
     private const string DozenDrivers = "*dzn*";
+
+    private bool _isLossReported;
 
     public VulkanDevice(IWindow? window, string gpu, bool wantsValidation, bool wantsSyncValidation)
     {
@@ -151,6 +157,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         InstanceApi.vkGetPhysicalDeviceMemoryProperties(PhysicalDevice, out VkPhysicalDeviceMemoryProperties memory);
         Memory = memory;
         HasMemoryBudget = picked.Extensions.Contains(MemoryBudgetExtension);
+        HasDeviceFault = picked.Extensions.Contains(DeviceFaultExtension) && HasFaultFeature(picked.Device);
         HasFullScreenExclusive =
             hasSurfaceCapabilities2 && Surface.IsNotNull && picked.Extensions.Contains(FullScreenExclusiveExtension);
         Device = CreateDevice(picked);
@@ -230,9 +237,29 @@ internal sealed unsafe class VulkanDevice : Disposable
     public bool HasMemoryBudget { get; }
 
     /// <summary>
+    /// Whether the driver tells what it knows of a lost device, through <c>VK_EXT_device_fault</c>.
+    /// </summary>
+    public bool HasDeviceFault { get; }
+
+    /// <summary>
     /// Whether a swapchain can say that it must never own the display, as a window that fills it otherwise can.
     /// </summary>
     public bool HasFullScreenExclusive { get; }
+
+    /// <summary>
+    /// Logs one error for the loss of the device, with what the driver knows of it. The device is lost one time, so
+    /// each call after the first does nothing.
+    /// </summary>
+    /// <param name="when">What the device did when the loss showed, to end the sentence "The GPU device was lost".
+    /// </param>
+    public void ReportLoss(string when)
+    {
+        if (_isLossReported)
+            return;
+
+        _isLossReported = true;
+        Log.Error($"The GPU device was lost {when}. {DescribeFault()}");
+    }
 
     /// <summary>
     /// Names a Vulkan object for the debugger, when the debug extension is there and the name is not empty.
@@ -691,6 +718,71 @@ internal sealed unsafe class VulkanDevice : Disposable
         return bytes;
     }
 
+    /// <summary>
+    /// Whether <paramref name="device"/> has the feature of <c>VK_EXT_device_fault</c>.
+    /// </summary>
+    private bool HasFaultFeature(VkPhysicalDevice device)
+    {
+        VkPhysicalDeviceFaultFeaturesEXT fault = new();
+        VkPhysicalDeviceFeatures2 features = new() { pNext = &fault };
+        InstanceApi.vkGetPhysicalDeviceFeatures2(device, &features);
+
+        return fault.deviceFault;
+    }
+
+    /// <summary>
+    /// What the driver knows of the loss of the device: its description, the addresses of the fault and the vendor's
+    /// codes (<c>vkGetDeviceFaultInfoEXT</c>).
+    /// </summary>
+    private string DescribeFault()
+    {
+        if (!HasDeviceFault)
+            return $"The driver has no {DeviceFaultExtension}, so it gives no cause.";
+
+        VkDeviceFaultCountsEXT counts = new();
+        VkResult counted = Api.vkGetDeviceFaultInfoEXT(&counts, null);
+        if (counted != VkResult.Success)
+            return $"The driver gives no cause: {counted}.";
+
+        // The vendor's binary dump is not read: the log holds text.
+        counts.vendorBinarySize = 0;
+        VkDeviceFaultAddressInfoKHR[] addresses = new VkDeviceFaultAddressInfoKHR[counts.addressInfoCount];
+        VkDeviceFaultVendorInfoKHR[] vendors = new VkDeviceFaultVendorInfoKHR[counts.vendorInfoCount];
+        fixed (VkDeviceFaultAddressInfoKHR* firstAddress = addresses)
+        fixed (VkDeviceFaultVendorInfoKHR* firstVendor = vendors)
+        {
+            VkDeviceFaultInfoEXT info = new()
+            {
+                pAddressInfos = addresses.Length > 0 ? firstAddress : null,
+                pVendorInfos = vendors.Length > 0 ? firstVendor : null,
+            };
+            VkResult read = Api.vkGetDeviceFaultInfoEXT(&counts, &info);
+            if (read is not (VkResult.Success or VkResult.Incomplete))
+                return $"The driver gives no cause: {read}.";
+
+            StringBuilder text = new("The driver says: ");
+            text.Append(new string((sbyte*)info.description));
+            for (int i = 0; i < (int)counts.addressInfoCount; i++)
+            {
+                text.Append(
+                    CultureInfo.InvariantCulture,
+                    $"; address {addresses[i].addressType} at 0x{addresses[i].reportedAddress:X}"
+                );
+            }
+
+            for (int i = 0; i < (int)counts.vendorInfoCount; i++)
+            {
+                string description = new((sbyte*)firstVendor[i].description);
+                text.Append(
+                    CultureInfo.InvariantCulture,
+                    $"; vendor fault {description}, code 0x{vendors[i].vendorFaultCode:X}, data 0x{vendors[i].vendorFaultData:X}"
+                );
+            }
+
+            return text.Append('.').ToString();
+        }
+    }
+
     private VkDevice CreateDevice(in Pick pick)
     {
         List<string> extensions = [];
@@ -703,12 +795,17 @@ internal sealed unsafe class VulkanDevice : Disposable
         if (HasMemoryBudget)
             extensions.Add(MemoryBudgetExtension);
 
+        if (HasDeviceFault)
+            extensions.Add(DeviceFaultExtension);
+
         if (HasFullScreenExclusive)
             extensions.Add(FullScreenExclusiveExtension);
 
         using NativeStrings extensionNames = new(extensions);
+        VkPhysicalDeviceFaultFeaturesEXT fault = new() { deviceFault = true };
         VkPhysicalDeviceVulkan13Features features13 = new()
         {
+            pNext = HasDeviceFault ? &fault : null,
             dynamicRendering = true,
             synchronization2 = true,
             maintenance4 = true,

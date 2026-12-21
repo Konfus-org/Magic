@@ -18,27 +18,26 @@ namespace Magic.TemporalAntiAliasing;
 /// each view's lit picture with its history, which upscales it to the output's size as Filament's TAA does.
 /// </summary>
 /// <remarks>
-/// The jitter step runs once a frame, before the views, and asks them to draw
-/// <see cref="TemporalAntiAliasingSettings.Upscaling"/> times smaller than their output. The resolve step runs for
-/// each view. It writes the view's history, and reads the history that the frame before wrote, which the render graph
-/// keeps. Render thread.
+/// The jitter step runs for each view, before the view is made, from the part of its output's size that Core draws it
+/// at (<see cref="RenderViews.RenderScale"/>). The resolve step runs for each view. It upscales at most
+/// <see cref="MaxUpscaling"/> times on each axis, and the output upscales the rest. It writes the view's history, and
+/// reads the history that the frame before wrote, which the render graph keeps. Render thread.
 /// </remarks>
-public sealed class Renderer(TemporalAntiAliasingSettings settings, Assets assets)
-    : IGem,
-        IRenderInto<TemporalJitter>,
-        IRender<TaaInputs, Picture>
+public sealed class Renderer(Assets assets) : IGem, IRender<JitterInputs, TemporalJitter>, IRender<TaaInputs, Picture>
 {
     /// <summary>
     /// Bevy's <c>MipBias</c> default, which a camera with temporal anti-aliasing requires.
     /// </summary>
     private const float MipBias = -1;
 
-    private readonly ShaderEntry _resolve = ShaderEntry.Create(assets, "TemporalAntiAliasing/Taa", "ResolveTaa");
-
     /// <summary>
-    /// How much smaller than its output each view draws.
+    /// The most that the resolve upscales on each axis: Filament's <c>TemporalAntiAliasingOptions.upscaling</c> is 1
+    /// to 2. The resolve makes the clip box of the history wider by the upscaling, as Filament does, so above this the
+    /// box rejects no old history and the picture ghosts.
     /// </summary>
-    public TemporalAntiAliasingSettings Settings { get; } = settings;
+    private const float MaxUpscaling = 2;
+
+    private readonly ShaderEntry _resolve = ShaderEntry.Create(assets, "TemporalAntiAliasing/Taa", "ResolveTaa");
 
     /// <summary>
     /// The jitter step: Bevy's <c>prepare_taa_jitter</c>, the offset of this frame from the sequence.
@@ -46,11 +45,15 @@ public sealed class Renderer(TemporalAntiAliasingSettings settings, Assets asset
     /// <remarks>
     /// Bevy's offset moves the picture right and down for a positive offset, as Magic's views apply it.
     /// </remarks>
-    public TemporalJitter? Render(in RenderFrame frame, RenderGraph graph)
+    public TemporalJitter? Render(in RenderFrame frame, RenderGraph graph, in JitterInputs input)
     {
-        float upscaling = Math.Max(Settings.Upscaling, 1);
+        // Hard pixels: no jitter, and the resolve step leaves the picture.
+        if (input.Views.Filter == UpscalingFilter.Nearest)
+            return null;
 
-        return new TemporalJitter(GetJitter(frame.Index, upscaling), 1 / upscaling, MipBias - MathF.Log2(upscaling));
+        float upscaling = Math.Clamp(1 / input.Views.RenderScale, 1, MaxUpscaling);
+
+        return new TemporalJitter(GetJitter(frame.Index, upscaling), MipBias - MathF.Log2(upscaling));
     }
 
     /// <summary>
@@ -63,12 +66,22 @@ public sealed class Renderer(TemporalAntiAliasingSettings settings, Assets asset
     public Picture? Render(in RenderFrame frame, RenderGraph graph, in TaaInputs input)
     {
         // A capture view has no jitter, and the gem that asked for it keeps its picture as it is.
-        if (input.GBuffer.View.CaptureOf is not null || !graph.IsReady(frame, _resolve))
+        if (
+            input.GBuffer.View.CaptureOf is not null
+            || input.Views.Filter == UpscalingFilter.Nearest
+            || !graph.IsReady(frame, _resolve)
+        )
+        {
             return null;
+        }
 
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
-        Size size = view.OutputSize;
+        // Past the most that the resolve upscales, the picture stays smaller than the output, which upscales the rest.
+        Size size = new(
+            Math.Min(view.OutputSize.Width, (int)(view.Size.Width * MaxUpscaling)),
+            Math.Min(view.OutputSize.Height, (int)(view.Size.Height * MaxUpscaling))
+        );
         TextureDescription history = new(
             TemporalAntiAliasingResources.TaaHistory,
             size.Width,
@@ -153,6 +166,12 @@ public sealed class Renderer(TemporalAntiAliasingSettings settings, Assets asset
 }
 
 /// <summary>
-/// What the resolve step takes: the G-buffer of the view, and its picture.
+/// What the jitter step takes: the frame's views, for the part of its output's size that each draws at.
 /// </summary>
-public readonly record struct TaaInputs(GBuffer GBuffer, Picture Picture);
+public readonly record struct JitterInputs(RenderViews Views);
+
+/// <summary>
+/// What the resolve step takes: the G-buffer of the view, its picture, and the frame's views for how the picture
+/// gets larger.
+/// </summary>
+public readonly record struct TaaInputs(GBuffer GBuffer, Picture Picture, RenderViews Views);

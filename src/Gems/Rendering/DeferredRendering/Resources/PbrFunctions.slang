@@ -14,7 +14,7 @@
 //   shadow, so this is Magic's own.
 // - The sky's diffuse light is scaled by how much of the sky the point sees.
 // - Where the point does not see the sky, the sky's specular light gives way to the room light fill.
-//   Where a reflection probe reaches and sees the point, the specular light gives way to the probe's
+//   Where the box of a reflection probe holds the point, the specular light gives way to the probe's
 //   (get_probe_specular).
 // - The view, the lights and the features are passed in, as Magic reads them from the heap.
 module "DeferredRendering/PbrFunctions";
@@ -72,22 +72,21 @@ public struct LightingFeatures
     public uint reflection_probes;
 }
 
-// The twin of GpuReflectionProbe in ReflectionProbes.cs: a probe's place, reach and cubes.
+// The twin of GpuReflectionProbe in ReflectionProbes.cs: a probe's place, boxes and light.
 public struct GpuReflectionProbe
 {
-    // The point that the cubes were drawn from.
+    // The point that the cube was drawn from.
     public float3 centre;
-    // The metres from the centre that the probe's light reaches.
-    public float radius;
-    // The metres inside the radius over which the probe's light fades into the light behind it.
-    public float blend;
     // The constants of the probe's filtered light (EnvironmentLight.slang).
     public uint environment;
-    // The heap id of the distance cube: the metres from the centre to the surface that each texel sees, with the faces
-    // side by side in the order of dir_to_cube_uv.
-    public uint distance;
-    // Texels along an edge of a face of the distance cube.
-    public uint face_size;
+    // The turn of the probe's boxes in the world, as a quaternion.
+    public float4 rotation;
+    // Half the metres of the box that the probe lights, along each of its axes.
+    public float3 half_size;
+    // The part of the box, along each axis, over which the probe's light fades to none at the faces (Bevy's falloff).
+    public float3 falloff;
+    // Half the metres of the box that a reflection shows the cube on (Bevy's parallax_correction_bounds).
+    public float3 reflected_half_size;
 }
 
 // The twin of GpuReflectionProbes.MaxCount in ReflectionProbes.cs: the rows of a view's GpuReflectionProbes, nearest
@@ -127,80 +126,85 @@ public float3 calculate_F0(float3 base_color, float metallic, float3 reflectance
 // (https://en.wikipedia.org/wiki/Gray_card).
 static const float MEAN_ALBEDO = 0.18;
 
-// The four texels of a probe's distance cube round a direction, from one gather, with their bilinear weights.
-struct ProbeTexels
+// Bevy's FLOAT_MAX, which takes the place of infinity for a time that is ruled out: the largest 32-bit float, with the
+// digits that the compiler takes as one.
+static const float FLOAT_MAX = 3.4028234e+38;
+
+// Bevy's light_probe_iterator_next of crates/bevy_pbr/src/light_probe.wesl (v0.20.1, MIT or Apache-2.0, used under
+// MIT), the part that gives a probe's weight at a point: 1 inside the probe's box, with a linear ramp to 0 at each
+// face over the falloff part of the box's size. A weight of 0 is a point that the probe does not light.
+//
+// Changes from the source:
+// - Bevy's light probe space is a cube of 1 by 1 by 1 that a matrix scales to the probe. Here the probe has its
+//   centre, its rotation and its half size in metres, and they take the point into that cube.
+float get_probe_weight(GpuReflectionProbe probe, float3 world_position)
 {
-    // The metres from the centre to the surface that each texel sees.
-    float4 distances;
-    float4 weights;
+    float4 light_from_world = float4(-probe.rotation.xyz, probe.rotation.w);
+    float3 probe_space_pos =
+        quat_rotate(light_from_world, world_position - probe.centre) / (2.0 * probe.half_size);
+    // Avoid division by zero.
+    float3 falloff = max(probe.falloff, float3(0.0001));
+    // Calculate the per-axis weight by doing a linear ramp from 0.0 at the inside of the falloff region to 1.0 at the
+    // outside of the falloff region.
+    float3 axis_weights = saturate((1.0 - 2.0 * abs(probe_space_pos)) / (2.0 * falloff));
+    // The actual weight is the minimum of all the per-axis weights.
+    return min(min(axis_weights.x, axis_weights.y), axis_weights.z);
 }
 
-// The texels of the distance cube round dir. The position stays half a texel inside the face, so the gather does not
-// reach the next face of the cube.
-ProbeTexels gather_probe_texels(GpuReflectionProbe probe, TextureRef distance, SamplerRef sampler, float3 dir)
+// Bevy's compute_cubemap_sample_dir of crates/bevy_pbr/src/light_probe/environment_map.wesl (v0.20.1, MIT or
+// Apache-2.0, used under MIT), its parallax-corrected branch: the direction in which to read a probe's cube for the
+// reflection world_ray_direction from world_ray_origin. The reflection meets the probe's box, and the cube is read
+// towards that point, so a smooth surface shows the faces of the box in their place.
+//
+// Changes from the source:
+// - Bevy's light probe space is a cube of 1 by 1 by 1 that a matrix scales to the probe, with the bounds as a part of
+//   it. Here the space is in metres: the probe's centre and rotation take the place of light_from_world, and
+//   reflected_half_size is the bounds.
+// - Magic draws the cube along the world's axes, not the probe's, so the direction turns back into the world. Bevy's
+//   view_rotation and its negated z are left out, as in EnvironmentLight.slang.
+//
+// The direction is not a unit vector: its length is the metres from the probe's centre to the point on the box.
+float3 compute_cubemap_sample_dir(float3 world_ray_origin, float3 world_ray_direction, GpuReflectionProbe probe)
 {
-    CubeUV cube_uv = dir_to_cube_uv(dir);
-    float size = float(probe.face_size);
-    float2 position = clamp(cube_uv.uv * size, float2(0.5), float2(size - 0.5));
-    float2 uv = float2((float(cube_uv.face) * size + position.x) / (6.0 * size), position.y / size);
-    float2 part = frac(position - 0.5);
-    ProbeTexels texels;
-    texels.distances = distance.GatherRed(sampler, uv);
-    // The order of GatherRed: x the lower left, y the lower right, z the upper right and w the upper left texel.
-    texels.weights = float4(
-        (1.0 - part.x) * part.y, part.x * part.y, part.x * (1.0 - part.y), (1.0 - part.x) * (1.0 - part.y));
-    return texels;
+    // Compute the direction of the ray bouncing off the surface, in light probe space.
+    float4 light_from_world = float4(-probe.rotation.xyz, probe.rotation.w);
+    float3 ray_origin = quat_rotate(light_from_world, world_ray_origin - probe.centre);
+    float3 ray_direction = quat_rotate(light_from_world, world_ray_direction);
+
+    // Solve for the intersection of that ray with each side of the box.
+    float3 t0 = (-probe.reflected_half_size - ray_origin) / ray_direction;
+    float3 t1 = (probe.reflected_half_size - ray_origin) / ray_direction;
+
+    // We're shooting the rays forward, so we need to rule out negative time values. So, if t is negative, make it a
+    // large value so that we won't choose it below.
+    t0 = select(t0 >= float3(0.0), t0, float3(FLOAT_MAX));
+    t1 = select(t1 >= float3(0.0), t1, float3(FLOAT_MAX));
+
+    // Choose the minimum valid time value to find the intersection of the first box face.
+    float3 t_min = min(t0, t1);
+    float t = min(min(t_min.x, t_min.y), t_min.z);
+
+    // Compute the sample direction.
+    return quat_rotate(probe.rotation, ray_origin + ray_direction * t);
 }
 
-// The metres from a probe's centre to the surface that the probe sees in the direction dir, by the bilinear weights of
-// the texels round dir, so a flat surface stays flat between the texels.
-float get_probe_distance(GpuReflectionProbe probe, TextureRef distance, SamplerRef sampler, float3 dir)
-{
-    ProbeTexels texels = gather_probe_texels(probe, distance, sampler, dir);
-    return dot(texels.distances, texels.weights);
-}
-
-// The part of the surface at `offset` from a probe's centre, with the normal N, that the probe sees, from 0 to 1: the
-// test of a shadow map against the distance cube. A texel of the cube spans at most 2 / face_size of the distance
-// across, at the middle of a face. The point moves out along its normal by that footprint, and passes where it is no
-// farther than the cube's surface plus the footprint, so a surface does not shade itself. The four texels round the
-// point give their tests by their bilinear weights, so the edge of the sight is as soft as a texel.
-float get_probe_sight(GpuReflectionProbe probe, TextureRef distance, SamplerRef sampler, float3 offset, float3 N)
-{
-    float footprint = length(offset) * 2.0 / float(probe.face_size);
-    float3 moved = offset + N * footprint;
-    float reach = length(moved);
-    ProbeTexels texels = gather_probe_texels(probe, distance, sampler, moved / reach);
-    return dot(select(float4(reach) <= texels.distances + footprint, float4(1.0), float4(0.0)), texels.weights);
-}
-
-// The direction from a probe's centre in which the reflection R from `offset` meets the room, from one read of the
-// distance cube. The room is taken as the sphere round the centre at the distance that the cube sees along R, and the
-// map is read at the point of the reflection nearest that sphere: where it meets the sphere, or, from a point outside
-// the sphere, where the reflection comes nearest the centre, or the point itself when the reflection goes away from the
-// centre. That point moves smoothly with the surface, so a smooth surface shows no seam where it leaves the sphere. A
-// wall is where the sphere is, so a smooth surface shows the walls in their place. A thing nearer the probe than the
-// walls behind it is less exactly in its place.
-float3 get_probe_direction(GpuReflectionProbe probe, TextureRef distance, SamplerRef sampler, float3 offset, float3 R)
-{
-    float room = get_probe_distance(probe, distance, sampler, R);
-    float b = dot(offset, R);
-    float c = dot(offset, offset) - room * room;
-    float along = max(-b + sqrt(max(b * b - c, 0.0)), 0.0);
-    return normalize(offset + R * along);
-}
-
-// Magic: the specular light of the reflection probes that reach P and see it, over `behind`, the specular light that a
-// surface takes where no probe reaches. A probe gives no diffuse light: it informs reflections only. Each probe's
-// weight is its fade at its radius times its sight of P (get_probe_sight). Where the weights of the probes sum to more
-// than 1, they are scaled to 1; what they leave of 1 goes to `behind`. The map is read in the direction of
-// get_probe_direction.
+// The specular light of the reflection probes whose boxes hold P, over `behind`, the specular light that a surface
+// takes where no probe reaches. A probe gives no diffuse light: it informs reflections only. Each probe has the weight
+// of get_probe_weight. The sum is that of compute_radiances of Bevy's light_probe/environment_map.wesl (v0.20.1):
+// where the weights of the probes sum to more than 1, they are scaled to 1; what they leave of 1 goes to `behind`,
+// which takes the place of Bevy's environment map of the view.
+//
+// The map is read in the direction of compute_cubemap_sample_dir, moved towards R by the roughness: Listing F.2 of
+// Lagarde and de Rousiers, "Moving Frostbite to Physically Based Rendering 3.0" (SIGGRAPH 2014 course notes, Appendix
+// F, "Local light probe evaluation"), the line `localR = lerp(localR, MainR, linearRoughness)`. Section 4.9.3 gives
+// the reason: the cube is filtered from the probe's centre, so the corrected direction makes sharp steps on a rough
+// surface. As in the listing, the corrected direction has its length in metres in the lerp, and R is a unit vector.
+// The distance based roughness of the same listing is not taken.
 float3 get_probe_specular(uint id, LightingInput input, float3 irradiance_N, float3 behind)
 {
     // Each probe is read as a row on its own, so the compiler keeps no array of the probes.
     ArrayRef<GpuReflectionProbe> probes = { id };
     float3 P = input.P;
-    float3 N = input.layers[LAYER_BASE].N;
     float3 R = input.layers[LAYER_BASE].R;
     float3 specular = float3(0.0);
     float total = 0.0;
@@ -210,20 +214,15 @@ float3 get_probe_specular(uint id, LightingInput input, float3 irradiance_N, flo
         if (probe.environment == 0u)
             break;
 
-        float3 offset = P - probe.centre;
-        float reach = length(offset);
-        if (reach >= probe.radius)
-            continue;
-
-        float fade = probe.blend > 0.0 ? saturate((probe.radius - reach) / probe.blend) : 1.0;
-        TextureRef distance = { probe.distance };
-        SamplerRef sampler = LoadConstants<EnvironmentLightConstants>(probe.environment).environment_map_sampler;
-        float weight = fade * get_probe_sight(probe, distance, sampler, offset, N);
-        if (weight <= 0.0)
+        float weight = get_probe_weight(probe, P);
+        if (weight == 0.0)
             continue;
 
         LightingInput corrected = input;
-        corrected.layers[LAYER_BASE].R = get_probe_direction(probe, distance, sampler, offset, R);
+        float3 local_R = compute_cubemap_sample_dir(P, R, probe);
+        // Limit artifacts introduce with high roughness
+        local_R = lerp(local_R, R, input.layers[LAYER_BASE].perceptual_roughness);
+        corrected.layers[LAYER_BASE].R = normalize(local_R);
         EnvironmentMapRef environment = { probe.environment };
         specular += environment_map_light(environment, corrected, irradiance_N).specular * weight;
         total += weight;
@@ -251,6 +250,27 @@ public struct Ambient
 {
     public float3 color;
     public float3 floor;
+}
+
+// The ProbeWeight debug view: the part of a fragment's specular light that the reflection probes give, from 0 to 1,
+// which is the sum of the weights of get_probe_specular.
+public float get_probe_weight(LightingFeatures features, PbrInput in)
+{
+    if (features.reflection_probes == 0u)
+        return 0.0;
+
+    ArrayRef<GpuReflectionProbe> probes = { features.reflection_probes };
+    float total = 0.0;
+    for (uint i = 0u; i < MAX_REFLECTION_PROBES; i++)
+    {
+        GpuReflectionProbe probe = probes[i];
+        if (probe.environment == 0u)
+            break;
+
+        total += get_probe_weight(probe, in.world_position.xyz);
+    }
+
+    return saturate(total);
 }
 
 // The ambient light at a fragment, and its floor: the world's ambiance, moved towards those of its images by their

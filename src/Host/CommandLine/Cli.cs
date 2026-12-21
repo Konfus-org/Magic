@@ -25,8 +25,6 @@ internal sealed class Cli
 {
     private readonly RootCommand _cliCommands;
 
-    private readonly World _world;
-
     /// <summary>
     /// <c>query</c>, which takes the subjects that the gems add.
     /// </summary>
@@ -49,7 +47,6 @@ internal sealed class Cli
         World world
     )
     {
-        _world = world;
         SettingsQuery settingsQuery = new(settings);
         _query = QueryCommand.Create(app, settings, settingsQuery, files, world, _queryOutput);
 
@@ -76,7 +73,7 @@ internal sealed class Cli
                 CreateOption<bool>(
                     "--fail-on-error",
                     "Exit with code 2 as soon as an error is logged",
-                    value => debug.ExitOnError = value
+                    value => debug.IsErrorFatal = value
                 ),
                 CreateOption<string>(
                     "--name",
@@ -85,7 +82,7 @@ internal sealed class Cli
                 ),
                 CreateOption<string[]>(
                     "--configure",
-                    "Set settings as their gems are made, as --configure Window.Mode=windowed View.Resolution=\"1280 720\"",
+                    "Set settings as their gems are made, as --configure Window.Mode=windowed Rendering.Resolution=\"1280 720\"",
                     pairs =>
                     {
                         foreach (string pair in pairs)
@@ -103,18 +100,23 @@ internal sealed class Cli
 
         // An option's action runs only before its command's own, so the root has one, which does nothing.
         _cliCommands.SetAction(_ => { });
-        Commands = new RuntimeCommands(_cliCommands, _query, _queryOutput, files);
+        Commands = new RuntimeCommands(_cliCommands, _query, _queryOutput, files, Terminal.Progress);
 
         // Magic's own commands and subjects of query, each given only the services it uses. They join the console as
         // the gems' do, before the first line is parsed.
         Commands.Register(new OpenCommand(app, files, assets, world));
         Commands.Register(new AssetCommand(app, files, assets, threads));
         Commands.Register(new ScreenshotCommand(app, events));
+
+        // The path of each screenshot that the renderer saved is a result. It lasts as the events of the run do.
+        _ = events.Subscribe<ScreenshotSaved>(saved => Terminal.WriteResult(saved.Path));
+
         Commands.Register(new SaveSettingsCommand(settings));
         Commands.Register(new BakeCommand(app, assets));
         Commands.Register(new ImportCommand(app, files, assets));
         Commands.Register(new ExportCommand(app, assets));
         Commands.Register(new SetCommand(app, settings, assets, world, threads));
+        Commands.Register(new ResetCommand(settings));
         Commands.Register(new SpawnCommand(app, world, assets));
         Commands.Register(new WaitCommand(world, threads, rendering));
         Commands.Register(new GoToCommand(app, assets, world, threads));
@@ -166,16 +168,13 @@ internal sealed class Cli
     public RuntimeCommands Commands { get; }
 
     /// <summary>
-    /// Runs the next typed line after startup loading ends and the current command has ended.
+    /// Runs the next typed line when the current command has ended.
     /// </summary>
-    public void Pump(Task startupLoad)
+    public void Pump()
     {
         Commands.Pump();
 
-        if (_world.Loading is { } loading)
-            Terminal.WriteLoading(loading.What, loading.Step);
-
-        if (!startupLoad.IsCompleted || Commands.IsRunning)
+        if (Commands.IsRunning)
             return;
 
         if (Terminal.Typed.TryRead(out string? line))

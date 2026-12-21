@@ -83,10 +83,18 @@ internal sealed class Gems : Disposable
             provider.GetRequiredService<GpuFailures>()
         ));
 
-        // The size and the exposure of each view, which the renderer takes as a service and the console shows as View.
+        // Core's rendering settings, which the renderer takes as services and the console shows under Rendering.
         ViewSettings view = settings.Get<ViewSettings>();
         services.AddSingleton(view);
         Track(settings.Register(view));
+        UpscalingSettings upscaling = settings.Get<UpscalingSettings>();
+        services.AddSingleton(upscaling);
+        Track(settings.Register(upscaling));
+        OutputSettings output = settings.Get<OutputSettings>();
+        Track(settings.Register(output));
+        TextureSettings textures = settings.Get<TextureSettings>();
+        services.AddSingleton(textures);
+        Track(settings.Register(textures));
         Track(settings.Register(debugViews));
         List<RegisteredGem> registered = GemRegistry.Register(assemblies, files, listed, projectCode, services);
 
@@ -220,6 +228,8 @@ internal sealed class Gems : Disposable
                 assets,
                 files,
                 view,
+                upscaling,
+                output,
                 world,
                 provider.GetRequiredService<EventCoordinator>()
             );

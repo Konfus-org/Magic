@@ -28,7 +28,7 @@ Runs without a window, and ends the run at the first error logged.
 The longest the run may last, in seconds: a ceiling, not a wait. A run still going then is killed.
 
 .PARAMETER Configure
-Settings that the run starts with, as `Category.Member=value`, such as `Debug.IsSyncValidationOn=true`. Magic gets them
+Settings that the run starts with, as `Category.Member=value`, such as `Rendering.Validation.Sync=true`. Magic gets them
 with `--configure`.
 
 .PARAMETER Display

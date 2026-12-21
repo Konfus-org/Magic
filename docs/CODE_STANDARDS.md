@@ -110,6 +110,12 @@ things:
   `EntryPoint` takes the settings in its constructor, exports them as a public property, and gives them to the parts
   that read them. Core changes a member on that same object. Game code takes the settings class of the gem, or gets it
   from `Settings` by type, and sets its properties. The console and tools use the key, as `Rendering.DetailTolerance`.
+- The `[Category]` of a setting is its subject, not its gem: `Rendering`, `Window`, `Input`, `World` or `Debug`. A
+  group of settings about one feature has a category under its subject, as `Rendering.Shadows`, and a property does
+  not repeat the words of its category.
+- A setting that turns a feature on is `Enabled` in the category of the feature, as `Rendering.Validation.Enabled`.
+  When the feature has no category of its own, the setting has the name of the feature, as `Rendering.VSync`. Each
+  other boolean setting is `Is<Adjective>`, as `Window.IsResizable`.
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
   A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from

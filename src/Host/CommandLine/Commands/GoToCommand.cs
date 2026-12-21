@@ -18,6 +18,7 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
 {
     [ConsoleCommand("go-to", "Goes to a position, domain, entity id or named place")]
     public async Task GoToAsync(
+        IProgress<LoadProgress> progress,
         [Argument("A position x y z, a domain, or a domain followed by x y z", Name = "place")] string[] place
     )
     {
@@ -46,7 +47,7 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
             && float.TryParse(place[3], CultureInfo.InvariantCulture, out float z)
         )
         {
-            await OpenDomainAsync(place[0]).ConfigureAwait(false);
+            await OpenDomainAsync(place[0], progress).ConfigureAwait(false);
             await threads.Enter(EngineThread.Game);
             MovePlayer(new Vector3(x, y, z));
 
@@ -55,7 +56,7 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
 
         if (place.Length == 1)
         {
-            if (await OpenDomainAsync(place[0]).ConfigureAwait(false))
+            if (await OpenDomainAsync(place[0], progress).ConfigureAwait(false))
                 return;
 
             await GoToEntityAsync(place[0]).ConfigureAwait(false);
@@ -75,13 +76,13 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
             $"{{\"x\":{value.X},\"y\":{value.Y},\"z\":{value.Z},\"w\":{value.W}}}"
         );
 
-    private async Task<bool> OpenDomainAsync(string name)
+    private async Task<bool> OpenDomainAsync(string name, IProgress<LoadProgress> progress)
     {
         AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, name);
         if (domain == AssetHandle<Domain>.None)
             return false;
 
-        Result opened = await world.OpenAsync(domain, Terminal.Progress, CancellationToken.None).ConfigureAwait(false);
+        Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
         if (!opened.Ok)
             Log.Error($"{name} did not open: {opened.Error}");
 

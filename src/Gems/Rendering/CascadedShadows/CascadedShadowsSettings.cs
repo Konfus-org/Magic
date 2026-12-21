@@ -7,7 +7,7 @@ namespace Magic.CascadedShadows;
 /// The size of the maps of the sun's cascades, the reach of the sun's shadow and its screen-space shadow. The defaults
 /// are Bevy's, but for the size of the maps and the reach of the sun's shadow.
 /// </summary>
-[Category("CascadedShadows")]
+[Category("Rendering.Shadows")]
 public sealed class CascadedShadowsSettings : ISettings
 {
     /// <summary>
@@ -17,7 +17,7 @@ public sealed class CascadedShadowsSettings : ISettings
     /// Bevy's <c>ShadowFilteringMethod::Gaussian</c>) blurs the larger texels. The sun has no soft penumbra. At 512, the
     /// edge of a sun patch on the cabin's floor showed the texels as steps.
     /// </summary>
-    public int DirectionalShadowMapSize { get; set; } = 768;
+    public int DirectionalMapSize { get; set; } = 768;
 
     /// <summary>
     /// Metres from the camera to the far bound of the last cascade. Farther surfaces are not shadowed.
@@ -29,5 +29,5 @@ public sealed class CascadedShadowsSettings : ISettings
     /// the sun. It draws the shadows that are smaller than a texel of the cascades, such as the shade under each row of
     /// needles of a far tree.
     /// </summary>
-    public bool ScreenSpaceShadows { get; set; } = true;
+    public bool ScreenSpace { get; set; } = true;
 }

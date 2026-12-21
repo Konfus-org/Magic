@@ -151,17 +151,12 @@ internal sealed class SettingsWindow(IDebugUI ui, Settings settings, DebugViews 
     private void DrawDebugView(SettingProperty setting, Row row, object? value)
     {
         var views = debugViews.All;
-        string[] options = ["Final", .. views.Select(view => view.Summary)];
-        Guid? shown = value is Guid id ? id : null;
-        int index = 0;
-        for (int i = 0; i < views.Length; i++)
-        {
-            if (views[i].Id == shown)
-                index = i + 1;
-        }
+        string[] options = [DebugViews.Final, .. views.Select(view => view.Key)];
+        string shown = value as string ?? DebugViews.Final;
+        int index = Math.Max(Array.IndexOf(options, shown), 0);
 
         if (ui.Choice(row.Label, ref index, options))
-            setting.Value = index == 0 ? null : views[index - 1].Id;
+            setting.Value = options[index];
 
         ShowSummary(setting);
     }

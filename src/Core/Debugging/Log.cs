@@ -177,8 +177,6 @@ public static class Log
                 }
             }
         }
-
-        Terminal.WriteLog(logged);
     }
 
     /// <summary>

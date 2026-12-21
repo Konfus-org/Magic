@@ -31,7 +31,16 @@ above:
 
 - `PbrLighting`, `PbrFunctions`, `Transmission`, `Shading`, `Depth`, `GBuffer` and `Layers` port `crates/bevy_pbr`
   (`render/pbr*.wesl`, `deferred/functions.wesl`, `render/mesh*.wesl`, `prepass/`, `transmission/` and
-  `pbr_material.rs`) and `crates/bevy_render/src/maths.wesl`.
+  `pbr_material.rs`) and `crates/bevy_render/src/maths.wesl`. `PbrFunctions` also holds
+  `compute_cubemap_sample_dir` of `light_probe/environment_map.wesl`, the parallax correction of a reflection probe,
+  and the weight of a probe at a point from `light_probe_iterator_next` of `crates/bevy_pbr/src/light_probe.wesl`
+  (`get_probe_weight`): 1 inside the probe's box, with a ramp to 0 at its faces over the falloff.
+- `get_probe_specular` of `PbrFunctions` moves the direction of the read of a probe's cube from the box towards the
+  reflection by the roughness. It is one line of Listing F.2, "Box local light probe evaluation code", of Lagarde and
+  de Rousiers, "Moving Frostbite to Physically Based Rendering 3.0", SIGGRAPH 2014 course notes, version 3.2
+  (https://seblagarde.wordpress.com/wp-content/uploads/2015/07/course_notes_moving_frostbite_to_pbr_v32.pdf):
+  `localR = lerp(localR, MainR, linearRoughness)`. The notes are a publication with no licence of their own; the line
+  is a formula of the method. The distance based roughness of the same listing is not taken.
 - `PbrLighting` holds the rect lights of `render/pbr_lighting.wesl` (`ltc_integrate_edge`, `ltc_integrate_quad`,
   `unpack_clustered_rect_light` and `rect_light`), which follow "Real-Time Polygonal-Light Shading with Linearly
   Transformed Cosines" (Eric Heitz, Jonathan Dupuy, Stephen Hill and David Neubelt, ACM Transactions on Graphics,
@@ -54,8 +63,8 @@ above:
 The normal of a surface from the depths around its pixel, in `DepthNormal.slang`, is a port of
 `XeGTAO_CalculateEdges`, `XeGTAO_CalculateNormal` and `XeGTAO_ComputeViewspaceNormal` of Intel XeGTAO
 (https://github.com/GameTechDev/XeGTAO), `Source/Rendering/Shaders/XeGTAO.hlsli`, commit
-a5b1686c7ea37788eeb3576b5be47f7c03db532c. The specular occlusion of `Occlusion.slang` ports XeGTAO's sample,
-commit a5b1686c7ea37788eeb3576b5be47f7c03db532c (`Source/Rendering/Shaders/vaShared.hlsl` and the Filament files below). XeGTAO is Copyright (C)
+a5b1686c7ea37788eeb3576b5be47f7c03db532c. The read of the sky's diffuse light along the bent normal ports XeGTAO's
+sample, at the same commit (the Filament file below). XeGTAO is Copyright (C)
 2016-2021 Intel Corporation, under the MIT licence, whose text is above.
 
 ## Filament
@@ -66,11 +75,11 @@ These are ports of Google's Filament (https://github.com/google/filament), branc
   `normalFiltering`) ports `shaders/src/surface_lighting.fs`, with the default variance and threshold of
   `libs/filamat/include/filamat/MaterialBuilder.h`, and the derivatives scale of `FRenderer::prepareUpscaler` in
   `filament/src/details/Renderer.cpp` (commit 3cd45c52).
-- The specular occlusion of the bent normal in `Occlusion.slang` (`SpecularAO_Cones`,
-  `sphericalCapsIntersection`, `FastAcos`, `FastAcosPositive`), and the read of the sky's diffuse light along
-  `normalize(N + bent normal)` in `PbrFunctions.slang`, port XeGTAO's
-  `Source/Rendering/Shaders/Filament/ambient_occlusion.va.fs` and
-  `Source/Rendering/Shaders/Filament/light_indirect.va.fs`, which XeGTAO's `Filament/info.txt` says use parts of
+- The shading takes no specular occlusion from the ambient occlusion (`Occlusion.slang`), as
+  `SpecularAmbientOcclusion::NONE` of `libs/filamat/include/filamat/MaterialBuilder.h`: the value that a material
+  starts with, and the default on mobile.
+- The read of the sky's diffuse light along `normalize(N + bent normal)` in `PbrFunctions.slang` ports XeGTAO's
+  `Source/Rendering/Shaders/Filament/light_indirect.va.fs`, which XeGTAO's `Filament/info.txt` says uses parts of
   Filament.
 - The weights of `HalfSize.slang` port the high quality branch of `evaluateSSAO` in
   `shaders/src/surface_ambient_occlusion.fs`.

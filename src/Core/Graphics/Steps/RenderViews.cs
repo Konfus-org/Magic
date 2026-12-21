@@ -1,4 +1,5 @@
 using System.Drawing;
+using Magic.Graphics.Views;
 
 namespace Magic.Graphics.Steps;
 
@@ -10,4 +11,12 @@ namespace Magic.Graphics.Steps;
 /// </summary>
 /// <param name="Count">How many views the frame draws.</param>
 /// <param name="Window">The size of the picture that the views of the window are parts of.</param>
-internal readonly record struct RenderViews(int Count, Size Window);
+/// <param name="RenderScale">
+/// The part of its output's size that each view draws the world at, on each axis: more than 0 and at most 1. Under 1,
+/// a gem that resolves, or else the output, upscales the view's picture.
+/// </param>
+/// <param name="Filter">
+/// How the picture gets larger. With <see cref="UpscalingFilter.Nearest"/>, a gem that resolves leaves each view as
+/// it is, so its pixels stay hard.
+/// </param>
+public readonly record struct RenderViews(int Count, Size Window, float RenderScale, UpscalingFilter Filter);

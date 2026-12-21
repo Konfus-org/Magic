@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.IO;
+using System.Text;
 using System.Xml.Linq;
 using Magic.Files;
 using Magic.Utils;
@@ -34,10 +35,42 @@ internal static class DocComments
             if (member.Element("summary") is not { } summary)
                 continue;
 
-            string[] words = summary.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            string[] words = GetText(summary).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             summaries[id[prefix.Length..]] = string.Join(' ', words);
         }
 
         return summaries.ToImmutable();
+    }
+
+    // The text of a doc element. A reference with no text of its own, such as a see, gives the name that it refers
+    // to: the doc file holds it as an id, such as F:Magic.Debugging.Log.Level.Info.
+    private static string GetText(XElement element)
+    {
+        StringBuilder text = new();
+        foreach (XNode node in element.Nodes())
+        {
+            if (node is XText words)
+                text.Append(words.Value);
+            else if (node is XElement { IsEmpty: true } reference)
+                text.Append(GetName(reference));
+            else if (node is XElement child)
+                text.Append(GetText(child));
+        }
+
+        return text.ToString();
+    }
+
+    // The name that a reference with no text shows: the keyword, or the last name of the id, without its parameters.
+    private static string GetName(XElement reference)
+    {
+        if ((string?)reference.Attribute("langword") is { } keyword)
+            return keyword;
+
+        string id = (string?)reference.Attribute("cref") ?? (string?)reference.Attribute("name") ?? "";
+        int parameters = id.IndexOf('(', StringComparison.Ordinal);
+        if (parameters >= 0)
+            id = id[..parameters];
+
+        return id[(id.LastIndexOfAny(['.', ':']) + 1)..];
     }
 }

@@ -9,5 +9,5 @@ namespace Magic.Utils;
 /// </remarks>
 /// <param name="Work">What the work is, written for a person.</param>
 /// <param name="Done">How much of it is done.</param>
-/// <param name="Total">How much there is.</param>
+/// <param name="Total">How much there is. 0 for a step that has no count.</param>
 public readonly record struct LoadProgress(string Work, int Done, int Total);

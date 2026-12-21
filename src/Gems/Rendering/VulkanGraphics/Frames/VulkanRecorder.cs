@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Debugging;
 using Magic.Graphics.Api;
+using Magic.Media;
 using Magic.VulkanGraphics.Device;
 using Magic.VulkanGraphics.Heap;
 using Magic.VulkanGraphics.Pipelines;
@@ -722,7 +723,10 @@ internal sealed unsafe class VulkanRecorder(
                         VkImageLayout.TransferDstOptimal,
                         1,
                         &region,
-                        VkFilter.Linear
+                        // The filter of the blit, a TextureFilter, in the command's first number.
+                        command.X == (uint)TextureFilter.Nearest
+                            ? VkFilter.Nearest
+                            : VkFilter.Linear
                     );
                 }
                 else

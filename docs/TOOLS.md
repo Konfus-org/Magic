@@ -94,8 +94,8 @@ How to read each picture and verdict is in [Reference views](DEBUGGING.md#refere
 
 A window that the system composes stalls the GPU for about 3.5 ms about 15 times a second, in whatever pass runs
 then. This sets the 99th percentile. Only full screen on a display that the GPU of the run drives has no such stalls
-(`-Display`, `-Mode Fullscreen`). Full screen takes the size of the display: set `TemporalAntiAliasing.Upscaling` to
-keep the pixels that the views draw near those of the window.
+(`-Display`, `-Mode Fullscreen`). Full screen takes the size of the display. The views draw as many pixels as in the
+window, because `Rendering.Resolution` is a size in pixels, but the upscale to a larger display costs more.
 
 ## Templates
 

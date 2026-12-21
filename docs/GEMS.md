@@ -35,6 +35,8 @@ internal JsonObject Describe()
 ```
 
 - Each parameter is an argument of the command, and a parameter with `[Option]` is an option.
+- A parameter of the type `IProgress<LoadProgress>` gets the progress of the command. Pass it to each load that the
+  command starts, and the terminal shows it.
 - A command that returns a task completes only after its work ends. The CLI waits before it runs the next command.
 - `[ConsoleQuery]` lets a tool read values as JSON, through `query` ([Queries](CLI.md#queries)).
 - Give a command a name that no other has. The first that Magic adds keeps the name.
@@ -180,6 +182,9 @@ Cuts a terrain model into sections, and gives each terrain entity its section.
   a `Renderer` with the materials and no model, the tag `static`, and a `Terrain` that names the model.
 - The first load of a section cuts it and caches it. A change to the model or its `.meta` makes the sections again.
 - The sections share their borders at each level of detail, so two sections at different levels do not crack apart.
+- Core packs the positions of each mesh on a grid of its own. So the gem moves each vertex on the border of a tile to
+  a grid that the grid of each mesh holds, at most a few centimetres: two meshes then draw the vertex at one place.
+  The size of a section must be a whole number of metres for that.
 
 ### VulkanGraphics
 

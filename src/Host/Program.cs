@@ -86,11 +86,13 @@ internal static class Program
         // The log of this process goes to a file of its own beside Magic, from here to the exit.
         using Subscription logFile = LogFile.Start(new FileSystem());
         using IDisposable loadRecording = MetricsLog.RecordLoads();
-        Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
 
         // What outlasts a run: the app, which the commands set, the debug settings, and the world as the last run saved
         // it. The console reads and sets the debug settings, which last as the process does.
         using App app = new();
+        using Subscription terminal = Terminal.Start();
+        using Subscription vsOutput = Log.Register(new VsOutput());
+        Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         DebugSettings debug = new();
         Settings settings = new(app, new FileSystem());
         using Subscription debugSettings = settings.Register(debug);
@@ -149,7 +151,7 @@ internal static class Program
                 AppOwnerLink.WatchAsync(app, owner).FireAndForget();
         }
 
-        if (debug.ExitOnError && Log.ErrorCount > 0)
+        if (debug.IsErrorFatal && Log.ErrorCount > 0)
             return (ExitFailed(), null);
 
         // A job, like new or --version, is done once it ran, and failed if it logged an error, as a project that
@@ -227,16 +229,13 @@ internal static class Program
             EngineThread.Render,
             () => PumpRendering(world, gems, rendering)
         );
-        Task startupLoad = world.StartAsync(
-            worldRestorePoint?.WaitAsync(app.Lifetime),
-            Terminal.Progress,
-            app.Lifetime
+        cli.Commands.Run(progress =>
+            world.StartAsync(worldRestorePoint?.WaitAsync(app.Lifetime), progress, app.Lifetime)
         );
-        startupLoad.FireAndForget();
         using (
             threads.Start(
                 EngineThread.Game,
-                () => PumpGame(app, debug, world, events, assemblies, gems, cli, rendering, startupLoad)
+                () => PumpGame(app, debug, world, events, assemblies, gems, cli, rendering)
             )
         )
         {
@@ -246,7 +245,7 @@ internal static class Program
             }
         }
 
-        if (debug.ExitOnError && Log.ErrorCount > 0)
+        if (debug.IsErrorFatal && Log.ErrorCount > 0)
             return (ExitFailed(), null);
 
         // The world is saved while the gems are still whole, for a restart of this same project; they end as this run
@@ -292,11 +291,10 @@ internal static class Program
         Assemblies assemblies,
         Gems gems,
         Cli cli,
-        Rendering rendering,
-        Task startupLoad
+        Rendering rendering
     )
     {
-        if (debug.ExitOnError && Log.ErrorCount > 0)
+        if (debug.IsErrorFatal && Log.ErrorCount > 0)
             app.Exit();
 
         if (assemblies.IsBuilt)
@@ -364,7 +362,7 @@ internal static class Program
         _gameWorkStart = Stopwatch.GetTimestamp();
 
         start = Metrics.StepDurations.Start();
-        cli.Pump(startupLoad);
+        cli.Pump();
         Metrics.StepDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.StepTag, "Commands"));
     }
 

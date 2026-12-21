@@ -54,7 +54,7 @@ Runs one load of Magic at a time. Without it, the loads of a run go at the same 
 and 3 at most, and a load that shared the GPU has no row of the GPU time of a frame.
 
 .PARAMETER Validate
-Runs Magic with Vulkan validation and sync validation on (Debug.IsSyncValidationOn). A validation error is an error in
+Runs Magic with Vulkan validation and sync validation on (Rendering.Validation.Sync). A validation error is an error in
 Magic's log, so the run stops at the first one, and the warnings and errors row holds each validation warning. The run
 ends with a fault when Magic did not validate. A run takes longer.
 
@@ -79,7 +79,7 @@ about a third of them in the same time.
 The path of blender.exe.
 
 .PARAMETER Configure
-Settings for each load of Magic, as Key=Value, such as Rendering.MaxSpotLightShadowMaps=0: an A/B of a setting, or a tier,
+Settings for each load of Magic, as Key=Value, such as Rendering.Shadows.MaxSpotMaps=0: an A/B of a setting, or a tier,
 is a run with it and a run without, not a rebuild.
 
 .EXAMPLE
@@ -515,7 +515,7 @@ try {
             $quoted = ($lines | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
             $runner = Join-Path $here[0].Work 'run.ps1'
             # Not $configure: PowerShell's names ignore case, so it would be the parameter itself.
-            $settingsAsked = @($Configure) + @(if ($Validate) { 'Debug.IsSyncValidationOn=true' })
+            $settingsAsked = @($Configure) + @(if ($Validate) { 'Rendering.Validation.Sync=true' })
             $settingsArgument = if ($settingsAsked.Count -gt 0) {
                 $asked = ($settingsAsked | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
                 " -Configure @($asked)"

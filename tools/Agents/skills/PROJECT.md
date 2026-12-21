@@ -193,7 +193,7 @@ What the [profiling skill](profiling/SKILL.md) needs:
 - **Traces and dumps:** `Build/profiles/`.
 - **The frame budget:** `tools/Scripts/FrameBudget.ps1` ([Tools](../../../docs/TOOLS.md#framebudgetps1)).
 
-The check run. The first two commands remove the caps on the frame rate. Keep `Window.IsVSyncOn` off.
+The check run. The first two commands remove the caps on the frame rate. Keep `Rendering.VSync` off.
 
 ```powershell
 tools/Scripts/Run.ps1 -Configuration Optimize -Project <project> -Seconds 150 -Commands `
@@ -324,8 +324,8 @@ These settings turn off one stage. Set one with `set <setting> <off>`, or at the
 
 | Setting | Off | What it turns off |
 | --- | --- | --- |
-| `Rendering.MaxPointLightShadowMaps` | `0` | The shadows of the point lights and the rect lights |
-| `Rendering.MaxSpotLightShadowMaps` | `0` | The shadows of the spot lights |
+| `Rendering.Shadows.MaxPointMaps` | `0` | The shadows of the point lights and the rect lights |
+| `Rendering.Shadows.MaxSpotMaps` | `0` | The shadows of the spot lights |
 
 ### Verification runs
 
@@ -333,7 +333,7 @@ The steps are in the Verification loop of the rendering skill.
 
 - **A shader compiles when the first run asks for it.** A failed compile logs an error with
   `are left out: <the compiler's text>`, and the passes that use the shader do not run.
-- **Validation:** the setting `Debug.IsSyncValidationOn=true`
+- **Validation:** the setting `Rendering.Validation.Sync=true`
   ([Vulkan validation](../../../docs/DEBUGGING.md#vulkan-validation)). The `GPU:` line of the log must end with
   `validating with sync validation`. An error is a `VUID-` or a `SYNC-HAZARD-` line.
 - **The light before the exposure:** `screenshot --hdr` and `tools/Reference/Probe.py`.
@@ -372,7 +372,7 @@ tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Against <the control's 
 Light and shadow must not read only the screen. The tree holds two exceptions:
 
 - The ambient occlusion, on the indirect light alone, within about 1 m.
-- Bend's screen-space shadow of the sun (`CascadedShadows.ScreenSpaceShadows`), on by default. Its limit: a caster
+- Bend's screen-space shadow of the sun (`Rendering.Shadows.ScreenSpace`), on by default. Its limit: a caster
   off the screen gives no contact shadow.
 
 ### Faults
@@ -391,13 +391,13 @@ gives. "No row" means that no row measures the fault: do the manual check that t
 | Black shadows and black corners | No row. `tools/Reference/Probe.py` on Magic's HDR picture, at a point in an open shadow and at a sunlit point | `SkyOcclusion.Visibility`, `AmbientOcclusion.Raw`, the `Share` of the world's `Ambiance` |
 | Light that changes with the camera | `<point> at three angles` (`pointAcrossAngles`) | The stages that read the screen or follow the camera: `AmbientOcclusion.Raw`, `CascadedShadows.Cascades`, `SkyOcclusion.Visibility` |
 | Soft or lit contact | No row. `side.png` at full size, close up and far | `CascadedShadows.SunVisibility`, which shows the maps' shadow |
-| Texel steps on the edge of a sun patch | No row. A screenshot of the edge at full size, with the normal sun and with a small sun (`set sun.transform.scale '{"x":0.01,"y":0.01,"z":0.01}'`). Then the same with `CascadedShadows.DirectionalShadowMapSize` at two times the value: teeth that get half as long are the texels of the map | `CascadedShadows.SunVisibility`, and `CascadedShadows.Cascades` for the cascade that holds the edge |
+| Texel steps on the edge of a sun patch | No row. A screenshot of the edge at full size, with the normal sun and with a small sun (`set sun.transform.scale '{"x":0.01,"y":0.01,"z":0.01}'`). Then the same with `Rendering.Shadows.DirectionalMapSize` at two times the value: teeth that get half as long are the texels of the map | `CascadedShadows.SunVisibility`, and `CascadedShadows.Cascades` for the cascade that holds the edge |
 | A bright rim at a silhouette | No row. `side.png` at full size | `CascadedShadows.SunVisibility` |
 | Shadow acne and peter-panning | No row. `side.png`, close up, with the sun at a grazing angle | `CascadedShadows.SunVisibility`, `CascadedShadows.Cascades` |
 | Streaks and dashes in motion | No row. (Full) The frames of each turn and of the strafe, at full size | `DeferredRendering.Motion`, the TemporalAntiAliasing gem |
 | Shadow swim and flicker | `flicker` (`flickerPart`), `flicker map 99th` (`noiseFlickerHigh`), the `flicker/` crops. (Full) The frames of each turn | `CascadedShadows.Cascades`: the cascades fit the depth of each frame |
-| A shadow cut off | No row. `cabin-trees` and `cabin-outside` at full size | `CascadedShadows.Cascades`, `CascadedShadows.MaximumDistance` |
-| A missing shadow | No row. `ratio.png` of the inside views shows a missing shadow as a bright shape | `Rendering.MaxPointLightShadowMaps`, `Rendering.MaxSpotLightShadowMaps`, `IsShadowless` of the light or the renderer, the limit of four lights below |
+| A shadow cut off | No row. `cabin-trees` and `cabin-outside` at full size | `CascadedShadows.Cascades`, `Rendering.Shadows.MaximumDistance` |
+| A missing shadow | No row. `ratio.png` of the inside views shows a missing shadow as a bright shape | `Rendering.Shadows.MaxPointMaps`, `Rendering.Shadows.MaxSpotMaps`, `IsShadowless` of the light or the renderer, the limit of four lights below |
 | Grain, blotches and fireflies | `fireflies in a million` (`firefliesPerMillion`), `grain excess 99th` (`noiseGrainHigh`), the `grain/` crops | `AmbientOcclusion.Raw` |
 | Noise at the screen's edges | (Full) `turn<speed> edge noise`, `strafe whole picture noise` (`edgeNoise`) | The TemporalAntiAliasing gem: the count of the frames of its history |
 | Smearing and ghosting | `mean FLIP` (`meanFlip`) and `flip.png`. (Full) The frames of each turn and of the strafe | `DeferredRendering.Motion`: a surface that writes no motion leaves a trail |

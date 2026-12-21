@@ -14,6 +14,7 @@ public sealed class EntryPoint : Disposable, IGem
 {
     public EntryPoint(
         VulkanGraphicsSettings settings,
+        ValidationSettings validation,
         App app,
         Threads threads,
         IShaderCompiler compiler,
@@ -21,7 +22,8 @@ public sealed class EntryPoint : Disposable, IGem
     )
     {
         Settings = settings;
-        GraphicsApi = new(settings, app, threads, compiler, window);
+        Validation = validation;
+        GraphicsApi = new(settings, validation, app, threads, compiler, window);
         Track(GraphicsApi);
     }
 
@@ -29,6 +31,11 @@ public sealed class EntryPoint : Disposable, IGem
     /// How frames reach the window, and the GPU that draws them. Game thread.
     /// </summary>
     public VulkanGraphicsSettings Settings { get; }
+
+    /// <summary>
+    /// What the validation layer checks. Game thread.
+    /// </summary>
+    public ValidationSettings Validation { get; }
 
     public GraphicsApi GraphicsApi { get; }
 }

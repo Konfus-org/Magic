@@ -44,15 +44,15 @@ The Khronos validation layer checks each Vulkan call of the GPU provider. The lo
 that the layer finds, with the message ID in brackets.
 
 - The layer is off by default in each build, because it costs frame time.
-- `Debug.IsValidationOn` turns on the layer. `Debug.IsSyncValidationOn` also turns on sync validation, which finds
-  hazards between GPU commands, such as a missing barrier. Each takes effect at the next start.
+- `Rendering.Validation.Enabled` turns on the layer. `Rendering.Validation.Sync` also turns on sync validation, which
+  finds hazards between GPU commands, such as a missing barrier. Each takes effect at the next start.
 - The headless step of `Validate.ps1` turns on the layer, so each validation of a change runs with it.
 - The layer comes with the Vulkan SDK. Without it, the gem logs a warning and does not validate. `query gpu` tells
   if the run validates.
 - A headless run ends at the first error, so it shows only the first error that the layer finds.
 
 ```powershell
-tools/Scripts/Run.ps1 -Headless -Configure 'Debug.IsSyncValidationOn=true' -Commands 'wait loaded', 'exit'
+tools/Scripts/Run.ps1 -Headless -Configure 'Rendering.Validation.Sync=true' -Commands 'wait loaded', 'exit'
 ```
 
 To validate the reference views, run the visual tests with `-Validate`, in a run of its own. Do not measure in that
@@ -113,8 +113,9 @@ provides `IDebugUI`.
 
 - In a Debug build, the counter shows from the start. In other builds, its key shows it.
 - `query Debug` lists the key of each tool.
-- In the settings window, a change applies at once. A setting marked `(restarts)` applies when you click its button.
-  **Save** keeps the settings for this user and project.
+- In the settings window, a change applies at once. A setting marked `(restarts)` applies when you click its button:
+  the run restarts, but a Release build applies the value at the next start. **Save** keeps the settings for this user
+  and project.
 
 ## Reference views
 

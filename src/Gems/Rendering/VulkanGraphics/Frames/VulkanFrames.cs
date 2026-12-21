@@ -72,6 +72,9 @@ internal sealed unsafe class VulkanFrames : Disposable
             if (waited != VkResult.Success)
                 Log.Error($"Waiting for frame {frame.Serial} failed: {waited}.");
 
+            if (waited == VkResult.ErrorDeviceLost)
+                _device.ReportLoss($"while it drew frame {frame.Serial}");
+
             Complete(frame);
         }
 
@@ -131,6 +134,9 @@ internal sealed unsafe class VulkanFrames : Disposable
             return true;
 
         Log.Error($"The GPU refused frame {frame.Serial}, so it draws nothing: {result}.");
+        if (result == VkResult.ErrorDeviceLost)
+            _device.ReportLoss($"before it took frame {frame.Serial}");
+
         _readbacks.Fail(frame.Serial, $"the GPU refused the frame that reads it: {result}.");
         submit.commandBufferInfoCount = 0;
         submit.signalSemaphoreInfoCount = 0;

@@ -22,6 +22,7 @@ internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, Th
         "Makes a new asset file with the values of Magic's default asset of its type, and prints the id, the path and the type of the asset"
     )]
     public async Task MakeAsync(
+        IProgress<LoadProgress> progress,
         [Argument(
             "The file to make, in a folder that this run reads assets from, as Materials/Spruce.mat: it gets the values of Magic's default asset of that extension's type and the next id free in its folder"
         )]
@@ -52,7 +53,7 @@ internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, Th
         }
 
         Result written = await assets
-            .ExportAsync(standard.Value.Id, file, includesDefaults: false, Terminal.Progress, app.Lifetime)
+            .ExportAsync(standard.Value.Id, file, includesDefaults: false, progress, app.Lifetime)
             .ConfigureAwait(false);
         await threads.Enter(EngineThread.Game);
 

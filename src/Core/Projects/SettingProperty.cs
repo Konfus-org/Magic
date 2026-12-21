@@ -35,7 +35,7 @@ public sealed class SettingProperty
     }
 
     /// <summary>
-    /// The category and the name, as <c>View.Resolution</c>: what the console and <c>--configure</c> call it.
+    /// The category and the name, as <c>Rendering.Resolution</c>: what the console and <c>--configure</c> call it.
     /// </summary>
     public string Key { get; }
 
@@ -71,8 +71,8 @@ public sealed class SettingProperty
     public string Summary => _summaries.Value.GetValueOrDefault(Name, string.Empty);
 
     /// <summary>
-    /// The value that the gem runs with. A new value that differs restarts the run when
-    /// <see cref="RequiresRestart"/>.
+    /// The value that the gem runs with. When <see cref="RequiresRestart"/>, a new value that differs logs a warning.
+    /// It then restarts the run, except in a Release build, where it applies at the next start.
     /// </summary>
     /// <exception cref="ArgumentException">If the value is not a <see cref="Type"/>.</exception>
     /// <exception cref="InvalidOperationException">If the property <see cref="IsReadOnly"/>.</exception>
@@ -89,12 +89,27 @@ public sealed class SettingProperty
             if (!RequiresRestart || Equals(old, value))
                 return;
 
-            Log.Info($"{Key} changed, so the run restarts.");
+            if (!RestartsOnChange)
+            {
+                Log.Warn($"{Key} changed. The new value applies after a restart.");
+
+                return;
+            }
+
+            Log.Warn($"{Key} changed, so the run restarts.");
             _app.Restart();
         }
     }
 
     internal PropertyInfo Property { get; }
+
+    // A Release build, which a player runs, does not restart under the player.
+    private static bool RestartsOnChange =>
+#if RELEASE
+        false;
+#else
+        true;
+#endif
 
     // For the start of a gem: it does not restart the run.
     internal void Load(object? value) => Property.SetValue(_owner, value);

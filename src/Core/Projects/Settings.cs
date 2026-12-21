@@ -134,6 +134,20 @@ public sealed class Settings
         return Result.Success();
     }
 
+    // Puts the property back at the default of its class. Only settings that the store made have one.
+    internal Result Reset(SettingProperty property)
+    {
+        if (property.IsReadOnly)
+            return Result.Failure($"{property.Key} is read-only.");
+
+        if (_registered.Find(registered => registered.Properties.Contains(property)) is not { IsMade: true } owner)
+            return Result.Failure($"{property.Key} has no default: its gem makes it and sets it.");
+
+        property.Value = property.Property.GetValue(CreateDefaults(owner.Part.GetType()));
+
+        return Result.Success();
+    }
+
     // Before a project opens, no gem runs, so a value that no part has yet waits for the gem with the key.
     internal void Configure(string key, string text)
     {
@@ -278,6 +292,9 @@ public sealed class Settings
         }
     }
 
+    private static bool CanBeNull(PropertyInfo property) =>
+        new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable;
+
     private static string GetFile(Project project) =>
         IFileSystem.Combine(UserFolders.GetProjectFolder(project), "Settings.json");
 
@@ -295,6 +312,11 @@ public sealed class Settings
                 if (read.Ok)
                 {
                     property.Load(read.Value);
+                }
+                else if (json.ValueKind == JsonValueKind.Null && CanBeNull(property.Property))
+                {
+                    // Json.Read takes JSON's null as no value, but it is the value of a property that was set to null.
+                    property.Load(null);
                 }
                 else
                 {

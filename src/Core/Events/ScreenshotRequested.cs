@@ -5,8 +5,8 @@ namespace Magic.Events;
 /// in <c>.pfm</c>, the frame's lit light before the exposure as a PFM of linear floats.
 /// </summary>
 /// <remarks>
-/// The path is in the <c>Screenshots/</c> folder beside Magic. When the file exists, the renderer prints the path as
-/// the result of the <c>screenshot</c> console command.
+/// The path is in the <c>Screenshots/</c> folder beside Magic. When the file exists, the renderer publishes a
+/// <see cref="ScreenshotSaved"/>.
 /// </remarks>
 public record struct ScreenshotRequested(string Path) : IEvent
 {

@@ -50,7 +50,7 @@ public sealed class SdlPlatformSettings : ISettings
     /// <summary>
     /// Whether the world pauses while the window doesn't have the focus, and goes on as it gets it back.
     /// </summary>
-    [Category("Simulation")]
+    [Category("World")]
     public bool IsPausedWhenUnfocused { get; set; }
 
     /// <summary>

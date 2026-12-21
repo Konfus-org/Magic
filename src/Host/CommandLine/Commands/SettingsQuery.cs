@@ -5,7 +5,7 @@ using Magic.Projects;
 namespace Magic.CommandLine.Commands;
 
 /// <summary>
-/// <c>query settings</c>: prints the settings of each gem, of a category or of one key.
+/// <c>query settings</c>: prints the settings of each gem, of a category and the categories under it, or of one key.
 /// </summary>
 /// <remarks>
 /// Each holds its key, its value as the settings file holds it (null when JSON cannot hold it), its summary, whether a
@@ -17,7 +17,7 @@ internal sealed class SettingsQuery(Settings settings)
     [ConsoleQuery("settings", "Prints the settings, a category's or one, each with its value and summary")]
     public JsonObject Describe(
         [Argument(
-            "A setting's category, as View, or its key, as View.Resolution; all when left out",
+            "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
             Name = "category-or-key"
         )]
             string? named = null
@@ -29,7 +29,7 @@ internal sealed class SettingsQuery(Settings settings)
             if (
                 named is not null
                 && !property.Key.Equals(named, StringComparison.OrdinalIgnoreCase)
-                && !property.Category.Equals(named, StringComparison.OrdinalIgnoreCase)
+                && !SettingPaths.IsIn(property.Category, named)
             )
             {
                 continue;

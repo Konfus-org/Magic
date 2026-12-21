@@ -21,14 +21,17 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
 
     private readonly Resources _gpu;
 
+    private readonly TextureSettings _settings;
+
     private readonly GpuResourceCache<Texture, HeldTexture> _textures;
 
     private readonly GpuResourceCache<RenderTexture, HeldRenderTexture> _renderTextures;
 
-    public GpuTextures(Assets assets, Resources gpu)
+    public GpuTextures(Assets assets, Resources gpu, TextureSettings settings)
     {
         _assets = assets;
         _gpu = gpu;
+        _settings = settings;
         _textures = new GpuResourceCache<Texture, HeldTexture>(this);
         _renderTextures = new GpuResourceCache<RenderTexture, HeldRenderTexture>(new RenderTextureUpload(assets, gpu));
     }
@@ -149,15 +152,22 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     /// </summary>
     public void Free(ulong id, HeldTexture value) { }
 
-    private GpuSampler GetSampler(TextureFilter filter, TextureWrap wrap)
+    private GpuSampler GetSampler(TextureFilter ofAsset, TextureWrap wrap)
     {
+        TextureFilter filter = _settings.Filter switch
+        {
+            TextureSampling.Nearest => TextureFilter.Nearest,
+            TextureSampling.Linear => TextureFilter.Linear,
+            TextureSampling.Asset => ofAsset,
+            _ => ofAsset,
+        };
         Result<GpuSampler> made = _gpu.GetSampler(
             new SamplerDescription
             {
                 Filter = filter,
                 Wrap = wrap,
                 MipFilter = filter,
-                Anisotropy = filter == TextureFilter.Linear ? 16 : 1,
+                Anisotropy = filter == TextureFilter.Linear ? _settings.Anisotropy : 1,
             }
         );
 

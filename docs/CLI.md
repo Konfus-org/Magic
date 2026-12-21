@@ -26,11 +26,13 @@ runs one command at a time, so a command after a load or a bake runs when that w
 
 ### Settings
 
-- A setting of a gem has the path `Category.Member`, as in `set View.Resolution 2560 1440`. A key is not case
-  sensitive.
+- A setting of a gem has the path `Category.Member`, as in `set Rendering.Resolution 2560 1440`. A category can hold
+  a dot, as in `set Rendering.Shadows.MaximumDistance 200`. A key is not case sensitive.
+- `reset` puts a setting back at its default. With a category, it puts back each setting of that category and of the
+  categories under it, as in `reset Rendering.Output`. A setting that a part of a gem gives has no default.
 - `save settings` keeps the settings that are not at their defaults, for this user and project.
 - At launch, `--configure` sets settings over the saved values, as in
-  `--configure Window.Mode=windowed View.Resolution="1280 720"`.
+  `--configure Window.Mode=windowed Rendering.Resolution="1280 720"`.
 - A part that a gem makes, such as the window, can give its properties a path too
   ([Console commands](GEMS.md#console-commands)). Magic does not save these values.
 

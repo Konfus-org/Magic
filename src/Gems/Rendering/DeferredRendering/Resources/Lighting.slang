@@ -65,17 +65,16 @@ public float4 ShadePoint(
     pbr_input.N = surface.N;
 
     // Bevy's pbr_input_from_standard_material: the diffuse occlusion is the least of the material's texture and the
-    // ambient occlusion's, and the specular occlusion is the ambient occlusion's alone.
+    // ambient occlusion's. The specular occlusion is Bevy's value without its ambient occlusion: none
+    // (Occlusion.slang).
     SurfaceOcclusion occlusion = get_surface_occlusion(
         constants.features.surface_occlusion,
         uint2(frag_coord.xy),
         layer,
         surface.material.base_color.rgb,
-        pbr_input.N,
-        reflect(-pbr_input.V, pbr_input.N),
-        surface.material.perceptual_roughness);
+        pbr_input.N);
     pbr_input.diffuse_occlusion = min(float3(surface.occlusion), occlusion.diffuse);
-    pbr_input.specular_occlusion = occlusion.specular;
+    pbr_input.specular_occlusion = 1.0;
     pbr_input.bent_normal = occlusion.bent_normal;
 
     float4 color;
@@ -107,6 +106,9 @@ public float4 ShadePoint(
         break;
     case DebugView.DirectionalVisibility:
         color = float4(float3(constants.features.directional_visibility.Load(uint2(frag_coord.xy), layer).r), 1.0);
+        break;
+    case DebugView.ProbeWeight:
+        color = float4(float3(get_probe_weight(constants.features, pbr_input)), 1.0);
         break;
     case DebugView.SurfaceOcclusion:
         color = float4(occlusion.diffuse, 1.0);

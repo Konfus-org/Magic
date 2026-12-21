@@ -234,7 +234,8 @@ public sealed class World : Disposable, IEcs, IWorldClock
 
         ShowLoading(
             $"Loading a save of {string.Join(", ", saved.Domains.Select(GetName))}...",
-            "Reading the domains..."
+            "Reading the domains...",
+            progress
         );
         Task<ImmutableArray<ImmutableArray<IComponent>>> screen = ReadLoadingScreenAsync();
         Result<DomainRead>[] reads = await Task.WhenAll(
@@ -274,6 +275,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
                     TimeScale = saved.Changes.TimeScale;
                     Log.Info($"Put the world back: {entities.Length} entities in {domains.Length} domains.");
                 },
+                progress,
                 cancel
             )
             .ConfigureAwait(false);
@@ -363,7 +365,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
             return Result.Failure($"The domain does not open: {NoEcs}");
 
         long openStart = Metrics.WorldLoadDurations.Start();
-        ShowLoading($"Loading {GetName(domain)}...", "Reading...");
+        ShowLoading($"Loading {GetName(domain)}...", "Reading...", progress);
 
         // The loading screen and the player are read at the same time as the domain.
         Task<ImmutableArray<ImmutableArray<IComponent>>> screen = ReadLoadingScreenAsync();
@@ -391,6 +393,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
                     Log.Info($"Opened {GetName(domain)}: {coming.Length} entities.");
                     CreateEntities(player);
                 },
+                progress,
                 cancel
             )
             .ConfigureAwait(false);
@@ -797,6 +800,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
         ImmutableArray<ImmutableArray<IComponent>> screen,
         bool isClearingGlobals,
         Action arrive,
+        IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
     {
@@ -866,7 +870,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
             MarkLoad(ref phaseStart, "fade_to_loading_screen");
             await starting.ConfigureAwait(false);
             await _threads.Enter(EngineThread.Game);
-            ShowLoadingStep($"Preparing {arriving.Length} entities...");
+            ShowLoadingStep($"Preparing {arriving.Length} entities...", progress);
             await Task.WhenAll(
                     RunHooksAsync(hooks => hooks.OnDomainLoadingAsync(arriving, cancel), "preparing"),
                     RunSubscribersAsync(_domainLoading, subscriber => subscriber(arriving, cancel), "preparing")
@@ -875,7 +879,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
             MarkLoad(ref phaseStart, "on_domain_loading");
 
             // A gem that doesn't hook into domain loading may still be loading what comes.
-            ShowLoadingStep("Waiting for the assets in load...");
+            ShowLoadingStep("Waiting for the assets in load...", progress);
             while (_assets.HasLoadsInFlight)
             {
                 await WaitForFrameAsync(cancel).ConfigureAwait(false);
@@ -903,7 +907,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
             FreeKeptScriptState();
 
             await WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
-            ShowLoadingStep("Settling...");
+            ShowLoadingStep("Settling...", progress);
             MarkLoad(ref phaseStart, "wait_drawn");
             await SettleAsync(cancel).ConfigureAwait(false);
             MarkLoad(ref phaseStart, "settle");
@@ -974,18 +978,22 @@ public sealed class World : Disposable, IEcs, IWorldClock
         CoverOpacity = to;
     }
 
-    private void ShowLoading(string loading, string step)
+    // Shows a load and its first step on the loading screen, in the log and to what follows the load's progress.
+    private void ShowLoading(string loading, string step, IProgress<LoadProgress>? progress)
     {
         Log.Info(loading);
-        Log.Info(step);
-        _loading = new LoadingText(loading, step);
+        _loading = new LoadingText(loading, string.Empty);
+        ShowLoadingStep(step, progress);
     }
 
-    private void ShowLoadingStep(string step)
+    private void ShowLoadingStep(string step, IProgress<LoadProgress>? progress)
     {
         Log.Info(step);
-        if (_loading is { } loading)
-            _loading = loading with { Step = step };
+        if (_loading is not { } loading)
+            return;
+
+        _loading = loading with { Step = step };
+        progress?.Report(new LoadProgress($"{loading.What} {step}", 0, 0));
     }
 
     private void HideLoading() => _loading = null;

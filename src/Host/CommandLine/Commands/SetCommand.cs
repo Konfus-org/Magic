@@ -27,11 +27,12 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
 
     [ConsoleCommand(
         "set",
-        "Sets a setting, as View.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Materials/Carpet.mat.params.color then its JSON in single quotes"
+        "Sets a setting, as Rendering.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Materials/Carpet.mat.params.color then its JSON in single quotes"
     )]
     public async Task SetAsync(
+        IProgress<LoadProgress> progress,
         [Argument(
-            "A setting's key, as View.Resolution, then its members; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members",
+            "A setting's key, as Rendering.Resolution, then its members; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members",
             Name = "setting"
         )]
             string what,
@@ -71,7 +72,7 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
         // Else a value of the asset that the path names before its members.
         if (CommandLookups.FindAssetPath(assets, what) is { } asset)
         {
-            await SetAssetAsync(asset, values).ConfigureAwait(false);
+            await SetAssetAsync(asset, values, progress).ConfigureAwait(false);
 
             return;
         }
@@ -80,11 +81,13 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
     }
 
     // Loads the asset, then writes the values into it on the game thread, where an asset is changed.
-    private async Task SetAssetAsync((IndexedFile Asset, string[] Members) asset, string[] values)
+    private async Task SetAssetAsync(
+        (IndexedFile Asset, string[] Members) asset,
+        string[] values,
+        IProgress<LoadProgress> progress
+    )
     {
-        Result<object> loaded = await assets
-            .LoadAsync(asset.Asset.Id, Terminal.Progress, app.Lifetime)
-            .ConfigureAwait(false);
+        Result<object> loaded = await assets.LoadAsync(asset.Asset.Id, progress, app.Lifetime).ConfigureAwait(false);
         await threads.Enter(EngineThread.Game);
 
         string path = $"{asset.Asset.Path}.{string.Join('.', asset.Members)}";

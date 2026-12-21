@@ -20,6 +20,7 @@ internal sealed class BakeCommand(App app, Assets assets)
         "Loads an asset, each asset under a folder, or every asset, so that what importers and preprocessors make is cached"
     )]
     public async Task BakeAsync(
+        IProgress<LoadProgress> progress,
         [Argument(
             "An asset's path under its project, gem or Magic, as Materials/Carpet.mat, or a folder of them, as Materials; every asset when left out"
         )]
@@ -30,8 +31,8 @@ internal sealed class BakeCommand(App app, Assets assets)
             return;
 
         Task<Result<ImmutableArray<ulong>>> loading = path is null
-            ? assets.BakeAsync(Terminal.Progress, app.Lifetime)
-            : assets.BakeAsync(path, Terminal.Progress, app.Lifetime);
+            ? assets.BakeAsync(progress, app.Lifetime)
+            : assets.BakeAsync(path, progress, app.Lifetime);
         Result<ImmutableArray<ulong>> baked = await loading.ConfigureAwait(false);
         if (baked.Ok)
             Log.Info($"Baked {baked.Value.Length} assets.");
