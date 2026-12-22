@@ -5,7 +5,7 @@ using Magic.Utils;
 namespace Magic.Scripting;
 
 /// <summary>
-/// The script classes and the script factories that the gems of the run registered, for the gem that runs scripts.
+/// The script classes that the gems of the run registered, for the gem of their language.
 /// </summary>
 /// <remarks>
 /// Each is kept while its gem runs, and goes when the gem ends. Game thread.
@@ -13,13 +13,6 @@ namespace Magic.Scripting;
 public sealed class Scripts
 {
     private readonly Named<Func<IScript>> _classes = new("script class");
-
-    private readonly List<IScriptFactory> _factories = [];
-
-    /// <summary>
-    /// The factories, in the order of their gems.
-    /// </summary>
-    public IReadOnlyList<IScriptFactory> Factories => _factories;
 
     /// <summary>
     /// Makes a copy of the script class named <paramref name="name"/>, which is the name of its file, or says why
@@ -37,16 +30,6 @@ public sealed class Scripts
     /// </summary>
     internal Subscription Add(string gem, IReadOnlyList<ScriptClass> classes) =>
         _classes.Add(gem, classes.Select(script => (script.Name, script.Make)));
-
-    /// <summary>
-    /// Adds <paramref name="factory"/> after the others until the result is disposed.
-    /// </summary>
-    internal Subscription Add(IScriptFactory factory)
-    {
-        _factories.Add(factory);
-
-        return new Subscription(() => _factories.Remove(factory));
-    }
 }
 
 /// <summary>

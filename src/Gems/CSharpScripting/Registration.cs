@@ -4,8 +4,8 @@ using Magic.Scripting;
 namespace Magic.CSharpScripting;
 
 /// <summary>
-/// The gem of C# scripts: it makes a copy of the script class of each <c>.cs</c> file that an entity has, and gives
-/// the typed systems over the entities.
+/// The gem of C# scripts: it reads each <c>.cs</c> file as the script class of its name, and gives the typed systems
+/// over the entities.
 /// </summary>
 /// <remarks>
 /// It needs the ScriptStreamer gem, which runs the copies, so that gem loads with it.
@@ -13,5 +13,5 @@ namespace Magic.CSharpScripting;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides(static services => new CSharpFactory(services.Get<Scripts>()));
+        gem.Provides(static services => new Importer(services.Get<Scripts>()));
 }

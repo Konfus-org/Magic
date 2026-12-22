@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -5,9 +6,11 @@ using System.Text.Json;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Events;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Scripting;
+using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -19,15 +22,14 @@ namespace Magic.ScriptStreamer;
 /// </summary>
 /// <remarks>
 /// Each <see cref="Update"/> starts the scripts that have no copy, when the world is not loading, and gives each copy
-/// the values of its slot that changed since it took them. The first <see cref="IScriptFactory"/> that makes a copy of
-/// a script makes each copy of it. A script that no factory makes goes to the log one time and stays on its entity.
+/// the values of its slot that changed since it took them. It loads the <see cref="Script"/> and asks it for each
+/// copy. A script that does not load, as when no gem reads its language, goes to the log one time and stays on its
+/// entity. When the file of a script changes, its copies stop, and new copies start from the script as it loads again.
 /// Each hook stops the copies whose entity or handle went. If a copy cannot be made or started, or a hook throws, the
 /// error is logged and the handle is taken off the entity. A behaviour far from the cameras updates less often
 /// (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
-internal sealed class Streamer(World world, Assets assets, Scripts scripts, Services services)
-    : Disposable,
-        IHookIntoWorldSave
+internal sealed class Streamer(World world, Assets assets, Services services) : Disposable, IHookIntoWorldSave
 {
     /// <summary>
     /// The state of a copy as JSON, which a save keeps and a copy from a save takes up.
@@ -51,7 +53,13 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
     private readonly List<Vector3> _cameras = [];
 
     /// <summary>
-    /// The scripts that no factory makes, each logged one time.
+    /// Each script that an entity names, once it has loaded or failed to; null while it loads. A load writes it on its
+    /// own thread.
+    /// </summary>
+    private readonly ConcurrentDictionary<AssetHandle<Script>, Result<Script>?> _loaded = new();
+
+    /// <summary>
+    /// The scripts that did not load, each logged one time.
     /// </summary>
     private readonly HashSet<AssetHandle<Script>> _unmade = [];
 
@@ -77,6 +85,12 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
 
     internal void Update(in Frame frame)
     {
+        foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
+        {
+            if (changed.Type == typeof(Script))
+                Forget(new AssetHandle<Script>(changed.Id));
+        }
+
         if (!world.IsLoading)
             MatchSlots();
 
@@ -158,7 +172,7 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
 
             if (_attached.TryGetValue((entity, slot.Script), out Copy? copy))
                 Tune(copy, slot, entity);
-            else if (!_unmade.Contains(slot.Script) && Start(entity, slot) is { } started)
+            else if (Start(entity, slot) is { } started)
             {
                 if (started.Ok)
                     _attached.Add((entity, slot.Script), new Copy(started.Value, slot.Values));
@@ -247,43 +261,72 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
     }
 
     /// <summary>
+    /// Stops each copy of <paramref name="script"/> and forgets what loaded of it, so the next <see cref="MatchSlots"/>
+    /// starts its copies from the script as it loads now.
+    /// </summary>
+    private void Forget(AssetHandle<Script> script)
+    {
+        _loaded.TryRemove(script, out _);
+        _unmade.Remove(script);
+        for (int i = _attached.Count - 1; i >= 0; i--)
+        {
+            ((Entity entity, AssetHandle<Script> attached), Copy copy) = _attached.GetAt(i);
+            if (attached != script)
+                continue;
+
+            End(entity, copy.Script);
+            _attached.RemoveAt(i);
+        }
+    }
+
+    /// <summary>
+    /// The loaded <paramref name="script"/>; null while it loads, and when it did not load, which the log tells one
+    /// time.
+    /// </summary>
+    private Script? FindLoaded(AssetHandle<Script> script)
+    {
+        if (!_loaded.TryGetValue(script, out Result<Script>? loaded))
+        {
+            _loaded[script] = null;
+            LoadAsync(script).FireAndForget();
+        }
+
+        if (loaded is not { } done)
+            return null;
+
+        if (!done.Ok && _unmade.Add(script))
+            Log.Error($"Script {assets.GetPath(script) ?? script.ToString()} runs nowhere: {done.Error}");
+
+        return done.Ok ? done.Value : null;
+    }
+
+    private async Task LoadAsync(AssetHandle<Script> script) =>
+        _loaded[script] = await assets.LoadAsync(script, null, CancellationToken.None).ConfigureAwait(false);
+
+    /// <summary>
     /// Makes a copy of the script of <paramref name="slot"/> for <paramref name="entity"/>, sets the values of the slot
-    /// on it and starts it, or gives why not; null when no factory makes the script.
+    /// on it and starts it, or gives why not; null while the script loads, and when it did not load.
     /// </summary>
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
-        Justification = "Whatever a factory or a script throws as the copy is made or started, the entity goes without it."
+        Justification = "Whatever a script throws as the copy is made or started, the entity goes without it."
     )]
     private Result<IScript>? Start(Entity entity, ScriptSlot slot)
     {
-        if (assets.GetPath(slot.Script) is not { } path)
-            return Result.Failure("no asset has its id.");
+        if (FindLoaded(slot.Script) is not { } script)
+            return null;
 
         try
         {
-            IScript? script = null;
-            foreach (IScriptFactory factory in scripts.Factories)
-            {
-                script = factory.Create(slot.Script, path);
-                if (script is not null)
-                    break;
-            }
+            Result<IScript> made = script.Create();
+            if (!made.Ok)
+                return made;
 
-            if (script is null)
-            {
-                _unmade.Add(slot.Script);
-                Log.Error(
-                    $"Script {path} runs nowhere: no gem that runs makes copies of it. List the gem of its language."
-                );
+            _state.Set(slot.Values, made.Value, entity);
+            made.Value.Start(entity, world, services);
 
-                return null;
-            }
-
-            _state.Set(slot.Values, script, entity);
-            script.Start(entity, world, services);
-
-            return Result.Success(script);
+            return made;
         }
         catch (Exception ex)
         {

@@ -275,9 +275,6 @@ internal sealed class Gems : Disposable
 
             if (part is IHookIntoDomainLoading loadingHooks)
                 gem.LoadingHooks.Add(loadingHooks);
-
-            if (part is IScriptFactory factory)
-                Track(scripts.Add(factory));
         }
 
         // A missing part, a gem it needs that wasn't made, or a part that can't start says why in the message; anything

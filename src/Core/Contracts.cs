@@ -67,7 +67,6 @@ namespace Magic;
 [JsonSerializable(typeof(Model))]
 [JsonSerializable(typeof(Prefab))]
 [JsonSerializable(typeof(RenderTexture))]
-[JsonSerializable(typeof(Script))]
 [JsonSerializable(typeof(Shader))]
 [JsonSerializable(typeof(Texture))]
 [JsonSerializable(typeof(TextureImport))]

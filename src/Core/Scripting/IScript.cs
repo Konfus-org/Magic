@@ -12,7 +12,7 @@ namespace Magic.Scripting;
 /// <remarks>
 /// <para>
 /// An entity has a script when its <see cref="ScriptContainer"/> component holds the handle of the script. Each entity
-/// gets its own copy. The gem of the script's language makes the copy with an <see cref="IScriptFactory"/>. The gem
+/// gets its own copy. The gem of the script's language makes the copy (<see cref="Media.Script.Create"/>). The gem
 /// that runs scripts sets the values of the slot on it, calls <see cref="Start"/>, then the hooks of
 /// <see cref="IBehavior"/> or <see cref="ISystem"/>, and <see cref="Stop"/> when the copy ends.
 /// </para>
