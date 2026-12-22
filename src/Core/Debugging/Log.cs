@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Magic.Utils;
 
@@ -14,7 +15,7 @@ namespace Magic.Debugging;
 /// </remarks>
 public static class Log
 {
-    // The most lines that the log keeps for a sink that registers later. The oldest go first.
+    // The most lines that the log keeps for the sinks of the next run. The oldest go first.
     private const int KeptLines = 10_000;
 
     // Guards the sinks, so that a sink gets each line one time, in order, and never two at a time.
@@ -22,23 +23,13 @@ public static class Log
 
     private static readonly List<ILogSink> _sinks = [];
 
-    // The last lines, each with its index, for a sink that registers later.
-    private static readonly Queue<(long Index, Entry Line)> _kept = new();
-
-    // For the key of each sink that went away, the index of the first line that it did not get.
-    private static readonly Dictionary<string, long> _reached = [];
-
-    // How many lines were written, which is the index of the next line.
-    private static long _written;
+    // The lines logged while no run has its gems, for the sinks that the gems of the next run add; null while a run
+    // has its gems.
+    private static Queue<Entry>? _kept = new();
 
     private static int _errorCount;
 
     private static int _warningCount;
-
-    /// <summary>
-    /// The file that holds the log of this process; null when the run has none. The gem that writes it sets it.
-    /// </summary>
-    public static string? FilePath { get; set; }
 
     /// <summary>
     /// The lowest level that the log writes. A lower line is dropped, but a warning or an error is still counted.
@@ -129,28 +120,26 @@ public static class Log
     }
 
     /// <summary>
-    /// Sends each line logged from now on to <paramref name="sink"/>, until the subscription is disposed. With a
-    /// <paramref name="key"/>, it first gets the kept lines that a sink of that key has not got.
+    /// Sends each line logged from now on to <paramref name="sink"/>, until the subscription is disposed.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A gem's sink has the gem's name as its key. The gem is made after the run started, so the first time its sink
-    /// gets the lines from the start of the process. After a restart, the next run's sink gets the lines from where
-    /// the last one stopped. The log keeps only the last lines, so a sink that comes very late misses the oldest.
+    /// The log keeps the lines from the start of the process until the gems of the first run are made, and from the
+    /// end of the gems of a run until those of the next run are made. A sink that registers in that time gets the kept
+    /// lines first, so the sink of a gem misses no line of the process, and gets no line two times after a restart.
     /// </para>
     /// <para>
     /// Disposal waits until the sink has each line logged before, so the sink can close after it. Do not dispose the
     /// subscription inside the sink's <see cref="ILogSink.Write"/>.
     /// </para>
     /// </remarks>
-    public static Subscription Register(ILogSink sink, string? key = null)
+    public static Subscription Register(ILogSink sink)
     {
         lock (_lock)
         {
-            long from = key is null ? _written : _reached.GetValueOrDefault(key);
-            foreach ((long index, Entry line) in _kept)
+            foreach (Entry line in _kept ?? Enumerable.Empty<Entry>())
             {
-                if (index >= from && TryWrite(sink, line) is { } failed)
+                if (TryWrite(sink, line) is { } failed)
                 {
                     Error($"The log sink {sink.GetType().FullName} threw and was not added: {failed}");
 
@@ -164,12 +153,22 @@ public static class Log
         return new Subscription(() =>
         {
             lock (_lock)
-            {
                 _sinks.Remove(sink);
-                if (key is not null)
-                    _reached[key] = _written;
-            }
         });
+    }
+
+    // The gems of a run are made, and their sinks have the kept lines.
+    internal static void DropKeptLines()
+    {
+        lock (_lock)
+            _kept = null;
+    }
+
+    // The gems of a run have ended: the sinks of the next run get the lines from now on.
+    internal static void KeepLines()
+    {
+        lock (_lock)
+            _kept ??= new();
     }
 
     private static void Write(
@@ -198,9 +197,12 @@ public static class Log
         );
         lock (_lock)
         {
-            _kept.Enqueue((_written++, logged));
-            if (_kept.Count > KeptLines)
-                _ = _kept.Dequeue();
+            if (_kept is { } kept)
+            {
+                kept.Enqueue(logged);
+                if (kept.Count > KeptLines)
+                    _ = kept.Dequeue();
+            }
 
             // In reverse, so that a sink that throws can be removed in the loop. It is removed before the error is
             // logged, so that it does not get the line about itself.

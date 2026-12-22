@@ -183,7 +183,7 @@ public sealed class GemRegistryTests
 
     private static async Task WriteGemAsync(string name, byte[] image)
     {
-        string folder = IFileSystem.Combine(AppContext.BaseDirectory, "Gems", name);
+        string folder = IFileSystem.Combine(Folders.Gems, name);
         Assert.True(_files.CreateDirectory(folder).Ok);
         Result written = await _files
             .WriteAsync(IFileSystem.Combine(folder, name + ".dll"), image, TestContext.Current.CancellationToken)

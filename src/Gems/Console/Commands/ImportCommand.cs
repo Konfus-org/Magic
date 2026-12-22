@@ -171,7 +171,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, I
             return Result.Failure(directory.Error);
 
         string copy = IFileSystem.Combine(directory.Value, Path.GetFileName(file));
-        if (!files.FileExists(copy + AssetIndex.Sidecar))
+        if (!files.FileExists(copy + IndexedFile.Sidecar))
             return Result.Failure($"there is no asset at {copy} to replace, so import it without --replace.");
 
         // Before the copy: the asset keeps the .meta it has, so --meta would write the settings a second time,
@@ -179,7 +179,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, I
         if (settings.Count != 0)
         {
             return Result.Failure(
-                $"{copy}{AssetIndex.Sidecar} holds the import settings of {copy} already; set them in that .meta."
+                $"{copy}{IndexedFile.Sidecar} holds the import settings of {copy} already; set them in that .meta."
             );
         }
 

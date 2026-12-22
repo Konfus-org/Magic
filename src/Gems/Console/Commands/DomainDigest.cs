@@ -10,7 +10,6 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
-using Magic.Media.Pipeline;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -188,9 +187,9 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets, Wo
             return known;
 
         StringBuilder text = new();
-        foreach (ulong each in (ulong[])[id, .. assets.Database.GetDependencies(id).Order()])
+        foreach (ulong each in (ulong[])[id, .. assets.GetDependencies(id).Order()])
         {
-            if (!assets.Database.Index.ById.TryGetValue(each, out IndexedFile? found))
+            if (assets.FindFile(each) is not { } found)
                 continue;
 
             text.Append(found.Path).Append(' ').Append(GetFileDigest(found.File));

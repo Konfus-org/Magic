@@ -54,13 +54,11 @@ public sealed class BuildCache
         _app = app;
     }
 
-    private static string UserCacheRoot => IFileSystem.Combine(UserFolders.GetProjectAgnosticFolder(), "Cache");
-
     // Read first, and never written.
     private string ProjectCacheFolder => IFileSystem.Combine(IFileSystem.GetParent(Project.Path), "Cache");
 
     // Read after the cache folder of the project, and the only one written.
-    private string UserCacheFolder => IFileSystem.Combine(UserCacheRoot, Project.Name);
+    private string UserCacheFolder => Folders.GetCache(Project);
 
     // Kept when first asked: a project that opens as the run ends belongs to the next run.
     private Project Project =>
@@ -171,13 +169,13 @@ public sealed class BuildCache
     // Deletes the entries of every project that no run used for 30 days, then the empty folders. Any thread.
     internal void Sweep()
     {
-        if (!_files.DirectoryExists(UserCacheRoot))
+        if (!_files.DirectoryExists(Folders.Caches))
             return;
 
-        Result<string[]> entries = _files.EnumerateFiles(UserCacheRoot, "*", recursive: true);
+        Result<string[]> entries = _files.EnumerateFiles(Folders.Caches, "*", recursive: true);
         if (!entries.Ok)
         {
-            Log.Warn($"{UserCacheRoot} could not be swept: {entries.Error}");
+            Log.Warn($"{Folders.Caches} could not be swept: {entries.Error}");
             return;
         }
 
@@ -190,7 +188,7 @@ public sealed class BuildCache
 
         // Each type folder, then its project's, that holds nothing now: the disk refuses to delete a folder that holds
         // something, such as an entry that a run writes as the sweep goes.
-        if (_files.EnumerateDirectories(UserCacheRoot) is not { Ok: true, Value: { } projects })
+        if (_files.EnumerateDirectories(Folders.Caches) is not { Ok: true, Value: { } projects })
             return;
 
         foreach (string project in projects)

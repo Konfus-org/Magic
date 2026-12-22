@@ -122,7 +122,7 @@ public sealed partial class SettingsTests
         }
         finally
         {
-            files.Delete(UserFolders.GetProjectFolder(project), recursive: true);
+            files.Delete(Folders.GetUserProject(project), recursive: true);
         }
     }
 
@@ -147,7 +147,7 @@ public sealed partial class SettingsTests
         }
         finally
         {
-            files.Delete(UserFolders.GetProjectFolder(project), recursive: true);
+            files.Delete(Folders.GetUserProject(project), recursive: true);
         }
     }
 

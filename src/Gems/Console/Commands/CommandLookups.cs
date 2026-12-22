@@ -174,13 +174,11 @@ internal static class CommandLookups
     /// </summary>
     private static IndexedFile? FindIndexed(Assets assets, string named)
     {
-        if (assets.Database.Index.ByPath.TryGetValue(named, out IndexedFile? indexed))
+        if (assets.FindFile(named) is { } indexed)
             return indexed;
 
-        return
-            ulong.TryParse(named, NumberStyles.None, CultureInfo.InvariantCulture, out ulong id)
-            && assets.Database.Index.ById.TryGetValue(id, out IndexedFile? numbered)
-            ? numbered
+        return ulong.TryParse(named, NumberStyles.None, CultureInfo.InvariantCulture, out ulong id)
+            ? assets.FindFile(id)
             : null;
     }
 
@@ -190,7 +188,7 @@ internal static class CommandLookups
     /// </summary>
     private static IEnumerable<IndexedFile> FindNamed(Assets assets, string name) =>
         assets
-            .Database.Index.ByPath.Values.Where(other =>
+            .Files.Where(other =>
                 string.Equals(Path.GetFileNameWithoutExtension(other.Path), name, StringComparison.OrdinalIgnoreCase)
             )
             .OrderBy(other => other.Path, StringComparer.Ordinal);

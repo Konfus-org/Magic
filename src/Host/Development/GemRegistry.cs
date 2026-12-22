@@ -151,8 +151,7 @@ internal static class GemRegistry
         }
     }
 
-    internal static string GetPath(string name) =>
-        IFileSystem.Combine(AppContext.BaseDirectory, "Gems", name, name + ".dll");
+    internal static string GetPath(string name) => IFileSystem.Combine(Folders.Gems, name, name + ".dll");
 
     // The project's code is a gem whose assets are the project's folder, which the run already reads first, so it has
     // no folder of its own assets.

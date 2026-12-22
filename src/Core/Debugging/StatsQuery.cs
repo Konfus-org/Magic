@@ -1,9 +1,9 @@
 using System.CommandLine;
 using System.Linq;
 using System.Text.Json.Nodes;
-using Magic.Debugging;
+using Magic.CommandLine;
 
-namespace Magic.CommandLine.Commands;
+namespace Magic.Debugging;
 
 /// <summary>
 /// <c>query stats [category]</c>: prints what the meters measure over the next second.

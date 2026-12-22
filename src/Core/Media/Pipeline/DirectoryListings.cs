@@ -81,9 +81,9 @@ internal sealed class DirectoryListings(IFileSystem files)
                     if (directory.FindFile(path) is not { } full)
                         continue;
 
-                    if (files.FileExists(full + AssetIndex.Sidecar))
+                    if (files.FileExists(full + IndexedFile.Sidecar))
                     {
-                        if (ReadOne(directory, full + AssetIndex.Sidecar) is { } read)
+                        if (ReadOne(directory, full + IndexedFile.Sidecar) is { } read)
                             now.Add(read);
                     }
                     else if (files.DirectoryExists(full) && ReadUnder(directory, full) is { Ok: true } read)
@@ -125,7 +125,7 @@ internal sealed class DirectoryListings(IFileSystem files)
     // be listed.
     private Result<IndexedFile[]> ReadUnder(AssetDirectory directory, string folder)
     {
-        Result<string[]> sidecars = files.EnumerateFiles(folder, "*" + AssetIndex.Sidecar, recursive: true);
+        Result<string[]> sidecars = files.EnumerateFiles(folder, "*" + IndexedFile.Sidecar, recursive: true);
         if (!sidecars.Ok)
             return Result.Failure(sidecars.Error);
 
@@ -138,18 +138,18 @@ internal sealed class DirectoryListings(IFileSystem files)
     // The file that sidecar makes an asset, or null, with a log, when it is not one.
     private IndexedFile? ReadOne(AssetDirectory directory, string sidecar)
     {
-        string file = sidecar[..^AssetIndex.Sidecar.Length];
+        string file = sidecar[..^IndexedFile.Sidecar.Length];
         string path = directory.GetPath(file);
         if (!files.FileExists(file))
         {
-            Log.Warn($"{path}{AssetIndex.Sidecar} has no {path} beside it.");
+            Log.Warn($"{path}{IndexedFile.Sidecar} has no {path} beside it.");
             return null;
         }
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(files, sidecar, path, file);
         if (!read.Ok)
         {
-            Log.Error($"{path}{AssetIndex.Sidecar} is not a sidecar, so {path} is not an asset: {read.Error}");
+            Log.Error($"{path}{IndexedFile.Sidecar} is not a sidecar, so {path} is not an asset: {read.Error}");
             return null;
         }
 

@@ -134,13 +134,13 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 
 ### Console
 
-Runs the console: the commands that a person types or pipes in, and the lines that another gem sends through
-`IConsole`, such as Bridge's `console/run`. The host reads the command line that Magic starts with, and the
-terminal, which outlasts the runs ([Command Line](CLI.md)).
+Runs the console: the lines of the terminal, which a person types or pipes in, or which another gem enters, as
+Bridge does for `console/run`. The host reads the command line that Magic starts with, and the terminal, which
+outlasts the runs ([Command Line](CLI.md)).
 
 - It holds the typed lines until the world has started.
-- It sees Core's internals, as the host did before the console was a gem. The commands reach into the asset index,
-  the settings and the renderer, and which of those become public is not decided.
+- It uses only the public API of Core, as each gem does. Core adds the commands that need its internals, such as
+  `flush`, `wait drawn` and `query stats`.
 
 ### CSharpScripting
 

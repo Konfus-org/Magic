@@ -28,7 +28,7 @@ public readonly record struct FrameInput(RenderView View, Picture Picture);
 /// It sends the first view of the window in a frame. While a frame is on its way, it skips the frames after it, so
 /// the render loop never waits for the owner.
 /// </remarks>
-internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
+internal sealed class Frames(App app) : Disposable, IRenderFrom<FrameInput>
 {
     private const int HeaderBytes = 8;
 
@@ -44,7 +44,11 @@ internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
     {
         // A capture view, such as a face of a probe, or a view into a render texture, is not the window.
         RenderView view = input.View;
-        if (link.Pipe is not { } name || view.CaptureOf is not null || !view.RenderTexture.IsNone)
+        if (
+            app.Owner is not { IsReady: true, IsStopping: false, FramePipe: { } name } owner
+            || view.CaptureOf is not null
+            || !view.RenderTexture.IsNone
+        )
             return;
 
         if (_lastFrame == frame.Index)
@@ -73,7 +77,7 @@ internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
         GpuTexture picture = input.Picture.Display ?? input.Picture.Hdr;
         graph.Blit(picture, copy, new Rectangle(Point.Empty, size), TextureFilter.Linear, RenderStage.Cover);
         graph.ReadBack(copy, readback, RenderStage.Cover);
-        SendAsync(graph, name, readback, size).FireAndForget();
+        SendAsync(graph, owner, name, readback, size).FireAndForget();
     }
 
     protected override void OnDispose()
@@ -84,7 +88,7 @@ internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
     }
 
     // Sends the frame once the GPU has drawn it, and connects to the pipe first when it is not yet connected.
-    private async Task SendAsync(RenderGraph graph, string name, GpuBuffer readback, Size size)
+    private async Task SendAsync(RenderGraph graph, AppOwner owner, string name, GpuBuffer readback, Size size)
     {
         CancellationToken stopping = _stopping.Token;
         try
@@ -100,11 +104,11 @@ internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
                 return;
             }
 
-            if (link.FrameStream is not { } pipe)
+            if (owner.Frames is not { } pipe)
             {
-                pipe = new(".", name, PipeDirection.Out, PipeOptions.Asynchronous);
-                await pipe.ConnectAsync(stopping).ConfigureAwait(false);
-                link.FrameStream = pipe;
+                NamedPipeClientStream made = new(".", name, PipeDirection.Out, PipeOptions.Asynchronous);
+                await made.ConnectAsync(stopping).ConfigureAwait(false);
+                owner.Frames = pipe = made;
             }
 
             if (_message.Length != HeaderBytes + pixelBytes)
@@ -118,9 +122,9 @@ internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
         catch (IOException)
         {
             // The owner closed the pipe. The next frame connects again.
-            if (link.FrameStream is { } closed)
+            if (owner.Frames is { } closed)
                 await closed.DisposeAsync().ConfigureAwait(false);
-            link.FrameStream = null;
+            owner.Frames = null;
         }
         catch (OperationCanceledException)
         {

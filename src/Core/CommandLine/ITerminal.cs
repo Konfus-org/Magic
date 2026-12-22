@@ -14,10 +14,17 @@ namespace Magic.CommandLine;
 public interface ITerminal
 {
     /// <summary>
-    /// The lines that a person typed or that were piped in. It completes when the input ends. When an owner holds the
-    /// input (<see cref="App.Owner"/>), they are the owner's messages.
+    /// The lines for the console: those that a person typed or that were piped in, and those that
+    /// <see cref="Enter"/> gave. When an owner holds the input (<see cref="App.Owner"/>), only <see cref="Enter"/>
+    /// gives lines.
     /// </summary>
     ChannelReader<string> Lines { get; }
+
+    /// <summary>
+    /// The lines of the input while an owner holds it, which are the owner's messages. It completes when the input
+    /// ends. With no owner, it stays empty.
+    /// </summary>
+    ChannelReader<string> OwnerMessages { get; }
 
     /// <summary>
     /// Draws a command's progress, each report over the last.
@@ -29,4 +36,9 @@ public interface ITerminal
     /// owner holds the output.
     /// </summary>
     void WriteResult(string line);
+
+    /// <summary>
+    /// Gives <paramref name="line"/> to <see cref="Lines"/>, as a typed line comes.
+    /// </summary>
+    void Enter(string line);
 }

@@ -34,7 +34,15 @@ internal static class Terminal
     // Drawn again after the prompt, below each line that is written meanwhile.
     private static readonly StringBuilder _typing = new();
 
-    private static readonly Lazy<ChannelReader<string>> _typed = new(StartReading);
+    // The lines for the console, and the owner's messages. The reader of the standard input gives its lines to the one
+    // that IsOwned picks.
+    private static readonly Channel<string> _lines = Channel.CreateUnbounded<string>(new() { SingleReader = true });
+
+    private static readonly Channel<string> _ownerMessages = Channel.CreateUnbounded<string>(
+        new() { SingleReader = true, SingleWriter = true }
+    );
+
+    private static int _isReading;
 
     /// <summary>
     /// Draws a command's progress as a bar of stars on the status line, each report over the last.
@@ -53,9 +61,31 @@ internal static class Terminal
     public static bool IsOwned { get; set; }
 
     /// <summary>
-    /// The lines that a person typed or that were piped in. The first use starts the reader and greets a person.
+    /// The lines for the console: those that a person typed or that were piped in, and those that <see cref="Enter"/>
+    /// gave. The first use starts the reader and greets a person.
     /// </summary>
-    public static ChannelReader<string> Typed => _typed.Value;
+    public static ChannelReader<string> Lines
+    {
+        get
+        {
+            StartReading();
+
+            return _lines.Reader;
+        }
+    }
+
+    /// <summary>
+    /// The lines of the input while an owner holds it. The first use starts the reader.
+    /// </summary>
+    public static ChannelReader<string> OwnerMessages
+    {
+        get
+        {
+            StartReading();
+
+            return _ownerMessages.Reader;
+        }
+    }
 
     /// <summary>
     /// Shows the warnings and the errors of the log in the terminal until the subscription is disposed.
@@ -98,9 +128,16 @@ internal static class Terminal
         }
     }
 
-    private static ChannelReader<string> StartReading()
+    /// <summary>
+    /// Gives <paramref name="line"/> to <see cref="Lines"/>, as a typed line comes.
+    /// </summary>
+    public static void Enter(string line) => _lines.Writer.TryWrite(line);
+
+    private static void StartReading()
     {
-        Channel<string> lines = Channel.CreateUnbounded<string>(new() { SingleReader = true, SingleWriter = true });
+        if (Interlocked.Exchange(ref _isReading, 1) == 1)
+            return;
+
         // The greeting goes over the last status that a load left.
         if (!Console.IsInputRedirected)
         {
@@ -108,10 +145,9 @@ internal static class Terminal
                 Console.Error.Write($"{ClearLine}Welcome to the magic CLI, type 'help' for commands.\n{Prompt}");
         }
 
-        Thread reader = new(() => ReadTyped(lines.Writer)) { IsBackground = true, Name = "CLI Reader" };
+        ChannelWriter<string> lines = IsOwned ? _ownerMessages.Writer : _lines.Writer;
+        Thread reader = new(() => ReadTyped(lines)) { IsBackground = true, Name = "CLI Reader" };
         reader.Start();
-
-        return lines.Reader;
     }
 
     // It reads and echoes the keys of a person one by one, so that it can draw the typed line again.
@@ -154,7 +190,7 @@ internal static class Terminal
     }
 
     private static string GetPromptLine() =>
-        _typed.IsValueCreated && !Console.IsInputRedirected ? $"{Prompt}{_typing}" : string.Empty;
+        Volatile.Read(ref _isReading) == 1 && !Console.IsInputRedirected ? $"{Prompt}{_typing}" : string.Empty;
 
     private static string Colorize(Log.Level level, string text) =>
         level switch
@@ -191,11 +227,15 @@ internal static class Terminal
 
     private sealed class Shared : ITerminal
     {
-        public ChannelReader<string> Lines => Typed;
+        public ChannelReader<string> Lines => Terminal.Lines;
+
+        public ChannelReader<string> OwnerMessages => Terminal.OwnerMessages;
 
         public IProgress<LoadProgress> Progress => Terminal.Progress;
 
         public void WriteResult(string line) => Terminal.WriteResult(line);
+
+        public void Enter(string line) => Terminal.Enter(line);
     }
 
     // The terminal shows only the warnings and the errors: the log file holds each line.

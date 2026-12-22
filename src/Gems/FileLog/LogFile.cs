@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using Magic.Debugging;
@@ -20,27 +18,15 @@ namespace Magic.FileLog;
 /// </remarks>
 public sealed class LogFile : Disposable, ILogSink
 {
-    // The time at the start of the name of a log file, so that the names sort by age.
-    private const string TimeFormat = "yyyy-MM-dd_HH-mm-ss.fff";
-
     private const int KeptFiles = 20;
 
     private readonly StreamWriter? _writer;
 
-    private LogFile(StreamWriter? writer, string folder, string path)
+    private LogFile(StreamWriter? writer)
     {
         _writer = writer;
-        if (writer is null)
-            return;
-
-        Track(writer);
-        Log.FilePath = path;
-        Assert.CrashFolder = folder;
-        Track(() =>
-        {
-            Log.FilePath = null;
-            Assert.CrashFolder = null;
-        });
+        if (writer is not null)
+            Track(writer);
     }
 
     public void Write(in Log.Entry line) => _writer?.WriteLine(line.ToString());
@@ -58,29 +44,20 @@ public sealed class LogFile : Disposable, ILogSink
     )]
     internal static LogFile Open(IFileSystem files)
     {
-        string folder = IFileSystem.Combine(AppContext.BaseDirectory, "Logs");
-
-        // The start of the process and its id name the file, so that each run of the process finds it, and two
-        // processes that start together stay apart.
-        using Process self = Process.GetCurrentProcess();
-        string name = string.Create(
-            CultureInfo.InvariantCulture,
-            $"{self.StartTime.ToString(TimeFormat, CultureInfo.InvariantCulture)}_{Environment.ProcessId}.log"
-        );
-        string path = IFileSystem.Combine(folder, name);
-        Result made = files.CreateDirectory(folder);
+        string path = Folders.LogFile;
+        Result made = files.CreateDirectory(Folders.Logs);
         if (!made.Ok)
             return Without(path, made.Error);
 
         if (!files.FileExists(path))
-            DeleteOldest(files, folder);
+            DeleteOldest(files);
 
         try
         {
             // Another process can read the file while this one writes it.
             FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read);
 
-            return new LogFile(new StreamWriter(stream) { AutoFlush = true }, folder, path);
+            return new LogFile(new StreamWriter(stream) { AutoFlush = true });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -90,9 +67,9 @@ public sealed class LogFile : Disposable, ILogSink
 
     // Deletes the oldest files, so that the folder keeps KeptFiles with the new one. A file that another process
     // still writes cannot be deleted, and stays.
-    private static void DeleteOldest(IFileSystem files, string folder)
+    private static void DeleteOldest(IFileSystem files)
     {
-        Result<string[]> logs = files.EnumerateFiles(folder, "*.log", false);
+        Result<string[]> logs = files.EnumerateFiles(Folders.Logs, "*.log", false);
         foreach (string old in logs.Ok ? logs.Value.OrderDescending().Skip(KeptFiles - 1) : [])
         {
             Result deleted = files.Delete(old);
@@ -105,6 +82,6 @@ public sealed class LogFile : Disposable, ILogSink
     {
         Log.Warn($"The log file {path} could not be made, so this run has none: {why}");
 
-        return new LogFile(null, string.Empty, path);
+        return new LogFile(null);
     }
 }

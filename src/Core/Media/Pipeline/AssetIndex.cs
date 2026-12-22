@@ -18,11 +18,6 @@ namespace Magic.Media.Pipeline;
 /// </remarks>
 internal sealed record AssetIndex
 {
-    /// <summary>
-    /// What a file's sidecar ends in: its name, then this.
-    /// </summary>
-    public const string Sidecar = ".meta";
-
     public static AssetIndex Empty { get; } =
         new()
         {
@@ -266,8 +261,13 @@ internal sealed record AssetIndex
 /// </param>
 /// <param name="File">Where it is on disk.</param>
 /// <param name="Settings">Its sidecar without the id, the type and the tags: its importer's import settings.</param>
-internal sealed record IndexedFile(ulong Id, string Type, string Path, string File, JsonElement Settings)
+public sealed record IndexedFile(ulong Id, string Type, string Path, string File, JsonElement Settings)
 {
+    /// <summary>
+    /// What a file's sidecar ends in: its name, then this.
+    /// </summary>
+    public const string Sidecar = ".meta";
+
     /// <summary>
     /// The tags its sidecar gives it, such as <c>"tags": ["terrain"]</c>: each names the generator that makes assets
     /// from it (<see cref="IAssetGenerator{T, TMade}.Tag"/>).

@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using System.CommandLine;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -24,9 +22,8 @@ internal sealed class Commands(
     ITerminal terminal
 )
 {
-    private readonly ConcurrentQueue<Action> _added = new();
-
-    private readonly List<ICommandPump> _pumps = [];
+    // Guards the tree of commands: any thread adds a command, and the game thread parses a line against the tree.
+    private readonly Lock _tree = new();
 
     private readonly RootCommand _root = root;
 
@@ -47,15 +44,14 @@ internal sealed class Commands(
     public bool IsRunning => _running is { IsCompleted: false };
 
     /// <summary>
-    /// Queues <paramref name="command"/> for the console, from any thread: a <see cref="ConsoleQuery"/> under
+    /// Puts <paramref name="command"/> in the console, from any thread: a <see cref="ConsoleQuery"/> under
     /// <c>query</c>, and each other command at the top.
     /// </summary>
-    public void Add(Command command) => _added.Enqueue(() => Register(command));
-
-    /// <summary>
-    /// Pumps <paramref name="pump"/> once per game frame, from the next frame.
-    /// </summary>
-    public void AddPump(ICommandPump pump) => _added.Enqueue(() => _pumps.Add(pump));
+    public void Add(Command command)
+    {
+        lock (_tree)
+            Register(command);
+    }
 
     /// <summary>
     /// Executes one typed command, or returns why it did not run.
@@ -70,14 +66,19 @@ internal sealed class Commands(
         if (words.Length == 0)
             return Result.Success();
 
-        RegisterAdded();
-        if (
-            !words[0].StartsWith('-', StringComparison.Ordinal)
-            && !_root.Subcommands.Any(subcommand => subcommand.Name == words[0])
-        )
-            words[0] = (words[0].Length == 1 ? "-" : "--") + words[0];
+        ParseResult parsed;
+        lock (_tree)
+        {
+            if (
+                !words[0].StartsWith('-', StringComparison.Ordinal)
+                && !_root.Subcommands.Any(subcommand => subcommand.Name == words[0])
+            )
+                words[0] = (words[0].Length == 1 ? "-" : "--") + words[0];
 
-        return Invoke(_root.Parse(words));
+            parsed = _root.Parse(words);
+        }
+
+        return Invoke(parsed);
     }
 
     /// <summary>
@@ -88,33 +89,6 @@ internal sealed class Commands(
     {
         _running = work(_terminal.Progress);
         _running.FireAndForget();
-    }
-
-    /// <summary>
-    /// Adds the queued commands, and advances each command pump by one game frame.
-    /// </summary>
-    [SuppressMessage(
-        "Design",
-        "CA1031:Do not catch general exception types",
-        Justification = "A failed pump is logged and removed; the other pumps and the run go on."
-    )]
-    public void Pump()
-    {
-        RegisterAdded();
-        for (int i = 0; i < _pumps.Count; )
-        {
-            ICommandPump pump = _pumps[i];
-            try
-            {
-                pump.Pump();
-                i++;
-            }
-            catch (Exception ex)
-            {
-                Log.Error($"Command pump {pump.GetType().Name} failed and stops running: {ex}");
-                _pumps.RemoveAt(i);
-            }
-        }
     }
 
     /// <summary>
@@ -212,16 +186,6 @@ internal sealed class Commands(
         if (errors.GetStringBuilder().Length > 0)
             Log.Error(errors.ToString().TrimEnd());
     }
-
-    private void RegisterAdded()
-    {
-        while (TryTake(out Action? register))
-        {
-            register();
-        }
-    }
-
-    private bool TryTake([NotNullWhen(true)] out Action? register) => _added.TryDequeue(out register);
 
     /// <summary>
     /// Puts <paramref name="command"/> in the console. A query prints its answer, or writes it to the file that

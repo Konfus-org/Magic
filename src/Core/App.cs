@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
@@ -130,6 +129,16 @@ public sealed class App : Disposable
     internal IPlatform? Platform { get; set; }
 
     /// <summary>
+    /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
+    /// disposed and nothing is saved.
+    /// </summary>
+    public static void ExitNow(string asker)
+    {
+        Log.Info($"Exiting immediately with code 0, as {asker} asks.");
+        Environment.Exit(0);
+    }
+
+    /// <summary>
     /// Ends the run and then the process. While a <see cref="MustFinish"/> is open, the exit waits until the last one
     /// ends or passes its time limit.
     /// </summary>
@@ -149,6 +158,15 @@ public sealed class App : Disposable
         }
 
         ContinueExit();
+    }
+
+    /// <summary>
+    /// Ends the run. Magic then runs the project again from the start, with new gems and the settings as they are.
+    /// </summary>
+    public void Restart()
+    {
+        lock (_lifetimeLock)
+            _lifetime.Cancel();
     }
 
     // A MustFinish starts: an exit waits for it.
@@ -171,13 +189,6 @@ public sealed class App : Disposable
         }
 
         ContinueExit();
-    }
-
-    // Ends the run. Magic then runs the project again from the start.
-    internal void Restart()
-    {
-        lock (_lifetimeLock)
-            _lifetime.Cancel();
     }
 
     // Gives the next run a new Lifetime. It is already cancelled if the process exits.
@@ -226,24 +237,4 @@ public sealed class App : Disposable
 
         _exiting.Cancel();
     }
-}
-
-/// <summary>
-/// The app that started Magic and holds its standard input and output, for example an editor.
-/// </summary>
-/// <remarks>
-/// The terminal then neither reads the input nor writes results to the output, so a gem such as Bridge can speak to
-/// the owner on them.
-/// </remarks>
-/// <param name="Name">The name of the owner, which the log shows.</param>
-public sealed record AppOwner(string Name)
-{
-    /// <summary>
-    /// What the gem that speaks to the owner keeps across the runs, such as the handshake and the frame pipe: the
-    /// gem's code unloads with each run, and the owner does not start again. Any thread.
-    /// </summary>
-    /// <remarks>
-    /// Keep only the framework's types in it, so the gem's code can still unload.
-    /// </remarks>
-    public ConcurrentDictionary<string, object> Kept { get; } = new();
 }

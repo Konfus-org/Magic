@@ -104,10 +104,7 @@ public sealed class ErrorReportWriter
     /// </remarks>
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
-        string folder =
-            _settings.Folder.Length > 0
-                ? _settings.Folder
-                : IFileSystem.Combine(UserFolders.GetProjectAgnosticFolder(), "Bug Reports");
+        string folder = _settings.Folder.Length > 0 ? _settings.Folder : Folders.BugReports;
         (Vector3 Position, Quaternion Rotation)? player = FindPlayer();
         Vector3 position = player?.Position ?? Vector3.Zero;
         string[] domains =
@@ -304,11 +301,11 @@ public sealed class ErrorReportWriter
     private async Task<Result<byte[]>> MakeZipAsync(ReportContents contents, string note, CancellationToken cancel)
     {
         byte[]? log = null;
-        if (Log.FilePath is { } logPath)
+        if (_files.FileExists(Folders.LogFile))
         {
-            Result<byte[]> read = await _files.ReadBytesAsync(logPath, cancel).ConfigureAwait(false);
+            Result<byte[]> read = await _files.ReadBytesAsync(Folders.LogFile, cancel).ConfigureAwait(false);
             if (!read.Ok)
-                return Result.Failure($"the log {logPath} could not be read: {read.Error}");
+                return Result.Failure($"the log {Folders.LogFile} could not be read: {read.Error}");
 
             log = read.Value;
         }
@@ -319,8 +316,8 @@ public sealed class ErrorReportWriter
             byte[] details = Encoding.UTF8.GetBytes(contents.Details.ToJsonString(_indented));
             await AddAsync(archive, "report.json", details, cancel).ConfigureAwait(false);
             await AddAsync(archive, "note.txt", Encoding.UTF8.GetBytes(note), cancel).ConfigureAwait(false);
-            if (log is not null && Log.FilePath is { } written)
-                await AddAsync(archive, Path.GetFileName(written), log, cancel).ConfigureAwait(false);
+            if (log is not null)
+                await AddAsync(archive, Path.GetFileName(Folders.LogFile), log, cancel).ConfigureAwait(false);
 
             foreach (Screenshot screenshot in contents.Screenshots)
             {

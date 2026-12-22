@@ -120,7 +120,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
 
     private bool IsCarried(AssemblyName asked)
     {
-        string carried = IFileSystem.Combine(AppContext.BaseDirectory, asked.Name + ".dll");
+        string carried = IFileSystem.Combine(Folders.Install, asked.Name + ".dll");
 
         return asked.Name is not null
             && _files.FileExists(carried)

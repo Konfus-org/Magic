@@ -96,10 +96,7 @@ public sealed class Assets : Disposable
         _app = app;
         _listings = new DirectoryListings(files);
         _versions = Track(new SourceVersions(files, buildCache));
-        BuiltIn =
-            BuildInfo.Resources.Length > 0
-                ? BuildInfo.Resources
-                : IFileSystem.Combine(AppContext.BaseDirectory, "Resources");
+        BuiltIn = Folders.Resources;
         AddDirectory(BuiltIn, BuiltInRoot);
         Track(AddTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
         foreach (object file in Registration.Core.Given.AssetFiles)
@@ -111,6 +108,11 @@ public sealed class Assets : Disposable
                 Track(exporter.RegisterWith(this));
         }
     }
+
+    /// <summary>
+    /// Each file that is an asset now, in no order. Any thread.
+    /// </summary>
+    public IEnumerable<IndexedFile> Files => Database.Index.ByPath.Values;
 
     /// <summary>
     /// Whether an asset was asked for and has not landed yet. Any thread.
@@ -472,8 +474,8 @@ public sealed class Assets : Disposable
                     continue;
 
                 touched.Add(
-                    path.EndsWith(AssetIndex.Sidecar, StringComparison.OrdinalIgnoreCase)
-                        ? path[..^AssetIndex.Sidecar.Length]
+                    path.EndsWith(IndexedFile.Sidecar, StringComparison.OrdinalIgnoreCase)
+                        ? path[..^IndexedFile.Sidecar.Length]
                         : path
                 );
             }
@@ -485,10 +487,25 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
+    /// The file of the asset at the asset path <paramref name="path"/>; null when no asset is there. Any thread.
+    /// </summary>
+    public IndexedFile? FindFile(string path) => Database.Index.ByPath.GetValueOrDefault(path);
+
+    /// <summary>
+    /// The file of asset <paramref name="id"/>; null when no file has the id, as for a generated asset. Any thread.
+    /// </summary>
+    public IndexedFile? FindFile(ulong id) => Database.Index.ById.GetValueOrDefault(id);
+
+    /// <summary>
+    /// Each asset that asset <paramref name="id"/> is made from, also through another asset. Any thread.
+    /// </summary>
+    public IReadOnlySet<ulong> GetDependencies(ulong id) => Database.GetDependencies(id);
+
+    /// <summary>
     /// Loads asset <paramref name="id"/> as the type its <c>.meta</c> names, and writes it to <paramref name="file"/>
     /// as <see cref="ExportAsync{T}"/> does.
     /// </summary>
-    internal async Task<Result> ExportAsync(
+    public async Task<Result> ExportAsync(
         ulong id,
         string file,
         bool includesDefaults,
@@ -507,7 +524,7 @@ public sealed class Assets : Disposable
     /// Loads asset <paramref name="id"/> as the type its <c>.meta</c> names, or tells why it could not. Each caller
     /// gets the same object.
     /// </summary>
-    internal async Task<Result<object>> LoadAsync(ulong id, IProgress<LoadProgress>? progress, CancellationToken cancel)
+    public async Task<Result<object>> LoadAsync(ulong id, IProgress<LoadProgress>? progress, CancellationToken cancel)
     {
         Result<AssetType> type = FindType(id);
         if (!type.Ok)
@@ -523,7 +540,7 @@ public sealed class Assets : Disposable
     /// Magic's default asset of the type that the extension of <paramref name="file"/> names, or why there is none.
     /// Game thread.
     /// </summary>
-    internal Result<IndexedFile> FindDefaultOf(string file)
+    public Result<IndexedFile> FindDefaultOf(string file)
     {
         AssetIndex index = Database.Index;
         if (GetTypeOf(index, file) is not { } type)
@@ -545,13 +562,13 @@ public sealed class Assets : Disposable
     /// The <c>.meta</c> gets the next free id of the folder, the type of the other files with the same extension, and
     /// <paramref name="settings"/>. A file that has a <c>.meta</c> keeps it, and then settings are an error.
     /// </remarks>
-    internal Result<IndexedFile> CreateSidecar(string file, JsonObject settings)
+    public Result<IndexedFile> CreateSidecar(string file, JsonObject settings)
     {
         if (!_files.FileExists(file))
             return Result.Failure($"there is no file at {file}.");
 
         AssetDatabase database = Database;
-        string sidecar = file + AssetIndex.Sidecar;
+        string sidecar = file + IndexedFile.Sidecar;
         if (_files.FileExists(sidecar))
         {
             if (settings.Count != 0)

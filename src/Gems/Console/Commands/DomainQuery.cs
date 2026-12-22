@@ -9,7 +9,6 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
-using Magic.Media.Pipeline;
 using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
@@ -279,7 +278,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
         {
             ["name"] = project.Name,
             ["path"] = project.Path,
-            ["screenshots"] = ScreenshotCommand.GetFolder(),
+            ["screenshots"] = Folders.Screenshots,
             ["entryPoint"] = DescribeHandle(project.EntryPoint.Id),
             ["domains"] = new JsonArray([.. world.Domains.Select(open => DescribeHandle(open.Id))]),
         };
@@ -549,7 +548,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
 
     private void AddAsset(JsonObject handle, ulong id)
     {
-        if (!assets.Database.Index.ById.TryGetValue(id, out IndexedFile? found))
+        if (assets.FindFile(id) is not { } found)
             return;
 
         handle["path"] = found.Path;

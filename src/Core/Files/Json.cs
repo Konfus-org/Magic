@@ -44,8 +44,10 @@ public static class Json
     /// </remarks>
     public static JsonSerializerOptions Options => _dialect.Options;
 
-    // For a file that a person reads and edits.
-    internal static JsonSerializerOptions Indented => _dialect.Indented;
+    /// <summary>
+    /// <see cref="Options"/> with indents, for a file or a text that a person reads and edits.
+    /// </summary>
+    public static JsonSerializerOptions Indented => _dialect.Indented;
 
     private static JsonSerializerOptions WithoutDefaults => _dialect.WithoutDefaults;
 

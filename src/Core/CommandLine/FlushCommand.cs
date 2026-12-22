@@ -2,7 +2,7 @@ using System.CommandLine;
 using Magic.Graphics;
 using Magic.Worlds;
 
-namespace Magic.CommandLine.Commands;
+namespace Magic.CommandLine;
 
 /// <summary>
 /// <c>flush</c>: frees what the run keeps and does not need, so that a measure of memory starts from what the run uses.

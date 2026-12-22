@@ -938,30 +938,26 @@ Success = !Log.HasLoggedErrors;
   </Target>
 
   <!-- Core, the gems and project code state what they add in plain code, so that a linked AOT program can hold them:
-       the APIs that find, make or call code at run time are banned there. The host's development loader and the tests
-       are the exceptions. -->
+       the APIs that find, make or call code at run time are banned there. A project that is in no program, or that
+       loads code in development, sets MagicBansReflection to false. -->
   <ItemGroup
-    Condition="('$(MSBuildProjectName)' == 'Magic.Core' Or '@(ProjectReference->AnyHaveMetadataValue('Filename', 'Magic.Core'))' == 'true') And '$(MSBuildProjectName)' != 'Magic.Host' And '$(IsTestProject)' != 'true'"
+    Condition="'$(MagicBansReflection)' != 'false' And ('$(MSBuildProjectName)' == 'Magic.Core' Or '@(ProjectReference->AnyHaveMetadataValue('Filename', 'Magic.Core'))' == 'true')"
   >
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Reflection.txt" Visible="false" />
   </ItemGroup>
 
-  <!-- What the build knows that the code needs, as constants: Core's source folder of assets, and each MagicBuildInfo
-       item of a project, such as the Slang tag. Code reads a constant, not its assembly's attributes. -->
+  <!-- What the build knows that the code needs, as constants: each MagicBuildInfo item of a project, such as the Slang
+       tag. Code reads a constant, not its assembly's attributes. -->
   <Target
     Name="_MagicWriteBuildInfo"
     BeforeTargets="AssignTargetPaths;CoreCompile"
-    Condition="'$(MSBuildProjectName)' == 'Magic.Core' Or '@(MagicBuildInfo)' != ''"
+    Condition="'@(MagicBuildInfo)' != ''"
   >
     <ItemGroup>
       <_MagicBuildInfoLine Include="// &lt;auto-generated/&gt;" />
       <_MagicBuildInfoLine Include="namespace $(RootNamespace)%3B" />
       <_MagicBuildInfoLine Include="internal static class BuildInfo" />
       <_MagicBuildInfoLine Include="{" />
-      <_MagicBuildInfoLine
-        Include="    public const string Resources = @&quot;$(MagicResourcesPath)&quot;%3B"
-        Condition="'$(MSBuildProjectName)' == 'Magic.Core'"
-      />
       <_MagicBuildInfoLine Include="@(MagicBuildInfo->'    public const string %(Identity) = @&quot;%(Value)&quot;%3B')" />
       <_MagicBuildInfoLine Include="}" />
     </ItemGroup>

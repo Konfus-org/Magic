@@ -61,7 +61,7 @@ public readonly record struct Project
             return null;
 
         string name = System.IO.Path.GetFileNameWithoutExtension(csproj);
-        string code = IFileSystem.Combine(AppContext.BaseDirectory, "Projects", name, name + ".dll");
+        string code = IFileSystem.Combine(Folders.Projects, name, name + ".dll");
 
         return files.FileExists(code) ? code : null;
     }

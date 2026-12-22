@@ -1,10 +1,8 @@
-using System.Collections.Concurrent;
 using System.CommandLine;
 using Magic.CommandLine.Commands;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
-using Magic.Graphics;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Threading;
@@ -22,7 +20,7 @@ namespace Magic.CommandLine;
 /// The host reads the command line that Magic starts with. The console runs the lines that come after it, and holds
 /// them until the world has started.
 /// </remarks>
-public sealed class CommandConsole : IConsole
+public sealed class CommandConsole
 {
     /// <summary>
     /// <c>query</c>, which takes the subjects that the gems add.
@@ -40,9 +38,6 @@ public sealed class CommandConsole : IConsole
 
     private readonly RuntimeCommands _commands;
 
-    // The lines that another gem sends, which run before the typed lines.
-    private readonly ConcurrentQueue<string> _sent = new();
-
     internal CommandConsole(GemServices services)
     {
         _app = services.Get<App>();
@@ -51,7 +46,6 @@ public sealed class CommandConsole : IConsole
         IFileSystem files = services.Get<IFileSystem>();
         EventCoordinator events = services.Get<EventCoordinator>();
         Threads threads = services.Get<Threads>();
-        Rendering rendering = services.Get<Rendering>();
         Assets assets = services.Get<Assets>();
         World world = services.Get<World>();
         IProgress<LoadProgress> progress = _terminal.Progress;
@@ -87,19 +81,15 @@ public sealed class CommandConsole : IConsole
         _commands.Add(new SetCommand(_app, settings, assets, world, threads).Create(progress));
         _commands.Add(new ResetCommand(settings).Create());
         _commands.Add(new SpawnCommand(_app, world, assets, _terminal).Create());
-        WaitCommand wait = new(world, threads, rendering);
-        _commands.Add(wait.Create());
-        _commands.AddPump(wait);
+        _commands.Add(new WaitCommand(world, threads).Create());
         _commands.Add(new GoToCommand(_app, assets, world, threads).Create(progress));
         _commands.Add(new ExitCommand(_app).Create());
         _commands.Add(RestartCommand.Create(_app));
-        _commands.Add(FlushCommand.Create(rendering, world));
         _commands.Add(new DomainQuery(_app, files, assets, world).Create());
         _commands.Add(ComponentsQuery.Create());
         _commands.Add(new AssetQuery(_app, assets).Create());
         _commands.Add(settingsQuery.Create());
-        _commands.Add(StatsQuery.Create());
-        _commands.Add(LogQuery.Create());
+        _commands.Add(LogQuery.Create(files));
         _commands.Add(new WorldQuery(assets, world).Create());
 
         // The commands of Core and the other gems, as they come.
@@ -109,20 +99,15 @@ public sealed class CommandConsole : IConsole
         _commands.Run(_ => world.Started);
     }
 
-    public void Run(string line) => _sent.Enqueue(line);
-
     /// <summary>
     /// Runs the next typed line when the current command has ended.
     /// </summary>
     public void Update()
     {
-        _commands.Pump();
-
         if (_commands.IsRunning)
             return;
 
-        // The owner's messages come on the input, so the console reads no lines from it.
-        if (_sent.TryDequeue(out string? line) || (_app.Owner is null && _terminal.Lines.TryRead(out line)))
+        if (_terminal.Lines.TryRead(out string? line))
         {
             Result ran = _commands.Execute(line);
             if (!ran.Ok)

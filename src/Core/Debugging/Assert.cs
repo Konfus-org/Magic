@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Magic.Files;
 
 namespace Magic.Debugging;
 
@@ -16,12 +17,6 @@ public static class Assert
     private const string TimeFormat = "yyyy-MM-dd_HH-mm-ss.fff";
 
     private static int _crashing;
-
-    /// <summary>
-    /// The folder that a crash file goes in, which the gem that writes the log file gives; null when there is none,
-    /// and then the crash goes to standard error alone.
-    /// </summary>
-    public static string? CrashFolder { get; set; }
 
     /// <summary>
     /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is false, a state that cannot be. Active in
@@ -64,9 +59,9 @@ public static class Assert
     /// is disposed.
     /// </summary>
     /// <remarks>
-    /// The crash file is &lt;time&gt;.crash in <see cref="CrashFolder"/>, with the message, the calling stack and the path
-    /// of the log file, which holds the lines logged before. The terminal shows its path. Without a crash folder, the
-    /// same text goes to standard error. An attached debugger breaks first.
+    /// The crash file is &lt;time&gt;.crash in <see cref="Folders.Logs"/>, with the message, the calling stack and the
+    /// path of the log file, which holds the lines logged before when a gem writes it. The terminal shows its path. If
+    /// the file cannot be written, the same text goes to standard error. An attached debugger breaks first.
     /// </remarks>
     [DoesNotReturn]
     [SuppressMessage(
@@ -101,14 +96,11 @@ public static class Assert
             .Append(")\n")
             .Append(new StackTrace(1, true).ToString());
 
-        if (Log.FilePath is { } logPath)
-            text.Append("\nLog: ").Append(logPath).Append('\n');
+        if (File.Exists(Folders.LogFile))
+            text.Append("\nLog: ").Append(Folders.LogFile).Append('\n');
 
         // Log.Critical has already written the message to the terminal.
-        if (CrashFolder is { } folder)
-            WriteCrashFile(folder, text.ToString());
-        else
-            Console.Error.WriteLine(text.ToString());
+        WriteCrashFile(text.ToString());
 
         Crash(message);
     }
@@ -119,18 +111,22 @@ public static class Assert
         Justification = "A crash prints straight to the terminal, past sinks that may be what failed, and can come "
             + "before any file system exists."
     )]
-    private static void WriteCrashFile(string folder, string text)
+    private static void WriteCrashFile(string text)
     {
-        string path = Path.Join(folder, DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash");
+        string path = Path.Join(
+            Folders.Logs,
+            DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"
+        );
         try
         {
-            Directory.CreateDirectory(folder);
+            Directory.CreateDirectory(Folders.Logs);
             File.WriteAllText(path, text.ReplaceLineEndings("\n"));
             Console.Error.WriteLine($"Crash file: {path}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"The crash file {path} could not be written: {ex.Message}");
+            Console.Error.WriteLine(text);
         }
     }
 

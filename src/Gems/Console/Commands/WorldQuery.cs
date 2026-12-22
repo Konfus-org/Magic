@@ -30,13 +30,11 @@ internal sealed class WorldQuery(Assets assets, World world)
             entities += chunk.Entities.Length;
         }
 
-        AssetIndex index = assets.Database.Index;
-
         return new JsonObject
         {
             ["domains"] = new JsonArray([
                 .. world
-                    .Domains.Select(domain => index.ById.GetValueOrDefault(domain.Id))
+                    .Domains.Select(domain => assets.FindFile(domain.Id))
                     .OfType<IndexedFile>()
                     .Select(CommandLookups.DescribeAsset),
             ]),

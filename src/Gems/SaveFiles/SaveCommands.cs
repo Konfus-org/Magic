@@ -105,7 +105,7 @@ internal sealed class SaveCommands(App app, World world, IFileSystem files, IPro
             return false;
         }
 
-        path = IFileSystem.Combine(UserFolders.GetProjectFolder(project), "Saves", name + ".save");
+        path = IFileSystem.Combine(Folders.GetSaves(project), name + ".save");
 
         return true;
     }

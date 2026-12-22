@@ -63,6 +63,9 @@ internal sealed class Gems : Disposable
         _renderSteps = new(rendering.State);
         _rendering = rendering;
 
+        // Tracked first, so it runs last as the run ends: the log keeps the lines from then on for the next run's sinks.
+        Track(new Subscription(Log.KeepLines));
+
         // A gem that takes the world is made after the gem that the world is made from.
         services.Add(given =>
         {
@@ -111,6 +114,9 @@ internal sealed class Gems : Disposable
         ConsoleCommands commands = new();
         services.Add(commands);
         commands.Add(Create());
+        commands.Add(StatsQuery.Create());
+        commands.Add(FlushCommand.Create(rendering, world));
+        commands.Add(WaitDrawnCommand.Create(rendering, services.Get<Threads>()));
 
         // The parts and settings of Core and of each gem join the services, to be made when first asked for. A gem's
         // asset directory, asset types and components register now, before any part is made, so a constructor finds
@@ -185,6 +191,9 @@ internal sealed class Gems : Disposable
                 Track(world.Register(hooks));
             }
         }
+
+        // Each sink of the gems has the lines from before it was made.
+        Log.DropKeptLines();
 
         // Adds what gem makes to the services: each part, and its settings with their defaults and overrides.
         void Provide(LoadedGem gem)
@@ -263,7 +272,7 @@ internal sealed class Gems : Disposable
 
             hasGpu |= part is IGraphicsApi;
             if (part is ILogSink sink)
-                Track(Log.Register(sink, GemName.Of(part.GetType())));
+                Track(Log.Register(sink));
 
             if (part is IAssetImporter importer)
                 Track(importer.RegisterWith(assets));

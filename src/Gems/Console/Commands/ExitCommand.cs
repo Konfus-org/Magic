@@ -29,7 +29,6 @@ internal sealed class ExitCommand(App app)
             return;
         }
 
-        Log.Info("Exiting immediately with code 0.");
-        Environment.Exit(0);
+        App.ExitNow("exit --now");
     }
 }

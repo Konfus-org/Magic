@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Magic.Debugging;
+using Magic.Files;
 
 namespace Magic.CommandLine.Commands;
 
@@ -8,10 +9,10 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 internal static class LogQuery
 {
-    public static JsonObject Describe() =>
+    public static JsonObject Describe(IFileSystem files) =>
         new()
         {
-            ["path"] = Log.FilePath,
+            ["path"] = files.FileExists(Folders.LogFile) ? Folders.LogFile : null,
             ["warnings"] = Log.WarningCount,
             ["errors"] = Log.ErrorCount,
         };
@@ -19,10 +20,10 @@ internal static class LogQuery
     /// <summary>
     /// <c>query log</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal static ConsoleQuery Create() =>
+    internal static ConsoleQuery Create(IFileSystem files) =>
         new(
             "log",
             "Prints the path of the log file of this process, and how many warnings and errors were logged",
-            _ => Describe()
+            _ => Describe(files)
         );
 }
