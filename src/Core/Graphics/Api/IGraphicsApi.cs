@@ -75,6 +75,12 @@ public interface IGraphicsApi
     GpuState GetState(in ShaderEntry shader);
 
     /// <summary>
+    /// Compiles each shader again, as a shader file changed, and builds again what was built from it. What was built
+    /// before stays in use until the new one is ready, and when the new one fails.
+    /// </summary>
+    void ReloadShaders();
+
+    /// <summary>
     /// Whether <see cref="Present"/> leaves <paramref name="pass"/> out because its shaders or its pipeline are not
     /// built, so that Core can tell it before it makes the image table. It starts the builds that the pass needs.
     /// </summary>

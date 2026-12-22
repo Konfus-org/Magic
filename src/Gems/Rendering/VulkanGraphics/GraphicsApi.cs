@@ -167,6 +167,12 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         return _transients.Get(description, frame.Index, frame.Serial, frame.Trash);
     }
 
+    public void ReloadShaders()
+    {
+        ThrowIfNotOnRender();
+        _shaders.Reload();
+    }
+
     public bool IsLeftOut(in GpuPass pass)
     {
         ThrowIfNotOnRender();

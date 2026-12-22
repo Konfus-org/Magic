@@ -402,6 +402,11 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         );
     }
 
+    /// <summary>
+    /// Compiles each shader again, as a shader file changed (<see cref="IGraphicsApi.ReloadShaders"/>).
+    /// </summary>
+    internal void ReloadShaders() => api.ReloadShaders();
+
     internal Result<GpuTexture> GetTransientTexture(in TextureDescription description, int view) =>
         api.GetTransientTexture(description with { Id = description.Id.ForView(view) });
 

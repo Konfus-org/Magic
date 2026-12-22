@@ -61,9 +61,9 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
 
     private readonly Dictionary<MaterialInstance, RowEntry> _rows = [];
 
-    private readonly ConcurrentQueue<(ulong Shader, Result<ShaderInfo> Info)> _reflected = new();
+    private readonly ConcurrentQueue<(ulong Shader, int Generation, Result<ShaderInfo> Info)> _reflected = new();
 
-    private readonly ConcurrentQueue<(ulong Shader, byte[]? Row)> _defaults = new();
+    private readonly ConcurrentQueue<(ulong Shader, int Generation, byte[]? Row)> _defaults = new();
 
     private readonly List<byte> _pool = [];
 
@@ -75,6 +75,9 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
 
     // The time of the last call of Update, as RenderFrame.AppSec: the time of each ask until the next call.
     private double _nowSec;
+
+    // Counts the reloads of the shaders: a reflection or a default row that a reload made old is dropped as it lands.
+    private int _shaderGeneration;
 
     private readonly HashSet<ulong> _defaultsAsked = [];
 
@@ -184,15 +187,21 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
     {
         _nowSec = frame.AppSec;
         _materials.Update(frame, keepSinceSec);
-        while (_reflected.TryDequeue(out (ulong Shader, Result<ShaderInfo> Info) done))
+        while (_reflected.TryDequeue(out (ulong Shader, int Generation, Result<ShaderInfo> Info) done))
         {
+            if (done.Generation != _shaderGeneration)
+                continue;
+
             _shaders[done.Shader] = done.Info.Ok ? done.Info.Value : ShaderInfo.Failed;
             if (!done.Info.Ok)
                 _shaderErrors[done.Shader] = done.Info.Error;
         }
 
-        while (_defaults.TryDequeue(out (ulong Shader, byte[]? Row) done))
+        while (_defaults.TryDequeue(out (ulong Shader, int Generation, byte[]? Row) done))
         {
+            if (done.Generation != _shaderGeneration)
+                continue;
+
             ref ShaderInfo info = ref CollectionsMarshal.GetValueRefOrNullRef(_shaders, done.Shader);
             info = done.Row is null ? ShaderInfo.Failed : info with { Defaults = done.Row };
         }
@@ -236,6 +245,24 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
         }
 
         PendingCount = pending;
+    }
+
+    /// <summary>
+    /// Loads the material with <paramref name="id"/> again, as its file changed. Its rows keep what they hold until it
+    /// has loaded, then they are packed again.
+    /// </summary>
+    internal void Invalidate(ulong id) => _materials.Invalidate(id);
+
+    /// <summary>
+    /// Reflects each material shader again, as a shader file changed. Each row keeps what it holds until the new
+    /// default row of its shader is read, then it is packed again.
+    /// </summary>
+    internal void ReloadShaders()
+    {
+        _shaderGeneration++;
+        _shaders.Clear();
+        _shaderErrors.Clear();
+        _defaultsAsked.Clear();
     }
 
     /// <summary>
@@ -372,8 +399,14 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
             return false;
         }
 
+        // A material or a default row that loaded again, or a texture that changed on the GPU, packs the row again.
         long version = material?.Params.Version ?? 0;
-        bool isPacked = row.Offset != uint.MaxValue && row.Version == version;
+        bool isPacked =
+            row.Offset != uint.MaxValue
+            && row.Version == version
+            && ReferenceEquals(row.Source, material)
+            && ReferenceEquals(row.Defaults, info.Defaults)
+            && row.TexturesReplaced == _textures.Replaced;
         if (isPacked && !row.IsWaiting)
             return true;
 
@@ -437,7 +470,10 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
             gpuMaterial,
             false,
             [.. _packedTextures],
-            row.AskedSec
+            row.AskedSec,
+            material,
+            info.Defaults,
+            _textures.Replaced
         );
 
         return !isWaiting;
@@ -467,7 +503,10 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
                 material,
                 true,
                 [],
-                row.AskedSec
+                row.AskedSec,
+                null,
+                null,
+                0
             );
             Version++;
         }
@@ -528,7 +567,7 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
         GpuState state = _gpu.GetState(entry);
         if (state == GpuState.Failed || !row.Ok)
         {
-            _defaults.Enqueue((shader.Id, null));
+            _defaults.Enqueue((shader.Id, _shaderGeneration, null));
 
             return;
         }
@@ -541,7 +580,7 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
             .Writes(row.Value)
             .Dispatch(1);
         graph.ReadBack(row.Value, RenderStage.Prepare);
-        ReadDefaultsAsync(shader.Id, row.Value, info.Size).FireAndForget();
+        ReadDefaultsAsync(shader.Id, _shaderGeneration, row.Value, info.Size).FireAndForget();
     }
 
     /// <summary>
@@ -697,12 +736,13 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
 
     private async Task ReflectAsync(ShaderTypeArgument type)
     {
+        int generation = _shaderGeneration;
         Result<ImmutableArray<ShaderField>> fields = await _compiler
             .ReflectAsync(type, CancellationToken.None)
             .ConfigureAwait(false);
         if (!fields.Ok)
         {
-            _reflected.Enqueue((type.Module.Id, Result.Failure(fields.Error)));
+            _reflected.Enqueue((type.Module.Id, generation, Result.Failure(fields.Error)));
 
             return;
         }
@@ -729,16 +769,17 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
         _reflected.Enqueue(
             (
                 type.Module.Id,
+                generation,
                 Result.Success(new ShaderInfo(GpuState.Ready, type, fields.Value, size, isTranslucent, isPorous, null))
             )
         );
     }
 
-    private async Task ReadDefaultsAsync(ulong shader, GpuBuffer buffer, int size)
+    private async Task ReadDefaultsAsync(ulong shader, int generation, GpuBuffer buffer, int size)
     {
         Result<ReadOnlyMemory<byte>> read = await _gpu.ReadBackAsync(buffer, 0, size, CancellationToken.None)
             .ConfigureAwait(false);
-        _defaults.Enqueue((shader, read.Ok ? read.Value.ToArray() : null));
+        _defaults.Enqueue((shader, generation, read.Ok ? read.Value.ToArray() : null));
     }
 
     /// <summary>
@@ -769,7 +810,8 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
     /// A material's row: its byte offset in the pool, or none yet; its size, or 0 when it has no bytes of its own; the
     /// version of the material's params it holds, or -1 before it is packed; whether it waits for a texture, and the
     /// <see cref="GpuTextures.Version"/> it was packed at; its <see cref="GpuMaterial"/>; whether its bytes are on the
-    /// GPU; the texture params that it asks for; and the time of the frame that last asked for it.
+    /// GPU; the texture params that it asks for; the time of the frame that last asked for it; and the material, the
+    /// default row of its shader and the <see cref="GpuTextures.Replaced"/> that it was packed from.
     /// </summary>
     private readonly record struct RowEntry(
         uint Offset,
@@ -780,12 +822,15 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
         GpuMaterial Material,
         bool IsSent,
         ImmutableArray<MaterialParam> Textures,
-        double AskedSec
+        double AskedSec,
+        Material? Source,
+        byte[]? Defaults,
+        int TexturesReplaced
     )
     {
         /// <summary>
         /// A row that is not packed yet.
         /// </summary>
-        public static RowEntry None => new(uint.MaxValue, 0, -1, false, 0, default, false, [], 0);
+        public static RowEntry None => new(uint.MaxValue, 0, -1, false, 0, default, false, [], 0, null, null, 0);
     }
 }

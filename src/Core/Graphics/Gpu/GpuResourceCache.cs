@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
 using Magic.Threading;
@@ -16,7 +18,8 @@ namespace Magic.Graphics.Gpu;
 /// https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_render/src/render_asset.rs). An asset loads on a worker
 /// through <see cref="IGpuUpload{TSource, T}.LoadAsync"/>, and goes on the GPU in an <see cref="Update"/> after that.
 /// An asset that nothing asked for since the time that <see cref="Update"/> gets unloads. One that loads stays until it
-/// has loaded. Render thread.
+/// has loaded. <see cref="Invalidate"/> loads an asset again, and what is on the GPU stays in use until the new one is
+/// there. Render thread.
 /// </remarks>
 internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload)
     where TSource : class
@@ -41,6 +44,12 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
     public int Version { get; private set; }
 
     /// <summary>
+    /// Counts the changes of an asset that was on the GPU, such as one that loaded again: what was made from its old
+    /// value, such as a heap id in a material's row, is made again.
+    /// </summary>
+    public int Replaced { get; private set; }
+
+    /// <summary>
     /// The asset with <paramref name="id"/> on the GPU, or whether it loads or failed; the first ask starts to load it.
     /// </summary>
     /// <remarks>
@@ -51,7 +60,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
         ref Entry entry = ref CollectionsMarshal.GetValueRefOrAddDefault(_entries, id, out bool exists);
         if (!exists)
         {
-            entry = new Entry(GpuState.Loading, null, default, null, _nowSec);
+            entry = new Entry(GpuState.Loading, null, default, null, _nowSec, true, false);
             LoadAsync(id).FireAndForget();
 
             return new GpuResource<T>(GpuState.Loading, default);
@@ -68,6 +77,28 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
     public string? GetError(ulong id) => _entries.TryGetValue(id, out Entry entry) ? entry.Error : null;
 
     /// <summary>
+    /// Loads the asset with <paramref name="id"/> again, as its file changed, when it is here. What is on the GPU stays
+    /// in use until the new one is uploaded, and when the new one fails to load.
+    /// </summary>
+    public void Invalidate(ulong id)
+    {
+        ref Entry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, id);
+        if (Unsafe.IsNullRef(ref entry))
+            return;
+
+        // A load that runs read the file before it changed, so it loads again as it lands.
+        if (entry.IsLoading)
+        {
+            entry = entry with { IsStale = true };
+
+            return;
+        }
+
+        entry = entry with { Source = null, IsLoading = true };
+        LoadAsync(id).FireAndForget();
+    }
+
+    /// <summary>
     /// Takes in what loaded, unloads each asset that nothing asked for since <paramref name="keepSinceSec"/>, uploads
     /// what waits, and keeps what is on the GPU. The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
     /// </summary>
@@ -78,9 +109,23 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
         {
             // An asset that loads stays, so its entry is there.
             ref Entry loading = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, done.Id);
+            if (loading.IsStale)
+            {
+                loading = loading with { IsStale = false };
+                LoadAsync(done.Id).FireAndForget();
+                continue;
+            }
+
+            loading = loading with { IsLoading = false };
             if (done.Loaded.Ok)
             {
                 loading = loading with { Source = done.Loaded.Value };
+                continue;
+            }
+
+            if (loading.State == GpuState.Ready)
+            {
+                Log.Error($"{done.Loaded.Error} What is on the GPU stays in use.");
                 continue;
             }
 
@@ -91,7 +136,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
         // A dictionary lets its loop remove the entry that it is at.
         foreach ((ulong id, Entry entry) in _entries)
         {
-            if (entry.State == GpuState.Loading || entry.AskedSec >= keepSinceSec)
+            if (entry.IsLoading || entry.State == GpuState.Loading || entry.AskedSec >= keepSinceSec)
                 continue;
 
             _entries.Remove(id);
@@ -119,12 +164,20 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
 
             if (made.State == GpuState.Loading)
             {
+                // A new value that waits for room in the upload ring leaves the old one in use.
+                if (entry.State == GpuState.Ready)
+                    upload.Keep(frame, id, entry.Value);
+
                 pending++;
                 continue;
             }
 
             if (made != new GpuResource<T>(entry.State, entry.Value))
+            {
                 Version++;
+                if (entry.State == GpuState.Ready)
+                    Replaced++;
+            }
 
             // Written through a reference, which does not end the loop over the dictionary.
             CollectionsMarshal.GetValueRefOrNullRef(_entries, id) = entry with
@@ -143,7 +196,16 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
 
     /// <summary>
     /// An asset: whether it is on the GPU, its source while it waits to be uploaded, its value on the GPU, why it did
-    /// not load, and the time of the frame that last asked for it.
+    /// not load, the time of the frame that last asked for it, whether it loads, and whether its file changed while it
+    /// loads.
     /// </summary>
-    private readonly record struct Entry(GpuState State, TSource? Source, T Value, string? Error, double AskedSec);
+    private readonly record struct Entry(
+        GpuState State,
+        TSource? Source,
+        T Value,
+        string? Error,
+        double AskedSec,
+        bool IsLoading,
+        bool IsStale
+    );
 }

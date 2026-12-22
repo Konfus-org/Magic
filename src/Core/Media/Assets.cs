@@ -946,7 +946,8 @@ public sealed class Assets : Disposable
     /// <remarks>
     /// <paramref name="touched"/> holds asset paths. A held asset is read again when its file
     /// changed, it lists a folder that changed, or it was made from one of those. An asset that nothing holds is
-    /// forgotten. It returns false and does nothing when a directory was added during the read.
+    /// forgotten. Each asset to make again gets <see cref="AssetChanged"/>. It returns false and does nothing when a
+    /// directory was added during the read.
     /// </remarks>
     internal bool Reindex(ImmutableArray<AssetDirectory> directories, IReadOnlySet<string> touched)
     {
@@ -957,6 +958,7 @@ public sealed class Assets : Disposable
 
         List<(TaskCompletionSource<Made> Waiter, Made Gone)> told = [];
         List<string> unloaded = [];
+        List<AssetChanged> changes = [];
         int reloading = 0;
         lock (_gate)
         {
@@ -964,10 +966,19 @@ public sealed class Assets : Disposable
             if (database.Directories != directories)
                 return false;
 
+            AssetIndex before = database.Index;
             AssetLoads loads = RemoveGone(Loads, database.Index, now, told, unloaded);
             HashSet<ulong> changed = AssetIndex.Diff(database.Index, now, touched);
             changed.UnionWith(loads.GetListersOf(touched));
             HashSet<ulong> reload = [.. changed, .. loads.GetMadeFromThese(changed)];
+            foreach (ulong id in reload)
+            {
+                IndexedFile? file = now.ById.GetValueOrDefault(id) ?? before.ById.GetValueOrDefault(id);
+                changes.Add(
+                    new AssetChanged(id, file is null ? null : Types.ByName.GetValueOrDefault(file.Type)?.Type)
+                );
+            }
+
             database = database with { Index = now };
             foreach (ulong id in changed)
             {
@@ -1008,6 +1019,11 @@ public sealed class Assets : Disposable
         }
 
         TellUnloaded(told, unloaded);
+        foreach (AssetChanged change in changes)
+        {
+            _events.Publish(change);
+        }
+
         if (reloading > 0)
             Log.Info($"Reloading {reloading} assets.");
 

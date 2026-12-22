@@ -48,6 +48,20 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     public int Version => _textures.Version + _renderTextures.Version;
 
     /// <summary>
+    /// Counts the changes of a texture that was on the GPU: a row that holds its heap id is packed again.
+    /// </summary>
+    public int Replaced => _textures.Replaced + _renderTextures.Replaced;
+
+    /// <summary>
+    /// Loads the texture or render texture with <paramref name="id"/> again, as its file changed.
+    /// </summary>
+    public void Invalidate(ulong id)
+    {
+        _textures.Invalidate(id);
+        _renderTextures.Invalidate(id);
+    }
+
+    /// <summary>
     /// Takes in what loaded, unloads each texture that nothing asked for since <paramref name="keepSinceSec"/>, copies
     /// the textures that wait, and asks for every texture held. The frame's <see cref="RenderFrame.AppSec"/> is the
     /// time of its asks.
