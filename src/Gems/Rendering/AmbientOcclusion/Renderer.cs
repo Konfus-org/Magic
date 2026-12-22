@@ -9,7 +9,6 @@ using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.AmbientOcclusion;
@@ -27,7 +26,7 @@ namespace Magic.AmbientOcclusion;
 /// in place of the bilateral upscale, and the generation reads the normals of the prepass, so no pass prepares them.
 /// The sample pattern is the same in each frame, so the result does not need a temporal gem.
 /// </remarks>
-public sealed class Renderer : Disposable, IGem, IRenderFrom<GBuffer>
+public sealed class Renderer : Disposable, IRenderFrom<GBuffer>
 {
     /// <summary>
     /// The levels of the depth that the generation reads.

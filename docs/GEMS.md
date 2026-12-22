@@ -1,8 +1,20 @@
 # Gems
 
 A gem is a plugin: a part of the engine that a project adds or replaces. A project runs a gem when its `.magic` file
-lists the name of the gem. The entry point of a gem is its one class that implements `IGem`. To make a gem, use the
-gem template ([Templates](TOOLS.md#templates)).
+lists the name of the gem. A gem has a `public static class Gem` with `Register(GemBuilder gem)`, which says what the
+gem gives. The build writes the code that calls it, so a gem cannot forget it or get it wrong. A gem that has parts or
+hooks makes an object with `gem.EntryPoint(...)`. A gem that gives only data, such as settings or scripts, has no
+object. To make a gem, use the gem template ([Templates](TOOLS.md#templates)).
+
+A published game links its gems into one program, which cannot search them. So Magic finds nothing in a gem by
+reflection: a part that `Register` does not name stays inside the gem.
+
+## The JSON types of a gem
+
+Magic reads and writes JSON only through the contracts that .NET generates at build time. So a gem that has its own
+settings, components or assets, or that reads its own files as JSON, has one `JsonSerializerContext`. List each such
+type in it with `[JsonSerializable]`, and name the context in `Register` with `gem.Json(MyGemJson.Default)`. A type that
+no context lists fails when Magic reads or writes it.
 
 ## Gems that use other gems
 
@@ -12,38 +24,50 @@ A gem can use the types of another gem:
 2. List both gems in the `.magic` file of the project.
 
 With `Private="false"`, the build does not copy the assembly of the other gem next to yours, so the two gems share
-one copy of its types. If the project does not list the other gem, Magic does not make your gem, and the log names
-the other gem.
+one copy of its types. If the project does not list the other gem, Magic loads it with your gem, before it.
+
+A gem can need another gem without its types, as CSharpScripting needs ScriptStreamer to run its copies. Reference the
+other gem with `ReferenceOutputAssembly="false"` and `Private="false"`. The build writes the name into your gem, so
+the other gem loads with it.
 
 ## A project's code is a gem
 
 A project's own code is the csproj next to its `.magic` file, and it is a gem. Magic makes it after the gems that
-the `.magic` file lists. A build of the code restarts the run with the new build. Do not list the project's code in
+the `.magic` file lists. A build of the code changes nothing in a run: `restart`, or the owner's `restart` message,
+runs the project again on the new build. Do not list the project's code in
 the `.magic` file. The code has no `Resources/` folder: its assets are the files of the project's folder.
+
+The `.magic` file is the one list of the project's gems. The csproj names it with `MagicFile`, and its build builds
+each gem that the file lists (`Directory.Build.targets`). So do not reference a listed gem in the csproj, unless the
+code builds against its types. The code needs a `Gem` class only to give something, such as its scripts.
 
 ## Console commands
 
-A gem adds to Magic's console what only that gem knows. Put an attribute on a method of the entry point of the gem,
-or of one of its parts:
+A gem adds to Magic's console what only that gem knows. Build a System.CommandLine `Command` in `Register` with
+`Command` on what `gem.EntryPoint` returns, from the made object or one of its parts:
 
 ```csharp
-[ConsoleCommand("render-doc", "Captures the next frames with RenderDoc")]
-public void Capture([Option("--frames", "How many frames in a row the capture holds")] int frames = 1)
+gem.EntryPoint(static services => new EntryPoint(services.Get<App>())).Command(static made =>
+{
+    Option<int> frames = new("--frames") { Description = "How many frames it captures", DefaultValueFactory = _ => 1 };
+    Command command = new("render-doc", "Captures the next frames with RenderDoc") { frames };
+    command.SetAction(parsed => made.Captures.Capture(parsed.GetRequiredValue(frames)));
 
-[ConsoleQuery("gpu", "Prints the GPU that draws")]
-internal JsonObject Describe()
+    return command;
+});
 ```
 
-- Each parameter is an argument of the command, and a parameter with `[Option]` is an option.
-- A parameter of the type `IProgress<LoadProgress>` gets the progress of the command. Pass it to each load that the
-  command starts, and the terminal shows it.
-- A command that returns a task completes only after its work ends. The CLI waits before it runs the next command.
-- `[ConsoleQuery]` lets a tool read values as JSON, through `query` ([Queries](CLI.md#queries)).
+- The action starts on the game thread. An action that returns a task completes only after its work ends. The CLI
+  waits before it runs the next command.
+- To show the progress of a load in the terminal, take `IProgress<LoadProgress>` from the services in `EntryPoint`, and
+  pass it to each load that the command starts.
+- A `ConsoleQuery` in place of a `Command` lets a tool read values as JSON, through `query`
+  ([Queries](CLI.md#queries)). Its answer is a `JsonObject`, or null when it logs why it has none.
 - Give a command a name that no other has. The first that Magic adds keeps the name.
 
-To let `set` and `query` reach the properties of a part, have the part implement `ISettings` and give it a
-`[Category]`. The values of such a part are not saved. A value that the user keeps is a setting, in a settings class
-that the gem takes in its constructor.
+To let `set` and `query` reach the properties of a part, have the part implement `ISettings`, and name it in
+`Register` with `Settings(made => made.Part, new("Category"))` on what `gem.EntryPoint` returns. The values of such a part are not saved. A value
+that the user keeps is a setting, in a settings class that `Register` provides with `gem.Settings<T>(new("Category"))`.
 
 ## Native libraries
 
@@ -73,25 +97,46 @@ The entity world. Provides `IEcs`.
 - Change the world only on the game thread. On other threads, a change throws.
 - A use of a dead entity, or a structural change inside a query loop, throws.
 
+### AssetWatcher
+
+Reloads an asset when its file changes on disk, while Magic runs. It is for development: without it, Core watches no
+folder, and a changed file loads at the next restart.
+
+- It reads the changes after the files are left alone for a short time, so a save or a copy of many files reads once.
+- A gem or a tool that changes files without a watch gives the full paths to `Assets.Reload`.
+
 ### CSharpScripting
 
-Runs the C# scripts of the entities. To write a script:
+Makes the copies of the C# scripts of the entities. It needs ScriptStreamer, which runs them. To write a script:
 
-1. In the csproj of the code that holds the script, reference the project of this gem with `Private="false"`.
-2. Write a class that implements `IBehavior`, or `ISystem` for work over many entities. Give the file the name of
-   the class.
-3. Give the file a `.meta` file with an id and `"type": "Script"`.
-4. Give an entity the script in its `ScriptContainer`. Write the values of the script beside its id. The gem sets
+1. Write a class that implements `IBehavior`, or `ISystem` for work over many entities. Give the file the name of the
+   class.
+2. In the `Gem.Register` of the code that holds it, declare the class with `gem.Script<T>()`. A published game cannot
+   find a class by its name.
+3. Add the class to the `[JsonSerializable]` list of its assembly, so a save and a prefab can hold its values.
+4. Give the file a `.meta` file with an id and `"type": "Script"`.
+5. Give an entity the script in its `ScriptContainer`. Write the values of the script beside its id. The gem sets
    each one on the public settable property of that name.
 
-- Each entity gets its own copy of each script. The constructor gets the entity and the services: only keep them
-  there, and do the first work in `Start`.
+- A script has no constructor. Each entity gets its own copy, and `Start` gives the copy its entity, the world and
+  the services, from which it takes what it needs.
+- Each private property marked `[JsonInclude]` is data of the copy's own, which a save keeps. A copy from a save gets
+  `Start` too, after its values are set, so a first-time job checks that its data is not there yet.
+- `Stop` undoes what `Start` made, such as a subscription to an event.
+
+### ScriptStreamer
+
+Runs the scripts of the entities, in each language that a gem makes copies of. A language gem gives an
+`IScriptFactory` with `ScriptFactory`, and the first factory that makes a copy of a script makes each copy of it.
+
+- It starts a copy when an entity gets a script, gives it the values that change, and stops it when the script or the
+  entity goes, and when the run ends.
 - A behaviour far from each camera updates less often. One on an entity tagged `global`, or with no `Transform`,
   updates each frame.
-- If a script cannot start, or a hook throws, the error goes to the log and the script leaves the entity.
-- A save holds the values and the fields of each copy, but not what a copy gets when it is made: its entity, a
-  service, a delegate, a task or a disposable. A copy from a save gets `Resume` in place of `Start`. Make there what
-  the save does not hold, such as a subscription to an event.
+- If a script cannot start, or a hook throws, the error goes to the log and the script leaves the entity. A script that
+  no gem makes copies of goes to the log one time.
+- A save holds the values of each copy. A copy whose values are not C# properties, such as a table of another
+  language, gives them as an `IScriptPropertyTable`.
 
 ### DomainImporter
 
@@ -189,8 +234,7 @@ Cuts a terrain model into sections, and gives each terrain entity its section.
 ### VulkanGraphics
 
 The GPU through Vulkan 1.3. Provides `IGraphicsApi`, which only Core calls: a gem asks the render graph for its
-resources. In the `.magic` file of a project, list it after the gems that provide the window and the shader
-compiler.
+resources.
 
 - The gem uses the fastest GPU that has Vulkan 1.3 and can show the window. The log names the GPU.
 - Headless, there is no window image, and all the other features work. Without a GPU, the gem uses a software

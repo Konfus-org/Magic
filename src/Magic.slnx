@@ -13,6 +13,7 @@
   </Folder>
   <Folder Name="/Gems/">
     <Project Path="Gems/ArchEcs/ArchEcs.csproj" />
+    <Project Path="Gems/AssetWatcher/AssetWatcher.csproj" />
     <Project Path="Gems/AssimpModelImporter/AssimpModelImporter.csproj" />
     <Project Path="Gems/DomainImporter/DomainImporter.csproj" />
     <Project Path="Gems/PrefabImporter/PrefabImporter.csproj" />
@@ -23,8 +24,8 @@
     <Project Path="Gems/Terrain/Terrain.csproj" />
     <Project Path="Gems/ErrorReport/ErrorReport.csproj" />
     <Project Path="Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
-    <Project Path="Gems/DebugTools/DebugTools.csproj" />
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
+    <Project Path="Gems/ScriptStreamer/ScriptStreamer.csproj" />
   </Folder>
   <Folder Name="/Gems/Rendering/">
     <Project Path="Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj" />

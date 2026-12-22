@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.SkyOcclusion;
@@ -7,7 +6,6 @@ namespace Magic.SkyOcclusion;
 /// The map of the heights from above, and the metres that its tests use. The talk that the gem comes from gives no
 /// numbers, so these are Magic's.
 /// </summary>
-[Category("Rendering.SkyOcclusion")]
 public sealed class SkyOcclusionSettings : ISettings
 {
     /// <summary>
@@ -25,52 +23,44 @@ public sealed class SkyOcclusionSettings : ISettings
     /// <summary>
     /// The metres over the camera at which the view from above starts. What is higher is drawn at that height.
     /// </summary>
-    [RequireRestart]
     public float HeightAbove { get; set; } = 100;
 
     /// <summary>
     /// The metres from the top of the view from above to its bottom.
     /// </summary>
-    [RequireRestart]
     public float HeightRange { get; set; } = 400;
 
     /// <summary>
     /// The metres that the camera moves from where the map was last drawn before the map is drawn again.
     /// </summary>
-    [RequireRestart]
     public float RedrawDistance { get; set; } = 16;
 
     /// <summary>
     /// The metres along the XY of a porous point's normal (world x and z) at which the height over it is read, as the
     /// talk offsets the sample by the normal's XY. Keep it well under the size of a room.
     /// </summary>
-    [RequireRestart]
     public float NormalOffset { get; set; } = 1;
 
     /// <summary>
     /// The least metres over which the sky of a porous point fades in, from the height of the solid surfaces under it
     /// up to the height of what covers it.
     /// </summary>
-    [RequireRestart]
     public float Falloff { get; set; } = 0.25f;
 
     /// <summary>
     /// The metres under the top of a cover, before the blur, within which a point still counts as that top. Keep it
     /// under the thickness of the thinnest roof and over the error of a top surface in the map.
     /// </summary>
-    [RequireRestart]
     public float UnderBias { get; set; } = 0.06f;
 
     /// <summary>
     /// The metres from a solid point to the last step of its march: what is farther hides no sky, and a cover that
     /// does not end within it hides the sky whole. The march reaches one texel or more.
     /// </summary>
-    [RequireRestart]
     public float HorizonReach { get; set; } = 16;
 
     /// <summary>
     /// The least y of the normal of a surface whose own slope the cover test follows. 0.5 is a slope of 60 degrees.
     /// </summary>
-    [RequireRestart]
     public float OwnSlopeLeastUp { get; set; } = 0.5f;
 }

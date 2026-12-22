@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.ComponentModel;
 using System.Linq;
 using System.Numerics;
 using Magic.Debugging;
@@ -11,7 +10,6 @@ namespace Magic.Graphics.Output;
 /// <summary>
 /// The colours of the picture as the window shows it, which the renderer reads. Game thread.
 /// </summary>
-[Category("Rendering.Output")]
 public sealed class OutputSettings : ISettings
 {
     /// <summary>

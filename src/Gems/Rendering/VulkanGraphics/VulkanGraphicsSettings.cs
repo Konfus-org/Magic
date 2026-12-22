@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.VulkanGraphics;
@@ -6,7 +5,6 @@ namespace Magic.VulkanGraphics;
 /// <summary>
 /// How frames reach the window, and the GPU that draws them.
 /// </summary>
-[Category("Rendering")]
 public sealed class VulkanGraphicsSettings : ISettings
 {
     /// <summary>
@@ -19,6 +17,5 @@ public sealed class VulkanGraphicsSettings : ISettings
     /// The GPU that draws, by a part of its name as the log gives it, such as RTX or Intel; empty for the fastest. A
     /// name no GPU that can draw has leaves the fastest, with a warning.
     /// </summary>
-    [RequireRestart]
     public string Gpu { get; set; } = string.Empty;
 }

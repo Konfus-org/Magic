@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Drawing;
 using Magic.Projects;
 
@@ -7,7 +6,6 @@ namespace Magic.Graphics.Views;
 /// <summary>
 /// The size that the world draws at, and the camera's exposure, which the renderer reads. Game thread.
 /// </summary>
-[Category("Rendering")]
 public sealed class ViewSettings : ISettings
 {
     /// <summary>

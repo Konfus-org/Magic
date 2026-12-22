@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.CascadedShadows;
@@ -7,7 +6,6 @@ namespace Magic.CascadedShadows;
 /// The size of the maps of the sun's cascades, the reach of the sun's shadow and its screen-space shadow. The defaults
 /// are Bevy's, but for the size of the maps and the reach of the sun's shadow.
 /// </summary>
-[Category("Rendering.Shadows")]
 public sealed class CascadedShadowsSettings : ISettings
 {
     /// <summary>

@@ -22,21 +22,15 @@ public sealed class EntryPoint : Disposable, IGem
         App app,
         Assets assets,
         IEcs ecs,
-        IInput? input = null,
-        IClipboard? clipboard = null
+        IInput? input,
+        IClipboard? clipboard
     )
     {
-        Settings = settings;
         ScreenText = new ScreenText();
         DebugUI = new DebugUI(settings, app, ecs, ScreenText, input, clipboard);
         Track(DebugUI);
         Renderer = new Renderer(assets);
     }
-
-    /// <summary>
-    /// How big the debug UI draws. Game thread.
-    /// </summary>
-    public ImGuiDebugUISettings Settings { get; }
 
     public DebugUI DebugUI { get; }
 

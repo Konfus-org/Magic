@@ -1,5 +1,7 @@
+using System.CommandLine;
 using System.Diagnostics;
 using System.Globalization;
+using Magic.CommandLine.Services;
 using Magic.Debugging;
 using Magic.Graphics;
 using Magic.Threading;
@@ -18,13 +20,7 @@ internal sealed class WaitCommand(World world, Threads threads, Rendering render
 {
     private TaskCompletionSource<bool>? _nextFrame;
 
-    [ConsoleCommand(
-        "wait",
-        "Waits for a number of frames, seconds ending in s, a loaded world or the first drawn frame"
-    )]
-    public async Task WaitAsync(
-        [Argument("How many frames pass first, or seconds as 10s, or loaded, or drawn")] string until
-    )
+    public async Task WaitAsync(string until)
     {
         if (until == "loaded")
         {
@@ -91,6 +87,27 @@ internal sealed class WaitCommand(World world, Threads threads, Rendering render
         TaskCompletionSource<bool>? nextFrame = _nextFrame;
         _nextFrame = null;
         nextFrame?.TrySetResult(true);
+    }
+
+    /// <summary>
+    /// <c>wait</c>, which runs <see cref="WaitAsync"/>.
+    /// </summary>
+    internal Command Create()
+    {
+        Argument<string> until = new("until")
+        {
+            Description = "How many frames pass first, or seconds as 10s, or loaded, or drawn",
+        };
+        Command command = new(
+            "wait",
+            "Waits for a number of frames, seconds ending in s, a loaded world or the first drawn frame"
+        )
+        {
+            until,
+        };
+        command.SetAction((parsed, cancel) => WaitAsync(parsed.GetRequiredValue(until)));
+
+        return command;
     }
 
     private Task<bool> NextFrameAsync() =>

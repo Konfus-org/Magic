@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Linq;
 using Magic.Debugging;
 using Magic.Projects;
@@ -15,14 +16,22 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class ResetCommand(Settings settings)
 {
-    [ConsoleCommand("reset", "Puts a setting, or each setting of a category, back at its default")]
-    public void Reset(
-        [Argument(
-            "A setting's key, as Rendering.Output.Palette, or a category, as Rendering.Output",
-            Name = "category-or-key"
-        )]
-            string named
-    )
+    /// <summary>
+    /// <c>reset</c>, which runs <see cref="Reset"/>.
+    /// </summary>
+    internal Command Create()
+    {
+        Argument<string> named = new("category-or-key")
+        {
+            Description = "A setting's key, as Rendering.Output.Palette, or a category, as Rendering.Output",
+        };
+        Command command = new("reset", "Puts a setting, or each setting of a category, back at its default") { named };
+        command.SetAction(parsed => Reset(parsed.GetRequiredValue(named)));
+
+        return command;
+    }
+
+    private void Reset(string named)
     {
         if (settings.Find(named) is { } one)
         {

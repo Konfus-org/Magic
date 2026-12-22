@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.CommandLine;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
@@ -16,11 +17,7 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 internal sealed class GoToCommand(App app, Assets assets, World world, Threads threads)
 {
-    [ConsoleCommand("go-to", "Goes to a position, domain, entity id or named place")]
-    public async Task GoToAsync(
-        IProgress<LoadProgress> progress,
-        [Argument("A position x y z, a domain, or a domain followed by x y z", Name = "place")] string[] place
-    )
+    public async Task GoToAsync(IProgress<LoadProgress> progress, string[] place)
     {
         if (!CommandLookups.IsProjectOpen(app, "go to in"))
             return;
@@ -65,6 +62,23 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
         }
 
         Log.Error("go-to takes x y z, a domain name or id, or a domain followed by x y z.");
+    }
+
+    /// <summary>
+    /// <c>go-to</c>, which runs <see cref="GoToAsync"/>.
+    /// </summary>
+    internal Command Create(IProgress<LoadProgress> progress)
+    {
+        Argument<string[]> place = new("place")
+        {
+            Description = "A position x y z, a domain, or a domain followed by x y z",
+            Arity = ArgumentArity.ZeroOrMore,
+            DefaultValueFactory = _ => [],
+        };
+        Command command = new("go-to", "Goes to a position, domain, entity id or named place") { place };
+        command.SetAction((parsed, cancel) => GoToAsync(progress, parsed.GetRequiredValue(place)));
+
+        return command;
     }
 
     private static string ToJson(Vector3 value) =>

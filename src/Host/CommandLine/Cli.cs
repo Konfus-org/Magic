@@ -50,9 +50,9 @@ internal sealed class Cli
         SettingsQuery settingsQuery = new(settings);
         _query = QueryCommand.Create(app, settings, settingsQuery, files, world, _queryOutput);
 
-        // What attributes do not give is built here: query reads a path or the subject under it, and new passes the
-        // options that it does not know to dotnet new. The options set how the app runs, given before or after the
-        // verb.
+        // The root holds the commands that others go under: query reads a path or the subject under it, and new passes
+        // the options that it does not know to dotnet new. The options set how the app runs, given before or after
+        // the verb.
         _cliCommands = new("Magic CLI.\nAllows interaction with the Magic game engine from the command line.")
         {
             Subcommands = { NewCommand.Create(), _query },
@@ -104,30 +104,34 @@ internal sealed class Cli
 
         // Magic's own commands and subjects of query, each given only the services it uses. They join the console as
         // the gems' do, before the first line is parsed.
-        Commands.Register(new OpenCommand(app, files, assets, world));
-        Commands.Register(new AssetCommand(app, files, assets, threads));
-        Commands.Register(new ScreenshotCommand(app, events));
+        Commands.Add(new OpenCommand(app, files, assets, world).Create(Terminal.Progress));
+        Commands.Add(new AssetCommand(app, files, assets, threads).Create(Terminal.Progress), under: "new");
+        Commands.Add(new ScreenshotCommand(app, events).Create());
 
         // The path of each screenshot that the renderer saved is a result. It lasts as the events of the run do.
         _ = events.Subscribe<ScreenshotSaved>(saved => Terminal.WriteResult(saved.Path));
 
-        Commands.Register(new SaveSettingsCommand(settings));
-        Commands.Register(new BakeCommand(app, assets));
-        Commands.Register(new ImportCommand(app, files, assets));
-        Commands.Register(new ExportCommand(app, assets));
-        Commands.Register(new SetCommand(app, settings, assets, world, threads));
-        Commands.Register(new ResetCommand(settings));
-        Commands.Register(new SpawnCommand(app, world, assets));
-        Commands.Register(new WaitCommand(world, threads, rendering));
-        Commands.Register(new GoToCommand(app, assets, world, threads));
-        Commands.Register(new ExitCommand(app));
-        Commands.Register(new DomainQuery(app, files, assets, world));
-        Commands.Register(typeof(ComponentsQuery));
-        Commands.Register(new AssetQuery(app, assets));
-        Commands.Register(settingsQuery);
-        Commands.Register(typeof(StatsQuery));
-        Commands.Register(typeof(LogQuery));
-        Commands.Register(new WorldQuery(assets, world));
+        Commands.Add(SaveSettingsCommand.Create(settings), under: "save");
+        Commands.Add(new BakeCommand(app, assets).Create(Terminal.Progress));
+        Commands.Add(new ImportCommand(app, files, assets).Create(Terminal.Progress));
+        Commands.Add(new ExportCommand(app, assets).Create(Terminal.Progress));
+        Commands.Add(new SetCommand(app, settings, assets, world, threads).Create(Terminal.Progress));
+        Commands.Add(new ResetCommand(settings).Create());
+        Commands.Add(new SpawnCommand(app, world, assets).Create());
+        WaitCommand wait = new(world, threads, rendering);
+        Commands.Add(wait.Create());
+        Commands.AddPump(wait);
+        Commands.Add(new GoToCommand(app, assets, world, threads).Create(Terminal.Progress));
+        Commands.Add(new ExitCommand(app).Create());
+        Commands.Add(RestartCommand.Create(app));
+        Commands.Add(FlushCommand.Create(rendering, world));
+        Commands.Add(new DomainQuery(app, files, assets, world).Create());
+        Commands.Add(ComponentsQuery.Create());
+        Commands.Add(new AssetQuery(app, assets).Create());
+        Commands.Add(settingsQuery.Create());
+        Commands.Add(StatsQuery.Create());
+        Commands.Add(LogQuery.Create());
+        Commands.Add(new WorldQuery(assets, world).Create());
 
         // Every option is recursive, and its action applies its value before the command runs. A list option takes each
         // value after it, up to the next option or command.

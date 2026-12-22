@@ -1,7 +1,7 @@
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Magic.Files;
 
 namespace Magic.Utils;
@@ -21,14 +21,18 @@ internal static class ValueText
         if (words.IsEmpty)
             return Result.Failure($"it needs a {type.Name}.");
 
+        Result<JsonTypeInfo> contract = Json.FindContract(type);
+        if (!contract.Ok)
+            return Result.Failure(contract.Error);
+
         // A list typed whole as JSON reads as one value; else each word is an element.
-        if (IsList(type) && !(words.Length == 1 && IsJson(words[0])))
+        if (contract.Value.Kind == JsonTypeInfoKind.Enumerable && !(words.Length == 1 && IsJson(words[0])))
             return ParseOne(type, $"[{string.Join(',', words.ToArray().Select(ToJson))}]");
 
         if (words.Length == 1)
             return ParseOne(type, words[0]);
 
-        MemberInfo[] parts = GetParts(type);
+        JsonPropertyInfo[] parts = GetParts(contract.Value);
         if (parts.Length != words.Length)
         {
             return Result.Failure(
@@ -36,16 +40,16 @@ internal static class ValueText
             );
         }
 
-        if (Activator.CreateInstance(type) is not { } made)
+        if (contract.Value.CreateObject?.Invoke() is not { } made)
             return Result.Failure($"a {type.Name} cannot be made from its parts.");
 
         for (int i = 0; i < parts.Length; i++)
         {
-            Result<object> part = ParseOne(GetValueType(parts[i]), words[i]);
-            if (!part.Ok)
-                return Result.Failure($"{parts[i].Name}: {part.Error}");
+            Result<object> value = ParseOne(parts[i].PropertyType, words[i]);
+            if (!value.Ok)
+                return Result.Failure($"{parts[i].Name}: {value.Error}");
 
-            SetMember(parts[i], made, part.Value);
+            parts[i].Set?.Invoke(made, value.Value);
         }
 
         return Result.Success(made);
@@ -64,26 +68,14 @@ internal static class ValueText
     // Writes the value as Parse reads it: one word for each part of a value that has several parts, else JSON.
     public static string Format(object value)
     {
-        MemberInfo[] parts = GetParts(value.GetType());
+        JsonPropertyInfo[] parts = Json.FindContract(value.GetType()) is { Ok: true } contract
+            ? GetParts(contract.Value)
+            : [];
         if (parts.Length < 2)
             return FormatOne(value);
 
-        return string.Join(' ', parts.Select(part => FormatOne(GetValue(part, value))));
+        return string.Join(' ', parts.Select(part => FormatOne(part.Get?.Invoke(value))));
     }
-
-    public static void SetMember(MemberInfo member, object owner, object? value)
-    {
-        if (member is FieldInfo field)
-            field.SetValue(owner, value);
-        else
-            ((PropertyInfo)member).SetValue(owner, value);
-    }
-
-    public static Type GetValueType(MemberInfo member) =>
-        member is FieldInfo field ? field.FieldType : ((PropertyInfo)member).PropertyType;
-
-    public static object? GetValue(MemberInfo member, object owner) =>
-        member is FieldInfo field ? field.GetValue(owner) : ((PropertyInfo)member).GetValue(owner);
 
     // A bare word reads as a JSON string, for text or a choice.
     private static Result<object> ParseOne(Type type, string text)
@@ -126,25 +118,20 @@ internal static class ValueText
 
     private static string ToJson(string text) => IsJson(text) ? text : JsonSerializer.Serialize(text);
 
-    private static bool IsList(Type type) =>
-        type != typeof(string) && type.IsAssignableTo(typeof(System.Collections.IEnumerable));
-
     // A bare word, such as the name of a choice, is not JSON.
     private static bool IsJson(string text) =>
         text is "true" or "false" or "null"
         || (text.Length > 0 && "-+.0123456789{[\"".Contains(text[0], StringComparison.Ordinal));
 
-    // The parts of a value, in the order that the console types them.
-    private static MemberInfo[] GetParts(Type type)
-    {
-        FieldInfo[] fields = type.GetFields(BindingFlags.Public | BindingFlags.Instance);
-        if (fields.Length > 0)
-            return fields;
-
-        return
-        [
-            .. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(property => property.CanWrite && property.GetIndexParameters().Length == 0),
-        ];
-    }
+    // The parts of a value, in the order that the console types them: the members of its contract that can be read
+    // and written, by their order in the contract.
+    private static JsonPropertyInfo[] GetParts(JsonTypeInfo contract) =>
+        contract.Kind == JsonTypeInfoKind.Object
+            ?
+            [
+                .. contract
+                    .Properties.Where(static member => member is { Get: not null, Set: not null })
+                    .OrderBy(static member => member.Order),
+            ]
+            : [];
 }

@@ -18,6 +18,7 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -338,6 +339,36 @@ internal sealed class Rendering
     {
         Graph.Gpu?.Flush();
         Volatile.Write(ref _isUnloadAsked, true);
+    }
+
+    /// <summary>
+    /// Core's render steps, for the steps of the gems to run between.
+    /// </summary>
+    internal ImmutableArray<RenderStep> CreateSteps()
+    {
+        string gem = GemRegistry.GetGemName(typeof(Rendering));
+
+        return
+        [
+            RenderStep.Of(this, gem),
+            RenderStep.Into(this, gem),
+            RenderStep.Of<ViewsInputs, RenderViews>(
+                this,
+                gem,
+                static inputs => new(inputs.Get<GpuWorld>(), inputs.Find<CaptureViews>())
+            ),
+            RenderStep.Of<ViewInputs, RenderView>(
+                this,
+                gem,
+                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<GpuWorld>(), inputs.Find<TemporalJitter>())
+            ),
+            RenderStep.From<GpuWorld>(this, gem),
+            RenderStep.From<ShowInputs>(
+                this,
+                gem,
+                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
+            ),
+        ];
     }
 
     /// <summary>

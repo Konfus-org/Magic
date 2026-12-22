@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.ComponentModel;
 using Magic.Debugging;
 using Magic.Graphics.Steps;
 using Magic.Projects;
@@ -22,7 +21,6 @@ namespace Magic.Graphics.Output;
 /// The game thread writes it, and the render thread reads it at the start of each frame.
 /// </para>
 /// </remarks>
-[Category("DebugViews")]
 public sealed class DebugViews : ISettings
 {
     /// <summary>

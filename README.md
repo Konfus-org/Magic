@@ -40,8 +40,8 @@ The first build also builds the native libraries, so it takes some minutes. The 
 A project's own code, such as its scripts, is the csproj next to its `.magic` file. It is a gem of the project
 ([A project's code is a gem](docs/GEMS.md#a-projects-code-is-a-gem)).
 
-When you build a gem that the open project lists, or the project's code, Magic restarts the run with the new build. The
-world stays where it was.
+When you build a gem that the open project lists, or the project's code, type `restart` into the terminal to run the
+new build. The world stays where it was. An app that owns Magic (`--owner`) sends the text message `restart` instead.
 
 [Command Line](docs/CLI.md) gives the commands and the options of Magic, its output and its exit codes.
 

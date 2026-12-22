@@ -74,13 +74,14 @@ public sealed class Mesh
 /// </remarks>
 public sealed class Model : IAsset<Model>
 {
+    public static ImmutableArray<ImportSetting> ImportSettings { get; } = [new(nameof(Origin), Vector3.Zero)];
+
     public required ImmutableArray<Mesh> Meshes { get; init; }
 
     /// <summary>
     /// The point of the model, in the engine's frame and metres, moved to (0, 0, 0): what sits at its entity's
     /// position, and what scale and rotation turn about.
     /// </summary>
-    [AssetMeta]
     public Vector3 Origin { get; set; }
 
     /// <summary>

@@ -8,10 +8,6 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 internal static class LogQuery
 {
-    [ConsoleQuery(
-        "log",
-        "Prints the path of the log file of this process, and how many warnings and errors were logged"
-    )]
     public static JsonObject Describe() =>
         new()
         {
@@ -19,4 +15,14 @@ internal static class LogQuery
             ["warnings"] = Log.WarningCount,
             ["errors"] = Log.ErrorCount,
         };
+
+    /// <summary>
+    /// <c>query log</c>, which prints what <see cref="Describe"/> gives.
+    /// </summary>
+    internal static ConsoleQuery Create() =>
+        new(
+            "log",
+            "Prints the path of the log file of this process, and how many warnings and errors were logged",
+            _ => Describe()
+        );
 }

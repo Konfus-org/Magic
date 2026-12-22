@@ -1,3 +1,4 @@
+using System.CommandLine;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Media;
@@ -17,17 +18,7 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, Threads threads)
 {
-    [ConsoleCommand(
-        "new asset",
-        "Makes a new asset file with the values of Magic's default asset of its type, and prints the id, the path and the type of the asset"
-    )]
-    public async Task MakeAsync(
-        IProgress<LoadProgress> progress,
-        [Argument(
-            "The file to make, in a folder that this run reads assets from, as Materials/Spruce.mat: it gets the values of Magic's default asset of that extension's type and the next id free in its folder"
-        )]
-            string file
-    )
+    public async Task MakeAsync(IProgress<LoadProgress> progress, string file)
     {
         if (!CommandLookups.IsProjectOpen(app, "make an asset of"))
             return;
@@ -75,5 +66,27 @@ internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, Th
             else
                 Log.Error($"{file} was written, and it is no asset: {made.Error}");
         }
+    }
+
+    /// <summary>
+    /// <c>new asset</c>, which runs <see cref="MakeAsync"/>.
+    /// </summary>
+    internal Command Create(IProgress<LoadProgress> progress)
+    {
+        Argument<string> file = new("file")
+        {
+            Description =
+                "The file to make, in a folder that this run reads assets from, as Materials/Spruce.mat: it gets the values of Magic's default asset of that extension's type and the next id free in its folder",
+        };
+        Command command = new(
+            "asset",
+            "Makes a new asset file with the values of Magic's default asset of its type, and prints the id, the path and the type of the asset"
+        )
+        {
+            file,
+        };
+        command.SetAction((parsed, cancel) => MakeAsync(progress, parsed.GetRequiredValue(file)));
+
+        return command;
     }
 }

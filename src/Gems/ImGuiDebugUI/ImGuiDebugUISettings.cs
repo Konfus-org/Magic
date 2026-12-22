@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.ImGuiDebugUI;
@@ -6,7 +5,6 @@ namespace Magic.ImGuiDebugUI;
 /// <summary>
 /// How big the debug UI draws.
 /// </summary>
-[Category("Debug")]
 public sealed class ImGuiDebugUISettings : ISettings
 {
     /// <summary>

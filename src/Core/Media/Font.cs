@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 
 namespace Magic.Media;
 
@@ -27,10 +28,11 @@ public readonly record struct Glyph(int X, int Y, int Width, int Height, int Bea
 /// </remarks>
 public sealed class Font : IAsset<Font>
 {
+    public static ImmutableArray<ImportSetting> ImportSettings { get; } = [new(nameof(Size), 32f)];
+
     /// <summary>
     /// The pixel size its characters are drawn at, once: the same file at another size is another file.
     /// </summary>
-    [AssetMeta]
     public float Size { get; set; } = 32;
 
     /// <summary>

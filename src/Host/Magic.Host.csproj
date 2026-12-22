@@ -14,7 +14,6 @@
     <PackageReference Include="System.CommandLine" />
     <!-- Core's packages, which Core keeps from the gems, so Magic carries them for it. Hashing and the provider that
          Core builds are Core's alone: Magic and the gems use the services through the framework's abstractions. -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" TreatAsUsed="true" />
     <PackageReference Include="System.IO.Hashing" TreatAsUsed="true" />
   </ItemGroup>
 </Project>

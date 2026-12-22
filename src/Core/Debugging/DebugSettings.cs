@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.Debugging;
@@ -6,7 +5,6 @@ namespace Magic.Debugging;
 /// <summary>
 /// Process-wide settings for Core's debug behavior.
 /// </summary>
-[Category("Debug")]
 public sealed class DebugSettings : ISettings
 {
     /// <summary>

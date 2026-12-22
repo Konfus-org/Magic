@@ -9,6 +9,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
@@ -67,7 +68,8 @@ public sealed class Assets : Disposable
 
     private readonly BuildCache _buildCache;
 
-    private readonly AssetWatches _watches;
+    // What WatchFolders tells of each asset directory that is added.
+    private ImmutableArray<Action<string>> _folderWatches = [];
 
     private readonly DirectoryListings _listings;
 
@@ -83,7 +85,7 @@ public sealed class Assets : Disposable
 
     /// <summary>
     /// Makes the assets with Magic's built-in folder and Core's asset types; add the rest with
-    /// <see cref="AddDirectory"/> and <see cref="AddTypes"/>.
+    /// <see cref="AddDirectory"/> and <see cref="AddType{T}"/>.
     /// </summary>
     internal Assets(IFileSystem files, BuildCache buildCache, EventCoordinator events, App app)
     {
@@ -92,11 +94,21 @@ public sealed class Assets : Disposable
         _events = events;
         _app = app;
         _listings = new DirectoryListings(files);
-        _watches = new AssetWatches(files, this);
         _versions = Track(new SourceVersions(files, buildCache));
         BuiltIn = GetResources(typeof(Assets).Assembly, AppContext.BaseDirectory);
         AddDirectory(BuiltIn, BuiltInRoot);
-        AddTypes(typeof(Assets).Assembly);
+        AddType<Audio>(null);
+        AddType<Curve>(AssetFileFormat.Json);
+        AddType<Domain>(null);
+        AddType<Font>(null);
+        AddType<Icon>(AssetFileFormat.Json);
+        AddType<Material>(AssetFileFormat.Json);
+        AddType<Model>(null);
+        AddType<Prefab>(null);
+        AddType<RenderTexture>(AssetFileFormat.Json);
+        AddType<Script>(AssetFileFormat.Text);
+        AddType<Shader>(AssetFileFormat.Text);
+        AddType<Texture>(null);
     }
 
     /// <summary>
@@ -486,7 +498,7 @@ public sealed class Assets : Disposable
     /// </summary>
     /// <remarks>
     /// With no sidecar, the file is not an asset. The <see cref="IAssetExporter{T}"/> that a gem gives for the type
-    /// writes it, or Core writes it for a type marked <see cref="AssetFormatAttribute"/>. The path ends in one of the
+    /// writes it, or Core writes it for a type that it reads itself. The path ends in one of the
     /// exporter's extensions. A value that holds the default of its type is left out, unless
     /// <paramref name="includesDefaults"/> asks for every value. Any thread.
     /// </remarks>
@@ -514,9 +526,9 @@ public sealed class Assets : Disposable
 
             bytes = await exporter.ExportAsync(asset, includesDefaults, progress, cancel).ConfigureAwait(false);
         }
-        else if (typeof(T).GetCustomAttribute<AssetFormatAttribute>() is { } format)
+        else if (Types.FindFormat(typeof(T)) is { } format)
         {
-            bytes = await Task.Run(() => WriteCoreFormat(asset, format.Format, includesDefaults), cancel)
+            bytes = await Task.Run(() => WriteCoreFormat(asset, format, includesDefaults), cancel)
                 .ConfigureAwait(false);
         }
         else
@@ -620,6 +632,62 @@ public sealed class Assets : Disposable
 
         // A path that left the index between the two reads of it is left out.
         return BakeAsync(under.Select(index.ByPath.GetValueOrDefault).OfType<IndexedFile>(), progress, cancel);
+    }
+
+    /// <summary>
+    /// Calls <paramref name="added"/> with the folder of each asset directory, now and as each one is added, until the
+    /// subscription ends.
+    /// </summary>
+    /// <remarks>
+    /// Core watches no folder: a development gem watches these, and gives what changes to <see cref="Reload"/>. A folder
+    /// added while this call runs can be told two times. <paramref name="added"/> runs on the thread that adds the
+    /// folder, before the folder is read.
+    /// </remarks>
+    public Subscription WatchFolders(Action<string> added)
+    {
+        ArgumentNullException.ThrowIfNull(added);
+        ImmutableInterlocked.Update(ref _folderWatches, static (watches, add) => watches.Add(add), added);
+        foreach (AssetDirectory directory in Database.Directories)
+        {
+            added(directory.Folder);
+        }
+
+        return new Subscription(() =>
+            ImmutableInterlocked.Update(ref _folderWatches, static (watches, gone) => watches.Remove(gone), added)
+        );
+    }
+
+    /// <summary>
+    /// Reads again what changed on disk at <paramref name="files"/>, the full paths of files or folders under the asset
+    /// directories, and makes again each held asset that was made from one of them. Any thread.
+    /// </summary>
+    /// <remarks>
+    /// A change to a sidecar counts as a change to its file, and a path under no asset directory is left out. Give all
+    /// the paths that changed together in one call, as each call indexes the directories again.
+    /// </remarks>
+    public void Reload(IReadOnlyCollection<string> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        while (true)
+        {
+            AssetDatabase database = Database;
+            HashSet<string> touched = [with(StringComparer.OrdinalIgnoreCase)];
+            foreach (string file in files)
+            {
+                if (database.FindDirectory(file)?.GetPath(file) is not { } path)
+                    continue;
+
+                touched.Add(
+                    path.EndsWith(AssetIndex.Sidecar, StringComparison.OrdinalIgnoreCase)
+                        ? path[..^AssetIndex.Sidecar.Length]
+                        : path
+                );
+            }
+
+            // A directory was added during the read, so read again with it.
+            if (touched.Count == 0 || Reindex(database.Directories, touched))
+                return;
+        }
     }
 
     /// <summary>
@@ -732,8 +800,8 @@ public sealed class Assets : Disposable
         if (!written.Ok)
             return Result.Failure($"{sidecar} was not written: {written.Error}");
 
-        // The watch of the folder takes the asset in only once its changes settle, so the folders are read now: the
-        // next file gets the id after this one, and the asset loads at once. No folder joins them during the read,
+        // A gem that watches the folder gives the asset to Reload only after its changes settle, and a run can have
+        // no such gem, so the folders are read now: the next file gets the id after this one, and the asset loads at once. No folder joins them during the read,
         // because both happen on the game thread.
         IndexedFile made = new(next.Value, type, database.GetAssetPath(file), file, default);
         Reindex(Database.Directories, ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, made.Path));
@@ -743,7 +811,7 @@ public sealed class Assets : Disposable
 
     /// <summary>
     /// Adds <paramref name="folder"/> to the asset directories, with the asset paths in it under
-    /// <paramref name="root"/>, indexes them again, and watches it.
+    /// <paramref name="root"/>, and indexes them again.
     /// </summary>
     /// <remarks>
     /// It comes after the directories added before it, which win a path that it shares with them, and before Magic's
@@ -761,9 +829,13 @@ public sealed class Assets : Disposable
 
         AssetDirectory directory = new(folder, root);
 
-        // Watched before it is read, so nothing written meanwhile is missed. Only this directory is read: the others
-        // are as their listings have them.
-        _watches.Add(directory);
+        // Told to the watches before it is read, so nothing written meanwhile is missed. Only this directory is read:
+        // the others are as their listings have them.
+        foreach (Action<string> watch in _folderWatches)
+        {
+            watch(folder);
+        }
+
         long readStart = Metrics.AssetIndexDurations.Start();
         _listings.Read(directory);
         Metrics.AssetIndexDurations.RecordSince(readStart);
@@ -802,124 +874,81 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Adds the asset types that <paramref name="assembly"/> declares, so a <c>.meta</c> can name them.
+    /// Adds asset type <typeparamref name="T"/>, so a <c>.meta</c> can name it. Core reads and writes its files in
+    /// <paramref name="format"/>, or a gem does when it is null.
     /// </summary>
     /// <remarks>
     /// A name that another type has already stays with that type, and is an error. Game thread.
     /// </remarks>
-    internal void AddTypes(Assembly assembly)
+    internal void AddType<T>(AssetFileFormat? format)
+        where T : class, IAsset<T>
     {
-        List<AssetType> declared = [];
-        foreach (Type type in assembly.GetExportedTypes())
-        {
-            if (!type.IsClass || type.IsAbstract || !IsAssetType(type))
-                continue;
-
-            AssetImportRun import = GetGeneric(nameof(RunImportAsync), type).CreateDelegate<AssetImportRun>(this);
-            AssetExportRun export = GetGeneric(nameof(ExportLoadedAsync), type).CreateDelegate<AssetExportRun>(this);
-            declared.Add(new AssetType(type, import, export));
-        }
-
-        AssetTypes added;
+        AssetType declared = new(typeof(T), format, RunImportAsync<T>, ExportLoadedAsync<T>);
+        Type first;
         lock (_gate)
         {
-            added = Types;
-            foreach (AssetType type in declared)
-            {
-                if (!added.ByName.ContainsKey(type.Type.Name))
-                    added = added with { ByName = added.ByName.Add(type.Type.Name, type) };
-            }
+            if (!Types.ByName.ContainsKey(declared.Type.Name))
+                Types = Types with { ByName = Types.ByName.Add(declared.Type.Name, declared) };
 
-            Types = added;
+            first = Types.ByName[declared.Type.Name].Type;
         }
 
-        foreach (AssetType type in declared)
+        if (first != declared.Type)
         {
-            Type first = added.ByName[type.Type.Name].Type;
-            if (first != type.Type)
-            {
-                Log.Error(
-                    $"{type.Type.FullName} and {first.FullName} are both asset types named {type.Type.Name}, so a "
-                        + ".meta's \"type\" names the first."
-                );
-            }
+            Log.Error(
+                $"{declared.Type.FullName} and {first.FullName} are both asset types named {declared.Type.Name}, so a "
+                    + ".meta's \"type\" names the first."
+            );
         }
     }
 
     /// <summary>
-    /// Makes a load of an asset type that one of <paramref name="parts"/> reads wait until that part registers, or
-    /// until the subscription is disposed.
+    /// Makes a load of an asset type in <paramref name="reads"/> wait until a part of <paramref name="gem"/> registers
+    /// to read it, or until the subscription is disposed.
     /// </summary>
     /// <remarks>
-    /// <paramref name="parts"/> are the types of a gem's parts. Their <see cref="IAssetImporter{T}"/>s tell which asset
-    /// types they read. A gem made earlier can load such a type. Dispose the subscription when the gem is made and its
-    /// parts registered, or when it was not made. Then an asset asked for as a type that only they would read, and
-    /// that no registered part reads, is read, and fails as a type that no gem reads. Game thread.
+    /// <paramref name="reads"/> are the asset types that the gem's registration names an importer for. A gem made earlier
+    /// can load such a type. Dispose the subscription when the gem is made and its parts registered, or when it was not
+    /// made. Then an asset asked for as a type that only it would read, and that no registered part reads, is read, and
+    /// fails as a type that no gem reads. Game thread.
     /// </remarks>
-    internal Subscription ExpectParts(IEnumerable<Type> parts)
+    internal Subscription Expect(string gem, ImmutableArray<Type> reads)
     {
-        List<KeyValuePair<Type, ImmutableArray<Type>>> expected =
-        [
-            .. parts.Select(part => KeyValuePair.Create(part, GetAssetTypes(part, typeof(IAssetImporter<>)))),
-        ];
         lock (_gate)
         {
-            Types = Types with { Expected = Types.Expected.SetItems(expected) };
+            Types = Types with { Expected = Types.Expected.SetItem(gem, reads) };
         }
 
         return new Subscription(() =>
         {
             lock (_gate)
             {
-                Types = Types with { Expected = Types.Expected.RemoveRange(expected.Select(pair => pair.Key)) };
+                Types = Types with { Expected = Types.Expected.Remove(gem) };
                 Loads = StartWanted(Database, Loads);
             }
         });
     }
 
     /// <summary>
-    /// Makes the gem's <paramref name="part"/> read and write the asset types it imports and exports, until the
-    /// subscription is disposed when the gem ends.
+    /// Makes <paramref name="importer"/> read the files of <typeparamref name="T"/>, until the subscription is disposed
+    /// when its gem ends.
     /// </summary>
     /// <remarks>
-    /// The part imports a type when it implements <see cref="IAssetImporter{T}"/> of it, and exports a type when it
-    /// implements <see cref="IAssetExporter{T}"/> of it. A type that another part reads or writes already stays with
-    /// that part, and is an error. An asset asked for as a type that it reads, before anything read it, starts now.
+    /// A type that another part reads already stays with that part, and is an error. An asset asked for as the type,
+    /// before anything read it, starts now.
     /// </remarks>
-    internal Subscription RegisterPart(object part)
-    {
-        ImmutableArray<Type> reads = GetAssetTypes(part.GetType(), typeof(IAssetImporter<>));
-        ImmutableArray<Type> writes = GetAssetTypes(part.GetType(), typeof(IAssetExporter<>));
-        AssetTypes claimed;
-        lock (_gate)
-        {
-            claimed = Types with
-            {
-                Importers = Claim(Types.Importers, reads, part),
-                Exporters = Claim(Types.Exporters, writes, part),
-            };
-            Types = claimed;
-            Loads = StartWanted(Database, Loads);
-        }
-
-        LogClaimedByOthers(claimed.Importers, reads, part, "reads");
-        LogClaimedByOthers(claimed.Exporters, writes, part, "writes");
-
-        return new Subscription(() =>
-        {
-            lock (_gate)
-            {
-                Types = Types with
-                {
-                    Importers = Release(Types.Importers, reads, part),
-                    Exporters = Release(Types.Exporters, writes, part),
-                };
-            }
-        });
-    }
+    internal Subscription RegisterImporter<T>(IAssetImporter<T> importer)
+        where T : IAsset<T> => RegisterPart(importer, [typeof(T)], []);
 
     /// <summary>
-    /// Indexes <paramref name="directories"/> again after the watches saw <paramref name="touched"/>, and makes the
+    /// Makes <paramref name="exporter"/> write the files of <typeparamref name="T"/>, until the subscription is disposed
+    /// when its gem ends.
+    /// </summary>
+    internal Subscription RegisterExporter<T>(IAssetExporter<T> exporter)
+        where T : IAsset<T> => RegisterPart(exporter, [], [typeof(T)]);
+
+    /// <summary>
+    /// Indexes <paramref name="directories"/> again after <paramref name="touched"/> changed, and makes the
     /// changed assets again. Any thread.
     /// </summary>
     /// <remarks>
@@ -1109,7 +1138,7 @@ public sealed class Assets : Disposable
             ? await reader
                 .ImportAsync(new AssetFile(id, file.Path, bytes, metadata.Value, version), progress, cancel)
                 .ConfigureAwait(false)
-            : ReadCoreFormat<T>(bytes, file.Settings);
+            : ReadCoreFormat<T>(Types.FindFormat(typeof(T)), bytes, file.Settings);
         RecordPhase(start, typeName, "import");
         if (!imported.Ok)
             return new Made(Result.Failure(notAsset + imported.Error), version);
@@ -1130,14 +1159,13 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Stops the watches, and cancels each load that is still awaited or asked for later.
+    /// Cancels each load that is still awaited or asked for later.
     /// </summary>
     /// <remarks>
     /// Only the host calls it, at the end of the run, on its thread.
     /// </remarks>
     protected override void OnDispose()
     {
-        _watches.Dispose();
         List<TaskCompletionSource<Made>> waiting;
         lock (_gate)
         {
@@ -1161,32 +1189,31 @@ public sealed class Assets : Disposable
             new KeyValuePair<string, object?>(Metrics.PhaseTag, phase)
         );
 
-    // Reads the .meta settings as the values of the [AssetMeta] properties of T. An unknown key or a value of the wrong
-    // type fails.
+    // Reads the .meta settings as the values of the import settings of T. An unknown key or a value of the wrong type
+    // fails.
     private static Result<AssetMetadata> ReadSettings<T>(JsonElement settings)
         where T : IAsset<T>
     {
-        // A type made with its initializers is where the defaults are; one with no parameterless constructor has none.
-        object? defaults = typeof(T).GetConstructor(Type.EmptyTypes) is null ? null : Activator.CreateInstance<T>();
-        Dictionary<string, PropertyInfo> byKey = [with(StringComparer.Ordinal)];
+        Dictionary<string, string> byKey = [with(StringComparer.Ordinal)];
         ImmutableDictionary<string, object?>.Builder values = ImmutableDictionary.CreateBuilder<string, object?>(
             StringComparer.Ordinal
         );
-        foreach (PropertyInfo property in typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        foreach (ImportSetting setting in T.ImportSettings)
         {
-            if (property.GetCustomAttribute<AssetMetaAttribute>() is null)
-                continue;
-
-            byKey.Add(JsonNamingPolicy.CamelCase.ConvertName(property.Name), property);
-            values[property.Name] =
-                defaults is not null ? property.GetValue(defaults)
-                : property.PropertyType.IsValueType ? Activator.CreateInstance(property.PropertyType)
-                : null;
+            byKey.Add(JsonNamingPolicy.CamelCase.ConvertName(setting.Property), setting.Property);
+            values[setting.Property] = setting.Default;
         }
+
+        if (settings.GetPropertyCount() == 0)
+            return Result.Success(new AssetMetadata(values.ToImmutable()));
+
+        Result<JsonTypeInfo> contract = Json.FindContract(typeof(T));
+        if (!contract.Ok)
+            return Result.Failure(contract.Error);
 
         foreach (JsonProperty setting in settings.EnumerateObject())
         {
-            if (!byKey.TryGetValue(setting.Name, out PropertyInfo? property))
+            if (!byKey.TryGetValue(setting.Name, out string? property))
             {
                 string takes = byKey.Count == 0 ? "none" : string.Join(", ", byKey.Keys);
                 return Result.Failure(
@@ -1194,30 +1221,33 @@ public sealed class Assets : Disposable
                 );
             }
 
-            Result<object> value = Json.Read(setting.Value, property.PropertyType);
+            Type type = contract.Value.Properties.First(member => member.Name == property).PropertyType;
+            Result<object> value = Json.Read(setting.Value, type);
             if (!value.Ok)
-                return Result.Failure(
-                    $"its .meta's \"{setting.Name}\" is not a {property.PropertyType.Name}: {value.Error}"
-                );
+                return Result.Failure($"its .meta's \"{setting.Name}\" is not a {type.Name}: {value.Error}");
 
-            values[property.Name] = value.Value;
+            values[property] = value.Value;
         }
 
         return Result.Success(new AssetMetadata(values.ToImmutable()));
     }
 
     // Reads bytes in the AssetFileFormat of T, with the .meta settings set over them.
-    private static Result<T> ReadCoreFormat<T>(ReadOnlyMemory<byte> bytes, JsonElement settings)
+    private static Result<T> ReadCoreFormat<T>(
+        AssetFileFormat? format,
+        ReadOnlyMemory<byte> bytes,
+        JsonElement settings
+    )
         where T : IAsset<T>
     {
-        if (typeof(T).GetCustomAttribute<AssetFormatAttribute>() is not { } format)
+        if (format is null)
             return Result.Failure($"no gem the project lists reads {typeof(T).Name}s.");
 
-        if (format.Format == AssetFileFormat.Json && settings.GetPropertyCount() == 0)
+        if (format == AssetFileFormat.Json && settings.GetPropertyCount() == 0)
             return Json.Read<T>(bytes.Span);
 
         JsonObject json;
-        if (format.Format == AssetFileFormat.Json)
+        if (format == AssetFileFormat.Json)
         {
             Result<JsonObject> read = Json.Read<JsonObject>(bytes.Span);
             if (!read.Ok)
@@ -1242,13 +1272,13 @@ public sealed class Assets : Disposable
         return Json.Read<T>(Encoding.UTF8.GetBytes(json.ToJsonString(Json.Options)));
     }
 
-    // Writes asset in the AssetFileFormat of T, without the [AssetMeta] properties that the .meta holds.
+    // Writes asset in the AssetFileFormat of T, without the import settings that the .meta holds.
     private static Result<ReadOnlyMemory<byte>> WriteCoreFormat<T>(
         T asset,
         AssetFileFormat format,
         bool includesDefaults
     )
-        where T : notnull
+        where T : IAsset<T>
     {
         Result<JsonElement> written = Json.Write(asset, typeof(T), includesDefaults);
         if (!written.Ok)
@@ -1257,10 +1287,9 @@ public sealed class Assets : Disposable
         if (JsonObject.Create(written.Value) is not { } json)
             return Result.Failure($"a {typeof(T).Name} is not a JSON object.");
 
-        foreach (PropertyInfo property in typeof(T).GetProperties())
+        foreach (ImportSetting setting in T.ImportSettings)
         {
-            if (property.GetCustomAttribute<AssetMetaAttribute>() is not null)
-                json.Remove(JsonNamingPolicy.CamelCase.ConvertName(property.Name));
+            json.Remove(JsonNamingPolicy.CamelCase.ConvertName(setting.Property));
         }
 
         if (format == AssetFileFormat.Json)
@@ -1283,24 +1312,9 @@ public sealed class Assets : Disposable
             )
             ?.Type;
 
-    private static bool IsAssetType(Type type) =>
-        Array.Exists(
-            type.GetInterfaces(),
-            contract =>
-                contract.IsGenericType
-                && contract.GetGenericTypeDefinition() == typeof(IAsset<>)
-                && contract.GenericTypeArguments[0] == type
-        );
-
-    private static MethodInfo GetGeneric(string name, Type type) =>
-        (
-            typeof(Assets).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)
-            ?? throw new InvalidOperationException($"{nameof(Assets)} has no method {name}.")
-        ).MakeGenericMethod(type);
-
-    // Core reads a type marked [AssetFormat], and a gem reads the types that it imports.
+    // Core reads the types that it has a format for, and a gem reads the types that it imports.
     private static bool CanImport(Type type, AssetTypes types) =>
-        type.GetCustomAttribute<AssetFormatAttribute>() is not null || types.Importers.ContainsKey(type);
+        types.FindFormat(type) is not null || types.Importers.ContainsKey(type);
 
     private static Made Fail(string error) => new(Result.Failure(error), 0);
 
@@ -1359,14 +1373,6 @@ public sealed class Assets : Disposable
     private static bool WaitsForGem(Type type, AssetTypes types) =>
         !CanImport(type, types) && types.Expected.Values.Any(reads => reads.Contains(type));
 
-    // The asset types of the IAssetImporter or IAssetExporter interfaces that gem implements.
-    private static ImmutableArray<Type> GetAssetTypes(Type gem, Type contract) =>
-        [
-            .. gem.GetInterfaces()
-                .Where(one => one.IsGenericType && one.GetGenericTypeDefinition() == contract)
-                .Select(one => one.GenericTypeArguments[0]),
-        ];
-
     // Gives gem each of types that no other gem has.
     private static ImmutableDictionary<Type, object> Claim(
         ImmutableDictionary<Type, object> gems,
@@ -1418,6 +1424,37 @@ public sealed class Assets : Disposable
                 );
             }
         }
+    }
+
+    // Gives part the types it reads and writes that no other part has, until the subscription is disposed.
+    private Subscription RegisterPart(object part, ImmutableArray<Type> reads, ImmutableArray<Type> writes)
+    {
+        AssetTypes claimed;
+        lock (_gate)
+        {
+            claimed = Types with
+            {
+                Importers = Claim(Types.Importers, reads, part),
+                Exporters = Claim(Types.Exporters, writes, part),
+            };
+            Types = claimed;
+            Loads = StartWanted(Database, Loads);
+        }
+
+        LogClaimedByOthers(claimed.Importers, reads, part, "reads");
+        LogClaimedByOthers(claimed.Exporters, writes, part, "writes");
+
+        return new Subscription(() =>
+        {
+            lock (_gate)
+            {
+                Types = Types with
+                {
+                    Importers = Release(Types.Importers, reads, part),
+                    Exporters = Release(Types.Exporters, writes, part),
+                };
+            }
+        });
     }
 
     // The generator of tag when source has the tag and it makes a TMade from a T, else null.
@@ -1581,7 +1618,10 @@ public sealed class Assets : Disposable
         await Task.WhenAll(runs.Select(run => Task.Run(() => run(id, version, asset, cancel), cancel)))
             .ConfigureAwait(false);
 
-        return new Made(Result.Success<object>(asset), version, AssetHandles.Find(asset));
+        HashSet<ulong> handles = [];
+        asset.AddHandles(handles);
+
+        return new Made(Result.Success<object>(asset), version, [.. handles]);
     }
 
     // Loads each of files whose type Magic or a gem reads.

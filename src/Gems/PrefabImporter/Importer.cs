@@ -7,7 +7,6 @@ using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.PrefabImporter;
@@ -142,8 +141,8 @@ public sealed class Importer : IAssetImporter<Prefab>
         ImmutableArray<IComponent>.Builder components = ImmutableArray.CreateBuilder<IComponent>();
         foreach ((string component, JsonElement json) in entity.Components)
         {
-            Result<Type> type = Assemblies.Get<IComponent>(component);
-            Result<object> read = type.Ok ? Json.Read(json, type.Value) : Result.Failure(type.Error);
+            Result<ComponentDefinition> type = ComponentDefinitions.Find(component);
+            Result<object> read = type.Ok ? Json.Read(json, type.Value.Type) : Result.Failure(type.Error);
             if (read is { Ok: true, Value: IComponent made })
                 components.Add(made);
             else

@@ -17,7 +17,7 @@ The failure shows in the picture as a flashing colour with text, and the log get
 - Solid means that the whole thing failed. Stripes mean that one part failed.
 - The log gets one error for each failure, in the first frame that it shows in. A run with `--fail-on-error` exits
   with code `2` at that error.
-- A failed material, texture or model loads again when its file changes. A material shader that fails stays failed
+- With the `AssetWatcher` gem, a failed material, texture or model loads again when its file changes. A material shader that fails stays failed
   until Magic restarts.
 - A file that is removed while Magic runs keeps what loaded from it. Its failure shows after the next restart.
 - A failure reads nothing from disk, so it shows also when the asset folder is not there.
@@ -105,17 +105,6 @@ a few words at a place in the world, lines at the right of the picture, and its 
 - Text in the world shows only within 50 metres of a camera, and not in a render texture.
 - A window does not go in another window. End a window before the next one begins.
 - Without a gem that provides input, you cannot click or type in the UI.
-
-## DebugTools
-
-Draws the frame counter, the stats window of the meters, and the settings window of the gems. It needs a gem that
-provides `IDebugUI`.
-
-- In a Debug build, the counter shows from the start. In other builds, its key shows it.
-- `query Debug` lists the key of each tool.
-- In the settings window, a change applies at once. A setting marked `(restarts)` applies when you click its button:
-  the run restarts, but a Release build applies the value at the next start. **Save** keeps the settings for this user
-  and project.
 
 ## Reference views
 
@@ -209,4 +198,4 @@ of a gem with the gem. Time is in seconds, and memory is in bytes.
 - For a number that the OS keeps for the whole process, use an observable gauge.
 - Core times the hooks of each gem and its own steps. A gem needs nothing more to show its CPU time.
 
-`query stats [category] --every <seconds>` logs the instruments as text, with or without the debug tools gem.
+`query stats [category] --every <seconds>` logs the instruments as text.

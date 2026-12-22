@@ -1,0 +1,44 @@
+using Magic.Ecs;
+using Magic.Ecs.Components;
+using Magic.Media;
+using Magic.Projects;
+using Magic.Worlds;
+
+namespace Magic.Scripting;
+
+/// <summary>
+/// What an entity does: a copy of a <see cref="Script"/> asset, in any language, that a gem makes and another gem runs.
+/// </summary>
+/// <remarks>
+/// <para>
+/// An entity has a script when its <see cref="ScriptContainer"/> component holds the handle of the script. Each entity
+/// gets its own copy. The gem of the script's language makes the copy with an <see cref="IScriptFactory"/>. The gem
+/// that runs scripts sets the values of the slot on it, calls <see cref="Start"/>, then the hooks of
+/// <see cref="IBehavior"/> or <see cref="ISystem"/>, and <see cref="Stop"/> when the copy ends.
+/// </para>
+/// <para>
+/// A copy has no constructor of its own, so its class has nothing that JSON cannot read. It takes what it needs in
+/// <see cref="Start"/>.
+/// </para>
+/// </remarks>
+public interface IScript
+{
+    /// <summary>
+    /// Starts the copy on its entity, in the first frame that it runs, after the values of its slot are set. Game
+    /// thread.
+    /// </summary>
+    /// <param name="owner">The entity that has the script.</param>
+    /// <param name="world">The world of the entity.</param>
+    /// <param name="services">What Core and the gems provide, such as <see cref="Assets"/> or an input part.</param>
+    /// <remarks>
+    /// A copy from a save starts too, with the values that the save kept. A script whose first work must not run again
+    /// then checks those values.
+    /// </remarks>
+    void Start(Entity owner, World world, Services services) { }
+
+    /// <summary>
+    /// Ends the copy: its slot went, its entity was destroyed, or the world or the run ended. Undo here what
+    /// <see cref="Start"/> made, and free what the copy holds. Game thread.
+    /// </summary>
+    void Stop() { }
+}

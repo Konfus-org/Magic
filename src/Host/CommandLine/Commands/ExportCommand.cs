@@ -1,3 +1,4 @@
+using System.CommandLine;
 using Magic.Debugging;
 using Magic.Media;
 using Magic.Media.Pipeline;
@@ -16,17 +17,46 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class ExportCommand(App app, Assets assets)
 {
-    [ConsoleCommand("export", "Writes an asset, by its path or its id, to a file, or to its own file")]
-    public Task ExportAsync(
-        IProgress<LoadProgress> progress,
-        [Argument("The asset's path under its project, gem or Magic, as Materials/Carpet.mat, or its id")] string asset,
-        [Argument(
-            "The file to write, which ends in the extension of the asset's type, as Carpet.png; the asset's own file when left out"
-        )]
-            string? file = null,
-        [Option("--defaults", "Write each value that holds the default of its type too; without it, they are left out")]
-            bool defaults = false
-    )
+    /// <summary>
+    /// <c>export</c>, which runs <see cref="ExportAsync"/>.
+    /// </summary>
+    internal Command Create(IProgress<LoadProgress> progress)
+    {
+        Argument<string> asset = new("asset")
+        {
+            Description = "The asset's path under its project, gem or Magic, as Materials/Carpet.mat, or its id",
+        };
+        Argument<string?> file = new("file")
+        {
+            Description =
+                "The file to write, which ends in the extension of the asset's type, as Carpet.png; the asset's own file when left out",
+            Arity = ArgumentArity.ZeroOrOne,
+        };
+        Option<bool> defaults = new("--defaults")
+        {
+            Description = "Write each value that holds the default of its type too; without it, they are left out",
+            DefaultValueFactory = _ => false,
+        };
+        Command command = new("export", "Writes an asset, by its path or its id, to a file, or to its own file")
+        {
+            asset,
+            file,
+            defaults,
+        };
+        command.SetAction(
+            (parsed, cancel) =>
+                ExportAsync(
+                    progress,
+                    parsed.GetRequiredValue(asset),
+                    parsed.GetValue(file),
+                    parsed.GetRequiredValue(defaults)
+                )
+        );
+
+        return command;
+    }
+
+    private Task ExportAsync(IProgress<LoadProgress> progress, string asset, string? file, bool defaults)
     {
         if (!CommandLookups.IsProjectOpen(app, "export an asset of"))
             return Task.CompletedTask;

@@ -12,7 +12,6 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.Impostors;
 
@@ -28,7 +27,7 @@ namespace Magic.Impostors;
 /// on screen for the texels of a view of the atlas. The bake uses the material of the mesh's first instance, so the
 /// impostor of a mesh that two materials draw shows that one material.
 /// </remarks>
-public sealed class Renderer(Assets assets) : IGem, IRender<GpuWorld, MeshProxies>, IRenderFrom<ImpostorDrawInputs>
+public sealed class Renderer(Assets assets) : IRender<GpuWorld, MeshProxies>, IRenderFrom<ImpostorDrawInputs>
 {
     /// <summary>
     /// The views across the grid. impostor_baker.gd's default frames_root_number is 16. The camera reads one view, and

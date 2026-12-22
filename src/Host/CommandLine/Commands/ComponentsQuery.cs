@@ -1,12 +1,11 @@
 using System.Linq;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.CommandLine.Commands;
@@ -21,16 +20,22 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal static class ComponentsQuery
 {
-    [ConsoleQuery(
-        "components",
-        "Prints each component type that the run knows, and the material types, with each field's name, type and default value"
-    )]
     public static JsonObject Describe() =>
         new()
         {
-            ["components"] = DescribeTypes(Assemblies.GetAll<IComponent>()),
+            ["components"] = DescribeTypes(ComponentDefinitions.All.Select(component => component.Type)),
             ["assets"] = DescribeTypes([typeof(Material), typeof(MaterialParam)]),
         };
+
+    /// <summary>
+    /// <c>query components</c>, which prints what <see cref="Describe"/> gives.
+    /// </summary>
+    internal static ConsoleQuery Create() =>
+        new(
+            "components",
+            "Prints each component type that the run knows, and the material types, with each field's name, type and default value",
+            _ => Describe()
+        );
 
     /// <summary>
     /// Each type of <paramref name="types"/>: its name, and each field that a file can set.
@@ -41,8 +46,13 @@ internal static class ComponentsQuery
         foreach (Type type in types)
         {
             // What each field holds before anything sets one: a new instance, written with every value.
-            Result<object> made = type.CreateDefault();
-            Result<JsonElement> written = made.Ok ? Json.Write(made.Value, type) : Result.Failure(made.Error);
+            Result<JsonTypeInfo> contract = Json.FindContract(type);
+            Result<JsonNode?> written = contract switch
+            {
+                { Ok: false } => Result.Failure(contract.Error),
+                { Value.CreateObject: { } create } => Json.WriteNode(create(), type),
+                _ => Result.Failure($"a {type.Name} cannot be made without values."),
+            };
             if (!written.Ok)
             {
                 Log.Info($"{type.Name} is left out: {written.Error}");
@@ -50,10 +60,10 @@ internal static class ComponentsQuery
                 continue;
             }
 
-            JsonNode? defaults = JsonNode.Parse(written.Value.GetRawText());
+            JsonNode? defaults = written.Value;
             JsonObject held = new() { ["type"] = type.Name, ["default"] = defaults?.DeepClone() };
-            if (defaults is JsonObject fields)
-                held["fields"] = DescribeFields(type, fields);
+            if (defaults is JsonObject fields && contract is { Ok: true, Value: { } members })
+                held["fields"] = DescribeFields(members, fields);
 
             described.Add(held);
         }
@@ -62,34 +72,26 @@ internal static class ComponentsQuery
     }
 
     /// <summary>
-    /// Each field of <paramref name="type"/> that a file sets: the name that the JSON uses, the type, the default from
-    /// <paramref name="defaults"/>, and the values of a field that is one of a set.
+    /// Each field of <paramref name="contract"/> that a file sets: the name that the JSON uses, the type, the default
+    /// from <paramref name="defaults"/>, and the values of a field that is one of a set.
     /// </summary>
     /// <remarks>
-    /// It reads the fields as the query command and the prefab reader do: the public fields and the properties that can
-    /// be read. A property that follows from others is left out, because a file cannot set it.
+    /// It reads the fields as the query command and the prefab reader do: the members of the contract. A member that
+    /// follows from others is left out, because a file cannot set it.
     /// </remarks>
-    private static JsonArray DescribeFields(Type type, JsonObject defaults)
+    private static JsonArray DescribeFields(JsonTypeInfo contract, JsonObject defaults)
     {
         JsonArray described = [];
-        foreach (MemberInfo member in type.GetMembers(BindingFlags.Public | BindingFlags.Instance))
+        foreach (JsonPropertyInfo member in contract.Properties)
         {
-            bool isSettable = member switch
-            {
-                FieldInfo field => !field.IsInitOnly,
-                PropertyInfo property => property.CanRead
-                    && property.CanWrite
-                    && property.GetIndexParameters().Length == 0,
-                _ => false,
-            };
-            if (!isSettable)
+            if (member is not { Get: not null, Set: not null })
                 continue;
 
             string name = JsonNamingPolicy.CamelCase.ConvertName(member.Name);
             if (defaults[name] is not { } value)
                 continue;
 
-            Type held = ValueText.GetValueType(member);
+            Type held = member.PropertyType;
             JsonObject row = new()
             {
                 ["name"] = name,

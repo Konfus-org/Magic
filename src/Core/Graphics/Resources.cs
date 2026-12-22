@@ -310,15 +310,21 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     /// <summary>
+    /// <c>query resources</c>, which prints what <see cref="Describe"/> gives.
+    /// </summary>
+    internal ConsoleQuery Create() =>
+        new(
+            "resources",
+            "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history",
+            _ => Describe()
+        );
+
+    /// <summary>
     /// What Core keeps on the GPU, as <c>query resources</c> prints it: the count of the named textures, buffers and
     /// samplers, the uploads of the last frame, for each resource that got an upload, the bytes of all of them, the
     /// bytes in the last frame, and for a pool the bytes of it that are in use, and for each history, whether the
     /// last frame wrote it, so that the next frame can read it.
     /// </summary>
-    [ConsoleQuery(
-        "resources",
-        "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history"
-    )]
     internal JsonObject Describe()
     {
         JsonObject uploads = [];

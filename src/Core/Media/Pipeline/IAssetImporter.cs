@@ -8,9 +8,9 @@ namespace Magic.Media.Pipeline;
 /// Reads the files of one asset type, from a file format on disk into what the engine works with.
 /// </summary>
 /// <remarks>
-/// A gem gives one for its format as an exported part that implements it. The host gives it to
+/// A gem gives one for its format with <c>Importer</c> in its <c>Register</c>. The host gives it to
 /// <see cref="Assets"/> when the gem is made, and removes it when the gem ends. One importer reads a type. Core
-/// reads a type marked <see cref="AssetFormatAttribute"/> itself. When an importer is also an <see cref="ICache{T}"/>,
+/// reads some types itself. When an importer is also an <see cref="ICache{T}"/>,
 /// Core caches what it imports by the asset's id and version, and does not call it again until the file, its
 /// <c>.meta</c> or the importer's <see cref="Version"/> changes.
 /// </remarks>

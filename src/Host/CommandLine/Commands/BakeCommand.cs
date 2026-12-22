@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.CommandLine;
 using Magic.Debugging;
 using Magic.Media;
 using Magic.Utils;
@@ -15,17 +16,30 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class BakeCommand(App app, Assets assets)
 {
-    [ConsoleCommand(
-        "bake",
-        "Loads an asset, each asset under a folder, or every asset, so that what importers and preprocessors make is cached"
-    )]
-    public async Task BakeAsync(
-        IProgress<LoadProgress> progress,
-        [Argument(
-            "An asset's path under its project, gem or Magic, as Materials/Carpet.mat, or a folder of them, as Materials; every asset when left out"
-        )]
-            string? path = null
-    )
+    /// <summary>
+    /// <c>bake</c>, which runs <see cref="BakeAsync"/>.
+    /// </summary>
+    internal Command Create(IProgress<LoadProgress> progress)
+    {
+        Argument<string?> path = new("path")
+        {
+            Description =
+                "An asset's path under its project, gem or Magic, as Materials/Carpet.mat, or a folder of them, as Materials; every asset when left out",
+            Arity = ArgumentArity.ZeroOrOne,
+        };
+        Command command = new(
+            "bake",
+            "Loads an asset, each asset under a folder, or every asset, so that what importers and preprocessors make is cached"
+        )
+        {
+            path,
+        };
+        command.SetAction((parsed, cancel) => BakeAsync(progress, parsed.GetValue(path)));
+
+        return command;
+    }
+
+    private async Task BakeAsync(IProgress<LoadProgress> progress, string? path)
     {
         if (!CommandLookups.IsProjectOpen(app, "bake"))
             return;

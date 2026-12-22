@@ -254,13 +254,29 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
     }
 
     /// <summary>
+    /// <c>query vram</c>, which prints what <see cref="DescribeMemory"/> gives.
+    /// </summary>
+    internal ConsoleQuery CreateVram() =>
+        new(
+            "vram",
+            "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
+            _ => DescribeMemory()
+        );
+
+    /// <summary>
+    /// <c>query gpu</c>, which prints what <see cref="Describe"/> gives.
+    /// </summary>
+    internal ConsoleQuery CreateGpu() =>
+        new(
+            "gpu",
+            "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates",
+            _ => Describe()
+        );
+
+    /// <summary>
     /// The GPU memory, as <c>query vram</c> prints it: the VRAM and the system RAM in the allocator's blocks, their
     /// count, the driver's usage and budget, the device memory, and the bytes of each resource by name, largest first.
     /// </summary>
-    [ConsoleQuery(
-        "vram",
-        "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource"
-    )]
     internal JsonObject DescribeMemory()
     {
         VulkanAllocator allocator = _resources.Allocator;
@@ -290,10 +306,6 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
     /// The GPU that draws, as <c>query gpu</c> prints it: the tags of the gem's meter, the device memory and whether
     /// the API validates, also for hazards between commands.
     /// </summary>
-    [ConsoleQuery(
-        "gpu",
-        "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates"
-    )]
     internal JsonObject Describe()
     {
         // A tag is named as an instrument is, and the answer keeps only what comes after the gem's part of the name.

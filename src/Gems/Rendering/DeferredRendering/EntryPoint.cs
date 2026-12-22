@@ -1,6 +1,5 @@
 using Magic.Graphics.Output;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.DeferredRendering;
@@ -13,14 +12,13 @@ namespace Magic.DeferredRendering;
 /// <see cref="Renderer"/> makes the G-buffer of each view, draws the prepass into it, lights it, and gives them to the
 /// gems that read it. <see cref="Importer"/> reads the table of the rect lights.
 /// </remarks>
-public sealed class EntryPoint : Disposable, IGem
+public sealed class EntryPoint : Disposable
 {
     /// <summary>
     /// Makes the renderer, and registers the debug views of its shading (<see cref="DeferredDebugViews"/>).
     /// </summary>
     public EntryPoint(DeferredRenderingSettings settings, Assets assets, DebugViews debugViews)
     {
-        Settings = settings;
         Renderer = new Renderer(settings, assets);
         Culling = new Culling.Renderer(settings, assets);
         Importer = new Importer();
@@ -29,11 +27,6 @@ public sealed class EntryPoint : Disposable, IGem
             Track(debugViews.Register(view));
         }
     }
-
-    /// <summary>
-    /// The level of detail. Game thread.
-    /// </summary>
-    public DeferredRenderingSettings Settings { get; }
 
     public Renderer Renderer { get; }
 

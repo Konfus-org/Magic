@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Magic.Graphics;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
@@ -15,6 +16,8 @@ namespace Magic.Tests.Graphics;
 /// </remarks>
 public sealed class RenderingTests
 {
+    private const string Gem = "Magic.Core.Tests";
+
     private static readonly Frame _frame = new()
     {
         Index = 0,
@@ -56,9 +59,9 @@ public sealed class RenderingTests
     {
         using Rendering rendering = new();
         RenderSteps steps = new(rendering.State);
-        steps.Register(new World([], new View(1)));
+        steps.Register(Steps(new World([], new View(1))));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-            steps.Register(new World([], new View(2)))
+            steps.Register(Steps(new World([], new View(2))))
         );
 
         Assert.Contains(nameof(View), error.Message, StringComparison.Ordinal);
@@ -69,9 +72,9 @@ public sealed class RenderingTests
     {
         using Rendering rendering = new();
         RenderSteps steps = new(rendering.State);
-        steps.Register(new Egg());
+        steps.Register(Steps(new Egg()));
 
-        Assert.Throws<InvalidOperationException>(() => steps.Register(new Hen()));
+        Assert.Throws<InvalidOperationException>(() => steps.Register(Steps(new Hen())));
     }
 
     [Fact]
@@ -116,12 +119,29 @@ public sealed class RenderingTests
         RenderSteps steps = new(rendering.State);
         foreach (object part in parts)
         {
-            steps.Register(part);
+            steps.Register(Steps(part));
         }
 
         steps.Run(_frame, rendering.Graph, null);
         rendering.Graph.Finish();
     }
+
+    // The steps of a part, as its gem registers them.
+    private static ImmutableArray<RenderStep> Steps(object part) =>
+        part switch
+        {
+            World world => [RenderStep.Into(world, Gem)],
+            Trace trace => [RenderStep.Of(trace, Gem, static inputs => new TraceInput(inputs.Get<View>()))],
+            Shade shade =>
+            [
+                RenderStep.From(shade, Gem, static inputs => new ShadeInput(inputs.Get<View>(), inputs.Find<Light>())),
+            ],
+            Lost lost => [RenderStep.From(lost, Gem, static inputs => new EggInput(inputs.Get<Light>()))],
+            Overlay overlay => [RenderStep.Of(overlay, Gem)],
+            Egg egg => [RenderStep.Of(egg, Gem, static inputs => new EggInput(inputs.Get<Light>()))],
+            Hen hen => [RenderStep.Of(hen, Gem, static inputs => new HenInput(inputs.Get<View>()))],
+            _ => [],
+        };
 
     private readonly record struct View(int Id);
 

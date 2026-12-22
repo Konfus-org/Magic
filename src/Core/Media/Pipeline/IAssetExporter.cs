@@ -7,7 +7,7 @@ namespace Magic.Media.Pipeline;
 /// Writes the files of one asset type, from what the engine works with into its file format on disk.
 /// </summary>
 /// <remarks>
-/// A gem gives one for its format as an exported part that implements it. The host gives it to
+/// A gem gives one for its format with <c>Exporter</c> in its <c>Register</c>. The host gives it to
 /// <see cref="Assets"/> when the gem is made, and removes it when the gem ends. One exporter writes a type. It
 /// makes only the bytes: Core puts them on disk (<see cref="Assets.ExportAsync{T}"/>).
 /// </remarks>

@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Media;
@@ -14,12 +15,30 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class AssetQuery(App app, Assets assets)
 {
-    [ConsoleQuery("asset", "Prints the id, the path and the type of an asset, by its path or its id")]
-    public JsonObject? Describe(
-        [Argument("The path of an asset under its project, gem or Magic, as Materials/Carpet.mat, or its file's name")]
-            string? path = null,
-        [Option("--id", "An asset's id, which gives its path and its type")] string? id = null
-    )
+    /// <summary>
+    /// <c>query asset</c>, which prints what <see cref="Describe"/> gives.
+    /// </summary>
+    internal ConsoleQuery Create()
+    {
+        Argument<string?> path = new("path")
+        {
+            Description =
+                "The path of an asset under its project, gem or Magic, as Materials/Carpet.mat, or its file's name",
+            Arity = ArgumentArity.ZeroOrOne,
+        };
+        Option<string?> id = new("--id") { Description = "An asset's id, which gives its path and its type" };
+        return new ConsoleQuery(
+            "asset",
+            "Prints the id, the path and the type of an asset, by its path or its id",
+            parsed => Describe(parsed.GetValue(path), parsed.GetValue(id))
+        )
+        {
+            path,
+            id,
+        };
+    }
+
+    private JsonObject? Describe(string? path, string? id)
     {
         if (!CommandLookups.IsProjectOpen(app, "look up an asset"))
             return null;

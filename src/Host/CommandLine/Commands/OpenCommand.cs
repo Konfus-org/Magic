@@ -1,3 +1,4 @@
+using System.CommandLine;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Media;
@@ -17,18 +18,32 @@ namespace Magic.CommandLine.Commands;
 internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, World world)
 {
     /// <summary>
+    /// <c>open</c>, which runs <see cref="OpenAsync"/>.
+    /// </summary>
+    internal Command Create(IProgress<LoadProgress> progress)
+    {
+        Argument<string> project = new("project")
+        {
+            Description = "The .magic file to run; or the path or the name of a domain of the running project",
+        };
+        Command command = new(
+            "open",
+            "Opens the project at the given path and runs it, ending the run of any other; or opens a domain of the running project in place of the world"
+        )
+        {
+            project,
+        };
+        command.SetAction((parsed, cancel) => OpenAsync(progress, parsed.GetRequiredValue(project)));
+
+        return command;
+    }
+
+    /// <summary>
     /// Opens the domain that the running project has at the path or by the name, and returns the open, which
     /// <c>wait loaded</c> waits for. Else it reads the project at the path and has the app run it; one that won't read
     /// is logged as an error, and whatever runs goes on.
     /// </summary>
-    [ConsoleCommand(
-        "open",
-        "Opens the project at the given path and runs it, ending the run of any other; or opens a domain of the running project in place of the world"
-    )]
-    public Task OpenAsync(
-        IProgress<LoadProgress> progress,
-        [Argument("The .magic file to run; or the path or the name of a domain of the running project")] string project
-    )
+    private Task OpenAsync(IProgress<LoadProgress> progress, string project)
     {
         AssetHandle<Domain> domain = app.Project is null
             ? AssetHandle<Domain>.None

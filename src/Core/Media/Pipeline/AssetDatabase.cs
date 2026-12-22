@@ -129,12 +129,12 @@ internal sealed record AssetDatabase
     /// </summary>
     public AssetDatabase RemoveDependencies(ulong asset) => this with { Dependencies = Dependencies.Remove(asset) };
 
-    private static string ToSlashes(string path) => path.Replace('\\', '/');
-
     // The asset directory that holds file, or null when none does. The longest one wins, because the directory of a
     // gem can be in the directory of a project.
-    private AssetDirectory? FindDirectory(string file) =>
+    internal AssetDirectory? FindDirectory(string file) =>
         Directories.Where(directory => directory.Holds(file)).MaxBy(directory => directory.Folder.Length);
+
+    private static string ToSlashes(string path) => path.Replace('\\', '/');
 }
 
 /// <summary>

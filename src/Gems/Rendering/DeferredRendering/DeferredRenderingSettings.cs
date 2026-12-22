@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.DeferredRendering;
@@ -6,7 +5,6 @@ namespace Magic.DeferredRendering;
 /// <summary>
 /// The level of detail that the culling picks, and how many lights have a shadow map.
 /// </summary>
-[Category("Rendering")]
 public sealed class DeferredRenderingSettings : ISettings
 {
     /// <summary>
@@ -25,12 +23,10 @@ public sealed class DeferredRenderingSettings : ISettings
     /// unshadowed. Each has six faces. The light rows (<c>LightRows</c>) and the shadow maps gem both read it, so a light
     /// without a map has no shadow flag, and takes none of the channels of the shading's visibility.
     /// </summary>
-    [Category("Rendering.Shadows")]
     public int MaxPointMaps { get; set; } = 4;
 
     /// <summary>
     /// The spot lights that cast shadows with a map, in the order of the world's lights. The others are unshadowed.
     /// </summary>
-    [Category("Rendering.Shadows")]
     public int MaxSpotMaps { get; set; } = 8;
 }

@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Input;
 using Magic.Projects;
 
@@ -7,7 +6,6 @@ namespace Magic.ErrorReport;
 /// <summary>
 /// The key that opens the report window, where the reports go, and what each report holds.
 /// </summary>
-[Category("Debug.ErrorReport")]
 public sealed class ErrorReportSettings : ISettings
 {
     /// <summary>

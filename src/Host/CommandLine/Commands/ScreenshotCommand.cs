@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Globalization;
 using Magic.Events;
 using Magic.Files;
@@ -15,10 +16,26 @@ internal sealed class ScreenshotCommand(App app, EventCoordinator events)
     /// </summary>
     public static string GetFolder() => IFileSystem.Combine(AppContext.BaseDirectory, "Screenshots");
 
-    [ConsoleCommand("screenshot", "Saves what the next frame draws as a PNG under Screenshots/ beside Magic")]
-    public void RequestScreenshot(
-        [Option("--hdr", "Save the frame's lit light before the exposure, in linear floats, as a PFM")] bool hdr = false
-    )
+    /// <summary>
+    /// <c>screenshot</c>, which runs <see cref="RequestScreenshot"/>.
+    /// </summary>
+    internal Command Create()
+    {
+        Option<bool> hdr = new("--hdr")
+        {
+            Description = "Save the frame's lit light before the exposure, in linear floats, as a PFM",
+            DefaultValueFactory = _ => false,
+        };
+        Command command = new("screenshot", "Saves what the next frame draws as a PNG under Screenshots/ beside Magic")
+        {
+            hdr,
+        };
+        command.SetAction(parsed => RequestScreenshot(parsed.GetRequiredValue(hdr)));
+
+        return command;
+    }
+
+    private void RequestScreenshot(bool hdr)
     {
         if (!CommandLookups.IsProjectOpen(app, "screenshot"))
             return;

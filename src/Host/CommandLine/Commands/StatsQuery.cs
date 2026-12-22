@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Magic.Debugging;
@@ -18,11 +19,7 @@ internal static class StatsQuery
     /// </summary>
     private static readonly TimeSpan _sampleTime = TimeSpan.FromSeconds(1);
 
-    [ConsoleQuery("stats", "Prints what the meters measure over a second, or a category of it")]
-    public static async Task<JsonObject?> DescribeAsync(
-        [Argument("A part of the instruments' names, such as gpu; all when left out")] string category = MetricsLog.All,
-        [Option("--every", "Log it every so many seconds, in place of one print; 0 stops the log")] double? every = null
-    )
+    public static async Task<JsonObject?> DescribeAsync(string category, double? every)
     {
         if (every < 0)
         {
@@ -48,6 +45,32 @@ internal static class StatsQuery
             ["category"] = category,
             ["seconds"] = _sampleTime.TotalSeconds,
             ["stats"] = new JsonArray([.. stats.Select(line => JsonValue.Create(line))]),
+        };
+    }
+
+    /// <summary>
+    /// <c>query stats</c>, which prints what <see cref="DescribeAsync"/> gives.
+    /// </summary>
+    internal static ConsoleQuery Create()
+    {
+        Argument<string> category = new("category")
+        {
+            Description = "A part of the instruments' names, such as gpu; all when left out",
+            Arity = ArgumentArity.ZeroOrOne,
+            DefaultValueFactory = _ => MetricsLog.All,
+        };
+        Option<double?> every = new("--every")
+        {
+            Description = "Log it every so many seconds, in place of one print; 0 stops the log",
+        };
+        return new ConsoleQuery(
+            "stats",
+            "Prints what the meters measure over a second, or a category of it",
+            (parsed, _) => DescribeAsync(parsed.GetRequiredValue(category), parsed.GetValue(every))
+        )
+        {
+            category,
+            every,
         };
     }
 }

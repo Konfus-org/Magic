@@ -6,6 +6,8 @@
     <RunCommand Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(MagicBin)Magic.exe</RunCommand>
     <RunArguments>open "$(MSBuildProjectDirectory)/ProjectName.magic" --headless true</RunArguments>
     <RunWorkingDirectory>$(MagicRoot)</RunWorkingDirectory>
+    <!-- The one list of the project's gems: the build builds each one that it lists (Directory.Build.targets). -->
+    <MagicFile>ProjectName.magic</MagicFile>
   </PropertyGroup>
   <ItemGroup>
     <!-- Built against, never copied: the project's code uses the Core of the Magic that loads it. -->

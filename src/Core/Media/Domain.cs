@@ -21,6 +21,19 @@ public sealed class Domain : IAsset<Domain>
     /// The prefabs that are no chunk, at the domain's origin.
     /// </summary>
     public ImmutableArray<AssetHandle<Prefab>> Globals { get; init; } = [];
+
+    public void AddHandles(ISet<ulong> ids)
+    {
+        foreach (Chunk chunk in Chunks)
+        {
+            chunk.Prefab.AddTo(ids);
+        }
+
+        foreach (AssetHandle<Prefab> global in Globals)
+        {
+            global.AddTo(ids);
+        }
+    }
 }
 
 /// <summary>

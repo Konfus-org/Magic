@@ -9,7 +9,6 @@ namespace Magic.Media;
 /// shader library (<c>docs/SHADERS.md</c>), such as a material. The other shaders are the passes of a renderer and the
 /// modules that they share.
 /// </remarks>
-[AssetFormat(AssetFileFormat.Text)]
 public sealed class Shader : IAsset<Shader>
 {
     // The folder of the shaders in an asset directory that holds more types, such as Magic's built-in one.

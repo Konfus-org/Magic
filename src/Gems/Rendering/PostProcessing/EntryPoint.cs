@@ -3,7 +3,6 @@ using System.Linq;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Shaders;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.PostProcessing;
@@ -15,7 +14,7 @@ namespace Magic.PostProcessing;
 /// <see cref="Effects"/> finds the effects of the world's volumes for each view, and applies the point effects to the
 /// surfaces of the view. <see cref="Renderer"/> takes each view's HDR picture to the picture for the display.
 /// </remarks>
-public sealed class EntryPoint : Disposable, IGem
+public sealed class EntryPoint : Disposable
 {
     private readonly Meter _meter = new("Magic.Gems.PostProcessing");
 

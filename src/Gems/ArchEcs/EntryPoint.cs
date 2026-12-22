@@ -1,4 +1,3 @@
-using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -7,7 +6,7 @@ namespace Magic.ArchEcs;
 /// <summary>
 /// The gem: it makes the entity world, <see cref="Ecs"/>.
 /// </summary>
-public sealed class EntryPoint : Disposable, IGem
+public sealed class EntryPoint : Disposable
 {
     public EntryPoint(Threads threads)
     {

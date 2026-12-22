@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Text;
 using Magic.Debugging;
 
 namespace Magic;
@@ -7,8 +8,14 @@ namespace Magic;
 /// Keeps Magic running only while its owner sends. Magic connects a WebSocket to <c>/magic/owner</c> on the owner's
 /// port. The owner sends a message at least once a second.
 /// </summary>
+/// <remarks>
+/// A text message <c>restart</c> restarts the run, as the <c>restart</c> command does, so the owner starts a new build.
+/// Each other message says only that the owner runs.
+/// </remarks>
 internal static class AppOwnerLink
 {
+    private const string RestartMessage = "restart";
+
     /// <summary>
     /// How long the owner can send nothing before Magic exits.
     /// </summary>
@@ -35,7 +42,6 @@ internal static class AppOwnerLink
             return;
         }
 
-        // The messages say only that the owner runs, so they are not read.
         byte[] message = new byte[256];
         try
         {
@@ -45,6 +51,15 @@ internal static class AppOwnerLink
                 WebSocketReceiveResult received = await link.ReceiveAsync(message, silence.Token).ConfigureAwait(false);
                 if (received.MessageType == WebSocketMessageType.Close)
                     break;
+
+                if (
+                    received is { MessageType: WebSocketMessageType.Text, EndOfMessage: true }
+                    && Encoding.UTF8.GetString(message, 0, received.Count) == RestartMessage
+                )
+                {
+                    Log.Info($"{owner.Name} asked for a restart.");
+                    app.Restart();
+                }
             }
         }
         catch (OperationCanceledException) { }

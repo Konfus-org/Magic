@@ -1,0 +1,183 @@
+using System.CommandLine;
+using Magic.CommandLine;
+using Magic.Debugging;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Steps;
+using Magic.Media;
+using Magic.Media.Pipeline;
+using Magic.Scripting;
+using Magic.Worlds;
+
+namespace Magic.Projects;
+
+/// <summary>
+/// Names the parts of a gem's object, which <see cref="GemBuilder.EntryPoint{T}"/> makes, and what Core does with each.
+/// </summary>
+/// <remarks>
+/// Each call returns the builder, so the calls chain. A part that no call names is the gem's own, and nothing outside
+/// the gem reaches it.
+/// </remarks>
+public sealed class EntryPointBuilder<T>
+    where T : class
+{
+    private readonly GemDefinition _gem;
+
+    internal EntryPointBuilder(GemDefinition gem) => _gem = gem;
+
+    /// <summary>
+    /// Makes the properties of <typeparamref name="TSettings"/> of a part that the gem makes itself, such as its
+    /// window, reachable by <paramref name="keys"/>. Its values are not saved.
+    /// </summary>
+    public EntryPointBuilder<T> Settings<TSettings>(Func<T, TSettings> get, SettingsKeys keys)
+        where TSettings : class, ISettings
+    {
+        _gem.SettingsParts.Add((made, store) => store.Register(get((T)made), keys));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Provides a part as <typeparamref name="TPart"/> to Core and to the gems made after it. One gem provides each type.
+    /// </summary>
+    public EntryPointBuilder<T> Provides<TPart>(Func<T, TPart> get)
+        where TPart : class
+    {
+        _gem.Parts.Add(new ProvidedPart(typeof(TPart), made => get((T)made)));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Sends each line of the log to a part.
+    /// </summary>
+    public EntryPointBuilder<T> LogSink(Func<T, ILogSink> get)
+    {
+        _gem.LogSinks.Add(made => get((T)made));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Lets a part add to a save of the world and read it back.
+    /// </summary>
+    public EntryPointBuilder<T> HookIntoWorldSave(Func<T, IHookIntoWorldSave> get)
+    {
+        _gem.WorldSaveHooks.Add(made => get((T)made));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Lets a part do its work while the world is replaced.
+    /// </summary>
+    public EntryPointBuilder<T> HookIntoDomainLoading(Func<T, IHookIntoDomainLoading> get)
+    {
+        _gem.DomainLoadingHooks.Add(made => get((T)made));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Makes a part read the files of <typeparamref name="TAsset"/>.
+    /// </summary>
+    public EntryPointBuilder<T> Importer<TAsset>(Func<T, IAssetImporter<TAsset>> get)
+        where TAsset : IAsset<TAsset>
+    {
+        _gem.Importers.Add(new AssetPart(typeof(TAsset), (made, assets) => assets.RegisterImporter(get((T)made))));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Makes a part write the files of <typeparamref name="TAsset"/>.
+    /// </summary>
+    public EntryPointBuilder<T> Exporter<TAsset>(Func<T, IAssetExporter<TAsset>> get)
+        where TAsset : IAsset<TAsset>
+    {
+        _gem.Exporters.Add(new AssetPart(typeof(TAsset), (made, assets) => assets.RegisterExporter(get((T)made))));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Makes a part make the copies of the scripts of its language.
+    /// </summary>
+    public EntryPointBuilder<T> ScriptFactory(Func<T, IScriptFactory> get)
+    {
+        _gem.ScriptFactories.Add(made => get((T)made));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Runs the step of a part that takes and makes nothing on the render thread, after the other steps.
+    /// </summary>
+    public EntryPointBuilder<T> Step(Func<T, IRender> get)
+    {
+        _gem.Steps.Add(made => RenderStep.Of(get((T)made), _gem.Name));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Runs the step of a part that takes a <typeparamref name="TInput"/> on the render thread, after the steps that
+    /// make what it takes.
+    /// </summary>
+    /// <param name="get">The part, from the made object.</param>
+    /// <param name="take">
+    /// How the input is built from what the steps before it made, for an input that is a record of other steps'
+    /// outputs. Left out, the input is one output of another step.
+    /// </param>
+    public EntryPointBuilder<T> StepFrom<TInput>(
+        Func<T, IRenderFrom<TInput>> get,
+        Func<StepInputs, TInput>? take = null
+    )
+        where TInput : struct
+    {
+        _gem.Steps.Add(made => RenderStep.From(get((T)made), _gem.Name, take));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Runs the step of a part that makes a <typeparamref name="TOutput"/> for other steps on the render thread.
+    /// </summary>
+    public EntryPointBuilder<T> StepInto<TOutput>(Func<T, IRenderInto<TOutput>> get)
+        where TOutput : struct
+    {
+        _gem.Steps.Add(made => RenderStep.Into(get((T)made), _gem.Name));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Runs the step of a part that takes a <typeparamref name="TInput"/> and makes a <typeparamref name="TOutput"/>
+    /// on the render thread, as <see cref="StepFrom{TInput}"/> and <see cref="StepInto{TOutput}"/> in one.
+    /// </summary>
+    public EntryPointBuilder<T> Step<TInput, TOutput>(
+        Func<T, IRender<TInput, TOutput>> get,
+        Func<StepInputs, TInput>? take = null
+    )
+        where TInput : struct
+        where TOutput : struct
+    {
+        _gem.Steps.Add(made => RenderStep.Of(get((T)made), _gem.Name, take));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Adds the console command that <paramref name="make"/> builds from the object, or a <see cref="ConsoleQuery"/>
+    /// under <c>query</c>, for the rest of the run.
+    /// </summary>
+    /// <remarks>
+    /// Its action starts on the game thread. When it returns a task, the CLI waits for it before it runs another
+    /// command. Give it a name that no other command has: the first one that Magic adds keeps the name.
+    /// </remarks>
+    public EntryPointBuilder<T> Command(Func<T, Command> make)
+    {
+        _gem.Commands.Add(made => make((T)made));
+
+        return this;
+    }
+}

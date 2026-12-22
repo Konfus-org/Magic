@@ -1,21 +1,12 @@
 namespace Magic.Projects;
 
 /// <summary>
-/// The entry point of a gem: the one class of its assembly that implements this interface, named <c>EntryPoint</c>.
+/// The object of a gem, which its <see cref="GemBuilder.EntryPoint{T}"/> makes, when its hooks run each frame.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Magic makes it by reflection after the gems whose parts its constructor takes and the gems its code references,
-/// else in the order that the project lists the gems. Magic disposes the gems in reverse order.
-/// </para>
-/// <para>
-/// It makes its parts with <c>new</c> and exports each as a public property; it holds nothing else. A part that draws
-/// implements a form of <see cref="Graphics.Steps.IRender"/>, which runs on the render thread at its own pace. Each
-/// other interface of a part is what the gem provides to the gems made after it.
-/// </para>
-/// <para>
-/// Magic sets the gem's own object up as a part too. A gem that would only make one part has no <c>EntryPoint</c>:
-/// the part implements this interface, and keeps the name of a part.
+/// Magic makes the gems in the order that the project lists them. A gem that takes a part of another gem is made after
+/// that gem. Magic disposes the gems in reverse order.
 /// </para>
 /// <para>
 /// The hooks run each frame on the game thread, in this order over the gems. Implement the hooks the gem needs, and

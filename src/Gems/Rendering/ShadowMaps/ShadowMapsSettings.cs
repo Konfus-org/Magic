@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.ShadowMaps;
@@ -6,7 +5,6 @@ namespace Magic.ShadowMaps;
 /// <summary>
 /// The sizes of the shadow maps of the point, spot and rect lights of the maps.
 /// </summary>
-[Category("Rendering.Shadows")]
 public sealed class ShadowMapsSettings : ISettings
 {
     /// <summary>

@@ -9,7 +9,6 @@ using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.TemporalAntiAliasing;
 
@@ -23,7 +22,7 @@ namespace Magic.TemporalAntiAliasing;
 /// <see cref="MaxUpscaling"/> times on each axis, and the output upscales the rest. It writes the view's history, and
 /// reads the history that the frame before wrote, which the render graph keeps. Render thread.
 /// </remarks>
-public sealed class Renderer(Assets assets) : IGem, IRender<JitterInputs, TemporalJitter>, IRender<TaaInputs, Picture>
+public sealed class Renderer(Assets assets) : IRender<JitterInputs, TemporalJitter>, IRender<TaaInputs, Picture>
 {
     /// <summary>
     /// Bevy's <c>MipBias</c> default, which a camera with temporal anti-aliasing requires.
