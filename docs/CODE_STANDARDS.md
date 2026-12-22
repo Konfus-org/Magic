@@ -253,10 +253,10 @@ things:
   `bake` runs every one on every asset. What it made is an asset in `BuildCache`, which the gem loads with
   `Assets.GetGenerated(source)`.
 - Assets that a gem makes from a source asset and that other things refer to, such as the sections of a terrain, come
-  from an `IAssetGenerator<T, TMade>` that the gem registers with `Assets`. It makes them from each asset whose `.meta`
+  from an `IAssetGenerator<T, TMade>` that the gem provides as a part. It makes them from each asset whose `.meta`
   has its tag, as in `"tags": ["terrain"]`. `Assets.GetGenerated` gives the handle of one, by its source, the tag and
   a name. It loads, is cached and is let go as any asset. A generated asset has its source's tags, so it can be the
-  source of another one. Never register a made asset from memory to keep it.
+  source of another one.
 - When two gems share generated assets, Core holds the tag and the form of the name, so that neither gem knows the
   other.
 - The import settings of an asset type are one `sealed record`, such as `TextureImport`, that the type names in its

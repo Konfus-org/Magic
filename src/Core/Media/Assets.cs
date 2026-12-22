@@ -390,34 +390,6 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Which make of <paramref name="asset"/> a load gets: a hash of its file, its <c>.meta</c> and its importer's
-    /// version; 0 when no file has it.
-    /// </summary>
-    /// <remarks>
-    /// Compare it with the version that an asset was loaded at to know whether to load it again.
-    /// </remarks>
-    public ulong GetVersion<T>(AssetHandle<T> asset)
-        where T : IAsset<T>
-    {
-        if (FindKnownVersion(asset) is { } known)
-            return known;
-
-        if (!Database.Index.ById.TryGetValue(asset.Id, out IndexedFile? file))
-            return 0;
-
-        int importer = GetImporterVersion<T>(file);
-        SourceVersions.Lookup lookup = _versions.Find(file.File, file.Settings, importer);
-        Result<byte[]> bytes = _files.ReadBytes(file.File);
-        if (!bytes.Ok)
-            return 0;
-
-        ulong version = AssetIndex.ComputeVersion(bytes.Value, file.Settings, importer);
-        _versions.Remember(lookup, version);
-
-        return version;
-    }
-
-    /// <summary>
     /// Loads every asset of a type that Magic or a gem reads, so the cache holds what each caching importer and each
     /// <see cref="IAssetGenerator{T, TMade}"/> with no tag makes. It gives their ids, or why one could not be loaded.
     /// </summary>
@@ -1306,12 +1278,14 @@ public sealed class Assets : Disposable
                 return await GenerateOnImportAsync(id, cachedAt, cached.Value, [], cancel).ConfigureAwait(false);
         }
 
-        Result<T> loaded = await LoadAsync(source, id, null, cancel).ConfigureAwait(false);
-        if (!loaded.Ok)
-            return Fail($"{path} is not made: {loaded.Error}");
+        // The source and the version that it loaded at, so that what is made of it is cached under that version.
+        Made loaded = await RequestAsync(source.Id, id, typeof(T), RunImportAsync<T>, null, cancel)
+            .ConfigureAwait(false);
+        if (!loaded.Value.Ok)
+            return Fail($"{path} is not made: {loaded.Value.Error}");
 
         // The import of the source, or another load of the asset, may have cached it while the source loaded.
-        ulong version = GetGeneratedVersion(GetVersion(source), generator.Version);
+        ulong version = GetGeneratedVersion(loaded.Version, generator.Version);
         Result<TMade> made = await CachedAsync(id, version, generator, type, GenerateAsync, cancel)
             .ConfigureAwait(false);
         if (!made.Ok)
@@ -1322,7 +1296,7 @@ public sealed class Assets : Disposable
         Task<Result<TMade>> GenerateAsync()
         {
             long start = Metrics.AssetLoadDurations.Start();
-            Result<TMade> generated = generator.Generate(loaded.Value, name);
+            Result<TMade> generated = generator.Generate((T)loaded.Value.Value, name);
             RecordPhase(start, type, "generate");
 
             return Task.FromResult(generated);
