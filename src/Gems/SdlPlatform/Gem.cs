@@ -23,9 +23,9 @@ public static class Gem
                 services.Get<World>()
             ))
             .Settings<IWindow>(static made => made.Window, SdlPlatformJson.Default.IWindow, new("Window"))
-            .Provides<IWindow>(static made => made.Window)
+            .Window(static made => made.Window)
             .Provides<IClipboard>(static made => made.Clipboard)
             .Provides<IInput>(static made => made.Input)
-            .Provides<IPlatform>(static made => made.Platform);
+            .Platform(static made => made.Platform);
     }
 }

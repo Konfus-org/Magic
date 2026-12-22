@@ -2,11 +2,15 @@ using System.CommandLine;
 using System.Text.Json.Serialization.Metadata;
 using Magic.CommandLine;
 using Magic.Debugging;
+using Magic.Ecs;
+using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Platform;
 using Magic.Scripting;
+using Magic.Utils;
 using Magic.Worlds;
 
 namespace Magic.Projects;
@@ -54,6 +58,66 @@ public sealed class EntryPointBuilder<T>
 
         return this;
     }
+
+    /// <summary>
+    /// Provides the ECS that holds the world's entities, which the world runs on.
+    /// </summary>
+    public EntryPointBuilder<T> Ecs(Func<T, IEcs> get) =>
+        TakenByCore(get, static (ecs, core) => core.World.Register(ecs));
+
+    /// <summary>
+    /// Provides the serializer that writes and reads the world's saves.
+    /// </summary>
+    public EntryPointBuilder<T> SaveSerializer(Func<T, ISaveSerializer> get) =>
+        TakenByCore(get, static (serializer, core) => core.World.Register(serializer));
+
+    /// <summary>
+    /// Provides the platform: the clock, the events and the input of the operating system.
+    /// </summary>
+    public EntryPointBuilder<T> Platform(Func<T, IPlatform> get) =>
+        TakenByCore(
+            get,
+            static (platform, core) =>
+            {
+                core.App.Platform = platform;
+
+                return new Subscription(() => core.App.Platform = null);
+            }
+        );
+
+    /// <summary>
+    /// Provides the window. A headless run has none, so the app does not take it then.
+    /// </summary>
+    /// <remarks>
+    /// The window is the gem's, which cannot unload while the app holds it.
+    /// </remarks>
+    public EntryPointBuilder<T> Window(Func<T, IWindow> get) =>
+        TakenByCore(
+            get,
+            static (window, core) =>
+            {
+                if (core.App.IsHeadless)
+                    return new Subscription(() => { });
+
+                core.App.Window = window;
+
+                return new Subscription(() => core.App.Window = null);
+            }
+        );
+
+    /// <summary>
+    /// Provides the GPU, which Core renders with.
+    /// </summary>
+    public EntryPointBuilder<T> GraphicsApi(Func<T, IGraphicsApi> get) =>
+        TakenByCore(
+            get,
+            static (gpu, core) =>
+            {
+                core.Gpu = gpu;
+
+                return new Subscription(() => core.Gpu = null);
+            }
+        );
 
     /// <summary>
     /// Sends each line of the log to a part.
@@ -185,6 +249,16 @@ public sealed class EntryPointBuilder<T>
     public EntryPointBuilder<T> Command(Func<T, Command> make)
     {
         _gem.Commands.Add(made => make((T)made));
+
+        return this;
+    }
+
+    // Provides a part that Core takes when the gem is made, and gives back when the gem ends.
+    private EntryPointBuilder<T> TakenByCore<TPart>(Func<T, TPart> get, Func<TPart, CoreParts, Subscription> take)
+        where TPart : class
+    {
+        Provides(get);
+        _gem.CoreParts.Add((made, core) => take(get((T)made), core));
 
         return this;
     }

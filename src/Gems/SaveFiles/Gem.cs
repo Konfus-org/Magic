@@ -14,7 +14,7 @@ public static class Gem
                 services.Get<IFileSystem>(),
                 services.Get<IProgress<LoadProgress>>()
             ))
-            .Provides<ISaveSerializer>(static made => made.SaveSerializer)
+            .SaveSerializer(static made => made.SaveSerializer)
             .Command(static made => made.CreateSave())
             .Command(static made => made.CreateLoad());
 }

@@ -1,4 +1,3 @@
-using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Platform;
 using Magic.Projects;
@@ -21,7 +20,7 @@ public static class Gem
                 services.Get<IShaderCompiler>(),
                 services.Find<IWindow>()
             ))
-            .Provides<IGraphicsApi>(static made => made.GraphicsApi)
+            .GraphicsApi(static made => made.GraphicsApi)
             .Command(static made => made.GraphicsApi.CreateVram())
             .Command(static made => made.GraphicsApi.CreateGpu());
     }

@@ -3,6 +3,7 @@ using System.CommandLine;
 using System.Text.Json.Serialization;
 using Magic.Debugging;
 using Magic.Ecs;
+using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Media;
 using Magic.Scripting;
@@ -55,6 +56,11 @@ internal sealed class GemDefinition(string name)
     public List<Func<object, IScriptFactory>> ScriptFactories { get; } = [];
 
     /// <summary>
+    /// What Core takes from the made gem, such as its ECS or its platform, each with the call that gives it back.
+    /// </summary>
+    public List<Func<object, CoreParts, Subscription>> CoreParts { get; } = [];
+
+    /// <summary>
     /// The gems that this gem needs, which load with it when the project does not list them.
     /// </summary>
     public ImmutableArray<string> Needs { get; init; } = [];
@@ -66,12 +72,22 @@ internal sealed class GemDefinition(string name)
 
         return definition;
     }
+}
+
+/// <summary>
+/// What a gem's parts for Core go into: the app, which holds the platform and the window, the world, which holds the
+/// ECS and the save serializer, and the GPU that Core renders with.
+/// </summary>
+internal sealed class CoreParts(App app, World world)
+{
+    public App App => app;
+
+    public World World => world;
 
     /// <summary>
-    /// The part of type <typeparamref name="T"/> that the made <paramref name="gem"/> provides, or null.
+    /// The GPU of the gem that provides one, or null: with none, Core renders nothing.
     /// </summary>
-    public T? FindPart<T>(object gem)
-        where T : class => Parts.Find(part => part.Type == typeof(T))?.Get(gem) as T;
+    public IGraphicsApi? Gpu { get; set; }
 }
 
 /// <summary>

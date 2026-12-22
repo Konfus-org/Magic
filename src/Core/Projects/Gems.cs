@@ -17,7 +17,6 @@ using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Views;
 using Magic.Media;
-using Magic.Platform;
 using Magic.Scripting;
 using Magic.Threading;
 using Magic.Utils;
@@ -63,6 +62,7 @@ internal sealed class Gems : Disposable
     {
         _renderSteps = new(rendering.State);
         _rendering = rendering;
+        CoreParts core = new(app, world);
 
         // A gem that takes the world is made after the gem that the world is made from.
         services.Add(given =>
@@ -170,7 +170,7 @@ internal sealed class Gems : Disposable
             Make(gem);
         }
 
-        if (_loaded.Exists(static gem => gem.Definition.Parts.Exists(part => part.Type == typeof(IGraphicsApi))))
+        if (core.Gpu is not null)
         {
             Resources gpu = services.Get<Resources>();
             rendering.Initialize(
@@ -267,23 +267,9 @@ internal sealed class Gems : Disposable
             }
 
             // What Core takes from a gem, which one gem provides.
-            if (definition.FindPart<IEcs>(made) is { } ecs)
-                ends.Add(world.Register(ecs));
-
-            if (definition.FindPart<ISaveSerializer>(made) is { } serializer)
-                ends.Add(world.Register(serializer));
-
-            if (definition.FindPart<IPlatform>(made) is { } platform)
+            foreach (Func<object, CoreParts, Subscription> take in definition.CoreParts)
             {
-                app.Platform = platform;
-                ends.Add(new Subscription(() => app.Platform = null));
-            }
-
-            // A headless run has no window. The window is the gem's, which can't unload while the app holds it.
-            if (!app.IsHeadless && definition.FindPart<IWindow>(made) is { } window)
-            {
-                app.Window = window;
-                ends.Add(new Subscription(() => app.Window = null));
+                ends.Add(take(made, core));
             }
 
             foreach (Func<object, IScriptFactory> factory in definition.ScriptFactories)
