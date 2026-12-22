@@ -70,7 +70,8 @@ public interface IGraphicsApi
     /// Whether <paramref name="shader"/> is built for this GPU. The first ask starts to compile it.
     /// </summary>
     /// <remarks>
-    /// A compute entry is built into its pipeline; a vertex or pixel entry is compiled.
+    /// A compute entry is built into its pipeline; a vertex or pixel entry is compiled. While a shader is built again
+    /// after <see cref="Reload"/>, it is <see cref="GpuState.Reloading"/>.
     /// </remarks>
     GpuState GetState(in ShaderEntry shader);
 

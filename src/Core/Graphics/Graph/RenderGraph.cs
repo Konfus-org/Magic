@@ -342,8 +342,8 @@ public sealed class RenderGraph
         where T : unmanaged => TryGetGpu(frame, out Resources? gpu) ? gpu.GetRows(frame, id, rows) : default;
 
     /// <summary>
-    /// Gets the state of all <paramref name="shaders"/>: failed if any failed, loading while any loads, else ready.
-    /// Without a GPU provider, they are failed.
+    /// Gets the state of all <paramref name="shaders"/>: failed if any failed, else loading while any loads, else
+    /// reloading while any is built again, else ready. Without a GPU provider, they are failed.
     /// </summary>
     /// <remarks>
     /// Each is asked, so the first ask starts all of their builds.

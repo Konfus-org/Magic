@@ -300,11 +300,11 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
                 model = meshes.Get(_defaultModel);
                 _usedModels.Add(_defaultModel);
             }
-            else if (model.State != GpuState.Ready && tracked.Drawn != AssetHandle<Model>.None)
+            else if (!model.State.IsUsable && tracked.Drawn != AssetHandle<Model>.None)
             {
                 // While its new model loads, a renderer draws the model that it drew before, so a swap shows no hole.
                 GpuResource<GpuModel> before = meshes.Get(tracked.Drawn);
-                if (before.State == GpuState.Ready)
+                if (before.State.IsUsable)
                 {
                     model = before;
                     drawn = tracked.Drawn;
@@ -312,7 +312,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
                 }
             }
 
-            if (model.State != GpuState.Ready)
+            if (!model.State.IsUsable)
                 continue;
 
             if (!isFailed)

@@ -235,7 +235,7 @@ internal sealed class Transparency(Assets assets)
             if (state == GpuState.Failed)
                 frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its transparency shader was not built.");
 
-            if (state != GpuState.Ready)
+            if (!state.IsUsable)
                 continue;
 
             graph

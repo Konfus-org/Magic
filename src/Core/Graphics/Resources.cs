@@ -190,7 +190,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     /// <summary>
-    /// Gets the state of all <paramref name="shaders"/>: failed if any failed, loading while any loads, else ready.
+    /// Gets the state of all <paramref name="shaders"/>: failed if any failed, else loading while any loads, else
+    /// reloading while any is built again, else ready.
     /// </summary>
     /// <remarks>
     /// Each is asked, so the first ask starts all of their builds.
@@ -203,11 +204,27 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
             GpuState state = api.GetState(shader);
             if (state == GpuState.Failed)
                 all = GpuState.Failed;
-            else if (state == GpuState.Loading && all == GpuState.Ready)
+            else if (state == GpuState.Loading && all != GpuState.Failed)
                 all = GpuState.Loading;
+            else if (state == GpuState.Reloading && all == GpuState.Ready)
+                all = GpuState.Reloading;
         }
 
         return all;
+    }
+
+    /// <summary>
+    /// Gets the state on the GPU of the asset with the id <paramref name="asset"/>, or null when no cache holds it.
+    /// </summary>
+    public GpuState? GetState(ulong asset)
+    {
+        foreach (IGpuCache cache in _caches)
+        {
+            if (cache.GetState(asset) is { } state)
+                return state;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -217,7 +234,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// <remarks>
     /// A step asks it first, and returns for this frame when the answer is false. The first ask starts the builds.
     /// While a shader builds, it tells nothing. A step that must tell a shader that builds from one that failed asks
-    /// <see cref="GetState"/>.
+    /// <see cref="GetState(ReadOnlySpan{ShaderEntry})"/>.
     /// </remarks>
     public bool IsReady(in RenderFrame frame, params ReadOnlySpan<ShaderEntry> shaders)
     {
@@ -225,7 +242,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         if (state == GpuState.Failed)
             frame.FailShader();
 
-        return state == GpuState.Ready;
+        return state.IsUsable;
     }
 
     /// <inheritdoc cref="IGraphicsApi.ReadBackAsync"/>

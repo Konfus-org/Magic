@@ -161,7 +161,7 @@ internal sealed class OcclusionBaker(Assets assets)
                 continue;
             }
 
-            if (state != GpuState.Ready)
+            if (!state.IsUsable)
                 return;
 
             WorldMesh loaded = world.MeshList.Span[mesh];

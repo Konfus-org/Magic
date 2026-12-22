@@ -68,7 +68,8 @@ internal sealed class VulkanShaders : Disposable
 
     /// <summary>
     /// The state of the shader: loading too while a pipeline that draws with it is built on a worker, so that a gem
-    /// leaves its passes out for the frames that it takes.
+    /// leaves its passes out for the frames that it takes. It is reloading while it compiles again, and what compiled
+    /// before stays in use.
     /// </summary>
     public GpuState GetState(in ShaderEntry entry)
     {
@@ -78,10 +79,10 @@ internal sealed class VulkanShaders : Disposable
     }
 
     /// <summary>
-    /// Gets the shader after it is built; null while it compiles or after it failed.
+    /// Gets the shader after it is built; null while it compiles for the first time or after it failed.
     /// </summary>
     public VulkanShader? Get(in ShaderEntry entry) =>
-        GetOrStart(entry) is { State: GpuState.Ready } shader ? shader : null;
+        GetOrStart(entry) is { State: GpuState.Ready or GpuState.Reloading } shader ? shader : null;
 
     /// <summary>
     /// Gets the pipeline that <paramref name="shaders"/> draw into <paramref name="targets"/> with, and starts to build
@@ -136,6 +137,9 @@ internal sealed class VulkanShaders : Disposable
                 continue;
 
             shader.Compiles++;
+            if (shader.State == GpuState.Ready)
+                shader.State = GpuState.Reloading;
+
             CompileAsync(entry, shader).FireAndForget();
         }
     }
@@ -282,11 +286,12 @@ internal sealed class VulkanShaders : Disposable
         if (compile != shader.Compiles)
             return;
 
-        bool isAgain = shader.State == GpuState.Ready;
+        bool isAgain = shader.State == GpuState.Reloading;
         Result built = compiled.Ok ? Build(entry, compiled.Value, shader) : Result.Failure(compiled.Error);
         if (!built.Ok && isAgain)
         {
             Log.Error($"{entry.Name} did not compile again, so what compiled before stays in use: {built.Error}");
+            shader.State = GpuState.Ready;
 
             return;
         }

@@ -171,8 +171,8 @@ public sealed class Renderer : Disposable, IRender<PostInputs, Picture>
         // A display picture that another gem made stays: a debug view of data shows as it is, so the bloom and the
         // tonemap do not run. The eye still adapts, so the exposure is right when the debug view ends.
         bool isTonemapped = input.Picture.Display is null;
-        bool hasExposure = exposureState == GpuState.Ready;
-        bool hasBloom = bloomState == GpuState.Ready && isTonemapped;
+        bool hasExposure = exposureState.IsUsable;
+        bool hasBloom = bloomState.IsUsable && isTonemapped;
         CameraView camera = input.View;
         RenderView view = camera.View;
         int index = view.Index;
@@ -441,7 +441,7 @@ public sealed class Renderer : Disposable, IRender<PostInputs, Picture>
         if (state == GpuState.Loading)
             return false;
 
-        if (state == GpuState.Ready && bytes.Length >= Unsafe.SizeOf<T>())
+        if (state.IsUsable && bytes.Length >= Unsafe.SizeOf<T>())
         {
             defaults = MemoryMarshal.Read<T>(bytes);
 
@@ -494,7 +494,7 @@ public sealed class Renderer : Disposable, IRender<PostInputs, Picture>
             if (state == GpuState.Failed)
                 frame.Fail(RenderFailure.Shader, pass.Failure, "its shader did not build.");
 
-            if (state != GpuState.Ready)
+            if (!state.IsUsable)
                 continue;
 
             _pixelEffectPasses.Add(pass.Entry);

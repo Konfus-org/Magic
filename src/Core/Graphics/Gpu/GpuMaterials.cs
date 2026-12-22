@@ -678,7 +678,8 @@ public sealed class GpuMaterials
         if (state == GpuState.Failed || !row.Ok)
             return new GpuResource<MaterialShader>(GpuState.Failed, null);
 
-        if (state == GpuState.Loading)
+        // While the shader is built again, what was built before writes the row of the file as it was.
+        if (state != GpuState.Ready)
             return new GpuResource<MaterialShader>(GpuState.Loading, null);
 
         _graph

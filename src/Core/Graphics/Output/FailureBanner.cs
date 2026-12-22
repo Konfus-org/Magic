@@ -67,7 +67,7 @@ internal sealed class FailureBanner
     /// </remarks>
     internal void Record(RenderGraph graph, in RenderFrame frame)
     {
-        if (_gpu.GetState(_shaders.Vertex, _shaders.Pixel) != GpuState.Ready)
+        if (!_gpu.GetState(_shaders.Vertex, _shaders.Pixel).IsUsable)
             return;
 
         ReadOnlySpan<(RenderFailure Kind, string What)> failures = frame.Failures;

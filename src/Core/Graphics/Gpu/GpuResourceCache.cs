@@ -19,7 +19,7 @@ namespace Magic.Graphics.Gpu;
 /// through <see cref="IGpuUpload{TSource, T}.LoadAsync"/>, and goes on the GPU in an <see cref="Update"/> after that.
 /// An asset that nothing asked for since the time that <see cref="Update"/> gets unloads. One that loads stays until it
 /// has loaded. <see cref="Reload"/> loads an asset again: what is on the GPU stays in use until the new one is there,
-/// and is freed then. Render thread.
+/// and is freed then. Until then its state is <see cref="GpuState.Reloading"/>. Render thread.
 /// </remarks>
 internal sealed class GpuResourceCache<TSource, T> : IGpuCache
     where TSource : class
@@ -69,7 +69,7 @@ internal sealed class GpuResourceCache<TSource, T> : IGpuCache
     {
         ref Entry entry = ref CollectionsMarshal.GetValueRefOrAddDefault(_entries, id, out bool exists);
         entry = entry with { AskedSec = _nowSec, IsLoading = entry.IsLoading || !exists };
-        GpuResource<T> asked = new(entry.State, entry.Value);
+        GpuResource<T> asked = new(entry.Given, entry.Value);
         if (!exists)
             LoadAsync(id).FireAndForget();
 
@@ -80,6 +80,11 @@ internal sealed class GpuResourceCache<TSource, T> : IGpuCache
     /// Why the asset with <paramref name="id"/> did not load, or null when it did not fail to load.
     /// </summary>
     public string? GetError(ulong id) => _entries.TryGetValue(id, out Entry entry) ? entry.Error : null;
+
+    /// <summary>
+    /// The state of the asset with <paramref name="id"/>, or null when it is not here. It does not count as an ask.
+    /// </summary>
+    public GpuState? GetState(ulong id) => _entries.TryGetValue(id, out Entry entry) ? entry.Given : null;
 
     /// <summary>
     /// Loads the asset with <paramref name="id"/> again, as its file changed, when it is here. What is on the GPU stays
@@ -208,5 +213,10 @@ internal sealed class GpuResourceCache<TSource, T> : IGpuCache
         double AskedSec,
         bool IsLoading,
         bool IsStale
-    );
+    )
+    {
+        // What the cache gives: an asset on the GPU that loads again, or waits to go on the GPU again, reloads.
+        public GpuState Given =>
+            State == GpuState.Ready && (IsLoading || Source is not null) ? GpuState.Reloading : State;
+    }
 }

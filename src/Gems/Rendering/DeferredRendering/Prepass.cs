@@ -85,7 +85,7 @@ internal sealed class Prepass(Assets assets)
                 if (state == GpuState.Failed)
                     frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its prepass shader was not built.");
 
-                if (state != GpuState.Ready)
+                if (!state.IsUsable)
                     continue;
 
                 graph

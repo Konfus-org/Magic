@@ -451,7 +451,7 @@ public sealed class Renderer(Assets assets) : IRender<GpuWorld, MeshProxies>, IR
                 continue;
             }
 
-            if (state != GpuState.Ready)
+            if (!state.IsUsable)
                 return;
 
             // The version of the load and the mesh's index in its model name the atlases: each mesh of a model has
