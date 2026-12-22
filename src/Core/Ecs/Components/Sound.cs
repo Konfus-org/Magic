@@ -128,6 +128,4 @@ public record struct Sound : IComponent
     public float Range = 25;
 
     public Sound() { }
-
-    public readonly void AddHandles(ISet<ulong> ids) => Audio.AddTo(ids);
 }

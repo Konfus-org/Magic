@@ -10,6 +10,11 @@ namespace Magic.Media;
 /// An asset type holds what its users read, never how its file was read. The <see cref="IAssetImporter{T}"/> that a
 /// gem gives for the type reads the file, or Core reads it for a type that it reads itself. Every
 /// caller that loads an asset gets the same object.
+/// <para>
+/// The asset depends on each <see cref="AssetHandle{T}"/> that its import reads from JSON, and on each asset that its
+/// import finds by path, so a change to one of them makes it again. A type that a cache or a generator makes holds no
+/// handle.
+/// </para>
 /// </remarks>
 public interface IAsset<TSelf>
     where TSelf : IAsset<TSelf>
@@ -24,13 +29,4 @@ public interface IAsset<TSelf>
     /// record is in the JSON context of its assembly.
     /// </remarks>
     static virtual Type? ImportSettings => null;
-
-    /// <summary>
-    /// Adds the id of each <see cref="AssetHandle{T}"/> that it holds, at any depth, to <paramref name="ids"/>: the
-    /// assets that it depends on.
-    /// </summary>
-    /// <remarks>
-    /// A type that holds a handle adds it, so that a change of the asset that it names reaches it.
-    /// </remarks>
-    void AddHandles(ISet<ulong> ids) { }
 }

@@ -156,8 +156,16 @@ public sealed class Assets : Disposable
     public AssetHandle<T> Find<T>(string path)
         where T : IAsset<T>
     {
-        if (Database.Index.ByPath.TryGetValue(path, out IndexedFile? found))
-            return found.Type == typeof(T).Name ? new AssetHandle<T>(found.Id) : AssetHandle<T>.None;
+        // An import that finds an asset depends on it.
+        if (Database.Index.ByPath.TryGetValue(path, out IndexedFile? found) && found.Type == typeof(T).Name)
+        {
+            HandleRecord.Add(found.Id);
+
+            return new AssetHandle<T>(found.Id);
+        }
+
+        if (found is not null)
+            return AssetHandle<T>.None;
 
         ulong id = GetRegisteredId(path);
 
@@ -1095,6 +1103,9 @@ public sealed class Assets : Disposable
         string typeName = typeof(T).Name;
         int importerVersion = reader?.Version ?? 0;
 
+        // The handles that the import reads and the assets that it finds: what the asset depends on.
+        HandleRecord handles = HandleRecord.Start();
+
         // The version of a file that did not change is known without reading it.
         long start = Metrics.AssetLoadDurations.Start();
         SourceVersions.Lookup lookup = _versions.Find(file.File, file.Settings, importerVersion);
@@ -1127,7 +1138,7 @@ public sealed class Assets : Disposable
             if (cached.Ok)
             {
                 start = Metrics.AssetLoadDurations.Start();
-                Made fromCache = await PreprocessAsync(id, version, cached.Value, cancel).ConfigureAwait(false);
+                Made fromCache = await PreprocessAsync(id, version, cached.Value, [], cancel).ConfigureAwait(false);
                 RecordPhase(start, typeName, "preprocess");
 
                 return fromCache;
@@ -1162,7 +1173,8 @@ public sealed class Assets : Disposable
         }
 
         start = Metrics.AssetLoadDurations.Start();
-        Made preprocessed = await PreprocessAsync(id, version, imported.Value, cancel).ConfigureAwait(false);
+        Made preprocessed = await PreprocessAsync(id, version, imported.Value, handles.Ids, cancel)
+            .ConfigureAwait(false);
         RecordPhase(start, typeName, "preprocess");
 
         return preprocessed;
@@ -1537,7 +1549,7 @@ public sealed class Assets : Disposable
             ulong cachedAt = GetGeneratedVersion(known, generator.Version);
             Result<TMade> cached = await _buildCache.ReadAsync(id, cachedAt, generator, cancel).ConfigureAwait(false);
             if (cached.Ok)
-                return await PreprocessAsync(id, cachedAt, cached.Value, cancel).ConfigureAwait(false);
+                return await PreprocessAsync(id, cachedAt, cached.Value, [], cancel).ConfigureAwait(false);
         }
 
         Result<T> loaded = await LoadAsync(source, id, null, cancel).ConfigureAwait(false);
@@ -1548,7 +1560,7 @@ public sealed class Assets : Disposable
         ulong version = GetGeneratedVersion(GetVersion(source), generator.Version);
         Result<TMade> written = await _buildCache.ReadAsync(id, version, generator, cancel).ConfigureAwait(false);
         if (written.Ok)
-            return await PreprocessAsync(id, version, written.Value, cancel).ConfigureAwait(false);
+            return await PreprocessAsync(id, version, written.Value, [], cancel).ConfigureAwait(false);
 
         long start = Metrics.AssetLoadDurations.Start();
         Result<TMade> made = generator.Generate(loaded.Value, name);
@@ -1558,7 +1570,7 @@ public sealed class Assets : Disposable
 
         KeepWriting(_buildCache.WriteAsync(id, version, made.Value, generator, CancellationToken.None));
 
-        return await PreprocessAsync(id, version, made.Value, cancel).ConfigureAwait(false);
+        return await PreprocessAsync(id, version, made.Value, [], cancel).ConfigureAwait(false);
     }
 
     // The bytes of the file of an asset that loads as a type, or why they could not be read.
@@ -1575,7 +1587,13 @@ public sealed class Assets : Disposable
     }
 
     // The asset and its handles, once each preprocessor of its type has run on it.
-    private async Task<Made> PreprocessAsync<T>(ulong id, ulong version, T asset, CancellationToken cancel)
+    private async Task<Made> PreprocessAsync<T>(
+        ulong id,
+        ulong version,
+        T asset,
+        ImmutableArray<ulong> handles,
+        CancellationToken cancel
+    )
         where T : IAsset<T>
     {
         // They only read the asset, so they run together.
@@ -1583,10 +1601,7 @@ public sealed class Assets : Disposable
         await Task.WhenAll(runs.Select(run => Task.Run(() => run(id, version, asset, cancel), cancel)))
             .ConfigureAwait(false);
 
-        HashSet<ulong> handles = [];
-        asset.AddHandles(handles);
-
-        return new Made(Result.Success<object>(asset), version, [.. handles]);
+        return new Made(Result.Success<object>(asset), version, handles);
     }
 
     // Loads each of files whose type Magic or a gem reads.

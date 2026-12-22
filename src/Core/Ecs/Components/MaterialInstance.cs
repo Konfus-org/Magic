@@ -18,10 +18,4 @@ public record struct MaterialInstance
     public AssetHandle<Material> Handle;
 
     public MaterialOverrides Overrides;
-
-    internal readonly void AddHandles(ISet<ulong> ids)
-    {
-        Handle.AddTo(ids);
-        Overrides.AddHandles(ids);
-    }
 }

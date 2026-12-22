@@ -50,14 +50,6 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
         return hash.ToHashCode();
     }
 
-    public readonly void AddHandles(ISet<ulong> ids)
-    {
-        foreach (ScriptSlot slot in this)
-        {
-            slot.Script.AddTo(ids);
-        }
-    }
-
     public readonly bool Has(AssetHandle<Script> script) => script != AssetHandle<Script>.None && Slot(script) >= 0;
 
     /// <summary>

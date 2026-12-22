@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Serialization;
+using Magic.Media.Pipeline;
 
 namespace Magic.Media;
 
@@ -8,9 +10,10 @@ namespace Magic.Media;
 /// </summary>
 /// <remarks>
 /// It holds only the id, so a component that holds one stays plain unmanaged data. The compiler checks the type: a
-/// texture's handle cannot go where a model's handle is necessary.
+/// texture's handle cannot go where a model's handle is necessary. A handle that an import reads from JSON makes the
+/// asset of the import depend on the asset that it names.
 /// </remarks>
-public readonly record struct AssetHandle<T>(ulong Id)
+public readonly record struct AssetHandle<T>(ulong Id) : IJsonOnDeserialized
     where T : IAsset<T>
 {
     /// <summary>
@@ -23,14 +26,5 @@ public readonly record struct AssetHandle<T>(ulong Id)
     )]
     public static AssetHandle<T> None => default;
 
-    /// <summary>
-    /// Adds its id to <paramref name="ids"/>, unless it is <see cref="None"/>: for
-    /// <see cref="IAsset{TSelf}.AddHandles"/>.
-    /// </summary>
-    public void AddTo(ISet<ulong> ids)
-    {
-        ArgumentNullException.ThrowIfNull(ids);
-        if (Id != 0)
-            ids.Add(Id);
-    }
+    void IJsonOnDeserialized.OnDeserialized() => HandleRecord.Add(Id);
 }
