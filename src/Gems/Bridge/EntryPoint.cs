@@ -1,15 +1,22 @@
-using Magic.Ecs.Components;
-using Magic.Graphics.Api;
-using Magic.Media;
-using Magic.Projects;
+using Magic.Utils;
 
 namespace Magic.Bridge;
 
-public sealed class EntryPoint(BridgeSettings settings, App app, Assets assets, IGraphicsApi gpu) : IGem, IDisposable
+/// <summary>
+/// The gem's object: the link to the owner, and the frames that it sends.
+/// </summary>
+public sealed class EntryPoint : Disposable
 {
-    public BridgeSettings Settings { get; } = settings;
+    internal EntryPoint(App app)
+    {
+        Link = new Link(app);
+        Track(Link);
+        Frames = new Frames(Link);
+        Track(Frames);
+        Link.Start();
+    }
 
-    public Renderer Renderer { get; } = new(settings, app, assets, gpu);
+    internal Link Link { get; }
 
-    public void Dispose() => Renderer.Dispose();
+    internal Frames Frames { get; }
 }

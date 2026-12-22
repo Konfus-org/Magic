@@ -105,6 +105,20 @@ folder, and a changed file loads at the next restart.
 - It reads the changes after the files are left alone for a short time, so a save or a copy of many files reads once.
 - A gem or a tool that changes files without a watch gives the full paths to `Assets.Reload`.
 
+### Bridge
+
+Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
+(`Wizard/docs/protocol/v1.md`). `tools/Wizard/engine.json` starts Magic for Wizard.
+
+- It speaks only when `--owner` names the app that holds the standard input and output. Then the terminal reads no
+  lines from the input and writes the results of commands to the standard error, so the output holds only messages.
+- It answers the handshake, sends the log as `log` notifications, and sends the picture of the window on the pixel
+  pipe that the owner names. A frame that the owner has not read yet makes it skip the next frames, so the render
+  loop never waits.
+- At the owner's `exit`, the process ends at once, as `exit --now` does: the end of a run can wait longer than the
+  owner allows for work that cannot stop, such as a shader compile, and it saves nothing. When the input ends, the
+  run ends as usual.
+
 ### CSharpScripting
 
 Makes the copies of the C# scripts of the entities. It needs ScriptStreamer, which runs them. To write a script:

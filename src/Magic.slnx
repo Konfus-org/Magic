@@ -26,6 +26,7 @@
     <Project Path="Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
     <Project Path="Gems/ScriptStreamer/ScriptStreamer.csproj" />
+    <Project Path="Gems/Bridge/Bridge.csproj" />
   </Folder>
   <Folder Name="/Gems/Rendering/">
     <Project Path="Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj" />

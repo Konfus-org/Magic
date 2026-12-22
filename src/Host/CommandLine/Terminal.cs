@@ -42,6 +42,12 @@ internal static class Terminal
     public static IProgress<LoadProgress> Progress { get; } = new Bar();
 
     /// <summary>
+    /// Whether an owner holds the standard input and output (<see cref="App.Owner"/>). The terminal then reads no lines
+    /// and writes the results to standard error.
+    /// </summary>
+    public static bool IsOwned { get; set; }
+
+    /// <summary>
     /// The lines that a person typed or that were piped in. The first use starts the reader and greets a person.
     /// </summary>
     public static ChannelReader<string> Typed => _typed.Value;
@@ -65,6 +71,13 @@ internal static class Terminal
     /// </remarks>
     public static void WriteResult(string line)
     {
+        if (IsOwned)
+        {
+            Console.Error.WriteLine(line);
+
+            return;
+        }
+
         if (Console.IsErrorRedirected)
         {
             Console.Out.WriteLine(line);

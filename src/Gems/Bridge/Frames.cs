@@ -1,0 +1,135 @@
+using System.Buffers.Binary;
+using System.Drawing;
+using System.IO;
+using System.IO.Pipes;
+using Magic.Debugging;
+using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Output;
+using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
+using Magic.Media;
+using Magic.Threading;
+using Magic.Utils;
+
+namespace Magic.Bridge;
+
+/// <summary>
+/// What the frames take for each view: the view, and its newest picture.
+/// </summary>
+public readonly record struct FrameInput(RenderView View, Picture Picture);
+
+/// <summary>
+/// Sends the picture of the window to the owner on the pipe that it named, as protocol v1's <c>pixels</c> transport:
+/// the width and the height as little-endian 32-bit integers, then the pixels in RGBA, 8 bits a channel in sRGB, top
+/// row first.
+/// </summary>
+/// <remarks>
+/// It sends the first view of the window in a frame. While a frame is on its way, it skips the frames after it, so
+/// the render loop never waits for the owner.
+/// </remarks>
+internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
+{
+    private const int HeaderBytes = 8;
+
+    private static readonly ResourceHandle<GpuTexture> _copyHandle = new("Bridge frame");
+    private static readonly ResourceHandle<GpuBuffer> _readbackHandle = new("Bridge readback");
+
+    private readonly CancellationTokenSource _stopping = new();
+    private NamedPipeClientStream? _pipe;
+    private int _isBusy;
+    private uint? _lastFrame;
+    private byte[] _message = [];
+
+    public void Render(in RenderFrame frame, RenderGraph graph, in FrameInput input)
+    {
+        // A capture view, such as a face of a probe, or a view into a render texture, is not the window.
+        RenderView view = input.View;
+        if (link.Pipe is not { } name || view.CaptureOf is not null || !view.RenderTexture.IsNone)
+            return;
+
+        if (_lastFrame == frame.Index)
+            return;
+
+        _lastFrame = frame.Index;
+        Size size = view.OutputSize;
+        GpuTexture copy = graph.GetTexture(
+            frame,
+            new TextureDescription(
+                _copyHandle,
+                size.Width,
+                size.Height,
+                GpuFormat.R8G8B8A8Srgb,
+                TextureUsages.ColorTarget | TextureUsages.CopySource | TextureUsages.CopyDestination
+            )
+        );
+        GpuBuffer readback = graph.GetBuffer(
+            frame,
+            new BufferDescription(_readbackHandle, (long)size.Width * size.Height * 4, BufferUsages.Readback)
+        );
+        if (frame.LacksResource || Interlocked.CompareExchange(ref _isBusy, 1, 0) != 0)
+            return;
+
+        // The picture for the display when a gem made one, else the light, which the 8-bit copy clamps.
+        GpuTexture picture = input.Picture.Display ?? input.Picture.Hdr;
+        graph.Blit(picture, copy, new Rectangle(Point.Empty, size), TextureFilter.Linear, RenderStage.Cover);
+        graph.ReadBack(copy, readback, RenderStage.Cover);
+        SendAsync(graph, name, readback, size).FireAndForget();
+    }
+
+    protected override void OnDispose()
+    {
+        _stopping.Cancel();
+        _pipe?.Dispose();
+        _stopping.Dispose();
+    }
+
+    // Sends the frame once the GPU has drawn it, and connects to the pipe first when it is not yet connected.
+    private async Task SendAsync(RenderGraph graph, string name, GpuBuffer readback, Size size)
+    {
+        CancellationToken stopping = _stopping.Token;
+        try
+        {
+            int pixelBytes = size.Width * size.Height * 4;
+            Result<ReadOnlyMemory<byte>> pixels = await graph
+                .ReadBackAsync(readback, 0, pixelBytes, stopping)
+                .ConfigureAwait(false);
+            if (!pixels.Ok)
+            {
+                Log.Warn($"A frame for the owner could not be read back: {pixels.Error}");
+
+                return;
+            }
+
+            if (_pipe is null)
+            {
+                NamedPipeClientStream pipe = new(".", name, PipeDirection.Out, PipeOptions.Asynchronous);
+                await pipe.ConnectAsync(stopping).ConfigureAwait(false);
+                _pipe = pipe;
+            }
+
+            if (_message.Length != HeaderBytes + pixelBytes)
+                _message = new byte[HeaderBytes + pixelBytes];
+
+            BinaryPrimitives.WriteInt32LittleEndian(_message, size.Width);
+            BinaryPrimitives.WriteInt32LittleEndian(_message.AsSpan(4), size.Height);
+            pixels.Value.Span.CopyTo(_message.AsSpan(HeaderBytes));
+            await _pipe.WriteAsync(_message, stopping).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            // The owner closed the pipe. The next frame connects again.
+            if (_pipe is { } closed)
+                await closed.DisposeAsync().ConfigureAwait(false);
+            _pipe = null;
+        }
+        catch (OperationCanceledException)
+        {
+            // The gem ends.
+        }
+        finally
+        {
+            Volatile.Write(ref _isBusy, 0);
+        }
+    }
+}

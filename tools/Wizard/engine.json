@@ -1,0 +1,7 @@
+{
+  // Magic, built in Debug, for Wizard: start Wizard with --engine and this file, and --project with a .magic file that
+  // lists the Bridge gem. Magic runs without its own window, and the Bridge gem sends its frames to Wizard.
+  "name": "Magic",
+  "executable": "../../Build/bin/Debug/Magic",
+  "arguments": ["open", "{project}", "--owner", "Wizard", "--headless", "true"]
+}

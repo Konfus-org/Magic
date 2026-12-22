@@ -146,9 +146,8 @@ internal static class Program
                 return (1, null);
             }
 
-            // Only the command line gives the owner, so Magic watches it from the first run to the end.
-            if (app.Owner is { } owner)
-                AppOwnerLink.WatchAsync(app, owner).FireAndForget();
+            // Only the command line gives the owner, which holds the input and the output to the end.
+            Terminal.IsOwned = app.Owner is not null;
         }
 
         if (debug.IsErrorFatal && Log.ErrorCount > 0)

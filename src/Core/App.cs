@@ -228,8 +228,11 @@ public sealed class App : Disposable
 }
 
 /// <summary>
-/// The app that started Magic and keeps it running, for example an editor. Magic exits when the owner stops sending.
+/// The app that started Magic and holds its standard input and output, for example an editor.
 /// </summary>
+/// <remarks>
+/// The terminal then neither reads the input nor writes results to the output, so a gem such as Bridge can speak to
+/// the owner on them.
+/// </remarks>
 /// <param name="Name">The name of the owner, which the log shows.</param>
-/// <param name="Port">The port on this computer that the owner listens on. A gem can connect to it.</param>
-public sealed record AppOwner(string Name, int Port);
+public sealed record AppOwner(string Name);

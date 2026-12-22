@@ -1,5 +1,4 @@
 using System.CommandLine;
-using System.Globalization;
 using Magic.CommandLine.Commands;
 using Magic.Debugging;
 using Magic.Events;
@@ -58,10 +57,10 @@ internal sealed class Cli
             Subcommands = { NewCommand.Create(), _query },
             Options =
             {
-                CreateOption<string[]>(
+                CreateOption<string>(
                     "--owner",
-                    "Run for an app on this computer, as --owner Wizard 1234, and exit when it stops sending",
-                    values => app.Owner = ParseOwner(values)
+                    "Run for an app that holds the standard input and output, as --owner Wizard",
+                    name => app.Owner = new AppOwner(name)
                 ),
                 CreateOption<bool>("--headless", "Run without a GUI (headless mode)", value => app.IsHeadless = value),
                 CreateOption<Log.Level>(
@@ -147,23 +146,6 @@ internal sealed class Cli
 
             return option;
         }
-
-        // An owner is a name and a port, as --owner Wizard 5211.
-        static AppOwner? ParseOwner(string[] values)
-        {
-            if (
-                values.Length == 2
-                && int.TryParse(values[1], CultureInfo.InvariantCulture, out int port)
-                && port is > 0 and <= ushort.MaxValue
-            )
-                return new AppOwner(values[0], port);
-
-            Log.Error(
-                $"--owner {string.Join(' ', values)} was not set: give a name and a port, as --owner Wizard 1234."
-            );
-
-            return null;
-        }
     }
 
     /// <summary>
@@ -181,7 +163,8 @@ internal sealed class Cli
         if (Commands.IsRunning)
             return;
 
-        if (Terminal.Typed.TryRead(out string? line))
+        // The owner's messages come on the input, so the terminal reads no lines from it.
+        if (!Terminal.IsOwned && Terminal.Typed.TryRead(out string? line))
         {
             Result ran = Commands.Execute(line);
             if (!ran.Ok)
