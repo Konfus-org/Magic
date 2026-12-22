@@ -111,8 +111,8 @@ folder, and a changed file loads at the next restart.
 - It reads the changes after the files are left alone for a short time, so a save or a copy of many files reads once.
 - A gem or a tool that changes files without a watch gives the full paths to `Assets.Reload`.
 - Each changed asset gets `AssetChanged`, also one that nothing on the CPU holds, such as a texture that only the GPU
-  holds. The GPU loads its textures and materials again by id. A changed shader file compiles each shader again,
-  because a shader holds the modules that it imports. What is on the GPU stays in use until the new one is ready, and
+  holds. The GPU loads its textures and materials again by id. A changed shader file compiles again the shaders
+  that are made from it, also through an import. What is on the GPU stays in use until the new one is ready, and
   when the new one fails, so a shader with an error does not stop the picture.
 
 ### Bridge
@@ -152,7 +152,7 @@ Makes the copies of the C# scripts of the entities. It needs ScriptStreamer, whi
 
 1. Write a class that implements `IBehavior`, or `ISystem` for work over many entities. Give the file the name of the
    class.
-2. In the `Gem.Register` of the code that holds it, declare the class with `gem.Script<T>()`. A published game cannot
+2. In the `Registration.Register` of the code that holds it, declare the class with `gem.Script<T>()`. A published game cannot
    find a class by its name.
 3. Add the class to the `[JsonSerializable]` list of its assembly, so a save and a prefab can hold its values.
 4. Give the file a `.meta` file with an id and `"type": "Script"`.
@@ -185,13 +185,12 @@ Sends each line of the log to an attached debugger, such as the Output window of
 
 ### FileLog
 
-Writes the log of the process to `Logs/<start time>_<process id>.log` beside Magic, and gives `Assert` the folder for
-a crash file.
+Writes the log of the process to `Logs/<start time>_<process id>.log` beside Magic.
 
 - The file starts with the lines from before the gem was made: the log keeps the last lines, and a gem's sink gets
   the lines that it did not get yet.
 - Each run of the process writes on in the same file, because the name comes from the start of the process.
-- Without it, a run has no log file, and a crash goes to standard error.
+- Without it, a run has no log file. A crash file goes to `Logs/` with or without it.
 
 ### DomainImporter
 

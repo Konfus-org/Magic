@@ -36,7 +36,6 @@ internal sealed class Frames(App app) : Disposable, IRenderFrom<FrameInput>
     private static readonly ResourceHandle<GpuBuffer> _readbackHandle = new("Bridge readback");
 
     private readonly CancellationTokenSource _stopping = new();
-    private int _isBusy;
     private uint? _lastFrame;
     private byte[] _message = [];
 
@@ -70,14 +69,15 @@ internal sealed class Frames(App app) : Disposable, IRenderFrom<FrameInput>
             frame,
             new BufferDescription(_readbackHandle, (long)size.Width * size.Height * 4, BufferUsages.Readback)
         );
-        if (frame.LacksResource || Interlocked.CompareExchange(ref _isBusy, 1, 0) != 0)
+        if (frame.LacksResource || !owner.FrameSent.IsCompleted)
             return;
 
         // The picture for the display when a gem made one, else the light, which the 8-bit copy clamps.
         GpuTexture picture = input.Picture.Display ?? input.Picture.Hdr;
         graph.Blit(picture, copy, new Rectangle(Point.Empty, size), TextureFilter.Linear, RenderStage.Cover);
         graph.ReadBack(copy, readback, RenderStage.Cover);
-        SendAsync(graph, owner, name, readback, size).FireAndForget();
+        owner.FrameSent = SendAsync(graph, owner, name, readback, size);
+        owner.FrameSent.FireAndForget();
     }
 
     protected override void OnDispose()
@@ -117,7 +117,9 @@ internal sealed class Frames(App app) : Disposable, IRenderFrom<FrameInput>
             BinaryPrimitives.WriteInt32LittleEndian(_message, size.Width);
             BinaryPrimitives.WriteInt32LittleEndian(_message.AsSpan(4), size.Height);
             pixels.Value.Span.CopyTo(_message.AsSpan(HeaderBytes));
-            await pipe.WriteAsync(_message, stopping).ConfigureAwait(false);
+
+            // A write that started is not stopped: a part of a frame would put the owner's reads out of step.
+            await pipe.WriteAsync(_message).ConfigureAwait(false);
         }
         catch (IOException)
         {
@@ -129,10 +131,6 @@ internal sealed class Frames(App app) : Disposable, IRenderFrom<FrameInput>
         catch (OperationCanceledException)
         {
             // The gem ends.
-        }
-        finally
-        {
-            Volatile.Write(ref _isBusy, 0);
         }
     }
 }

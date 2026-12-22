@@ -126,7 +126,8 @@ public static class Log
     /// <para>
     /// The log keeps the lines from the start of the process until the gems of the first run are made, and from the
     /// end of the gems of a run until those of the next run are made. A sink that registers in that time gets the kept
-    /// lines first, so the sink of a gem misses no line of the process, and gets no line two times after a restart.
+    /// lines first, so the sink of a gem has the lines from before it was made, and gets no line two times after a
+    /// restart. A sink that ends before the other gems of its run misses what they log as they end.
     /// </para>
     /// <para>
     /// Disposal waits until the sink has each line logged before, so the sink can close after it. Do not dispose the

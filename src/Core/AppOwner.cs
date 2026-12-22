@@ -22,6 +22,7 @@ public sealed class AppOwner(string name)
     private volatile bool _isStopping;
     private volatile string? _framePipe;
     private volatile Stream? _frames;
+    private volatile Task _frameSent = Task.CompletedTask;
 
     /// <summary>
     /// The name of the owner, which the log shows.
@@ -63,5 +64,15 @@ public sealed class AppOwner(string name)
     {
         get => _frames;
         set => _frames = value;
+    }
+
+    /// <summary>
+    /// The send of the newest frame on <see cref="Frames"/>, which the next frame waits for. A send that started goes
+    /// on when its run ends, so that the connection never holds a part of a frame.
+    /// </summary>
+    public Task FrameSent
+    {
+        get => _frameSent;
+        set => _frameSent = value;
     }
 }

@@ -54,8 +54,8 @@ internal sealed class GpuResourceCache<TSource, T> : IGpuCache
     public int Version { get; private set; }
 
     /// <summary>
-    /// Counts the assets that were replaced on the GPU, as each loaded again: what was made from an old value, such as
-    /// a heap id in a material's row, is made again.
+    /// Counts the assets that were replaced on the GPU, or came onto it after they failed, as each loaded again: what
+    /// was made from the old value or from the failure, such as a heap id in a material's row, is made again.
     /// </summary>
     public int Replaced { get; private set; }
 
@@ -180,10 +180,10 @@ internal sealed class GpuResourceCache<TSource, T> : IGpuCache
             }
 
             if (entry is { State: GpuState.Ready, Value: { } replaced })
-            {
                 _upload.Free(id, replaced);
+
+            if (entry.State != GpuState.Loading && made.State == GpuState.Ready)
                 Replaced++;
-            }
 
             kept = kept with { State = made.State, Value = made.Value };
             Version++;

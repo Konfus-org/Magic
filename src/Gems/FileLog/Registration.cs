@@ -4,7 +4,7 @@ using Magic.Projects;
 namespace Magic.FileLog;
 
 /// <summary>
-/// The gem that writes the log of the process to a file, and gives the crash file its folder.
+/// The gem that writes the log of the process to a file.
 /// </summary>
 public static class Registration
 {

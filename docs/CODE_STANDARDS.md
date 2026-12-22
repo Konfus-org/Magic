@@ -95,7 +95,7 @@ things:
 - A gem that keeps something for each entity compares what it holds with the entities each frame. It adds what came
   and drops what went, as the renderer does. A gem can also need to do work when the world is replaced: drop what it
   built up, make ready what comes, or settle what it draws of the new world. Such a gem has a part that implements
-  `IHookIntoDomainLoading`, and registers it with `HookIntoDomainLoading`. The world awaits that part while the
+  `IHookIntoDomainLoading`, and gives it with `Provides`. The world awaits that part while the
   loading screen or the cover shows.
 - `Program` is the frame loop and the entry point of a run: start there to read the order of a frame. What a run
   makes is new for that run. A restart keeps only the world and the settings of the gems.
@@ -179,7 +179,7 @@ things:
   or filter with `when`.
 - A log line says what happened and to what, once. Anything that repeats every frame is `Log.Verbose` or a metric.
 - `Assert` is for impossible state and ends the process with a crash file, or with the crash on standard error when
-  no gem gives it a folder.
+  the file cannot be written.
 - No null-forgiving `!` (MG0002). It and every nullable warning fail the build. Do not make a value nullable when it is
   always there: pass it in, make it `required`, or group the optional parts into one object.
 - Handle a missing value where you read it, with a guard clause, `is not { } value`, `??` or a `throw` that says what
