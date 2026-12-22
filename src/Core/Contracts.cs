@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Gpu;
@@ -72,7 +71,6 @@ namespace Magic;
 [JsonSerializable(typeof(TextureImport))]
 [JsonSerializable(typeof(ModelImport))]
 [JsonSerializable(typeof(FontImport))]
-[JsonSerializable(typeof(DebugSettings))]
 [JsonSerializable(typeof(DebugViews))]
 [JsonSerializable(typeof(OutputSettings))]
 [JsonSerializable(typeof(TextureSettings))]

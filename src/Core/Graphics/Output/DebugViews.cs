@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using Magic.Debugging;
 using Magic.Graphics.Steps;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.Graphics.Output;
@@ -21,7 +20,7 @@ namespace Magic.Graphics.Output;
 /// The game thread writes it, and the render thread reads it at the start of each frame.
 /// </para>
 /// </remarks>
-public sealed class DebugViews : ISettings<DebugViews>
+public sealed class DebugViews
 {
     /// <summary>
     /// The key that <see cref="Shown"/> has while no view shows: the finished picture.
@@ -36,9 +35,6 @@ public sealed class DebugViews : ISettings<DebugViews>
     private volatile DebugView? _shown;
 
     internal DebugViews() { }
-
-    /// <inheritdoc/>
-    public static SettingsKeys Keys { get; } = new("DebugViews");
 
     /// <summary>
     /// Each registered view, in the order of registration.

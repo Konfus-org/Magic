@@ -16,7 +16,7 @@ namespace Magic.DeferredRendering;
 /// and a rect light faces the +Z of its entity. A rect light casts a shadow, which Bevy's does not: that part of its
 /// row is Magic's own.
 /// </remarks>
-internal sealed class LightRows(DeferredRenderingSettings settings)
+internal sealed class LightRows(LightShadowSettings settings)
 {
     // Bevy's PointLight::DEFAULT_SHADOW_DEPTH_BIAS and DEFAULT_SHADOW_NORMAL_BIAS.
     private const float PointShadowDepthBias = 0.08f;

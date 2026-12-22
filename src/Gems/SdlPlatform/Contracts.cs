@@ -8,5 +8,6 @@ namespace Magic.SdlPlatform;
 /// </summary>
 [JsonSourceGenerationOptions(IncludeFields = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(SdlPlatformSettings))]
+[JsonSerializable(typeof(InputSettings))]
 [JsonSerializable(typeof(IWindow))]
 internal sealed partial class Contracts : JsonSerializerContext;

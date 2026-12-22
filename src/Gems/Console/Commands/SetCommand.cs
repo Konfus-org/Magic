@@ -63,7 +63,7 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
         // A setting for its key, or a member of its value: the words read as the type it is declared as.
         if (SettingPaths.Find(settings, what) is { } found)
         {
-            Result set = SettingPaths.Write(settings, found.Property, found.Members, values);
+            Result set = SettingPaths.Write(found.Property, found.Members, values);
             if (set.Ok)
                 Log.Info($"Set {what} to {string.Join(' ', values)}.");
             else

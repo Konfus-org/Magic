@@ -201,8 +201,8 @@ internal sealed class Gems : Disposable
                     gem.Name,
                     _ =>
                     {
-                        ISettings made = stored.Create(settings);
-                        Track(stored.Register(settings, made));
+                        (object made, Subscription registered) = stored.Register(settings);
+                        Track(registered);
 
                         return made;
                     }

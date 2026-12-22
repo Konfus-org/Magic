@@ -117,14 +117,13 @@ things:
 - `Dispose` frees what the gem started, when none of its work still runs on a worker.
 - A gem's csproj states its `Description`, `Version` and `Authors`. Nothing else does.
 - A value that a player, game or developer would tune is a member of its gem's settings. It is never a const, a
-  `#if DEBUG` choice, a toggle on a key or a console string. The settings are a `sealed class` that implements
-  `ISettings<T>`, with settable properties, and a default and a doc comment for each property. Its static `Keys` give
-  the category, the properties that require a restart and those that are not saved, so that each registration of the
-  type has the same keys. `Register` provides them with `Settings(GemJson.Default.GemSettings)`: the generated contract
-  is the declaration, so a type that the JSON context does not list does not compile. `EntryPoint` takes the settings in its constructor, exports them as a public property,
-  and gives them to the parts that read them. Core changes a member on that same object. Game code takes the settings
-  class of the gem, or gets it from `Settings` by type, and sets its properties. The console and tools use the key,
-  as `Rendering.DetailTolerance`.
+  `#if DEBUG` choice, a toggle on a key or a console string. The settings are a `sealed class` with settable
+  properties, and a default and a doc comment for each property. `[Restart]` marks a property that the gem reads only
+  when it is made, and `[NotSaved]` marks one that the settings file does not keep. `Register` provides the settings
+  and gives the category of their keys, with `Settings(Contracts.Default.GemSettings, "Category")`: the generated
+  contract is the declaration, so a type that the JSON context does not list does not compile. A part takes the
+  settings in its constructor. Core changes a member on that same object. Game code takes the settings class of the
+  gem from the services, and sets its properties. The console and tools use the key, as `Rendering.DetailTolerance`.
 - The category of a setting is its subject, not its gem: `Rendering`, `Window`, `Input`, `World` or `Debug`. A
   group of settings about one feature has a category under its subject, as `Rendering.Shadows`, and a property does
   not repeat the words of its category.

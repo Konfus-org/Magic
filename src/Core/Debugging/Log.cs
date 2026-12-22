@@ -46,6 +46,11 @@ public static class Log
     public static Level MinLevel { get; set; } = Level.Info;
 
     /// <summary>
+    /// Whether the process exits with code 2 once an error is logged, as <c>--fail-on-error</c> asks.
+    /// </summary>
+    public static bool IsErrorFatal { get; set; }
+
+    /// <summary>
     /// How many errors were logged, at any level of <see cref="MinLevel"/>.
     /// </summary>
     public static int ErrorCount => Volatile.Read(ref _errorCount);

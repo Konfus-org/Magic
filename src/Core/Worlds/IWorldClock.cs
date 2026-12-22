@@ -1,11 +1,9 @@
-using Magic.Projects;
-
 namespace Magic.Worlds;
 
 /// <summary>
 /// What the console sets and reads of the time of the world, under the path <c>World</c>.
 /// </summary>
-internal interface IWorldClock : ISettings
+internal interface IWorldClock
 {
     /// <summary>
     /// Whether the time of the world stands still, with no fixed steps, from the next frame.

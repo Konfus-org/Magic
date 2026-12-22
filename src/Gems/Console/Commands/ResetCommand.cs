@@ -35,7 +35,7 @@ internal sealed class ResetCommand(Settings settings)
     {
         if (settings.Find(named) is { } one)
         {
-            Result reset = settings.Reset(one);
+            Result reset = one.Reset();
             if (reset.Ok)
                 Log.Info($"Reset {one.Key} to {ValueText.Format(one.Value ?? "null")}.");
             else
@@ -53,7 +53,7 @@ internal sealed class ResetCommand(Settings settings)
             return;
         }
 
-        int count = found.Count(property => settings.Reset(property).Ok);
+        int count = found.Count(property => property.Reset().Ok);
         Log.Info($"Reset {count} of the {found.Length} settings of {named}.");
     }
 }

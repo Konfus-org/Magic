@@ -9,8 +9,8 @@ namespace Magic.VulkanGraphics;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.VulkanGraphicsSettings)
-            .Settings(Contracts.Default.ValidationSettings)
+        gem.Settings(Contracts.Default.VulkanGraphicsSettings, "Rendering")
+            .Settings(Contracts.Default.ValidationSettings, "Rendering.Validation")
             .Provides(static services => new GraphicsApi(
                 services.Get<VulkanGraphicsSettings>(),
                 services.Get<ValidationSettings>(),

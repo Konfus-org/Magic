@@ -16,13 +16,11 @@ public static class Registration
             gem.DebugView(_ => view);
         }
 
-        gem.Settings(Contracts.Default.DeferredRenderingSettings)
+        gem.Settings(Contracts.Default.DeferredRenderingSettings, "Rendering")
+            .Settings(Contracts.Default.LightShadowSettings, "Rendering.Shadows")
             .Asset<LookupTable>()
             .Provides(static _ => new Importer())
-            .Provides(static services => new Renderer(
-                services.Get<DeferredRenderingSettings>(),
-                services.Get<Assets>()
-            ))
+            .Provides(static services => new Renderer(services.Get<LightShadowSettings>(), services.Get<Assets>()))
             .Provides(static services => new Culling.Renderer(
                 services.Get<DeferredRenderingSettings>(),
                 services.Get<Assets>()

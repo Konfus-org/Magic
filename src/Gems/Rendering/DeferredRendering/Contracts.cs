@@ -7,5 +7,6 @@ namespace Magic.DeferredRendering;
 /// </summary>
 [JsonSourceGenerationOptions(IncludeFields = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(DeferredRenderingSettings))]
+[JsonSerializable(typeof(LightShadowSettings))]
 [JsonSerializable(typeof(LookupTable))]
 internal sealed partial class Contracts : JsonSerializerContext;

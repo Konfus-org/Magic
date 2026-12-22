@@ -68,10 +68,10 @@ gem.EntryPoint(static services => new EntryPoint(services.Get<App>())).Command(s
   when at most one of them has an action: the one with the action takes the subcommands of the other. So the
   console's `save settings` joins the SaveFiles gem's `save`.
 
-To let `set` and `query` reach the properties of a part, have the part implement `ISettings`, and name it in
-`Register` with `Settings(made => made.Part, GemJson.Default.Part, new("Category"))` on what `gem.EntryPoint` returns.
-The values of such a part are not saved. A value that the user keeps is a setting, in a settings class with its keys,
-that `Register` provides with `gem.Settings(GemJson.Default.GemSettings)`.
+To let `set` and `query` reach the properties of a part, name the part in `Register` with
+`gem.Settings(static services => services.Get<Part>(), Contracts.Default.Part, "Category")`. The values of such a part
+are not saved. A value that the user keeps is a setting, in a settings class, that `Register` provides with
+`gem.Settings(Contracts.Default.GemSettings, "Category")`.
 
 ## Native libraries
 

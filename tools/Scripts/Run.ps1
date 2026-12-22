@@ -31,6 +31,10 @@ The longest the run may last, in seconds: a ceiling, not a wait. A run still goi
 Settings that the run starts with, as `Category.Member=value`, such as `Rendering.Validation.Sync=true`. Magic gets them
 with `--configure`.
 
+.PARAMETER Verbosity
+The lowest level that the log prints: Verbose, Info, Warn, Error or Critical. Left out, the log prints from Info. Magic
+gets it with `--verbosity`.
+
 .PARAMETER Display
 The display that the window opens on, by its place in SDL's list of displays, where the main display is first. The
 default, 1, is the display after the main one, so that the run does not cover the user's work. With one display, the
@@ -54,6 +58,8 @@ param(
     [string[]] $Commands = @(),
     [switch] $Headless,
     [string[]] $Configure = @(),
+    [ValidateSet('Verbose', 'Info', 'Warn', 'Error', 'Critical')]
+    [string] $Verbosity,
     [ValidateRange(1, [int]::MaxValue)]
     [int] $Seconds = 600,
     [ValidateRange(0, [int]::MaxValue)]
@@ -93,6 +99,7 @@ if ($Headless) {
     $Configure += "Window.Display=$Display"
     $env:SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0'
 }
+if ($Verbosity) { $arguments += @('--verbosity', $Verbosity) }
 if ($Configure.Count -gt 0) { $arguments += @('--configure') + ($Configure | ForEach-Object { "`"$_`"" }) }
 
 # Magic runs with its console lines, its output and its log in files, so a run still going after -Seconds can be

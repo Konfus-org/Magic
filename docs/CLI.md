@@ -7,8 +7,8 @@ commands of the run. This doc gives only what the help does not.
 
 ## Supported Commands and Options
 
-A typed option can omit the `--` at its start. The console runs one command at a time, so a command after a load or
-a bake runs when that work ended.
+The console runs one command at a time, so a command after a load or a bake runs when that work ended. The options of
+the command line, such as `--headless`, apply to the process: a run does not take them.
 
 ### Entities and assets
 
@@ -23,8 +23,8 @@ a bake runs when that work ended.
 - `import` gives a file its `.meta`, with the next free id in the folder that it goes in. Thus the ids of a project,
   of a gem and of Magic stay apart. A file that has a `.meta` keeps its id.
 - `flush` forgets what the renderers keep from the frames before, and frees the memory that the run does not use.
-- `open <path>` and `headless false` restart the run. `restart` restarts it on the code that is built now, and keeps
-  the world.
+- `open <path>` restarts the run on that project. `restart` restarts it on the code that is built now, and keeps the
+  world.
 
 ### Settings
 

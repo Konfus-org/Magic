@@ -60,9 +60,9 @@ internal static class Registration
             .Asset<Script>()
             .Asset(new ShaderFile())
             .Asset<Texture>()
-            .Settings(Contracts.Default.ViewSettings)
-            .Settings(Contracts.Default.UpscalingSettings)
-            .Settings(Contracts.Default.OutputSettings)
-            .Settings(Contracts.Default.TextureSettings)
-            .Settings(static services => services.Get<DebugViews>(), Contracts.Default.DebugViews, DebugViews.Keys);
+            .Settings(Contracts.Default.ViewSettings, "Rendering")
+            .Settings(Contracts.Default.UpscalingSettings, "Rendering.Upscaling")
+            .Settings(Contracts.Default.OutputSettings, "Rendering.Output")
+            .Settings(Contracts.Default.TextureSettings, "Rendering.Textures")
+            .Settings(static services => services.Get<DebugViews>(), Contracts.Default.DebugViews, "DebugViews");
 }

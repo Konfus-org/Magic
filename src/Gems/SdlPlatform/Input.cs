@@ -51,7 +51,9 @@ public sealed class Input : Disposable, IInput
 
     private readonly SdlWindow _sdl;
 
-    private readonly SdlPlatformSettings _settings;
+    private readonly SdlPlatformSettings _windowSettings;
+
+    private readonly InputSettings _settings;
 
     private readonly App _app;
 
@@ -69,9 +71,16 @@ public sealed class Input : Disposable, IInput
     /// </summary>
     private readonly Dictionary<uint, nint> _gamepads = [];
 
-    internal unsafe Input(SdlWindow sdl, SdlPlatformSettings settings, App app, World world)
+    internal unsafe Input(
+        SdlWindow sdl,
+        SdlPlatformSettings windowSettings,
+        InputSettings settings,
+        App app,
+        World world
+    )
     {
         _sdl = sdl;
+        _windowSettings = windowSettings;
         _settings = settings;
         _app = app;
         _world = world;
@@ -257,7 +266,7 @@ public sealed class Input : Disposable, IInput
                     _sdl.IsFocused = (SDL_EventType)sdlEvent.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
 
                     // PROTO: coming back resumes a world the game had paused itself, until a game's menu owns the pause.
-                    if (_settings.IsPausedWhenUnfocused)
+                    if (_windowSettings.IsPausedWhenUnfocused)
                         _world.IsPaused = !_sdl.IsFocused;
 
                     break;

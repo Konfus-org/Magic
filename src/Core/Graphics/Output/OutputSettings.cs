@@ -3,22 +3,18 @@ using System.Linq;
 using System.Numerics;
 using Magic.Debugging;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.Graphics.Output;
 
 /// <summary>
 /// The colours of the picture as the window shows it, which the renderer reads. Game thread.
 /// </summary>
-public sealed class OutputSettings : ISettings<OutputSettings>
+public sealed class OutputSettings
 {
     /// <summary>
     /// The most colours that a palette holds.
     /// </summary>
     public const int MaxPaletteColors = PaletteColors.Capacity;
-
-    /// <inheritdoc/>
-    public static SettingsKeys Keys { get; } = new("Rendering.Output");
 
     /// <summary>
     /// The bits of each of red, green and blue, 1 to 8. Under 8, the colours show bands. A value out of the range

@@ -42,7 +42,7 @@ public sealed class Renderer
 
     private readonly TargetLists _targetLists = new();
 
-    internal Renderer(DeferredRenderingSettings settings, Assets assets)
+    internal Renderer(LightShadowSettings settings, Assets assets)
     {
         _roomLight = new RoomLight(assets);
         _lightRows = new LightRows(settings);

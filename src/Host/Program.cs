@@ -78,6 +78,11 @@ internal static class Program
     /// </summary>
     private static uint _takenFrame;
 
+    /// <summary>
+    /// Whether an error was logged under --fail-on-error, which ends the process.
+    /// </summary>
+    private static bool HasFatalError => Log.IsErrorFatal && Log.ErrorCount > 0;
+
     private static int Main(string[] commandLine)
     {
         // An exception nothing caught, on any thread, crashes, leaving a crash file.
@@ -85,33 +90,39 @@ internal static class Program
 
         using IDisposable loadRecording = MetricsLog.RecordLoads();
 
-        // What outlasts a run: the app, which the commands set, the debug settings, and the world as the last run saved
-        // it. The console reads and sets the debug settings, which last as the process does.
+        // What outlasts a run: the app, which the command line and the commands set, the settings, and the world as the
+        // last run saved it.
         using App app = new();
         using Subscription terminal = Terminal.Start();
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
-        DebugSettings debug = new();
-        Settings settings = new(app, new FileSystem());
-        using Subscription debugSettings = settings.Register(debug, Contracts.Default.DebugSettings);
-        Task<Result<byte[]>>? worldRestorePoint = null;
-        string[]? launchCommands = commandLine;
+        FileSystem files = new();
+        Settings settings = new(app, files);
+        Result read = Config.Read(commandLine, app, settings, files);
+        if (!read.Ok)
+        {
+            Log.Critical($"Couldn't run the command line: {read.Error}");
 
-        // The runs, each all new: a typed command that asks for another project or mode, or a restart that the user or
-        // the owner asks for, ends the run, and the next run starts new. The exit code is 0 for a clean exit; 1 for a
-        // bad command line, a job that failed or a project that does not open; and 2 at the first error under
+            return 1;
+        }
+
+        // Only the command line gives the owner, which holds the input and the output to the end.
+        Terminal.IsOwned = app.Owner is not null;
+        Task<Result<byte[]>>? worldRestorePoint = null;
+
+        // The runs, each all new: a typed command that asks for another project, or a restart that the user or the
+        // owner asks for, ends the run, and the next run starts new. The exit code is 0 for a clean exit; 1 for a bad
+        // command line, a job that failed or a project that does not open; and 2 at the first error under
         // --fail-on-error.
         while (true)
         {
-            (int? exitCode, worldRestorePoint) = Run(app, debug, settings, launchCommands, worldRestorePoint);
+            (int? exitCode, worldRestorePoint) = Run(app, settings, worldRestorePoint);
             if (exitCode is { } code)
                 return code;
-
-            launchCommands = null;
         }
     }
 
     /// <summary>
-    /// One run, all new: the command line first when it is given, then the project until its run ends.
+    /// One run, all new: the project that the app holds, until its run ends.
     /// </summary>
     /// <remarks>
     /// It returns the process's exit code, or null and the world as this run saved it when the next run must start.
@@ -120,33 +131,11 @@ internal static class Program
     /// </remarks>
     private static (int? ExitCode, Task<Result<byte[]>>? WorldRestorePoint) Run(
         App app,
-        DebugSettings debug,
         Settings settings,
-        string[]? launchCommands,
         Task<Result<byte[]>>? worldRestorePoint
     )
     {
-        FileSystem files = new();
-        EventCoordinator events = new();
-        Threads threads = new();
-        using Rendering rendering = new();
-        BuildCache buildCache = new(files, app);
-        using Assets assets = new(files, buildCache, events, app);
-        using World world = new(assets, events, threads, app);
-        if (launchCommands is not null)
-        {
-            Result ran = StartOptions.Apply(launchCommands, app, debug, settings, files);
-            if (!ran.Ok)
-            {
-                Log.Critical($"Couldn't run the command line: {ran.Error}");
-                return (1, null);
-            }
-
-            // Only the command line gives the owner, which holds the input and the output to the end.
-            Terminal.IsOwned = app.Owner is not null;
-        }
-
-        if (debug.IsErrorFatal && Log.ErrorCount > 0)
+        if (HasFatalError)
             return (ExitFailed(), null);
 
         // A job, like new or --version, is done once it ran, and failed if it logged an error, as a project that
@@ -154,11 +143,19 @@ internal static class Program
         if (app.IsExiting || app.Project is not { } project)
             return (Log.ErrorCount == 0 ? 0 : 1, null);
 
+        FileSystem files = new();
+        EventCoordinator events = new();
+        Threads threads = new();
+        using Rendering rendering = new();
+        BuildCache buildCache = new(files, app);
+        using Assets assets = new(files, buildCache, events, app);
+        using World world = new(assets, events, threads, app);
+
         // The world's settings, which the console reads and sets, with what the last run of the project left.
         using Subscription worldSettings = settings.Register<IWorldClock>(
             world,
             Contracts.Default.IWorldClock,
-            new SettingsKeys("World")
+            "World"
         );
 
         // The project's folder comes first, as the first winning a path two directories have, with its asset paths
@@ -174,7 +171,6 @@ internal static class Program
         services.Add(threads);
         services.Add(buildCache);
         services.Add(assets);
-        services.Add(debug);
         services.Add(rendering);
         services.Add(Terminal.Service);
         services.Add(Terminal.Progress);
@@ -225,7 +221,7 @@ internal static class Program
             () => PumpRendering(world, gems, rendering)
         );
         world.Start(worldRestorePoint?.WaitAsync(app.Lifetime), Terminal.Progress, app.Lifetime);
-        using (threads.Start(EngineThread.Game, () => PumpGame(app, debug, world, events, gems, rendering)))
+        using (threads.Start(EngineThread.Game, () => PumpGame(app, world, events, gems, rendering)))
         {
             while (!app.Lifetime.IsCancellationRequested)
             {
@@ -233,7 +229,7 @@ internal static class Program
             }
         }
 
-        if (debug.IsErrorFatal && Log.ErrorCount > 0)
+        if (HasFatalError)
             return (ExitFailed(), null);
 
         // The world is saved while the gems are still whole, for a restart of this same project; they end as this run
@@ -271,16 +267,9 @@ internal static class Program
     /// thread's pace. Core's own steps are timed for whatever listens, and the gems' hooks are timed one by one. Under
     /// --fail-on-error, the first error logged ends the run, and the exit code says so.
     /// </summary>
-    private static void PumpGame(
-        App app,
-        DebugSettings debug,
-        World world,
-        EventCoordinator events,
-        Gems gems,
-        Rendering rendering
-    )
+    private static void PumpGame(App app, World world, EventCoordinator events, Gems gems, Rendering rendering)
     {
-        if (debug.IsErrorFatal && Log.ErrorCount > 0)
+        if (HasFatalError)
             app.Exit();
 
         // The platform thread ends the game thread once it next wakes; until then no frame runs for an ended run.

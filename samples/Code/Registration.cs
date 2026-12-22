@@ -9,7 +9,7 @@ namespace Magic.Samples.Code;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.Day)
+        gem.Settings(Contracts.Default.Day, "Day")
             .Script<CameraController>()
             .Script<DayCycle>()
             .Script<Flicker>()

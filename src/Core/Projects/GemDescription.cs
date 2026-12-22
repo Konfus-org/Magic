@@ -237,7 +237,7 @@ public sealed class GemDescription
     /// assembly, for a gem whose files hold types that no other call names.
     /// </summary>
     /// <remarks>
-    /// A call that takes a contract, such as <see cref="Settings{TSettings}(JsonTypeInfo{TSettings})"/>, adds the
+    /// A call that takes a contract, such as <see cref="Settings{TSettings}(JsonTypeInfo{TSettings}, string)"/>, adds the
     /// context of that contract itself.
     /// </remarks>
     public GemDescription Json(JsonSerializerContext context)
@@ -249,40 +249,38 @@ public sealed class GemDescription
 
     /// <summary>
     /// Provides the gem's settings of type <typeparamref name="TSettings"/>, which the store makes with their defaults
-    /// and the overrides, and which the console and <c>--configure</c> reach by the keys of the type.
+    /// and the overrides, and which the console and <c>--configure</c> reach by their keys.
     /// </summary>
     /// <param name="contract">The type's property of the gem's JSON context, as <c>Contracts.Default.GemSettings</c>.</param>
-    public GemDescription Settings<TSettings>(JsonTypeInfo<TSettings> contract)
-        where TSettings : class, ISettings<TSettings>, new()
+    /// <param name="category">
+    /// What comes before the name of each property in its key, as <c>Rendering.Shadows</c> in
+    /// <c>Rendering.Shadows.MapSize</c>.
+    /// </param>
+    public GemDescription Settings<TSettings>(JsonTypeInfo<TSettings> contract, string category)
+        where TSettings : class, new()
     {
         AddContext(contract);
-        StoredSettings.Add(
-            new StoredSettings(
-                typeof(TSettings),
-                store => store.Get(contract),
-                (store, made) => store.Register((TSettings)made, contract)
-            )
-        );
+        StoredSettings.Add(new StoredSettings(typeof(TSettings), store => store.Register(contract, category)));
 
         return this;
     }
 
     /// <summary>
     /// Makes the properties of <typeparamref name="TSettings"/> of a part that the gem makes itself, such as its
-    /// window, reachable by <paramref name="keys"/>. Its values are not saved.
+    /// window, reachable by keys under <paramref name="category"/>. Its values are not saved.
     /// </summary>
     /// <param name="part">Gives the part.</param>
     /// <param name="contract">The JSON contract of <typeparamref name="TSettings"/>, which lists its properties.</param>
-    /// <param name="keys">The category of the keys, which the gem picks for the part.</param>
+    /// <param name="category">What comes before the name of each property in its key, as <c>Window</c>.</param>
     public GemDescription Settings<TSettings>(
         Func<Services, TSettings> part,
         JsonTypeInfo<TSettings> contract,
-        SettingsKeys keys
+        string category
     )
-        where TSettings : class, ISettings
+        where TSettings : class
     {
         AddContext(contract);
-        PartSettings.Add((services, store) => store.Register(part(services), contract, keys));
+        PartSettings.Add((services, store) => store.Register(part(services), contract, category));
 
         return this;
     }
@@ -364,11 +362,7 @@ public sealed class GemDescription
 internal sealed record ProvidedPart(Type Type, Func<Services, object> Make);
 
 /// <summary>
-/// Settings that the store makes with their defaults and overrides, provided as <paramref name="Type"/>, and the call
-/// that registers them with the store when they are made.
+/// Settings that the store makes with their defaults and overrides when they are first asked for, provided as
+/// <paramref name="Type"/>.
 /// </summary>
-internal sealed record StoredSettings(
-    Type Type,
-    Func<Settings, ISettings> Create,
-    Func<Settings, ISettings, Subscription> Register
-);
+internal sealed record StoredSettings(Type Type, Func<Settings, (object Settings, Subscription Registered)> Register);

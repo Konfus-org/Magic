@@ -32,7 +32,7 @@ namespace Magic.ShadowMaps;
 /// clamp in each sample. The heap makes the id of a texture as cheap to pass as a tile's place. Render thread.
 /// </para>
 /// </remarks>
-public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSettings deferred, Assets assets)
+public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings limits, Assets assets)
     : IRender<ShadowInputs, CasterViews>,
         IRender<ShadowDrawInputs, DrawnShadowMaps>,
         IRenderFrom<SurfaceShadowInputs>
@@ -92,7 +92,7 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
         {
             bool isSpot = light.IsSpot;
             int index = isSpot ? spots : points;
-            int max = isSpot ? deferred.MaxSpotMaps : deferred.MaxPointMaps;
+            int max = isSpot ? limits.MaxSpotMaps : limits.MaxPointMaps;
             if (!light.CastsShadows || index >= max)
             {
                 shadows.FirstFaces.Add(-1);
@@ -100,7 +100,7 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
             }
 
             shadows.FirstFaces.Add(shadows.Faces.Count);
-            int slot = isSpot ? deferred.MaxPointMaps + index : index;
+            int slot = isSpot ? limits.MaxPointMaps + index : index;
             int size = isSpot ? Settings.SpotMapSize : Settings.PointMapSize;
             Vector3 position = light.Position;
             float range = light.Range;

@@ -47,7 +47,6 @@ public sealed class CommandConsole : IConsole
     {
         _app = services.Get<App>();
         _terminal = services.Get<ITerminal>();
-        DebugSettings debug = services.Get<DebugSettings>();
         Settings settings = services.Get<Settings>();
         IFileSystem files = services.Get<IFileSystem>();
         EventCoordinator events = services.Get<EventCoordinator>();
@@ -60,13 +59,9 @@ public sealed class CommandConsole : IConsole
         SettingsQuery settingsQuery = new(settings);
         _query = QueryCommand.Create(_app, settings, settingsQuery, files, world, _queryOutput, _terminal);
 
-        // The root holds the commands that others go under, and the options that set how the app runs, which a typed
-        // line can give without its leading --.
+        // The root holds the commands that others go under. A typed line can give an option of the root, as help,
+        // without its leading --.
         RootCommand root = new("The Magic console.") { Subcommands = { _query } };
-        foreach (Option option in AppOptions.Create(_app, debug))
-        {
-            root.Options.Add(option);
-        }
 
         // An option's action runs only before its command's own, so the root has one, which does nothing.
         root.SetAction(_ => { });

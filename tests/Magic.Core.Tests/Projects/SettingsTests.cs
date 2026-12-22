@@ -24,17 +24,16 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        Part first = new(new DrawSettings());
-        Subscription registered = settings.Register(first.Settings, Draw);
+        (DrawSettings first, Subscription registered) = settings.Register(Draw, "Rendering");
 
-        Assert.True(settings.Set("Rendering.Resolution", ["2560", "1440"]).Ok);
-        Assert.Equal(new Size(2560, 1440), first.Settings.Resolution);
+        Assert.True(Set(settings, "Rendering.Resolution", "2560", "1440").Ok);
+        Assert.Equal(new Size(2560, 1440), first.Resolution);
 
         registered.Dispose();
-        Part second = new(settings.Get(Draw));
-        settings.Register(second.Settings, Draw).Dispose();
+        (DrawSettings second, Subscription registeredAgain) = settings.Register(Draw, "Rendering");
+        registeredAgain.Dispose();
 
-        Assert.Equal(new Size(2560, 1440), second.Settings.Resolution);
+        Assert.Equal(new Size(2560, 1440), second.Resolution);
     }
 
     [Fact]
@@ -42,13 +41,12 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        Part gem = new(settings.Get(Draw));
-        using Subscription registered = settings.Register(gem.Settings, Draw);
+        (DrawSettings made, Subscription registered) = settings.Register(Draw, "Rendering");
+        using Subscription _ = registered;
 
-        Assert.True(settings.Set("Rendering.Resolution", ["1280", "720"]).Ok);
+        Assert.True(Set(settings, "Rendering.Resolution", "1280", "720").Ok);
 
-        Assert.Equal(new Size(1280, 720), gem.Settings.Resolution);
-        Assert.Same(gem.Settings, settings.Get(Draw));
+        Assert.Equal(new Size(1280, 720), made.Resolution);
     }
 
     [Fact]
@@ -59,7 +57,9 @@ public sealed partial class SettingsTests
 
         settings.Configure("Rendering.Resolution", "1280 720");
 
-        Assert.Equal(new Size(1280, 720), settings.Get(Draw).Resolution);
+        (DrawSettings made, Subscription registered) = settings.Register(Draw, "Rendering");
+        using Subscription _ = registered;
+        Assert.Equal(new Size(1280, 720), made.Resolution);
     }
 
     [Fact]
@@ -67,13 +67,13 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        Part gem = new(settings.Get(Draw));
-        using Subscription registered = settings.Register(gem.Settings, Draw);
+        (DrawSettings made, Subscription registered) = settings.Register(Draw, "Rendering");
+        using Subscription _ = registered;
 
-        Result set = settings.Set("Rendering.Resolution", ["wide"]);
+        Result set = Set(settings, "Rendering.Resolution", "wide");
 
         Assert.False(set.Ok);
-        Assert.Equal(new Size(1920, 1080), gem.Settings.Resolution);
+        Assert.Equal(new Size(1920, 1080), made.Resolution);
     }
 
     [Fact]
@@ -81,13 +81,9 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        using Subscription registered = settings.Register(
-            new Clock(3),
-            SettingsTestsJson.Default.Clock,
-            new SettingsKeys("Clock")
-        );
+        using Subscription registered = settings.Register(new Clock(3), SettingsTestsJson.Default.Clock, "Clock");
 
-        Result set = settings.Set("Clock.Hour", ["4"]);
+        Result set = Set(settings, "Clock.Hour", "4");
 
         Assert.False(set.Ok);
     }
@@ -97,9 +93,9 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        using Subscription registered = settings.Register(settings.Get(Draw), Draw);
+        using Subscription registered = settings.Register(Draw, "Rendering").Registered;
 
-        Assert.True(settings.Set("Rendering.Samples", ["8"]).Ok);
+        Assert.True(Set(settings, "Rendering.Samples", "8").Ok);
 
         Assert.True(app.Lifetime.IsCancellationRequested);
     }
@@ -114,13 +110,15 @@ public sealed partial class SettingsTests
         try
         {
             Settings saving = new(app, files);
-            using Subscription registered = saving.Register(saving.Get(Draw), Draw);
-            Assert.True(saving.Set("Rendering.Resolution", ["1280", "720"]).Ok);
+            using Subscription registered = saving.Register(Draw, "Rendering").Registered;
+            Assert.True(Set(saving, "Rendering.Resolution", "1280", "720").Ok);
             Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
 
             Settings opening = new(app, files);
 
-            Assert.Equal(new Size(1280, 720), opening.Get(Draw).Resolution);
+            (DrawSettings opened, Subscription registeredAgain) = opening.Register(Draw, "Rendering");
+            using Subscription _ = registeredAgain;
+            Assert.Equal(new Size(1280, 720), opened.Resolution);
         }
         finally
         {
@@ -137,13 +135,15 @@ public sealed partial class SettingsTests
         try
         {
             Settings saving = new(app, files);
-            using Subscription registered = saving.Register(saving.Get(Draw), Draw);
-            Assert.True(saving.Set("Rendering.IsWireframe", ["true"]).Ok);
+            using Subscription registered = saving.Register(Draw, "Rendering").Registered;
+            Assert.True(Set(saving, "Rendering.IsWireframe", "true").Ok);
             Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
 
             Settings opening = new(app, files);
 
-            Assert.False(opening.Get(Draw).IsWireframe);
+            (DrawSettings opened, Subscription registeredAgain) = opening.Register(Draw, "Rendering");
+            using Subscription _ = registeredAgain;
+            Assert.False(opened.IsWireframe);
         }
         finally
         {
@@ -166,29 +166,27 @@ public sealed partial class SettingsTests
         };
     }
 
-    private sealed class DrawSettings : ISettings<DrawSettings>
-    {
-        public static SettingsKeys Keys { get; } =
-            new("Rendering") { Restart = [nameof(Samples)], NotSaved = [nameof(IsWireframe)] };
+    // Sets the setting of the key from its words, as the console does.
+    private static Result Set(Settings settings, string key, params string[] words) =>
+        settings.Find(key) is { } property ? property.Set(words) : Result.Failure($"no gem has the setting {key}.");
 
+    private sealed class DrawSettings
+    {
         public Size Resolution { get; set; } = new(1920, 1080);
 
+        [Restart]
         public int Samples { get; set; } = 4;
 
+        [NotSaved]
         public bool IsWireframe { get; set; }
     }
 
     /// <summary>
     /// A part that its gem makes, with a value that only the gem sets.
     /// </summary>
-    private sealed class Clock(int hour) : ISettings
+    private sealed class Clock(int hour)
     {
         public int Hour { get; } = hour;
-    }
-
-    private sealed class Part(DrawSettings settings)
-    {
-        public DrawSettings Settings { get; } = settings;
     }
 
     [JsonSourceGenerationOptions(IncludeFields = true, GenerationMode = JsonSourceGenerationMode.Metadata)]

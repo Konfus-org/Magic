@@ -63,15 +63,10 @@ internal static class SettingPaths
     /// Writes <paramref name="values"/> into <paramref name="property"/>, or into the member that
     /// <paramref name="members"/> name, or returns why not.
     /// </summary>
-    public static Result Write(
-        Settings settings,
-        SettingProperty property,
-        string[] members,
-        ReadOnlySpan<string> values
-    )
+    public static Result Write(SettingProperty property, string[] members, ReadOnlySpan<string> values)
     {
         if (members.Length == 0)
-            return settings.Set(property.Key, values);
+            return property.Set(values);
 
         if (property.Value is not { } value)
             return Result.Failure($"{property.Key} is null.");
