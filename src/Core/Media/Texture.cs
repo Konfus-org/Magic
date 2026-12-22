@@ -89,16 +89,8 @@ public readonly record struct TextureLevel(int Width, int Height, int Offset, in
 /// </remarks>
 public sealed class Texture : IAsset<Texture>
 {
-    public static ImmutableArray<ImportSetting> ImportSettings { get; } =
-    [
-        new(nameof(Usage), TextureUsage.Color),
-        new(nameof(HasMipmaps), true),
-        new(nameof(IsCompressed), true),
-        new(nameof(Size), 0),
-        new(nameof(Filter), TextureFilter.Linear),
-        new(nameof(Wrap), TextureWrap.Repeat),
-        new(nameof(AlphaCutoff), 0f),
-    ];
+    /// <inheritdoc/>
+    public static Type ImportSettings => typeof(TextureImport);
 
     public required int Width { get; init; }
 
@@ -114,41 +106,52 @@ public sealed class Texture : IAsset<Texture>
     public required ImmutableArray<TextureLevel> Levels { get; init; }
 
     /// <summary>
-    /// What its pixels are, which picks <see cref="Format"/>'s colour space.
+    /// The import settings that it was made with, which its <c>.meta</c> sets.
     /// </summary>
-    public TextureUsage Usage { get; set; } = TextureUsage.Color;
+    public TextureImport Import { get; init; } = new();
+}
+
+/// <summary>
+/// The import settings of a <see cref="Texture"/>, which its <c>.meta</c> sets, each with its default.
+/// </summary>
+public sealed record TextureImport
+{
+    /// <summary>
+    /// What its pixels are, which picks <see cref="Texture.Format"/>'s colour space.
+    /// </summary>
+    public TextureUsage Usage { get; init; } = TextureUsage.Color;
 
     /// <summary>
     /// Whether it has the mip chain, each level half the one above, down to one texel. Off for an image only ever shown
     /// at its size.
     /// </summary>
-    public bool HasMipmaps { get; set; } = true;
+    public bool HasMipmaps { get; init; } = true;
 
     /// <summary>
     /// Whether its levels are packed into blocks. Off for an image the CPU reads, such as a window's icon.
     /// </summary>
-    public bool IsCompressed { get; set; } = true;
+    public bool IsCompressed { get; init; } = true;
 
     /// <summary>
     /// For an <c>.svg</c>: the width, in pixels, it is drawn at, its height kept in proportion; 0 is the size the file
     /// states.
     /// </summary>
-    public int Size { get; set; }
+    public int Size { get; init; }
 
     /// <summary>
     /// How it is read between texels.
     /// </summary>
-    public TextureFilter Filter { get; set; } = TextureFilter.Linear;
+    public TextureFilter Filter { get; init; } = TextureFilter.Linear;
 
     /// <summary>
     /// What is read past its edge.
     /// </summary>
-    public TextureWrap Wrap { get; set; } = TextureWrap.Repeat;
+    public TextureWrap Wrap { get; init; } = TextureWrap.Repeat;
 
     /// <summary>
     /// For the colour map of a masked material: the material's alpha cutoff. Each mip level then keeps the part of the
     /// texture at or over the cutoff that the full size has, so that the cut-out does not thin out or fill in far
     /// away. 0 for none.
     /// </summary>
-    public float AlphaCutoff { get; set; }
+    public float AlphaCutoff { get; init; }
 }

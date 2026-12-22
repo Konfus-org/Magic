@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Magic.Media.Pipeline;
 
 namespace Magic.Media;
@@ -16,15 +15,15 @@ public interface IAsset<TSelf>
     where TSelf : IAsset<TSelf>
 {
     /// <summary>
-    /// The properties that a <c>.meta</c> sets, with their defaults.
+    /// The record of the settings that a <c>.meta</c> sets, each with its default, such as <see cref="TextureImport"/>;
+    /// null when the type takes none.
     /// </summary>
     /// <remarks>
-    /// A <c>.meta</c> key that matches none is an error. Core gives the values to the type's
-    /// <see cref="IAssetImporter{T}"/> as <see cref="AssetFile.Metadata"/>, and the importer copies them onto what it
-    /// makes. For a type that Core reads itself, Core sets them. The type states each default, because a type with
-    /// required members cannot be made to read its initializers.
+    /// A <c>.meta</c> key that the record does not have is an error. Core reads the record and gives it to the type's
+    /// <see cref="IAssetImporter{T}"/> (<see cref="AssetFile.Import{TImport}"/>), which makes the asset with it. The
+    /// record is in the JSON context of its assembly.
     /// </remarks>
-    static virtual ImmutableArray<ImportSetting> ImportSettings => [];
+    static virtual Type? ImportSettings => null;
 
     /// <summary>
     /// Adds the id of each <see cref="AssetHandle{T}"/> that it holds, at any depth, to <paramref name="ids"/>: the

@@ -74,7 +74,8 @@ public sealed class Mesh
 /// </remarks>
 public sealed class Model : IAsset<Model>
 {
-    public static ImmutableArray<ImportSetting> ImportSettings { get; } = [new(nameof(Origin), Vector3.Zero)];
+    /// <inheritdoc/>
+    public static Type ImportSettings => typeof(ModelImport);
 
     public required ImmutableArray<Mesh> Meshes { get; init; }
 
@@ -148,4 +149,15 @@ public sealed class Model : IAsset<Model>
     }
 
     private readonly record struct MeshHeader(int MaterialSlot, int VertexCount, int IndexCount);
+}
+
+/// <summary>
+/// The import settings of a <see cref="Model"/>, which its <c>.meta</c> sets.
+/// </summary>
+public sealed record ModelImport
+{
+    /// <summary>
+    /// The point of the model, in the engine's frame and metres, that is moved to (0, 0, 0) (<see cref="Model.Origin"/>).
+    /// </summary>
+    public Vector3 Origin { get; init; }
 }

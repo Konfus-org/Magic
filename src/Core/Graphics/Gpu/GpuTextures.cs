@@ -147,7 +147,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
                 return new GpuResource<HeldTexture>(GpuState.Loading, default);
         }
 
-        HeldTexture held = new(description, made.Value, GetSampler(source.Filter, source.Wrap));
+        HeldTexture held = new(description, made.Value, GetSampler(source.Import.Filter, source.Import.Wrap));
 
         return new GpuResource<HeldTexture>(GpuState.Ready, held);
     }

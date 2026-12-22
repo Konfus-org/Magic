@@ -22,7 +22,7 @@ namespace Magic.SdlTextureImporter;
 /// </summary>
 /// <remarks>
 /// Each mip level is half the one above, made with SDL's linear scaling. A texture with an alpha cutoff keeps the
-/// coverage of its cut-out in each level (<see cref="Texture.AlphaCutoff"/>). Every level is packed into BC7 blocks
+/// coverage of its cut-out in each level (<see cref="TextureImport.AlphaCutoff"/>). Every level is packed into BC7 blocks
 /// unless its <c>.meta</c> says otherwise, in sRGB for colour and linear for normals and masks. As an
 /// <see cref="ICache{T}"/>, it makes an image once for each change. SDL_image needs no SDL started, so files load on
 /// any worker, several at once.
@@ -72,12 +72,13 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         Span<byte> header = bytes.GetSpan(HeaderBytes);
         BinaryPrimitives.WriteInt32LittleEndian(header, (int)value.Format);
         BinaryPrimitives.WriteInt32LittleEndian(header[4..], value.Levels.Length);
-        BinaryPrimitives.WriteInt32LittleEndian(header[8..], value.Size);
-        header[12] = (byte)value.Usage;
-        header[13] = (byte)value.Filter;
-        header[14] = (byte)value.Wrap;
-        header[15] = (byte)((value.HasMipmaps ? 1 : 0) | (value.IsCompressed ? 2 : 0));
-        BinaryPrimitives.WriteSingleLittleEndian(header[16..], value.AlphaCutoff);
+        TextureImport import = value.Import;
+        BinaryPrimitives.WriteInt32LittleEndian(header[8..], import.Size);
+        header[12] = (byte)import.Usage;
+        header[13] = (byte)import.Filter;
+        header[14] = (byte)import.Wrap;
+        header[15] = (byte)((import.HasMipmaps ? 1 : 0) | (import.IsCompressed ? 2 : 0));
+        BinaryPrimitives.WriteSingleLittleEndian(header[16..], import.AlphaCutoff);
         bytes.Advance(HeaderBytes);
         bytes.Write(MemoryMarshal.AsBytes(value.Levels.AsSpan()));
         bytes.Write(value.Pixels.Span);
@@ -105,13 +106,16 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                 Format = (TextureFormat)BinaryPrimitives.ReadInt32LittleEndian(header),
                 Pixels = bytes[..pixelBytes].ToArray(),
                 Levels = levels,
-                Size = BinaryPrimitives.ReadInt32LittleEndian(header[8..]),
-                Usage = (TextureUsage)header[12],
-                Filter = (TextureFilter)header[13],
-                Wrap = (TextureWrap)header[14],
-                HasMipmaps = (header[15] & 1) != 0,
-                IsCompressed = (header[15] & 2) != 0,
-                AlphaCutoff = BinaryPrimitives.ReadSingleLittleEndian(header[16..]),
+                Import = new TextureImport
+                {
+                    Size = BinaryPrimitives.ReadInt32LittleEndian(header[8..]),
+                    Usage = (TextureUsage)header[12],
+                    Filter = (TextureFilter)header[13],
+                    Wrap = (TextureWrap)header[14],
+                    HasMipmaps = (header[15] & 1) != 0,
+                    IsCompressed = (header[15] & 2) != 0,
+                    AlphaCutoff = BinaryPrimitives.ReadSingleLittleEndian(header[16..]),
+                },
             }
         );
     }
@@ -126,10 +130,11 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
     /// </remarks>
     private static Result<Texture> Import(in AssetFile file)
     {
-        int size = file.Metadata.Get<int>(nameof(Texture.Size));
-        bool hasMipmaps = file.Metadata.Get<bool>(nameof(Texture.HasMipmaps));
-        bool isCompressed = file.Metadata.Get<bool>(nameof(Texture.IsCompressed));
-        TextureUsage usage = file.Metadata.Get<TextureUsage>(nameof(Texture.Usage));
+        TextureImport import = file.Import<TextureImport>();
+        int size = import.Size;
+        bool hasMipmaps = import.HasMipmaps;
+        bool isCompressed = import.IsCompressed;
+        TextureUsage usage = import.Usage;
 
         // Decoded from the file's bytes, an .svg drawn `size` pixels wide (0: its own size).
         SDL_Surface* decoded;
@@ -180,7 +185,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
 
         // With an alpha cutoff, each level keeps the coverage of the full size (ScaleAlphaToCoverage).
-        float alphaCutoff = file.Metadata.Get<float>(nameof(Texture.AlphaCutoff));
+        float alphaCutoff = import.AlphaCutoff;
         float coverage = alphaCutoff > 0 && count > 1 ? AlphaTestCoverage(surface, alphaCutoff) : 0;
 
         // Each level is scaled from the one above. An uncompressed level is copied at once. The surfaces of a
@@ -244,13 +249,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                 },
                 Pixels = pixels,
                 Levels = levels,
-                Usage = usage,
-                HasMipmaps = hasMipmaps,
-                IsCompressed = isCompressed,
-                Filter = file.Metadata.Get<TextureFilter>(nameof(Texture.Filter)),
-                Wrap = file.Metadata.Get<TextureWrap>(nameof(Texture.Wrap)),
-                Size = size,
-                AlphaCutoff = alphaCutoff,
+                Import = import,
             }
         );
     }

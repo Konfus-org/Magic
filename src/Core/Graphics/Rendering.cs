@@ -463,8 +463,7 @@ internal sealed class Rendering
             Format = TextureFormat.Rgba8Srgb,
             Pixels = rgba,
             Levels = [new TextureLevel(shot.Width, shot.Height, 0, rgba.Length)],
-            HasMipmaps = false,
-            IsCompressed = false,
+            Import = new TextureImport { HasMipmaps = false, IsCompressed = false },
         };
     }
 

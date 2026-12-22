@@ -31,7 +31,7 @@ public sealed unsafe class Exporter : IAssetExporter<Texture>
     /// </summary>
     private static Result<ReadOnlyMemory<byte>> Export(Texture texture)
     {
-        if (texture.IsCompressed)
+        if (texture.Import.IsCompressed)
             return Result.Failure("A block-compressed texture is not written as a PNG.");
 
         // Written to a stream in memory, then read back out of it.

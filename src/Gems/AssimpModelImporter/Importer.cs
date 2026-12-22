@@ -69,7 +69,7 @@ public sealed unsafe class Importer : IAssetImporter<Model>
     private static Result<Model> Import(AssetFile file)
     {
         // Read the scene
-        Vector3 origin = file.Metadata.Get<Vector3>(nameof(Model.Origin));
+        Vector3 origin = file.Import<ModelImport>().Origin;
         ReadOnlySpan<byte> bytes = file.Bytes.Span;
         aiScene* scene;
         fixed (byte* data = bytes)

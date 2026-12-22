@@ -258,7 +258,10 @@ things:
   source of another one. Never register a made asset from memory to keep it.
 - When two gems share generated assets, Core holds the tag and the form of the name, so that neither gem knows the
   other.
-- An import setting is a property of the asset type, declared as one, never a settings type beside it.
+- The import settings of an asset type are one `sealed record`, such as `TextureImport`, that the type names in its
+  static `ImportSettings`. Each default is the initializer of its property and is nowhere else. Core reads the record
+  from the `.meta`, and the importer takes it with `file.Import<TextureImport>()`. A key that the record does not have
+  is an error.
 - A key that the file must have is `required { get; init; }`. One with a default is `{ get; set; }`, with the default
   as its initializer and nowhere else. What code sets, not the file, has no public setter.
 - Read and write all JSON with Core's one dialect. No options for each type.

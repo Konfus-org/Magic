@@ -8,7 +8,6 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
@@ -58,6 +57,9 @@ public sealed class Assets : Disposable
     internal const string BuiltInRoot = "Magic";
 
     // Held only to swap Database, Loads and Types: never across a wait, a file read or an importer.
+    // The .meta settings of a file that has none.
+    private static readonly JsonElement _noSettings = JsonElement.Parse("{}");
+
     private readonly Lock _gate = new();
 
     private readonly IFileSystem _files;
@@ -1111,9 +1113,9 @@ public sealed class Assets : Disposable
             RecordPhase(start, typeName, "hash");
         }
 
-        Result<AssetMetadata> metadata = ReadSettings<T>(file.Settings);
-        if (!metadata.Ok)
-            return new Made(Result.Failure(notAsset + metadata.Error), version);
+        Result<object?> import = ReadImport<T>(file.Settings);
+        if (!import.Ok)
+            return new Made(Result.Failure(notAsset + import.Error), version);
 
         // What was made of the file before, by its id and version, when its importer is also a cache.
         ICache<T>? cache = reader as ICache<T>;
@@ -1144,9 +1146,9 @@ public sealed class Assets : Disposable
         start = Metrics.AssetLoadDurations.Start();
         Result<T> imported = reader is not null
             ? await reader
-                .ImportAsync(new AssetFile(id, file.Path, bytes, metadata.Value, version), progress, cancel)
+                .ImportAsync(new AssetFile(id, file.Path, bytes, import.Value, version), progress, cancel)
                 .ConfigureAwait(false)
-            : ReadCoreFormat<T>(Types.FindFormat(typeof(T)), bytes, file.Settings);
+            : ReadCoreFormat<T>(Types.FindFormat(typeof(T)), bytes);
         RecordPhase(start, typeName, "import");
         if (!imported.Ok)
             return new Made(Result.Failure(notAsset + imported.Error), version);
@@ -1197,90 +1199,50 @@ public sealed class Assets : Disposable
             new KeyValuePair<string, object?>(Metrics.PhaseTag, phase)
         );
 
-    // Reads the .meta settings as the values of the import settings of T. An unknown key or a value of the wrong type
-    // fails.
-    private static Result<AssetMetadata> ReadSettings<T>(JsonElement settings)
+    // Reads the .meta settings as the record of the import settings of T, whose defaults fill what the .meta leaves
+    // out. A key that the record does not have, or a value of the wrong type, fails.
+    private static Result<object?> ReadImport<T>(JsonElement settings)
         where T : IAsset<T>
     {
-        Dictionary<string, string> byKey = [with(StringComparer.Ordinal)];
-        ImmutableDictionary<string, object?>.Builder values = ImmutableDictionary.CreateBuilder<string, object?>(
-            StringComparer.Ordinal
-        );
-        foreach (ImportSetting setting in T.ImportSettings)
+        bool isSet = settings.ValueKind == JsonValueKind.Object && settings.GetPropertyCount() > 0;
+        if (T.ImportSettings is not { } type)
         {
-            byKey.Add(JsonNamingPolicy.CamelCase.ConvertName(setting.Property), setting.Property);
-            values[setting.Property] = setting.Default;
+            return isSet
+                ? Result.Failure($"its .meta sets import settings, which a {typeof(T).Name} does not take.")
+                : Result.Success<object?>(null);
         }
 
-        if (settings.GetPropertyCount() == 0)
-            return Result.Success(new AssetMetadata(values.ToImmutable()));
+        Result<object> read = Json.Read(isSet ? settings : _noSettings, type);
+        if (read.Ok)
+            return Result.Success<object?>(read.Value);
 
-        Result<JsonTypeInfo> contract = Json.FindContract(typeof(T));
-        if (!contract.Ok)
-            return Result.Failure(contract.Error);
+        string takes = Json.FindContract(type) is { Ok: true } contract
+            ? string.Join(", ", contract.Value.Properties.Select(member => member.Name))
+            : type.Name;
 
-        foreach (JsonProperty setting in settings.EnumerateObject())
-        {
-            if (!byKey.TryGetValue(setting.Name, out string? property))
-            {
-                string takes = byKey.Count == 0 ? "none" : string.Join(", ", byKey.Keys);
-                return Result.Failure(
-                    $"its .meta sets \"{setting.Name}\", which a {typeof(T).Name} does not take; it takes {takes}."
-                );
-            }
-
-            Type type = contract.Value.Properties.First(member => member.Name == property).PropertyType;
-            Result<object> value = Json.Read(setting.Value, type);
-            if (!value.Ok)
-                return Result.Failure($"its .meta's \"{setting.Name}\" is not a {type.Name}: {value.Error}");
-
-            values[property] = value.Value;
-        }
-
-        return Result.Success(new AssetMetadata(values.ToImmutable()));
+        return Result.Failure($"its .meta is not a {type.Name}, which takes {takes}: {read.Error}");
     }
 
-    // Reads bytes in the AssetFileFormat of T, with the .meta settings set over them.
-    private static Result<T> ReadCoreFormat<T>(
-        AssetFileFormat? format,
-        ReadOnlyMemory<byte> bytes,
-        JsonElement settings
-    )
+    // Reads bytes in the AssetFileFormat of T. A type that Core reads takes no import settings.
+    private static Result<T> ReadCoreFormat<T>(AssetFileFormat? format, ReadOnlyMemory<byte> bytes)
         where T : IAsset<T>
     {
         if (format is null)
             return Result.Failure($"no gem the project lists reads {typeof(T).Name}s.");
 
-        if (format == AssetFileFormat.Json && settings.GetPropertyCount() == 0)
+        if (format == AssetFileFormat.Json)
             return Json.Read<T>(bytes.Span);
 
-        JsonObject json;
-        if (format == AssetFileFormat.Json)
-        {
-            Result<JsonObject> read = Json.Read<JsonObject>(bytes.Span);
-            if (!read.Ok)
-                return Result.Failure(read.Error);
+        ReadOnlySpan<byte> text = bytes.Span;
+        if (text.StartsWith(Encoding.UTF8.Preamble))
+            text = text[Encoding.UTF8.Preamble.Length..];
 
-            json = read.Value;
-        }
-        else
-        {
-            ReadOnlySpan<byte> text = bytes.Span;
-            if (text.StartsWith(Encoding.UTF8.Preamble))
-                text = text[Encoding.UTF8.Preamble.Length..];
-
-            json = new JsonObject { ["text"] = Encoding.UTF8.GetString(text) };
-        }
-
-        foreach (JsonProperty setting in settings.EnumerateObject())
-        {
-            json[setting.Name] = JsonNode.Parse(setting.Value.GetRawText());
-        }
+        JsonObject json = new() { ["text"] = Encoding.UTF8.GetString(text) };
 
         return Json.Read<T>(Encoding.UTF8.GetBytes(json.ToJsonString(Json.Options)));
     }
 
-    // Writes asset in the AssetFileFormat of T, without the import settings that the .meta holds.
+    // Writes asset in the AssetFileFormat of T.
     private static Result<ReadOnlyMemory<byte>> WriteCoreFormat<T>(
         T asset,
         AssetFileFormat format,
@@ -1294,11 +1256,6 @@ public sealed class Assets : Disposable
 
         if (JsonObject.Create(written.Value) is not { } json)
             return Result.Failure($"a {typeof(T).Name} is not a JSON object.");
-
-        foreach (ImportSetting setting in T.ImportSettings)
-        {
-            json.Remove(JsonNamingPolicy.CamelCase.ConvertName(setting.Property));
-        }
 
         if (format == AssetFileFormat.Json)
             return Result.Success<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(json.ToJsonString(Json.Indented)));
