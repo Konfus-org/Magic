@@ -6,7 +6,7 @@ using Magic.Utils;
 namespace Magic.LevelsOfDetail;
 
 /// <summary>
-/// The levels of detail of a model's meshes after level 0, as <see cref="LevelsPreprocessor"/> makes them.
+/// The levels of detail of a model's meshes after level 0, as <see cref="LevelsGenerator"/> makes them.
 /// </summary>
 /// <param name="Levels">Each level, by mesh and then from fine to coarse.</param>
 /// <param name="Indices">The indices of all the levels, three for each triangle, into the vertices of their mesh and
@@ -16,6 +16,7 @@ namespace Magic.LevelsOfDetail;
 /// levels, each a copy of a vertex of the mesh at a new position.</param>
 /// <param name="VertexCounts">How many of <paramref name="Vertices"/> each mesh has, by the mesh's index.</param>
 internal sealed record ModelLevels(LevelRange[] Levels, uint[] Indices, ExtraVertex[] Vertices, int[] VertexCounts)
+    : IAsset<ModelLevels>
 {
     /// <summary>
     /// The index in <see cref="Levels"/> of the first level of each mesh, by the mesh's index, and the count of the

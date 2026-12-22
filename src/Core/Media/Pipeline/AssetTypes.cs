@@ -5,13 +5,13 @@ using Magic.Utils;
 namespace Magic.Media.Pipeline;
 
 /// <summary>
-/// Puts what one preprocessor makes of asset <paramref name="id"/> at <paramref name="version"/> in the cache, unless
-/// the cache has it already.
+/// Has a generator with no tag cache what it makes of <paramref name="asset"/>, which is asset <paramref name="id"/> at
+/// <paramref name="version"/>, unless the cache has it already.
 /// </summary>
 /// <remarks>
 /// It runs on a worker thread.
 /// </remarks>
-internal delegate Task AssetPreprocessRun(ulong id, ulong version, object asset, CancellationToken cancel);
+internal delegate Task AssetGenerateRun(ulong id, ulong version, object asset, CancellationToken cancel);
 
 /// <summary>
 /// Loads asset <paramref name="id"/> as its type and writes it to <paramref name="file"/>, a path on the machine, or
@@ -55,7 +55,19 @@ internal sealed record AssetPart(Type Type, ImmutableArray<string> Extensions, o
 }
 
 /// <summary>
-/// What reads, writes and preprocesses the asset types that Magic and the gems hold.
+/// A generator: its tag, the types that it makes <paramref name="Made"/> assets from, and for one with no tag
+/// <paramref name="RunOnEach"/>, which makes its asset of each <paramref name="Source"/> that is imported.
+/// </summary>
+internal sealed record AssetGenerator(string Tag, Type Source, Type Made, object Generator, AssetGenerateRun RunOnEach)
+{
+    /// <summary>
+    /// Whether <paramref name="other"/> makes the same assets.
+    /// </summary>
+    public bool ClashesWith(AssetGenerator other) => Tag == other.Tag && Source == other.Source && Made == other.Made;
+}
+
+/// <summary>
+/// What reads and writes the asset types that Magic and the gems hold, and what generates assets from them.
 /// </summary>
 /// <remarks>
 /// It is a value: it is replaced whole under the assets' lock, and any thread can read it.
@@ -70,15 +82,9 @@ internal sealed record AssetTypes
     public ImmutableArray<AssetPart> Parts { get; init; } = [];
 
     /// <summary>
-    /// What each asset type's load runs after the import, a run for each preprocessor registered for it.
+    /// The generators, which make assets from the assets of their type.
     /// </summary>
-    public ImmutableDictionary<Type, ImmutableArray<AssetPreprocessRun>> Preprocessors { get; init; } = [];
-
-    /// <summary>
-    /// The generator registered for each tag (<see cref="IAssetGenerator{T, TMade}.Tag"/>), which makes assets from the
-    /// assets whose <c>.meta</c> has the tag.
-    /// </summary>
-    public ImmutableDictionary<string, object> Generators { get; init; } = [];
+    public ImmutableArray<AssetGenerator> Generators { get; init; } = [];
 
     /// <summary>
     /// Whether the gems are still being made: a load of a type that no part reads yet waits for them.

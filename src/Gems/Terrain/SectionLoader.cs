@@ -27,7 +27,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
     private readonly Threads _threads;
 
-    private readonly Sections _generator = new();
+    private readonly Sections _generator;
 
     /// <summary>
     /// The section of each terrain entity's place, from the read of its domain. Any thread: lock it.
@@ -39,12 +39,12 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
     /// </summary>
     private readonly CancellationTokenSource _stop = new();
 
-    public SectionLoader(Assets assets, World world, Threads threads)
+    internal SectionLoader(Assets assets, World world, Threads threads, Sections generator)
     {
         _assets = assets;
+        _generator = generator;
         _world = world;
         _threads = threads;
-        Track(assets.Register(_generator));
         Track(() =>
         {
             _stop.Cancel();

@@ -163,8 +163,8 @@ Makes the copies of the C# scripts of the entities. It needs ScriptStreamer, whi
 
 ### ScriptStreamer
 
-Runs the scripts of the entities, in each language that a gem makes copies of. A language gem gives an
-`IScriptFactory` with `ScriptFactory`, and the first factory that makes a copy of a script makes each copy of it.
+Runs the scripts of the entities, in each language that a gem reads. A language gem gives an importer of `Script`
+for the files of its extension, and the script that it makes gives each copy.
 
 - It starts a copy when an entity gets a script, gives it the values that change, and stops it when the script or the
   entity goes, and when the run ends.

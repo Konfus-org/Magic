@@ -270,6 +270,9 @@ internal sealed class Gems : Disposable
             if (part is IAssetExporter exporter)
                 Track(exporter.RegisterWith(assets));
 
+            if (part is IAssetGenerator generator)
+                Track(generator.RegisterWith(assets));
+
             if (part is IHookIntoWorldSave saveHooks)
                 Track(world.Register(saveHooks));
 

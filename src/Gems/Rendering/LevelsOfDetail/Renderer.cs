@@ -46,8 +46,6 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
 
     private readonly Assets _assets;
 
-    private readonly LevelsPreprocessor _preprocessor = new();
-
     private readonly ConcurrentQueue<(
         AssetHandle<Model> Model,
         int FirstMesh,
@@ -86,7 +84,6 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
     public Renderer(Assets assets)
     {
         _assets = assets;
-        Track(assets.Register(_preprocessor));
         Track(() =>
         {
             _stop.Cancel();
@@ -138,9 +135,7 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
         CancellationToken cancel
     )
     {
-        Result<ModelLevels> levels = await _assets
-            .LoadPreprocessedAsync(model, _preprocessor, cancel)
-            .ConfigureAwait(false);
+        Result<ModelLevels> levels = await LoadLevelsAsync(model, cancel).ConfigureAwait(false);
 
         return levels.Ok ? levels.Value.CreateExtraGeometry(loaded) : Result.Failure(levels.Error);
     }
@@ -317,13 +312,9 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
         return true;
     }
 
+    private Task<Result<ModelLevels>> LoadLevelsAsync(AssetHandle<Model> model, CancellationToken cancel) =>
+        _assets.LoadAsync(_assets.GetGenerated<Model, ModelLevels>(model), null, cancel);
+
     private async Task LoadAsync(AssetHandle<Model> model, int firstMesh, uint version) =>
-        _loaded.Enqueue(
-            (
-                model,
-                firstMesh,
-                version,
-                await _assets.LoadPreprocessedAsync(model, _preprocessor, _stop.Token).ConfigureAwait(false)
-            )
-        );
+        _loaded.Enqueue((model, firstMesh, version, await LoadLevelsAsync(model, _stop.Token).ConfigureAwait(false)));
 }

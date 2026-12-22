@@ -9,9 +9,11 @@ public static class Registration
 {
     public static void Register(GemDescription gem) =>
         gem.Component(Contracts.Default.Terrain)
+            .Provides(static _ => new Sections())
             .Provides(static services => new SectionLoader(
                 services.Get<Assets>(),
                 services.Get<World>(),
-                services.Get<Threads>()
+                services.Get<Threads>(),
+                services.Get<Sections>()
             ));
 }

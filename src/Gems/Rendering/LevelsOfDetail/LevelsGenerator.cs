@@ -13,7 +13,8 @@ using static Magic.LevelsOfDetail.meshoptimizer;
 namespace Magic.LevelsOfDetail;
 
 /// <summary>
-/// Makes the levels of detail of each mesh of a model with meshoptimizer's <c>meshopt_simplify</c>, as the model loads.
+/// Makes the levels of detail of each mesh of a model with meshoptimizer's <c>meshopt_simplify</c>, as the model is
+/// imported.
 /// </summary>
 /// <remarks>
 /// <see cref="Assets"/> caches the levels under the model's version, so a model is simplified once for each change
@@ -39,7 +40,7 @@ namespace Magic.LevelsOfDetail;
 /// not stops the chain, and the log says so.
 /// </para>
 /// </remarks>
-internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels>
+internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 {
     /// <summary>
     /// The least part of the area of a mesh's triangles that a level keeps. Magic's own value: no source gives one.
@@ -65,20 +66,22 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
     /// </summary>
     public int Version => 16;
 
-    public ModelLevels Preprocess(Model asset)
+    public string Tag => string.Empty;
+
+    public Result<ModelLevels> Generate(Model source, string name)
     {
         List<LevelRange> levels = [];
         List<uint> indices = [];
         List<ExtraVertex> extraVertices = [];
-        int[] extraCounts = new int[asset.Meshes.Length];
+        int[] extraCounts = new int[source.Meshes.Length];
 
         // A mesh is joined when it shares a vertex position with another mesh. This is the mesh that holds each
         // position, or -1 when more than one does.
-        bool[] isJoined = new bool[asset.Meshes.Length];
+        bool[] isJoined = new bool[source.Meshes.Length];
         Dictionary<Vector3, int> owners = [];
-        for (int mesh = 0; mesh < asset.Meshes.Length; mesh++)
+        for (int mesh = 0; mesh < source.Meshes.Length; mesh++)
         {
-            foreach (Vertex vertex in asset.Meshes[mesh].Vertices.Span)
+            foreach (Vertex vertex in source.Meshes[mesh].Vertices.Span)
             {
                 if (owners.TryAdd(vertex.Position, mesh))
                     continue;
@@ -97,10 +100,10 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
 
         int joined = 0;
         int joinedLevels = 0;
-        for (int mesh = 0; mesh < asset.Meshes.Length; mesh++)
+        for (int mesh = 0; mesh < source.Meshes.Length; mesh++)
         {
             int before = levels.Count;
-            (uint[] last, float error) = AddLevels(asset.Meshes[mesh], mesh, isJoined[mesh], levels, indices);
+            (uint[] last, float error) = AddLevels(source.Meshes[mesh], mesh, isJoined[mesh], levels, indices);
             if (isJoined[mesh])
             {
                 joined++;
@@ -111,7 +114,7 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
             // another, as needles that touch the bark are, but a part that goes leaves no crack: the parts do not
             // join each other.
             extraCounts[mesh] = AddPrunedLevels(
-                asset.Meshes[mesh],
+                source.Meshes[mesh],
                 mesh,
                 last,
                 levels.Count - before + 1,
@@ -125,11 +128,11 @@ internal sealed class LevelsPreprocessor : IAssetPreprocessor<Model, ModelLevels
         if (joined > 0)
         {
             Log.Info(
-                $"{joined} of the model's {asset.Meshes.Length} meshes share their border, and each of their {joinedLevels} levels kept it."
+                $"{joined} of the model's {source.Meshes.Length} meshes share their border, and each of their {joinedLevels} levels kept it."
             );
         }
 
-        return new ModelLevels([.. levels], [.. indices], [.. extraVertices], extraCounts);
+        return Result.Success(new ModelLevels([.. levels], [.. indices], [.. extraVertices], extraCounts));
     }
 
     public void Write(ModelLevels value, IBufferWriter<byte> bytes)

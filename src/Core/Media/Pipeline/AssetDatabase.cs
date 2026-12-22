@@ -23,8 +23,9 @@ internal sealed record AssetDatabase
     public AssetIndex Index { get; init; } = AssetIndex.Empty;
 
     /// <summary>
-    /// The generated assets that were named so far (<see cref="Assets.GetGenerated{T, TMade}"/>), by their ids: what
-    /// stands for each as its file, and how it is made.
+    /// The generated assets that were named so far
+    /// (<see cref="Assets.GetGenerated{T, TMade}(AssetHandle{T}, string, string)"/>), by their ids: what stands for
+    /// each as its file, and how it is made.
     /// </summary>
     public ImmutableDictionary<ulong, GeneratedAsset> Generated { get; init; } = [];
 
@@ -141,8 +142,8 @@ internal sealed record AssetDatabase
 /// A generated asset: what stands for its file, with its id, type and path, and how it is made.
 /// </summary>
 /// <param name="File">
-/// Its id, the name of its type, and its path: its source's path, then <c>/</c>, its generator's tag, <c>/</c> and its
-/// name. Its file, settings and tags are its source's.
+/// Its id, the name of its type, and its path: its source's path, then <c>/</c>, its generator's tag when it has one,
+/// <c>/</c> and its name. Its file, settings and tags are its source's.
 /// </param>
 /// <param name="Make">Reads it from the cache, else makes it from its source and caches it.</param>
 /// <param name="FindKnownVersion">

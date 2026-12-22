@@ -40,9 +40,9 @@ namespace Magic.Media;
 /// </para>
 /// <para>
 /// A gem's <see cref="IAssetGenerator{T, TMade}"/> makes assets from each asset whose <c>.meta</c> has its tag, such as
-/// <c>"tags": ["terrain"]</c>. Such a generated asset is named by its source, the tag and a name
-/// (<see cref="GetGenerated{T, TMade}"/>), is kept in <see cref="BuildCache"/>, and loads, reloads and is let go as any
-/// other. It has its source's tags, so it can be the source of another generated asset.
+/// <c>"tags": ["terrain"]</c>, or from each asset of its type when it has no tag. Such a generated asset is named by
+/// its source, the tag and a name (<see cref="GetGenerated{T, TMade}(AssetHandle{T}, string, string)"/>), is kept in
+/// <see cref="BuildCache"/>, and loads, reloads and is let go as any other. It has its source's tags, so it can be the source of another generated asset.
 /// </para>
 /// <para>
 /// Each change replaces the state whole under one lock, so two calls in one frame can see different assets, but each
@@ -267,99 +267,25 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Has <paramref name="preprocessor"/> run on each asset of its type that loads from now on, and on each made
-    /// again, until the subscription is disposed. Any thread.
+    /// The one asset that the generator with no tag makes from <paramref name="source"/>, such as the levels of detail
+    /// of a model; none when no such generator makes a <typeparamref name="TMade"/> from a <typeparamref name="T"/>.
+    /// Any thread.
     /// </summary>
-    public Subscription Register<T, TMade>(IAssetPreprocessor<T, TMade> preprocessor)
+    public AssetHandle<TMade> GetGenerated<T, TMade>(AssetHandle<T> source)
         where T : IAsset<T>
-    {
-        AssetPreprocessRun run = RunAsync;
-        lock (_gate)
-        {
-            Types = Types with
-            {
-                Preprocessors = Types.Preprocessors.SetItem(
-                    typeof(T),
-                    Types.Preprocessors.GetValueOrDefault(typeof(T), []).Add(run)
-                ),
-            };
-        }
-
-        return new Subscription(() =>
-        {
-            lock (_gate)
-            {
-                Types = Types with
-                {
-                    Preprocessors = Types.Preprocessors.SetItem(typeof(T), Types.Preprocessors[typeof(T)].Remove(run)),
-                };
-            }
-        });
-
-        // Caches what it makes of the asset, unless the cache has it by its id and version. The load lands after the
-        // write, so a LoadPreprocessedAsync that waits for the load finds the entry.
-        async Task RunAsync(ulong id, ulong version, object asset, CancellationToken cancel)
-        {
-            if (_buildCache.Has(id, version, preprocessor))
-                return;
-
-            TMade made = preprocessor.Preprocess((T)asset);
-            await _buildCache.WriteAsync(id, version, made, preprocessor, cancel).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// Has <paramref name="generator"/> make the generated assets of each asset of its type whose <c>.meta</c> has its
-    /// tag, until the subscription is disposed. Any thread.
-    /// </summary>
-    /// <remarks>
-    /// A tag that another generator has already stays with that one, and is an error.
-    /// </remarks>
-    public Subscription Register<T, TMade>(IAssetGenerator<T, TMade> generator)
-        where T : IAsset<T>
-        where TMade : IAsset<TMade>
-    {
-        ArgumentNullException.ThrowIfNull(generator);
-
-        object? other;
-        lock (_gate)
-        {
-            other = Types.Generators.GetValueOrDefault(generator.Tag);
-            if (other is null)
-                Types = Types with { Generators = Types.Generators.Add(generator.Tag, generator) };
-        }
-
-        if (other is not null)
-        {
-            Log.Error(
-                $"{GemName.Of(generator.GetType())} makes the assets tagged \"{generator.Tag}\", which "
-                    + $"{GemName.Of(other.GetType())} makes already, so it does not."
-            );
-
-            return new Subscription(static () => { });
-        }
-
-        return new Subscription(() =>
-        {
-            lock (_gate)
-            {
-                if (ReferenceEquals(Types.Generators.GetValueOrDefault(generator.Tag), generator))
-                    Types = Types with { Generators = Types.Generators.Remove(generator.Tag) };
-            }
-        });
-    }
+        where TMade : IAsset<TMade> => GetGenerated<T, TMade>(source, string.Empty, typeof(TMade).Name);
 
     /// <summary>
     /// The asset named <paramref name="name"/> that the generator of <paramref name="tag"/> makes from
-    /// <paramref name="source"/>; none when <paramref name="source"/>'s <c>.meta</c> does not have the tag, or its
-    /// generator does not make a <typeparamref name="TMade"/> from a <typeparamref name="T"/>. Any thread.
+    /// <paramref name="source"/>; none when <paramref name="source"/>'s <c>.meta</c> does not have the tag, or no
+    /// generator of the tag makes a <typeparamref name="TMade"/> from a <typeparamref name="T"/>. Any thread.
     /// </summary>
     /// <remarks>
     /// It loads as any asset does, from <see cref="BuildCache"/> while its source and its generator are as they were when
-    /// it was cached, and else made again. Its id comes from the source's id, the tag and the name, so the same in each
-    /// run. A load of its id fails until something names it here, so a gem names each one that a save can hold as the
+    /// it was cached, and else made again. Its id comes from the source's id, the tag and the name, so it is the same in
+    /// each run. A load of its id fails until something names it here, so a gem names each one that a save can hold as the
     /// save's domain is read (<see cref="Worlds.IHookIntoDomainLoading.OnDomainReadAsync"/>). Its path is the source's
-    /// path, then <c>/</c>, the tag, <c>/</c> and the name. The source can be a generated asset too, which has the tags
+    /// path, then <c>/</c>, the tag when there is one, <c>/</c> and the name. The source can be a generated asset too, which has the tags
     /// of its own source.
     /// </remarks>
     public AssetHandle<TMade> GetGenerated<T, TMade>(AssetHandle<T> source, string tag, string name)
@@ -375,7 +301,7 @@ public sealed class Assets : Disposable
         if (FindGenerator<T, TMade>(file, tag) is null)
             return AssetHandle<TMade>.None;
 
-        string named = $"{tag}/{name}";
+        string named = GetGeneratedName(tag, name);
         ulong id = GetGeneratedId(source.Id, named);
         lock (_gate)
         {
@@ -402,47 +328,6 @@ public sealed class Assets : Disposable
         }
 
         return new AssetHandle<TMade>(id);
-    }
-
-    /// <summary>
-    /// What <paramref name="preprocessor"/> made of <paramref name="asset"/>, from the cache, else made now on a worker
-    /// and cached.
-    /// </summary>
-    public async Task<Result<TMade>> LoadPreprocessedAsync<T, TMade>(
-        AssetHandle<T> asset,
-        IAssetPreprocessor<T, TMade> preprocessor,
-        CancellationToken cancel
-    )
-        where T : IAsset<T>
-    {
-        // The version may read and hash the file, so it is found on a worker: the caller can be the render thread.
-        long start = Metrics.AssetLoadDurations.Start();
-        ulong version = await Task.Run(() => GetVersion(asset), cancel).ConfigureAwait(false);
-        Result<TMade> cached = await _buildCache
-            .ReadAsync(asset.Id, version, preprocessor, cancel)
-            .ConfigureAwait(false);
-        RecordPhase(start, typeof(T).Name, "preprocessed_cache_read");
-        if (cached.Ok)
-            return cached;
-
-        Result<T> loaded = await LoadAsync(asset, null, cancel).ConfigureAwait(false);
-        if (!loaded.Ok)
-            return Result.Failure(loaded.Error);
-
-        // An import of the asset cached it before the load landed, under the version the load made it at: before the
-        // type's importer is made, the version asked first lacks the importer's.
-        version = GetVersion(asset);
-        cached = await _buildCache.ReadAsync(asset.Id, version, preprocessor, cancel).ConfigureAwait(false);
-        if (cached.Ok)
-            return cached;
-
-        // No import cached it: the asset loaded before the preprocessor was registered, or the write failed.
-        start = Metrics.AssetLoadDurations.Start();
-        TMade made = await Task.Run(() => preprocessor.Preprocess(loaded.Value), cancel).ConfigureAwait(false);
-        KeepWriting(_buildCache.WriteAsync(asset.Id, version, made, preprocessor, CancellationToken.None));
-        RecordPhase(start, typeof(T).Name, "preprocessed_make");
-
-        return Result.Success(made);
     }
 
     /// <summary>
@@ -533,8 +418,8 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Loads every asset of a type that Magic or a gem reads, so the cache holds what each caching importer and
-    /// <see cref="IAssetPreprocessor{T, TMade}"/> makes. It gives their ids, or why one could not be loaded.
+    /// Loads every asset of a type that Magic or a gem reads, so the cache holds what each caching importer and each
+    /// <see cref="IAssetGenerator{T, TMade}"/> with no tag makes. It gives their ids, or why one could not be loaded.
     /// </summary>
     public Task<Result<ImmutableArray<ulong>>> BakeAsync(IProgress<LoadProgress>? progress, CancellationToken cancel) =>
         BakeAsync(Database.Index.ById.Values, progress, cancel);
@@ -842,6 +727,52 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
+    /// Has <paramref name="generator"/> make the generated assets of the assets of its type, until the subscription is
+    /// disposed when its gem ends.
+    /// </summary>
+    /// <remarks>
+    /// When another generator makes the same type from the same type for the same tag already, the assets stay with
+    /// that one, and it is an error.
+    /// </remarks>
+    internal Subscription RegisterGenerator<T, TMade>(IAssetGenerator<T, TMade> generator)
+        where T : IAsset<T>
+        where TMade : IAsset<TMade>
+    {
+        AssetGenerator added = new(
+            generator.Tag,
+            typeof(T),
+            typeof(TMade),
+            generator,
+            (id, version, asset, cancel) => GenerateOnImportAsync(generator, id, version, (T)asset, cancel)
+        );
+        AssetGenerator? other;
+        lock (_gate)
+        {
+            other = Types.Generators.FirstOrDefault(added.ClashesWith);
+            if (other is null)
+                Types = Types with { Generators = Types.Generators.Add(added) };
+        }
+
+        if (other is not null)
+        {
+            Log.Error(
+                $"{GemName.Of(generator.GetType())} makes {typeof(TMade).Name}s from the {typeof(T).Name}s tagged "
+                    + $"\"{generator.Tag}\", which {GemName.Of(other.Generator.GetType())} makes already, so it does not."
+            );
+
+            return new Subscription(static () => { });
+        }
+
+        return new Subscription(() =>
+        {
+            lock (_gate)
+            {
+                Types = Types with { Generators = Types.Generators.Remove(added) };
+            }
+        });
+    }
+
+    /// <summary>
     /// Makes <paramref name="importer"/> read the files of <typeparamref name="T"/> that end in its extensions, until
     /// the subscription is disposed when its gem ends.
     /// </summary>
@@ -1033,53 +964,36 @@ public sealed class Assets : Disposable
             return new Made(Result.Failure(notAsset + import.Error), version);
 
         // What was made of the file before, by its id and version, when its importer is also a cache.
-        ICache<T>? cache = reader as ICache<T>;
-        if (cache is not null)
-        {
-            start = Metrics.AssetLoadDurations.Start();
-            Result<T> cached = await _buildCache.ReadAsync(id, version, cache, cancel).ConfigureAwait(false);
-            RecordPhase(start, typeName, "cache_read");
-            if (cached.Ok)
-            {
-                start = Metrics.AssetLoadDurations.Start();
-                Made fromCache = await PreprocessAsync(id, version, cached.Value, [], cancel).ConfigureAwait(false);
-                RecordPhase(start, typeName, "preprocess");
-
-                return fromCache;
-            }
-        }
-
-        if (bytes is null)
-        {
-            Result<byte[]> read = await ReadSourceAsync(file, typeName, cancel).ConfigureAwait(false);
-            if (!read.Ok)
-                return Fail(read.Error);
-
-            bytes = read.Value;
-        }
-
-        start = Metrics.AssetLoadDurations.Start();
-        Result<T> imported = await reader
-            .ImportAsync(new AssetFile(id, file.Path, bytes, import.Value, version), progress, cancel)
+        Result<T> imported = await CachedAsync(id, version, reader as ICache<T>, typeName, ImportAsync, cancel)
             .ConfigureAwait(false);
-        RecordPhase(start, typeName, "import");
         if (!imported.Ok)
-            return new Made(Result.Failure(notAsset + imported.Error), version);
-
-        // The waiters are told once it is imported; the entry reaches the disk meanwhile.
-        if (cache is not null)
-        {
-            start = Metrics.AssetLoadDurations.Start();
-            KeepWriting(_buildCache.WriteAsync(id, version, imported.Value, cache, CancellationToken.None));
-            RecordPhase(start, typeName, "cache_write");
-        }
+            return new Made(Result.Failure(imported.Error), version);
 
         start = Metrics.AssetLoadDurations.Start();
-        Made preprocessed = await PreprocessAsync(id, version, imported.Value, handles.Ids, cancel)
-            .ConfigureAwait(false);
-        RecordPhase(start, typeName, "preprocess");
+        Made made = await GenerateOnImportAsync(id, version, imported.Value, handles.Ids, cancel).ConfigureAwait(false);
+        RecordPhase(start, typeName, "generate");
 
-        return preprocessed;
+        return made;
+
+        async Task<Result<T>> ImportAsync()
+        {
+            if (bytes is null)
+            {
+                Result<byte[]> read = await ReadSourceAsync(file, typeName, cancel).ConfigureAwait(false);
+                if (!read.Ok)
+                    return Result.Failure(read.Error);
+
+                bytes = read.Value;
+            }
+
+            long began = Metrics.AssetLoadDurations.Start();
+            Result<T> result = await reader
+                .ImportAsync(new AssetFile(id, file.Path, bytes, import.Value, version), progress, cancel)
+                .ConfigureAwait(false);
+            RecordPhase(began, typeName, "import");
+
+            return result.Ok ? result : Result.Failure(notAsset + result.Error);
+        }
     }
 
     /// <summary>
@@ -1189,12 +1103,15 @@ public sealed class Assets : Disposable
         }
     }
 
+    // What names a generated asset after its source: the tag, when its generator has one, and the name.
+    private static string GetGeneratedName(string tag, string name) => tag.Length == 0 ? name : $"{tag}/{name}";
+
     // A hash of the source's id and the name, as the id of a generated asset.
     private static ulong GetGeneratedId(ulong source, string name) =>
         XxHash64.HashToUInt64([.. BitConverter.GetBytes(source), .. Encoding.UTF8.GetBytes(name)]);
 
     // The version of a generated asset: its source's version and its generator's, so that a change to either dirties
-    // what the generator and each preprocessor cached of it.
+    // what was cached of it.
     private static ulong GetGeneratedVersion(ulong source, int generator) =>
         XxHash3.HashToUInt64([.. BitConverter.GetBytes(source), .. BitConverter.GetBytes(generator)]);
 
@@ -1241,18 +1158,26 @@ public sealed class Assets : Disposable
         });
     }
 
-    // The generator of tag when source has the tag and it makes a TMade from a T, else null.
+    // The generator of tag that makes a TMade from a T, when the tag is empty or source has it, else null.
     private IAssetGenerator<T, TMade>? FindGenerator<T, TMade>(IndexedFile source, string tag)
         where T : IAsset<T>
         where TMade : IAsset<TMade> =>
-        source.Tags.Contains(tag) ? Types.Generators.GetValueOrDefault(tag) as IAssetGenerator<T, TMade> : null;
+        tag.Length == 0 || source.Tags.Contains(tag)
+            ? Types
+                .Generators.Select(held => held.Tag == tag ? held.Generator as IAssetGenerator<T, TMade> : null)
+                .FirstOrDefault(generator => generator is not null)
+            : null;
 
     // The version that a load of asset gets, when it is known without a read of its file: the version it loaded at,
     // the record of its file, or for a generated asset the known version of its source; null when none knows it.
     private ulong? FindKnownVersion<T>(AssetHandle<T> asset)
         where T : IAsset<T>
     {
-        if (Loads.Entries.TryGetValue(asset.Id, out AssetEntry? entry) && entry.Current is { } kept)
+        // An asset that loads again is not yet what its file holds now.
+        if (
+            Loads.Entries.TryGetValue(asset.Id, out AssetEntry? entry)
+            && entry is { Stage: AssetStage.Loaded, Current: { } kept }
+        )
             return kept.Version;
 
         if (Database.Generated.TryGetValue(asset.Id, out GeneratedAsset? generated))
@@ -1323,8 +1248,34 @@ public sealed class Assets : Disposable
             .ContinueWith(static _ => { }, TaskScheduler.Default)
             .Wait(TimeSpan.FromSeconds(5));
 
-    // Generated asset id from the cache, else made from source with the generator of tag and cached, once each
-    // preprocessor of its type has run on it.
+    // What cache holds of asset id at version; else what make gives, which goes to the cache as the caller goes on. With
+    // no cache, it is what make gives.
+    private async Task<Result<T>> CachedAsync<T>(
+        ulong id,
+        ulong version,
+        ICache<T>? cache,
+        string type,
+        Func<Task<Result<T>>> make,
+        CancellationToken cancel
+    )
+    {
+        if (cache is null)
+            return await make().ConfigureAwait(false);
+
+        long start = Metrics.AssetLoadDurations.Start();
+        Result<T> cached = await _buildCache.ReadAsync(id, version, cache, cancel).ConfigureAwait(false);
+        RecordPhase(start, type, "cache_read");
+        if (cached.Ok)
+            return cached;
+
+        Result<T> made = await make().ConfigureAwait(false);
+        if (made.Ok)
+            KeepWriting(_buildCache.WriteAsync(id, version, made.Value, cache, CancellationToken.None));
+
+        return made;
+    }
+
+    // Generated asset id from the cache, else made from source with the generator of tag and cached.
     private async Task<Made> GenerateAsync<T, TMade>(
         ulong id,
         AssetHandle<T> source,
@@ -1336,8 +1287,9 @@ public sealed class Assets : Disposable
         where TMade : IAsset<TMade>
     {
         string path = Database.GetName(id);
+        string type = typeof(TMade).Name;
         if (Database.FindFile(source.Id) is not { } file || FindGenerator<T, TMade>(file, tag) is not { } generator)
-            return Fail($"{path} is not made: no generator of the tag {tag} makes a {typeof(TMade).Name} from it.");
+            return Fail($"{path} is not made: no generator of the tag \"{tag}\" makes a {type} from it.");
 
         // It is made from its source, so a change to the source makes it again, also when it is read from the cache.
         lock (_gate)
@@ -1345,34 +1297,59 @@ public sealed class Assets : Disposable
             Loads = Loads.AddMadeFrom(id, source.Id);
         }
 
-        // The cache holds it while the source is as it was, which its version tells without a read of the source.
+        // The cache holds it while the source is as it was, which its version tells without a load of the source.
         if (FindKnownVersion(source) is { } known)
         {
             ulong cachedAt = GetGeneratedVersion(known, generator.Version);
             Result<TMade> cached = await _buildCache.ReadAsync(id, cachedAt, generator, cancel).ConfigureAwait(false);
             if (cached.Ok)
-                return await PreprocessAsync(id, cachedAt, cached.Value, [], cancel).ConfigureAwait(false);
+                return await GenerateOnImportAsync(id, cachedAt, cached.Value, [], cancel).ConfigureAwait(false);
         }
 
         Result<T> loaded = await LoadAsync(source, id, null, cancel).ConfigureAwait(false);
         if (!loaded.Ok)
             return Fail($"{path} is not made: {loaded.Error}");
 
-        // Another load of the asset may have cached it while the source loaded.
+        // The import of the source, or another load of the asset, may have cached it while the source loaded.
         ulong version = GetGeneratedVersion(GetVersion(source), generator.Version);
-        Result<TMade> written = await _buildCache.ReadAsync(id, version, generator, cancel).ConfigureAwait(false);
-        if (written.Ok)
-            return await PreprocessAsync(id, version, written.Value, [], cancel).ConfigureAwait(false);
-
-        long start = Metrics.AssetLoadDurations.Start();
-        Result<TMade> made = generator.Generate(loaded.Value, name);
-        RecordPhase(start, typeof(TMade).Name, "generate");
+        Result<TMade> made = await CachedAsync(id, version, generator, type, GenerateAsync, cancel)
+            .ConfigureAwait(false);
         if (!made.Ok)
             return new Made(Result.Failure($"{path} is not made: {made.Error}"), version);
 
-        KeepWriting(_buildCache.WriteAsync(id, version, made.Value, generator, CancellationToken.None));
+        return await GenerateOnImportAsync(id, version, made.Value, [], cancel).ConfigureAwait(false);
 
-        return await PreprocessAsync(id, version, made.Value, [], cancel).ConfigureAwait(false);
+        Task<Result<TMade>> GenerateAsync()
+        {
+            long start = Metrics.AssetLoadDurations.Start();
+            Result<TMade> generated = generator.Generate(loaded.Value, name);
+            RecordPhase(start, type, "generate");
+
+            return Task.FromResult(generated);
+        }
+    }
+
+    // Caches the one asset that generator, which has no tag, makes of asset, unless the cache has it. The load of the
+    // asset lands after the write, so a load of the generated asset then reads the entry.
+    private async Task GenerateOnImportAsync<T, TMade>(
+        IAssetGenerator<T, TMade> generator,
+        ulong source,
+        ulong sourceVersion,
+        T asset,
+        CancellationToken cancel
+    )
+        where T : IAsset<T>
+        where TMade : IAsset<TMade>
+    {
+        string name = typeof(TMade).Name;
+        ulong id = GetGeneratedId(source, GetGeneratedName(generator.Tag, name));
+        ulong version = GetGeneratedVersion(sourceVersion, generator.Version);
+        if (_buildCache.Has(id, version, generator))
+            return;
+
+        Result<TMade> made = generator.Generate(asset, name);
+        if (made.Ok)
+            await _buildCache.WriteAsync(id, version, made.Value, generator, cancel).ConfigureAwait(false);
     }
 
     // The bytes of the file of an asset that loads as a type, or why they could not be read.
@@ -1388,8 +1365,8 @@ public sealed class Assets : Disposable
         return read;
     }
 
-    // The asset and its handles, once each preprocessor of its type has run on it.
-    private async Task<Made> PreprocessAsync<T>(
+    // The asset and its handles, once each generator with no tag has cached what it makes of the asset.
+    private async Task<Made> GenerateOnImportAsync<T>(
         ulong id,
         ulong version,
         T asset,
@@ -1399,8 +1376,12 @@ public sealed class Assets : Disposable
         where T : IAsset<T>
     {
         // They only read the asset, so they run together.
-        ImmutableArray<AssetPreprocessRun> runs = Types.Preprocessors.GetValueOrDefault(typeof(T), []);
-        await Task.WhenAll(runs.Select(run => Task.Run(() => run(id, version, asset, cancel), cancel)))
+        IEnumerable<AssetGenerator> generators = Types.Generators.Where(static generator =>
+            generator.Tag.Length == 0 && generator.Source == typeof(T)
+        );
+        await Task.WhenAll(
+                generators.Select(generator => Task.Run(() => generator.RunOnEach(id, version, asset, cancel), cancel))
+            )
             .ConfigureAwait(false);
 
         return new Made(Result.Success<object>(asset), version, handles);

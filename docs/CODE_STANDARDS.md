@@ -248,9 +248,10 @@ things:
   with `Asset<T>()`.
 - To read a file format is the one job of its importer, and to write one is the one job of its exporter. Anything else
   known about an asset, also its sidecar, is Core's.
-- What a gem makes from an asset, such as a renderer's clusters of a model, is an `IAssetPreprocessor<T, TMade>` that
-  the gem registers with `Assets`. It runs when the asset loads. What it made is in `BuildCache`, under the asset's
-  id and version, for the gem to read. `bake` runs every one on every asset.
+- What a gem makes from each asset of a type, such as the levels of detail of a model, is an
+  `IAssetGenerator<T, TMade>` with no tag, which the gem provides as a part. It runs when the asset is imported, so
+  `bake` runs every one on every asset. What it made is an asset in `BuildCache`, which the gem loads with
+  `Assets.GetGenerated(source)`.
 - Assets that a gem makes from a source asset and that other things refer to, such as the sections of a terrain, come
   from an `IAssetGenerator<T, TMade>` that the gem registers with `Assets`. It makes them from each asset whose `.meta`
   has its tag, as in `"tags": ["terrain"]`. `Assets.GetGenerated` gives the handle of one, by its source, the tag and
