@@ -1,6 +1,7 @@
 using System.IO;
 using Magic.Media;
 using Magic.Scripting;
+using Magic.Utils;
 
 namespace Magic.CSharpScripting;
 
@@ -17,9 +18,8 @@ internal sealed class CSharpFactory(Scripts scripts) : IScriptFactory
 
         string name = Path.GetFileNameWithoutExtension(file);
 
-        return scripts.Make(name)
-            ?? throw new InvalidOperationException(
-                $"no gem that runs declares a script class named {name} with gem.Script<{name}>()."
-            );
+        Result<IScript> made = scripts.Make(name);
+
+        return made.Ok ? made.Value : throw new InvalidOperationException(made.Error);
     }
 }

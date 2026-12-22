@@ -82,7 +82,7 @@ public sealed class Assets : Disposable
     private readonly App _app;
 
     /// <summary>
-    /// Makes the assets with Magic's built-in folder and Core's asset types; add the rest with
+    /// Makes the assets with Magic's built-in folder and the asset types that Core registers; add the rest with
     /// <see cref="AddDirectory"/> and <see cref="AddType{T}"/>.
     /// </summary>
     internal Assets(IFileSystem files, BuildCache buildCache, EventCoordinator events, App app)
@@ -98,18 +98,10 @@ public sealed class Assets : Disposable
                 ? BuildInfo.Resources
                 : IFileSystem.Combine(AppContext.BaseDirectory, "Resources");
         AddDirectory(BuiltIn, BuiltInRoot);
-        AddType<Audio>(null);
-        AddType<Curve>(AssetFileFormat.Json);
-        AddType<Domain>(null);
-        AddType<Font>(null);
-        AddType<Icon>(AssetFileFormat.Json);
-        AddType<Material>(AssetFileFormat.Json);
-        AddType<Model>(null);
-        AddType<Prefab>(null);
-        AddType<RenderTexture>(AssetFileFormat.Json);
-        AddType<Script>(AssetFileFormat.Text);
-        AddType<Shader>(AssetFileFormat.Text);
-        AddType<Texture>(null);
+        foreach (Action<Assets> addType in Registration.Core.Given.AssetTypes)
+        {
+            addType(this);
+        }
     }
 
     /// <summary>

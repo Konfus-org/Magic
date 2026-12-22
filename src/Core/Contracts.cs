@@ -13,7 +13,7 @@ using Magic.Platform;
 using Magic.Projects;
 using Magic.Worlds;
 
-namespace Magic.Files;
+namespace Magic;
 
 /// <summary>
 /// The JSON contracts of Core's own types, which .NET generates: each type that Core reads or writes, and the types
@@ -81,4 +81,4 @@ namespace Magic.Files;
 [JsonSerializable(typeof(ViewSettings))]
 [JsonSerializable(typeof(IWindow))]
 [JsonSerializable(typeof(IWorldClock))]
-internal sealed partial class CoreJson : JsonSerializerContext;
+internal sealed partial class Contracts : JsonSerializerContext;

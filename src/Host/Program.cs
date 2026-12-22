@@ -92,7 +92,7 @@ internal static class Program
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         DebugSettings debug = new();
         Settings settings = new(app, new FileSystem());
-        using Subscription debugSettings = settings.Register(debug, CoreJson.Default.DebugSettings);
+        using Subscription debugSettings = settings.Register(debug, Contracts.Default.DebugSettings);
         Task<Result<byte[]>>? worldRestorePoint = null;
         string[]? launchCommands = commandLine;
 
@@ -157,7 +157,7 @@ internal static class Program
         // The world's settings, which the console reads and sets, with what the last run of the project left.
         using Subscription worldSettings = settings.Register<IWorldClock>(
             world,
-            CoreJson.Default.IWorldClock,
+            Contracts.Default.IWorldClock,
             new SettingsKeys("World")
         );
 

@@ -323,14 +323,23 @@ public sealed class GemDescription
     }
 
     /// <summary>
-    /// What the registration that <paramref name="entry"/> calls gives for the gem named <paramref name="name"/>.
+    /// What <paramref name="register"/> gives for the gem named <paramref name="name"/>.
     /// </summary>
-    internal static GemDescription Describe(string name, GemEntryAttribute entry)
+    internal static GemDescription Describe(string name, Action<GemDescription> register)
     {
         GemDescription gem = new(name);
-        entry.Register(gem);
+        register(gem);
 
         return gem;
+    }
+
+    // Core's own asset type, whose files Core reads in format.
+    internal GemDescription Asset<TAsset>(AssetFileFormat format)
+        where TAsset : class, IAsset<TAsset>
+    {
+        AssetTypes.Add(assets => assets.AddType<TAsset>(format));
+
+        return this;
     }
 
     private static FrameHook IgnoreFrame(Action hook) => (in Frame _) => hook();

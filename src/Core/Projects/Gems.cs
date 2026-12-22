@@ -3,7 +3,6 @@ using System.CommandLine;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization.Metadata;
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Ecs;
@@ -103,16 +102,6 @@ internal sealed class Gems : Disposable
             given.Get<GpuFailures>()
         ));
 
-        // Core's rendering settings, which the renderer takes as services and the console shows under Rendering.
-        ViewSettings view = GetCoreSettings(CoreJson.Default.ViewSettings);
-        services.Add(view);
-        UpscalingSettings upscaling = GetCoreSettings(CoreJson.Default.UpscalingSettings);
-        services.Add(upscaling);
-        OutputSettings output = GetCoreSettings(CoreJson.Default.OutputSettings);
-        TextureSettings textures = GetCoreSettings(CoreJson.Default.TextureSettings);
-        services.Add(textures);
-        Track(settings.Register(debugViews, CoreJson.Default.DebugViews));
-
         // The script classes and factories of the gems, for the gem that runs scripts.
         Scripts scripts = new();
         services.Add(scripts);
@@ -122,14 +111,16 @@ internal sealed class Gems : Disposable
         services.Add(commands);
         commands.Add(Create());
 
-        // Each gem's parts and settings join the services, to be made when first asked for. Its asset directory, asset
-        // types and components register now, before any part is made, so a constructor finds them.
+        // The parts and settings of Core and of each gem join the services, to be made when first asked for. A gem's
+        // asset directory, asset types and components register now, before any part is made, so a constructor finds
+        // them. Core's own are in their registries from the start.
         bool hasGpu = false;
         HashSet<object> taken = [with(ReferenceEqualityComparer.Instance)];
+        LoadedGem core = new(Registration.Core);
+        Provide(core);
         List<LoadedGem> gems = [];
         foreach (RegisteredGem registered in registeredGems)
         {
-            GemDescription given = registered.Given;
             if (FindClash(services, registered) is { } clash)
             {
                 Log.Error(clash);
@@ -137,35 +128,16 @@ internal sealed class Gems : Disposable
             }
 
             LoadedGem gem = new(registered);
-            foreach (ProvidedPart part in given.Parts)
-            {
-                services.Add(part.Type, gem.Name, parts => MakePart(gem, part, parts));
-            }
-
-            foreach (StoredSettings stored in given.StoredSettings)
-            {
-                services.Add(
-                    stored.Type,
-                    gem.Name,
-                    _ =>
-                    {
-                        ISettings made = stored.Create(settings);
-                        Track(stored.Register(settings, made));
-
-                        return made;
-                    }
-                );
-            }
-
+            Provide(gem);
             if (registered.Resources is not null)
                 assets.AddDirectory(registered.Resources, gem.Name);
 
-            foreach (Action<Assets> addType in given.AssetTypes)
+            foreach (Action<Assets> addType in gem.Given.AssetTypes)
             {
                 addType(assets);
             }
 
-            gem.Components = ComponentDefinitions.Register([.. given.Components]);
+            gem.Components = ComponentDefinitions.Register(gem.Name, gem.Given.Components);
             gems.Add(gem);
         }
 
@@ -174,6 +146,7 @@ internal sealed class Gems : Disposable
 
         // A constructor may load an asset of a type that a part made after it reads.
         Subscription importersWait = assets.ExpectImporters();
+        Make(core);
         foreach (LoadedGem gem in gems)
         {
             Make(gem);
@@ -192,9 +165,9 @@ internal sealed class Gems : Disposable
                 services.Get<GpuFailures>(),
                 assets,
                 files,
-                view,
-                upscaling,
-                output,
+                services.Get<ViewSettings>(),
+                services.Get<UpscalingSettings>(),
+                services.Get<OutputSettings>(),
                 world,
                 services.Get<EventCoordinator>()
             );
@@ -215,14 +188,28 @@ internal sealed class Gems : Disposable
             }
         }
 
-        // Core's own settings, kept with the store while the gems run.
-        T GetCoreSettings<T>(JsonTypeInfo<T> contract)
-            where T : class, ISettings<T>, new()
+        // Adds what gem makes to the services: each part, and its settings with their defaults and overrides.
+        void Provide(LoadedGem gem)
         {
-            T made = settings.Get(contract);
-            Track(settings.Register(made, contract));
+            foreach (ProvidedPart part in gem.Given.Parts)
+            {
+                services.Add(part.Type, gem.Name, parts => MakePart(gem, part, parts));
+            }
 
-            return made;
+            foreach (StoredSettings stored in gem.Given.StoredSettings)
+            {
+                services.Add(
+                    stored.Type,
+                    gem.Name,
+                    _ =>
+                    {
+                        ISettings made = stored.Create(settings);
+                        Track(stored.Register(settings, made));
+
+                        return made;
+                    }
+                );
+            }
         }
 
         // Makes a part when it is first asked for, and gives Core what the part is. A part that cannot be made fails
@@ -505,8 +492,8 @@ internal sealed class Gems : Disposable
         // The parts that hook into the loading of a domain, which register when every gem renders.
         public List<IHookIntoDomainLoading> LoadingHooks { get; } = [];
 
-        // Its components stay registered until it ends, or until it is not made.
-        public Subscription Components { get; set; }
+        // Its components stay registered until it ends, or until it is not made. Core's own are never removed.
+        public Subscription Components { get; set; } = new(static () => { });
 
         // A part of it was not made, or it threw in a hook and no longer runs. Its made parts still end with the others.
         public bool HasFailed { get; set; }

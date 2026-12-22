@@ -892,11 +892,12 @@ Success = !Log.HasLoggedErrors;
        namespace follows its folder, as each namespace does. The build writes the assembly attribute that the loader reads to call it, so a gem never writes one,
        and a Register that is missing or wrong does not build. A gem that the project references only to build it, but
        that its .magic file does not list, is a gem that it needs: it loads with it when the project does not list it.
-       A gem whose code it uses is found from its references when it loads. -->
+       A gem whose code it uses is found from its references when it loads. Core describes itself in a Registration.cs
+       too, but nothing loads it, so it gets no entry. -->
   <Target
     Name="_MagicWriteGemEntry"
     BeforeTargets="AssignTargetPaths;CoreCompile"
-    Condition="'@(Compile->AnyHaveMetadataValue('Filename', 'Registration'))' == 'true'"
+    Condition="'$(MSBuildProjectName)' != 'Magic.Core' And '@(Compile->AnyHaveMetadataValue('Filename', 'Registration'))' == 'true'"
   >
     <ItemGroup>
       <_MagicNeed

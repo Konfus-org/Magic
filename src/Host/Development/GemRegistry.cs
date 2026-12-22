@@ -212,7 +212,7 @@ internal static class GemRegistry
         GemDescription given;
         try
         {
-            given = entry is null ? new GemDescription(name) : GemDescription.Describe(name, entry);
+            given = entry is null ? new GemDescription(name) : GemDescription.Describe(name, entry.Register);
         }
         catch (Exception ex)
         {

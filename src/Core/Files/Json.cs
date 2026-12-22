@@ -30,7 +30,7 @@ public static class Json
     private static readonly Lock _gate = new();
 
     // Core's first, then each gem's in the order that the gems registered.
-    private static ImmutableArray<JsonSerializerContext> _contexts = [CoreJson.Default];
+    private static ImmutableArray<JsonSerializerContext> _contexts = [.. Registration.Core.Given.Contexts];
 
     // Made again each time a context comes or goes, as the options keep the contract of each type that they read. So
     // no options outlive the load context of a gem.
