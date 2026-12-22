@@ -132,7 +132,7 @@ public static class Log
     /// The log keeps the lines from the start of the process until the gems of the first run are made, and from the
     /// end of the gems of a run until those of the next run are made. A sink that registers in that time gets the kept
     /// lines first, so the sink of a gem has the lines from before it was made, and gets no line two times after a
-    /// restart. A sink that ends before the other gems of its run misses what they log as they end.
+    /// restart. The sink of a gem ends after each other part of its run, so it gets what they log as they end.
     /// </para>
     /// <para>
     /// Disposal waits until the sink has each line logged before, so the sink can close after it. Do not dispose the
@@ -170,11 +170,18 @@ public static class Log
             _kept = null;
     }
 
-    // The gems of a run have ended: the sinks of the next run get the lines from now on.
-    internal static void KeepLines()
+    // The gems of a run have ended. In one step, their sinks stop and the sinks of the next run get the lines from
+    // now on, so that no line is lost and none goes to both.
+    internal static void KeepLines(IEnumerable<Subscription> endedSinks)
     {
         lock (_lock)
+        {
             _kept ??= new();
+            foreach (Subscription sink in endedSinks)
+            {
+                sink.Dispose();
+            }
+        }
     }
 
     private static void Write(

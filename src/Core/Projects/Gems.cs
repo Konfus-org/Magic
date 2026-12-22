@@ -46,8 +46,17 @@ internal sealed class Gems : Disposable
     )]
     internal Gems(IReadOnlyList<RegisteredGem> registeredGems, Services services)
     {
-        // Tracked first, so it runs last as the run ends: the log keeps the lines from then on for the next run's sinks.
-        Track(Log.KeepLines);
+        // Tracked first, so it runs last as the run ends: a log sink ends after each other part, so that it gets each
+        // line of its run. In the same step, the log starts to keep the lines for the sinks of the next run.
+        List<(ILogSink Sink, Subscription Registered)> sinks = [];
+        Track(() =>
+        {
+            Log.KeepLines(sinks.Select(static sink => sink.Registered));
+            for (int i = sinks.Count - 1; i >= 0; i--)
+            {
+                (sinks[i].Sink as IDisposable)?.Dispose();
+            }
+        });
 
         // The parts and settings of Core and of each gem join the services, to be made when first asked for. Core's
         // come first, so they end last. Its renderer is made after the gems, as it needs the GPU that one of them
@@ -191,7 +200,11 @@ internal sealed class Gems : Disposable
             if (!taken.Add(part))
                 return;
 
-            Track(() => (part as IDisposable)?.Dispose());
+            if (part is ILogSink sink)
+                sinks.Add((sink, Log.Register(sink)));
+            else
+                Track(() => (part as IDisposable)?.Dispose());
+
             if (part is IPlatform platform)
             {
                 App app = services.Get<App>();
@@ -205,9 +218,6 @@ internal sealed class Gems : Disposable
                 windowed.Window = window;
                 Track(() => windowed.Window = null);
             }
-
-            if (part is ILogSink sink)
-                Track(Log.Register(sink));
 
             if (part is IAssetImporter importer)
                 Track(importer.RegisterWith(services.Get<Assets>()));
