@@ -36,6 +36,23 @@ public readonly record struct Project
     [JsonIgnore]
     public string Path { get; init; }
 
+    /// <summary>
+    /// Reads the project in the <c>.magic</c> file at <paramref name="path"/>, or returns why it does not open.
+    /// </summary>
+    public static Result<Project> Read(IFileSystem files, string path)
+    {
+        Result<byte[]> bytes = files.ReadBytes(path);
+        Result<Project> read = bytes.Ok ? Json.Read<Project>(bytes.Value) : Result.Failure(bytes.Error);
+        if (!read.Ok)
+            return read;
+
+        // The user's folder of a project has the project's name, and the user's caches are in the one named Cache.
+        if (read.Value.Name.Equals("Cache", StringComparison.OrdinalIgnoreCase))
+            return Result.Failure($"a project cannot have the name {read.Value.Name}");
+
+        return Result.Success(read.Value with { Path = path });
+    }
+
     // Projects/<name>/<name>.dll beside Magic, named for the one csproj beside the .magic file, or null.
     internal string? FindCodePath(IFileSystem files)
     {

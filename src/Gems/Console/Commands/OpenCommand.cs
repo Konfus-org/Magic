@@ -58,22 +58,14 @@ internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, Wor
             return Task.CompletedTask;
         }
 
-        Result<byte[]> bytes = files.ReadBytes(project);
-        Result<Project> read = bytes.Ok ? Json.Read<Project>(bytes.Value) : Result.Failure(bytes.Error);
+        Result<Project> read = Project.Read(files, project);
         if (!read.Ok)
         {
             Log.Error($"The project {project} did not open: {read.Error}");
             return Task.CompletedTask;
         }
 
-        // The user's folder of a project has the project's name, and the user's caches are in the one named Cache.
-        if (read.Value.Name.Equals("Cache", StringComparison.OrdinalIgnoreCase))
-        {
-            Log.Error($"The project {project} did not open: a project cannot have the name {read.Value.Name}.");
-            return Task.CompletedTask;
-        }
-
-        app.Project = read.Value with { Path = project };
+        app.Project = read.Value;
 
         return Task.CompletedTask;
     }

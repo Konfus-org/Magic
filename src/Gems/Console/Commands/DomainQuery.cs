@@ -149,13 +149,11 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
         {
             Description =
                 "Each entity as the domain's files placed it, not as the live world holds it, and only those entities",
-            DefaultValueFactory = _ => false,
         };
         Option<bool> digest = new("--digest")
         {
             Description =
                 "One short row for each entity that the domain's files place: its kind, a sphere around it and a digest of what draws it",
-            DefaultValueFactory = _ => false,
         };
         return new ConsoleQuery(
             "domain",
@@ -164,8 +162,8 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
                 DescribeAsync(
                     parsed.GetRequiredValue(names),
                     parsed.GetRequiredValue(tags),
-                    parsed.GetRequiredValue(placed),
-                    parsed.GetRequiredValue(digest)
+                    parsed.GetValue(placed),
+                    parsed.GetValue(digest)
                 )
         )
         {

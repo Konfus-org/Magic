@@ -43,7 +43,8 @@ code builds against its types. The code needs a `Gem` class only to give somethi
 
 ## Console commands
 
-A gem adds to Magic's console what only that gem knows. Build a System.CommandLine `Command` in `Register` with
+The Console gem runs the console, so a project that wants commands lists it. Without it, the commands that the gems
+add are kept and nothing runs them. A gem adds to the console what only that gem knows. Build a System.CommandLine `Command` in `Register` with
 `Command` on what `gem.EntryPoint` returns, from the made object or one of its parts:
 
 ```csharp
@@ -63,7 +64,9 @@ gem.EntryPoint(static services => new EntryPoint(services.Get<App>())).Command(s
   pass it to each load that the command starts.
 - A `ConsoleQuery` in place of a `Command` lets a tool read values as JSON, through `query`
   ([Queries](CLI.md#queries)). Its answer is a `JsonObject`, or null when it logs why it has none.
-- Give a command a name that no other has. The first that Magic adds keeps the name.
+- Give a command a name that no other has. The first that Magic adds keeps the name. Two commands of one name join
+  when at most one of them has an action: the one with the action takes the subcommands of the other. So the
+  console's `save settings` joins the SaveFiles gem's `save`.
 
 To let `set` and `query` reach the properties of a part, have the part implement `ISettings`, and name it in
 `Register` with `Settings(made => made.Part, new("Category"))` on what `gem.EntryPoint` returns. The values of such a part are not saved. A value
@@ -110,14 +113,29 @@ folder, and a changed file loads at the next restart.
 Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 (`Wizard/docs/protocol/v1.md`). `tools/Wizard/engine.json` starts Magic for Wizard.
 
-- It speaks only when `--owner` names the app that holds the standard input and output. Then the terminal reads no
-  lines from the input and writes the results of commands to the standard error, so the output holds only messages.
+- It speaks only when `--owner` names the app that holds the standard input and output. Then the console reads no
+  lines from the input and the results of commands go to the standard error, so the output holds only messages.
+- It reads the owner's messages from the terminal's lines, which the host reads for the whole process. A gem that
+  read the input on a thread of its own would keep its code from unloading, and after a `restart` two readers would
+  take turns.
+- `console/run` with `{"line": "..."}` runs a line in the console, as a typed line runs. Wizard sends
+  `console/run` with `restart` after a build. It needs the Console gem, which loads with it.
 - It answers the handshake, sends the log as `log` notifications, and sends the picture of the window on the pixel
   pipe that the owner names. A frame that the owner has not read yet makes it skip the next frames, so the render
   loop never waits.
 - At the owner's `exit`, the process ends at once, as `exit --now` does: the end of a run can wait longer than the
   owner allows for work that cannot stop, such as a shader compile, and it saves nothing. When the input ends, the
   run ends as usual.
+
+### Console
+
+Runs the console: the commands that a person types or pipes in, and the lines that another gem sends through
+`IConsole`, such as Bridge's `console/run`. The host reads the command line that Magic starts with, and the
+terminal, which outlasts the runs ([Command Line](CLI.md)).
+
+- It holds the typed lines until the world has started.
+- It sees Core's internals, as the host did before the console was a gem. The commands reach into the asset index,
+  the settings and the renderer, and which of those become public is not decided.
 
 ### CSharpScripting
 

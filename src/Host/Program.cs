@@ -135,11 +135,9 @@ internal static class Program
         BuildCache buildCache = new(files, app);
         using Assets assets = new(files, buildCache, events, app);
         using World world = new(assets, events, threads, app);
-        Cli cli = new(app, debug, settings, files, events, threads, rendering, assets, world);
-
         if (launchCommands is not null)
         {
-            Result ran = cli.Commands.Execute(launchCommands);
+            Result ran = StartOptions.Apply(launchCommands, app, debug, settings, files);
             if (!ran.Ok)
             {
                 Log.Critical($"Couldn't run the command line: {ran.Error}");
@@ -174,7 +172,9 @@ internal static class Program
         services.Add(threads);
         services.Add(buildCache);
         services.Add(assets);
-        services.Add<ICommandRegistrar>(cli.Commands);
+        services.Add(debug);
+        services.Add(rendering);
+        services.Add(Terminal.Service);
         services.Add(Terminal.Progress);
 
         Log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
@@ -227,10 +227,8 @@ internal static class Program
             EngineThread.Render,
             () => PumpRendering(world, gems, rendering)
         );
-        cli.Commands.Run(progress =>
-            world.StartAsync(worldRestorePoint?.WaitAsync(app.Lifetime), progress, app.Lifetime)
-        );
-        using (threads.Start(EngineThread.Game, () => PumpGame(app, debug, world, events, gems, cli, rendering)))
+        world.Start(worldRestorePoint?.WaitAsync(app.Lifetime), Terminal.Progress, app.Lifetime);
+        using (threads.Start(EngineThread.Game, () => PumpGame(app, debug, world, events, gems, rendering)))
         {
             while (!app.Lifetime.IsCancellationRequested)
             {
@@ -271,7 +269,7 @@ internal static class Program
 
     /// <summary>
     /// One frame of the game thread, after what was posted to it: the world, then every gem's hooks but Render with the
-    /// fixed steps that the simulation owes, then the frame is published, and the commands. It waits until the render
+    /// fixed steps that the simulation owes, then the frame is published. It waits until the render
     /// thread has taken the frame, so the next frame is worked out while this one draws, and the frames run at the render
     /// thread's pace. Core's own steps are timed for whatever listens, and the gems' hooks are timed one by one. Under
     /// --fail-on-error, the first error logged ends the run, and the exit code says so.
@@ -282,7 +280,6 @@ internal static class Program
         World world,
         EventCoordinator events,
         Gems gems,
-        Cli cli,
         Rendering rendering
     )
     {
@@ -346,10 +343,6 @@ internal static class Program
         }
 
         _gameWorkStart = Stopwatch.GetTimestamp();
-
-        start = Metrics.StepDurations.Start();
-        cli.Pump();
-        Metrics.StepDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.StepTag, "Commands"));
     }
 
     /// <summary>

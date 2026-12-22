@@ -1,3 +1,4 @@
+using Magic.CommandLine;
 using Magic.Graphics.Output;
 using Magic.Graphics.Views;
 using Magic.Projects;
@@ -14,7 +15,11 @@ namespace Magic.Bridge;
 public static class Gem
 {
     public static void Register(GemBuilder gem) =>
-        gem.EntryPoint(static services => new EntryPoint(services.Get<App>()))
+        gem.EntryPoint(static services => new EntryPoint(
+                services.Get<App>(),
+                services.Get<ITerminal>(),
+                services.Get<IConsole>()
+            ))
             .LogSink(static made => made.Link)
             .StepFrom(
                 static made => made.Frames,

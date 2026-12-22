@@ -38,12 +38,12 @@ internal static class CommandLookups
     /// <remarks>
     /// A file gets the JSON indented, for a person to read, and <paramref name="what"/> says in the log what is in it.
     /// </remarks>
-    public static void Print(IFileSystem files, string? file, JsonObject json, string what)
+    public static void Print(ITerminal terminal, IFileSystem files, string? file, JsonObject json, string what)
     {
         string text = json.ToJsonString(Json.Indented);
         if (file is null)
         {
-            Terminal.WriteResult(text);
+            terminal.WriteResult(text);
 
             return;
         }
@@ -58,8 +58,8 @@ internal static class CommandLookups
     /// <summary>
     /// Prints <paramref name="asset"/> to standard output, as each command that makes or imports one does.
     /// </summary>
-    public static void PrintAsset(IndexedFile asset) =>
-        Terminal.WriteResult(DescribeAsset(asset).ToJsonString(Json.Options));
+    public static void PrintAsset(ITerminal terminal, IndexedFile asset) =>
+        terminal.WriteResult(DescribeAsset(asset).ToJsonString(Json.Options));
 
     /// <summary>
     /// The id, the path and the type of <paramref name="asset"/>, as each command that names an asset prints them.

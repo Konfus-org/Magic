@@ -1,3 +1,4 @@
+using Magic.CommandLine;
 using Magic.Utils;
 
 namespace Magic.Bridge;
@@ -7,9 +8,9 @@ namespace Magic.Bridge;
 /// </summary>
 public sealed class EntryPoint : Disposable
 {
-    internal EntryPoint(App app)
+    internal EntryPoint(App app, ITerminal terminal, IConsole console)
     {
-        Link = new Link(app);
+        Link = new Link(app, terminal, console);
         Track(Link);
         Frames = new Frames(Link);
         Track(Frames);

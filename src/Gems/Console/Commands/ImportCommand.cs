@@ -19,7 +19,7 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// The command completes after the asset loads, so its importer makes are cached before the next line runs.
 /// </remarks>
-internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
+internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, ITerminal terminal)
 {
     /// <summary>
     /// <c>import</c>, which runs <see cref="ImportAsync"/>.
@@ -40,7 +40,6 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
         {
             Description =
                 "Write over the asset of that name in the folder, which keeps its .meta and so its id; without it, a file of that name stops the import",
-            DefaultValueFactory = _ => false,
         };
         Option<string?> meta = new("--meta")
         {
@@ -63,7 +62,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
                     progress,
                     parsed.GetRequiredValue(file),
                     parsed.GetValue(folder),
-                    parsed.GetRequiredValue(replace),
+                    parsed.GetValue(replace),
                     parsed.GetValue(meta)
                 )
         );
@@ -207,6 +206,6 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
         if (!loaded.Ok)
             Log.Error($"{made.Path} was imported, but did not load: {loaded.Error}");
 
-        CommandLookups.PrintAsset(made);
+        CommandLookups.PrintAsset(terminal, made);
     }
 }

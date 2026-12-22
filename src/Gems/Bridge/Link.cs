@@ -1,9 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
+using Magic.CommandLine;
 using Magic.Debugging;
+using Magic.Threading;
 using Magic.Utils;
 
 namespace Magic.Bridge;
@@ -12,21 +13,22 @@ namespace Magic.Bridge;
 /// The JSON-RPC link to the owner on the standard input and output: the handshake, the log and the stop.
 /// </summary>
 /// <remarks>
-/// A thread of its own reads the input, one message a line. Any thread writes, one message at a time. When the input
-/// ends, as when the owner stops, Magic exits.
+/// The messages come as the terminal's lines, which it reads for the whole process. Any thread writes, one message at
+/// a time. When the input ends, as when the owner stops, Magic exits.
 /// </remarks>
 [SuppressMessage(
     "ApiDesign",
     "RS0030:Do not use banned APIs",
-    Justification = "The owner's protocol is the process's own standard input and output."
+    Justification = "The owner's protocol is the process's own standard output."
 )]
-internal sealed class Link(App app) : Disposable, ILogSink
+internal sealed class Link(App app, ITerminal terminal, IConsole console) : Disposable, ILogSink
 {
     // Lines logged before the owner is ready for them, which it gets then. The oldest go first past the limit.
     private const int EarlyLimit = 1000;
 
     private readonly Lock _writing = new();
     private readonly Queue<Log.Entry> _early = [];
+    private readonly CancellationTokenSource _ending = new();
     private Stream? _output;
 
     // Set from the reader thread, read by the render thread.
@@ -48,8 +50,7 @@ internal sealed class Link(App app) : Disposable, ILogSink
             return;
 
         _output = Console.OpenStandardOutput();
-        Thread reader = new(Read) { IsBackground = true, Name = "Bridge reader" };
-        reader.Start();
+        ReadAsync(_ending.Token).FireAndForget();
     }
 
     public void Write(in Log.Entry line)
@@ -70,6 +71,12 @@ internal sealed class Link(App app) : Disposable, ILogSink
         }
 
         SendLog(line);
+    }
+
+    protected override void OnDispose()
+    {
+        _ending.Cancel();
+        _ending.Dispose();
     }
 
     private static void WriteResult(Utf8JsonWriter writer, JsonElement? id, Action<Utf8JsonWriter> result)
@@ -98,13 +105,20 @@ internal sealed class Link(App app) : Disposable, ILogSink
             writer.WriteNullValue();
     }
 
-    private void Read()
+    private async Task ReadAsync(CancellationToken ending)
     {
-        using StreamReader input = new(Console.OpenStandardInput(), new UTF8Encoding(false));
-        while (input.ReadLine() is { } line)
+        try
         {
-            if (line.Length > 0)
-                Answer(line);
+            await foreach (string line in terminal.Lines.ReadAllAsync(ending).ConfigureAwait(false))
+            {
+                if (line.Length > 0)
+                    Answer(line);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The run ends, and the next run's link reads on.
+            return;
         }
 
         // The owner stopped or closed the input: the protocol asks the engine to exit.
@@ -141,6 +155,9 @@ internal sealed class Link(App app) : Disposable, ILogSink
                 case "shutdown":
                     _isStopping = true;
                     Send(writer => WriteResult(writer, id, static result => { }));
+                    break;
+                case "console/run":
+                    RunLine(id, root.TryGetProperty("params", out JsonElement run) ? run : default);
                     break;
                 case "exit":
                     // The owner stops an engine that takes more than 3 s, and the end of a run can wait longer for
@@ -197,6 +214,25 @@ internal sealed class Link(App app) : Disposable, ILogSink
                 }
             )
         );
+    }
+
+    // Runs a line in the console, as a typed line runs. Its results come as log lines, as the terminal writes them.
+    private void RunLine(JsonElement? id, JsonElement given)
+    {
+        if (
+            given.ValueKind != JsonValueKind.Object
+            || !given.TryGetProperty("line", out JsonElement line)
+            || line.ValueKind != JsonValueKind.String
+        )
+        {
+            Send(writer => WriteError(writer, id, -32602, "console/run takes a line, as {\"line\":\"query gems\"}."));
+
+            return;
+        }
+
+        console.Run(line.GetString() ?? "");
+        if (id is not null)
+            Send(writer => WriteResult(writer, id, static result => { }));
     }
 
     // The owner read the handshake: the lines logged meanwhile go to it, and the frames can start.

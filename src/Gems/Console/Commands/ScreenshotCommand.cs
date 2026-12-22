@@ -24,13 +24,12 @@ internal sealed class ScreenshotCommand(App app, EventCoordinator events)
         Option<bool> hdr = new("--hdr")
         {
             Description = "Save the frame's lit light before the exposure, in linear floats, as a PFM",
-            DefaultValueFactory = _ => false,
         };
         Command command = new("screenshot", "Saves what the next frame draws as a PNG under Screenshots/ beside Magic")
         {
             hdr,
         };
-        command.SetAction(parsed => RequestScreenshot(parsed.GetRequiredValue(hdr)));
+        command.SetAction(parsed => RequestScreenshot(parsed.GetValue(hdr)));
 
         return command;
     }

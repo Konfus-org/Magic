@@ -35,7 +35,6 @@ internal sealed class ExportCommand(App app, Assets assets)
         Option<bool> defaults = new("--defaults")
         {
             Description = "Write each value that holds the default of its type too; without it, they are left out",
-            DefaultValueFactory = _ => false,
         };
         Command command = new("export", "Writes an asset, by its path or its id, to a file, or to its own file")
         {
@@ -45,12 +44,7 @@ internal sealed class ExportCommand(App app, Assets assets)
         };
         command.SetAction(
             (parsed, cancel) =>
-                ExportAsync(
-                    progress,
-                    parsed.GetRequiredValue(asset),
-                    parsed.GetValue(file),
-                    parsed.GetRequiredValue(defaults)
-                )
+                ExportAsync(progress, parsed.GetRequiredValue(asset), parsed.GetValue(file), parsed.GetValue(defaults))
         );
 
         return command;

@@ -13,13 +13,9 @@ internal sealed class ExitCommand(App app)
     /// </summary>
     internal Command Create()
     {
-        Option<bool> now = new("--now")
-        {
-            Description = "Exit at once, without ending the run",
-            DefaultValueFactory = _ => false,
-        };
+        Option<bool> now = new("--now") { Description = "Exit at once, without ending the run" };
         Command command = new("exit", "Ends the run and exits") { now };
-        command.SetAction(parsed => Exit(parsed.GetRequiredValue(now)));
+        command.SetAction(parsed => Exit(parsed.GetValue(now)));
 
         return command;
     }

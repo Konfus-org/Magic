@@ -11,5 +11,11 @@
   <ItemGroup>
     <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its log and its frames. -->
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+    <!-- The console, which runs the lines of console/run and loads with this gem. Its code is not used here. -->
+    <ProjectReference
+      Include="$(MagicRoot)src/Gems/Console/Console.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+    />
   </ItemGroup>
 </Project>

@@ -42,6 +42,11 @@ internal static class Terminal
     public static IProgress<LoadProgress> Progress { get; } = new Bar();
 
     /// <summary>
+    /// The terminal as the gems see it.
+    /// </summary>
+    public static ITerminal Service { get; } = new Shared();
+
+    /// <summary>
     /// Whether an owner holds the standard input and output (<see cref="App.Owner"/>). The terminal then reads no lines
     /// and writes the results to standard error.
     /// </summary>
@@ -182,6 +187,15 @@ internal static class Terminal
             lock (_screen)
                 Console.Error.Write($"{ClearLine}{status}");
         }
+    }
+
+    private sealed class Shared : ITerminal
+    {
+        public ChannelReader<string> Lines => Typed;
+
+        public IProgress<LoadProgress> Progress => Terminal.Progress;
+
+        public void WriteResult(string line) => Terminal.WriteResult(line);
     }
 
     // The terminal shows only the warnings and the errors: the log file holds each line.

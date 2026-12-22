@@ -14,15 +14,15 @@ using Magic.Utils;
 namespace Magic.CommandLine.Services;
 
 /// <summary>
-/// Registers and runs the commands and query subjects that the host, Core and the gems add to the console.
+/// Registers and runs the commands and query subjects of the console, its own and those that Core and the gems add.
 /// </summary>
 internal sealed class Commands(
     RootCommand root,
     Command query,
     Option<string> output,
     IFileSystem files,
-    IProgress<LoadProgress> progress
-) : ICommandRegistrar
+    ITerminal terminal
+)
 {
     private readonly ConcurrentQueue<Action> _added = new();
 
@@ -36,8 +36,8 @@ internal sealed class Commands(
 
     private readonly IFileSystem _files = files;
 
-    // What a command that Run starts reports to.
-    private readonly IProgress<LoadProgress> _progress = progress;
+    // Where a command's result and progress go.
+    private readonly ITerminal _terminal = terminal;
 
     private Task? _running;
 
@@ -50,36 +50,12 @@ internal sealed class Commands(
     /// Queues <paramref name="command"/> for the console, from any thread: a <see cref="ConsoleQuery"/> under
     /// <c>query</c>, and each other command at the top.
     /// </summary>
-    public void Add(Command command) => Add(command, under: null);
-
-    /// <summary>
-    /// Queues <paramref name="command"/> under the command that the words of <paramref name="under"/> name, as
-    /// <c>save</c> for <c>save settings</c>, from any thread.
-    /// </summary>
-    public void Add(Command command, string? under) => _added.Enqueue(() => Register(command, under));
+    public void Add(Command command) => _added.Enqueue(() => Register(command));
 
     /// <summary>
     /// Pumps <paramref name="pump"/> once per game frame, from the next frame.
     /// </summary>
     public void AddPump(ICommandPump pump) => _added.Enqueue(() => _pumps.Add(pump));
-
-    /// <summary>
-    /// Executes the command line Magic started with, or returns why it did not run.
-    /// </summary>
-    /// <remarks>
-    /// Only open runs a project. Each other command does its job, and then Magic exits.
-    /// </remarks>
-    public Result Execute(string[] commands)
-    {
-        RegisterAdded();
-        ParseResult parsed = _root.Parse(commands);
-        if (parsed.Errors.Count == 0 && parsed.Action == _root.Action)
-            return Result.Failure(
-                "it has no command; open a project with 'Magic open <project>', or see 'Magic --help'."
-            );
-
-        return Invoke(parsed);
-    }
 
     /// <summary>
     /// Executes one typed command, or returns why it did not run.
@@ -110,7 +86,7 @@ internal sealed class Commands(
     /// </summary>
     public void Run(Func<IProgress<LoadProgress>, Task> work)
     {
-        _running = work(_progress);
+        _running = work(_terminal.Progress);
         _running.FireAndForget();
     }
 
@@ -142,45 +118,40 @@ internal sealed class Commands(
     }
 
     /// <summary>
-    /// Puts <paramref name="command"/> under <paramref name="parent"/>, below the commands that the words of
-    /// <paramref name="under"/> name, making each command on the way that is not there yet.
+    /// Puts <paramref name="command"/> under <paramref name="parent"/>.
     /// </summary>
     /// <remarks>
-    /// A command that is there with no action of its own, made on the way to another, gives its subcommands to the new
-    /// one. One with an action keeps its name, and the new one is not added.
+    /// Two commands of one name join when at most one of them has an action, as the console's <c>save settings</c>
+    /// joins the <c>save</c> of a gem: the one with the action takes the subcommands of the other.
     /// </remarks>
-    private static void Place(Command parent, string? under, Command command)
+    private static void Place(Command parent, Command command)
     {
-        foreach (string word in (under ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        Command? same = parent.Subcommands.FirstOrDefault(sub => sub.Name == command.Name);
+        if (same is null)
         {
-            Command? next = parent.Subcommands.FirstOrDefault(sub => sub.Name == word);
-            if (next is null)
-            {
-                next = new Command(word, "The commands under it");
-                parent.Subcommands.Add(next);
-            }
+            parent.Subcommands.Add(command);
 
-            parent = next;
+            return;
         }
 
-        Command? same = parent.Subcommands.FirstOrDefault(sub => sub.Name == command.Name);
-        if (same is { Action: not null })
+        if (same.Action is not null && command.Action is not null)
         {
             Log.Error($"The command {command.Name} was not added: the console has a command of that name.");
 
             return;
         }
 
-        if (same is not null)
+        (Command keep, Command give) = command.Action is null ? (same, command) : (command, same);
+        if (keep == command)
         {
             parent.Subcommands.Remove(same);
-            foreach (Command sub in same.Subcommands.ToArray())
-            {
-                command.Subcommands.Add(sub);
-            }
+            parent.Subcommands.Add(command);
         }
 
-        parent.Subcommands.Add(command);
+        foreach (Command sub in give.Subcommands.ToArray())
+        {
+            Place(keep, sub);
+        }
     }
 
     /// <summary>
@@ -231,13 +202,13 @@ internal sealed class Commands(
         return [.. words];
     }
 
-    private static async Task InvokeAsync(ParseResult parsed)
+    private async Task InvokeAsync(ParseResult parsed)
     {
         using StringWriter output = new();
         using StringWriter errors = new();
         await parsed.InvokeAsync(new InvocationConfiguration { Output = output, Error = errors }).ConfigureAwait(false);
         if (output.GetStringBuilder().Length > 0)
-            Terminal.WriteResult(output.ToString().TrimEnd());
+            _terminal.WriteResult(output.ToString().TrimEnd());
         if (errors.GetStringBuilder().Length > 0)
             Log.Error(errors.ToString().TrimEnd());
     }
@@ -256,11 +227,11 @@ internal sealed class Commands(
     /// Puts <paramref name="command"/> in the console. A query prints its answer, or writes it to the file that
     /// <c>--out</c> names.
     /// </summary>
-    private void Register(Command command, string? under)
+    private void Register(Command command)
     {
         if (command is not ConsoleQuery query)
         {
-            Place(_root, under, command);
+            Place(_root, command);
 
             return;
         }
@@ -271,10 +242,10 @@ internal sealed class Commands(
             {
                 JsonObject? answer = await query.Answer(parsed, cancel).ConfigureAwait(false);
                 if (answer is not null)
-                    CommandLookups.Print(_files, parsed.GetValue(_output), answer, what);
+                    CommandLookups.Print(_terminal, _files, parsed.GetValue(_output), answer, what);
             }
         );
-        Place(_query, under, query);
+        Place(_query, query);
     }
 
     /// <summary>

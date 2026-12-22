@@ -3,23 +3,23 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Magic.Debugging;
 
-namespace Magic.CommandLine.Commands;
+namespace Magic.CommandLine;
 
 /// <summary>
 /// <c>new</c>: makes a project or gem from the <c>dotnet new</c> templates of Magic, and passes on each option that
-/// Magic does not know, such as <c>-o</c>. <see cref="AssetCommand"/> adds <c>new asset</c> under it.
+/// Magic does not know, such as <c>-o</c>.
 /// </summary>
+/// <remarks>
+/// It is a command of the command line that Magic starts with. In a run, the console's <c>new asset</c> makes the file
+/// of an asset.
+/// </remarks>
 internal static class NewCommand
 {
     public static Command Create()
     {
         Argument<string> template = new("template") { Description = "Which template: X in dotnet new magic-X" };
         Argument<string> name = new("name") { Description = "What to call it" };
-        Command make = new("new", "Makes a project or gem from Magic's dotnet new templates, or the file of an asset")
-        {
-            template,
-            name,
-        };
+        Command make = new("new", "Makes a project or gem from Magic's dotnet new templates") { template, name };
 
         // Options Magic doesn't know, like -o or --force, go to dotnet new.
         make.TreatUnmatchedTokensAsErrors = false;

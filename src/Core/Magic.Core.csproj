@@ -9,6 +9,9 @@
   <ItemGroup>
     <!-- The host starts the run through Core's own members. -->
     <InternalsVisibleTo Include="Magic" />
+    <!-- The console runs the engine's own tools, such as import, set and query, as the host did before it was a gem.
+         Which of the internals it uses become public is open. -->
+    <InternalsVisibleTo Include="Console" />
     <!-- The tests drive the render steps' order directly. -->
     <InternalsVisibleTo Include="Magic.Core.Tests" />
   </ItemGroup>

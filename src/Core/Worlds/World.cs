@@ -101,6 +101,12 @@ public sealed class World : Disposable, IEcs, IWorldClock
     public bool IsLoading { get; private set; }
 
     /// <summary>
+    /// The start of the run's world: the world that the last run saved, or the entry point. It ends when the first
+    /// domain is open, so a console can hold the typed lines until then.
+    /// </summary>
+    public Task Started { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
     /// What the load that runs loads and does now, as a debug UI shows it; null while none runs. Any thread.
     /// </summary>
     public LoadingText? Loading => _loading;
@@ -571,53 +577,16 @@ public sealed class World : Disposable, IEcs, IWorldClock
     }
 
     /// <summary>
-    /// Puts back the world that the last run saved in <paramref name="restorePoint"/>, or else opens the entry point.
+    /// Puts back the world that the last run saved in <paramref name="restorePoint"/>, or else opens the entry point,
+    /// as <see cref="Started"/>.
     /// </summary>
     /// <remarks>
     /// The entry point is that of the project, or the default when the project names none or its own does not open.
     /// </remarks>
-    internal async Task StartAsync(
-        Task<Result<byte[]>>? restorePoint,
-        IProgress<LoadProgress>? progress,
-        CancellationToken cancel
-    )
+    internal void Start(Task<Result<byte[]>>? restorePoint, IProgress<LoadProgress>? progress, CancellationToken cancel)
     {
-        if (restorePoint is not null)
-        {
-            Result<byte[]> saved = await restorePoint.ConfigureAwait(false);
-            Result restored = saved.Ok
-                ? await RestoreAsync(saved.Value, progress, cancel).ConfigureAwait(false)
-                : saved;
-            if (restored.Ok)
-                return;
-
-            if (saved.Ok)
-                Log.Error($"The world goes back to the entry point: its save does not open: {restored.Error}");
-            else
-                Log.Warn($"The world goes back to the entry point: it was not saved: {saved.Error}");
-        }
-
-        if (_ecs is null)
-        {
-            Log.Warn($"No domain opens: {NoEcs}");
-
-            return;
-        }
-
-        AssetHandle<Domain> fallback = _assets.GetDefault<Domain>();
-        AssetHandle<Domain> entry = _app.Project?.EntryPoint ?? AssetHandle<Domain>.None;
-        AssetHandle<Domain> first = entry == AssetHandle<Domain>.None ? fallback : entry;
-        Result opened = await OpenAsync(first, progress, cancel).ConfigureAwait(false);
-        if (opened.Ok)
-            return;
-
-        Log.Error(opened.Error);
-        if (first == fallback)
-            return;
-
-        Result second = await OpenAsync(fallback, progress, cancel).ConfigureAwait(false);
-        if (!second.Ok)
-            Log.Error($"The default domain does not open either: {second.Error}");
+        Started = StartAsync(restorePoint, progress, cancel);
+        Started.FireAndForget();
     }
 
     /// <summary>
@@ -739,6 +708,50 @@ public sealed class World : Disposable, IEcs, IWorldClock
                 Log.Error($"{name} failed {doing} as the world changed, and it goes on without it: {ex}");
             }
         }
+    }
+
+    private async Task StartAsync(
+        Task<Result<byte[]>>? restorePoint,
+        IProgress<LoadProgress>? progress,
+        CancellationToken cancel
+    )
+    {
+        if (restorePoint is not null)
+        {
+            Result<byte[]> saved = await restorePoint.ConfigureAwait(false);
+            Result restored = saved.Ok
+                ? await RestoreAsync(saved.Value, progress, cancel).ConfigureAwait(false)
+                : saved;
+            if (restored.Ok)
+                return;
+
+            if (saved.Ok)
+                Log.Error($"The world goes back to the entry point: its save does not open: {restored.Error}");
+            else
+                Log.Warn($"The world goes back to the entry point: it was not saved: {saved.Error}");
+        }
+
+        if (_ecs is null)
+        {
+            Log.Warn($"No domain opens: {NoEcs}");
+
+            return;
+        }
+
+        AssetHandle<Domain> fallback = _assets.GetDefault<Domain>();
+        AssetHandle<Domain> entry = _app.Project?.EntryPoint ?? AssetHandle<Domain>.None;
+        AssetHandle<Domain> first = entry == AssetHandle<Domain>.None ? fallback : entry;
+        Result opened = await OpenAsync(first, progress, cancel).ConfigureAwait(false);
+        if (opened.Ok)
+            return;
+
+        Log.Error(opened.Error);
+        if (first == fallback)
+            return;
+
+        Result second = await OpenAsync(fallback, progress, cancel).ConfigureAwait(false);
+        if (!second.Ok)
+            Log.Error($"The default domain does not open either: {second.Error}");
     }
 
     // Waits until no other work on the world runs. The caller then enters the game thread itself, as the await of

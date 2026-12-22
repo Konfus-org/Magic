@@ -19,7 +19,7 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// It holds <c>wait loaded</c> while the prefab comes, and prints the ids of the entities that it made as JSON.
 /// </remarks>
-internal sealed class SpawnCommand(App app, World world, Assets assets)
+internal sealed class SpawnCommand(App app, World world, Assets assets, ITerminal terminal)
 {
     /// <summary>
     /// How far in front of the player a prefab spawned without a place goes.
@@ -63,7 +63,7 @@ internal sealed class SpawnCommand(App app, World world, Assets assets)
         {
             ["entities"] = new JsonArray([.. spawned.Value.Select(entity => JsonValue.Create(entity.Id))]),
         };
-        Terminal.WriteResult(made.ToJsonString(Json.Options));
+        terminal.WriteResult(made.ToJsonString(Json.Options));
     }
 
     /// <summary>

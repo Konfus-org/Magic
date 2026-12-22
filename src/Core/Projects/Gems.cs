@@ -120,8 +120,9 @@ internal sealed class Gems : Disposable
         Scripts scripts = new();
         services.Add(scripts);
 
-        // The console's own, which the host put among the services: it takes the commands of the gems.
-        ICommandRegistrar commands = services.Get<ICommandRegistrar>();
+        // The console commands of Core and the gems, for the gem that runs a console.
+        ConsoleCommands commands = new();
+        services.Add(commands);
         commands.Add(Create());
 
         // Each gem's parts and settings join the services, to be made when first asked for.

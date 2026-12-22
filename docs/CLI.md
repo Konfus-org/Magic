@@ -1,13 +1,14 @@
 # Command Line
 
-Magic takes commands on its command line and from the terminal while it runs. `Magic --help` lists the commands and
-the options of the command line, and `help` in a run lists the commands of the run. This doc gives only what the
-help does not.
+Magic's command line opens a project (`open`) or makes one from a template (`new`), with the options that set how
+it runs. In a run, the Console gem runs the commands that come from the terminal, when the project lists it
+([Console](GEMS.md#console)). `Magic --help` lists the options of the command line, and `help` in a run lists the
+commands of the run. This doc gives only what the help does not.
 
 ## Supported Commands and Options
 
-A typed command is the same as a command on the command line. A typed option can omit the `--` at its start. The CLI
-runs one command at a time, so a command after a load or a bake runs when that work ended.
+A typed option can omit the `--` at its start. The console runs one command at a time, so a command after a load or
+a bake runs when that work ended.
 
 ### Entities and assets
 

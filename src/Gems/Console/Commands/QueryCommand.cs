@@ -35,7 +35,8 @@ internal static class QueryCommand
         SettingsQuery settingsQuery,
         IFileSystem files,
         World world,
-        Option<string> output
+        Option<string> output,
+        ITerminal terminal
     )
     {
         Argument<string?> path = new("path")
@@ -71,6 +72,7 @@ internal static class QueryCommand
                 Result<JsonNode?> value = SettingPaths.Read(found.Property, found.Members);
                 if (value.Ok)
                     CommandLookups.Print(
+                        terminal,
                         files,
                         file,
                         new JsonObject { ["path"] = what, ["value"] = value.Value },
@@ -86,7 +88,7 @@ internal static class QueryCommand
             JsonObject rows = settingsQuery.Describe(what);
             if (rows["settings"] is JsonArray { Count: > 0 })
             {
-                CommandLookups.Print(files, file, rows, "The settings are in");
+                CommandLookups.Print(terminal, files, file, rows, "The settings are in");
 
                 return;
             }
@@ -104,7 +106,7 @@ internal static class QueryCommand
             }
 
             JsonObject values = new() { ["path"] = what, ["values"] = read.Value };
-            CommandLookups.Print(files, file, values, "The values are in");
+            CommandLookups.Print(terminal, files, file, values, "The values are in");
         }
     }
 }
