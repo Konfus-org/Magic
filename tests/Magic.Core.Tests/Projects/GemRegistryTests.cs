@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using Magic.Development;
 using Magic.Files;
 using Magic.Projects;
 using Magic.Utils;
@@ -25,7 +26,7 @@ public sealed class GemRegistryTests
 
         namespace Lender;
 
-        internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute
+        internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute("")
         {
             public override void Register(Magic.Projects.GemBuilder gem) => Gem.Register(gem);
         }
@@ -49,7 +50,7 @@ public sealed class GemRegistryTests
 
         namespace Borrower;
 
-        internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute
+        internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute("")
         {
             public override void Register(Magic.Projects.GemBuilder gem) => Gem.Register(gem);
         }
@@ -76,7 +77,7 @@ public sealed class GemRegistryTests
 
         namespace Parted;
 
-        internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute
+        internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute("")
         {
             public override void Register(Magic.Projects.GemBuilder gem) => Gem.Register(gem);
         }
@@ -107,10 +108,12 @@ public sealed class GemRegistryTests
         using Assemblies assemblies = new(_files);
 
         List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Lender", "Borrower"], null);
+        Assert.Equal(2, gems.Count);
 
-        // The loan that the lender provides is the type that the borrower's constructor takes.
-        Type? lender = gems.Single(gem => gem.Name == "Lender").Assembly.GetType("Lender.Loan");
-        Type? borrower = gems.Single(gem => gem.Name == "Borrower").Assembly.GetType("Borrower.EntryPoint");
+        // The loan that the lender provides is the type that the borrower's constructor takes. The registry loaded
+        // each gem, so loading it again gives the same code.
+        Type? lender = assemblies.Load("Lender").Value?.GetType("Lender.Loan");
+        Type? borrower = assemblies.Load("Borrower").Value?.GetType("Borrower.EntryPoint");
         Assert.NotNull(lender);
         Assert.NotNull(borrower);
         Assert.Same(lender, borrower.GetConstructors()[0].GetParameters()[0].ParameterType);

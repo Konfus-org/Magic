@@ -9,7 +9,13 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <!-- Slang's API is C++ interfaces called through their tables of functions. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The tag of the compiler that the build makes, which each version of the cache holds (ShaderCache.cs): a new
+         compiler makes each cached shader dirty. -->
+    <SlangTag>v2026.9.2</SlangTag>
   </PropertyGroup>
+  <ItemGroup>
+    <MagicBuildInfo Include="SlangTag" Value="$(SlangTag)" />
+  </ItemGroup>
   <!-- The compiler alone, built from source: no tools, tests, examples, language server, interpreter, runtime or
        GPU layer, and no glslang or LLVM, as SPIR-V is emitted directly. Its API is C++ interfaces, which the generator
        cannot bind, so it is bound by hand (docs/GEMS.md, SlangShaderCompiler) and the item declares the binary
@@ -18,7 +24,7 @@
     <NativeLibrary
       Include="slang-compiler"
       Repository="https://github.com/shader-slang/slang"
-      Tag="v2026.9.2"
+      Tag="$(SlangTag)"
       CMakeTarget="slang"
       Submodules="external/unordered_dense;external/miniz;external/lz4;external/spirv-headers;external/cmark;external/vulkan;external/lua"
       CMakeOptions="-DSLANG_LIB_TYPE=SHARED;-DSLANG_ENABLE_GFX=OFF;-DSLANG_ENABLE_SLANGD=OFF;-DSLANG_ENABLE_SLANGC=OFF;
@@ -28,24 +34,6 @@
                     -DSLANG_ENABLE_CUDA=OFF;-DSLANG_ENABLE_OPTIX=OFF"
     />
   </ItemGroup>
-  <!-- The tag of the compiler that the build makes, which each version of the cache holds (ShaderCache.cs): a new
-       compiler makes each cached shader dirty. -->
-  <Target Name="WriteSlangTag" BeforeTargets="CoreCompile">
-    <PropertyGroup>
-      <SlangTagFile>$(IntermediateOutputPath)SlangTag.g.cs</SlangTagFile>
-      <SlangTag>@(NativeLibrary->'%(Tag)')</SlangTag>
-    </PropertyGroup>
-    <WriteLinesToFile
-      File="$(SlangTagFile)"
-      Lines="namespace Magic.SlangShaderCompiler%3B;internal static class SlangTag { public const string Value = &quot;$(SlangTag)&quot;%3B }"
-      Overwrite="true"
-      WriteOnlyWhenDifferent="true"
-    />
-    <ItemGroup>
-      <Compile Include="$(SlangTagFile)" />
-      <FileWrites Include="$(SlangTagFile)" />
-    </ItemGroup>
-  </Target>
   <ItemGroup>
     <!-- What the cache keys and versions are hashed with. -->
     <PackageReference Include="System.IO.Hashing" />

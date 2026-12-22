@@ -5,9 +5,10 @@ using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Projects;
 using Magic.Utils;
 
-namespace Magic.Projects;
+namespace Magic.Development;
 
 /// <summary>
 /// Where the code of one gem or project loads from its folder: its assembly and its NuGet and native dependencies.

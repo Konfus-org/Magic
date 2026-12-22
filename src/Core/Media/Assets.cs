@@ -5,7 +5,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Hashing;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -58,9 +57,6 @@ public sealed class Assets : Disposable
     /// </summary>
     internal const string BuiltInRoot = "Magic";
 
-    // The assembly metadata that holds the source folder of a part's assets (the root Directory.Build.props).
-    private const string ResourcesKey = "Magic.Resources";
-
     // Held only to swap Database, Loads and Types: never across a wait, a file read or an importer.
     private readonly Lock _gate = new();
 
@@ -95,7 +91,10 @@ public sealed class Assets : Disposable
         _app = app;
         _listings = new DirectoryListings(files);
         _versions = Track(new SourceVersions(files, buildCache));
-        BuiltIn = GetResources(typeof(Assets).Assembly, AppContext.BaseDirectory);
+        BuiltIn =
+            BuildInfo.Resources.Length > 0
+                ? BuildInfo.Resources
+                : IFileSystem.Combine(AppContext.BaseDirectory, "Resources");
         AddDirectory(BuiltIn, BuiltInRoot);
         AddType<Audio>(null);
         AddType<Curve>(AssetFileFormat.Json);
@@ -379,8 +378,8 @@ public sealed class Assets : Disposable
         if (other is not null)
         {
             Log.Error(
-                $"{GemRegistry.GetGemName(generator.GetType())} makes the assets tagged \"{generator.Tag}\", which "
-                    + $"{GemRegistry.GetGemName(other.GetType())} makes already, so it does not."
+                $"{GemName.Of(generator.GetType())} makes the assets tagged \"{generator.Tag}\", which "
+                    + $"{GemName.Of(other.GetType())} makes already, so it does not."
             );
 
             return new Subscription(static () => { });
@@ -689,13 +688,6 @@ public sealed class Assets : Disposable
                 return;
         }
     }
-
-    /// <summary>
-    /// Where the part built as <paramref name="assembly"/> keeps its assets: the source <c>Resources/</c> that the
-    /// build records, else <c>Resources/</c> in <paramref name="folder"/>, where a release copies them.
-    /// </summary>
-    internal static string GetResources(Assembly assembly, string folder) =>
-        assembly.GetMetadata(ResourcesKey) ?? IFileSystem.Combine(folder, "Resources");
 
     /// <summary>
     /// Loads asset <paramref name="id"/> as the type its <c>.meta</c> names, and writes it to <paramref name="file"/>
@@ -1419,7 +1411,7 @@ public sealed class Assets : Disposable
             if (!ReferenceEquals(other, gem))
             {
                 Log.Error(
-                    $"{GemRegistry.GetGemName(gem.GetType())} {verb} {type.Name}s, which {GemRegistry.GetGemName(other.GetType())} {verb} already, so it "
+                    $"{GemName.Of(gem.GetType())} {verb} {type.Name}s, which {GemName.Of(other.GetType())} {verb} already, so it "
                         + "does not."
                 );
             }

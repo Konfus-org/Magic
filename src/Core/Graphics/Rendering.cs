@@ -346,7 +346,7 @@ internal sealed class Rendering
     /// </summary>
     internal ImmutableArray<RenderStep> CreateSteps()
     {
-        string gem = GemRegistry.GetGemName(typeof(Rendering));
+        string gem = GemName.Of(typeof(Rendering));
 
         return
         [

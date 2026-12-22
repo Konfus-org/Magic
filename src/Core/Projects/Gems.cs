@@ -49,10 +49,8 @@ internal sealed class Gems : Disposable
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a gem's constructor throws, it is logged and the gem is not made; the others go on."
     )]
-    public Gems(
-        ImmutableArray<string> listed,
-        string? projectCode,
-        Assemblies assemblies,
+    internal Gems(
+        IReadOnlyList<RegisteredGem> registeredGems,
         Services services,
         App app,
         Settings settings,
@@ -127,7 +125,7 @@ internal sealed class Gems : Disposable
 
         // Each gem's parts and settings join the services, to be made when first asked for.
         List<LoadedGem> gems = [];
-        foreach (RegisteredGem registered in GemRegistry.Register(assemblies, files, listed, projectCode))
+        foreach (RegisteredGem registered in registeredGems)
         {
             GemDefinition definition = registered.Definition;
             if (FindClash(services, registered) is { } clash)

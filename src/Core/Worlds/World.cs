@@ -1030,7 +1030,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Log.Error(
-                    $"{GemRegistry.GetGemName(gem.GetType())} failed {doing} as the world changed, and it goes on without it: {ex}"
+                    $"{GemName.Of(gem.GetType())} failed {doing} as the world changed, and it goes on without it: {ex}"
                 );
             }
         }

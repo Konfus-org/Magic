@@ -4,7 +4,7 @@ using System.Reflection;
 using Magic.Files;
 using Magic.Utils;
 
-namespace Magic.Projects;
+namespace Magic.Development;
 
 /// <summary>
 /// The code of a run: it loads the code of the gems and the project.
@@ -50,31 +50,5 @@ public sealed class Assemblies : Disposable
         }
 
         _contexts.Clear();
-    }
-}
-
-[SuppressMessage(
-    "ApiDesign",
-    "RS0030:Do not use banned APIs",
-    Justification = "The development loader is the one place that loads code and reads an attribute."
-)]
-internal static class AssemblyExtensions
-{
-    extension(Assembly assembly)
-    {
-        // The value of <AssemblyMetadata Include="key">, or null when it is missing or empty.
-        public string? GetMetadata(string key)
-        {
-            foreach (AssemblyMetadataAttribute metadata in assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
-            {
-                if (
-                    string.Equals(metadata.Key, key, StringComparison.Ordinal)
-                    && metadata.Value is { Length: > 0 } value
-                )
-                    return value;
-            }
-
-            return null;
-        }
     }
 }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Magic.CommandLine;
 using Magic.Debugging;
+using Magic.Development;
 using Magic.Events;
 using Magic.Files;
 using Magic.Graphics;
@@ -183,18 +184,13 @@ internal static class Program
         using Assemblies assemblies = new(files);
 
         // The project's code is a gem, made after the gems that the project lists.
-        using Gems gems = new(
-            project.Gems,
-            project.FindCodePath(files),
+        List<RegisteredGem> registered = GemRegistry.Register(
             assemblies,
-            services,
-            app,
-            settings,
             files,
-            assets,
-            world,
-            rendering
+            project.Gems,
+            project.FindCodePath(files)
         );
+        using Gems gems = new(registered, services, app, settings, files, assets, world, rendering);
         settings.ReportUnknownKeys();
 
         // A run with a window needs a gem that provides the window.

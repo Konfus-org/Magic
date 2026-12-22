@@ -198,7 +198,7 @@ public sealed class Settings
         Result<List<SettingProperty>> listed = ListProperties<TSettings>(part, keys, createDefaults is not null);
         if (!listed.Ok)
         {
-            Log.Error($"{GemRegistry.GetGemName(type)}'s {type.Name} cannot be reached: {listed.Error}");
+            Log.Error($"{GemName.Of(type)}'s {type.Name} cannot be reached: {listed.Error}");
 
             return new Subscription(() => { });
         }
@@ -209,7 +209,7 @@ public sealed class Settings
             if (other.Properties.Find(property => properties.Exists(mine => IsKey(mine, property.Key))) is { } clash)
             {
                 Log.Error(
-                    $"{GemRegistry.GetGemName(other.Part.GetType())} and {GemRegistry.GetGemName(type)} both have the setting {clash.Key}, so {type.Name} cannot be reached."
+                    $"{GemName.Of(other.Part.GetType())} and {GemName.Of(type)} both have the setting {clash.Key}, so {type.Name} cannot be reached."
                 );
 
                 return new Subscription(() => { });

@@ -1,8 +1,8 @@
 namespace Magic.Projects;
 
 /// <summary>
-/// The entry of a gem's assembly, which the build writes: it calls the gem's <c>Gem.Register</c> and names the gems
-/// that the gem needs.
+/// The entry of a gem's assembly, which the build writes: it calls the gem's <c>Gem.Register</c>, and names the folder
+/// of the gem's own assets and the gems that the gem needs.
 /// </summary>
 /// <remarks>
 /// The development host loads a gem's assembly by its path and reads this attribute. A published program calls each
@@ -10,8 +10,14 @@ namespace Magic.Projects;
 /// that its project references.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Assembly)]
-public abstract class GemEntryAttribute(params string[] needs) : Attribute
+public abstract class GemEntryAttribute(string resources, params string[] needs) : Attribute
 {
+    /// <summary>
+    /// The source folder of the gem's own assets, which a build that is not a release records, so an edit reaches a
+    /// running engine without a build; null in a release, which copies them beside the gem.
+    /// </summary>
+    public string? Resources { get; } = resources.Length > 0 ? resources : null;
+
     /// <summary>
     /// The gems that this gem needs, which load with it when the project does not list them.
     /// </summary>

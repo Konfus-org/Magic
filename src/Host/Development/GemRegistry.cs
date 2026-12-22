@@ -5,10 +5,10 @@ using System.Linq;
 using System.Reflection;
 using Magic.Debugging;
 using Magic.Files;
-using Magic.Media;
+using Magic.Projects;
 using Magic.Utils;
 
-namespace Magic.Projects;
+namespace Magic.Development;
 
 /// <summary>
 /// Loads the code of the gems that a project lists, in development, and gets what each gem's registration gives,
@@ -154,8 +154,6 @@ internal static class GemRegistry
     internal static string GetPath(string name) =>
         IFileSystem.Combine(AppContext.BaseDirectory, "Gems", name, name + ".dll");
 
-    internal static string GetGemName(Type type) => type.Assembly.GetName().Name ?? type.Name;
-
     // The project's code is a gem whose assets are the project's folder, which the run already reads first, so it has
     // no folder of its own assets.
     [SuppressMessage(
@@ -225,7 +223,7 @@ internal static class GemRegistry
         string description = assembly.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description ?? string.Empty;
         Version version = assembly.GetName().Version ?? new Version(1, 0, 0);
 
-        string resources = Assets.GetResources(assembly, folder);
+        string resources = entry?.Resources ?? IFileSystem.Combine(folder, "Resources");
         bool hasResources = !isProject && files.DirectoryExists(resources);
 
         return Result.Success(
@@ -234,7 +232,6 @@ internal static class GemRegistry
                 author,
                 description,
                 version,
-                assembly,
                 definition,
                 references,
                 hasResources ? resources : null

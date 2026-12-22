@@ -14,6 +14,8 @@
     <_MagicGemNames>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(MagicFile)'))</_MagicGemNames>
     <_MagicGemNames>$([System.Text.RegularExpressions.Regex]::Replace('$(_MagicGemNames)', '(?s)^.*?"gems"\s*:\s*\[([^\]]*)\].*$', '$1'))</_MagicGemNames>
     <_MagicGemNames>$([System.Text.RegularExpressions.Regex]::Replace('$(_MagicGemNames)', '[\s"]', ''))</_MagicGemNames>
+    <!-- A listing can name the version that it must have, as Gem@1.2: the build needs the name alone. -->
+    <_MagicGemNames>$([System.Text.RegularExpressions.Regex]::Replace('$(_MagicGemNames)', '@[^,]*', ''))</_MagicGemNames>
   </PropertyGroup>
   <ItemGroup Condition="'$(_MagicGemNames)' != ''">
     <_MagicGemName Include="$(_MagicGemNames.Split(','))" Gem="%(Identity)" />
@@ -907,6 +909,7 @@ Success = !Log.HasLoggedErrors;
     </ItemGroup>
     <PropertyGroup>
       <_MagicNeeds>@(_MagicNeed->'&quot;%(Filename)&quot;', ', ')</_MagicNeeds>
+      <_MagicNeedsAfter Condition="'$(_MagicNeeds)' != ''">, $(_MagicNeeds)</_MagicNeedsAfter>
       <_MagicGemFolder>@(_MagicGemFile->'%(RelativeDir)')</_MagicGemFolder>
       <_MagicGemFolder>$(_MagicGemFolder.Replace('\', '.').Replace('/', '.').TrimEnd('.'))</_MagicGemFolder>
       <_MagicGemNamespace>$(RootNamespace)</_MagicGemNamespace>
@@ -916,7 +919,7 @@ Success = !Log.HasLoggedErrors;
     <ItemGroup>
       <_MagicGemEntryLine Include="// &lt;auto-generated/&gt;" />
       <_MagicGemEntryLine Include="[assembly: MagicGemEntry]" />
-      <_MagicGemEntryLine Include="internal sealed class MagicGemEntryAttribute() : global::Magic.Projects.GemEntryAttribute($(_MagicNeeds))" />
+      <_MagicGemEntryLine Include="internal sealed class MagicGemEntryAttribute() : global::Magic.Projects.GemEntryAttribute(@&quot;$(MagicResourcesPath)&quot;$(_MagicNeedsAfter))" />
       <_MagicGemEntryLine Include="{" />
       <_MagicGemEntryLine Include="    public override void Register(global::Magic.Projects.GemBuilder gem) =&gt; global::$(_MagicGemNamespace).Gem.Register(gem)%3B" />
       <_MagicGemEntryLine Include="}" />
@@ -930,6 +933,46 @@ Success = !Log.HasLoggedErrors;
     <ItemGroup>
       <Compile Include="$(IntermediateOutputPath)MagicGemEntry.g.cs" Visible="false" />
       <FileWrites Include="$(IntermediateOutputPath)MagicGemEntry.g.cs" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Core, the gems and project code state what they add in plain code, so that a linked AOT program can hold them:
+       the APIs that find, make or call code at run time are banned there. The host's development loader and the tests
+       are the exceptions. -->
+  <ItemGroup
+    Condition="('$(MSBuildProjectName)' == 'Magic.Core' Or '@(ProjectReference->AnyHaveMetadataValue('Filename', 'Magic.Core'))' == 'true') And '$(MSBuildProjectName)' != 'Magic.Host' And '$(IsTestProject)' != 'true'"
+  >
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Reflection.txt" Visible="false" />
+  </ItemGroup>
+
+  <!-- What the build knows that the code needs, as constants: Core's source folder of assets, and each MagicBuildInfo
+       item of a project, such as the Slang tag. Code reads a constant, not its assembly's attributes. -->
+  <Target
+    Name="_MagicWriteBuildInfo"
+    BeforeTargets="AssignTargetPaths;CoreCompile"
+    Condition="'$(MSBuildProjectName)' == 'Magic.Core' Or '@(MagicBuildInfo)' != ''"
+  >
+    <ItemGroup>
+      <_MagicBuildInfoLine Include="// &lt;auto-generated/&gt;" />
+      <_MagicBuildInfoLine Include="namespace $(RootNamespace)%3B" />
+      <_MagicBuildInfoLine Include="internal static class BuildInfo" />
+      <_MagicBuildInfoLine Include="{" />
+      <_MagicBuildInfoLine
+        Include="    public const string Resources = @&quot;$(MagicResourcesPath)&quot;%3B"
+        Condition="'$(MSBuildProjectName)' == 'Magic.Core'"
+      />
+      <_MagicBuildInfoLine Include="@(MagicBuildInfo->'    public const string %(Identity) = @&quot;%(Value)&quot;%3B')" />
+      <_MagicBuildInfoLine Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)MagicBuildInfo.g.cs"
+      Lines="@(_MagicBuildInfoLine)"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)MagicBuildInfo.g.cs" Visible="false" />
+      <FileWrites Include="$(IntermediateOutputPath)MagicBuildInfo.g.cs" />
     </ItemGroup>
   </Target>
 </Project>

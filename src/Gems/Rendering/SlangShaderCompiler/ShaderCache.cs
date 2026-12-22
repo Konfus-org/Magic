@@ -73,7 +73,7 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
     {
         XxHash64 hash = new();
         // The tag of the compiler that the gem was built with: a new compiler makes each cached shader dirty.
-        Append(hash, SlangTag.Value);
+        Append(hash, BuildInfo.SlangTag);
         foreach (SlangModule module in modules)
         {
             Append(hash, module.Name);
