@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.IO;
 using System.Numerics;
@@ -11,7 +10,6 @@ using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Threading;
 using Magic.Utils;
 
 namespace Magic.Graphics.Gpu;
@@ -21,14 +19,17 @@ namespace Magic.Graphics.Gpu;
 /// params of its slot.
 /// </summary>
 /// <remarks>
-/// A material loads on a worker at the first ask, through a <see cref="GpuResourceCache{TSource, T}"/>, and its
-/// shader's fields are reflected and its default row is read back from the GPU once. A row is packed again when its
-/// params change or one of its textures comes. A material that failed draws as a failure. A row that nothing asked for
+/// A material and its shader each load on a worker at the first ask, through a
+/// <see cref="GpuResourceCache{TSource, T}"/> each: the shader's fields are reflected, and its default row is read
+/// back from the GPU. A row is packed again when its material, its shader or one of its textures changes. A material
+/// that failed draws as a failure. A row that nothing asked for
 /// in <see cref="Resources.AssetUnusedSec"/> seconds unloads: its bytes are free for the next row, and its textures
 /// are asked for no more. Each row asks for its material in each frame, so a material unloads when no row asks for it.
 /// Render thread.
 /// </remarks>
-public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMaterial>
+public sealed class GpuMaterials
+    : IGpuUpload<Material, Material>,
+        IGpuUpload<GpuMaterials.ShaderInfo, GpuMaterials.ShaderInfo>
 {
     private const int MinPoolBytes = 1 << 16;
 
@@ -38,16 +39,13 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
 
     private readonly Resources _gpu;
 
+    private readonly RenderGraph _graph;
+
     private readonly IShaderCompiler _compiler;
 
     private readonly GpuTextures _textures;
 
     private readonly GpuFailures _failures;
-
-    /// <summary>
-    /// Why each material shader that failed did, by its id.
-    /// </summary>
-    private readonly Dictionary<ulong, string> _shaderErrors = [];
 
     // The module of the failures' material shader, which a mesh draws with in place of a material that failed.
     private readonly AssetHandle<Shader> _failureModule;
@@ -55,15 +53,12 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
     // The struct of the failures' material shader.
     private readonly ShaderTypeArgument _failure;
 
-    private readonly Dictionary<ulong, ShaderInfo> _shaders = [];
+    private readonly GpuResourceCache<Material, Material> _materials;
 
-    private readonly GpuResourceCache<Material, LoadedMaterial> _materials;
+    // The material shaders, by the id of each one's module.
+    private readonly GpuResourceCache<ShaderInfo, ShaderInfo> _shaders;
 
     private readonly Dictionary<MaterialInstance, RowEntry> _rows = [];
-
-    private readonly ConcurrentQueue<(ulong Shader, int Generation, Result<ShaderInfo> Info)> _reflected = new();
-
-    private readonly ConcurrentQueue<(ulong Shader, int Generation, byte[]? Row)> _defaults = new();
 
     private readonly List<byte> _pool = [];
 
@@ -76,21 +71,12 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
     // The time of the last call of Update, as RenderFrame.AppSec: the time of each ask until the next call.
     private double _nowSec;
 
-    // Counts the reloads of the shaders: a reflection or a default row that a reload made old is dropped as it lands.
-    private int _shaderGeneration;
-
-    private readonly HashSet<ulong> _defaultsAsked = [];
-
-    /// <summary>
-    /// The shaders whose default row a caller asked for with <see cref="GetDefaultParams"/>, by id.
-    /// </summary>
-    private readonly Dictionary<ulong, AssetHandle<Shader>> _defaultsWanted = [];
-
     private readonly AssetHandle<Shader> _defaultsModule;
 
     internal GpuMaterials(
         Assets assets,
         Resources gpu,
+        RenderGraph graph,
         IShaderCompiler compiler,
         GpuTextures textures,
         GpuFailures failures
@@ -99,9 +85,11 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
         _assets = assets;
         _failures = failures;
         _gpu = gpu;
+        _graph = graph;
         _compiler = compiler;
         _textures = textures;
-        _materials = new GpuResourceCache<Material, LoadedMaterial>(this);
+        _materials = new GpuResourceCache<Material, Material>(gpu, this);
+        _shaders = new GpuResourceCache<ShaderInfo, ShaderInfo>(gpu, this);
         _failureModule = assets.Find<Shader>("Magic/Shaders/Material/Failure.slang");
         _defaultsModule = assets.Find<Shader>("Magic/Shaders/Material/Materials.slang");
         _failure = new ShaderTypeArgument(_failureModule, "FailureSurface");
@@ -171,56 +159,27 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
     /// <returns><see cref="GpuState.Ready"/> when <paramref name="bytes"/> holds the row, <see cref="GpuState.Loading"/> while it is read, or <see cref="GpuState.Failed"/>.</returns>
     public GpuState GetDefaultParams(AssetHandle<Shader> shader, out ReadOnlySpan<byte> bytes)
     {
-        ShaderInfo info = GetShader(shader, null);
-        _defaultsWanted[shader.Id] = shader;
-        bytes = info.State == GpuState.Ready && info.Defaults is not null ? info.Defaults : default;
+        GpuResource<ShaderInfo> info = _shaders.Get(shader.Id);
+        bytes = info.Value?.Defaults;
 
-        return info.State == GpuState.Ready && info.Defaults is null ? GpuState.Loading : info.State;
+        return info.State;
     }
 
     /// <summary>
-    /// Takes in what loaded, unloads each row that nothing asked for since <paramref name="keepSinceSec"/>, writes the
+    /// Takes in what loaded, unloads each row that nothing asked for since <paramref name="keepSinceSec"/>, reads the
     /// default rows of new material shaders, packs the rows that changed, and asks for the materials buffer. The
     /// frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
     /// </summary>
-    internal void Update(in RenderFrame frame, RenderGraph graph, double keepSinceSec)
+    internal void Update(in RenderFrame frame, double keepSinceSec)
     {
         _nowSec = frame.AppSec;
         _materials.Update(frame, keepSinceSec);
-        while (_reflected.TryDequeue(out (ulong Shader, int Generation, Result<ShaderInfo> Info) done))
-        {
-            if (done.Generation != _shaderGeneration)
-                continue;
-
-            _shaders[done.Shader] = done.Info.Ok ? done.Info.Value : ShaderInfo.Failed;
-            if (!done.Info.Ok)
-                _shaderErrors[done.Shader] = done.Info.Error;
-        }
-
-        while (_defaults.TryDequeue(out (ulong Shader, int Generation, byte[]? Row) done))
-        {
-            if (done.Generation != _shaderGeneration)
-                continue;
-
-            ref ShaderInfo info = ref CollectionsMarshal.GetValueRefOrNullRef(_shaders, done.Shader);
-            info = done.Row is null ? ShaderInfo.Failed : info with { Defaults = done.Row };
-        }
-
-        foreach ((ulong id, AssetHandle<Shader> wanted) in _defaultsWanted)
-        {
-            if (
-                _shaders.TryGetValue(id, out ShaderInfo found)
-                && found.State == GpuState.Ready
-                && found.Defaults is null
-            )
-                WriteDefaults(graph, wanted, found);
-        }
-
+        _shaders.Update(frame, keepSinceSec);
         UnloadUnused(keepSinceSec);
         int pending = 0;
         foreach ((MaterialInstance instance, RowEntry row) in _rows)
         {
-            if (!Pack(graph, instance, row))
+            if (!Pack(instance, row))
                 pending++;
         }
 
@@ -245,24 +204,6 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
         }
 
         PendingCount = pending;
-    }
-
-    /// <summary>
-    /// Loads the material with <paramref name="id"/> again, as its file changed. Its rows keep what they hold until it
-    /// has loaded, then they are packed again.
-    /// </summary>
-    internal void Invalidate(ulong id) => _materials.Invalidate(id);
-
-    /// <summary>
-    /// Reflects each material shader again, as a shader file changed. Each row keeps what it holds until the new
-    /// default row of its shader is read, then it is packed again.
-    /// </summary>
-    internal void ReloadShaders()
-    {
-        _shaderGeneration++;
-        _shaders.Clear();
-        _shaderErrors.Clear();
-        _defaultsAsked.Clear();
     }
 
     /// <summary>
@@ -367,7 +308,7 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
     /// Packs the row of <paramref name="instance"/> when its material and shader are known and it changed.
     /// </summary>
     /// <returns>False while it loads.</returns>
-    private bool Pack(RenderGraph graph, MaterialInstance instance, RowEntry row)
+    private bool Pack(MaterialInstance instance, RowEntry row)
     {
         int failure = FailureMaterialIds.IndexOf(instance.Handle.Id);
         bool isLoading = false;
@@ -382,24 +323,17 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
         }
 
         AssetHandle<Shader> shader = material?.Shader ?? _failureModule;
-        ShaderInfo info = GetShader(shader, material is null ? _failure.Type : null);
-        if (info.State == GpuState.Loading)
+        GpuResource<ShaderInfo> found = _shaders.Get(shader.Id);
+        if (found.State == GpuState.Loading)
             return false;
 
-        if (info.State == GpuState.Failed)
+        if (found.Value is not { } info)
         {
             // A failure's own shader that failed leaves nothing to wait for: its meshes draw nothing.
             return failure >= 0 || Point(instance, row, FailureKind.MaterialShader, shader.Id);
         }
 
-        if (info.Defaults is null)
-        {
-            WriteDefaults(graph, shader, info);
-
-            return false;
-        }
-
-        // A material or a default row that loaded again, or a texture that changed on the GPU, packs the row again.
+        // A material or a shader that loaded again, or a texture that changed on the GPU, packs the row again.
         long version = material?.Params.Version ?? 0;
         bool isPacked =
             row.Offset != uint.MaxValue
@@ -488,7 +422,7 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
             return false;
 
         string why =
-            (kind == FailureKind.Material ? _materials.GetError(failed) : _shaderErrors.GetValueOrDefault(failed))
+            (kind == FailureKind.Material ? _materials.GetError(failed) : _shaders.GetError(failed))
             ?? "it did not load.";
         material = material with { Failure = _failures.Get(kind, GetName(failed), why) };
         if (row.Material != material)
@@ -526,61 +460,10 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
     /// </summary>
     private Material? GetMaterial(AssetHandle<Material> handle, out bool isLoading)
     {
-        GpuResource<LoadedMaterial> material = _materials.Get(handle.Id);
+        GpuResource<Material> material = _materials.Get(handle.Id);
         isLoading = material.State == GpuState.Loading;
 
-        return material.State == GpuState.Ready ? material.Value.Material : null;
-    }
-
-    private ShaderInfo GetShader(AssetHandle<Shader> shader, string? type)
-    {
-        if (_shaders.TryGetValue(shader.Id, out ShaderInfo info))
-            return info;
-
-        string name = type ?? Path.GetFileNameWithoutExtension(_assets.GetPath(shader) ?? string.Empty);
-        info = ShaderInfo.Loading;
-        _shaders[shader.Id] = info;
-        ReflectAsync(new ShaderTypeArgument(shader, name)).FireAndForget();
-
-        return info;
-    }
-
-    /// <summary>
-    /// Records the pass that writes the default row of <paramref name="shader"/> into a buffer that the CPU reads back.
-    /// </summary>
-    private void WriteDefaults(RenderGraph graph, AssetHandle<Shader> shader, in ShaderInfo info)
-    {
-        ShaderEntry entry = new()
-        {
-            Module = _defaultsModule,
-            Name = "WriteMaterialDefaults",
-            Stage = ShaderStage.Compute,
-            TypeArguments = [info.Type],
-        };
-        Result<GpuBuffer> row = _gpu.GetBuffer(
-            new BufferDescription(
-                new ResourceHandle<GpuBuffer>($"Material defaults {shader.Id}"),
-                Align(info.Size),
-                BufferUsages.Storage | BufferUsages.Readback
-            )
-        );
-        GpuState state = _gpu.GetState(entry);
-        if (state == GpuState.Failed || !row.Ok)
-        {
-            _defaults.Enqueue((shader.Id, _shaderGeneration, null));
-
-            return;
-        }
-
-        if (state == GpuState.Loading || !_defaultsAsked.Add(shader.Id))
-            return;
-
-        graph
-            .Compute("Material defaults", entry, new GpuConstants(row.Value.Id), RenderStage.Prepare)
-            .Writes(row.Value)
-            .Dispatch(1);
-        graph.ReadBack(row.Value, RenderStage.Prepare);
-        ReadDefaultsAsync(shader.Id, _shaderGeneration, row.Value, info.Size).FireAndForget();
+        return material.Value;
     }
 
     /// <summary>
@@ -711,41 +594,36 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
             && field.EndsWith("Sampler", StringComparison.Ordinal);
     }
 
-    Task<Result<Material>> IGpuUpload<Material, LoadedMaterial>.LoadAsync(ulong id, CancellationToken cancel) =>
+    Task<Result<Material>> IGpuUpload<Material, Material>.LoadAsync(ulong id, CancellationToken cancel) =>
         _assets.LoadAsync(new AssetHandle<Material>(id), null, cancel);
 
     /// <summary>
     /// Takes the material as it is: what goes on the GPU is the row of each of its instances.
     /// </summary>
-    GpuResource<LoadedMaterial> IGpuUpload<Material, LoadedMaterial>.Upload(
-        in RenderFrame frame,
-        ulong id,
-        Material source
-    ) => new(GpuState.Ready, new LoadedMaterial(source));
-
-    GpuResource<LoadedMaterial> IGpuUpload<Material, LoadedMaterial>.Keep(
-        in RenderFrame frame,
-        ulong id,
-        LoadedMaterial value
-    ) => new(GpuState.Ready, value);
+    GpuResource<Material> IGpuUpload<Material, Material>.Upload(in RenderFrame frame, ulong id, Material source) =>
+        new(GpuState.Ready, source);
 
     /// <summary>
     /// Does nothing: the rows of the material's instances unload on their own.
     /// </summary>
-    void IGpuUpload<Material, LoadedMaterial>.Free(ulong id, LoadedMaterial value) { }
+    void IGpuUpload<Material, Material>.Free(ulong id, Material value) { }
 
-    private async Task ReflectAsync(ShaderTypeArgument type)
+    /// <summary>
+    /// Reflects the material shader of the module with <paramref name="id"/>: the struct named for its file.
+    /// </summary>
+    async Task<Result<ShaderInfo>> IGpuUpload<ShaderInfo, ShaderInfo>.LoadAsync(ulong id, CancellationToken cancel)
     {
-        int generation = _shaderGeneration;
-        Result<ImmutableArray<ShaderField>> fields = await _compiler
-            .ReflectAsync(type, CancellationToken.None)
-            .ConfigureAwait(false);
+        AssetHandle<Shader> module = new(id);
+        ShaderTypeArgument type =
+            module == _failureModule
+                ? _failure
+                : new ShaderTypeArgument(
+                    module,
+                    Path.GetFileNameWithoutExtension(_assets.GetPath(module) ?? string.Empty)
+                );
+        Result<ImmutableArray<ShaderField>> fields = await _compiler.ReflectAsync(type, cancel).ConfigureAwait(false);
         if (!fields.Ok)
-        {
-            _reflected.Enqueue((type.Module.Id, generation, Result.Failure(fields.Error)));
-
-            return;
-        }
+            return Result.Failure(fields.Error);
 
         int size = 0;
         foreach (ShaderField field in fields.Value)
@@ -756,54 +634,85 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
         // The material contract's translucent shader, as Glass, declares Translucent = 1. One that declares none is
         // not.
         Result<long> translucent = await _compiler
-            .ReflectConstantAsync(type, "Translucent", CancellationToken.None)
+            .ReflectConstantAsync(type, "Translucent", cancel)
             .ConfigureAwait(false);
-        bool isTranslucent = translucent.Ok && translucent.Value != 0;
 
         // A shader whose light goes through gaps, as Foliage, declares Porous = 1.
-        Result<long> porous = await _compiler
-            .ReflectConstantAsync(type, "Porous", CancellationToken.None)
-            .ConfigureAwait(false);
-        bool isPorous = porous.Ok && porous.Value != 0;
+        Result<long> porous = await _compiler.ReflectConstantAsync(type, "Porous", cancel).ConfigureAwait(false);
 
-        _reflected.Enqueue(
-            (
-                type.Module.Id,
-                generation,
-                Result.Success(new ShaderInfo(GpuState.Ready, type, fields.Value, size, isTranslucent, isPorous, null))
+        return Result.Success(
+            new ShaderInfo(
+                type,
+                fields.Value,
+                size,
+                translucent.Ok && translucent.Value != 0,
+                porous.Ok && porous.Value != 0
             )
         );
     }
 
-    private async Task ReadDefaultsAsync(ulong shader, int generation, GpuBuffer buffer, int size)
+    /// <summary>
+    /// Reads the default row of the shader on the GPU: the first call records the pass that writes it into a buffer
+    /// that the CPU reads back, and the call after the read takes the row.
+    /// </summary>
+    GpuResource<ShaderInfo> IGpuUpload<ShaderInfo, ShaderInfo>.Upload(in RenderFrame frame, ulong id, ShaderInfo source)
     {
-        Result<ReadOnlyMemory<byte>> read = await _gpu.ReadBackAsync(buffer, 0, size, CancellationToken.None)
-            .ConfigureAwait(false);
-        _defaults.Enqueue((shader, generation, read.Ok ? read.Value.ToArray() : null));
+        // Asked in each frame until the row is read, so that the buffer stays.
+        Result<GpuBuffer> row = _gpu.GetBuffer(
+            new BufferDescription(
+                new ResourceHandle<GpuBuffer>($"Material defaults {id}"),
+                Align(source.Size),
+                BufferUsages.Storage | BufferUsages.Readback
+            )
+        );
+        if (source.Read is { } read)
+        {
+            if (!read.IsCompleted)
+                return new GpuResource<ShaderInfo>(GpuState.Loading, null);
+
+            if (read is not { IsCompletedSuccessfully: true, Result: { } defaults })
+                return new GpuResource<ShaderInfo>(GpuState.Failed, null);
+
+            source.Defaults = defaults;
+
+            return new GpuResource<ShaderInfo>(GpuState.Ready, source);
+        }
+
+        ShaderEntry entry = new()
+        {
+            Module = _defaultsModule,
+            Name = "WriteMaterialDefaults",
+            Stage = ShaderStage.Compute,
+            TypeArguments = [source.Type],
+        };
+        GpuState state = _gpu.GetState(entry);
+        if (state == GpuState.Failed || !row.Ok)
+            return new GpuResource<ShaderInfo>(GpuState.Failed, null);
+
+        if (state == GpuState.Loading)
+            return new GpuResource<ShaderInfo>(GpuState.Loading, null);
+
+        _graph
+            .Compute("Material defaults", entry, new GpuConstants(row.Value.Id), RenderStage.Prepare)
+            .Writes(row.Value)
+            .Dispatch(1);
+        _graph.ReadBack(row.Value, RenderStage.Prepare);
+        source.Read = ReadDefaultsAsync(row.Value, source.Size);
+
+        return new GpuResource<ShaderInfo>(GpuState.Loading, null);
     }
 
     /// <summary>
-    /// A material asset that loaded.
+    /// Does nothing: a material shader has nothing on the GPU.
     /// </summary>
-    internal readonly record struct LoadedMaterial(Material Material);
+    void IGpuUpload<ShaderInfo, ShaderInfo>.Free(ulong id, ShaderInfo value) { }
 
-    /// <summary>
-    /// A material shader: its struct, its fields, the bytes of its struct, whether it declares itself translucent or
-    /// porous, and its default row once read back.
-    /// </summary>
-    private readonly record struct ShaderInfo(
-        GpuState State,
-        ShaderTypeArgument Type,
-        ImmutableArray<ShaderField> Fields,
-        int Size,
-        bool IsTranslucent,
-        bool IsPorous,
-        byte[]? Defaults
-    )
+    private async Task<byte[]?> ReadDefaultsAsync(GpuBuffer buffer, int size)
     {
-        public static ShaderInfo Loading => new(GpuState.Loading, default, [], 0, false, false, null);
+        Result<ReadOnlyMemory<byte>> read = await _gpu.ReadBackAsync(buffer, 0, size, CancellationToken.None)
+            .ConfigureAwait(false);
 
-        public static ShaderInfo Failed => new(GpuState.Failed, default, [], 0, false, false, null);
+        return read.Ok ? read.Value.ToArray() : null;
     }
 
     /// <summary>
@@ -832,5 +741,28 @@ public sealed class GpuMaterials : IGpuUpload<Material, GpuMaterials.LoadedMater
         /// A row that is not packed yet.
         /// </summary>
         public static RowEntry None => new(uint.MaxValue, 0, -1, false, 0, default, false, [], 0, null, null, 0);
+    }
+
+    /// <summary>
+    /// A material shader: its struct, its fields, the bytes of its struct, and whether it declares itself translucent
+    /// or porous.
+    /// </summary>
+    internal sealed record ShaderInfo(
+        ShaderTypeArgument Type,
+        ImmutableArray<ShaderField> Fields,
+        int Size,
+        bool IsTranslucent,
+        bool IsPorous
+    )
+    {
+        /// <summary>
+        /// Its default row: the params of its struct as its initializers give them, once read back from the GPU.
+        /// </summary>
+        public byte[] Defaults { get; set; } = [];
+
+        /// <summary>
+        /// The read of the default row, from the frame that records the pass that writes it.
+        /// </summary>
+        public Task<byte[]?>? Read { get; set; }
     }
 }

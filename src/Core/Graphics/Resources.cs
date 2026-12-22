@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Magic.CommandLine;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
@@ -44,6 +45,9 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     private readonly Dictionary<int, Named<TextureDescription, GpuTexture>> _textures = [];
 
     private readonly Dictionary<int, Named<BufferDescription, GpuBuffer>> _buffers = [];
+
+    // The caches of the assets on the GPU, which Reload reaches.
+    private readonly List<IGpuCache> _caches = [];
 
     // The samplers by description. A sampler lives until the provider shuts down.
     private readonly Dictionary<SamplerDescription, GpuSampler> _samplers = [];
@@ -386,8 +390,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         }
     }
 
-    // The asks that tell no frame, for what has no step and for a part of the world that fails alone: the textures of
-    // the world, the image table of the render graph and the failure banner.
+    // The asks that tell no frame, for what has no step: the image table of the render graph and the failure banner.
     internal Result<GpuTexture> GetTexture(in TextureDescription description, int view = 0)
     {
         TextureDescription ofView = description with { Id = description.Id.ForView(view) };
@@ -403,9 +406,54 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     /// <summary>
-    /// Compiles each shader again, as a shader file changed (<see cref="IGraphicsApi.ReloadShaders"/>).
+    /// Adds a cache that <see cref="Reload"/> reaches. A cache lives as long as these resources.
     /// </summary>
-    internal void ReloadShaders() => api.ReloadShaders();
+    internal void Add(IGpuCache cache) => _caches.Add(cache);
+
+    /// <summary>
+    /// Loads again what is on the GPU from the asset with <paramref name="id"/>, as its file changed: the asset in each
+    /// cache that holds it, and each shader that is built from it. What is on the GPU stays in use until the new one
+    /// is ready.
+    /// </summary>
+    internal void Reload(ulong id)
+    {
+        api.Reload(id);
+        foreach (IGpuCache cache in _caches)
+        {
+            cache.Reload(id);
+        }
+    }
+
+    /// <summary>
+    /// Makes a texture that the caller owns: no ask keeps it, and it stays until the caller gives it to
+    /// <see cref="Destroy(GpuTexture)"/>.
+    /// </summary>
+    internal Result<GpuTexture> Create(TextureDescription description)
+    {
+        Result<GpuTexture> created = api.CreateTexture(description);
+        if (created.Ok)
+        {
+            lock (_made)
+            {
+                _textureUploads[created.Value.Id] = new Uploads(description.Name);
+            }
+        }
+
+        return created;
+    }
+
+    /// <summary>
+    /// Destroys <paramref name="texture"/>, after the frames in flight are done with it.
+    /// </summary>
+    internal void Destroy(GpuTexture texture)
+    {
+        api.Destroy(texture);
+        lock (_made)
+        {
+            _textureUploads.Remove(texture.Id);
+            _fills.Remove(texture.Id);
+        }
+    }
 
     internal Result<GpuTexture> GetTransientTexture(in TextureDescription description, int view) =>
         api.GetTransientTexture(description with { Id = description.Id.ForView(view) });
@@ -867,20 +915,6 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         }
     }
 
-    private Result<GpuTexture> Create(TextureDescription description)
-    {
-        Result<GpuTexture> created = api.CreateTexture(description);
-        if (created.Ok)
-        {
-            lock (_made)
-            {
-                _textureUploads[created.Value.Id] = new Uploads(description.Name);
-            }
-        }
-
-        return created;
-    }
-
     private Result<GpuBuffer> Create(BufferDescription description)
     {
         Result<GpuBuffer> created = api.CreateBuffer(description);
@@ -893,16 +927,6 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         }
 
         return created;
-    }
-
-    private void Destroy(GpuTexture texture)
-    {
-        api.Destroy(texture);
-        lock (_made)
-        {
-            _textureUploads.Remove(texture.Id);
-            _fills.Remove(texture.Id);
-        }
     }
 
     private void Destroy(GpuBuffer buffer)

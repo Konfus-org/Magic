@@ -18,13 +18,14 @@ namespace Magic.Graphics.Gpu;
 /// https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_render/src/render_asset.rs). An asset loads on a worker
 /// through <see cref="IGpuUpload{TSource, T}.LoadAsync"/>, and goes on the GPU in an <see cref="Update"/> after that.
 /// An asset that nothing asked for since the time that <see cref="Update"/> gets unloads. One that loads stays until it
-/// has loaded. <see cref="Invalidate"/> loads an asset again, and what is on the GPU stays in use until the new one is
-/// there. Render thread.
+/// has loaded. <see cref="Reload"/> loads an asset again: what is on the GPU stays in use until the new one is there,
+/// and is freed then. Render thread.
 /// </remarks>
-internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload)
+internal sealed class GpuResourceCache<TSource, T> : IGpuCache
     where TSource : class
-    where T : struct
 {
+    private readonly IGpuUpload<TSource, T> _upload;
+
     private readonly Dictionary<ulong, Entry> _entries = [];
 
     private readonly ConcurrentQueue<(ulong Id, Result<TSource> Loaded)> _loaded = new();
@@ -33,19 +34,28 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
     private double _nowSec;
 
     /// <summary>
+    /// A cache that <see cref="Resources.Reload"/> of <paramref name="gpu"/> reaches.
+    /// </summary>
+    public GpuResourceCache(Resources gpu, IGpuUpload<TSource, T> upload)
+    {
+        _upload = upload;
+        gpu.Add(this);
+    }
+
+    /// <summary>
     /// How many assets load or wait to be uploaded.
     /// </summary>
     public int PendingCount { get; private set; }
 
     /// <summary>
-    /// Counts the changes of what <see cref="Get"/> gives: an asset that comes onto the GPU, fails, changes there or
-    /// unloads.
+    /// Counts the changes of what <see cref="Get"/> gives: an asset that comes onto the GPU, fails, is replaced there
+    /// or unloads.
     /// </summary>
     public int Version { get; private set; }
 
     /// <summary>
-    /// Counts the changes of an asset that was on the GPU, such as one that loaded again: what was made from its old
-    /// value, such as a heap id in a material's row, is made again.
+    /// Counts the assets that were replaced on the GPU, as each loaded again: what was made from an old value, such as
+    /// a heap id in a material's row, is made again.
     /// </summary>
     public int Replaced { get; private set; }
 
@@ -78,9 +88,9 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
 
     /// <summary>
     /// Loads the asset with <paramref name="id"/> again, as its file changed, when it is here. What is on the GPU stays
-    /// in use until the new one is uploaded, and when the new one fails to load.
+    /// in use until the new one is uploaded, and when the new one fails.
     /// </summary>
-    public void Invalidate(ulong id)
+    public void Reload(ulong id)
     {
         ref Entry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, id);
         if (Unsafe.IsNullRef(ref entry))
@@ -140,8 +150,8 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
                 continue;
 
             _entries.Remove(id);
-            if (entry.State == GpuState.Ready)
-                upload.Free(id, entry.Value);
+            if (entry is { State: GpuState.Ready, Value: { } unloaded })
+                _upload.Free(id, unloaded);
 
             Version++;
         }
@@ -149,12 +159,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
         int pending = 0;
         foreach ((ulong id, Entry entry) in _entries)
         {
-            GpuResource<T> made;
-            if (entry.Source is { } source)
-                made = upload.Upload(frame, id, source);
-            else if (entry.State == GpuState.Ready)
-                made = upload.Keep(frame, id, entry.Value);
-            else
+            if (entry.Source is not { } source)
             {
                 if (entry.State == GpuState.Loading)
                     pending++;
@@ -162,37 +167,38 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
                 continue;
             }
 
+            // A new value that waits for room in the upload ring leaves the old one in use.
+            GpuResource<T> made = _upload.Upload(frame, id, source);
             if (made.State == GpuState.Loading)
             {
-                // A new value that waits for room in the upload ring leaves the old one in use.
-                if (entry.State == GpuState.Ready)
-                    upload.Keep(frame, id, entry.Value);
-
                 pending++;
                 continue;
             }
 
-            if (made != new GpuResource<T>(entry.State, entry.Value))
+            // Written through a reference, which does not end the loop over the dictionary.
+            ref Entry kept = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, id);
+            kept = kept with { Source = null };
+            if (entry.State == GpuState.Ready && made.State == GpuState.Failed)
             {
-                Version++;
-                if (entry.State == GpuState.Ready)
-                    Replaced++;
+                Log.Error($"The asset {id} did not go on the GPU again. What is on the GPU stays in use.");
+                continue;
             }
 
-            // Written through a reference, which does not end the loop over the dictionary.
-            CollectionsMarshal.GetValueRefOrNullRef(_entries, id) = entry with
+            if (entry is { State: GpuState.Ready, Value: { } replaced })
             {
-                State = made.State,
-                Source = null,
-                Value = made.Value,
-            };
+                _upload.Free(id, replaced);
+                Replaced++;
+            }
+
+            kept = kept with { State = made.State, Value = made.Value };
+            Version++;
         }
 
         PendingCount = pending;
     }
 
     private async Task LoadAsync(ulong id) =>
-        _loaded.Enqueue((id, await upload.LoadAsync(id, CancellationToken.None).ConfigureAwait(false)));
+        _loaded.Enqueue((id, await _upload.LoadAsync(id, CancellationToken.None).ConfigureAwait(false)));
 
     /// <summary>
     /// An asset: whether it is on the GPU, its source while it waits to be uploaded, its value on the GPU, why it did
@@ -202,7 +208,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
     private readonly record struct Entry(
         GpuState State,
         TSource? Source,
-        T Value,
+        T? Value,
         string? Error,
         double AskedSec,
         bool IsLoading,

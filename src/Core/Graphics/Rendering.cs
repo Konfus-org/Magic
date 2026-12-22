@@ -106,9 +106,9 @@ internal sealed class Rendering
     );
 
     /// <summary>
-    /// The assets whose files changed, told on the game thread, which the GPU loads again.
+    /// The ids of the assets whose files changed, told on the game thread, which the GPU loads again.
     /// </summary>
-    private readonly Channel<AssetChanged> _changed = Channel.CreateUnbounded<AssetChanged>(
+    private readonly Channel<ulong> _changed = Channel.CreateUnbounded<ulong>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
     );
 
@@ -211,10 +211,15 @@ internal sealed class Rendering
             ? _lastSec
             : frame.AppSec - Resources.AssetUnusedSec;
         _lastSec = frame.AppSec;
-        Reload(gpu, textures, materials);
+        // What is on the GPU from an asset whose file changed loads again, and stays in use until the new one is there.
+        while (_changed.Reader.TryRead(out ulong changed))
+        {
+            gpu.Reload(changed);
+        }
+
         textures.Update(frame, keepSinceSec);
         meshes.Update(frame, keepSinceSec);
-        materials.Update(frame, graph, keepSinceSec);
+        materials.Update(frame, keepSinceSec);
         if (frame.LacksResource)
             return null;
 
@@ -325,7 +330,7 @@ internal sealed class Rendering
         Track(world.SubscribeDomainLoading(OnDomainLoadingAsync));
         Track(world.SubscribeDomainArrived(OnDomainArrivedAsync));
         Track(events.Subscribe<ScreenshotRequested>(OnScreenshotRequested));
-        Track(events.Subscribe<AssetChanged>(changed => _changed.Writer.TryWrite(changed)));
+        Track(events.Subscribe<AssetChanged>(changed => _changed.Writer.TryWrite(changed.Id)));
     }
 
     /// <summary>
@@ -504,27 +509,6 @@ internal sealed class Rendering
     }
 
     private void OnScreenshotRequested(ScreenshotRequested asked) => _asked.Writer.TryWrite(asked.Path);
-
-    /// <summary>
-    /// Loads again on the GPU each texture and material whose file changed, and each shader when a shader file
-    /// changed, as a shader holds the modules that it imports. What is on the GPU stays in use until the new one is.
-    /// </summary>
-    private void Reload(Resources gpu, GpuTextures textures, GpuMaterials materials)
-    {
-        bool isShaderChanged = false;
-        while (_changed.Reader.TryRead(out AssetChanged changed))
-        {
-            textures.Invalidate(changed.Id);
-            materials.Invalidate(changed.Id);
-            isShaderChanged |= changed.Type == typeof(Shader);
-        }
-
-        if (!isShaderChanged)
-            return;
-
-        gpu.ReloadShaders();
-        materials.ReloadShaders();
-    }
 
     /// <summary>
     /// A buffer of <paramref name="rows"/>, which holds at least one row.

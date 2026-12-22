@@ -8,5 +8,4 @@ namespace Magic.Graphics.Gpu;
 /// <remarks>
 /// <see cref="Value"/> is default while the asset loads and when it failed.
 /// </remarks>
-internal readonly record struct GpuResource<T>(GpuState State, T Value)
-    where T : struct;
+internal readonly record struct GpuResource<T>(GpuState State, T? Value);

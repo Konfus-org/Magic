@@ -5,7 +5,7 @@ namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// The code of one asset type for a <see cref="GpuResourceCache{TSource, T}"/>: how to load an asset, put it on the
-/// GPU, keep it there and free it.
+/// GPU and free it.
 /// </summary>
 /// <remarks>
 /// After Bevy's <c>RenderAsset</c> (<c>crates/bevy_render/src/render_asset.rs</c>, Bevy v0.20.1,
@@ -15,7 +15,6 @@ namespace Magic.Graphics.Gpu;
 /// <typeparam name="TSource">What loads on a worker and waits to be uploaded.</typeparam>
 /// <typeparam name="T">What the asset has on the GPU.</typeparam>
 internal interface IGpuUpload<TSource, T>
-    where T : struct
 {
     /// <summary>
     /// Loads the asset with <paramref name="id"/> on a worker, with all that its upload needs that can be made off the
@@ -30,13 +29,8 @@ internal interface IGpuUpload<TSource, T>
     GpuResource<T> Upload(in RenderFrame frame, ulong id, TSource source);
 
     /// <summary>
-    /// Keeps <paramref name="value"/> on the GPU for this frame. The cache calls it in each frame for each asset on the
-    /// GPU that it did not upload in that frame.
-    /// </summary>
-    GpuResource<T> Keep(in RenderFrame frame, ulong id, T value);
-
-    /// <summary>
-    /// Frees what <see cref="Upload"/> made for the asset with <paramref name="id"/>.
+    /// Frees what <see cref="Upload"/> made for the asset with <paramref name="id"/>: when the asset unloads, and when
+    /// a new upload of it took its place.
     /// </summary>
     void Free(ulong id, T value);
 }

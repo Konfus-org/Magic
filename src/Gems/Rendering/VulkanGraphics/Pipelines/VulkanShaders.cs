@@ -37,9 +37,6 @@ internal sealed class VulkanShaders : Disposable
 
     private readonly Dictionary<ShaderEntry, VulkanShader> _shaders = [];
 
-    // The compiles that ReloadShaders started, which take the place of the shader of their entry as they land.
-    private readonly Dictionary<ShaderEntry, VulkanShader> _reloading = [];
-
     // By shaders and target formats, one byte for each colour target. None for a pipeline that did not build.
     private readonly Dictionary<(DrawShaders Shaders, ulong Colors, GpuFormat Depth), Asked> _drawPipelines = [];
 
@@ -126,16 +123,19 @@ internal sealed class VulkanShaders : Disposable
     }
 
     /// <summary>
-    /// Compiles each shader again, as a shader file changed. Each keeps its place until its new build lands, then the
-    /// draw pipelines built from it are built again.
+    /// Compiles again each shader whose module or type argument is the asset with the id <paramref name="module"/>, as
+    /// its file changed. Each stays in use as it is until its new build lands, then the draw pipelines built from it
+    /// are built again.
     /// </summary>
-    public void Reload()
+    public void Reload(ulong module)
     {
-        foreach (ShaderEntry entry in _shaders.Keys)
+        foreach ((ShaderEntry entry, VulkanShader shader) in _shaders)
         {
-            VulkanShader next = new();
-            _reloading[entry] = next;
-            CompileAsync(entry, next).FireAndForget();
+            if (!IsMadeFrom(entry, module))
+                continue;
+
+            shader.Compiles++;
+            CompileAsync(entry, shader).FireAndForget();
         }
     }
 
@@ -163,6 +163,17 @@ internal sealed class VulkanShaders : Disposable
 
         if (destroyed > 0)
             Log.Info($"Destroyed {destroyed} pipelines unasked for {UnusedSec} s; {_pipelines.Count} live.");
+    }
+
+    private static bool IsMadeFrom(in ShaderEntry entry, ulong module)
+    {
+        foreach (ShaderTypeArgument argument in entry.TypeArguments)
+        {
+            if (argument.Module.Id == module)
+                return true;
+        }
+
+        return entry.Module.Id == module;
     }
 
     // Builds a draw pipeline on a worker, and keeps it on the render thread. A rebuild leaves the pipeline before it in
@@ -259,6 +270,7 @@ internal sealed class VulkanShaders : Disposable
     private async Task CompileAsync(ShaderEntry entry, VulkanShader shader)
     {
         CancellationToken stopping = _stopping.Token;
+        int compile = shader.Compiles;
 
         // On a worker from the start: a compile runs inline up to its first wait, and its first ask is on the render
         // thread.
@@ -277,43 +289,27 @@ internal sealed class VulkanShaders : Disposable
             return;
 
         // A compile that a newer one replaced is dropped: it read the files before they changed.
-        bool isCurrent = _shaders.TryGetValue(entry, out VulkanShader? current) && current == shader;
-        bool isNext = _reloading.TryGetValue(entry, out VulkanShader? next) && next == shader;
-        if (!isCurrent && !isNext)
+        if (compile != shader.Compiles)
             return;
 
+        bool isAgain = shader.State == GpuState.Ready;
         Result built = compiled.Ok ? Build(entry, compiled.Value, shader) : Result.Failure(compiled.Error);
-        if (isNext && current is not null)
-        {
-            _reloading.Remove(entry);
-            Replace(entry, current, shader, built);
-
-            return;
-        }
-
-        if (built.Ok)
-            return;
-
-        Log.Error($"The passes that run {entry.Name} are left out: {built.Error}");
-        shader.State = GpuState.Failed;
-    }
-
-    // Puts the shader that compiled again in the place of the one before, and marks the draw pipelines built from it to
-    // build again. A shader that fails to compile again leaves the one before in use.
-    private void Replace(in ShaderEntry entry, VulkanShader before, VulkanShader next, Result built)
-    {
-        if (!built.Ok)
+        if (!built.Ok && isAgain)
         {
             Log.Error($"{entry.Name} did not compile again, so what compiled before stays in use: {built.Error}");
 
             return;
         }
 
-        next.BuildingPipelines = before.BuildingPipelines;
-        _shaders[entry] = next;
-        if (before.Pipeline is { } pipeline)
-            Trash(pipeline);
+        if (!built.Ok)
+        {
+            Log.Error($"The passes that run {entry.Name} are left out: {built.Error}");
+            shader.State = GpuState.Failed;
 
+            return;
+        }
+
+        // A draw pipeline built from the shader before is built again, and draws until the new one is there.
         foreach ((DrawShaders Shaders, ulong Colors, GpuFormat Depth) key in _drawPipelines.Keys)
         {
             if (key.Shaders.Vertex == entry || key.Shaders.Pixel == entry)
@@ -345,6 +341,9 @@ internal sealed class VulkanShaders : Disposable
         Result<VulkanPipeline> pipeline = _pipelines.Create(compiled, entry.Name);
         if (!pipeline.Ok)
             return Result.Failure(pipeline.Error);
+
+        if (shader.Pipeline is { } before)
+            Trash(before);
 
         shader.Pipeline = pipeline.Value;
         shader.GroupSize = (compiled.GroupSizeX, compiled.GroupSizeY, compiled.GroupSizeZ);

@@ -20,8 +20,9 @@ namespace Magic.Graphics.Gpu;
 /// A model loads on a worker at the first ask, and its meshes go into the pools on the render thread when it has
 /// loaded. A model that nothing asked for in <see cref="Resources.AssetUnusedSec"/> seconds unloads: its rows and
 /// its ranges of the pools are free for the next model, and a pool ends earlier when its last range is free. Nothing
-/// moves a mesh that stays, so the index of a mesh holds while its model is on the GPU. Each load has a version, so
-/// what keeps data by the index of a mesh sees when the index holds a different mesh. When a gem gives
+/// moves a mesh that stays, so the index of a mesh holds while its model is on the GPU. A model that loads again
+/// gets new rows and ranges, and the ones before are free when it is there. Each load has a version, so what keeps
+/// data by the index of a mesh sees when the index holds a different mesh. When a gem gives
 /// <see cref="IExtraGeometry"/>, each mesh's extra vertices follow its own in the pool of vertices, and its extra
 /// indices follow its own in the pool of indices. Render thread.
 /// </remarks>
@@ -50,15 +51,11 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     private readonly RangeAllocator _indexRanges = new();
 
-    // What each model on the GPU has of the rows and the pools.
-    private readonly Dictionary<ulong, ModelRanges> _ranges = [];
+    // The rows, vertices and indices that the pools of this frame hold.
+    private ModelCounts _capacity;
 
-    // What the models that loaded and wait to be copied hold, so the pools grow to hold them. Workers add to them.
-    private int _waitingVertices;
-
-    private int _waitingIndices;
-
-    private int _waitingMeshes;
+    // What the models that the pools had no room for need, so that the pools of the next frame hold them.
+    private ModelCounts _needed;
 
     // Whether a model came into the pools or left them since the list of the meshes was made.
     private bool _isMeshListChanged;
@@ -70,7 +67,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         _assets = assets;
         _gpu = gpu;
         _extraGeometry = extraGeometry;
-        _models = new GpuResourceCache<LoadedModel, GpuModel>(this);
+        _models = new GpuResourceCache<LoadedModel, GpuModel>(gpu, this);
     }
 
     /// <summary>
@@ -143,37 +140,35 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     /// </remarks>
     public void Update(in RenderFrame frame, double keepSinceSec)
     {
-        // The pools grow to hold what waits, so a growth copies the old contents once.
-        int vertices = _vertexRanges.End + Volatile.Read(ref _waitingVertices);
-        int indices = _indexRanges.End + Volatile.Read(ref _waitingIndices);
-        int meshes = _rowRanges.End + Volatile.Read(ref _waitingMeshes);
-        Vertices = _gpu.GetBuffer(
-            frame,
-            BufferDescription.CreateGrowing(
-                Resources.Buffers.WorldVertices,
-                (long)vertices * GpuVertex.Size,
-                minBytes: MinPoolBytes
-            )
+        // The pools grow to hold all that had no room in the frame before, so a growth copies the old contents once.
+        BufferDescription vertices = BufferDescription.CreateGrowing(
+            Resources.Buffers.WorldVertices,
+            (long)(_vertexRanges.End + _needed.Vertices) * GpuVertex.Size,
+            minBytes: MinPoolBytes
         );
-        Indices = _gpu.GetBuffer(
-            frame,
-            BufferDescription.CreateGrowing(
-                Resources.Buffers.WorldIndices,
-                (long)indices * sizeof(uint),
-                BufferUsages.Storage | BufferUsages.Index,
-                MinPoolBytes
-            )
+        BufferDescription indices = BufferDescription.CreateGrowing(
+            Resources.Buffers.WorldIndices,
+            (long)(_indexRanges.End + _needed.Indices) * sizeof(uint),
+            BufferUsages.Storage | BufferUsages.Index,
+            MinPoolBytes
         );
-        Meshes = _gpu.GetBuffer(
-            frame,
-            BufferDescription.CreateGrowing(
-                Resources.Buffers.WorldMeshes,
-                (long)meshes * Unsafe.SizeOf<GpuMesh>(),
-                minBytes: MinPoolBytes
-            )
+        BufferDescription meshes = BufferDescription.CreateGrowing(
+            Resources.Buffers.WorldMeshes,
+            (long)(_rowRanges.End + _needed.Meshes) * Unsafe.SizeOf<GpuMesh>(),
+            minBytes: MinPoolBytes
         );
+        Vertices = _gpu.GetBuffer(frame, vertices);
+        Indices = _gpu.GetBuffer(frame, indices);
+        Meshes = _gpu.GetBuffer(frame, meshes);
         if (frame.LacksResource)
             return;
+
+        _capacity = new ModelCounts(
+            (int)(meshes.Bytes / Unsafe.SizeOf<GpuMesh>()),
+            (int)(vertices.Bytes / GpuVertex.Size),
+            (int)(indices.Bytes / sizeof(uint))
+        );
+        _needed = default;
 
         _gpu.ReportUse(Vertices, (long)_vertexRanges.UsedCount * GpuVertex.Size);
         _gpu.ReportUse(Indices, (long)_indexRanges.UsedCount * sizeof(uint));
@@ -224,31 +219,47 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         int indices =
             loaded.Value.Meshes.Sum(static mesh => mesh.Indices.Length)
             + (extra.IsDefault ? 0 : extra.Sum(static mesh => mesh.Indices.Length));
-        Interlocked.Add(ref _waitingVertices, vertices);
-        Interlocked.Add(ref _waitingIndices, indices);
-        Interlocked.Add(ref _waitingMeshes, loaded.Value.Meshes.Length);
-
         return Result.Success(new LoadedModel(loaded.Value, extra, bounds, vertices, indices));
     }
 
     /// <summary>
     /// Copies the meshes of <paramref name="source"/> into the pools.
     /// </summary>
-    /// <returns><see cref="GpuState.Loading"/> when the upload ring has no room; it is tried again next frame.</returns>
+    /// <returns>
+    /// <see cref="GpuState.Loading"/> when the pools or the upload ring have no room; it is tried again next frame.
+    /// </returns>
     public GpuResource<GpuModel> Upload(in RenderFrame frame, ulong id, LoadedModel source)
     {
         LoadedModel model = source;
-        ModelRanges ranges = new(
-            _rowRanges.Allocate(model.Model.Meshes.Length),
-            model.Model.Meshes.Length,
+        int[] slots = new int[model.Model.Meshes.Length];
+        GpuModel ranges = new(
+            _rowRanges.Allocate(slots.Length),
             _vertexRanges.Allocate(model.VertexCount),
             model.VertexCount,
             _indexRanges.Allocate(model.IndexCount),
-            model.IndexCount
+            model.IndexCount,
+            ImmutableCollectionsMarshal.AsImmutableArray(slots)
         );
         int firstMesh = ranges.FirstMesh;
         int vertexOffset = ranges.FirstVertex;
         int indexOffset = ranges.FirstIndex;
+        // A model that loaded after the pools of this frame were sized can end past them: the next frame's hold it.
+        if (
+            _rowRanges.End > _capacity.Meshes
+            || _vertexRanges.End > _capacity.Vertices
+            || _indexRanges.End > _capacity.Indices
+        )
+        {
+            FreeRanges(ranges);
+            _needed = new ModelCounts(
+                _needed.Meshes + slots.Length,
+                _needed.Vertices + model.VertexCount,
+                _needed.Indices + model.IndexCount
+            );
+
+            return new GpuResource<GpuModel>(GpuState.Loading, default);
+        }
+
         // A model that the ring has no room for fails alone: it waits, and the rest of the world is drawn.
         Span<GpuMesh> rows = _gpu.Upload<GpuMesh>(
             Meshes,
@@ -258,7 +269,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         );
         if (rows.Length < model.Model.Meshes.Length)
         {
-            Free(ranges);
+            FreeRanges(ranges);
 
             return new GpuResource<GpuModel>(GpuState.Loading, default);
         }
@@ -279,7 +290,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             if (vertices.Length < vertexCount || indices.Length < indexCount)
             {
                 // Rows already staged in this frame are overwritten when the model is copied again.
-                Free(ranges);
+                FreeRanges(ranges);
 
                 return new GpuResource<GpuModel>(GpuState.Loading, default);
             }
@@ -319,7 +330,6 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         uint version = _nextVersion++;
         ResizeRows();
 
-        int[] slots = new int[model.Model.Meshes.Length];
         for (int i = 0; i < model.Model.Meshes.Length; i++)
         {
             slots[i] = model.Model.Meshes[i].MaterialSlot;
@@ -339,34 +349,26 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             );
         }
 
-        _ranges[id] = ranges;
         _isMeshListChanged = true;
-        Interlocked.Add(ref _waitingVertices, -model.VertexCount);
-        Interlocked.Add(ref _waitingIndices, -model.IndexCount);
-        Interlocked.Add(ref _waitingMeshes, -model.Model.Meshes.Length);
-        GpuModel made = new(firstMesh, ImmutableCollectionsMarshal.AsImmutableArray(slots));
 
-        return new GpuResource<GpuModel>(GpuState.Ready, made);
+        return new GpuResource<GpuModel>(GpuState.Ready, ranges);
     }
 
-    public GpuResource<GpuModel> Keep(in RenderFrame frame, ulong id, GpuModel value) => new(GpuState.Ready, value);
-
     /// <summary>
-    /// Frees the rows and the ranges of the pools of the model with <paramref name="id"/> for the next model.
+    /// Frees the rows and the ranges of the pools of <paramref name="value"/> for the next model.
     /// </summary>
     public void Free(ulong id, GpuModel value)
     {
-        _ranges.Remove(id, out ModelRanges ranges);
-        CollectionsMarshal.AsSpan(_meshes).Slice(ranges.FirstMesh, ranges.MeshCount).Clear();
-        CollectionsMarshal.AsSpan(_meshList).Slice(ranges.FirstMesh, ranges.MeshCount).Clear();
-        Free(ranges);
+        CollectionsMarshal.AsSpan(_meshes).Slice(value.FirstMesh, value.MaterialSlots.Length).Clear();
+        CollectionsMarshal.AsSpan(_meshList).Slice(value.FirstMesh, value.MaterialSlots.Length).Clear();
+        FreeRanges(value);
         ResizeRows();
         _isMeshListChanged = true;
     }
 
-    private void Free(in ModelRanges ranges)
+    private void FreeRanges(in GpuModel ranges)
     {
-        _rowRanges.Free(ranges.FirstMesh, ranges.MeshCount);
+        _rowRanges.Free(ranges.FirstMesh, ranges.MaterialSlots.Length);
         _vertexRanges.Free(ranges.FirstVertex, ranges.VertexCount);
         _indexRanges.Free(ranges.FirstIndex, ranges.IndexCount);
     }
@@ -422,16 +424,9 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     }
 
     /// <summary>
-    /// What a model has on the GPU: its rows of the meshes, and its ranges of the vertices and the indices.
+    /// A count of rows of the meshes, of vertices and of indices.
     /// </summary>
-    private readonly record struct ModelRanges(
-        int FirstMesh,
-        int MeshCount,
-        int FirstVertex,
-        int VertexCount,
-        int FirstIndex,
-        int IndexCount
-    );
+    private readonly record struct ModelCounts(int Meshes, int Vertices, int Indices);
 
     /// <summary>
     /// A model that loaded, with what its upload needs: the extra geometry of each mesh, by its index, or default for
@@ -447,6 +442,14 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 }
 
 /// <summary>
-/// A model on the GPU: the row of its first mesh, and the material slot of each mesh.
+/// A model on the GPU: the row of its first mesh, its ranges of the pools of the vertices and the indices, and the
+/// material slot of each mesh.
 /// </summary>
-internal readonly record struct GpuModel(int FirstMesh, ImmutableArray<int> MaterialSlots);
+internal readonly record struct GpuModel(
+    int FirstMesh,
+    int FirstVertex,
+    int VertexCount,
+    int FirstIndex,
+    int IndexCount,
+    ImmutableArray<int> MaterialSlots
+);

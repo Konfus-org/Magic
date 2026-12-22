@@ -23,4 +23,9 @@ internal sealed class VulkanShader
     public int BuildingPipelines { get; set; }
 
     public (uint X, uint Y, uint Z) GroupSize { get; set; }
+
+    /// <summary>
+    /// Counts the compiles that started after the first, as a file of the shader changed: only the newest one lands.
+    /// </summary>
+    public int Compiles { get; set; }
 }

@@ -97,6 +97,7 @@ internal sealed class Gems : Disposable
         services.Add(static given => new GpuMaterials(
             given.Get<Assets>(),
             given.Get<Resources>(),
+            given.Get<RenderGraph>(),
             given.Get<IShaderCompiler>(),
             given.Get<GpuTextures>(),
             given.Get<GpuFailures>()
