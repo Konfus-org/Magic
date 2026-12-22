@@ -41,11 +41,6 @@ internal static class Program
     private static readonly Stopwatch _renderClock = new();
 
     /// <summary>
-    /// Set by the render thread each time it starts a frame, for the game thread waiting to stay one frame ahead.
-    /// </summary>
-    private static readonly AutoResetEvent _taken = new(initialState: false);
-
-    /// <summary>
     /// The game thread's last frame, whose clocks the next one goes on from.
     /// </summary>
     private static Frame _gameFrame;
@@ -71,12 +66,6 @@ internal static class Program
     /// The last frame the render thread drew, whose clocks the next one goes on from.
     /// </summary>
     private static Frame _renderFrame;
-
-    /// <summary>
-    /// The published frame that the render thread took for the frame it draws now. The render thread writes it, and
-    /// the game thread reads it.
-    /// </summary>
-    private static uint _takenFrame;
 
     /// <summary>
     /// Whether an error was logged under --fail-on-error, which ends the process.
@@ -146,7 +135,7 @@ internal static class Program
         FileSystem files = new();
         EventCoordinator events = new();
         Threads threads = new();
-        using Rendering rendering = new();
+        using Rendering rendering = new(threads);
         BuildCache buildCache = new(files, app);
         using Assets assets = new(files, buildCache, events, app);
         using World world = new(assets, events, threads, app);
@@ -210,16 +199,12 @@ internal static class Program
         _fixedSec = 0;
         _owedSec = 0;
         _gameWorkStart = 0;
-        _takenFrame = 0;
 
         // The engine's threads. The render thread draws the newest frame that the game thread published, until the run
         // ends, before the gems do. The world starts on this thread while this thread is still the game thread. Then the
         // game thread runs the frames, and this thread, the platform thread, pumps the OS's events until the run ends.
         // Then the game thread's last frame finishes, and this thread is the game thread for what ends.
-        using Subscription renderThread = threads.Start(
-            EngineThread.Render,
-            () => PumpRendering(world, gems, rendering)
-        );
+        using Subscription renderThread = threads.Start(EngineThread.Render, () => PumpRendering(gems, rendering));
         world.Start(worldRestorePoint?.WaitAsync(app.Lifetime), Terminal.Progress, app.Lifetime);
         using (threads.Start(EngineThread.Game, () => PumpGame(app, world, events, gems, rendering)))
         {
@@ -280,15 +265,10 @@ internal static class Program
         world.Pump();
         Metrics.StepDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.StepTag, "World"));
 
-        // The frame. While the loading screen shows, no domain is open, and time runs as it is, so it moves however the
-        // world it replaces was paused. Behind the full cover, the loading screen and the world that arrives stand still
-        // until the cover starts to fade into them.
-        bool isLoadingScreen = world.IsLoading && world.Domains.IsEmpty;
-        bool isPaused = world.CoverOpacity >= 1 || (world.IsPaused && !isLoadingScreen);
-        float timeScale = isLoadingScreen ? 1 : world.TimeScale;
-        Frame frame = NextFrame(_gameClock, _gameFrame, isPaused ? 0 : timeScale) with
+        // The frame, with the time of the world as the world gives it.
+        Frame frame = NextFrame(_gameClock, _gameFrame, world.FrameTimeScale) with
         {
-            IsPaused = isPaused,
+            IsPaused = world.IsTimeStill,
             Events = events.Take(),
         };
         _gameFrame = frame;
@@ -313,34 +293,24 @@ internal static class Program
             _owedSec = 0;
 
         gems.LateUpdate(frame);
-        if (rendering.CanPresent)
-            rendering.Publish(world);
 
         // The frame is published. The one wait on the render thread in a frame, so the game thread never runs more than
-        // a frame ahead of it; the render thread never waits for this one. The wait ends when a render frame starts with
-        // this frame, not when one ends: the game thread then has the whole render frame for its next frame. A wait for
-        // the end of a render frame publishes the next frame after the render thread took the old one again, so each
-        // frame draws two times.
-        world.PublishedFrame = frame.Index;
+        // a frame ahead of it; the render thread never waits for this one.
+        rendering.Publish(world, frame.Index);
         Metrics.FrameWorkDurations.RecordSince(_gameWorkStart == 0 ? hooksStart : _gameWorkStart);
-        while (Volatile.Read(ref _takenFrame) < frame.Index)
-        {
-            _taken.WaitOne();
-        }
+        rendering.Frames.WaitUntilTaken(frame.Index);
 
         _gameWorkStart = Stopwatch.GetTimestamp();
     }
 
     /// <summary>
     /// One frame of the render thread, after what was posted to it, as fast as the GPU and the display let it, never
-    /// waiting for the game thread. It schedules the gems' render steps, presents the commands and tells the world
-    /// which published frame it drew at least.
+    /// waiting for the game thread. It takes the newest published frame, schedules the gems' render steps and presents
+    /// the commands.
     /// </summary>
-    private static void PumpRendering(World world, Gems gems, Rendering rendering)
+    private static void PumpRendering(Gems gems, Rendering rendering)
     {
-        uint published = world.PublishedFrame;
-        Volatile.Write(ref _takenFrame, published);
-        _taken.Set();
+        rendering.Frames.Take();
         Frame frame = NextFrame(_renderClock, _renderFrame, timeScale: 1);
         _renderFrame = frame;
         if (frame.Index > 0)
@@ -348,7 +318,6 @@ internal static class Program
 
         gems.Render(frame);
         rendering.Render();
-        world.DrawnFrame = published;
     }
 
     /// <summary>

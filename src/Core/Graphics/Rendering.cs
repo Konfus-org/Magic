@@ -39,16 +39,22 @@ internal sealed class Rendering
         IRender<ViewInputs, RenderView>,
         IRenderFrom<GpuWorld>,
         IRenderFrom<ShowInputs>,
-        IRender
+        IRender,
+        IHookIntoDomainLoading
 {
     private const int SettleFrames = 30;
-
-    private long _frameIndex;
 
     /// <summary>
     /// The frames that a new world draws with all it needs before it counts as settled.
     /// </summary>
-    private readonly Mailbox<WorldFrame> _frames = new();
+    private readonly Mailbox<WorldFrame> _worldFrames = new();
+
+    private readonly Threads _threads;
+
+    /// <summary>
+    /// The cover of a load, which a run with a GPU provider has.
+    /// </summary>
+    private Cover? _loadCover;
 
     private readonly RendererPublisher _publisher = new();
 
@@ -138,16 +144,18 @@ internal sealed class Rendering
     /// </summary>
     private Sun? _sun;
 
-    internal Rendering()
+    internal Rendering(Threads threads)
     {
+        _threads = threads;
+        Frames = Track(new FrameHandoff(threads));
         DebugViews = new();
         Graph = new RenderGraph(State);
     }
 
     /// <summary>
-    /// The number of frames that the GPU has presented successfully.
+    /// How each frame goes from the game thread to the render thread.
     /// </summary>
-    internal long FrameIndex => Interlocked.Read(ref _frameIndex);
+    internal FrameHandoff Frames { get; }
 
     /// <summary>
     /// Whether this run has a GPU provider.
@@ -190,7 +198,7 @@ internal sealed class Rendering
 
     public GpuWorld? Render(in RenderFrame frame, RenderGraph graph)
     {
-        if (_frames.TakeNewest() is not { } worldFrame)
+        if (_worldFrames.TakeNewest() is not { } worldFrame)
             return null;
 
         Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
@@ -273,11 +281,21 @@ internal sealed class Rendering
     /// </summary>
     internal void Fail(RenderFailure kind, string what, string reason) => State.Fail(kind, what, reason);
 
-    internal void Publish(World world)
+    /// <summary>
+    /// Publishes the world as it is after the hooks before Render of <paramref name="frame"/>, for the render thread
+    /// to draw. Game thread.
+    /// </summary>
+    internal void Publish(World world, uint frame)
     {
-        _frames.Back.Fill(world);
-        _frames.Publish();
-        _publisher.Publish(world);
+        // With no GPU provider, nothing draws the world, but the frames still go to the render thread.
+        if (_loadCover is { } cover)
+        {
+            _worldFrames.Back.Fill(world, cover.Opacity);
+            _worldFrames.Publish();
+            _publisher.Publish(world);
+        }
+
+        Frames.Publish(frame);
     }
 
     internal void Initialize(
@@ -292,7 +310,8 @@ internal sealed class Rendering
         UpscalingSettings upscaling,
         OutputSettings output,
         World world,
-        EventCoordinator events
+        EventCoordinator events,
+        App app
     )
     {
         ArgumentNullException.ThrowIfNull(gpu);
@@ -324,8 +343,9 @@ internal sealed class Rendering
         _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
         Banner = new FailureBanner(assets, gpu);
         Track(DebugViews.Register(_depthView));
-        Track(world.SubscribeDomainLoading(OnDomainLoadingAsync));
-        Track(world.SubscribeDomainArrived(OnDomainArrivedAsync));
+        _loadCover = new Cover(world, Frames, _threads, app, output);
+        Track(world.Register(this));
+        Track(world.Register(_loadCover));
         Track(events.Subscribe<ScreenshotRequested>(OnScreenshotRequested));
         Track(events.Subscribe<AssetChanged>(changed => _changed.Writer.TryWrite(changed.Id)));
     }
@@ -336,11 +356,8 @@ internal sealed class Rendering
     internal void Render()
     {
         GpuCommands commands = Graph.Finish();
-        if (Gpu is not { } gpu)
-            return;
-
-        gpu.Present(commands);
-        Interlocked.Increment(ref _frameIndex);
+        Gpu?.Present(commands);
+        Frames.MarkDrawn();
     }
 
     /// <summary>
@@ -469,7 +486,7 @@ internal sealed class Rendering
         };
     }
 
-    private async Task OnDomainLoadingAsync(
+    async Task IHookIntoDomainLoading.OnDomainLoadingAsync(
         ImmutableArray<ImmutableArray<IComponent>> entities,
         CancellationToken cancel
     )
@@ -496,13 +513,15 @@ internal sealed class Rendering
     /// Returns when the new world's models, materials and textures are on the GPU, and its views have drawn a few
     /// frames, so the gems that blend over frames have settled.
     /// </summary>
-    private Task OnDomainArrivedAsync(CancellationToken cancel)
+    async Task IHookIntoDomainLoading.OnDomainArrivedAsync(CancellationToken cancel)
     {
+        // The count of the settled frames starts once the render thread has the world that arrived: before that,
+        // nothing of it waits for the GPU yet.
+        await Frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
         TaskCompletionSource settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Interlocked.Exchange(ref _settled, settled)?.TrySetResult();
-        cancel.Register(() => settled.TrySetCanceled(cancel));
-
-        return settled.Task;
+        using CancellationTokenRegistration stop = cancel.Register(() => settled.TrySetCanceled(cancel));
+        await settled.Task.ConfigureAwait(false);
     }
 
     private void OnScreenshotRequested(ScreenshotRequested asked) => _asked.Writer.TryWrite(asked.Path);

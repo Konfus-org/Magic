@@ -39,8 +39,6 @@ internal readonly record struct DomainRead(
 /// </remarks>
 public sealed class World : Disposable, IEcs, IWorldClock
 {
-    private const double CoverFadeSec = 0.4; // PROTO
-
     // The settle ends when both limits pass: a gem that never settles ends it, a low frame rate alone does not.
     private const double SettleLimitSec = 5; // PROTO
 
@@ -76,15 +74,13 @@ public sealed class World : Disposable, IEcs, IWorldClock
 
     private ImmutableArray<IHookIntoDomainLoading> _hooks = [];
 
-    private ImmutableArray<Func<ImmutableArray<ImmutableArray<IComponent>>, CancellationToken, Task>> _domainLoading =
-    [];
-
-    private ImmutableArray<Func<CancellationToken, Task>> _domainArrived = [];
-
     private ImmutableArray<IHookIntoWorldSave> _saveHooks = [];
 
     // The write of the last save, which reads the script values of the world that it took. Game thread.
     private Task _saving = Task.CompletedTask;
+
+    // Counts the frames of the game thread, for the settle limit. Game thread.
+    private uint _frame;
 
     internal World(Assets assets, EventCoordinator events, Threads threads, App app)
     {
@@ -112,12 +108,13 @@ public sealed class World : Disposable, IEcs, IWorldClock
     public LoadingText? Loading => _loading;
 
     /// <summary>
-    /// How much a cover of one colour hides the window: 0 shows the window, 1 hides it. It is 0 outside a load.
+    /// Whether a load hides what the world holds from the viewer, from when the gems hid it until they start to show
+    /// it. It is false outside a load.
     /// </summary>
     /// <remarks>
     /// Read it on any thread.
     /// </remarks>
-    public float CoverOpacity
+    public bool IsHidden
     {
         get => Volatile.Read(ref field);
         private set => Volatile.Write(ref field, value);
@@ -127,8 +124,8 @@ public sealed class World : Disposable, IEcs, IWorldClock
     /// Whether the time of the world stands still, with no fixed steps, from the next frame.
     /// </summary>
     /// <remarks>
-    /// It is ignored while the loading screen shows, because the gems can need steps to get ready. While the cover is
-    /// full, the time of the world stands still however it is set.
+    /// It is ignored while the loading screen shows, because the gems can need steps to get ready. While the world is
+    /// hidden, its time stands still however it is set.
     /// </remarks>
     public bool IsPaused { get; set; }
 
@@ -136,7 +133,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
     /// How fast the time of the world runs against real time, from the next frame.
     /// </summary>
     /// <remarks>
-    /// A value below 0 is 0. It is ignored while the loading screen shows or the cover is full.
+    /// A value below 0 is 0. It is ignored while the loading screen shows or the world is hidden.
     /// </remarks>
     public float TimeScale
     {
@@ -150,22 +147,21 @@ public sealed class World : Disposable, IEcs, IWorldClock
     public ImmutableArray<AssetHandle<Domain>> Domains { get; private set; } = [];
 
     /// <summary>
-    /// The last frame whose hooks before Render ran. Set it on the game thread, and read it on any thread.
+    /// Whether the time of the world stands still in the next frame: while the world is hidden, and while it is paused
+    /// and no loading screen shows.
     /// </summary>
-    internal uint PublishedFrame
-    {
-        get => Volatile.Read(ref field);
-        set => Volatile.Write(ref field, value);
-    }
+    internal bool IsTimeStill => IsHidden || (IsPaused && !IsLoadingScreen);
 
     /// <summary>
-    /// The newest published frame that the render thread drew, or one after it. Set it on the render thread.
+    /// How fast the time of the world runs in the next frame. While the loading screen shows, no domain is open, and
+    /// time runs as it is, however the world that it replaces was set.
     /// </summary>
-    internal uint DrawnFrame
-    {
-        get => Volatile.Read(ref field);
-        set => Volatile.Write(ref field, value);
-    }
+    internal float FrameTimeScale =>
+        IsTimeStill ? 0
+        : IsLoadingScreen ? 1
+        : TimeScale;
+
+    private bool IsLoadingScreen => IsLoading && Domains.IsEmpty;
 
     private IEcs Ecs => _ecs ?? throw new InvalidOperationException($"No entity call works: {NoEcs}");
 
@@ -524,6 +520,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
             MaterialSet.SweepIfDue(ecs);
 
         // Let a replace waiting for this frame go on.
+        _frame++;
         TaskCompletionSource starting = _frameStarting;
         _frameStarting = new TaskCompletionSource();
         starting.SetResult();
@@ -553,22 +550,6 @@ public sealed class World : Disposable, IEcs, IWorldClock
         return new Subscription(() => _hooks = _hooks.Remove(hooks));
     }
 
-    internal Subscription SubscribeDomainLoading(
-        Func<ImmutableArray<ImmutableArray<IComponent>>, CancellationToken, Task> subscriber
-    )
-    {
-        _domainLoading = _domainLoading.Add(subscriber);
-
-        return new Subscription(() => _domainLoading = _domainLoading.Remove(subscriber));
-    }
-
-    internal Subscription SubscribeDomainArrived(Func<CancellationToken, Task> subscriber)
-    {
-        _domainArrived = _domainArrived.Add(subscriber);
-
-        return new Subscription(() => _domainArrived = _domainArrived.Remove(subscriber));
-    }
-
     internal Subscription Register(IHookIntoWorldSave hooks)
     {
         _saveHooks = _saveHooks.Add(hooks);
@@ -590,25 +571,16 @@ public sealed class World : Disposable, IEcs, IWorldClock
     }
 
     /// <summary>
-    /// Frees the memory that the run holds and does not use: the script values that no entity holds, then what one
-    /// collection that compacts gives back. Any thread.
+    /// Frees the script values that no entity holds. Any thread.
     /// </summary>
     /// <remarks>
-    /// The script values wait for a load or a save that runs, because no entity holds yet what a load brings. The
-    /// collection waits for the next frame that the render thread draws, which unloads what a flush asked it to
-    /// unload.
+    /// It waits for a load or a save that runs, because no entity holds yet what a load brings.
     /// </remarks>
     internal async Task FlushAsync(CancellationToken cancel)
     {
-        using (await EnterTurnAsync(cancel).ConfigureAwait(false))
-        {
-            await _threads.Enter(EngineThread.Game);
-            FreeKeptScriptState();
-        }
-
-        await WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
+        using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         await _threads.Enter(EngineThread.Game);
-        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        FreeKeptScriptState();
     }
 
     private static void RecordLoad(long start, string phase) =>
@@ -683,31 +655,6 @@ public sealed class World : Disposable, IEcs, IWorldClock
         }
 
         return entities.ToImmutable();
-    }
-
-    [SuppressMessage(
-        "Design",
-        "CA1031:Do not catch general exception types",
-        Justification = "A failed world-event subscriber is logged and the world change continues; other subscribers still run."
-    )]
-    private static async Task RunSubscribersAsync<T>(ImmutableArray<T> subscribers, Func<T, Task> invoke, string doing)
-    {
-        await Task.WhenAll(subscribers.Select(RunOneAsync)).ConfigureAwait(false);
-
-        async Task RunOneAsync(T subscriber)
-        {
-            try
-            {
-                await invoke(subscriber).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                string name = subscriber is Delegate callback
-                    ? callback.Method.DeclaringType?.Name ?? callback.Method.Name
-                    : typeof(T).Name;
-                Log.Error($"{name} failed {doing} as the world changed, and it goes on without it: {ex}");
-            }
-        }
     }
 
     private async Task StartAsync(
@@ -827,16 +774,16 @@ public sealed class World : Disposable, IEcs, IWorldClock
             Task starting = RunHooksAsync(hooks => hooks.OnDomainReadAsync(arriving, cancel), "starting its loads");
             MarkLoad(ref phaseStart, "start_loads");
 
-            // A world that shows fades into the cover, so that the loading screen takes its place hidden. An empty world
-            // shows nothing, and a headless run shows nothing, so the loading screen takes its place at once.
+            // A world that shows is hidden first, so that the loading screen takes its place unseen. An empty world
+            // shows nothing, so the loading screen takes its place at once.
             bool wasShowing = false;
             foreach (EcsChunk chunk in Query())
             {
-                wasShowing |= _app.Window is not null && chunk.Entities.Length > 0;
+                wasShowing |= chunk.Entities.Length > 0;
             }
 
             if (wasShowing)
-                await FadeCoverAsync(0, 1, cancel).ConfigureAwait(false);
+                await HideAsync(false, cancel).ConfigureAwait(false);
 
             MarkLoad(ref phaseStart, "fade_out_world");
 
@@ -871,23 +818,16 @@ public sealed class World : Disposable, IEcs, IWorldClock
             await RunHooksAsync(hooks => hooks.OnDomainUnloadedAsync(cancel), "cleaning up").ConfigureAwait(false);
             MarkLoad(ref phaseStart, "clear_world");
 
-            // The cover fades into the loading screen once a frame of it is drawn. Its time stood still behind the full
-            // cover and starts with this fade. Nothing waits for it to settle.
+            // The loading screen shows. Its time stood still while it was hidden. Nothing waits for it to settle.
             await _threads.Enter(EngineThread.Game);
             if (wasShowing)
-            {
-                await WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
-                await FadeCoverAsync(1, 0, cancel).ConfigureAwait(false);
-            }
+                await ShowAsync(cancel).ConfigureAwait(false);
 
             MarkLoad(ref phaseStart, "fade_to_loading_screen");
             await starting.ConfigureAwait(false);
             await _threads.Enter(EngineThread.Game);
             ShowLoadingStep($"Preparing {arriving.Length} entities...", progress);
-            await Task.WhenAll(
-                    RunHooksAsync(hooks => hooks.OnDomainLoadingAsync(arriving, cancel), "preparing"),
-                    RunSubscribersAsync(_domainLoading, subscriber => subscriber(arriving, cancel), "preparing")
-                )
+            await RunHooksAsync(hooks => hooks.OnDomainLoadingAsync(arriving, cancel), "preparing")
                 .ConfigureAwait(false);
             MarkLoad(ref phaseStart, "on_domain_loading");
 
@@ -899,11 +839,8 @@ public sealed class World : Disposable, IEcs, IWorldClock
             }
 
             MarkLoad(ref phaseStart, "loads_in_flight_wait");
-            if (wasShowing)
-                await FadeCoverAsync(0, 1, cancel).ConfigureAwait(false);
-            else
-                CoverOpacity = 1;
-
+            // What arrives settles hidden. A loading screen that took the place of an empty world goes at once.
+            await HideAsync(!wasShowing, cancel).ConfigureAwait(false);
             MarkLoad(ref phaseStart, "fade_out_loading_screen");
 
             await _threads.Enter(EngineThread.Game);
@@ -919,44 +856,54 @@ public sealed class World : Disposable, IEcs, IWorldClock
             // what the old world held is held by nothing now.
             FreeKeptScriptState();
 
-            await WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
             ShowLoadingStep("Settling...", progress);
-            MarkLoad(ref phaseStart, "wait_drawn");
             await SettleAsync(cancel).ConfigureAwait(false);
             MarkLoad(ref phaseStart, "settle");
 
             // The low-latency GC Program asks for seldom collects gen 2, so what the load, the unloads and the gems'
             // first copies of the arrived world threw away would stay committed: one collection that compacts and
-            // decommits gives it back, behind the cover once that world's first frame is drawn.
+            // decommits gives it back, while the world is still hidden.
             await _threads.Enter(EngineThread.Game);
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             MarkLoad(ref phaseStart, "gc");
 
             HideLoading();
-            await FadeCoverAsync(1, 0, cancel).ConfigureAwait(false);
+            await ShowAsync(cancel).ConfigureAwait(false);
             MarkLoad(ref phaseStart, "fade_in");
             RecordLoad(replaceStart, "replace");
         }
         finally
         {
             IsLoading = false;
-            CoverOpacity = 0;
+            IsHidden = false;
         }
+    }
+
+    // The gems hide what the world holds, such as behind a cover. From then on its time stands still.
+    private async Task HideAsync(bool isAtOnce, CancellationToken cancel)
+    {
+        await RunHooksAsync(hooks => hooks.OnWorldHidingAsync(isAtOnce, cancel), "hiding the world")
+            .ConfigureAwait(false);
+        IsHidden = true;
+    }
+
+    // The gems show what the world holds now. Its time runs from the start, so that nothing shows frozen.
+    private async Task ShowAsync(CancellationToken cancel)
+    {
+        IsHidden = false;
+        await RunHooksAsync(hooks => hooks.OnWorldShowingAsync(cancel), "showing the world").ConfigureAwait(false);
     }
 
     // Waits for the gems to settle what arrived, up to the settle limits. At the limit, it cancels their hooks.
     private async Task SettleAsync(CancellationToken cancel)
     {
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        Task settled = Task.WhenAll(
-            RunHooksAsync(hooks => hooks.OnDomainArrivedAsync(limit.Token), "settling"),
-            RunSubscribersAsync(_domainArrived, subscriber => subscriber(limit.Token), "settling")
-        );
+        Task settled = RunHooksAsync(hooks => hooks.OnDomainArrivedAsync(limit.Token), "settling");
         long start = Stopwatch.GetTimestamp();
-        uint lastFrame = DrawnFrame + SettleLimitFrames;
+        uint lastFrame = _frame + SettleLimitFrames;
         while (
             !settled.IsCompleted
-            && (Stopwatch.GetElapsedTime(start).TotalSeconds < SettleLimitSec || DrawnFrame < lastFrame)
+            && (Stopwatch.GetElapsedTime(start).TotalSeconds < SettleLimitSec || _frame < lastFrame)
         )
         {
             await Task.WhenAny(settled, _frameStarting.Task).WaitAsync(cancel).ConfigureAwait(false);
@@ -974,21 +921,6 @@ public sealed class World : Disposable, IEcs, IWorldClock
                 $"The gems did not settle in {SettleLimitSec} s and {SettleLimitFrames} frames, so the world shows as it is."
             );
         }
-    }
-
-    // Fades the cover frame by frame. A headless run shows nothing, so the cover changes at once.
-    private async Task FadeCoverAsync(float from, float to, CancellationToken cancel)
-    {
-        long start = Stopwatch.GetTimestamp();
-        float done = 0;
-        while (_app.Window is not null && done < 1)
-        {
-            CoverOpacity = float.Lerp(from, to, done);
-            await WaitForFrameAsync(cancel).ConfigureAwait(false);
-            done = (float)(Stopwatch.GetElapsedTime(start).TotalSeconds / CoverFadeSec);
-        }
-
-        CoverOpacity = to;
     }
 
     // Shows a load and its first step on the loading screen, in the log and to what follows the load's progress.
@@ -1033,16 +965,6 @@ public sealed class World : Disposable, IEcs, IWorldClock
                     $"{GemName.Of(gem.GetType())} failed {doing} as the world changed, and it goes on without it: {ex}"
                 );
             }
-        }
-    }
-
-    // Waits until a frame that publishes the world as it is now is drawn. Continues on the game thread.
-    private async Task WaitUntilDrawnAsync(CancellationToken cancel)
-    {
-        uint published = PublishedFrame + 1;
-        while (DrawnFrame < published)
-        {
-            await WaitForFrameAsync(cancel).ConfigureAwait(false);
         }
     }
 

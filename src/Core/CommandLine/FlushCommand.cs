@@ -16,11 +16,15 @@ internal static class FlushCommand
             "Forgets what the renderers keep from the frames before, and frees the memory that the run holds and does not use"
         );
         command.SetAction(
-            (_, _) =>
+            async (_, cancel) =>
             {
                 rendering.Flush();
+                await world.FlushAsync(cancel).ConfigureAwait(false);
 
-                return world.FlushAsync(CancellationToken.None);
+                // The collection waits for the next frame that the render thread draws, which unloads what the flush
+                // asked it to unload. One collection that compacts then gives back what nothing holds.
+                await rendering.Frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             }
         );
 

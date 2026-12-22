@@ -32,6 +32,15 @@ public sealed class OutputSettings
     } = 8;
 
     /// <summary>
+    /// How long the cover of a load takes to fade in or out, in seconds. With 0 it changes at once.
+    /// </summary>
+    public float CoverFadeSec
+    {
+        get;
+        set => field = Math.Max(value, 0);
+    } = 0.4f;
+
+    /// <summary>
     /// Whether a pattern of pixels takes the place of the bands of few colour bits or of a palette.
     /// </summary>
     public bool Dithering { get; set; }

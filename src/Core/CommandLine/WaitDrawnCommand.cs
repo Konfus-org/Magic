@@ -1,20 +1,19 @@
 using System.CommandLine;
 using Magic.Debugging;
 using Magic.Graphics;
-using Magic.Threading;
 
 namespace Magic.CommandLine;
 
 /// <summary>
-/// <c>wait drawn</c>: waits until the first frame is drawn. It joins the <c>wait</c> of the console.
+/// <c>wait drawn</c>: waits until a frame of the world as it is now is drawn. It joins the <c>wait</c> of the console.
 /// </summary>
 internal static class WaitDrawnCommand
 {
-    internal static Command Create(Rendering rendering, Threads threads)
+    internal static Command Create(Rendering rendering)
     {
-        Command drawn = new("drawn", "Waits until the first frame is drawn");
+        Command drawn = new("drawn", "Waits until a frame of the world as it is now is drawn");
         drawn.SetAction(
-            async (_, _) =>
+            async (_, cancel) =>
             {
                 if (!rendering.CanPresent)
                 {
@@ -23,10 +22,7 @@ internal static class WaitDrawnCommand
                     return;
                 }
 
-                while (rendering.FrameIndex == 0)
-                {
-                    await threads.EnterNext(EngineThread.Game);
-                }
+                await rendering.Frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
             }
         );
 

@@ -3,6 +3,7 @@ using Magic.Graphics;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Projects;
+using Magic.Threading;
 using Xunit;
 
 namespace Magic.Tests.Graphics;
@@ -57,7 +58,7 @@ public sealed class RenderingTests
     [Fact]
     public void RegisterThrowsWhenTwoGemsMakeOneType()
     {
-        using Rendering rendering = new();
+        using Rendering rendering = new(new Threads());
         RenderSteps steps = new(rendering.State);
         steps.Register(Steps(new World([], new View(1))));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
@@ -70,7 +71,7 @@ public sealed class RenderingTests
     [Fact]
     public void RegisterThrowsWhenInputsFormACycle()
     {
-        using Rendering rendering = new();
+        using Rendering rendering = new(new Threads());
         RenderSteps steps = new(rendering.State);
         steps.Register(Steps(new Egg()));
 
@@ -115,7 +116,7 @@ public sealed class RenderingTests
 
     private static void Pump(params object[] parts)
     {
-        using Rendering rendering = new();
+        using Rendering rendering = new(new Threads());
         RenderSteps steps = new(rendering.State);
         foreach (object part in parts)
         {

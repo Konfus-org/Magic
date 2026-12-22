@@ -113,7 +113,7 @@ internal sealed class Gems : Disposable
         commands.Add(CreateGemsQuery());
         commands.Add(StatsQuery.Create());
         commands.Add(FlushCommand.Create(rendering, world));
-        commands.Add(WaitDrawnCommand.Create(rendering, services.Get<Threads>()));
+        commands.Add(WaitDrawnCommand.Create(rendering));
 
         // The parts and settings of Core and of each gem join the services, to be made when first asked for. A gem's
         // asset directory, asset types and components register now, before any part is made, so a constructor finds
@@ -169,7 +169,8 @@ internal sealed class Gems : Disposable
                 services.Get<UpscalingSettings>(),
                 services.Get<OutputSettings>(),
                 world,
-                services.Get<EventCoordinator>()
+                services.Get<EventCoordinator>(),
+                app
             );
             Track(_renderSteps.Register(rendering.CreateSteps()));
             commands.Add(gpu.Create());
