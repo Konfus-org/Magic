@@ -6,8 +6,8 @@ namespace Magic.Events;
 /// <remarks>
 /// <paramref name="Type"/> is the type of the asset, or null when nothing reads its file. One message is published for
 /// each asset, after the files are indexed again, so an ask for the asset reads its file as it is now. A cache of what
-/// was made from the asset, such as the GPU's, loads it again. A held asset also gets <see cref="AssetReloaded"/> once
-/// it has loaded again.
+/// was made from the asset, such as the GPU's or the world's, loads it again: a load that is asked for then waits for
+/// the new asset.
 /// </remarks>
 public record struct AssetChanged(ulong Id, Type? Type) : IEvent
 {

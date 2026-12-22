@@ -137,11 +137,6 @@ internal sealed record AssetLoads
     public ImmutableDictionary<ulong, AssetEntry> Entries { get; init; } = [];
 
     /// <summary>
-    /// The assets registered from memory, by their id, with the path they are found at when no file has it.
-    /// </summary>
-    public ImmutableDictionary<ulong, (string Path, object Asset)> Registered { get; init; } = [];
-
-    /// <summary>
     /// Whether asset <paramref name="id"/> was made from <paramref name="other"/>, however far down.
     /// </summary>
     public bool IsMadeFrom(ulong id, ulong other) =>

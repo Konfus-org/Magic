@@ -35,8 +35,8 @@ namespace Magic.Media;
 /// </para>
 /// <para>
 /// A loaded asset stays while something holds it. When nothing holds it, the GC frees it, and the next load reads it
-/// again. When a file changes, each held asset made from it is made again, and the next frame gets an
-/// <see cref="AssetReloaded"/>. An asset that fails to load again keeps what loaded before.
+/// again. When a file changes, each held asset made from it is made again, and each one gets an
+/// <see cref="AssetChanged"/>. An asset that fails to load again keeps what loaded before.
 /// </para>
 /// <para>
 /// A gem's <see cref="IAssetGenerator{T, TMade}"/> makes assets from each asset whose <c>.meta</c> has its tag, such as
@@ -156,47 +156,7 @@ public sealed class Assets : Disposable
             return new AssetHandle<T>(found.Id);
         }
 
-        if (found is not null)
-            return AssetHandle<T>.None;
-
-        ulong id = GetRegisteredId(path);
-
-        return Loads.Registered.TryGetValue(id, out (string Path, object Asset) registered) && registered.Asset is T
-            ? new AssetHandle<T>(id)
-            : AssetHandle<T>.None;
-    }
-
-    /// <summary>
-    /// Registers <paramref name="asset"/>, made in memory, as the asset at <paramref name="path"/> until the
-    /// subscription is disposed.
-    /// </summary>
-    /// <remarks>
-    /// It is found, named and loaded there with no disk read or write. A file with that path or its id wins. Any
-    /// thread.
-    /// </remarks>
-    public Subscription Register<T>(string path, T asset)
-        where T : IAsset<T>
-    {
-        ulong id = GetRegisteredId(path);
-        lock (_gate)
-        {
-            Loads = Loads with { Registered = Loads.Registered.SetItem(id, (path, asset)) };
-        }
-
-        return new Subscription(() =>
-        {
-            lock (_gate)
-            {
-                // A later Register of the path replaced this asset, and its own subscription removes it.
-                if (
-                    Loads.Registered.TryGetValue(id, out (string Path, object Asset) held)
-                    && held.Asset != (object)asset
-                )
-                    return;
-
-                Loads = Loads with { Registered = Loads.Registered.Remove(id) };
-            }
-        });
+        return AssetHandle<T>.None;
     }
 
     /// <summary>
@@ -250,19 +210,10 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Where <paramref name="asset"/> is, as <see cref="Find{T}"/> takes it; null when no file or registered asset has
-    /// its id.
+    /// Where <paramref name="asset"/> is, as <see cref="Find{T}"/> takes it; null when no file has its id.
     /// </summary>
     public string? GetPath<T>(AssetHandle<T> asset)
-        where T : IAsset<T>
-    {
-        if (Database.FindFile(asset.Id) is { } found)
-            return found.Path;
-
-        return Loads.Registered.TryGetValue(asset.Id, out (string Path, object Asset) registered)
-            ? registered.Path
-            : null;
-    }
+        where T : IAsset<T> => Database.FindFile(asset.Id)?.Path;
 
     /// <summary>
     /// Loads the asset, or tells why it could not be loaded.
@@ -300,13 +251,6 @@ public sealed class Assets : Disposable
     {
         if (asset == AssetHandle<T>.None)
             return Result.Failure($"No {typeof(T).Name} was asked for: the handle is none.");
-
-        if (
-            !Database.Index.ById.ContainsKey(asset.Id)
-            && Loads.Registered.TryGetValue(asset.Id, out (string Path, object Asset) registered)
-            && registered.Asset is T kept
-        )
-            return Result.Success(kept);
 
         Made made = await RequestAsync(asset.Id, dependent, typeof(T), RunImportAsync<T>, progress, cancel)
             .ConfigureAwait(false);
@@ -1323,10 +1267,6 @@ public sealed class Assets : Disposable
         }
     }
 
-    // A hash of the path, in any case.
-    private static ulong GetRegisteredId(string path) =>
-        XxHash64.HashToUInt64(Encoding.UTF8.GetBytes(path.ToUpperInvariant()));
-
     // A hash of the source's id and the name, as the id of a generated asset.
     private static ulong GetGeneratedId(ulong source, string name) =>
         XxHash64.HashToUInt64([.. BitConverter.GetBytes(source), .. Encoding.UTF8.GetBytes(name)]);
@@ -1776,8 +1716,8 @@ public sealed class Assets : Disposable
         Land(id, made);
     }
 
-    // Takes in what the read of asset id made, tells its waiters, and publishes AssetReloaded for a reload. A failed
-    // reload keeps what loaded before, and a read whose file changed meanwhile starts again.
+    // Takes in what the read of asset id made, and tells its waiters. A failed reload keeps what loaded before, and a
+    // read whose file changed meanwhile starts again.
     private void Land(ulong id, Made made)
     {
         AssetEntry? entry;
@@ -1824,8 +1764,5 @@ public sealed class Assets : Disposable
         {
             waiter.TrySetResult(outcome);
         }
-
-        if ((before is not null || entry.Error.Length > 0) && made.Value is { Ok: true, Value: { } asset })
-            _events.Publish(new AssetReloaded(id, asset));
     }
 }

@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Globalization;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Graphics.Api;
@@ -18,22 +17,11 @@ namespace Magic.Graphics.Output;
 /// </summary>
 /// <remarks>
 /// The banner draws in the overlay stage, after the picture is on the window. It draws nothing while nothing failed,
-/// or while its own shaders are not built. Its shader and the font that it imports are in Core's assembly, registered
-/// at their asset paths; a file at that path replaces it. Render thread.
+/// or while its own shaders are not built. Its shader and the font that it imports are in Magic's built-in
+/// <c>Resources/</c>, so a run with no such folder draws no banner. Render thread.
 /// </remarks>
 internal sealed class FailureBanner : Disposable
 {
-    /// <summary>
-    /// The asset path of the banner's shader, and the name of the assembly's resource that holds it.
-    /// </summary>
-    private const string ShaderPath = "Magic/Shaders/FailureBanner.slang";
-
-    /// <summary>
-    /// The asset path of the font that the banner's shader and <c>World/Failures.slang</c> import, and the
-    /// name of the assembly's resource that holds it.
-    /// </summary>
-    private const string FontPath = "Magic/Shaders/Core/Font.slang";
-
     /// <summary>
     /// The most lines drawn; the last says how many more there are when there are more.
     /// </summary>
@@ -61,10 +49,6 @@ internal sealed class FailureBanner : Disposable
     internal FailureBanner(Assets assets, Resources gpu)
     {
         _gpu = gpu;
-
-        // Registered before the shaders below find it by its path.
-        Track(assets.Register(FontPath, new Shader { Text = ReadShader(FontPath) }));
-        Track(assets.Register(ShaderPath, new Shader { Text = ReadShader(ShaderPath) }));
         _shaders = new DrawShaders(
             ShaderEntry.Create(assets, "Magic/FailureBanner", "DrawFailureBannerVertex", ShaderStage.Vertex),
             ShaderEntry.Create(assets, "Magic/FailureBanner", "DrawFailureBannerPixel", ShaderStage.Pixel)
@@ -127,19 +111,6 @@ internal sealed class FailureBanner : Disposable
             )
             .Reads(lines.Value)
             .DrawTriangle(drawn);
-    }
-
-    /// <summary>
-    /// Reads the shader at <paramref name="path"/>, as the build put it in the assembly.
-    /// </summary>
-    private static string ReadShader(string path)
-    {
-        using Stream stream =
-            typeof(FailureBanner).Assembly.GetManifestResourceStream(path)
-            ?? throw new InvalidOperationException($"Core's assembly holds no {path}.");
-        using StreamReader reader = new(stream);
-
-        return reader.ReadToEnd();
     }
 
     /// <summary>
