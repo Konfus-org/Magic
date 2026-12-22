@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Text.Json;
 using Magic.CommandLine;
@@ -26,20 +28,43 @@ internal sealed class Link(App app, ITerminal terminal, IConsole console) : Disp
     // Lines logged before the owner is ready for them, which it gets then. The oldest go first past the limit.
     private const int EarlyLimit = 1000;
 
+    // The keys of what the link keeps on the owner, as a run's restart makes a new link and the owner does not greet
+    // it again.
+    private const string PipeKey = "Bridge.Pipe";
+    private const string ReadyKey = "Bridge.Ready";
+    private const string StoppingKey = "Bridge.Stopping";
+    private const string FramesKey = "Bridge.Frames";
+
     private readonly Lock _writing = new();
     private readonly Queue<Log.Entry> _early = [];
     private readonly CancellationTokenSource _ending = new();
     private Stream? _output;
 
-    // Set from the reader thread, read by the render thread.
-    private volatile string? _pipe;
-    private volatile bool _isReady;
-    private volatile bool _isStopping;
-
     /// <summary>
     /// The name of the pipe that the owner reads frames from, while it wants them; else null.
     /// </summary>
-    public string? Pipe => _isReady && !_isStopping ? _pipe : null;
+    public string? Pipe => IsReady && !IsStopping ? Kept?.GetValueOrDefault(PipeKey) as string : null;
+
+    /// <summary>
+    /// The pipe that the frames go on once it is connected, which outlasts the runs: the owner takes one connection.
+    /// </summary>
+    public NamedPipeClientStream? FrameStream
+    {
+        get => Kept?.GetValueOrDefault(FramesKey) as NamedPipeClientStream;
+        set
+        {
+            if (value is null)
+                _ = Kept?.TryRemove(FramesKey, out _);
+            else
+                Kept?[FramesKey] = value;
+        }
+    }
+
+    private ConcurrentDictionary<string, object>? Kept => app.Owner?.Kept;
+
+    private bool IsReady => Kept?.ContainsKey(ReadyKey) == true;
+
+    private bool IsStopping => Kept?.ContainsKey(StoppingKey) == true;
 
     /// <summary>
     /// Starts to read the owner's messages, when an owner holds the input and the output.
@@ -60,7 +85,7 @@ internal sealed class Link(App app, ITerminal terminal, IConsole console) : Disp
 
         lock (_writing)
         {
-            if (!_isReady)
+            if (!IsReady)
             {
                 if (_early.Count == EarlyLimit)
                     _early.Dequeue();
@@ -153,7 +178,7 @@ internal sealed class Link(App app, ITerminal terminal, IConsole console) : Disp
                     Ready();
                     break;
                 case "shutdown":
-                    _isStopping = true;
+                    _ = Kept?.TryAdd(StoppingKey, true);
                     Send(writer => WriteResult(writer, id, static result => { }));
                     break;
                 case "console/run":
@@ -188,7 +213,7 @@ internal sealed class Link(App app, ITerminal terminal, IConsole console) : Disp
             && transports.ValueKind == JsonValueKind.Array
             && transports.EnumerateArray().Any(transport => transport.ValueEquals("pixels"));
         if (offersPixels)
-            _pipe = given.GetProperty("frames").GetProperty("pipe").GetString();
+            Kept?[PipeKey] = given.GetProperty("frames").GetProperty("pipe").GetString() ?? "";
 
         string version = typeof(Link).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
         Send(writer =>
@@ -243,7 +268,7 @@ internal sealed class Link(App app, ITerminal terminal, IConsole console) : Disp
         {
             early = [.. _early];
             _early.Clear();
-            _isReady = true;
+            _ = Kept?.TryAdd(ReadyKey, true);
         }
 
         foreach (Log.Entry line in early)
@@ -254,7 +279,7 @@ internal sealed class Link(App app, ITerminal terminal, IConsole console) : Disp
 
     private void SendLog(in Log.Entry line)
     {
-        if (_isStopping)
+        if (IsStopping)
             return;
 
         string level = line.Level switch

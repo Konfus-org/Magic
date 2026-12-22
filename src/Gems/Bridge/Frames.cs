@@ -36,7 +36,6 @@ internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
     private static readonly ResourceHandle<GpuBuffer> _readbackHandle = new("Bridge readback");
 
     private readonly CancellationTokenSource _stopping = new();
-    private NamedPipeClientStream? _pipe;
     private int _isBusy;
     private uint? _lastFrame;
     private byte[] _message = [];
@@ -79,8 +78,8 @@ internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
 
     protected override void OnDispose()
     {
+        // The pipe stays open for the next run's frames.
         _stopping.Cancel();
-        _pipe?.Dispose();
         _stopping.Dispose();
     }
 
@@ -101,11 +100,11 @@ internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
                 return;
             }
 
-            if (_pipe is null)
+            if (link.FrameStream is not { } pipe)
             {
-                NamedPipeClientStream pipe = new(".", name, PipeDirection.Out, PipeOptions.Asynchronous);
+                pipe = new(".", name, PipeDirection.Out, PipeOptions.Asynchronous);
                 await pipe.ConnectAsync(stopping).ConfigureAwait(false);
-                _pipe = pipe;
+                link.FrameStream = pipe;
             }
 
             if (_message.Length != HeaderBytes + pixelBytes)
@@ -114,14 +113,14 @@ internal sealed class Frames(Link link) : Disposable, IRenderFrom<FrameInput>
             BinaryPrimitives.WriteInt32LittleEndian(_message, size.Width);
             BinaryPrimitives.WriteInt32LittleEndian(_message.AsSpan(4), size.Height);
             pixels.Value.Span.CopyTo(_message.AsSpan(HeaderBytes));
-            await _pipe.WriteAsync(_message, stopping).ConfigureAwait(false);
+            await pipe.WriteAsync(_message, stopping).ConfigureAwait(false);
         }
         catch (IOException)
         {
             // The owner closed the pipe. The next frame connects again.
-            if (_pipe is { } closed)
+            if (link.FrameStream is { } closed)
                 await closed.DisposeAsync().ConfigureAwait(false);
-            _pipe = null;
+            link.FrameStream = null;
         }
         catch (OperationCanceledException)
         {

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
@@ -235,4 +236,14 @@ public sealed class App : Disposable
 /// the owner on them.
 /// </remarks>
 /// <param name="Name">The name of the owner, which the log shows.</param>
-public sealed record AppOwner(string Name);
+public sealed record AppOwner(string Name)
+{
+    /// <summary>
+    /// What the gem that speaks to the owner keeps across the runs, such as the handshake and the frame pipe: the
+    /// gem's code unloads with each run, and the owner does not start again. Any thread.
+    /// </summary>
+    /// <remarks>
+    /// Keep only the framework's types in it, so the gem's code can still unload.
+    /// </remarks>
+    public ConcurrentDictionary<string, object> Kept { get; } = new();
+}
