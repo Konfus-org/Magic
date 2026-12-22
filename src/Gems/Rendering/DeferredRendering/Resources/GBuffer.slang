@@ -32,6 +32,8 @@ public enum DebugView : uint
     SurfaceOcclusion = 10,
     // The part of the directional light that reaches each surface (DirectionalVisibility).
     DirectionalVisibility = 11,
+    // The part of the specular light that the reflection probes give each surface.
+    ProbeWeight = 12,
 }
 
 public struct PrepassTargets

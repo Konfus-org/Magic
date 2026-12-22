@@ -12,7 +12,7 @@ plain console logger, so the native libraries' progress shows as it happens, whi
 until each project ends. The build also fails on a file that CSharpier would change: tools/Scripts/Format.ps1 formats
 a change before it is validated.
 The tests run against that build, so running them alone (-Only Test) needs one. The Headless step runs every project at
-once without a window under --fail-on-error and with the Vulkan validation layer on (Debug.IsValidationOn), each waiting for its world before it types exit, and
+once without a window under --fail-on-error and with the Vulkan validation layer on (Rendering.Validation.Enabled), each waiting for its world before it types exit, and
 passes when each ends with 0; an error logged during a run exits 2, a run still going after -Seconds is killed and
 fails, and a failed run's last output is printed. A run still going when the script fails or is stopped is killed
 too. The Screenshot step runs
@@ -89,7 +89,7 @@ function Invoke-Headless {
         foreach ($one in $Project) {
             $projectPath = if ([System.IO.Path]::IsPathRooted($one)) { $one } else { Join-Path $root $one }
             $log = Join-Path ([System.IO.Path]::GetTempPath()) ('Validate-' + [guid]::NewGuid() + '.log')
-            $process = Start-Process -FilePath $magic -ArgumentList "open `"$projectPath`" --headless true --fail-on-error --configure `"Debug.IsValidationOn=true`"" `
+            $process = Start-Process -FilePath $magic -ArgumentList "open `"$projectPath`" --headless true --fail-on-error --configure `"Rendering.Validation.Enabled=true`"" `
                 -NoNewWindow -PassThru -RedirectStandardInput $commands -RedirectStandardOutput $log `
                 -RedirectStandardError "$log.err"
             # Reading the handle keeps the exit code readable after the process ends.

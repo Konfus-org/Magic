@@ -18,6 +18,7 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -83,7 +84,7 @@ internal sealed class Rendering
     /// </summary>
     private readonly List<ViewHistory> _histories = [];
 
-    private readonly DebugView _depthView = new("The distance to the nearest surface.");
+    private readonly DebugView _depthView = new("Output", "Depth", "The distance to the nearest surface.");
 
     /// <summary>
     /// The shaders that fill the window with one colour: black behind the views, and the cover of a load.
@@ -170,7 +171,13 @@ internal sealed class Rendering
 
     private IFileSystem? FileSystem { get; set; }
 
+    private EventCoordinator? Events { get; set; }
+
     private ViewSettings? Settings { get; set; }
+
+    private UpscalingSettings? Upscaling { get; set; }
+
+    private OutputSettings? Output { get; set; }
 
     private FailureBanner? Banner { get; set; }
 
@@ -269,6 +276,8 @@ internal sealed class Rendering
         Assets assets,
         IFileSystem files,
         ViewSettings settings,
+        UpscalingSettings upscaling,
+        OutputSettings output,
         World world,
         EventCoordinator events
     )
@@ -281,6 +290,8 @@ internal sealed class Rendering
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(upscaling);
+        ArgumentNullException.ThrowIfNull(output);
 
         Gpu = gpu;
         AssetStore = assets;
@@ -291,7 +302,10 @@ internal sealed class Rendering
         WorldInstances = new Instances(assets, meshes, materials, failures);
         Occlusion = new OcclusionBaker(assets);
         FileSystem = files;
+        Events = events;
         Settings = settings;
+        Upscaling = upscaling;
+        Output = output;
         Graph.Gpu = gpu;
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
         _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
@@ -325,6 +339,36 @@ internal sealed class Rendering
     {
         Graph.Gpu?.Flush();
         Volatile.Write(ref _isUnloadAsked, true);
+    }
+
+    /// <summary>
+    /// Core's render steps, for the steps of the gems to run between.
+    /// </summary>
+    internal ImmutableArray<RenderStep> CreateSteps()
+    {
+        string gem = GemRegistry.GetGemName(typeof(Rendering));
+
+        return
+        [
+            RenderStep.Of(this, gem),
+            RenderStep.Into(this, gem),
+            RenderStep.Of<ViewsInputs, RenderViews>(
+                this,
+                gem,
+                static inputs => new(inputs.Get<GpuWorld>(), inputs.Find<CaptureViews>())
+            ),
+            RenderStep.Of<ViewInputs, RenderView>(
+                this,
+                gem,
+                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<GpuWorld>(), inputs.Find<TemporalJitter>())
+            ),
+            RenderStep.From<GpuWorld>(this, gem),
+            RenderStep.From<ShowInputs>(
+                this,
+                gem,
+                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
+            ),
+        ];
     }
 
     /// <summary>
@@ -365,6 +409,27 @@ internal sealed class Rendering
         }
 
         return file;
+    }
+
+    /// <summary>
+    /// Where <paramref name="section"/> of a picture of the size <paramref name="picture"/> shows in a window of the
+    /// size <paramref name="window"/>: the picture is as large as fits with its shape, in the middle of the window.
+    /// </summary>
+    private static Rectangle FitInWindow(Rectangle section, Size picture, Size window)
+    {
+        if (picture == window)
+            return section;
+
+        float scale = Math.Min((float)window.Width / picture.Width, (float)window.Height / picture.Height);
+        float left = (window.Width - (picture.Width * scale)) / 2;
+        float top = (window.Height - (picture.Height * scale)) / 2;
+
+        return Rectangle.FromLTRB(
+            (int)MathF.Round(left + (section.Left * scale)),
+            (int)MathF.Round(top + (section.Top * scale)),
+            (int)MathF.Round(left + (section.Right * scale)),
+            (int)MathF.Round(top + (section.Bottom * scale))
+        );
     }
 
     /// <summary>
@@ -537,14 +602,15 @@ internal sealed class Rendering
 
     private RenderViews? MakeViews(in ViewsInputs input)
     {
-        Size window = GetWindowSize();
+        UpscalingSettings upscaling = Upscaling ?? throw new InvalidOperationException("Rendering is not initialized.");
+        (Size window, float renderScale) = GetPictureSize(upscaling);
         FindViews(input.World.Frame, window);
         if (input.Captures is { } captures)
             AddCaptureViews(captures.Views.Span);
 
         ForgetOtherCameras();
 
-        return new RenderViews(_views.Count, window);
+        return new RenderViews(_views.Count, window, renderScale, upscaling.Filter);
     }
 
     /// <summary>
@@ -562,7 +628,7 @@ internal sealed class Rendering
         // A capture view draws at its own size, with no jitter: nothing resolves it.
         bool isCapture = target.CaptureOf is not null;
         TemporalJitter? jitterInput = isCapture ? null : input.Jitter;
-        float scale = isCapture ? 1 : jitterInput?.RenderScale ?? GetRenderScale(target.Size);
+        float scale = isCapture ? 1 : input.Views.RenderScale;
         Size size = new(
             Math.Max((int)MathF.Round(target.Size.Width * scale), 1),
             Math.Max((int)MathF.Round(target.Size.Height * scale), 1)
@@ -654,29 +720,19 @@ internal sealed class Rendering
     }
 
     /// <summary>
-    /// The size of the picture: the setting's, or the window's, or 1280 by 720 without a window
-    /// (<see cref="ViewSettings.GetWindowPictureSize"/>).
+    /// The size of the picture of the window's views, and the part of it that the world draws at
+    /// (<see cref="UpscalingSettings.GetPictureSize"/>).
     /// </summary>
-    private Size GetWindowSize()
+    private (Size Picture, float RenderScale) GetPictureSize(UpscalingSettings upscaling)
     {
         Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
         ViewSettings settings = Settings ?? throw new InvalidOperationException("Rendering is not initialized.");
         if (gpu.WindowTarget.IsNone)
-            return settings.GetWindowPictureSize(null);
+            return upscaling.GetPictureSize(settings, null);
 
         TextureDescription window = gpu.GetDescription(gpu.WindowTarget);
 
-        return settings.GetWindowPictureSize(new Size(window.Width, window.Height));
-    }
-
-    private float GetRenderScale(Size output)
-    {
-        ViewSettings settings = Settings ?? throw new InvalidOperationException("Rendering is not initialized.");
-        if (settings.RenderScale > 0)
-            return Math.Min(settings.RenderScale, 1);
-
-        // At 0: the largest size that fits in 1920 by 1080.
-        return Math.Min(1, Math.Min(1920f / output.Width, 1080f / output.Height));
+        return upscaling.GetPictureSize(settings, new Size(window.Width, window.Height));
     }
 
     /// <summary>
@@ -825,13 +881,28 @@ internal sealed class Rendering
             );
         }
 
+        OutputSettings settings = Output ?? throw new InvalidOperationException("Rendering is not initialized.");
+        // A debug view shows its values as they are.
+        bool isStyled = mode is OutputMode.Display or OutputMode.Clamped && frame.DebugView is null;
         OutputConstants row = new()
         {
             Source = picture.Id,
             Sampler = gpu.GetSampler(frame, Samplers.TrilinearClamp).Id,
             Mode = (uint)mode,
             Near = view.Matrices.Near,
+            ColorBits = isStyled ? (uint)settings.ColorBits : 8,
+            IsDithered = isStyled && settings.Dithering ? 1u : 0u,
         };
+        if (isStyled)
+        {
+            ImmutableArray<Vector4> colors = settings.Encoded;
+            row.PaletteCount = (uint)colors.Length;
+            for (int i = 0; i < colors.Length; i++)
+            {
+                row.Palette[i] = colors[i];
+            }
+        }
+
         GpuBuffer constants = gpu.GetConstants(frame, Resources.Constants.OutputConstants, row);
         if (frame.LacksResource)
             return;
@@ -855,7 +926,16 @@ internal sealed class Rendering
             _windowSize = input.Views.Window;
             _exposure = view.Exposure;
             if (!_window.IsNone)
-                graph.Blit(into, _window, view.Section, RenderStage.Output);
+            {
+                TextureDescription window = gpu.GetDescription(_window);
+                graph.Blit(
+                    into,
+                    _window,
+                    FitInWindow(view.Section, _windowSize, new Size(window.Width, window.Height)),
+                    input.Views.Filter == UpscalingFilter.Nearest ? TextureFilter.Nearest : TextureFilter.Linear,
+                    RenderStage.Output
+                );
+            }
         }
     }
 
@@ -995,7 +1075,7 @@ internal sealed class Rendering
         FillBlack(graph, composed, RenderStage.Cover);
         foreach ((GpuTexture light, GpuTexture output, Rectangle section) in _windowViews)
         {
-            graph.Blit(isHdr ? light : output, composed, section, RenderStage.Cover);
+            graph.Blit(isHdr ? light : output, composed, section, TextureFilter.Linear, RenderStage.Cover);
         }
 
         return composed;
@@ -1039,7 +1119,10 @@ internal sealed class Rendering
                 .ConfigureAwait(false);
         }
         if (written.Ok)
-            Terminal.WriteResult(path);
+        {
+            EventCoordinator events = Events ?? throw new InvalidOperationException("Rendering is not initialized.");
+            events.Publish(new ScreenshotSaved(path));
+        }
         else
             Log.Error($"The screenshot could not be written: {written.Error}");
     }

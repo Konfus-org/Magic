@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -77,7 +76,7 @@ public sealed class Ecs : Disposable, IEcs
         object[] values = new object[components.Length];
         for (int i = 0; i < components.Length; i++)
         {
-            types[i] = GetComponentType(components[i].GetType());
+            types[i] = Column.Get(components[i].GetType()).Type;
             values[i] = components[i];
         }
 
@@ -104,7 +103,7 @@ public sealed class Ecs : Disposable, IEcs
             long key = 17;
             foreach (IComponent component in components)
             {
-                key = unchecked((key * 31) + GetComponentType(component.GetType()).Id + 1);
+                key = unchecked((key * 31) + Column.Get(component.GetType()).Type.Id + 1);
             }
 
             Group? found = null;
@@ -127,7 +126,7 @@ public sealed class Ecs : Disposable, IEcs
                 for (int c = 0; c < types.Length; c++)
                 {
                     clrTypes[c] = components[c].GetType();
-                    types[c] = GetComponentType(clrTypes[c]);
+                    types[c] = Column.Get(clrTypes[c]).Type;
                 }
 
                 found = new Group(types, clrTypes);
@@ -161,7 +160,7 @@ public sealed class Ecs : Disposable, IEcs
                 for (int c = 0; c < components.Length; c++)
                 {
                     Array column = chunk.GetArray(group.Types[c]);
-                    ColumnWriter.Get(group.ClrTypes[c]).Write(column, data.Slot.Index, components[c]);
+                    Column.Get(group.ClrTypes[c]).Write(column, data.Slot.Index, components[c]);
                 }
 
                 created[member] = Unsafe.BitCast<ArchEntity, Entity>(entity);
@@ -244,7 +243,7 @@ public sealed class Ecs : Disposable, IEcs
         foreach (IComponent component in components)
         {
             object[] value = [component];
-            if (_world.Has(alive, GetComponentType(component.GetType())))
+            if (_world.Has(alive, Column.Get(component.GetType()).Type))
             {
                 // Not structural, so it is fine inside a loop.
                 _world.SetRange(alive, value);
@@ -350,24 +349,6 @@ public sealed class Ecs : Disposable, IEcs
         MemoryMarshal.Cast<ArchEntity, Entity>(chunk.Entities.AsSpan(0, chunk.Count));
 
     private static Span<T> GetColumn<T>(Chunk chunk) => chunk.GetArray<T>().AsSpan(0, chunk.Count);
-
-    /// <summary>
-    /// Gets the ECS's type of <paramref name="type"/>, a component known only at run time, from its typed registration.
-    /// </summary>
-    /// <remarks>
-    /// Thus the struct is measured the same way as the typed calls measure it.
-    /// </remarks>
-    private static ComponentType GetComponentType(Type type)
-    {
-        if (ComponentRegistry.TryGet(type, out ComponentType registered))
-            return registered;
-
-        return
-            typeof(Component<>).MakeGenericType(type).GetField(nameof(Component<int>.ComponentType))?.GetValue(null)
-                is ComponentType found
-            ? found
-            : throw new InvalidOperationException($"The ECS has no type for {type.Name}.");
-    }
 
     private IEnumerable<TChunk> GetWalk<TChunk>(in QueryDescription description, Func<Chunk, long, TChunk> cut)
         where TChunk : allows ref struct
@@ -632,35 +613,50 @@ public sealed class Ecs : Disposable, IEcs
     }
 
     /// <summary>
-    /// Writes a boxed component into a column of its type.
+    /// The typed work on a component that the ECS holds only as <see cref="IComponent"/>: its ECS type, and a write
+    /// into a column of its type.
     /// </summary>
-    private abstract class ColumnWriter
+    /// <remarks>
+    /// The type argument comes from the component's declaration, as a published game cannot make a generic type at run
+    /// time. Thus the struct is also measured the same way as the typed calls measure it.
+    /// </remarks>
+    private abstract class Column(ComponentType type)
     {
-        private static readonly Dictionary<Type, ColumnWriter> _writers = [];
+        private static readonly Dictionary<Type, Column> _columns = [];
 
-        public static ColumnWriter Get(Type type)
+        public ComponentType Type { get; } = type;
+
+        public static Column Get(Type type)
         {
-            if (!_writers.TryGetValue(type, out ColumnWriter? writer))
-            {
-                writer = Create(type);
-                _writers[type] = writer;
-            }
+            if (_columns.TryGetValue(type, out Column? column))
+                return column;
 
-            return writer;
+            ComponentDefinition declared =
+                ComponentDefinitions.Find(type)
+                ?? throw new InvalidOperationException(
+                    $"{type.Name} is not a declared component: declare it in its gem with Component<{type.Name}>()."
+                );
+            column = declared.Visit(new Maker());
+            _columns[type] = column;
+
+            return column;
         }
 
         public abstract void Write(Array column, int index, IComponent value);
 
-        private static ColumnWriter Create(Type type) =>
-            Activator.CreateInstance(typeof(Typed<>).MakeGenericType(type)) as ColumnWriter
-            ?? throw new InvalidOperationException($"No column writer for {type.Name}.");
+        private sealed class Maker : IComponentVisitor<Column>
+        {
+            public Column Visit<T>()
+                where T : unmanaged, IComponent
+            {
+                // Arch makes a chunk's arrays by the component type. A published game cannot make one by reflection.
+                ArrayRegistry.Add<T>();
 
-        [SuppressMessage(
-            "Performance",
-            "CA1812:Avoid uninstantiated internal classes",
-            Justification = "Create makes it by reflection, for each component type."
-        )]
-        private sealed class Typed<T> : ColumnWriter
+                return new Typed<T>();
+            }
+        }
+
+        private sealed class Typed<T>() : Column(Component<T>.ComponentType)
             where T : unmanaged, IComponent
         {
             public override void Write(Array column, int index, IComponent value) =>

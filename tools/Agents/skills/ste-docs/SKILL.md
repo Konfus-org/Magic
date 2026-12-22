@@ -10,7 +10,7 @@ Do not apply it to code, identifiers, quoted text or quoted error messages.
 1. Find the reader and the purpose. Ask: "What must the reader do or know after this text?"
 2. Sort each part of the text into one of two types:
    - **Procedure:** steps that the reader does, for example install, build or add a dependency.
-   - **Description:** what a thing does and how to use it.
+   - **Description:** what a thing is for and how to use it.
 3. Write the text with the [Rules](#rules).
 4. Check each paragraph against each rule before you finish.
 5. When you rewrite a text, keep each fact that the reader needs. Remove the words and facts that the reader does not
@@ -18,14 +18,34 @@ Do not apply it to code, identifiers, quoted text or quoted error messages.
 
 ## Rules
 
-### Content: what it does, not what it uses
+### Content: why, not what
 
-- Say what the thing does and how to use it.
+These rules are for docs, READMEs, doc comments and inline comments. The rules of the project for its own docs are
+in [PROJECT.md](../PROJECT.md#documentation-rules).
+
+- The reader knows the language and can read the code. Do not write what the code does.
+- Write why: a decision that is not obvious, a constraint, an edge case, a rule of the project, or a quirk of the
+  hardware or the platform.
+- Do not make a new `.md` file or README unless the user asks.
 - Do not say what it uses inside: libraries, patterns, frameworks, internal types or algorithms. Add one only if the
   reader must know it to use the thing correctly.
 - Do not add fluff: no praise and no marketing words.
   - Bad: "A service that uses `HttpClient` and a retry policy built on the decorator pattern."
   - Good: "Sends an HTTP request. If the request fails, it tries again up to 3 times."
+
+### Content: docs that stay correct
+
+- A doc holds the architecture: what a part is for, what it takes, what it gives, and how the parts work together.
+  It does not tell the flow of the code step by step.
+- No volatile detail: no internal member name, file path, line number, variable name or full signature. A name that
+  the reader types is permitted, such as a command, a script or a setting.
+- Point to the entry point. Name the one type, interface or script where the reader starts to read the code. Do not
+  tell in prose how the system works inside.
+- No inventories: never list the files, modules, assets, settings or types in a folder.
+- No copies of code: no member, option or default lists. Point to the code, `--help` or the settings class.
+- No changelog: a doc does not say what changed. The git history does.
+- A README has 150 lines or fewer: its purpose, the steps to set up and build, and the architecture.
+- Docs change in the same change as the code.
 
 ### Words
 
@@ -71,7 +91,7 @@ Do not apply it to code, identifiers, quoted text or quoted error messages.
 
 ### Descriptions
 
-- Write what the thing does first. Then write how to use it.
+- Write what the thing is for first. Then write how to use it.
 - Write one topic in each paragraph.
 - A paragraph has **6 sentences or fewer**.
 - Use headings to separate topics. Make the headings short and specific.
@@ -121,6 +141,12 @@ simple and common word that has the correct meaning.
 
 ## Code comments
 
+- Write a doc comment only on public API, shared code and an interface that is not simple. Write none on a private
+  member, a plain property or a member that explains itself.
+- An inline comment is one or two short sentences.
+- When you change code, change or delete each comment beside it that is no longer true. Never leave code in a
+  comment.
+
 Write a limit, such as one for performance or threads, as a clear rule: "Do not allocate here. This method runs in
 a hot loop."
 
@@ -128,7 +154,7 @@ a hot loop."
 
 - `<summary>`: one sentence, 25 words or fewer. Say what the member does. Start with a verb for a method ("Reads the
   file from disk.") and with a noun phrase or verb for a type ("Sends email messages to one or more recipients.").
-- Do not say what the member uses inside. Do not repeat the member name. Do not describe the code line by line.
+- Do not say what the member uses inside. Do not repeat the member name.
 - `<param>` and `<returns>`: a short phrase. Say what the value is, not its type.
 - `<remarks>`: use it only when the reader needs more than the summary to use the member. Say why there. Follow the
   rules for descriptions.
@@ -136,8 +162,7 @@ a hot loop."
 
 ### Inline comments
 
-- Write a comment only when the code does not show the reason. Say why, not what.
-- Write one or two short sentences. Follow the rules for descriptions.
+- Follow the rules for descriptions.
 - Start a `TODO` or `HACK` comment with the tag. Then write one sentence about the problem.
 
 ## Diagrams

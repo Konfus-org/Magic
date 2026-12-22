@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Magic.Graphics.Output;
@@ -12,4 +14,20 @@ internal record struct OutputConstants
     public uint Sampler;
     public uint Mode;
     public float Near;
+    public uint ColorBits;
+    public uint IsDithered;
+    public uint PaletteCount;
+    public uint Padding;
+    public PaletteColors Palette;
+}
+
+/// <summary>
+/// The colours of a palette, each encoded for the screen, in red, green and blue.
+/// </summary>
+[InlineArray(Capacity)]
+internal struct PaletteColors
+{
+    public const int Capacity = 64;
+
+    private Vector4 _first;
 }

@@ -115,6 +115,14 @@ public struct MaterialOverrides : IEquatable<MaterialOverrides>
         return hash.ToHashCode();
     }
 
+    internal readonly void AddHandles(ISet<ulong> ids)
+    {
+        foreach (MaterialOverride param in _set)
+        {
+            param.Texture.AddTo(ids);
+        }
+    }
+
     private static ReadOnlySpan<byte> AsBytes(ref readonly MaterialOverrides overrides) =>
         MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(in overrides, 1));
 

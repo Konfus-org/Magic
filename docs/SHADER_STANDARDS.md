@@ -45,4 +45,4 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
 - The first comment of a ported file names the source, its version and its licence, and lists each change from the
   source under "Changes from the source". The `THIRD-PARTY-NOTICES.md` of the gem, or the one beside the file in
   Core's part of the library, lists the source. Which sources a port can have, and what it keeps of its source, is
-  rule 6 of the [rendering skill](skills/rendering/SKILL.md).
+  rule 6 of the [rendering skill](../tools/Agents/skills/rendering/SKILL.md).

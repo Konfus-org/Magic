@@ -106,7 +106,6 @@ public sealed record MaterialTransmission
 /// transparency and the sides only on the game thread; you can set them while it is drawn. A change shows from the next
 /// frame and holds until the material is made again when its file changes. The world does not save it.
 /// </remarks>
-[AssetFormat(AssetFileFormat.Json)]
 public sealed class Material : IAsset<Material>
 {
     public required AssetHandle<Shader> Shader { get; init; }
@@ -150,6 +149,15 @@ public sealed class Material : IAsset<Material>
     /// Its values change, never the dictionary, so the renderer sees each change.
     /// </remarks>
     public MaterialParamDictionary Params { get; init; } = [];
+
+    public void AddHandles(ISet<ulong> ids)
+    {
+        Shader.AddTo(ids);
+        foreach (MaterialParam param in Params.Values)
+        {
+            param.AddHandles(ids);
+        }
+    }
 }
 
 /// <summary>
@@ -231,4 +239,12 @@ public sealed record MaterialParam
         };
 
     public static implicit operator MaterialParam(AssetHandle<Texture> texture) => new() { Texture = texture };
+
+    // The texture, render texture and curve that it names.
+    internal void AddHandles(ISet<ulong> ids)
+    {
+        Texture.AddTo(ids);
+        RenderTexture.AddTo(ids);
+        Curve.AddTo(ids);
+    }
 }

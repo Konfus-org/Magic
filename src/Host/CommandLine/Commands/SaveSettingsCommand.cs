@@ -1,3 +1,4 @@
+using System.CommandLine;
 using Magic.Projects;
 
 namespace Magic.CommandLine.Commands;
@@ -9,8 +10,16 @@ namespace Magic.CommandLine.Commands;
 /// The project opens with them from then on. The command is the subcommand of <c>save</c>, which a gem can give an
 /// argument for the saves of the game.
 /// </remarks>
-internal sealed class SaveSettingsCommand(Settings settings)
+internal static class SaveSettingsCommand
 {
-    [ConsoleCommand("save settings", "Saves the settings that differ from their defaults, for this user and project")]
-    public Task SaveSettingsAsync() => settings.SaveAsync(CancellationToken.None);
+    internal static Command Create(Settings settings)
+    {
+        Command command = new(
+            "settings",
+            "Saves the settings that differ from their defaults, for this user and project"
+        );
+        command.SetAction((_, _) => settings.SaveAsync(CancellationToken.None));
+
+        return command;
+    }
 }

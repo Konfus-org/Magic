@@ -1,6 +1,5 @@
-using System.Collections.Immutable;
-using System.Reflection;
-using System.Text.Json.Serialization;
+using System.Linq;
+using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
 
 namespace Magic.Projects;
@@ -12,45 +11,35 @@ public sealed class SettingProperty
 {
     private readonly App _app;
     private readonly object _owner;
-    private readonly Lazy<ImmutableDictionary<string, string>> _summaries;
+    private readonly JsonPropertyInfo _member;
 
-    internal SettingProperty(
-        App app,
-        object owner,
-        PropertyInfo property,
-        string category,
-        bool isSaved,
-        Lazy<ImmutableDictionary<string, string>> summaries
-    )
+    internal SettingProperty(App app, object owner, JsonPropertyInfo member, SettingsKeys keys, bool isSaved)
     {
         _app = app;
         _owner = owner;
-        _summaries = summaries;
-        Property = property;
-        Category = category;
-        Key = $"{category}.{property.Name}";
+        _member = member;
+        Category = keys.Categories.GetValueOrDefault(member.Name, keys.Category);
+        Key = $"{Category}.{member.Name}";
         IsSaved = isSaved;
-        IsReadOnly = property.SetMethod is not { IsPublic: true };
-        RequiresRestart = property.IsDefined(typeof(RequireRestartAttribute));
+        RequiresRestart = keys.Restart.Contains(member.Name, StringComparer.Ordinal);
     }
 
     /// <summary>
-    /// The category and the name, as <c>View.Resolution</c>: what the console and <c>--configure</c> call it.
+    /// The category and the name, as <c>Rendering.Resolution</c>: what the console and <c>--configure</c> call it.
     /// </summary>
     public string Key { get; }
 
     /// <summary>
-    /// The <see cref="System.ComponentModel.CategoryAttribute"/> of the property, else of its class or the interface of
-    /// it that has one.
+    /// The category of its <see cref="SettingsKeys"/>, or the one that the keys give the property.
     /// </summary>
     public string Category { get; }
 
-    public string Name => Property.Name;
+    public string Name => _member.Name;
 
-    public Type Type => Property.PropertyType;
+    public Type Type => _member.PropertyType;
 
     /// <summary>
-    /// False for a property with <see cref="JsonIgnoreAttribute"/>, and for each property of a part that its gem
+    /// False for a property in <see cref="SettingsKeys.NotSaved"/>, and for each property of a part that its gem
     /// makes, such as the window: those only last while the process runs.
     /// </summary>
     public bool IsSaved { get; }
@@ -58,44 +47,58 @@ public sealed class SettingProperty
     /// <summary>
     /// Whether the property has no public setter, so only the gem changes it.
     /// </summary>
-    public bool IsReadOnly { get; }
+    public bool IsReadOnly => _member.Set is null;
 
     /// <summary>
-    /// Whether the gem reads the property only when it is made (<see cref="RequireRestartAttribute"/>).
+    /// Whether the gem reads the property only when it is made (<see cref="SettingsKeys.Restart"/>).
     /// </summary>
     public bool RequiresRestart { get; }
 
     /// <summary>
-    /// The doc comment of the property, on one line; empty when the gem has no doc file.
+    /// The value that the gem runs with. When <see cref="RequiresRestart"/>, a new value that differs logs a warning.
+    /// It then restarts the run, except in a Release build, where it applies at the next start.
     /// </summary>
-    public string Summary => _summaries.Value.GetValueOrDefault(Name, string.Empty);
-
-    /// <summary>
-    /// The value that the gem runs with. A new value that differs restarts the run when
-    /// <see cref="RequiresRestart"/>.
-    /// </summary>
-    /// <exception cref="ArgumentException">If the value is not a <see cref="Type"/>.</exception>
+    /// <exception cref="InvalidCastException">If the value is not a <see cref="Type"/>.</exception>
     /// <exception cref="InvalidOperationException">If the property <see cref="IsReadOnly"/>.</exception>
     public object? Value
     {
-        get => Property.GetValue(_owner);
+        get => Read(_owner);
         set
         {
-            if (IsReadOnly)
+            if (_member.Set is not { } write)
                 throw new InvalidOperationException($"{Key} is read-only.");
 
-            object? old = Property.GetValue(_owner);
-            Property.SetValue(_owner, value);
+            object? old = Read(_owner);
+            write(_owner, value);
             if (!RequiresRestart || Equals(old, value))
                 return;
 
-            Log.Info($"{Key} changed, so the run restarts.");
+            if (!RestartsOnChange)
+            {
+                Log.Warn($"{Key} changed. The new value applies after a restart.");
+
+                return;
+            }
+
+            Log.Warn($"{Key} changed, so the run restarts.");
             _app.Restart();
         }
     }
 
-    internal PropertyInfo Property { get; }
+    // Whether JSON's null is a value of the property, as its nullable annotation says.
+    internal bool CanBeNull => _member.IsSetNullable;
+
+    // A Release build, which a player runs, does not restart under the player.
+    private static bool RestartsOnChange =>
+#if RELEASE
+        false;
+#else
+        true;
+#endif
+
+    // The property of other settings of the same type, such as the defaults.
+    internal object? Read(object settings) => _member.Get?.Invoke(settings);
 
     // For the start of a gem: it does not restart the run.
-    internal void Load(object? value) => Property.SetValue(_owner, value);
+    internal void Load(object? value) => _member.Set?.Invoke(_owner, value);
 }

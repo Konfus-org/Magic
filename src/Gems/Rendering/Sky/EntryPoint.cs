@@ -1,7 +1,6 @@
 using Magic.DeferredRendering;
 using Magic.Ecs;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.Sky;
@@ -11,7 +10,7 @@ namespace Magic.Sky;
 /// into the sky cube. It filters the sky cube into the light that the surfaces get from the sky, as the
 /// <see cref="EnvironmentLight"/> that the renderer reads.
 /// </summary>
-public sealed class EntryPoint(Assets assets, IEcs ecs) : Disposable, IGem
+public sealed class EntryPoint(Assets assets, IEcs ecs) : Disposable
 {
     public SkyState State { get; } = new SkyState(ecs);
 

@@ -92,14 +92,15 @@ public sealed class ErrorReportWriter
 
     /// <summary>
     /// Takes the state of the run, makes the report's work folder and asks for the screenshots into it, one after the
-    /// other, then waits until the renderer writes each. Start it on the game thread, which the state is read on, before
-    /// anything more shows.
+    /// other, then waits until the renderer writes each. Start it on the game thread, which the state is read on,
+    /// before anything more shows.
     /// </summary>
     /// <remarks>
-    /// The first screenshot is the next frame as it shows. With <see cref="ErrorReportSettings.IncludesDebugViews"/>,
-    /// the window then shows each other view for its screenshot, and the view that showed before comes back at the
-    /// end. A screenshot that is not written in time is left out, with a warning. A capture that fails or is cancelled
-    /// deletes the work folder. Give what it took to <see cref="WriteAsync"/>, which deletes the work folder after it.
+    /// The first screenshot is the next frame as it shows. With <see
+    /// cref="ErrorReportSettings.IsEachDebugViewIncluded"/>, the window then shows each other view for its screenshot,
+    /// and the view that showed before comes back at the end. A screenshot that is not written in time is left out,
+    /// with a warning. A capture that fails or is cancelled deletes the work folder. Give what it took to <see
+    /// cref="WriteAsync"/>, which deletes the work folder after it.
     /// </remarks>
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
@@ -158,26 +159,21 @@ public sealed class ErrorReportWriter
             return Result.Failure($"the folder {work} could not be made: {created.Error}");
 
         // The frame as it shows comes first, then each other view, the finished picture among them.
-        Guid? shown = _debugViews.Shown;
-        details["shownView"] = shown?.ToString();
-        List<(Guid? View, Screenshot Screenshot)> asked =
+        string shown = _debugViews.Shown;
+        details["shownView"] = shown;
+        List<(string View, Screenshot Screenshot)> asked =
         [
             (shown, new Screenshot(IFileSystem.Combine(work, "screenshot.png"), "screenshot.png")),
         ];
-        if (_settings.IncludesHdrScreenshot)
+        if (_settings.IsHdrScreenshotIncluded)
             asked.Add((shown, new Screenshot(IFileSystem.Combine(work, "screenshot.pfm"), "screenshot.pfm")));
 
-        if (_settings.IncludesDebugViews)
+        if (_settings.IsEachDebugViewIncluded)
         {
-            foreach (Guid? view in _debugViews.All.Select(view => (Guid?)view.Id).Prepend(null))
+            foreach (string view in _debugViews.All.Select(view => view.Key).Prepend(DebugViews.Final))
             {
                 if (view != shown)
-                {
-                    string fileName = view?.ToString() ?? "final";
-                    asked.Add(
-                        (view, new Screenshot(IFileSystem.Combine(work, $"{fileName}.png"), $"views/{fileName}.png"))
-                    );
-                }
+                    asked.Add((view, new Screenshot(IFileSystem.Combine(work, $"{view}.png"), $"views/{view}.png")));
             }
         }
 
@@ -186,7 +182,7 @@ public sealed class ErrorReportWriter
         bool isCaptured = false;
         try
         {
-            foreach ((Guid? view, Screenshot screenshot) in asked)
+            foreach ((string view, Screenshot screenshot) in asked)
             {
                 bool isShown = await ShowAsync(view, cancel).ConfigureAwait(false);
                 if (isShown)
@@ -210,7 +206,7 @@ public sealed class ErrorReportWriter
         finally
         {
             // The view that showed comes back, or the finished picture when its gem is gone.
-            _debugViews.Shown = _debugViews.All.Any(view => view.Id == shown) ? shown : null;
+            _debugViews.Shown = _debugViews.All.Any(view => view.Key == shown) ? shown : DebugViews.Final;
 
             // A capture that failed or was cancelled leaves nothing behind.
             if (!isCaptured)
@@ -223,7 +219,7 @@ public sealed class ErrorReportWriter
     /// <summary>
     /// Writes the report of <paramref name="contents"/> with <paramref name="note"/> as its zip beside its work folder,
     /// deletes the work folder, and shows the zip in the file manager when
-    /// <see cref="ErrorReportSettings.OpensFolder"/> says so and a platform gem is there.
+    /// <see cref="ErrorReportSettings.IsFolderOpened"/> says so and a platform gem is there.
     /// </summary>
     /// <remarks>
     /// The work folder goes also when the write fails or is cancelled, and the zip is whole or not there.
@@ -252,7 +248,7 @@ public sealed class ErrorReportWriter
         }
 
         Log.Info($"Wrote the error report {path}.", onScreen: true);
-        if (_settings.OpensFolder)
+        if (_settings.IsFolderOpened)
             _platform?.RevealFile(path);
     }
 
@@ -348,7 +344,7 @@ public sealed class ErrorReportWriter
     /// of the game again. So the screenshot waits two frames of the game: the frame that takes its event then starts
     /// only when a frame that began after the change is drawn.
     /// </remarks>
-    private async Task<bool> ShowAsync(Guid? view, CancellationToken cancel)
+    private async Task<bool> ShowAsync(string view, CancellationToken cancel)
     {
         if (_debugViews.Shown == view)
             return true;

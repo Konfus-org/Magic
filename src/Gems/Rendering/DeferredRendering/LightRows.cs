@@ -47,20 +47,20 @@ internal sealed class LightRows(DeferredRenderingSettings settings)
         foreach ((Transform transform, PointLight light) in world.PointLights)
         {
             _rows[next] = ToPoint(transform, light);
-            SetMapped(ref _rows[next++], ref mapped, settings.MaxPointLightShadowMaps);
+            SetMapped(ref _rows[next++], ref mapped, settings.MaxPointMaps);
         }
 
         int mappedSpots = 0;
         foreach ((Transform transform, SpotLight light) in world.SpotLights)
         {
             _rows[next] = ToSpot(transform, light);
-            SetMapped(ref _rows[next++], ref mappedSpots, settings.MaxSpotLightShadowMaps);
+            SetMapped(ref _rows[next++], ref mappedSpots, settings.MaxSpotMaps);
         }
 
         foreach ((Transform transform, RectLight light) in world.RectLights)
         {
             _rows[next] = ToRect(transform, light);
-            SetMapped(ref _rows[next++], ref mapped, settings.MaxPointLightShadowMaps);
+            SetMapped(ref _rows[next++], ref mapped, settings.MaxPointMaps);
         }
 
         return _rows.AsMemory(0, count);

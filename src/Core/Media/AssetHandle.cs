@@ -22,4 +22,15 @@ public readonly record struct AssetHandle<T>(ulong Id)
         Justification = "Every nothing value is .None, and AssetHandle<Material>.None names the type it is none of."
     )]
     public static AssetHandle<T> None => default;
+
+    /// <summary>
+    /// Adds its id to <paramref name="ids"/>, unless it is <see cref="None"/>: for
+    /// <see cref="IAsset{TSelf}.AddHandles"/>.
+    /// </summary>
+    public void AddTo(ISet<ulong> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        if (Id != 0)
+            ids.Add(Id);
+    }
 }

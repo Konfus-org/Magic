@@ -8,7 +8,7 @@ namespace Magic.Media.Pipeline;
 
 /// <summary>
 /// The files with a sidecar that each asset directory holds, read once and then kept up to date from the changes that
-/// the watches see, so that a new <see cref="AssetIndex"/> reads no directory again.
+/// <see cref="Assets.Reload"/> gets, so that a new <see cref="AssetIndex"/> reads no directory again.
 /// </summary>
 /// <remarks>
 /// Any thread.

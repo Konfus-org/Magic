@@ -58,7 +58,7 @@ window opens the way the project's settings say. The size reaches the window onl
 can change it.
 
 .PARAMETER Configure
-More settings that the run starts with, as `Category.Member=value`, such as `Debug.IsSyncValidationOn=true`. Magic
+More settings that the run starts with, as `Category.Member=value`, such as `Rendering.Validation.Sync=true`. Magic
 gets them with `--configure`, after the window's own.
 
 .PARAMETER RenderDoc

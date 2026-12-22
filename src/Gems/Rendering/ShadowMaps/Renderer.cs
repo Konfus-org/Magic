@@ -92,7 +92,7 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
         {
             bool isSpot = light.IsSpot;
             int index = isSpot ? spots : points;
-            int max = isSpot ? deferred.MaxSpotLightShadowMaps : deferred.MaxPointLightShadowMaps;
+            int max = isSpot ? deferred.MaxSpotMaps : deferred.MaxPointMaps;
             if (!light.CastsShadows || index >= max)
             {
                 shadows.FirstFaces.Add(-1);
@@ -100,8 +100,8 @@ public sealed class Renderer(ShadowMapsSettings settings, DeferredRenderingSetti
             }
 
             shadows.FirstFaces.Add(shadows.Faces.Count);
-            int slot = isSpot ? deferred.MaxPointLightShadowMaps + index : index;
-            int size = isSpot ? Settings.SpotShadowMapSize : Settings.PointShadowMapSize;
+            int slot = isSpot ? deferred.MaxPointMaps + index : index;
+            int size = isSpot ? Settings.SpotMapSize : Settings.PointMapSize;
             Vector3 position = light.Position;
             float range = light.Range;
             int faces = isSpot ? 1 : CubeFaces.Count;

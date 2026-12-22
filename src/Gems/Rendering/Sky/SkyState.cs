@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Ecs;
@@ -16,7 +15,6 @@ public readonly record struct SunLight(Vector3 Towards, Vector3 Illuminance, Dir
 /// <summary>
 /// What the gem tells the console about the light of the world. Game thread.
 /// </summary>
-[Category("Sky")]
 public sealed class SkyState : ISettings
 {
     private readonly IEcs _ecs;

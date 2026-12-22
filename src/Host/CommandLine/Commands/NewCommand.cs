@@ -9,9 +9,6 @@ namespace Magic.CommandLine.Commands;
 /// <c>new</c>: makes a project or gem from the <c>dotnet new</c> templates of Magic, and passes on each option that
 /// Magic does not know, such as <c>-o</c>. <see cref="AssetCommand"/> adds <c>new asset</c> under it.
 /// </summary>
-/// <remarks>
-/// The options that it passes on are no parameters, so it is built here, and not from an attribute.
-/// </remarks>
 internal static class NewCommand
 {
     public static Command Create()

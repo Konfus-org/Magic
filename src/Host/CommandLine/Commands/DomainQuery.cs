@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.CommandLine;
 using System.Linq;
 using System.Numerics;
 using System.Text.Json;
@@ -29,41 +30,6 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, World world)
 {
-    [ConsoleQuery(
-        "domain",
-        "Prints the open domain as the engine resolves it, as JSON: the project, and every entity with its world transform, components and materials"
-    )]
-    public Task<JsonObject?> DescribeAsync(
-        [Option("--names", "Only the entities whose name starts with one of these, as --names ReferenceView Cabin")]
-            string[] names,
-        [Option("--tags", "Only the entities that hold one of these tags, as --tags render-reference spawn")]
-            string[] tags,
-        [Option(
-            "--placed",
-            "Each entity as the domain's files placed it, not as the live world holds it, and only those entities"
-        )]
-            bool placed = false,
-        [Option(
-            "--digest",
-            "One short row for each entity that the domain's files place: its kind, a sphere around it and a digest of what draws it"
-        )]
-            bool digest = false
-    )
-    {
-        if (app.Project is not { } project)
-        {
-            Log.Error("No project is running to print its domain.");
-
-            return Task.FromResult<JsonObject?>(null);
-        }
-
-        // The ECS is read on this thread; the assets that name and resolve what it holds are loaded after.
-        if (digest)
-            return DescribeDigestAsync(ReadWorld(world));
-
-        return DescribeAsync(project, ReadWorld(world), names, tags, placed);
-    }
-
     /// <summary>
     /// Each prefab that a domain placed, with its parts where the domain put them: the globals at the domain's
     /// origin and a chunk's prefab at its corner, so a part's transform is in the world as its entity's is.
@@ -162,6 +128,54 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
         return [.. alive.Select(entity => new Spawned(entity.Id, [.. world.GetComponents(entity)]))];
     }
 
+    /// <summary>
+    /// <c>query domain</c>, which prints what <see cref="DescribeAsync(string[], string[], bool, bool)"/> gives.
+    /// </summary>
+    internal ConsoleQuery Create()
+    {
+        Option<string[]> names = new("--names")
+        {
+            Description = "Only the entities whose name starts with one of these, as --names ReferenceView Cabin",
+            AllowMultipleArgumentsPerToken = true,
+            DefaultValueFactory = _ => [],
+        };
+        Option<string[]> tags = new("--tags")
+        {
+            Description = "Only the entities that hold one of these tags, as --tags render-reference spawn",
+            AllowMultipleArgumentsPerToken = true,
+            DefaultValueFactory = _ => [],
+        };
+        Option<bool> placed = new("--placed")
+        {
+            Description =
+                "Each entity as the domain's files placed it, not as the live world holds it, and only those entities",
+            DefaultValueFactory = _ => false,
+        };
+        Option<bool> digest = new("--digest")
+        {
+            Description =
+                "One short row for each entity that the domain's files place: its kind, a sphere around it and a digest of what draws it",
+            DefaultValueFactory = _ => false,
+        };
+        return new ConsoleQuery(
+            "domain",
+            "Prints the open domain as the engine resolves it, as JSON: the project, and every entity with its world transform, components and materials",
+            (parsed, _) =>
+                DescribeAsync(
+                    parsed.GetRequiredValue(names),
+                    parsed.GetRequiredValue(tags),
+                    parsed.GetRequiredValue(placed),
+                    parsed.GetRequiredValue(digest)
+                )
+        )
+        {
+            names,
+            tags,
+            placed,
+            digest,
+        };
+    }
+
     // The name of each tag of the entity that this run knows, so a tool reads a tag without the hash. A tag that
     // only a saved world holds has no name and is left out; its id stays in the Tags component.
     private static JsonArray DescribeTags(Tags tags)
@@ -216,6 +230,22 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
         }
 
         return left.Count > 0 ? left : null;
+    }
+
+    private Task<JsonObject?> DescribeAsync(string[] names, string[] tags, bool placed, bool digest)
+    {
+        if (app.Project is not { } project)
+        {
+            Log.Error("No project is running to print its domain.");
+
+            return Task.FromResult<JsonObject?>(null);
+        }
+
+        // The ECS is read on this thread; the assets that name and resolve what it holds are loaded after.
+        if (digest)
+            return DescribeDigestAsync(ReadWorld(world));
+
+        return DescribeAsync(project, ReadWorld(world), names, tags, placed);
     }
 
     private async Task<JsonObject?> DescribeDigestAsync(ImmutableArray<Spawned> spawned) =>

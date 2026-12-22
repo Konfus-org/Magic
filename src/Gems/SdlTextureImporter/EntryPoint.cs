@@ -1,12 +1,10 @@
-using Magic.Projects;
-
 namespace Magic.SdlTextureImporter;
 
 /// <summary>
 /// The gem: it makes the <see cref="Importer"/> that reads image files into textures and the <see cref="Exporter"/> that
 /// writes them as PNGs.
 /// </summary>
-public sealed class EntryPoint : IGem
+public sealed class EntryPoint
 {
     public Importer Importer { get; } = new();
 

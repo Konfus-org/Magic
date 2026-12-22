@@ -1,53 +1,32 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using Magic.Debugging;
-using Magic.Ecs;
 using Magic.Files;
-using Magic.Graphics.Steps;
 using Magic.Media;
-using Magic.Media.Pipeline;
 using Magic.Utils;
-using Magic.Worlds;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Magic.Projects;
 
 /// <summary>
-/// Finds the gems that a project lists and registers their classes, parts and interfaces with the services, without
-/// making them.
+/// Loads the code of the gems that a project lists, in development, and gets what each gem's registration gives,
+/// without making the gems.
 /// </summary>
 /// <remarks>
-/// A gem that cannot be found or registered is logged, and the others go on without it.
+/// A gem's assembly carries a <see cref="GemEntryAttribute"/>, which the build writes. A gem that a listed gem needs
+/// loads too. A gem that cannot be found or registered is logged, and the others go on without it.
 /// </remarks>
 internal static class GemRegistry
 {
-    // Any number of gems can implement these, so no gem provides them. A generic contract is held by its definition.
-    private static readonly HashSet<Type> _hostContracts =
-    [
-        typeof(IGem),
-        typeof(IDisposable),
-        typeof(ILogSink),
-        typeof(IHookIntoDomainLoading),
-        typeof(IHookIntoWorldSave),
-        typeof(IRender),
-        typeof(IAssetImporter<>),
-        typeof(IAssetExporter<>),
-        typeof(ISettings),
-        typeof(IRender<,>),
-        typeof(IRenderFrom<>),
-        typeof(IRenderInto<>),
-    ];
-
-    // Returns the gems in the order to make them: the listed gems, then the project's code, which is a gem too. The
-    // services must already hold what the host provides.
+    // Returns the gems in the order to make them: the listed gems, then the project's code, which is a gem too. A gem
+    // comes after the listed gems that its code references.
     public static List<RegisteredGem> Register(
         Assemblies assemblies,
         IFileSystem files,
         ImmutableArray<string> listed,
-        string? projectCode,
-        ServiceCollection services
+        string? projectCode
     )
     {
         if (listed.Any())
@@ -93,11 +72,12 @@ internal static class GemRegistry
             }
         }
 
-        // Register each gem with the services as its class, its parts and each interface they provide.
+        // A gem that a gem needs and the project does not list joins the end of the list, and the sort puts it before
+        // the gems that need it. Find adds its code before it reads the gem that needs it.
         List<RegisteredGem> registered = [];
-        Dictionary<Type, RegisteredGem> providers = [];
-        foreach ((string name, string wanted, string path) in named)
+        for (int i = 0; i < named.Count; i++)
         {
+            (string name, string wanted, string path) = named[i];
             Result<RegisteredGem> found = Find(assemblies, files, name, path, path == projectCode);
             if (!found.Ok)
             {
@@ -106,70 +86,26 @@ internal static class GemRegistry
             }
 
             RegisteredGem gem = found.Value;
+            foreach (string need in gem.References)
+            {
+                if (names.Add(need))
+                {
+                    Log.Info($"Loading {need}, which {gem.Name} needs.");
+                    named.Add((need, string.Empty, GetPath(need)));
+                }
+            }
+
             if (wanted.Length > 0 && !IsVersion(gem.Version, wanted))
             {
                 Log.Error($"Gem {name} is {gem.Version.ToString(3)}, but the project asks for {wanted}.");
                 continue;
             }
 
-            if (FindClash(services, providers, gem) is { } clash)
-            {
-                Log.Error(clash);
-                continue;
-            }
-
-            // The provider makes a factory's service again after it threw, which would make a failed gem twice.
-            bool isTried = false;
-            services.AddSingleton(
-                gem.Type,
-                provider =>
-                {
-                    if (isTried)
-                        throw new InvalidOperationException($"it needs {gem.Name}, which was not made.");
-
-                    isTried = true;
-                    return ActivatorUtilities.CreateInstance(provider, gem.Type);
-                }
-            );
-
-            // Each part is its property's value on the made gem. Settings are the exception: the gem is made with
-            // them, as set before over their defaults. The gem's own class is a part that is already a service.
-            providers[gem.Type] = gem;
-            foreach (PropertyInfo part in gem.Parts)
-            {
-                Type type = part.PropertyType;
-                providers[type] = gem;
-                if (type.IsAssignableTo(typeof(ISettings)) && Settings.CanMake(type))
-                {
-                    services.AddTransient(type, provider => provider.GetRequiredService<Settings>().Get(type));
-                    continue;
-                }
-
-                services.AddSingleton(
-                    type,
-                    provider =>
-                        part.GetValue(provider.GetRequiredService(gem.Type))
-                        ?? throw new InvalidOperationException($"{gem.Name}'s {part.Name} is null.")
-                );
-            }
-
-            // Each interface is the part that implements it.
-            foreach (Type contract in gem.Provides)
-            {
-                Type type = gem.PartTypes.First(part => part.IsAssignableTo(contract));
-                services.AddSingleton(contract, provider => provider.GetRequiredService(type));
-                providers[contract] = gem;
-            }
-
             registered.Add(gem);
         }
 
-        // A gem that takes the world needs what the world is made from.
-        if (providers.TryGetValue(typeof(IEcs), out RegisteredGem? ecs))
-            providers[typeof(World)] = ecs;
-
-        // Sort each gem after the gems it needs: those its code references, and those whose part its constructor takes.
-        // A gem in a cycle, or one that needs it, is logged and left out, as the provider hangs on a cycle.
+        // Sort each gem after the gems its code references. A gem in a cycle, or one that needs it, is logged and left
+        // out. The gems whose parts a gem takes are made before it when it is made, in any order.
         Dictionary<string, RegisteredGem> byName = registered.ToDictionary(
             gem => gem.Name,
             StringComparer.OrdinalIgnoreCase
@@ -194,14 +130,7 @@ internal static class GemRegistry
             if (refused.Contains(gem) || !visiting.Add(gem))
                 return false;
 
-            List<string> needs = [.. gem.References];
-            foreach (ParameterInfo parameter in gem.Type.GetConstructors()[0].GetParameters())
-            {
-                if (providers.TryGetValue(parameter.ParameterType, out RegisteredGem? provider))
-                    needs.Add(provider.Name);
-            }
-
-            foreach (string name in needs)
+            foreach (string name in gem.References)
             {
                 RegisteredGem? need = byName.GetValueOrDefault(name);
                 if (need == gem || (need is not null && Place(need)))
@@ -227,9 +156,18 @@ internal static class GemRegistry
 
     internal static string GetGemName(Type type) => type.Assembly.GetName().Name ?? type.Name;
 
-    // A gem holds one IGem class with one public constructor. Its public instance properties are its parts. The
-    // project's code is a gem whose assets are the project's folder, which the run already reads first, so it has no
-    // folder of its own assets.
+    // The project's code is a gem whose assets are the project's folder, which the run already reads first, so it has
+    // no folder of its own assets.
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Whatever a gem's registration throws, it is logged and the gem is not made; the others go on."
+    )]
+    [SuppressMessage(
+        "ApiDesign",
+        "RS0030:Do not use banned APIs",
+        Justification = "The development loader is the one place that loads code and reads an attribute."
+    )]
     private static Result<RegisteredGem> Find(
         Assemblies assemblies,
         IFileSystem files,
@@ -244,7 +182,8 @@ internal static class GemRegistry
             return Result.Failure($"{what} could not be loaded from {path}: {loaded.Error}");
 
         // A referenced assembly named like a listed gem is that gem. One named like a gem beside Magic, and not in this
-        // gem's folder, is a gem the project must list.
+        // gem's folder, is a gem that this one needs, which loads with it. So are the gems that its entry names, which
+        // its code may not reference.
         Assembly assembly = loaded.Value;
         string folder = IFileSystem.GetParent(path);
         List<string> references = [];
@@ -254,34 +193,32 @@ internal static class GemRegistry
                 continue;
 
             bool isCarried = files.FileExists(IFileSystem.Combine(folder, referenced + ".dll"));
-            if (assemblies.Has(referenced))
+            if (assemblies.Has(referenced) || (!isCarried && Need(referenced)))
                 references.Add(referenced);
-            else if (!isCarried && files.FileExists(GetPath(referenced)))
-                return Result.Failure($"{what} was not made: it needs {referenced}, which the project doesn't list.");
         }
 
-        List<Type> gems = [];
-        foreach (Type type in assembly.GetLoadableTypes())
+        // The project's code needs a Gem class only to register something, such as its scripts.
+        GemEntryAttribute? entry = assembly.GetCustomAttribute<GemEntryAttribute>();
+        if (entry is null && !isProject)
+            return Result.Failure($"{what} has no gem entry, which the build writes from its Gem.Register.");
+
+        foreach (string need in entry?.Needs ?? [])
         {
-            if (type.IsClass && !type.IsAbstract && type.IsAssignableTo(typeof(IGem)))
-                gems.Add(type);
+            if (!assemblies.Has(need) && !Need(need))
+                return Result.Failure($"{what} was not made: it needs {need}, which is not beside Magic.");
+
+            if (!references.Contains(need))
+                references.Add(need);
         }
 
-        if (gems.Count != 1)
-            return Result.Failure($"{what} must hold one class that implements IGem; it holds {gems.Count}.");
-
-        Type gem = gems[0];
-        int constructors = gem.GetConstructors().Length;
-        if (constructors != 1)
-            return Result.Failure($"{what}: {gem.Name} must have one public constructor; it has {constructors}.");
-
-        List<PropertyInfo> parts = [.. gem.GetProperties(BindingFlags.Public | BindingFlags.Instance)];
-        List<Type> provides = [];
-        IEnumerable<Type> types = parts.Select(part => part.PropertyType).Prepend(gem);
-        foreach (Type contract in types.SelectMany(type => type.GetInterfaces()))
+        GemDefinition definition;
+        try
         {
-            if (!_hostContracts.Contains(contract.IsGenericType ? contract.GetGenericTypeDefinition() : contract))
-                provides.Add(contract);
+            definition = entry is null ? new GemDefinition(name) : GemDefinition.Define(name, entry);
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure($"{what} was not registered: {ex}");
         }
 
         string author = assembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company ?? name;
@@ -297,14 +234,24 @@ internal static class GemRegistry
                 author,
                 description,
                 version,
-                gem,
-                parts,
-                provides,
+                assembly,
+                definition,
                 references,
-                hasResources ? resources : null,
-                folder
+                hasResources ? resources : null
             )
         );
+
+        // Adds the code of the gem beside Magic named need, so the gem that needs it finds it; false when there is none.
+        bool Need(string need)
+        {
+            string needed = GetPath(need);
+            if (!files.FileExists(needed))
+                return false;
+
+            assemblies.Add(needed);
+
+            return true;
+        }
     }
 
     // The version must match each part that the wanted text gives, as 1, 1.2 or 1.2.3.
@@ -323,46 +270,5 @@ internal static class GemRegistry
         }
 
         return true;
-    }
-
-    // Why the gem is refused when a service already provides one of its interfaces, or null.
-    private static string? FindClash(
-        ServiceCollection services,
-        Dictionary<Type, RegisteredGem> providers,
-        RegisteredGem gem
-    )
-    {
-        foreach (Type contract in gem.Provides)
-        {
-            foreach (ServiceDescriptor service in services)
-            {
-                // The world proxies what a gem provides, so it provides nothing itself.
-                if (service.ImplementationInstance is World)
-                    continue;
-
-                // A part is registered as its class before its interfaces, so the class is what is found.
-                Type provider = service.ImplementationInstance?.GetType() ?? service.ServiceType;
-                if (!provider.IsAssignableTo(contract))
-                    continue;
-
-                string owner = providers.TryGetValue(provider, out RegisteredGem? other)
-                    ? $"gem {other.Name}"
-                    : provider.Name;
-                return $"Gem {gem.Name} provides {GetName(contract)}, which {owner} already provides.";
-            }
-        }
-
-        return null;
-    }
-
-    // As C# writes it: IAssetImporter<Texture>, not IAssetImporter`1.
-    private static string GetName(Type type)
-    {
-        if (!type.IsGenericType)
-            return type.Name;
-
-        string name = type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)];
-
-        return $"{name}<{string.Join(", ", Array.ConvertAll(type.GetGenericArguments(), GetName))}>";
     }
 }

@@ -1,6 +1,5 @@
 using Magic.DeferredRendering;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.ShadowMaps;
@@ -13,13 +12,7 @@ namespace Magic.ShadowMaps;
 /// what each one sees, and writes the shadows at each surface into the image that the shading reads.
 /// </remarks>
 public sealed class EntryPoint(ShadowMapsSettings settings, DeferredRenderingSettings deferred, Assets assets)
-    : Disposable,
-        IGem
+    : Disposable
 {
-    /// <summary>
-    /// The size, the count and the reach of the maps, which the renderer reads each frame.
-    /// </summary>
-    public ShadowMapsSettings Settings { get; } = settings;
-
     public Renderer Renderer { get; } = new Renderer(settings, deferred, assets);
 }

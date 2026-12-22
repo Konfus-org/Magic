@@ -51,7 +51,7 @@
         {"name": "Sphere brushed steel", "components": {"Transform": {"position": {"x": 3.2, "y": 0.45, "z": -30}, "scale": {"x": 0.45, "y": 0.45, "z": 0.45}}, "Renderer": {"model": {"id": 517}, "materials": [{"id": 300813}]}}},
         {"name": "Sphere rough iron", "components": {"Transform": {"position": {"x": 4.2, "y": 0.45, "z": -30}, "scale": {"x": 0.45, "y": 0.45, "z": 0.45}}, "Renderer": {"model": {"id": 517}, "materials": [{"id": 300126}]}}},
         {"name": "Glass pane", "components": {"Transform": {"position": {"x": 0.1, "y": 0.8, "z": -30.4}, "rotation": {"x": 0, "y": 0.258819, "z": 0, "w": 0.965926}, "scale": {"x": 0.6, "y": 0.8, "z": 0.02}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300070}]}}},
-        // The camera of `view volumes-rect-lights`, in the open side of the light lab.
+        // The camera of the view volumes-rect-lights, in the open side of the light lab.
         {"name": "ReferenceView.VolumesRectLights", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": 0, "y": 2.3, "z": -24.8}, "rotation": {"x": 0, "y": 0.991445, "z": -0.130526, "w": 0}}}}
     ]
 }

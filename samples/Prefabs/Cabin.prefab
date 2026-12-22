@@ -27,11 +27,13 @@
         {"name": "End walls sky volume", "tags": ["ambiance"], "components": {"Transform": {"position": {"x": 0, "y": 1.69, "z": 0}, "scale": {"x": 8.1, "y": 2.78, "z": 6.1}}, "Volume": {"blendDistance": 0.05}, "Ambiance": {"share": 0.001}, "PostProcessing": {"effects": [{"id": 300099}]}}},
         {"name": "Roof sky volume +Z", "tags": ["ambiance"], "components": {"Transform": {"position": {"x": 0, "y": 3.204, "z": 0.643}, "rotation": {"x": 0.309017, "y": 0, "z": 0, "w": 0.951057}, "scale": {"x": 8.0, "y": 3.0, "z": 3.770}}, "Volume": {"blendDistance": 0.05}, "Ambiance": {"share": 0.001}, "PostProcessing": {"effects": [{"id": 300099}]}}},
         {"name": "Roof sky volume -Z", "tags": ["ambiance"], "components": {"Transform": {"position": {"x": 0, "y": 3.204, "z": -0.643}, "rotation": {"x": -0.309017, "y": 0, "z": 0, "w": 0.951057}, "scale": {"x": 8.0, "y": 3.0, "z": 3.770}}, "Volume": {"blendDistance": 0.05}, "Ambiance": {"share": 0.001}, "PostProcessing": {"effects": [{"id": 300099}]}}},
-        // The room's reflection probe, in the air in the middle of the room. The far corners of the room are 5.2 m from it
-        // (3.98 m to the ends, 3.0 m to the long walls, 1.5 m up or down), so its radius reaches past them by its 1 m
-        // blend, and all of the room takes all of the probe. The probe sees no surface outside the logs, so its light stops
-        // at the walls.
-        {"name": "Room reflection", "components": {"Transform": {"position": {"x": 0, "y": 1.85, "z": 0}}, "Reflection": {"radius": 6.2, "blend": 1.0}}},
+        // The room's reflection probe, in the air in the middle of the room. A reflection shows its cube on the room:
+        // the seams of the logs (3.98 m to the ends, 3.0 m to the long walls), the floor at 0.45 and the top of the
+        // walls at 3.25. The roof above the walls is nearer in a reflection than it is. The box that the probe lights
+        // ends at the same seams, which are the middle of the log walls, so it holds the room's side of each log and
+        // not the outside. It is 0.1 m higher and lower than the room, so it holds the floor. It has no falloff: no
+        // other probe is near, and a fade at the walls would take the probe's light from the logs.
+        {"name": "Room reflection", "components": {"Transform": {"position": {"x": 0, "y": 1.85, "z": 0}}, "Reflection": {"size": {"x": 7.96, "y": 3.0, "z": 6.0}, "reflectedSize": {"x": 7.96, "y": 2.8, "z": 6.0}}}},
         // A light wool carpet, 1 cm thick, on the floor at 0.45 in the middle of the room: its bounce light shows on
         // the walls and the ceiling.
         {"name": "Carpet", "components": {"Transform": {"position": {"x": 0.2, "y": 0.455, "z": -0.2}, "scale": {"x": 1.4, "y": 0.005, "z": 1.0}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300124}]}}},

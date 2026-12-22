@@ -11,7 +11,7 @@ namespace Magic.RenderDoc;
 /// It captures only when RenderDoc started Magic, on Windows, in a run with a window: Magic never loads RenderDoc
 /// itself.
 /// </remarks>
-public sealed class EntryPoint(App app, IWindow? window = null) : IGem
+public sealed class EntryPoint(App app, IWindow? window) : IGem
 {
     /// <summary>
     /// The captures of the RenderDoc that started Magic. Game thread.

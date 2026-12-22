@@ -130,7 +130,7 @@ internal sealed record AssetIndex
 
     /// <summary>
     /// The assets to make again after the index went from <paramref name="before"/> to <paramref name="now"/> and the
-    /// watches saw <paramref name="touched"/>.
+    /// files at <paramref name="touched"/> changed.
     /// </summary>
     /// <remarks>
     /// These are the assets whose file is gone, is another file now, or was touched. <paramref name="touched"/> holds

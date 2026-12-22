@@ -1,13 +1,20 @@
 # AI Agent Guidelines
 
-How agents work in this repository. The detail of each rule and the index of the scripts are in
-[`PROJECT.md`](docs/skills/PROJECT.md): read the sections that the task needs. Use a skill on your own, without being
-asked, when its trigger fits: read its `SKILL.md` in [`docs/skills/`](docs/skills) and follow it.
+How agents work in this repository. The skills hold the rules, and they name no script, path or value of Magic.
+[`PROJECT.md`](tools/Agents/skills/PROJECT.md) holds all that is Magic's own: read the sections that the task needs.
+Use a skill on your own, without being asked, when its trigger fits: read its `SKILL.md` in
+[`tools/Agents/skills/`](tools/Agents/skills) and follow it.
 
 ## Always
 
-These rules apply to each task, also when no skill is in use. A name in brackets is the section of PROJECT.md that
-has the detail.
+These rules apply to each task, also when no skill is in use. A name in brackets is the section that has the detail:
+
+| Section | Is in |
+| --- | --- |
+| Slices, Modes, Decisions, Implement, When Blocked, Other sessions, Status | The [slice skill](tools/Agents/skills/slice/SKILL.md) |
+| Simplest First | The [cleanup skill](tools/Agents/skills/cleanup/SKILL.md) |
+| Branches and Merges | The [finish skill](tools/Agents/skills/finish/SKILL.md), and PROJECT.md for `dev` and `main` |
+| Each other section, such as QA size, Worktrees, Commits, Validation and Commands | [PROJECT.md](tools/Agents/skills/PROJECT.md) |
 
 - **New work starts with a skill:** the slice skill for a change, the kickoff skill for a larger effort. Enter plan
   mode and get the user's yes to the plan before the first edit, also for a Small change. A slice of a plan that the
@@ -24,7 +31,8 @@ has the detail.
   "finish" (Slices).
 - **Fix the cause.** Do not make a test weaker, skip it or delete it, do not suppress a warning, and do not hide a
   fault.
-- **Do not write new tests** unless the user asks. When a test is asked for with a fix, write it first (Structure).
+- **Do not write new tests** unless the user asks. When a test is asked for with a fix, write it first (Implement).
+- **Docs and comments say why, not what.** No volatile detail, no new doc unless the user asks (the ste-docs skill).
 - **Stop and report** when the same fix failed two times, or when the work leaves the brief (When Blocked).
 - **Post the status** when a step finishes and at the end of each turn that leaves work open (Status).
 - **Start Magic only with the scripts** (Commands). Give each command a time limit (the timeouts skill).
@@ -37,7 +45,7 @@ has the detail.
 | [Code Standards](docs/CODE_STANDARDS.md) | Before editing any `.cs` file: "How we write code" and "Ground rules", then each other section the change needs. Naming, API shape and Performance hold those rules |
 | [Shader Standards](docs/SHADER_STANDARDS.md) | Before editing any `.slang` file, or a C# struct that a shader shares |
 | [Tests](docs/TESTS.md) | Before running or touching tests |
-| [Tools](docs/TOOLS.md) | "Traps" one time, and the section of a script before you run it the first time |
+| [Tools](docs/TOOLS.md) | "Traps" and "Script notes" one time, and the help of a script before you run it the first time |
 
 Before changing an area, read its doc in `docs/`, such as [Gems](docs/GEMS.md), [Rendering](docs/RENDERING.md),
 [Shaders](docs/SHADERS.md) or [Debugging](docs/DEBUGGING.md). Read a doc by the sections that the change needs, and

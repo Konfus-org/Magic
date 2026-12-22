@@ -16,5 +16,9 @@ internal record struct GpuMesh
     public Vector3 AabbCenter;
     public float BoundingRadius;
     public Vector3 AabbHalfExtents;
-    public uint Pad;
+
+    /// <summary>
+    /// The power of two of the step of the positions along each axis (<see cref="Gpu.PositionGrid.Exponents"/>).
+    /// </summary>
+    public uint PositionSteps;
 }

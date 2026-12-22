@@ -25,7 +25,6 @@ public sealed class EntryPoint : Disposable, IGem
         World world
     )
     {
-        Settings = settings;
         // Tracked in creation order, so SDL ends last, after the input and platform.
         SdlWindow sdl = new(settings, app.Name, app.IsHeadless);
         Track(sdl);
@@ -36,14 +35,6 @@ public sealed class EntryPoint : Disposable, IGem
         Platform = new Platform(sdl, files);
         Track(Platform);
     }
-
-    /// <summary>
-    /// The window's and input's settings.
-    /// </summary>
-    /// <remarks>
-    /// Set them only on the game thread. The platform thread shows a new window mode, display or resizability.
-    /// </remarks>
-    public SdlPlatformSettings Settings { get; }
 
     public Window Window { get; }
 

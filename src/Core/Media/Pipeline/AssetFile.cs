@@ -7,7 +7,7 @@ namespace Magic.Media.Pipeline;
 /// <param name="Path">Where it is from its asset directory, with <c>/</c>: for its extension and for messages.</param>
 /// <param name="Bytes">What the file holds.</param>
 /// <param name="Metadata">
-/// Its import settings: the values of the asset type's <see cref="AssetMetaAttribute"/> properties, as its
+/// Its import settings: the values of the asset type's <see cref="IAsset{TSelf}.ImportSettings"/>, as its
 /// <c>.meta</c> sets them, which the importer copies onto what it makes.
 /// </param>
 /// <param name="Version">

@@ -9,7 +9,6 @@ using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Magic;
 
@@ -86,20 +85,23 @@ internal static class Program
         // The log of this process goes to a file of its own beside Magic, from here to the exit.
         using Subscription logFile = LogFile.Start(new FileSystem());
         using IDisposable loadRecording = MetricsLog.RecordLoads();
-        Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
 
         // What outlasts a run: the app, which the commands set, the debug settings, and the world as the last run saved
         // it. The console reads and sets the debug settings, which last as the process does.
         using App app = new();
+        using Subscription terminal = Terminal.Start();
+        using Subscription debuggerOutput = Log.Register(new DebuggerOutput());
+        Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         DebugSettings debug = new();
         Settings settings = new(app, new FileSystem());
-        using Subscription debugSettings = settings.Register(debug);
+        using Subscription debugSettings = settings.Register(debug, new SettingsKeys("Debug"));
         Task<Result<byte[]>>? worldRestorePoint = null;
         string[]? launchCommands = commandLine;
 
-        // The runs, each all new: a typed command that asks for another project or mode, or a change to the code of a
-        // gem, ends the run, and the next run starts new. The exit code is 0 for a clean exit; 1 for a bad command line,
-        // a job that failed or a project that does not open; and 2 at the first error under --fail-on-error.
+        // The runs, each all new: a typed command that asks for another project or mode, or a restart that the user or
+        // the owner asks for, ends the run, and the next run starts new. The exit code is 0 for a clean exit; 1 for a
+        // bad command line, a job that failed or a project that does not open; and 2 at the first error under
+        // --fail-on-error.
         while (true)
         {
             (int? exitCode, worldRestorePoint) = Run(app, debug, settings, launchCommands, worldRestorePoint);
@@ -149,7 +151,7 @@ internal static class Program
                 AppOwnerLink.WatchAsync(app, owner).FireAndForget();
         }
 
-        if (debug.ExitOnError && Log.ErrorCount > 0)
+        if (debug.IsErrorFatal && Log.ErrorCount > 0)
             return (ExitFailed(), null);
 
         // A job, like new or --version, is done once it ran, and failed if it logged an error, as a project that
@@ -158,23 +160,23 @@ internal static class Program
             return (Log.ErrorCount == 0 ? 0 : 1, null);
 
         // The world's settings, which the console reads and sets, with what the last run of the project left.
-        using Subscription worldSettings = settings.Register(world);
+        using Subscription worldSettings = settings.Register<IWorldClock>(world, new SettingsKeys("World"));
 
         // The project's folder comes first, as the first winning a path two directories have, with its asset paths
         // under the project's name.
         assets.AddDirectory(IFileSystem.GetParent(project.Path), project.Name);
 
-        // The services, which the gems the project lists join as they are made.
-        ServiceCollection services = [];
-        services.AddSingleton(app);
-        services.AddSingleton(settings);
-        services.AddSingleton<IFileSystem>(files);
-        services.AddSingleton(events);
-        services.AddSingleton(threads);
-        services.AddSingleton(buildCache);
-        services.AddSingleton(assets);
-        services.AddSingleton(world);
-        services.AddSingleton<ICommandRegistrar>(cli.Commands);
+        // The services, which the parts of the gems that the project lists join.
+        Services services = new();
+        services.Add(app);
+        services.Add(settings);
+        services.Add<IFileSystem>(files);
+        services.Add(events);
+        services.Add(threads);
+        services.Add(buildCache);
+        services.Add(assets);
+        services.Add<ICommandRegistrar>(cli.Commands);
+        services.Add(Terminal.Progress);
 
         Log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
 
@@ -197,7 +199,6 @@ internal static class Program
             world,
             rendering
         );
-        cli.Commands.Register(new FlushCommand(rendering, world));
         settings.ReportUnknownKeys();
 
         // A run with a window needs a gem that provides the window.
@@ -227,13 +228,10 @@ internal static class Program
             EngineThread.Render,
             () => PumpRendering(world, gems, rendering)
         );
-        world.StartAsync(worldRestorePoint?.WaitAsync(app.Lifetime), Terminal.Progress, app.Lifetime).FireAndForget();
-        using (
-            threads.Start(
-                EngineThread.Game,
-                () => PumpGame(app, debug, world, events, assemblies, gems, cli, rendering)
-            )
-        )
+        cli.Commands.Run(progress =>
+            world.StartAsync(worldRestorePoint?.WaitAsync(app.Lifetime), progress, app.Lifetime)
+        );
+        using (threads.Start(EngineThread.Game, () => PumpGame(app, debug, world, events, gems, cli, rendering)))
         {
             while (!app.Lifetime.IsCancellationRequested)
             {
@@ -241,7 +239,7 @@ internal static class Program
             }
         }
 
-        if (debug.ExitOnError && Log.ErrorCount > 0)
+        if (debug.IsErrorFatal && Log.ErrorCount > 0)
             return (ExitFailed(), null);
 
         // The world is saved while the gems are still whole, for a restart of this same project; they end as this run
@@ -284,20 +282,13 @@ internal static class Program
         DebugSettings debug,
         World world,
         EventCoordinator events,
-        Assemblies assemblies,
         Gems gems,
         Cli cli,
         Rendering rendering
     )
     {
-        if (debug.ExitOnError && Log.ErrorCount > 0)
+        if (debug.IsErrorFatal && Log.ErrorCount > 0)
             app.Exit();
-
-        if (assemblies.IsBuilt)
-        {
-            Log.Info("Code of the run was built again, so the run restarts.");
-            app.Restart();
-        }
 
         // The platform thread ends the game thread once it next wakes; until then no frame runs for an ended run.
         if (app.Lifetime.IsCancellationRequested)
@@ -382,12 +373,6 @@ internal static class Program
         world.DrawnFrame = published;
     }
 
-    private static Task FlushAsync(Rendering rendering, World world)
-    {
-        rendering.Flush();
-        return world.FlushAsync(CancellationToken.None);
-    }
-
     /// <summary>
     /// The frame after <paramref name="last"/> on <paramref name="clock"/>, which starts with the first one. The simulation
     /// moves by the real time since <paramref name="last"/>, times <paramref name="timeScale"/>.
@@ -407,14 +392,5 @@ internal static class Program
             SimSec = last.SimSec + simDeltaSec,
             SimDeltaSec = simDeltaSec,
         };
-    }
-
-    private sealed class FlushCommand(Rendering rendering, World world)
-    {
-        [ConsoleCommand(
-            "flush",
-            "Forgets what the renderers keep from the frames before, and frees the memory that the run holds and does not use"
-        )]
-        public Task FlushAsync() => Program.FlushAsync(rendering, world);
     }
 }

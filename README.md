@@ -13,7 +13,7 @@ holds the `Magic` program, the gems that come with it, the samples and the build
 ## Build and run
 
 Do these steps in a terminal in the root folder of the repository. They are for a person: an agent starts Magic only
-with `tools/Scripts/Run.ps1` ([Commands](docs/skills/PROJECT.md#commands)).
+with `tools/Scripts/Run.ps1` ([Commands](tools/Agents/skills/PROJECT.md#commands)).
 
 ### Build
 
@@ -37,12 +37,11 @@ The first build also builds the native libraries, so it takes some minutes. The 
    A window shows the project.
 2. To end the run, close the window or type `exit` into the terminal.
 
-A project's own code, such as its scripts, is the csproj next to its `.magic` file. Magic loads the build of that code
-from `Projects/<csproj name>/` beside Magic. The code can use the types of Magic and of the gems that the project lists.
-The code is a gem of the project ([A project's code is a gem](docs/GEMS.md#a-projects-code-is-a-gem)).
+A project's own code, such as its scripts, is the csproj next to its `.magic` file. It is a gem of the project
+([A project's code is a gem](docs/GEMS.md#a-projects-code-is-a-gem)).
 
-When you build a gem that the open project lists, or the project's code, Magic restarts the run with the new build. The
-world stays where it was.
+When you build a gem that the open project lists, or the project's code, type `restart` into the terminal to run the
+new build. The world stays where it was. An app that owns Magic (`--owner`) sends the text message `restart` instead.
 
 [Command Line](docs/CLI.md) gives the commands and the options of Magic, its output and its exit codes.
 
@@ -60,17 +59,8 @@ world stays where it was.
 
 ## Samples
 
-The samples show what Magic does. They are one project, `samples/Samples.magic`, and each sample is a domain of it:
-
-| Domain | What it shows |
-| --- | --- |
-| `Cabin` | A cabin in a forest on a mountain. The project opens it first |
-| `Mountain` | The far landscape and its trees |
-| `Volumes` | The volumes and their effects, and the light lab of the rect lights |
-| `LightLeaks` | A sealed room and a cave, where no light must get in |
-
-`samples/Samples.csproj` holds all the code of the samples: their scripts and the day that the console holds. It is a
-gem of the project ([A project's code is a gem](docs/GEMS.md#a-projects-code-is-a-gem)).
+The samples show what Magic does. They are one project, `samples/Samples.magic`, and each sample is a domain of it.
+The code of the samples is a gem of the project ([A project's code is a gem](docs/GEMS.md#a-projects-code-is-a-gem)).
 
 - To open the samples headless, a person runs `dotnet run --project samples`. This command builds Magic first. To
   end the run, type `exit`.

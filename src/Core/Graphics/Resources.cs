@@ -72,6 +72,9 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     // to the most passes of a frame.
     private bool[] _leftOut = [];
 
+    // What the passes of the frame in record left without all that its step makes (KeepWrites).
+    private readonly HashSet<(bool IsTexture, uint Id)> _incomplete = [];
+
     // The frame of the last flush. What a pass wrote in a frame before it is forgotten.
     private ulong _flushFrame;
 
@@ -307,15 +310,21 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     /// <summary>
+    /// <c>query resources</c>, which prints what <see cref="Describe"/> gives.
+    /// </summary>
+    internal ConsoleQuery Create() =>
+        new(
+            "resources",
+            "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history",
+            _ => Describe()
+        );
+
+    /// <summary>
     /// What Core keeps on the GPU, as <c>query resources</c> prints it: the count of the named textures, buffers and
     /// samplers, the uploads of the last frame, for each resource that got an upload, the bytes of all of them, the
     /// bytes in the last frame, and for a pool the bytes of it that are in use, and for each history, whether the
     /// last frame wrote it, so that the next frame can read it.
     /// </summary>
-    [ConsoleQuery(
-        "resources",
-        "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history"
-    )]
     internal JsonObject Describe()
     {
         JsonObject uploads = [];
@@ -614,8 +623,9 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     // Whether the resource lacks what its step makes: no pass that ran wrote it since its step last changed what it
-    // is made from, a flush came after the write, or the frame of the write left out a pass that writes it. What an
-    // upload gave last holds over a flush: it is the step's own data, which no frame before made.
+    // is made from, a flush came after the write, or the frame of the write left out a pass that writes it or that
+    // makes what such a pass reads. What an upload gave last holds over a flush: it is the step's own data, which no
+    // frame before made.
     private bool IsStale(in Fill fill)
     {
         if (fill.Written is not { } written || fill.Missed >= written)
@@ -668,21 +678,45 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     // Keeps this frame as the last write of each resource that outlives its frame and that a pass of the frame wrote,
-    // and as its last missed write when the provider left out a pass that writes it.
+    // and as its last missed write when the provider left out a pass that writes it, or a pass that makes what such a
+    // pass reads: a pass that ran on the picture of a pass left out wrote a picture that lacks that pass's part. So a
+    // probe's face that was copied while the shaders of the lighting built is drawn again.
     private void KeepWrites(in GpuCommands commands, ReadOnlySpan<bool> isLeftOut)
     {
         if (_fills.Count + _bufferFills.Count == 0)
             return;
 
+        _incomplete.Clear();
         ReadOnlySpan<GpuPass> passes = commands.Passes.Span;
         for (int i = 0; i < passes.Length; i++)
         {
-            foreach (GpuUse use in passes[i].Uses.Span)
+            ReadOnlySpan<GpuUse> uses = passes[i].Uses.Span;
+            bool isIncomplete = isLeftOut[i] || ReadsIncomplete(uses);
+            foreach (GpuUse use in uses)
             {
-                if (use.Access.IsWrite())
-                    KeepWrite(use.IsTexture ? _fills : _bufferFills, use.Id, isLeftOut[i]);
+                if (!use.Access.IsWrite())
+                    continue;
+
+                KeepWrite(use.IsTexture ? _fills : _bufferFills, use.Id, isIncomplete);
+                if (isIncomplete)
+                    _incomplete.Add((use.IsTexture, use.Id));
             }
         }
+    }
+
+    // Whether a pass with the uses reads what an earlier pass of the frame left incomplete.
+    private bool ReadsIncomplete(ReadOnlySpan<GpuUse> uses)
+    {
+        if (_incomplete.Count == 0)
+            return false;
+
+        foreach (GpuUse use in uses)
+        {
+            if (!use.Access.IsWrite() && _incomplete.Contains((use.IsTexture, use.Id)))
+                return true;
+        }
+
+        return false;
     }
 
     private void KeepWrite(Dictionary<uint, Fill> fills, uint id, bool isLeftOut)

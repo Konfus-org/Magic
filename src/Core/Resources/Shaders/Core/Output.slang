@@ -65,6 +65,69 @@ public struct OutputConstants
     public uint mode;
     // The near plane of the view.
     public float near;
+    // The bits of each of red, green and blue that the picture keeps, 1 to 8.
+    public uint colorBits;
+    // Whether a pattern of pixels takes the place of the bands.
+    public uint isDithered;
+    // How many colours of the palette the picture can show; 0 for each colour.
+    public uint paletteCount;
+    public uint padding;
+    // The colours of the palette, each encoded for the screen.
+    public float4 palette[64];
+}
+
+// The sRGB colour of a linear colour, for the screen: the inverse of DecodeSrgb, with the constants of the same
+// standard (0.0031308, 12.92, 1.055, 0.055 and 2.4).
+float3 EncodeSrgb(float3 color)
+{
+    return select(color <= 0.0031308, color * 12.92, 1.055 * pow(color, 1.0 / 2.4) - 0.055);
+}
+
+// The threshold of a pixel in the 4 by 4 ordered dither, more than 0 and less than 1 (Bayer, "An optimum method for
+// two-level rendition of continuous-tone pictures", IEEE International Conference on Communications, 1973). The index
+// is the bits of x xor y and of y, interleaved and reversed.
+float GetDitherThreshold(float2 position)
+{
+    uint x = uint(position.x) & 3u;
+    uint y = uint(position.y) & 3u;
+    uint mixed = x ^ y;
+    uint index = ((mixed & 1u) << 3u) | ((y & 1u) << 2u) | (mixed & 2u) | ((y & 2u) >> 1u);
+    return (float(index) + 0.5) / 16.0;
+}
+
+// The picture with few colours: the nearest colour of the palette, or else the colour with fewer bits. With
+// dithering, the pixel's threshold moves the colour first, so an area between two colours shows a pattern of both.
+float3 ApplyStyle(float3 color, float2 position, OutputConstants constants)
+{
+    if (constants.paletteCount == 0u && constants.colorBits >= 8u)
+        return color;
+
+    float3 encoded = EncodeSrgb(saturate(color));
+    float threshold = constants.isDithered != 0u ? GetDitherThreshold(position) : 0.5;
+    if (constants.paletteCount == 0u)
+    {
+        float levels = float((1u << constants.colorBits) - 1u);
+        return DecodeSrgb(floor(encoded * levels + threshold) / levels);
+    }
+
+    // PROTO: a third of the range, about the step between the colours of a small palette. The step of the palette
+    // that is set is not worked out.
+    float3 moved = encoded + (threshold - 0.5) / 3.0;
+    float3 nearest = constants.palette[0].rgb;
+    float nearest_distance = 1e9;
+    [ForceUnroll]
+    for (uint i = 0u; i < 64u; i++)
+    {
+        float3 offset = moved - constants.palette[i].rgb;
+        float distance = dot(offset, offset);
+        if (i < constants.paletteCount && distance < nearest_distance)
+        {
+            nearest = constants.palette[i].rgb;
+            nearest_distance = distance;
+        }
+    }
+
+    return DecodeSrgb(nearest);
 }
 
 // The distance in metres at which the depth view turns black.
@@ -78,7 +141,7 @@ public float4 EncodeOutputPixel(FullscreenVaryings in) : SV_Target0
     switch ((OutputMode)constants.mode)
     {
     case OutputMode.Clamped:
-        return float4(saturate(source.rgb), 1.0);
+        return float4(ApplyStyle(saturate(source.rgb), in.position.xy, constants), 1.0);
     case OutputMode.Depth:
     {
         float view_z = source.r > 0.0 ? ToViewZ(source.r, constants.near) : DepthViewFar;
@@ -92,7 +155,7 @@ public float4 EncodeOutputPixel(FullscreenVaryings in) : SV_Target0
         return float4(DecodeSrgb(saturate(source.rgb)), 1.0);
     }
     default:
-        return float4(source.rgb, 1.0);
+        return float4(ApplyStyle(source.rgb, in.position.xy, constants), 1.0);
     }
 }
 

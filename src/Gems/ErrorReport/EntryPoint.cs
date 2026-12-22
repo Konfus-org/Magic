@@ -1,4 +1,4 @@
-using Magic.CommandLine;
+using System.CommandLine;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
@@ -34,12 +34,11 @@ public sealed class EntryPoint : Disposable, IGem
         IFileSystem files,
         EventCoordinator events,
         DebugViews debugViews,
-        IDebugUI? ui = null,
-        IInput? input = null,
-        IPlatform? platform = null
+        IDebugUI? ui,
+        IInput? input,
+        IPlatform? platform
     )
     {
-        Settings = settings;
         ErrorReportWriter = new ErrorReportWriter(
             settings,
             app,
@@ -61,11 +60,6 @@ public sealed class EntryPoint : Disposable, IGem
     }
 
     /// <summary>
-    /// The key, the folder and what a report holds. Game thread.
-    /// </summary>
-    public ErrorReportSettings Settings { get; }
-
-    /// <summary>
     /// Takes what a report holds and writes it as a zip.
     /// </summary>
     public ErrorReportWriter ErrorReportWriter { get; }
@@ -76,11 +70,30 @@ public sealed class EntryPoint : Disposable, IGem
         _window.Update();
     }
 
-    [ConsoleCommand("report", "Writes an error report zip with screenshots, the log, the state and what is wrong")]
-    public Task ReportAsync(
-        [Argument(
-            "What went wrong, in one line; when left out, the report window asks for a summary and a description"
-        )]
-            string[] summary
-    ) => _window.OpenAsync(summary.Length > 0 ? string.Join(' ', summary) : null);
+    /// <summary>
+    /// <c>report</c>, which runs <see cref="ReportAsync"/>.
+    /// </summary>
+    internal Command Create()
+    {
+        Argument<string[]> summary = new("summary")
+        {
+            Description =
+                "What went wrong, in one line; when left out, the report window asks for a summary and a description",
+            Arity = ArgumentArity.ZeroOrMore,
+            DefaultValueFactory = _ => [],
+        };
+        Command command = new(
+            "report",
+            "Writes an error report zip with screenshots, the log, the state and what is wrong"
+        )
+        {
+            summary,
+        };
+        command.SetAction((parsed, cancel) => ReportAsync(parsed.GetRequiredValue(summary)));
+
+        return command;
+    }
+
+    private Task ReportAsync(string[] summary) =>
+        _window.OpenAsync(summary.Length > 0 ? string.Join(' ', summary) : null);
 }

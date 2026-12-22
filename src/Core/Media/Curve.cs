@@ -15,7 +15,6 @@ public readonly record struct CurveKey(float At, float Value);
 /// <c>.curve</c> file is this class as JSON, with its keys in order of <see cref="CurveKey.At"/>:
 /// <c>{ "keys": [ { "at": 0, "value": 1 }, { "at": 120, "value": 0 } ] }</c>.
 /// </remarks>
-[AssetFormat(AssetFileFormat.Json)]
 public sealed class Curve : IAsset<Curve>
 {
     public ImmutableArray<CurveKey> Keys { get; set; } = [];

@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.IO.Hashing;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Files;
@@ -21,12 +20,6 @@ namespace Magic.SlangShaderCompiler;
 /// </remarks>
 internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
 {
-    /// <summary>
-    /// The tag of the compiler that the gem was built with: the <c>Tag</c> of its <c>NativeLibrary</c> in the
-    /// project file.
-    /// </summary>
-    private static readonly string _compilerTag = ReadCompilerTag();
-
     /// <summary>
     /// Raised when the bytes written change shape, and when the compiler's options change.
     /// </summary>
@@ -79,7 +72,8 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
     public static ulong GetVersion(ImmutableArray<SlangModule> modules)
     {
         XxHash64 hash = new();
-        Append(hash, _compilerTag);
+        // The tag of the compiler that the gem was built with: a new compiler makes each cached shader dirty.
+        Append(hash, SlangTag.Value);
         foreach (SlangModule module in modules)
         {
             Append(hash, module.Name);
@@ -118,22 +112,6 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
                 Spirv = bytes[(16 + nameLength)..].ToArray(),
             }
         );
-    }
-
-    /// <summary>
-    /// Reads the tag of the compiler that the project file gives the gem's assembly.
-    /// </summary>
-    private static string ReadCompilerTag()
-    {
-        foreach (
-            AssemblyMetadataAttribute metadata in typeof(ShaderCache).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-        )
-        {
-            if (metadata is { Key: "SlangTag", Value: { } tag })
-                return tag;
-        }
-
-        throw new InvalidOperationException("The gem was built without the tag of its compiler.");
     }
 
     /// <summary>

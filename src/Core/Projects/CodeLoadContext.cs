@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -26,14 +27,22 @@ namespace Magic.Projects;
 /// <see cref="AssemblyLoadContext.Unload"/>.
 /// </para>
 /// </remarks>
+[SuppressMessage(
+    "ApiDesign",
+    "RS0030:Do not use banned APIs",
+    Justification = "The development loader is the one place that loads code and reads an attribute."
+)]
 internal sealed class CodeLoadContext : AssemblyLoadContext
 {
     // Loaded one time for all gems and never freed. Two copies would each keep their own state, such as a window.
     private static readonly Dictionary<string, nint> _natives = [with(StringComparer.Ordinal)];
+
     private static readonly Lock _loadingNative = new();
 
     private readonly string _path;
+
     private readonly IFileSystem _files;
+
     private readonly AssemblyDependencyResolver _resolver;
 
     // The contexts of all the code of the run, this one included.
@@ -68,6 +77,12 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         if (assemblyName.Name is { } name && _code.TryGetValue(name, out CodeLoadContext? code))
             return Resolve(code.LoadCode(), name);
 
+        // An assembly that the host carries comes from the host, so that the code and Core share its types: Core's API
+        // takes System.CommandLine's Command from a gem, and a gem's own copy of it is a different type. A gem that
+        // asks for a newer version than the host carries keeps its own copy.
+        if (IsCarried(assemblyName))
+            return null;
+
         return _resolver.ResolveAssemblyToPath(assemblyName) is { } path ? Resolve(LoadFromBytes(path), path) : null;
     }
 
@@ -100,6 +115,15 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         Log.Error($"{what} could not be loaded: {loaded.Error}");
 
         return null;
+    }
+
+    private bool IsCarried(AssemblyName asked)
+    {
+        string carried = IFileSystem.Combine(AppContext.BaseDirectory, asked.Name + ".dll");
+
+        return asked.Name is not null
+            && _files.FileExists(carried)
+            && AssemblyName.GetAssemblyName(carried).Version >= (asked.Version ?? new Version());
     }
 
     // LoadFromAssemblyPath locks the file on Windows while the gem runs, so a build could not write the new code.

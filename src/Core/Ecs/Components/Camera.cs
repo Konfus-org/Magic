@@ -45,6 +45,8 @@ public record struct Camera : IComponent
     public float Far = float.PositiveInfinity;
 
     public Camera() { }
+
+    public readonly void AddHandles(ISet<ulong> ids) => Target.Texture.AddTo(ids);
 }
 
 /// <summary>

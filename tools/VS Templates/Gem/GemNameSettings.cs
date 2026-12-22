@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.GemName;
@@ -6,7 +5,6 @@ namespace Magic.GemName;
 /// <summary>
 /// How often the gem logs that it runs.
 /// </summary>
-[Category("GemName")]
 public sealed class GemNameSettings : ISettings
 {
     /// <summary>

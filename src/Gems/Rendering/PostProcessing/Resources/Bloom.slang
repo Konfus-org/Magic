@@ -26,6 +26,9 @@
 //   soft_threshold scales the threshold by 2 to the minus exposure in stops that the auto exposure keeps: only light
 //   far above what the eye is adapted to blooms, in a dark room as in the sun.
 // - The 13 taps read one level of the bloom texture with SampleLevel, in place of a view of that level.
+// - Each entry takes its samples before it tests that its texel is in the level, and the test is only round the
+//   write. A thread past the edge samples for nothing. With the samples after the test, the shader compiler of AMD's
+//   driver 26.1.1 (Radeon Graphics) ends the process in vkCreateComputePipelines.
 // - tonemapping_luminance, the luminance with the coefficients of Rec. 709, is GetLuminance of Core/Math.slang.
 module "PostProcessing/Bloom";
 import Magic.Core.Heap;
@@ -174,9 +177,6 @@ public void DownsampleFirst(uint3 id : SV_DispatchThreadID)
     BloomPass pass = LoadBloomPass();
     StorageRef output = { pass.constants.bloom.id, pass.level };
     uint2 size = output.GetSize();
-    if (any(id.xy >= size))
-        return;
-
     float2 output_uv = (float2(id.xy) + 0.5) / float2(size);
     float3 sample = sample_input_13_tap(pass.constants.source, pass.constants.sampler, 0.0, output_uv, true);
     // Lower bound of 0.0001 is to avoid propagating multiplying by 0.0 through the
@@ -186,7 +186,8 @@ public void DownsampleFirst(uint3 id : SV_DispatchThreadID)
 
     sample = soft_threshold(pass.constants, sample);
 
-    output.Store(id.xy, float4(sample, 1.0));
+    if (all(id.xy < size))
+        output.Store(id.xy, float4(sample, 1.0));
 }
 
 // Bevy's downsample: the level above into the level that the pass writes.
@@ -197,12 +198,10 @@ public void Downsample(uint3 id : SV_DispatchThreadID)
     BloomPass pass = LoadBloomPass();
     StorageRef output = { pass.constants.bloom.id, pass.level };
     uint2 size = output.GetSize();
-    if (any(id.xy >= size))
-        return;
-
     float2 uv = (float2(id.xy) + 0.5) / float2(size);
     float3 sample = sample_input_13_tap(pass.constants.bloom, pass.constants.sampler, float(pass.level - 1u), uv, false);
-    output.Store(id.xy, float4(sample, 1.0));
+    if (all(id.xy < size))
+        output.Store(id.xy, float4(sample, 1.0));
 }
 
 // Bevy's upsample: the level below, blended into the level that the pass writes.
@@ -213,12 +212,12 @@ public void Upsample(uint3 id : SV_DispatchThreadID)
     BloomPass pass = LoadBloomPass();
     StorageRef output = { pass.constants.bloom.id, pass.level };
     uint2 size = output.GetSize();
-    if (any(id.xy >= size))
-        return;
-
     float2 uv = (float2(id.xy) + 0.5) / float2(size);
     float3 sample = sample_input_3x3_tent(pass.constants.bloom, pass.constants.sampler, pass.level + 1u, uv);
-    float4 destination = output.Load(id.xy);
-    float3 blended = sample * pass.blend_constant + destination.rgb;
-    output.Store(id.xy, float4(blended, destination.a));
+    if (all(id.xy < size))
+    {
+        float4 destination = output.Load(id.xy);
+        float3 blended = sample * pass.blend_constant + destination.rgb;
+        output.Store(id.xy, float4(blended, destination.a));
+    }
 }

@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Input;
 using Magic.Projects;
 
@@ -7,7 +6,6 @@ namespace Magic.ErrorReport;
 /// <summary>
 /// The key that opens the report window, where the reports go, and what each report holds.
 /// </summary>
-[Category("ErrorReport")]
 public sealed class ErrorReportSettings : ISettings
 {
     /// <summary>
@@ -23,16 +21,16 @@ public sealed class ErrorReportSettings : ISettings
     /// <summary>
     /// Whether a report also holds the frame's light before the exposure, as a PFM. It is about 25 MB at 1080p.
     /// </summary>
-    public bool IncludesHdrScreenshot { get; set; } = true;
+    public bool IsHdrScreenshotIncluded { get; set; } = true;
 
     /// <summary>
     /// Whether a report also holds a PNG of each debug view, and of the finished picture when a debug view shows. The
     /// window shows each view for a moment while the report takes them.
     /// </summary>
-    public bool IncludesDebugViews { get; set; } = true;
+    public bool IsEachDebugViewIncluded { get; set; } = true;
 
     /// <summary>
     /// Whether the folder opens in the OS's file manager when a report is written.
     /// </summary>
-    public bool OpensFolder { get; set; } = true;
+    public bool IsFolderOpened { get; set; } = true;
 }

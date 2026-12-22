@@ -1,6 +1,6 @@
 # Kickoff
 
-The sections that this skill names are in [PROJECT.md](../PROJECT.md).
+[AGENTS.md](../../../../AGENTS.md) says where each section that this skill names is.
 
 1. Enter plan mode.
 2. **Understand the problem.** Do this before you ask or plan anything. Do not skip it.

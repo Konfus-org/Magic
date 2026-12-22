@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.Worlds;
@@ -6,7 +5,6 @@ namespace Magic.Worlds;
 /// <summary>
 /// What the console sets and reads of the time of the world, under the path <c>World</c>.
 /// </summary>
-[Category("World")]
 internal interface IWorldClock : ISettings
 {
     /// <summary>

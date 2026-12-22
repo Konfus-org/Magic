@@ -1,7 +1,8 @@
 # Code Standards
 
 The rules for C# and build files in Magic. [Shader Standards](SHADER_STANDARDS.md) has the rules for Slang.
-`.editorconfig` and `BannedSymbols.txt` enforce the rules that a tool can check. This page has the other rules. New
+`.editorconfig` and the `BannedSymbols` files enforce the rules that a tool can check. `BannedSymbols.Reflection.txt`
+holds Core and the gems to no reflection, with the development loader as the one exception. This page has the other rules. New
 code follows these rules. Old code changes to follow them when you change it.
 
 Each warning fails the build. The exceptions are the warnings of unused code and of unreachable code, which stay
@@ -26,7 +27,7 @@ things:
 - **Composition over inheritance.** If you use inheritance, keep it shallow.
 - **Shallow.** Flat methods, flat folders, short call chains.
 
-[Simplest First](skills/PROJECT.md#simplest-first) has the rules that keep a change small.
+[Simplest First](../tools/Agents/skills/cleanup/SKILL.md#simplest-first) has the rules that keep a change small.
 
 ## Ground rules
 
@@ -47,40 +48,44 @@ things:
 
 ## Gems, hooks and services
 
-- A gem is a `public sealed class EntryPoint` at the gem's root, and its parts.
-- `EntryPoint` implements `IGem` and derives from `Disposable`. Its only state is its parts. It makes each part with
-  `new` in its constructor, tracks each disposable part with `Track` when it makes it, and exports the part as a public
-  get-only property. A private field or an `internal` class is not exported. Its hooks call its parts.
-- A gem whose `EntryPoint` would only make one part has no `EntryPoint`. The part implements `IGem`, keeps its name,
-  such as `Renderer`, and has the one public constructor. Core sets it up as it sets up each other part.
-- A part is a class that does one job. Core sets up each exported part by the Core interfaces that the part
-  implements. These interfaces say what the part does: it provides them to the gems that are made after it, it
-  renders, it reads assets, or it is a window, platform, ECS or log sink. Name a part for its interface: `Renderer`,
-  `Ecs`, `Window`, `Input`, `Clipboard`, `Platform`, `GraphicsApi`, `ShaderCompiler`, `DebugUI`, `Importer`,
-  `Exporter`. Declare its property as its class, not as an interface. Its constructor is
-  `internal`. Parts that share native state take one shared object from `EntryPoint`.
+- A gem is a `public static class Gem` in the namespace of its folder, with `Register(GemBuilder gem)`, and its parts.
+  The build finds it by its name and writes the code that calls it.
+- `Register` says in plain code what the gem adds. A published game is one program that cannot search its gems, so
+  nothing is found by reflection:
+  - `Json`, `Settings<T>(keys)`, `Asset`, `Component` and `Script` give data, and need no object.
+  - `EntryPoint` makes the gem's object from what it takes, with `services.Get<T>()`, or `services.Find<T>()` for an
+    optional part. The calls on what it returns name the object's parts: `Provides<T>` gives a part to Core and to the
+    other gems, and the other calls say what Core does with a part. It renders, reads or writes assets, makes script
+    copies, has console commands, writes the log, or hooks into a save or a change of the world.
+- The object is a `public sealed class EntryPoint` at the gem's root, which derives from `Disposable`. Its only state is
+  its parts. It makes each part with `new` in its constructor, tracks each disposable part with `Track` when it makes
+  it, and exports the part as a public get-only property. It implements `IGem` only for its hooks, which call its
+  parts.
+- A gem whose `EntryPoint` would only make one part makes that part itself, which keeps its name, such as `Renderer`.
+- A part is a class that does one job. Name a part for its interface: `Renderer`, `Ecs`, `Window`, `Input`,
+  `Clipboard`, `Platform`, `GraphicsApi`, `ShaderCompiler`, `DebugUI`, `Importer`, `Exporter`. Declare its property
+  as its class, not as an interface. Its constructor is `internal`. Parts that share native state take one shared
+  object from `EntryPoint`.
 - The constructor of `EntryPoint` takes everything that the gem depends on: Core's services and the parts of other
-  gems. Only code that builds objects from constructors takes `IServiceProvider`. Gems are made in the order of their
-  dependencies, then in the order that the project lists them. They are disposed in the reverse order.
+  gems. Gems are made in the order that the project lists them. A gem that takes a part of another gem is made after
+  that gem. They are disposed in the reverse order.
 - The hooks `Update`, `FixedUpdate` and `LateUpdate` of `IGem` run in that order over the gems, on the game thread.
-  `Gems.Render` runs the gems' render steps in dependency order on the render thread. They record GPU work into the
-  shared graph, which orders the passes. `Program` presents the graph's commands through the GPU provider.
-- The platform thread is the first thread of the process. It pumps the OS's window and events through the part that
-  implements `IPlatform`. That part gives the game thread the input from them as data.
-- A gem's `Renderer` records into the frame's `RenderGraph`, each pass in its `RenderStage`. `Gems.Render` orders Core
-  and gem steps by their typed inputs; the graph orders their GPU passes by stage. `Program` presents the resulting
-  commands through the GPU provider. A renderer uses the form that fits it:
+  The render steps run on the render thread, each after the steps that make its inputs.
+- The platform thread is the first thread of the process. The part that implements `IPlatform` gets the events of
+  the OS on it, and gives the game thread the input from them as data.
+- A gem's `Renderer` records its passes into the render graph of the frame ([Rendering](RENDERING.md#steps)). It uses
+  the form that fits it:
   - `IRender` takes nothing from other gems and makes nothing for them.
   - `IRenderFrom<TInput>` takes their output.
   - `IRenderInto<TOutput>` makes its own output.
   - `IRender<TInput, TOutput>` does both.
-- A `Renderer` with more than one step in the frame implements a form for each step, and Core runs each as its own step.
-  An input is one output of another gem, or a record of the outputs of other gems. A step that takes one output takes
-  its type, without a record for it. An output is one type, made for the gems that take it.
-- Core runs each gem after the gems whose output it takes. Gems pass what they draw to one another in this way, as
-  data. They never pass it through a gem in a constructor.
-- A step that takes `RenderViews`, or the output of such a step, runs one time for each view of the frame. It keeps
-  what it holds for a view by `RenderFrame.View`.
+- A `Renderer` with more than one step in the frame implements a form for each step. The entry point registers
+  each step with `Step`, `StepFrom` or `StepInto` on what `gem.EntryPoint` returns. An input is one output of another gem, or a record
+  of such outputs that the registration builds from `StepInputs`, so Core binds no step by reflection. An output is
+  one type, made for the gems that take it.
+- Gems pass what they draw to one another as the data of these steps. They never pass it through a gem in a
+  constructor.
+- A step that runs one time for each view keeps what it holds for a view by the view of its frame.
 - `EntryPoint.LateUpdate` calls a method of `Renderer` that publishes what `Render` draws, as data. `Renderer` owns
   the hand-off. The newest value goes through a `Mailbox<T>`, and what must not be lost goes through a `Channel<T>`.
 - `Render` reads the gem's settings directly. Core writes them one member at a time, so a frame can see one old
@@ -88,17 +93,15 @@ things:
 - A gem implements the hooks that it needs. If a gem throws in `Update`, `FixedUpdate` or `LateUpdate`, Core logs it,
   and the gem leaves those hooks. If a gem throws in `Render`, that is a failure in the picture, and Core runs it
   again after a pause.
-- Where Core needs something from a gem, a part implements an interface and Core calls it, as with `IEcs` and
-  `IAssetImporter<T>`. Add one when a gem first needs it.
+- Where Core needs something from a gem, a part implements an interface, the gem's `Register` names the part, and
+  Core calls it, as with `IEcs` and `IAssetImporter<T>`. Add one when a gem first needs it.
 - A gem that keeps something for each entity compares what it holds with the entities each frame. It adds what came
   and drops what went, as the renderer does. A gem can also need to do work when the world is replaced: drop what it
   built up, make ready what comes, or settle what it draws of the new world. Such a gem has a part that implements
-  `IHookIntoDomainLoading`. The world awaits that part while the loading screen or the cover shows.
-- `Program` sets up a run, starts and stops the engine's threads, and owns their loops, which call the `Pump` of each
-  service in turn. `Program` is also the frame loop: it owns the clocks, the fixed steps, and the hand-off of each frame
-  from the game thread to the render thread. It calls the hooks of the gems through `Gems`. `App` lasts for the whole
-  process. What a run makes is new for that run, and the frames start new too. A restart keeps only the world, as JSON,
-  and the settings of the gems.
+  `IHookIntoDomainLoading`, and registers it with `HookIntoDomainLoading`. The world awaits that part while the
+  loading screen or the cover shows.
+- `Program` is the frame loop and the entry point of a run: start there to read the order of a frame. What a run
+  makes is new for that run. A restart keeps only the world and the settings of the gems.
 - A service starts in its constructor and ends in `Dispose`, not with paired start and stop calls. A step is a method.
   A class of its own is for a large piece of work.
 - A change is a call on `World`.
@@ -113,14 +116,22 @@ things:
 - A gem's csproj states its `Description`, `Version` and `Authors`. Nothing else does.
 - A value that a player, game or developer would tune is a member of its gem's settings. It is never a const, a
   `#if DEBUG` choice, a toggle on a key or a console string. The settings are a `sealed class` that implements
-  `ISettings`, with settable properties, a `[Category]`, and a default and a doc comment for each property.
-  `EntryPoint` takes the settings in its constructor, exports them as a public property, and gives them to the parts
-  that read them. Core changes a member on that same object. Game code takes the settings class of the gem, or gets it
-  from `Settings` by type, and sets its properties. The console and tools use the key, as `Rendering.DetailTolerance`.
+  `ISettings`, with settable properties, and a default and a doc comment for each property. `Register` provides them
+  with `Settings<T>(keys)`, where the `SettingsKeys` give the category, the properties that require a restart and
+  those that are not saved. `EntryPoint` takes the settings in its constructor, exports them as a public property,
+  and gives them to the parts that read them. Core changes a member on that same object. Game code takes the settings
+  class of the gem, or gets it from `Settings` by type, and sets its properties. The console and tools use the key,
+  as `Rendering.DetailTolerance`.
+- The category of a setting is its subject, not its gem: `Rendering`, `Window`, `Input`, `World` or `Debug`. A
+  group of settings about one feature has a category under its subject, as `Rendering.Shadows`, and a property does
+  not repeat the words of its category.
+- A setting that turns a feature on is `Enabled` in the category of the feature, as `Rendering.Validation.Enabled`.
+  When the feature has no category of its own, the setting has the name of the feature, as `Rendering.VSync`. Each
+  other boolean setting is `Is<Adjective>`, as `Window.IsResizable`.
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
   A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from
-  those fields.
+  those fields. A gem declares each of its components with `Component<T>()` in `Register`, so that a file can name it.
 - Work over many entities is a system: a function over chunks that a gem calls from a hook, on its own thread. It
   reads through `IEcs.Query` and writes through `IEcs.Mutate`.
 - A game is its assets and scripts, never a gem.
@@ -159,10 +170,9 @@ things:
 - Return a `Result` for anything that content or the machine can break: I/O, import, compile, readback.
 - Broken content logs `Log.Error` and shows a visible stand-in. It never stops the frame. What still works, but
   worse, logs `Log.Warn`.
-- A step of `Render` that can't draw returns for this frame and tries again in the next. The render graph tells the
-  frame when an ask or an upload of the step failed (`RenderFrame.LacksResource`), and when a shader of the step
-  failed (`RenderGraph.IsReady`). The step tells `RenderFrame.Fail` only for a failure of its own. It never logs the
-  failure itself and never stops for the run ([Failures](DEBUGGING.md#report-a-failure-from-a-gem)).
+- A step of `Render` that can't draw returns for this frame and tries again in the next. It reports only a failure
+  of its own, never logs the failure itself and never stops for the run
+  ([Failures](DEBUGGING.md#report-a-failure-from-a-gem)).
 - Throw only for a programmer's mistake or a gem that can't exist (no GPU): `ArgumentException`,
   `InvalidOperationException` or `NotSupportedException`, never `Exception` itself. Use the throw helpers
   (`ArgumentNullException.ThrowIfNull`, `ObjectDisposedException.ThrowIf` and their siblings).
@@ -191,7 +201,7 @@ things:
 ### Visibility
 
 - Public is for what a gem or game script uses, also when nothing calls it yet. Everything else is `internal` or
-  private. Container and host plumbing are never public.
+  private. Host plumbing is never public. Of the code that makes the gems, a gem sees only what its `Register` calls.
 - A type that only one gem uses lives in that gem, internal. Core holds the types that gems share.
 - Add an interface only to swap a gem or to reach outside the process (disk, GPU, window).
 - No type that only forwards calls to another.
@@ -214,16 +224,13 @@ things:
 
 - A namespace is the project's root namespace (`Magic` for Core and the host, `Magic.<Name>` otherwise) plus its
   folders.
-- Core is one project, `src/Core/Magic.Core.csproj`. It is the API that the gems compile against. Its root holds only
-  the `App` of the run. Every other type goes in the folder of its area, such as `Debugging`, `Files` or `Plugins`. A
-  new area is a new folder, never a new project.
-- The host, `src/Host/Magic.Host.csproj`, is the `Magic` program: what starts the process, the command line and the
-  console's own commands. A gem never references it.
+- Core is one project, the API that the gems compile against. Each type goes in the folder of its area. A new area
+  is a new folder, never a new project.
+- The host is the `Magic` program. A gem never references it.
 - A folder exists only when it holds something. Split a big folder into a subfolder for each area. Never name a
   subfolder like a type in it.
-- A gem's files are in `Magic.<Gem>`, and the files in a folder of it in `Magic.<Gem>.<Folder>`. Its `Resources/`
-  holds the assets and scripts that only it uses.
-- Built-in assets that every project can use go in `src/Core/Resources/`.
+- `Resources/` is a reserved folder: the engine loads the assets of a gem from the `Resources/` of the gem, and the
+  assets that every project can use from the `Resources/` of Core.
 - Name a file for its main type. Small types that belong with it can share the file.
 - Extension members are for a type that the project doesn't own, or for an interface. Anything else is a member of its
   type. They go in `extension(T x) { }` blocks in an `XExtensions` class. Related types share one class.
@@ -232,7 +239,8 @@ things:
 
 - An asset type holds what its users read: plain data, properties only, no JSON attributes, no file details, no I/O.
   Separate code reads it.
-- An asset type that gems share is Core's. One that only a gem reads is that gem's.
+- An asset type that gems share is Core's. One that only a gem reads is that gem's, and its `Register` declares it
+  with `Asset<T>()`.
 - To read a file format is the one job of its importer, and to write one is the one job of its exporter. Anything else
   known about an asset, also its sidecar, is Core's.
 - What a gem makes from an asset, such as a renderer's clusters of a model, is an `IAssetPreprocessor<T, TMade>` that
@@ -256,14 +264,9 @@ things:
 
 ## Style
 
-CSharpier decides the layout from the `[*]` block of `.editorconfig`: each line break, indent and blank line.
-
-- The editor's extension formats a file when you save it.
-- `tools/Scripts/Format.ps1` formats the files that a change touches ([Format.ps1](TOOLS.md#formatps1)).
-- A local build formats what is left.
-- `Validate.ps1` refuses a file that CSharpier would change.
-
-[tools/Analyzers](TOOLS.md#analyzers) checks the rules below that no built-in rule checks.
+CSharpier decides the layout from `.editorconfig`: each line break, indent and blank line. A local build formats the
+files, and `Validate.ps1` refuses a file that CSharpier would change. The [analyzers](TOOLS.md#analyzers) check the
+rules below that no built-in rule checks.
 
 ### Type layout
 
@@ -333,11 +336,11 @@ by what the caller does:
 
 ### Comments
 
-- Put XML doc comments on types and on members that are not obvious. A `<summary>` says what the member does. A
-  `<remarks>` or a `//` comment says why. `<summary>` and `</summary>` go on their own lines.
-- Put a `//` comment above a block whose purpose isn't obvious at a glance (a loop that does two things, a
-  calculation, an order that matters, a workaround). It covers the block down to the next blank line. Never restate
-  the line.
+- When to write a comment, and what it says, is in the
+  [ste-docs skill](../tools/Agents/skills/ste-docs/SKILL.md#code-comments).
+- A `<summary>` is one sentence that says what the member is for. A `<remarks>` or a `//` comment says why.
+  `<summary>` and `</summary>` go on their own lines.
+- A `//` comment above a block covers the block down to the next blank line.
 - Code that has its shape for a tool, such as a method kept apart so that an analyzer gives no false report, says so
   in a comment that names the tool.
 - No divider comments and no `#region`.

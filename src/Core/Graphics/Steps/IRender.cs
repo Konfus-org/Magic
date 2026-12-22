@@ -13,7 +13,8 @@ namespace Magic.Graphics.Steps;
 /// <para>
 /// A step that takes or makes what other gems draw from implements <see cref="IRenderFrom{TInput}"/>,
 /// <see cref="IRenderInto{TOutput}"/> or <see cref="IRender{TInput, TOutput}"/> instead. A part with more than one
-/// step implements a form for each.
+/// step implements a form for each, and its gem registers each one with <c>gem.Step</c>, <c>gem.StepFrom</c> or
+/// <c>gem.StepInto</c>.
 /// </para>
 /// <para>
 /// Tell <see cref="RenderFrame.Fail"/> what cannot be recorded, and go on. A step that throws fails the frame, and
@@ -35,16 +36,15 @@ public interface IRender
 /// Core calls it after each gem whose output it takes.
 /// </remarks>
 /// <typeparam name="TInput">
-/// One output of another gem, or a record of other gems' outputs, one property each. Without each non-nullable one
-/// the step does not run. A nullable one is null while no gem makes it. A type that a listed gem makes is taken as
-/// that one output, and not as a record.
+/// One output of another gem, or a record of other gems' outputs that the gem's registration builds from
+/// <see cref="StepInputs"/>.
 /// </typeparam>
 public interface IRenderFrom<TInput>
     where TInput : struct
 {
     /// <summary>
-    /// Records the gem's passes into <paramref name="graph"/>. Core does not call it in a frame that lacks a
-    /// non-nullable input.
+    /// Records the gem's passes into <paramref name="graph"/>. Core does not call it in a frame that lacks an input
+    /// that it takes with <see cref="StepInputs.Get{T}"/>.
     /// </summary>
     void Render(in RenderFrame frame, RenderGraph graph, in TInput input);
 }
@@ -84,7 +84,7 @@ public interface IRender<TInput, TOutput>
     /// </summary>
     /// <remarks>
     /// Return null when it made nothing. Then no gem that needs it renders this frame. Core does not call it in a frame
-    /// that lacks a non-nullable input.
+    /// that lacks an input that it takes with <see cref="StepInputs.Get{T}"/>.
     /// </remarks>
     TOutput? Render(in RenderFrame frame, RenderGraph graph, in TInput input);
 }

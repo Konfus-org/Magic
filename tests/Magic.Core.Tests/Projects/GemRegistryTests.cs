@@ -6,55 +6,92 @@ using Magic.Projects;
 using Magic.Utils;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using ILogSink = Magic.Debugging.ILogSink;
-using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Projects;
 
 /// <summary>
-/// A gem whose code references another gem, and a gem whose part provides an interface.
+/// A gem whose code references another gem, and a gem whose registration provides an interface.
 /// </summary>
 /// <remarks>
-/// A gem that references another shares that gem's one copy of its types, loads after it, and is refused when the
+/// A gem that references another shares that gem's one copy of its types, loads after it, and brings it when the
 /// project doesn't list it. Each gem is compiled here and written where Magic finds gems, beside the tests.
 /// </remarks>
 public sealed class GemRegistryTests
 {
+    // Each source holds the entry that the build writes for a gem, as these compile with no build.
     private const string LenderSource = """
+        [assembly: Lender.Entry]
+
         namespace Lender;
+
+        internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute
+        {
+            public override void Register(Magic.Projects.GemBuilder gem) => Gem.Register(gem);
+        }
+
+        public static class Gem
+        {
+            public static void Register(Magic.Projects.GemBuilder gem) =>
+                gem.EntryPoint(static _ => new EntryPoint()).Provides<Loan>(static made => made.Loan);
+        }
 
         public sealed class Loan { }
 
-        public sealed class EntryPoint : Magic.Projects.IGem
+        public sealed class EntryPoint
         {
             public Loan Loan { get; } = new();
         }
         """;
 
     private const string BorrowerSource = """
+        [assembly: Borrower.Entry]
+
         namespace Borrower;
+
+        internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute
+        {
+            public override void Register(Magic.Projects.GemBuilder gem) => Gem.Register(gem);
+        }
+
+        public static class Gem
+        {
+            public static void Register(Magic.Projects.GemBuilder gem) =>
+                gem.EntryPoint(static services => new EntryPoint(services.Get<Lender.Loan>()));
+        }
 
         public sealed class Borrowing(Lender.Loan loan)
         {
             public Lender.Loan Loan { get; } = loan;
         }
 
-        public sealed class EntryPoint(Lender.Loan loan) : Magic.Projects.IGem
+        public sealed class EntryPoint(Lender.Loan loan)
         {
             public Borrowing Borrowing { get; } = new(loan);
         }
         """;
 
     private const string PartedSource = """
+        [assembly: Parted.Entry]
+
         namespace Parted;
+
+        internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute
+        {
+            public override void Register(Magic.Projects.GemBuilder gem) => Gem.Register(gem);
+        }
+
+        public static class Gem
+        {
+            public static void Register(Magic.Projects.GemBuilder gem) =>
+                gem.EntryPoint(static _ => new EntryPoint()).Provides<IGreeter>(static made => made.Greeter);
+        }
 
         public interface IGreeter { }
 
         public sealed class Greeter : IGreeter { }
 
-        public sealed class EntryPoint : Magic.Projects.IGem
+        public sealed class EntryPoint
         {
             public Greeter Greeter { get; } = new();
         }
@@ -69,12 +106,13 @@ public sealed class GemRegistryTests
 
         using Assemblies assemblies = new(_files);
 
-        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Lender", "Borrower"], null, []);
+        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Lender", "Borrower"], null);
 
-        // The class of a gem is its first part, so the lender has its class and its one property.
-        RegisteredGem lending = gems.Single(gem => gem.Name == "Lender");
-        Type lender = Assert.Single(lending.PartTypes, type => type != lending.Type);
-        Type borrower = gems.Single(gem => gem.Name == "Borrower").Type;
+        // The loan that the lender provides is the type that the borrower's constructor takes.
+        Type? lender = gems.Single(gem => gem.Name == "Lender").Assembly.GetType("Lender.Loan");
+        Type? borrower = gems.Single(gem => gem.Name == "Borrower").Assembly.GetType("Borrower.EntryPoint");
+        Assert.NotNull(lender);
+        Assert.NotNull(borrower);
         Assert.Same(lender, borrower.GetConstructors()[0].GetParameters()[0].ParameterType);
     }
 
@@ -85,45 +123,38 @@ public sealed class GemRegistryTests
 
         using Assemblies assemblies = new(_files);
 
-        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Borrower", "Lender"], null, []);
+        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Borrower", "Lender"], null);
 
         Assert.Equal(["Lender", "Borrower"], gems.ConvertAll(gem => gem.Name));
     }
 
     [Fact]
-    public async Task RegisterRefusesAGemWhoseReferencedGemIsNotListed()
+    public async Task RegisterLoadsTheGemThatAListedGemReferences()
     {
         await CreateGemsAsync("Absent", "Orphan").ConfigureAwait(true);
-        LoggedLines logged = new();
-        Subscription listening = Log.Register(logged);
 
         using Assemblies assemblies = new(_files);
 
-        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Orphan"], null, []);
-        listening.Dispose();
+        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Orphan"], null);
 
-        Assert.Empty(gems);
-        Assert.Contains(
-            logged.Lines,
-            line =>
-                line.Message.Contains("Orphan", StringComparison.Ordinal)
-                && line.Message.Contains("Absent", StringComparison.Ordinal)
-        );
+        Assert.Equal(["Absent", "Orphan"], gems.ConvertAll(gem => gem.Name));
     }
 
     [Fact]
     public async Task RegisterProvidesAnInterfaceByThePartThatImplementsIt()
     {
         await WriteGemAsync("Parted", Compile("Parted", PartedSource, [])).ConfigureAwait(true);
-        ServiceCollection services = [];
 
         using Assemblies assemblies = new(_files);
 
-        RegisteredGem gem = Assert.Single(GemRegistry.Register(assemblies, _files, ["Parted"], null, services));
+        RegisteredGem gem = Assert.Single(GemRegistry.Register(assemblies, _files, ["Parted"], null));
 
-        using ServiceProvider provider = services.BuildServiceProvider();
-        object? part = Assert.Single(gem.Parts).GetValue(provider.GetRequiredService(gem.Type));
-        Assert.Same(part, provider.GetRequiredService(Assert.Single(gem.Provides)));
+        Func<Services, object>? create = gem.Definition.Create;
+        Assert.NotNull(create);
+        object made = create(new Services());
+        ProvidedPart provided = Assert.Single(gem.Definition.Parts);
+        Assert.Equal("IGreeter", provided.Type.Name);
+        Assert.Same(made.GetType().GetProperty("Greeter")?.GetValue(made), provided.Get(made));
     }
 
     /// <summary>
@@ -174,15 +205,5 @@ public sealed class GemRegistryTests
             .WriteAsync(IFileSystem.Combine(folder, name + ".dll"), image, TestContext.Current.CancellationToken)
             .ConfigureAwait(false);
         Assert.True(written.Ok, written.Error);
-    }
-
-    /// <summary>
-    /// Keeps each line logged while it is registered.
-    /// </summary>
-    private sealed class LoggedLines : ILogSink
-    {
-        public List<Log.Entry> Lines { get; } = [];
-
-        public void Write(in Log.Entry line) => Lines.Add(line);
     }
 }

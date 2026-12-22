@@ -3,8 +3,8 @@ using Magic.Graphics.Output;
 namespace Magic.DeferredRendering;
 
 /// <summary>
-/// The debug views of the deferred renderer, which the gem registers with Core's <see cref="DebugViews"/>: the parts
-/// of a surface and the light of a white surface, which the shading draws,
+/// The debug views of the deferred renderer, which the gem registers with Core's <see cref="DebugViews"/> under the
+/// owner <c>DeferredRendering</c>: the parts of a surface and the light of a white surface, which the shading draws,
 /// the layer count, which the transparency's own pass draws, and the motion of the prepass.
 /// </summary>
 /// <remarks>
@@ -17,12 +17,14 @@ internal static class DeferredDebugViews
     /// <summary>
     /// The view of the prepass motion, which the output shows from the G-buffer.
     /// </summary>
-    public static readonly DebugView Motion = new("The motion of each pixel.");
+    public static readonly DebugView Motion = new(Owner, "Motion", "The motion of each pixel.");
 
     /// <summary>
     /// The view of the layer count, which the transparency draws into the lit picture.
     /// </summary>
     public static readonly DebugView LayerCount = new(
+        Owner,
+        "LayerCount",
         "The transparency layers of each pixel: black for none, green for one, red for two."
     );
 
@@ -31,37 +33,57 @@ internal static class DeferredDebugViews
     /// </summary>
     public static readonly DebugView[] Views =
     [
-        CreateShaded(SurfaceDebugView.Albedo, OutputMode.Display, "The base colour of each surface."),
+        CreateShaded("Albedo", SurfaceDebugView.Albedo, OutputMode.Display, "The base colour of each surface."),
         CreateShaded(
+            "Normal",
             SurfaceDebugView.Normal,
             OutputMode.RawValue,
             "The normal that lights each surface, each axis from -1 to 1 as 0 to 1."
         ),
-        CreateShaded(SurfaceDebugView.Roughness, OutputMode.RawValue, "The perceptual roughness."),
-        CreateShaded(SurfaceDebugView.Metalness, OutputMode.RawValue, "The metalness."),
+        CreateShaded("Roughness", SurfaceDebugView.Roughness, OutputMode.RawValue, "The perceptual roughness."),
+        CreateShaded("Metalness", SurfaceDebugView.Metalness, OutputMode.RawValue, "The metalness."),
         CreateShaded(
+            "Occlusion",
             SurfaceDebugView.Occlusion,
             OutputMode.RawValue,
             "The occlusion of the light that does not come straight from a light: the least of the ambient occlusion and the material's."
         ),
         CreateShaded(
+            "IndirectDiffuse",
             SurfaceDebugView.IndirectDiffuse,
             null,
             "What a white diffuse surface reflects of the light that reaches it indirectly, in nits."
         ),
-        CreateShaded(SurfaceDebugView.Emissive, OutputMode.Display, "The light that each surface gives off."),
         CreateShaded(
+            "Emissive",
+            SurfaceDebugView.Emissive,
+            OutputMode.Display,
+            "The light that each surface gives off."
+        ),
+        CreateShaded(
+            "LightingOnly",
             SurfaceDebugView.LightingOnly,
             null,
             "All the light that a white, rough, non-metal surface reflects, in nits."
+        ),
+        CreateShaded(
+            "ProbeWeight",
+            SurfaceDebugView.ProbeWeight,
+            OutputMode.RawValue,
+            "The part of the specular light that the reflection probes give each surface, from 0 to 1."
         ),
         Motion,
         LayerCount,
     ];
 
     /// <summary>
+    /// The owner of the views, the first part of each key.
+    /// </summary>
+    private const string Owner = "DeferredRendering";
+
+    /// <summary>
     /// A view that the shading draws.
     /// </summary>
-    private static SurfaceDebugView CreateShaded(uint shaderView, OutputMode? mode, string summary) =>
-        new(summary, shaderView, mode);
+    private static SurfaceDebugView CreateShaded(string name, uint shaderView, OutputMode? mode, string summary) =>
+        new(Owner, name, summary, shaderView, mode);
 }

@@ -27,6 +27,9 @@ public sealed class App : Disposable
 
     private readonly Lock _mustFinishLock = new();
 
+    // The owner asks for a restart from its own thread, while the game thread can be making the next run's lifetime.
+    private readonly Lock _lifetimeLock = new();
+
     // True after Exit.
     private bool _isExitAsked;
 
@@ -106,7 +109,6 @@ public sealed class App : Disposable
                 return;
 
             field = value;
-            Terminal.IsHeadless = value;
             Restart();
         }
     }
@@ -171,13 +173,20 @@ public sealed class App : Disposable
     }
 
     // Ends the run. Magic then runs the project again from the start.
-    internal void Restart() => _lifetime.Cancel();
+    internal void Restart()
+    {
+        lock (_lifetimeLock)
+            _lifetime.Cancel();
+    }
 
     // Gives the next run a new Lifetime. It is already cancelled if the process exits.
     internal void Start()
     {
-        _lifetime.Dispose();
-        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
+        lock (_lifetimeLock)
+        {
+            _lifetime.Dispose();
+            _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
+        }
     }
 
     // After Exit: stops the wait for each open MustFinish past its time limit, with a warning. Then exits when none is

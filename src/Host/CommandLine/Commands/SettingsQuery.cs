@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Text.Json.Nodes;
 using Magic.Files;
 using Magic.Projects;
@@ -5,7 +6,7 @@ using Magic.Projects;
 namespace Magic.CommandLine.Commands;
 
 /// <summary>
-/// <c>query settings</c>: prints the settings of each gem, of a category or of one key.
+/// <c>query settings</c>: prints the settings of each gem, of a category and the categories under it, or of one key.
 /// </summary>
 /// <remarks>
 /// Each holds its key, its value as the settings file holds it (null when JSON cannot hold it), its summary, whether a
@@ -14,14 +15,7 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class SettingsQuery(Settings settings)
 {
-    [ConsoleQuery("settings", "Prints the settings, a category's or one, each with its value and summary")]
-    public JsonObject Describe(
-        [Argument(
-            "A setting's category, as View, or its key, as View.Resolution; all when left out",
-            Name = "category-or-key"
-        )]
-            string? named = null
-    )
+    public JsonObject Describe(string? named)
     {
         JsonArray rows = [];
         foreach (SettingProperty property in settings.All)
@@ -29,7 +23,7 @@ internal sealed class SettingsQuery(Settings settings)
             if (
                 named is not null
                 && !property.Key.Equals(named, StringComparison.OrdinalIgnoreCase)
-                && !property.Category.Equals(named, StringComparison.OrdinalIgnoreCase)
+                && !SettingPaths.IsIn(property.Category, named)
             )
             {
                 continue;
@@ -40,7 +34,6 @@ internal sealed class SettingsQuery(Settings settings)
                 {
                     ["key"] = property.Key,
                     ["value"] = Json.WriteNode(property.Value, property.Type) is { Ok: true } json ? json.Value : null,
-                    ["summary"] = property.Summary,
                     ["requiresRestart"] = property.RequiresRestart,
                     ["isReadOnly"] = property.IsReadOnly,
                     ["isSaved"] = property.IsSaved,
@@ -49,5 +42,25 @@ internal sealed class SettingsQuery(Settings settings)
         }
 
         return new() { ["settings"] = rows };
+    }
+
+    /// <summary>
+    /// <c>query settings</c>, which prints what <see cref="Describe"/> gives.
+    /// </summary>
+    internal ConsoleQuery Create()
+    {
+        Argument<string?> named = new("category-or-key")
+        {
+            Description = "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
+            Arity = ArgumentArity.ZeroOrOne,
+        };
+        return new ConsoleQuery(
+            "settings",
+            "Prints the settings, a category's or one, each with its value",
+            parsed => Describe(parsed.GetValue(named))
+        )
+        {
+            named,
+        };
     }
 }

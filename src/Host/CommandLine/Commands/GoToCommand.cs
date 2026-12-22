@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.CommandLine;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
@@ -16,10 +17,7 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 internal sealed class GoToCommand(App app, Assets assets, World world, Threads threads)
 {
-    [ConsoleCommand("go-to", "Goes to a position, domain, entity id or named place")]
-    public async Task GoToAsync(
-        [Argument("A position x y z, a domain, or a domain followed by x y z", Name = "place")] string[] place
-    )
+    public async Task GoToAsync(IProgress<LoadProgress> progress, string[] place)
     {
         if (!CommandLookups.IsProjectOpen(app, "go to in"))
             return;
@@ -46,7 +44,7 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
             && float.TryParse(place[3], CultureInfo.InvariantCulture, out float z)
         )
         {
-            await OpenDomainAsync(place[0]).ConfigureAwait(false);
+            await OpenDomainAsync(place[0], progress).ConfigureAwait(false);
             await threads.Enter(EngineThread.Game);
             MovePlayer(new Vector3(x, y, z));
 
@@ -55,7 +53,7 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
 
         if (place.Length == 1)
         {
-            if (await OpenDomainAsync(place[0]).ConfigureAwait(false))
+            if (await OpenDomainAsync(place[0], progress).ConfigureAwait(false))
                 return;
 
             await GoToEntityAsync(place[0]).ConfigureAwait(false);
@@ -64,6 +62,23 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
         }
 
         Log.Error("go-to takes x y z, a domain name or id, or a domain followed by x y z.");
+    }
+
+    /// <summary>
+    /// <c>go-to</c>, which runs <see cref="GoToAsync"/>.
+    /// </summary>
+    internal Command Create(IProgress<LoadProgress> progress)
+    {
+        Argument<string[]> place = new("place")
+        {
+            Description = "A position x y z, a domain, or a domain followed by x y z",
+            Arity = ArgumentArity.ZeroOrMore,
+            DefaultValueFactory = _ => [],
+        };
+        Command command = new("go-to", "Goes to a position, domain, entity id or named place") { place };
+        command.SetAction((parsed, cancel) => GoToAsync(progress, parsed.GetRequiredValue(place)));
+
+        return command;
     }
 
     private static string ToJson(Vector3 value) =>
@@ -75,13 +90,13 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
             $"{{\"x\":{value.X},\"y\":{value.Y},\"z\":{value.Z},\"w\":{value.W}}}"
         );
 
-    private async Task<bool> OpenDomainAsync(string name)
+    private async Task<bool> OpenDomainAsync(string name, IProgress<LoadProgress> progress)
     {
         AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, name);
         if (domain == AssetHandle<Domain>.None)
             return false;
 
-        Result opened = await world.OpenAsync(domain, Terminal.Progress, CancellationToken.None).ConfigureAwait(false);
+        Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
         if (!opened.Ok)
             Log.Error($"{name} did not open: {opened.Error}");
 

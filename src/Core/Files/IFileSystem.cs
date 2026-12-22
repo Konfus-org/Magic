@@ -82,14 +82,4 @@ public interface IFileSystem
     Result Delete(string path, bool recursive);
 
     Result Copy(string sourceFile, string destinationFile);
-
-    /// <summary>
-    /// Watches the directory tree under <paramref name="path"/> and calls <paramref name="touched"/> with the full path
-    /// of each changed file that matches <paramref name="filter"/>, until the watch is disposed.
-    /// </summary>
-    /// <remarks>
-    /// A change is a file that is made, written, deleted or renamed; a rename calls it with the old path and the new
-    /// one. <paramref name="touched"/> runs on a background thread.
-    /// </remarks>
-    Result<IDisposable> Watch(string path, string filter, Action<string> touched);
 }

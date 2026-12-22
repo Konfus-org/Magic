@@ -4,7 +4,6 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -20,7 +19,7 @@ namespace Magic.Terrain;
 /// picks each mesh's level from its distance. As a domain arrives, under the cover, the gem gives each entity its model
 /// and waits for the models to load.
 /// </remarks>
-public sealed class SectionLoader : Disposable, IGem, IHookIntoDomainLoading
+public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 {
     private readonly Assets _assets;
 

@@ -10,7 +10,6 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -37,7 +36,7 @@ namespace Magic.LevelsOfDetail;
 /// The step runs on the render thread, once a frame.
 /// </para>
 /// </remarks>
-public sealed class Renderer : Disposable, IGem, IRender<GpuWorld, MeshLods>, IExtraGeometry
+public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGeometry
 {
     private const int MinRowBytes = 1 << 20;
 

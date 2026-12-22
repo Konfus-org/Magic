@@ -28,11 +28,24 @@
                     -DSLANG_ENABLE_CUDA=OFF;-DSLANG_ENABLE_OPTIX=OFF"
     />
   </ItemGroup>
-  <ItemGroup>
-    <!-- The tag of the compiler that the build makes, which each version of the cache holds (ShaderCache.cs): a new
-         compiler makes each cached shader dirty. -->
-    <AssemblyMetadata Include="SlangTag" Value="@(NativeLibrary->'%(Tag)')" />
-  </ItemGroup>
+  <!-- The tag of the compiler that the build makes, which each version of the cache holds (ShaderCache.cs): a new
+       compiler makes each cached shader dirty. -->
+  <Target Name="WriteSlangTag" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <SlangTagFile>$(IntermediateOutputPath)SlangTag.g.cs</SlangTagFile>
+      <SlangTag>@(NativeLibrary->'%(Tag)')</SlangTag>
+    </PropertyGroup>
+    <WriteLinesToFile
+      File="$(SlangTagFile)"
+      Lines="namespace Magic.SlangShaderCompiler%3B;internal static class SlangTag { public const string Value = &quot;$(SlangTag)&quot;%3B }"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+    <ItemGroup>
+      <Compile Include="$(SlangTagFile)" />
+      <FileWrites Include="$(SlangTagFile)" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <!-- What the cache keys and versions are hashed with. -->
     <PackageReference Include="System.IO.Hashing" />

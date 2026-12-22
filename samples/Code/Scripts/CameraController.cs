@@ -1,10 +1,11 @@
 using System.Numerics;
-using Magic.CSharpScripting;
+using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Input;
 using Magic.Media;
 using Magic.Projects;
+using Magic.Scripting;
 using Magic.Worlds;
 
 namespace Magic.Samples.Code.Scripts;
@@ -16,9 +17,11 @@ namespace Magic.Samples.Code.Scripts;
 /// <remarks>
 /// W, A, S and D move the camera, and Left Shift moves it faster. Mouse motion with the right button down turns it.
 /// </remarks>
-public sealed class CameraController(Entity owner, World world, IInput input, Assets assets) : IBehavior
+public sealed class CameraController : IBehavior
 {
-    private AssetHandle<Script> _spin;
+    private Entity _owner;
+    private World? _world;
+    private IInput? _input;
 
     /// <summary>
     /// How fast the camera moves, in metres a second.
@@ -35,23 +38,43 @@ public sealed class CameraController(Entity owner, World world, IInput input, As
     /// </summary>
     public float DegreesPerPixel { get; set; } = 0.15f;
 
-    public void Start() => _spin = assets.Find<Script>("Samples/Code/Scripts/Spin.cs");
+    /// <summary>
+    /// The <see cref="Scripts.Spin"/> that the first input takes off the entity.
+    /// </summary>
+    [JsonInclude]
+    private AssetHandle<Script> Spin { get; set; }
+
+    public void Start(Entity owner, World world, Services services)
+    {
+        _owner = owner;
+        _world = world;
+        _input = services.Find<IInput>();
+        Spin = services.Get<Assets>().Find<Script>("Samples/Code/Scripts/Spin.cs");
+    }
 
     public void Update(in Frame frame)
     {
+        // Start gives the world before the first update.
+        if (_world is null)
+            return;
+
+        // A run with no input gem has nothing to steer the camera with.
+        if (_input is null)
+            return;
+
         // Right, up and forward, in the space of the camera.
-        Vector3 move = new(GetAxis(Control.KeyD, Control.KeyA), 0, GetAxis(Control.KeyW, Control.KeyS));
-        Vector2 look = input[Control.MouseRight].IsDown
-            ? new Vector2(input[Control.MouseMotionX].Value, input[Control.MouseMotionY].Value)
+        Vector3 move = new(GetAxis(_input, Control.KeyD, Control.KeyA), 0, GetAxis(_input, Control.KeyW, Control.KeyS));
+        Vector2 look = _input[Control.MouseRight].IsDown
+            ? new Vector2(_input[Control.MouseMotionX].Value, _input[Control.MouseMotionY].Value)
             : Vector2.Zero;
         if (move == Vector3.Zero && look == Vector2.Zero)
             return;
 
-        if (world.Get<ScriptContainer>(owner).Has(_spin))
-            world.Mutate<ScriptContainer>(owner).Remove(_spin);
+        if (_world.Get<ScriptContainer>(_owner).Has(Spin))
+            _world.Mutate<ScriptContainer>(_owner).Remove(Spin);
 
         // Yaw turns about the world's up, and pitch about the camera's own right, so the camera never rolls.
-        ref Transform transform = ref world.Mutate<Transform>(owner);
+        ref Transform transform = ref _world.Mutate<Transform>(_owner);
         float radiansPerPixel = DegreesPerPixel * MathF.PI / 180;
         Quaternion yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, look.X * radiansPerPixel);
         Quaternion pitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, look.Y * radiansPerPixel);
@@ -59,10 +82,10 @@ public sealed class CameraController(Entity owner, World world, IInput input, As
             Quaternion.Concatenate(Quaternion.Concatenate(pitch, transform.Rotation), yaw)
         );
 
-        float speed = MetresPerSec * (input[Control.KeyLeftShift].IsDown ? FastFactor : 1);
+        float speed = MetresPerSec * (_input[Control.KeyLeftShift].IsDown ? FastFactor : 1);
         transform.Position += Vector3.Transform(move, transform.Rotation) * speed * (float)frame.AppDeltaSec;
     }
 
-    private float GetAxis(Control positive, Control negative) =>
+    private static float GetAxis(IInput input, Control positive, Control negative) =>
         (input[positive].IsDown ? 1 : 0) - (input[negative].IsDown ? 1 : 0);
 }

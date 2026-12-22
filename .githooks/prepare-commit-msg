@@ -1,8 +1,8 @@
 #!/bin/sh
 # Starts the commit's subject with type: , the type from the branch's name, which the staged files override or fill in
-# (docs/skills/PROJECT.md, Commits). A subject that already starts with one, or marks a fixup, is left as it is. Git
-# runs it once core.hooksPath names this folder. It never refuses a commit; commit-msg refuses one whose subject still
-# lacks the prefix. The file types holds the types.
+# (tools/Agents/skills/PROJECT.md, Commits). A subject that already starts with one, or marks a fixup, is left as it
+# is. Git runs it once core.hooksPath names this folder. It never refuses a commit; commit-msg refuses one whose subject
+# still lacks the prefix. The file types holds the types.
 types=$(tr -d '\r\n' < "$(dirname "$0")/types")
 message=$1
 case $2 in merge|squash) exit 0 ;; esac

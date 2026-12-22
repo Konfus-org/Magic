@@ -89,6 +89,17 @@ public readonly record struct TextureLevel(int Width, int Height, int Offset, in
 /// </remarks>
 public sealed class Texture : IAsset<Texture>
 {
+    public static ImmutableArray<ImportSetting> ImportSettings { get; } =
+    [
+        new(nameof(Usage), TextureUsage.Color),
+        new(nameof(HasMipmaps), true),
+        new(nameof(IsCompressed), true),
+        new(nameof(Size), 0),
+        new(nameof(Filter), TextureFilter.Linear),
+        new(nameof(Wrap), TextureWrap.Repeat),
+        new(nameof(AlphaCutoff), 0f),
+    ];
+
     public required int Width { get; init; }
 
     public required int Height { get; init; }
@@ -105,39 +116,33 @@ public sealed class Texture : IAsset<Texture>
     /// <summary>
     /// What its pixels are, which picks <see cref="Format"/>'s colour space.
     /// </summary>
-    [AssetMeta]
     public TextureUsage Usage { get; set; } = TextureUsage.Color;
 
     /// <summary>
     /// Whether it has the mip chain, each level half the one above, down to one texel. Off for an image only ever shown
     /// at its size.
     /// </summary>
-    [AssetMeta]
     public bool HasMipmaps { get; set; } = true;
 
     /// <summary>
     /// Whether its levels are packed into blocks. Off for an image the CPU reads, such as a window's icon.
     /// </summary>
-    [AssetMeta]
     public bool IsCompressed { get; set; } = true;
 
     /// <summary>
     /// For an <c>.svg</c>: the width, in pixels, it is drawn at, its height kept in proportion; 0 is the size the file
     /// states.
     /// </summary>
-    [AssetMeta]
     public int Size { get; set; }
 
     /// <summary>
     /// How it is read between texels.
     /// </summary>
-    [AssetMeta]
     public TextureFilter Filter { get; set; } = TextureFilter.Linear;
 
     /// <summary>
     /// What is read past its edge.
     /// </summary>
-    [AssetMeta]
     public TextureWrap Wrap { get; set; } = TextureWrap.Repeat;
 
     /// <summary>
@@ -145,6 +150,5 @@ public sealed class Texture : IAsset<Texture>
     /// texture at or over the cutoff that the full size has, so that the cut-out does not thin out or fill in far
     /// away. 0 for none.
     /// </summary>
-    [AssetMeta]
     public float AlphaCutoff { get; set; }
 }

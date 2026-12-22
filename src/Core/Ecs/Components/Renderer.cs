@@ -23,6 +23,12 @@ public record struct Renderer : IComponent
     /// Whether it casts no shadow: it is drawn, but light goes through it, as through the shade of a lamp.
     /// </summary>
     public bool IsShadowless;
+
+    public readonly void AddHandles(ISet<ulong> ids)
+    {
+        Model.AddTo(ids);
+        Materials.AddHandles(ids);
+    }
 }
 
 /// <summary>
@@ -45,9 +51,6 @@ public struct MaterialSlots : IEquatable<MaterialSlots>
     /// <summary>
     /// Every slot as a list, where an empty slot has no handle.
     /// </summary>
-    /// <remarks>
-    /// Reflection cannot read an inline array, so it reads this list.
-    /// </remarks>
     public readonly ImmutableArray<MaterialInstance> All => [.. (ReadOnlySpan<MaterialInstance>)this];
 
     public static bool operator ==(MaterialSlots left, MaterialSlots right) => left.Equals(right);
@@ -70,5 +73,13 @@ public struct MaterialSlots : IEquatable<MaterialSlots>
         }
 
         return hash.ToHashCode();
+    }
+
+    internal readonly void AddHandles(ISet<ulong> ids)
+    {
+        foreach (MaterialInstance held in this)
+        {
+            held.AddHandles(ids);
+        }
     }
 }

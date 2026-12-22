@@ -16,8 +16,13 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class WorldQuery(Assets assets, World world)
 {
-    [ConsoleQuery("world", "Prints the world's domains and how many entities it holds")]
-    public JsonObject Describe()
+    /// <summary>
+    /// <c>query world</c>, which prints what <see cref="Describe"/> gives.
+    /// </summary>
+    internal ConsoleQuery Create() =>
+        new("world", "Prints the world's domains and how many entities it holds", _ => Describe());
+
+    private JsonObject Describe()
     {
         int entities = 0;
         foreach (EcsChunk chunk in world.Query())

@@ -1,7 +1,9 @@
 using System.Diagnostics.Metrics;
 using System.Linq;
+using System.Text;
 using System.Text.Json.Nodes;
 using Magic.CommandLine;
+using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Platform;
@@ -55,8 +57,11 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
 
     private readonly Gauge<int> _barrierCalls;
 
+    private bool _isRefusalReported;
+
     internal GraphicsApi(
         VulkanGraphicsSettings settings,
+        ValidationSettings validation,
         App app,
         Threads threads,
         IShaderCompiler compiler,
@@ -70,8 +75,8 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         _device = new VulkanDevice(
             drawn,
             settings.Gpu,
-            wantsValidation: settings.IsValidationOn || settings.IsSyncValidationOn,
-            wantsSyncValidation: settings.IsSyncValidationOn
+            wantsValidation: validation.Enabled || validation.Sync,
+            wantsSyncValidation: validation.Sync
         );
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads. It is tracked before the
@@ -206,6 +211,9 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         ThrowIfNotOnRender();
         VulkanFrame frame = _frames.Current;
 
+        // A frame that the GPU refuses can lose its number, so the number is taken now.
+        ulong serial = frame.Serial;
+
         // The frames before used the transient block too, so the frame's first use of it waits for all their work.
         Span<Recording> recordings = _recorder.Prepare(commands);
         if (_transients.Place(commands, frame.Index, recordings))
@@ -232,7 +240,10 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         else if (!WindowTarget.IsNone)
             _swapchain?.GiveUp();
 
-        _transients.DestroyUnasked(frame.Serial, frame.Trash);
+        if (!isSubmitted)
+            ReportRefused(serial, commands, recordings);
+
+        _transients.DestroyUnasked(serial, frame.Trash);
         _shaders.DestroyUnasked();
 
         // The next frame: what the GPU is done with finished, so a readback awaited completes whether or not anything
@@ -243,13 +254,29 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
     }
 
     /// <summary>
+    /// <c>query vram</c>, which prints what <see cref="DescribeMemory"/> gives.
+    /// </summary>
+    internal ConsoleQuery CreateVram() =>
+        new(
+            "vram",
+            "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
+            _ => DescribeMemory()
+        );
+
+    /// <summary>
+    /// <c>query gpu</c>, which prints what <see cref="Describe"/> gives.
+    /// </summary>
+    internal ConsoleQuery CreateGpu() =>
+        new(
+            "gpu",
+            "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates",
+            _ => Describe()
+        );
+
+    /// <summary>
     /// The GPU memory, as <c>query vram</c> prints it: the VRAM and the system RAM in the allocator's blocks, their
     /// count, the driver's usage and budget, the device memory, and the bytes of each resource by name, largest first.
     /// </summary>
-    [ConsoleQuery(
-        "vram",
-        "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource"
-    )]
     internal JsonObject DescribeMemory()
     {
         VulkanAllocator allocator = _resources.Allocator;
@@ -279,10 +306,6 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
     /// The GPU that draws, as <c>query gpu</c> prints it: the tags of the gem's meter, the device memory and whether
     /// the API validates, also for hazards between commands.
     /// </summary>
-    [ConsoleQuery(
-        "gpu",
-        "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates"
-    )]
     internal JsonObject Describe()
     {
         // A tag is named as an instrument is, and the answer keeps only what comes after the gem's part of the name.
@@ -300,10 +323,35 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         return described;
     }
 
+    /// <summary>
+    /// Logs the passes of the first frame that the GPU refused, one time: with the frames before it, which the GPU
+    /// still drew, they are where to look for the cause.
+    /// </summary>
+    private void ReportRefused(ulong serial, in GpuCommands commands, ReadOnlySpan<Recording> recordings)
+    {
+        if (_isRefusalReported)
+            return;
+
+        _isRefusalReported = true;
+        StringBuilder passes = new();
+        ReadOnlySpan<GpuPass> list = commands.Passes.Span;
+        for (int i = 0; i < list.Length; i++)
+        {
+            passes.Append(i == 0 ? string.Empty : ", ").Append(list[i].Name);
+            if (recordings[i] != Recording.Recorded)
+                passes.Append(" (").Append(recordings[i]).Append(')');
+        }
+
+        Log.Error(
+            $"Frame {serial}, the first that the GPU refused, had {list.Length} passes: {passes}. The GPU held the "
+                + $"{VulkanFrames.InFlight - 1} frames before it when it refused. It had {_transients.Describe()}."
+        );
+    }
+
     private void BeginFrame()
     {
         _frames.Begin();
-        WindowTarget = _swapchain?.Acquire(_frames.Current.Acquired, _settings.IsVSyncOn) ?? GpuTexture.None;
+        WindowTarget = _swapchain?.Acquire(_frames.Current.Acquired, _settings.VSync) ?? GpuTexture.None;
     }
 
     private void ThrowIfNotOnRender()

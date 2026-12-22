@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.Ecs;
@@ -10,7 +9,8 @@ namespace Magic.Ecs;
 /// </summary>
 /// <remarks>
 /// The JSON is <c>{ "type": "Transform", "values": { "position": { "x": 0, "y": 1, "z": 0 } } }</c>. The read finds the
-/// type in the loaded code, so the JSON outlives the code that wrote it. A type that no code declares fails the read.
+/// type among the declared components, so the JSON outlives the code that wrote it. A type that no gem declares fails
+/// the read.
 /// </remarks>
 internal sealed class ComponentJsonConverter : JsonConverter<IComponent>
 {
@@ -30,11 +30,11 @@ internal sealed class ComponentJsonConverter : JsonConverter<IComponent>
             );
         }
 
-        Result<Type> type = Assemblies.Get<IComponent>(name);
-        if (!type.Ok)
-            throw new JsonException(type.Error);
+        Result<ComponentDefinition> declared = ComponentDefinitions.Find(name);
+        if (!declared.Ok)
+            throw new JsonException(declared.Error);
 
-        return values.Deserialize(type.Value, options) as IComponent
+        return values.Deserialize(declared.Value.Type, options) as IComponent
             ?? throw new JsonException($"{name}'s values are null.");
     }
 

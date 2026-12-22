@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.CommandLine;
 using System.IO;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -20,42 +21,54 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
 {
-    [ConsoleCommand(
-        "import",
-        "Copies a file into the project as an asset, and prints the id, the path and the type of the asset"
-    )]
-    public Task ImportAsync(
-        [Argument(
-            "The file to copy into the project; one that the project holds already gets its .meta where it stands"
-        )]
-            string file,
-        [Argument("The folder under the project that takes it, as Textures; the project's folder when left out")]
-            string? folder = null,
-        [Option(
-            "--replace",
-            "Write over the asset of that name in the folder, which keeps its .meta and so its id; without it, a file of that name stops the import"
-        )]
-            bool replace = false,
-        [Option(
-            "--meta",
-            "The import settings that the new asset's .meta sets, as the JSON of that .meta, as {\"usage\": \"mask\"} for a texture of data; a file that is an asset already keeps the .meta it has, and this stops the import"
-        )]
-            string? meta = null
-    )
+    /// <summary>
+    /// <c>import</c>, which runs <see cref="ImportAsync"/>.
+    /// </summary>
+    internal Command Create(IProgress<LoadProgress> progress)
     {
-        Result<JsonObject> settings = Settings(meta);
-        if (!settings.Ok)
+        Argument<string> file = new("file")
         {
-            Log.Error($"{file} was not imported: {settings.Error}");
+            Description =
+                "The file to copy into the project; one that the project holds already gets its .meta where it stands",
+        };
+        Argument<string?> folder = new("folder")
+        {
+            Description = "The folder under the project that takes it, as Textures; the project's folder when left out",
+            Arity = ArgumentArity.ZeroOrOne,
+        };
+        Option<bool> replace = new("--replace")
+        {
+            Description =
+                "Write over the asset of that name in the folder, which keeps its .meta and so its id; without it, a file of that name stops the import",
+            DefaultValueFactory = _ => false,
+        };
+        Option<string?> meta = new("--meta")
+        {
+            Description =
+                "The import settings that the new asset's .meta sets, as the JSON of that .meta, as {\"usage\": \"mask\"} for a texture of data; a file that is an asset already keeps the .meta it has, and this stops the import",
+        };
+        Command command = new(
+            "import",
+            "Copies a file into the project as an asset, and prints the id, the path and the type of the asset"
+        )
+        {
+            file,
+            folder,
+            replace,
+            meta,
+        };
+        command.SetAction(
+            (parsed, cancel) =>
+                ImportAsync(
+                    progress,
+                    parsed.GetRequiredValue(file),
+                    parsed.GetValue(folder),
+                    parsed.GetRequiredValue(replace),
+                    parsed.GetValue(meta)
+                )
+        );
 
-            return Task.CompletedTask;
-        }
-
-        Result<IndexedFile> made =
-            InProject(file) is { } held ? assets.CreateSidecar(held, settings.Value)
-            : replace ? Replace(file, folder, settings.Value)
-            : Add(file, folder, settings.Value);
-        return LoadAssetAsync(file, made);
+        return command;
     }
 
     // The import settings that --meta names, and nothing to set when it names none.
@@ -69,8 +82,25 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
         return read.Ok ? read : Result.Failure($"--meta is no JSON object: {read.Error}");
     }
 
+    private Task ImportAsync(IProgress<LoadProgress> progress, string file, string? folder, bool replace, string? meta)
+    {
+        Result<JsonObject> settings = Settings(meta);
+        if (!settings.Ok)
+        {
+            Log.Error($"{file} was not imported: {settings.Error}");
+
+            return Task.CompletedTask;
+        }
+
+        Result<IndexedFile> made =
+            InProject(file) is { } held ? assets.CreateSidecar(held, settings.Value)
+            : replace ? Replace(file, folder, settings.Value)
+            : Add(file, folder, settings.Value);
+        return LoadAssetAsync(file, made, progress);
+    }
+
     // Loads the asset that one of the two writes made, or says why it made none.
-    private Task LoadAssetAsync(string file, Result<IndexedFile> made)
+    private Task LoadAssetAsync(string file, Result<IndexedFile> made, IProgress<LoadProgress> progress)
     {
         if (!made.Ok)
         {
@@ -79,7 +109,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
             return Task.CompletedTask;
         }
 
-        return LoadAssetAsync(made.Value);
+        return LoadAssetAsync(made.Value, progress);
     }
 
     // The file as it stands in the project, which gets its .meta there: nothing is copied, and the asset keeps the
@@ -169,10 +199,10 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets)
         return copied.Ok ? Result.Success() : Result.Failure($"{copy} was not written: {copied.Error}");
     }
 
-    private async Task LoadAssetAsync(IndexedFile made)
+    private async Task LoadAssetAsync(IndexedFile made, IProgress<LoadProgress> progress)
     {
         Result<ImmutableArray<ulong>> loaded = await assets
-            .BakeAsync(made.Path, Terminal.Progress, app.Lifetime)
+            .BakeAsync(made.Path, progress, app.Lifetime)
             .ConfigureAwait(false);
         if (!loaded.Ok)
             Log.Error($"{made.Path} was imported, but did not load: {loaded.Error}");

@@ -1,7 +1,6 @@
-using Magic.CommandLine;
+using System.CommandLine;
 using Magic.Debugging;
 using Magic.Files;
-using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -17,7 +16,7 @@ namespace Magic.SaveFiles;
 /// and a <c>load</c> reads its file after the last save is written, so <c>save a</c> then <c>load a</c> in two lines
 /// loads what the first saved.
 /// </remarks>
-public sealed class EntryPoint(App app, World world, IFileSystem files) : IGem
+public sealed class EntryPoint(App app, World world, IFileSystem files, IProgress<LoadProgress> progress)
 {
     /// <summary>
     /// The write of the last save, which a load waits for. Game thread.
@@ -26,8 +25,37 @@ public sealed class EntryPoint(App app, World world, IFileSystem files) : IGem
 
     public SaveSerializer SaveSerializer { get; } = new();
 
-    [ConsoleCommand("save", "Saves the game as Magic/<project>/Saves/<name>.save in the user's local application data")]
-    public async Task SaveAsync([Argument("The save's name")] string name)
+    /// <summary>
+    /// <c>save</c>, which runs <see cref="SaveAsync"/>.
+    /// </summary>
+    internal Command CreateSave()
+    {
+        Argument<string> name = new("name") { Description = "The save's name" };
+        Command command = new(
+            "save",
+            "Saves the game as Magic/<project>/Saves/<name>.save in the user's local application data"
+        )
+        {
+            name,
+        };
+        command.SetAction((parsed, cancel) => SaveAsync(parsed.GetRequiredValue(name)));
+
+        return command;
+    }
+
+    /// <summary>
+    /// <c>load</c>, which runs <see cref="LoadAsync"/>.
+    /// </summary>
+    internal Command CreateLoad()
+    {
+        Argument<string> name = new("name") { Description = "The save's name" };
+        Command command = new("load", "Puts the game back as the save named <name> holds it") { name };
+        command.SetAction((parsed, cancel) => LoadAsync(parsed.GetRequiredValue(name)));
+
+        return command;
+    }
+
+    private async Task SaveAsync(string name)
     {
         if (!TryGetPath(name, "save", out string path))
             return;
@@ -41,13 +69,12 @@ public sealed class EntryPoint(App app, World world, IFileSystem files) : IGem
             Log.Error($"The game was not saved as {name}: {saved.Error}");
     }
 
-    [ConsoleCommand("load", "Puts the game back as the save named <name> holds it")]
-    public async Task LoadAsync([Argument("The save's name")] string name)
+    private async Task LoadAsync(string name)
     {
         if (!TryGetPath(name, "load", out string path))
             return;
 
-        Result loaded = await ReadAsync(path).ConfigureAwait(false);
+        Result loaded = await ReadAsync(path, progress).ConfigureAwait(false);
         if (!loaded.Ok)
             Log.Error($"The save {name} was not loaded: {loaded.Error}");
     }
@@ -61,13 +88,13 @@ public sealed class EntryPoint(App app, World world, IFileSystem files) : IGem
             : Result.Failure(bytes.Error);
     }
 
-    private async Task<Result> ReadAsync(string path)
+    private async Task<Result> ReadAsync(string path, IProgress<LoadProgress> progress)
     {
         await _lastWrite.ConfigureAwait(false);
         Result<byte[]> bytes = await files.ReadBytesAsync(path, CancellationToken.None).ConfigureAwait(false);
 
         return bytes.Ok
-            ? await world.RestoreAsync(bytes.Value, Terminal.Progress, CancellationToken.None).ConfigureAwait(false)
+            ? await world.RestoreAsync(bytes.Value, progress, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
     }
 

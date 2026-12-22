@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using System.Drawing;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,25 +13,41 @@ namespace Magic.Files;
 /// The one JSON dialect for each file that the engine reads, which fails loudly on a misspelt or broken file.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Keys are camelCase and match exactly. Enums are their names in snake_case (<c>"clamp"</c>, <c>"masked"</c>).
 /// Comments and trailing commas are allowed. Public fields are read as properties are. A property with no setter is
 /// left out when it is written. A float that is infinite or not a number is written and read as <c>"Infinity"</c>,
 /// <c>"-Infinity"</c> or <c>"NaN"</c>. It refuses a key that the type does not have, a null where the type allows none,
 /// and a missing required constructor parameter. Safe from any thread.
+/// </para>
+/// <para>
+/// It reads and writes only the types of the JSON contexts that .NET generates: Core's, and the one of each gem that
+/// runs (<see cref="Projects.GemBuilder.Json"/>). A type of no context fails, as no type is read by reflection.
+/// </para>
 /// </remarks>
 public static class Json
 {
+    private static readonly Lock _gate = new();
+
+    // Core's first, then each gem's in the order that the gems registered.
+    private static ImmutableArray<JsonSerializerContext> _contexts = [CoreJson.Default];
+
+    // Made again each time a context comes or goes, as the options keep the contract of each type that they read. So
+    // no options outlive the load context of a gem.
+    private static volatile Dialect _dialect = new(_contexts);
+
     /// <summary>
-    /// The dialect, for .NET's serializer itself: <c>JsonSerializer.Deserialize&lt;T&gt;(json, Json.Options)</c>. It
-    /// cannot be changed.
+    /// The dialect, for .NET's serializer itself: <c>JsonSerializer.Deserialize(json, Json.Options.GetTypeInfo(type))</c>.
     /// </summary>
-    public static JsonSerializerOptions Options { get; } = CreateDialect();
+    /// <remarks>
+    /// It cannot be changed, and it is a new instance when a gem starts or ends, so get it for each use.
+    /// </remarks>
+    public static JsonSerializerOptions Options => _dialect.Options;
 
     // For a file that a person reads and edits.
-    internal static JsonSerializerOptions Indented { get; } = CreateIndented();
+    internal static JsonSerializerOptions Indented => _dialect.Indented;
 
-    // Made from Options, so it must stay after Options.
-    private static JsonSerializerOptions WithoutDefaults { get; } = CreateWithoutDefaults();
+    private static JsonSerializerOptions WithoutDefaults => _dialect.WithoutDefaults;
 
     /// <summary>
     /// Reads <paramref name="utf8"/> in the dialect. It skips a byte order mark, which some editors on Windows write.
@@ -42,7 +60,7 @@ public static class Json
 
         try
         {
-            return ToResult(JsonSerializer.Deserialize<T>(utf8, Options));
+            return ToResult(JsonSerializer.Deserialize(utf8, Options.GetTypeInfo<T>()));
         }
         catch (Exception ex) when (ex is NotSupportedException or JsonException)
         {
@@ -54,7 +72,7 @@ public static class Json
     {
         try
         {
-            return ToResult(json.Deserialize(type, Options));
+            return ToResult(json.Deserialize(Options.GetTypeInfo(type)));
         }
         catch (Exception ex) when (ex is NotSupportedException or JsonException)
         {
@@ -90,11 +108,49 @@ public static class Json
     public static Result<JsonElement> Write(object value, Type type, bool includesDefaults) =>
         Write(value, type, includesDefaults ? Options : WithoutDefaults);
 
+    /// <summary>
+    /// The contract of <paramref name="type"/> with each member by its name in C#, for code that reads and writes the
+    /// members of a value by name, such as the settings store, the console and a script's save. It fails for a type of
+    /// no context.
+    /// </summary>
+    public static Result<JsonTypeInfo> FindContract(Type type)
+    {
+        try
+        {
+            return Result.Success(_dialect.Members.GetTypeInfo(type));
+        }
+        catch (NotSupportedException ex)
+        {
+            return Result.Failure(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Reads and writes the types of <paramref name="context"/> until the subscription ends.
+    /// </summary>
+    internal static Subscription Register(JsonSerializerContext context)
+    {
+        lock (_gate)
+        {
+            _contexts = _contexts.Add(context);
+            _dialect = new Dialect(_contexts);
+        }
+
+        return new Subscription(() =>
+        {
+            lock (_gate)
+            {
+                _contexts = _contexts.Remove(context);
+                _dialect = new Dialect(_contexts);
+            }
+        });
+    }
+
     private static Result<JsonElement> Write(object? value, Type type, JsonSerializerOptions options)
     {
         try
         {
-            return Result.Success(JsonSerializer.SerializeToElement(value, type, options));
+            return Result.Success(JsonSerializer.SerializeToElement(value, options.GetTypeInfo(type)));
         }
         catch (Exception ex)
             when (ex is ArgumentException or InvalidOperationException or NotSupportedException or JsonException)
@@ -103,49 +159,10 @@ public static class Json
         }
     }
 
-    private static JsonSerializerOptions CreateDialect()
-    {
-        JsonSerializerOptions options = new()
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            ReadCommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true,
-            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-            RespectNullableAnnotations = true,
-            RespectRequiredConstructorParameters = true,
-            IncludeFields = true,
-            IgnoreReadOnlyProperties = true,
-            NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
-            Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
-        };
-        options.MakeReadOnly(populateMissingResolver: true);
-
-        return options;
-    }
-
-    private static JsonSerializerOptions CreateIndented()
-    {
-        JsonSerializerOptions options = new(Options) { WriteIndented = true };
-        options.MakeReadOnly();
-
-        return options;
-    }
-
-    private static JsonSerializerOptions CreateWithoutDefaults()
-    {
-        JsonSerializerOptions options = new(Options)
-        {
-            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { LeaveOutDefaults } },
-        };
-        options.MakeReadOnly();
-
-        return options;
-    }
-
     // Makes a new instance at each write and keeps none, so the load context of a gem unloads with its types.
     private static void LeaveOutDefaults(JsonTypeInfo described)
     {
-        if (described.Kind != JsonTypeInfoKind.Object)
+        if (described.Kind != JsonTypeInfoKind.Object || described.CreateObject is not { } create)
             return;
 
         foreach (JsonPropertyInfo member in described.Properties)
@@ -155,23 +172,85 @@ public static class Json
             if (member.Get is not { } read || member.Set is null || member.IsRequired)
                 continue;
 
-            member.ShouldSerialize = (_, held) =>
-                !(
-                    described.Type.CreateDefault() is { Ok: true } fresh
-                    && IsSame(held, read(fresh.Value), member.PropertyType)
-                );
+            member.ShouldSerialize = (_, held) => !IsSame(held, read(create()), member.PropertyType);
         }
     }
 
     // Also compares the JSON, for a type that does not compare its own values, such as a list.
-    private static bool IsSame(object? held, object? other, Type type) =>
-        Equals(held, other)
-        || JsonNode.DeepEquals(
-            JsonSerializer.SerializeToNode(held, type, Options),
-            JsonSerializer.SerializeToNode(other, type, Options)
+    private static bool IsSame(object? held, object? other, Type type)
+    {
+        if (Equals(held, other))
+            return true;
+
+        JsonTypeInfo contract = Options.GetTypeInfo(type);
+
+        return JsonNode.DeepEquals(
+            JsonSerializer.SerializeToNode(held, contract),
+            JsonSerializer.SerializeToNode(other, contract)
         );
+    }
 
     // JSON's null is no value.
     private static Result<T> ToResult<T>(T? value) =>
         value is null ? Result.Failure("it is null.") : Result.Success(value);
+
+    /// <summary>
+    /// The options of the dialect over one list of contexts.
+    /// </summary>
+    private sealed class Dialect
+    {
+        public Dialect(ImmutableArray<JsonSerializerContext> contexts)
+        {
+            Options = new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                ReadCommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+                RespectNullableAnnotations = true,
+                RespectRequiredConstructorParameters = true,
+                IncludeFields = true,
+                IgnoreReadOnlyProperties = true,
+                NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+                Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
+                TypeInfoResolver = JsonTypeInfoResolver.Combine([.. contexts]).WithAddedModifier(OrderAsDeclared),
+            };
+            Options.MakeReadOnly();
+
+            Indented = new JsonSerializerOptions(Options) { WriteIndented = true };
+            Indented.MakeReadOnly();
+
+            WithoutDefaults = new JsonSerializerOptions(Options)
+            {
+                TypeInfoResolver = Options.TypeInfoResolver.WithAddedModifier(LeaveOutDefaults),
+            };
+            WithoutDefaults.MakeReadOnly();
+
+            Members = new JsonSerializerOptions(Options) { PropertyNamingPolicy = null };
+            Members.MakeReadOnly();
+        }
+
+        public JsonSerializerOptions Options { get; }
+
+        public JsonSerializerOptions Indented { get; }
+
+        public JsonSerializerOptions WithoutDefaults { get; }
+
+        public JsonSerializerOptions Members { get; }
+
+        // The generator lists the properties of a type from a compiled library by name, not in the order that the type
+        // declares them, so a size has its height first. The console reads and writes the parts of a value in contract
+        // order, as "2560 1440" for a width and a height.
+        private static void OrderAsDeclared(JsonTypeInfo contract)
+        {
+            if (contract.Type != typeof(Size) && contract.Type != typeof(SizeF))
+                return;
+
+            foreach (JsonPropertyInfo member in contract.Properties)
+            {
+                if (string.Equals(member.Name, nameof(Size.Width), StringComparison.OrdinalIgnoreCase))
+                    member.Order = -1;
+            }
+        }
+    }
 }

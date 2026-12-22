@@ -19,7 +19,10 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Magic's own: no gem compiles against them or inherits them. The host carries them. -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" PrivateAssets="all" />
     <PackageReference Include="System.IO.Hashing" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The gems build their console commands with it, so it flows to them. -->
+    <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 </Project>

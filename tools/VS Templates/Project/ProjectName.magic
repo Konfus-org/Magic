@@ -1,1 +1,1 @@
-{ "name": "ProjectName", "gems": [] }
+{ "name": "ProjectName", "gems": ["ArchEcs", "CSharpScripting"] }

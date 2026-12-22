@@ -1,8 +1,8 @@
 # The second check of the merge guard: a git merge in the main checkout needs the qa subagent's last verdict on the
-# merged branch to be PASS, unless the branch is Small (docs/skills/PROJECT.md, QA size).
+# merged branch to be PASS, unless the branch is Small (tools/Agents/skills/PROJECT.md, QA size).
 # tools/Scripts/AgentTaskComplete.ps1 -Hook finds the main checkout and the branch in the command, checks the stamp and
 # then runs this script in the same process
-# (docs/skills/PROJECT.md, Branches and Merges).
+# (tools/Agents/skills/PROJECT.md, Branches and Merges).
 # Exits 2 with the reason on stderr to refuse, which the agent is shown.
 param(
     [Parameter(Mandatory)] [string] $Top,

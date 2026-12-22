@@ -225,6 +225,13 @@ internal sealed class VulkanTransients(
         }
     }
 
+    /// <summary>
+    /// The state of the transient textures, as one sentence for a log: how many there are, how many the last frame
+    /// placed, and the size of the block that they share.
+    /// </summary>
+    public string Describe() =>
+        $"{_named.Count} transient textures, {_placed.Count} placed in a block of {_block?.Bytes ?? 0} bytes";
+
     // Not tracked: the textures are the heap's, and the device is idle by now.
     protected override void OnDispose()
     {

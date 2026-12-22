@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/ProbeReflections/ProbeReflections.dll when a project lists ProbeReflections. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>Reflection probes: a cube of light and a cube of distance drawn from each Reflection, one face a frame. The smooth surfaces within a probe's radius that it sees reflect its light in place of the room light fill. A probe costs nothing while no view sees it.</Description>
+    <Description>Reflection probes: a cube of light drawn from each Reflection, one face a frame. The surfaces inside a probe's box reflect its light in place of the room light fill. A probe costs nothing while no view sees it.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->

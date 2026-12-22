@@ -3,23 +3,22 @@ using System.Diagnostics.CodeAnalysis;
 namespace Magic.Projects;
 
 /// <summary>
-/// The settings of a gem: a <c>sealed class</c> of settable properties with a
-/// <see cref="System.ComponentModel.CategoryAttribute"/>, each with its default and a doc comment. Or a part that the
-/// gem makes, such as the window, whose properties the console reads and sets.
+/// The settings of a gem: a <c>sealed class</c> of settable properties, each with its default and a doc comment. Or a
+/// part that the gem makes, such as the window, whose properties the console reads and sets.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Write each doc comment in plain text, because <see cref="Settings"/> lists the property with it. A property can
-/// have a category of its own, and a <see cref="RequireRestartAttribute"/> when the gem reads it only when the gem is
-/// made.
+/// The gem names the type in its <c>Register</c>, with the <see cref="SettingsKeys"/> that say the category of its
+/// keys, the properties that require a restart and those that are not saved. The type is in the JSON context of its
+/// assembly, as the store reads its properties from the contract.
 /// </para>
 /// <para>
-/// The <c>EntryPoint</c> of the gem takes the settings in its constructor, with the defaults and the changes from
-/// earlier runs. It exports them as a public property, and gives them to the parts that read them.
+/// The <c>Create</c> of the gem takes the settings from the services, with the defaults and the changes from earlier
+/// runs, and gives them to the parts that read them.
 /// </para>
 /// <para>
-/// A part that the gem makes itself, a class with no public constructor that takes nothing or an interface of the
-/// part, is only listed: the category can be on the interface. Its properties with no public setter are read-only.
+/// A part that the gem makes itself and names with <c>Settings(get, keys)</c>, such as the window, is only listed: the
+/// gem names the interface whose properties the console reaches. Its properties with no public setter are read-only.
 /// None of its values is saved. When the run restarts, the part gets the values that the last run left, after the
 /// constructor of its gem, so read them in a hook.
 /// </para>

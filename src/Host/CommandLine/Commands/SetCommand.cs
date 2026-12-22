@@ -1,3 +1,4 @@
+using System.CommandLine;
 using Magic.Debugging;
 using Magic.Media;
 using Magic.Media.Pipeline;
@@ -25,22 +26,39 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
     /// </summary>
     private readonly Dictionary<ulong, object> _changed = [];
 
-    [ConsoleCommand(
-        "set",
-        "Sets a setting, as View.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Materials/Carpet.mat.params.color then its JSON in single quotes"
-    )]
-    public async Task SetAsync(
-        [Argument(
-            "A setting's key, as View.Resolution, then its members; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members",
-            Name = "setting"
-        )]
-            string what,
-        [Argument(
-            "The value in JSON, in single quotes so that it keeps its double quotes, or one per field, as 1 2 3 for a position",
-            Name = "value"
-        )]
-            string[] values
-    )
+    /// <summary>
+    /// <c>set</c>, which runs <see cref="SetAsync"/>.
+    /// </summary>
+    internal Command Create(IProgress<LoadProgress> progress)
+    {
+        Argument<string> what = new("setting")
+        {
+            Description =
+                "A setting's key, as Rendering.Resolution, then its members; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members",
+        };
+        Argument<string[]> values = new("value")
+        {
+            Description =
+                "The value in JSON, in single quotes so that it keeps its double quotes, or one per field, as 1 2 3 for a position",
+            Arity = ArgumentArity.ZeroOrMore,
+            DefaultValueFactory = _ => [],
+        };
+        Command command = new(
+            "set",
+            "Sets a setting, as Rendering.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Materials/Carpet.mat.params.color then its JSON in single quotes"
+        )
+        {
+            what,
+            values,
+        };
+        command.SetAction(
+            (parsed, cancel) => SetAsync(progress, parsed.GetRequiredValue(what), parsed.GetRequiredValue(values))
+        );
+
+        return command;
+    }
+
+    private async Task SetAsync(IProgress<LoadProgress> progress, string what, string[] values)
     {
         // A setting for its key, or a member of its value: the words read as the type it is declared as.
         if (SettingPaths.Find(settings, what) is { } found)
@@ -71,7 +89,7 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
         // Else a value of the asset that the path names before its members.
         if (CommandLookups.FindAssetPath(assets, what) is { } asset)
         {
-            await SetAssetAsync(asset, values).ConfigureAwait(false);
+            await SetAssetAsync(asset, values, progress).ConfigureAwait(false);
 
             return;
         }
@@ -80,11 +98,13 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
     }
 
     // Loads the asset, then writes the values into it on the game thread, where an asset is changed.
-    private async Task SetAssetAsync((IndexedFile Asset, string[] Members) asset, string[] values)
+    private async Task SetAssetAsync(
+        (IndexedFile Asset, string[] Members) asset,
+        string[] values,
+        IProgress<LoadProgress> progress
+    )
     {
-        Result<object> loaded = await assets
-            .LoadAsync(asset.Asset.Id, Terminal.Progress, app.Lifetime)
-            .ConfigureAwait(false);
+        Result<object> loaded = await assets.LoadAsync(asset.Asset.Id, progress, app.Lifetime).ConfigureAwait(false);
         await threads.Enter(EngineThread.Game);
 
         string path = $"{asset.Asset.Path}.{string.Join('.', asset.Members)}";

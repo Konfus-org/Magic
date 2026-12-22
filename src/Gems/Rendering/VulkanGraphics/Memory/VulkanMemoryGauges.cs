@@ -8,7 +8,6 @@ namespace Magic.VulkanGraphics.Memory;
 /// </summary>
 internal sealed class VulkanMemoryGauges(Meter meter)
 {
-    // Only the VRAM gauge ends in memory.usage, so the stats window counts no other as the GPU's memory.
     private readonly Gauge<long> _usage = meter.CreateGauge<long>(
         "magic.gems.vulkan_graphics.gpu.memory.usage",
         "By",

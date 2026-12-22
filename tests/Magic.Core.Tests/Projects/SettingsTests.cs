@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Drawing;
 using System.Text.Json.Serialization;
 using Magic.Files;
@@ -12,22 +11,31 @@ namespace Magic.Tests.Projects;
 /// A gem's settings set by key: the gem runs by them, changed in place, and the gem made again, as after a rebuild,
 /// starts with them. Text that is no value, a read-only property and a runtime-only property are kept out.
 /// </summary>
-public sealed class SettingsTests
+public sealed partial class SettingsTests
 {
+    private static readonly SettingsKeys _drawKeys = new("Rendering")
+    {
+        Restart = [nameof(DrawSettings.Samples)],
+        NotSaved = [nameof(DrawSettings.IsWireframe)],
+    };
+
+    // The store reads the members of the test's settings from their JSON contracts.
+    static SettingsTests() => Json.Register(SettingsTestsJson.Default);
+
     [Fact]
     public void SetByKeyHoldsAcrossARegistration()
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
         EntryPoint first = new(new DrawSettings());
-        Subscription registered = settings.Register(first.Settings);
+        Subscription registered = settings.Register(first.Settings, _drawKeys);
 
         Assert.True(settings.Set("Rendering.Resolution", ["2560", "1440"]).Ok);
         Assert.Equal(new Size(2560, 1440), first.Settings.Resolution);
 
         registered.Dispose();
-        EntryPoint second = new(settings.Get<DrawSettings>());
-        settings.Register(second.Settings).Dispose();
+        EntryPoint second = new(settings.Get<DrawSettings>(_drawKeys));
+        settings.Register(second.Settings, _drawKeys).Dispose();
 
         Assert.Equal(new Size(2560, 1440), second.Settings.Resolution);
     }
@@ -37,13 +45,13 @@ public sealed class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        EntryPoint gem = new(settings.Get<DrawSettings>());
-        using Subscription registered = settings.Register(gem.Settings);
+        EntryPoint gem = new(settings.Get<DrawSettings>(_drawKeys));
+        using Subscription registered = settings.Register(gem.Settings, _drawKeys);
 
         Assert.True(settings.Set("Rendering.Resolution", ["1280", "720"]).Ok);
 
         Assert.Equal(new Size(1280, 720), gem.Settings.Resolution);
-        Assert.Same(gem.Settings, settings.Get<DrawSettings>());
+        Assert.Same(gem.Settings, settings.Get<DrawSettings>(_drawKeys));
     }
 
     [Fact]
@@ -54,7 +62,7 @@ public sealed class SettingsTests
 
         settings.Configure("Rendering.Resolution", "1280 720");
 
-        Assert.Equal(new Size(1280, 720), settings.Get<DrawSettings>().Resolution);
+        Assert.Equal(new Size(1280, 720), settings.Get<DrawSettings>(_drawKeys).Resolution);
     }
 
     [Fact]
@@ -62,8 +70,8 @@ public sealed class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        EntryPoint gem = new(settings.Get<DrawSettings>());
-        using Subscription registered = settings.Register(gem.Settings);
+        EntryPoint gem = new(settings.Get<DrawSettings>(_drawKeys));
+        using Subscription registered = settings.Register(gem.Settings, _drawKeys);
 
         Result set = settings.Set("Rendering.Resolution", ["wide"]);
 
@@ -76,7 +84,7 @@ public sealed class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        using Subscription registered = settings.Register(new Clock(3));
+        using Subscription registered = settings.Register(new Clock(3), new SettingsKeys("Clock"));
 
         Result set = settings.Set("Clock.Hour", ["4"]);
 
@@ -88,7 +96,7 @@ public sealed class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        using Subscription registered = settings.Register(settings.Get<DrawSettings>());
+        using Subscription registered = settings.Register(settings.Get<DrawSettings>(_drawKeys), _drawKeys);
 
         Assert.True(settings.Set("Rendering.Samples", ["8"]).Ok);
 
@@ -105,13 +113,13 @@ public sealed class SettingsTests
         try
         {
             Settings saving = new(app, files);
-            using Subscription registered = saving.Register(saving.Get<DrawSettings>());
+            using Subscription registered = saving.Register(saving.Get<DrawSettings>(_drawKeys), _drawKeys);
             Assert.True(saving.Set("Rendering.Resolution", ["1280", "720"]).Ok);
             Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
 
             Settings opening = new(app, files);
 
-            Assert.Equal(new Size(1280, 720), opening.Get<DrawSettings>().Resolution);
+            Assert.Equal(new Size(1280, 720), opening.Get<DrawSettings>(_drawKeys).Resolution);
         }
         finally
         {
@@ -128,13 +136,13 @@ public sealed class SettingsTests
         try
         {
             Settings saving = new(app, files);
-            using Subscription registered = saving.Register(saving.Get<DrawSettings>());
+            using Subscription registered = saving.Register(saving.Get<DrawSettings>(_drawKeys), _drawKeys);
             Assert.True(saving.Set("Rendering.IsWireframe", ["true"]).Ok);
             Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
 
             Settings opening = new(app, files);
 
-            Assert.False(opening.Get<DrawSettings>().IsWireframe);
+            Assert.False(opening.Get<DrawSettings>(_drawKeys).IsWireframe);
         }
         finally
         {
@@ -157,22 +165,18 @@ public sealed class SettingsTests
         };
     }
 
-    [Category("Rendering")]
     private sealed class DrawSettings : ISettings
     {
         public Size Resolution { get; set; } = new(1920, 1080);
 
-        [RequireRestart]
         public int Samples { get; set; } = 4;
 
-        [JsonIgnore]
         public bool IsWireframe { get; set; }
     }
 
     /// <summary>
     /// A part that its gem makes, with a value that only the gem sets.
     /// </summary>
-    [Category("Clock")]
     private sealed class Clock(int hour) : ISettings
     {
         public int Hour { get; } = hour;
@@ -182,4 +186,9 @@ public sealed class SettingsTests
     {
         public DrawSettings Settings { get; } = settings;
     }
+
+    [JsonSourceGenerationOptions(IncludeFields = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
+    [JsonSerializable(typeof(DrawSettings))]
+    [JsonSerializable(typeof(Clock))]
+    private sealed partial class SettingsTestsJson : JsonSerializerContext;
 }

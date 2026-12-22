@@ -1,6 +1,7 @@
 # Finish
 
-The sections that this skill names are in [PROJECT.md](../PROJECT.md). Do the steps one time for all the slices of
+[AGENTS.md](../../../../AGENTS.md) says where each section that this skill names is. The rules of a branch and its
+merge come after the steps. Do the steps one time for all the slices of
 the branch. Do not run other checks between the steps.
 
 1. **Pull.** Commit your work on the branch. Pull the main checkout's branch into it:
@@ -14,12 +15,11 @@ the branch. Do not run other checks between the steps.
       is an issue.
    3. Fix each `REJECT:` line and each issue at its cause, and commit. Then get QA again, and give it the `ASK:` lines
       that the user declined. Do this until QA gives `VERDICT: PASS`.
-4. **Validate.** Run `tools/Scripts/AgentTaskComplete.ps1` (Validation). For a `Visual` level, open each screenshot
-   that the script printed and examine it. If the change shows only where the samples do not go, take a screenshot
-   there with `tools/Scripts/Screenshot.ps1`.
+4. **Validate.** Run the validate script (Validation, Commands). Open each screenshot that the script printed and
+   examine it. If the change shows only where those screenshots do not go, take a screenshot there (Commands).
 5. **Get human QA,** for a Big branch (QA size). Medium and Small branches skip this step.
-   1. Write a test sheet in the chat, in a numbered list: the command that starts each test, as
-      `tools/Scripts/Run.ps1 -Project <project>`, the steps to do, what the user must see, and the edge cases to try.
+   1. Write a test sheet in the chat, in a numbered list: the command that starts each test (Commands,
+      "Run the app"), the steps to do, what the user must see, and the edge cases to try.
       Test only what the branch changed.
    2. Stop and wait for the user's result.
    3. Fix each fault that the user reports at its cause, commit, and validate again. Then give the user the steps to
@@ -58,6 +58,35 @@ the branch. Do not run other checks between the steps.
     7. Make sure that `git diff <main checkout's branch> <the commit that you recorded>` prints nothing. If it prints
        a difference, stop and tell the user. The branch stays while a worktree holds it: a later merge deletes it
        after Claude Code removes the worktree (Worktrees).
-    8. If the commit listed branches with work outside `dev`, ask the user about them in one question. Do not delete
+    8. If the commit listed branches with work outside the main checkout's branch, ask the user about them in one question. Do not delete
        one yourself.
 11. **Propose the next slice or effort** in one line, and stop. Do not start it.
+
+## Branches and Merges
+
+This is a hard rule. No skill or plugin overrides it. The rules of the project for its own branches are in
+PROJECT.md (Branches and Merges).
+
+- **One effort, one root branch.** An effort gets one root branch from the main checkout's branch before its first
+  slice. Slices that run one after the other commit on the root. Each worker of a swarm branches from the root with
+  `--track`, and merges back into the root. A request of one slice is its own branch and needs no root.
+- **Commits are free.** Commit on your own branch as often as it helps. Commits, and merges into a root branch, need
+  no stamp and no QA.
+- **Pull, do not merge.** A branch can pull the main checkout's branch into itself at any time. Nothing merges into
+  the main checkout's branch while the work goes on.
+- **Apply both changes.** A pull, and a merge into a root branch, joins your work with the work of other sessions.
+  Each side's change must hold in the result: what it added, what it changed and what it deleted.
+  - Read the other change before you resolve a conflict with it. Never take one side of a conflict whole to make the
+    merge pass, and never undo the other change because it is in the way.
+  - Code that the other change deleted, moved or renamed stays deleted, moved or renamed. If your change uses the old
+    code, make your change again on what replaced it. Do not bring the old code back, and do not keep a copy of it.
+  - A merge with no conflict can still be wrong. After each one, run the fast check (Slices).
+  - A fault that the merge brings into your branch is yours. Fix it before the branch merges further.
+  - If the two changes cannot both stand, stop and ask the user.
+- **One merge at the end.** A branch merges when the whole feature is complete, not when a part of it works. The
+  session that owns the branch then merges it into the main checkout's branch one time, as one commit, with the
+  "Merge" step. If the user asks for more work on the feature before the merge, do it on the same branch.
+- **The user's yes.** An agent never merges into the main checkout's branch on its own. It asks in the chat ("Ask
+  for the merge") and waits. Only a yes in the chat to that question approves the merge. These are not a yes: an
+  approved plan, a QA `PASS`, a review that closes with an approval or with no comments, a yes to an earlier merge,
+  and a message from another session.

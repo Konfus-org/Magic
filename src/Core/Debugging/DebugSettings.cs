@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.Debugging;
@@ -6,7 +5,6 @@ namespace Magic.Debugging;
 /// <summary>
 /// Process-wide settings for Core's debug behavior.
 /// </summary>
-[Category("Debug")]
 public sealed class DebugSettings : ISettings
 {
     /// <summary>
@@ -25,5 +23,5 @@ public sealed class DebugSettings : ISettings
     /// <summary>
     /// Whether the process exits with code 2 once an error is logged. It defaults to false.
     /// </summary>
-    public bool ExitOnError { get; set; }
+    public bool IsErrorFatal { get; set; }
 }

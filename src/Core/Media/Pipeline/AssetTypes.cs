@@ -25,9 +25,10 @@ internal delegate Task<Result> AssetExportRun(
 );
 
 /// <summary>
-/// An asset type, as a <c>.meta</c>'s <c>"type"</c> names it: the type, and how its files are read and written.
+/// An asset type, as a <c>.meta</c>'s <c>"type"</c> names it: the type, and how its files are read and written. Core
+/// reads and writes the files itself in <paramref name="Format"/>, and a gem does when it is null.
 /// </summary>
-internal sealed record AssetType(Type Type, AssetImportRun Import, AssetExportRun Export);
+internal sealed record AssetType(Type Type, AssetFileFormat? Format, AssetImportRun Import, AssetExportRun Export);
 
 /// <summary>
 /// The asset types that Magic and the gems hold, and what reads, writes and preprocesses each.
@@ -66,7 +67,13 @@ internal sealed record AssetTypes
     public ImmutableDictionary<string, object> Generators { get; init; } = [];
 
     /// <summary>
-    /// The asset types each gem not made yet will read, by the gem's type: a load of one waits for it.
+    /// The asset types each gem not made yet will read, by the gem's name: a load of one waits for it.
     /// </summary>
-    public ImmutableDictionary<Type, ImmutableArray<Type>> Expected { get; init; } = [];
+    public ImmutableDictionary<string, ImmutableArray<Type>> Expected { get; init; } = [];
+
+    /// <summary>
+    /// The format in which Core reads and writes <paramref name="type"/>'s files itself, or null when a gem does.
+    /// </summary>
+    public AssetFileFormat? FindFormat(Type type) =>
+        ByName.GetValueOrDefault(type.Name) is { } held && held.Type == type ? held.Format : null;
 }

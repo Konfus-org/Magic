@@ -13,4 +13,6 @@ namespace Magic.Ecs.Components;
 public record struct PostProcessing : IComponent
 {
     public MaterialSlots Effects;
+
+    public readonly void AddHandles(ISet<ulong> ids) => Effects.AddHandles(ids);
 }

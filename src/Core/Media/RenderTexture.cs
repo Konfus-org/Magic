@@ -8,7 +8,6 @@ namespace Magic.Media;
 /// It has no image: it is black until a camera draws into it. A <c>.rtex</c> file is this class as JSON:
 /// <c>{ "width": 1024, "height": 512 }</c>.
 /// </remarks>
-[AssetFormat(AssetFileFormat.Json)]
 public sealed class RenderTexture : IAsset<RenderTexture>
 {
     /// <summary>

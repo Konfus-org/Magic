@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Projects;
 
 namespace Magic.SlangShaderCompiler;
@@ -6,7 +5,6 @@ namespace Magic.SlangShaderCompiler;
 /// <summary>
 /// How shaders compile.
 /// </summary>
-[Category("Rendering")]
 public sealed class SlangShaderCompilerSettings : ISettings
 {
     /// <summary>
@@ -15,7 +13,6 @@ public sealed class SlangShaderCompilerSettings : ISettings
     /// compiles every shader once. The default is High in each configuration, so that a Debug run draws with the shaders
     /// that a release draws with. Set None to compile quicker while you edit shaders.
     /// </summary>
-    [RequireRestart]
     public ShaderOptimization ShaderOptimization { get; set; } = ShaderOptimization.High;
 
     /// <summary>
@@ -23,6 +20,5 @@ public sealed class SlangShaderCompilerSettings : ISettings
     /// at most half of the processor's threads. Each compiler holds a session of a few hundred megabytes, so more of
     /// them load the shaders of a cold start sooner and take more memory.
     /// </summary>
-    [RequireRestart]
     public int MaxCompilers { get; set; } = 4;
 }

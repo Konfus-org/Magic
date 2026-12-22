@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Magic.Media;
 using Magic.Projects;
 
@@ -11,7 +10,6 @@ namespace Magic.Platform;
 /// Use the title and the icon only on the game thread. The OS gets a new title or icon when the gem next updates the
 /// window. The platform thread writes the size as one value, and any thread can read it.
 /// </remarks>
-[Category("Window")]
 public interface IWindow : ISettings
 {
     /// <summary>

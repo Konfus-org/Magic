@@ -6,6 +6,32 @@
     <ProjectCapability Remove="LaunchProfiles" />
   </ItemGroup>
 
+  <!-- A project's gems. The .magic file beside the project's code is the one list of its gems: the build reads its
+       "gems" into references, so a build of the project builds each gem that its Run starts. A project names its file
+       with MagicFile. A gem is the project of its name in src/Gems, at any depth. One that the code builds against is
+       left as the project references it. -->
+  <PropertyGroup Condition="'$(MagicFile)' != '' And Exists('$(MSBuildProjectDirectory)/$(MagicFile)')">
+    <_MagicGemNames>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(MagicFile)'))</_MagicGemNames>
+    <_MagicGemNames>$([System.Text.RegularExpressions.Regex]::Replace('$(_MagicGemNames)', '(?s)^.*?"gems"\s*:\s*\[([^\]]*)\].*$', '$1'))</_MagicGemNames>
+    <_MagicGemNames>$([System.Text.RegularExpressions.Regex]::Replace('$(_MagicGemNames)', '[\s"]', ''))</_MagicGemNames>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_MagicGemNames)' != ''">
+    <_MagicGemName Include="$(_MagicGemNames.Split(','))" Gem="%(Identity)" />
+    <_MagicGemProject Include="$(MagicRoot)src/Gems/**/*.csproj" Gem="%(Filename)" />
+    <_MagicUnlistedGem Include="@(_MagicGemProject)" />
+    <_MagicUnlistedGem Remove="@(_MagicGemName)" MatchOnMetadata="Gem" />
+    <_MagicGem Include="@(_MagicGemProject->'%(FullPath)')" />
+    <_MagicGem Remove="@(_MagicUnlistedGem->'%(FullPath)')" />
+    <_MagicGem Remove="@(ProjectReference->'%(FullPath)')" />
+    <ProjectReference
+      Include="@(_MagicGem)"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+      MagicListed="true"
+    />
+  </ItemGroup>
+
   <!-- Native libraries. A project declares each C library it binds with a NativeLibrary item, and the item says all of
        it: where the library comes from, how CMake builds it, and what is bound of it, its headers and what is left
        out of them (docs/GEMS.md#native-libraries). The build writes the project's items as one CMake
@@ -858,5 +884,52 @@ Success = !Log.HasLoggedErrors;
       YieldDuringToolExecution="true"
     />
     <Touch Files="@(_NativeGenerated->'%(Stamp)')" AlwaysCreate="true" />
+  </Target>
+
+  <!-- A gem's entry. A gem, or a project's code, is a project with a Gem.cs, whose class Gem has Register. Its
+       namespace follows its folder, as each namespace does. The build writes the assembly attribute that the loader reads to call it, so a gem never writes one,
+       and a Register that is missing or wrong does not build. A gem that the project references only to build it, but
+       that its .magic file does not list, is a gem that it needs: it loads with it when the project does not list it.
+       A gem whose code it uses is found from its references when it loads. -->
+  <Target
+    Name="_MagicWriteGemEntry"
+    BeforeTargets="AssignTargetPaths;CoreCompile"
+    Condition="'@(Compile->AnyHaveMetadataValue('Filename', 'Gem'))' == 'true'"
+  >
+    <ItemGroup>
+      <_MagicNeed
+        Include="@(ProjectReference)"
+        Condition="'%(ProjectReference.MagicListed)' != 'true' And '%(ProjectReference.ReferenceOutputAssembly)' == 'false' And $([MSBuild]::NormalizePath('%(ProjectReference.FullPath)').Replace('\', '/').Contains('/src/Gems/'))"
+      />
+    </ItemGroup>
+    <ItemGroup>
+      <_MagicGemFile Include="@(Compile)" Condition="'%(Filename)' == 'Gem'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_MagicNeeds>@(_MagicNeed->'&quot;%(Filename)&quot;', ', ')</_MagicNeeds>
+      <_MagicGemFolder>@(_MagicGemFile->'%(RelativeDir)')</_MagicGemFolder>
+      <_MagicGemFolder>$(_MagicGemFolder.Replace('\', '.').Replace('/', '.').TrimEnd('.'))</_MagicGemFolder>
+      <_MagicGemNamespace>$(RootNamespace)</_MagicGemNamespace>
+      <_MagicGemNamespace Condition="'$(_MagicGemFolder)' != ''"
+        >$(RootNamespace).$(_MagicGemFolder)</_MagicGemNamespace>
+    </PropertyGroup>
+    <ItemGroup>
+      <_MagicGemEntryLine Include="// &lt;auto-generated/&gt;" />
+      <_MagicGemEntryLine Include="[assembly: MagicGemEntry]" />
+      <_MagicGemEntryLine Include="internal sealed class MagicGemEntryAttribute() : global::Magic.Projects.GemEntryAttribute($(_MagicNeeds))" />
+      <_MagicGemEntryLine Include="{" />
+      <_MagicGemEntryLine Include="    public override void Register(global::Magic.Projects.GemBuilder gem) =&gt; global::$(_MagicGemNamespace).Gem.Register(gem)%3B" />
+      <_MagicGemEntryLine Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)MagicGemEntry.g.cs"
+      Lines="@(_MagicGemEntryLine)"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)MagicGemEntry.g.cs" Visible="false" />
+      <FileWrites Include="$(IntermediateOutputPath)MagicGemEntry.g.cs" />
+    </ItemGroup>
   </Target>
 </Project>

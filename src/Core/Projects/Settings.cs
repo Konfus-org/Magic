@@ -1,10 +1,7 @@
-using System.Collections.Immutable;
-using System.ComponentModel;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Utils;
@@ -18,13 +15,14 @@ namespace Magic.Projects;
 /// <remarks>
 /// <para>
 /// A gem's settings are a class that it takes in its constructor (<see cref="ISettings"/>). Code that changes a setting
-/// writes the property of that class, which <see cref="Get{TSettings}"/> also gives. The console, <c>--configure</c>
-/// and the settings window reach each property by its key through <see cref="All"/>.
+/// writes the property of that class, which <see cref="Get{TSettings}"/> also gives. The console and
+/// <c>--configure</c> reach each property by its key (<see cref="SettingsKeys"/>) through <see cref="All"/>. The
+/// properties are those of the type's JSON contract, so the type must be in the JSON context of its assembly.
 /// </para>
 /// <para>
 /// The store keeps one table of overrides for each project: each value that differs from its default, by key. A gem is
 /// made with its defaults, then the overrides. When a gem ends, its values go back into the table, so a gem made again
-/// after a restart or a rebuild of its code runs with what it ran with. <see cref="SaveAsync"/> writes the table, less
+/// after a restart runs with what it ran with. <see cref="SaveAsync"/> writes the table, less
 /// the properties that are not saved (<see cref="SettingProperty.IsSaved"/>), to <c>Settings.json</c> in the user's
 /// folder of the project (<see cref="UserFolders"/>), and the next run reads it.
 /// </para>
@@ -48,8 +46,8 @@ public sealed class Settings
     // Each value of --configure given before a project opened, until a gem with the key is made.
     private readonly Dictionary<string, string> _givenAtLaunch = [with(StringComparer.OrdinalIgnoreCase)];
 
-    // The settings that Get(Type) made and no gem has registered yet.
-    private readonly ConditionalWeakTable<object, object> _made = [];
+    // The settings that Get made and no gem has registered yet, each with how to make its defaults.
+    private readonly ConditionalWeakTable<object, Func<ISettings>> _made = [];
 
     // The keys that are not saved: the table keeps them, but the file does not.
     private readonly HashSet<string> _notSaved = [with(StringComparer.OrdinalIgnoreCase)];
@@ -66,10 +64,26 @@ public sealed class Settings
     public IReadOnlyList<SettingProperty> All => _all;
 
     /// <summary>
-    /// The settings that the gem with <typeparamref name="TSettings"/> runs with; with no such gem, what it would get.
+    /// The settings that the gem with <typeparamref name="TSettings"/> runs with; with no such gem, new settings with
+    /// the defaults, then the overrides, then the values given at launch.
     /// </summary>
-    public TSettings Get<TSettings>()
-        where TSettings : ISettings => (TSettings)Get(typeof(TSettings));
+    /// <exception cref="InvalidOperationException">If no JSON context has <typeparamref name="TSettings"/>.</exception>
+    public TSettings Get<TSettings>(SettingsKeys keys)
+        where TSettings : class, ISettings, new()
+    {
+        if (_registered.Find(static registered => registered.Part is TSettings) is { } running)
+            return (TSettings)running.Part;
+
+        TSettings settings = new();
+        Result<List<SettingProperty>> properties = ListProperties<TSettings>(settings, keys, isMade: true);
+        if (!properties.Ok)
+            throw new InvalidOperationException(properties.Error);
+
+        Apply(properties.Value, GetOverrides());
+        _made.Add(settings, static () => new TSettings());
+
+        return settings;
+    }
 
     /// <summary>
     /// Writes the overrides of the open project, less the properties that are not saved, to its settings file, and
@@ -111,10 +125,6 @@ public sealed class Settings
         return written;
     }
 
-    // The store makes a class with a public constructor that takes nothing. Their gems make the other parts.
-    internal static bool CanMake(Type type) =>
-        type is { IsClass: true, IsAbstract: false } && type.GetConstructor(Type.EmptyTypes) is not null;
-
     internal SettingProperty? Find(string key) => _all.Find(property => IsKey(property, key));
 
     internal Result Set(string key, ReadOnlySpan<string> words)
@@ -130,6 +140,25 @@ public sealed class Settings
             return Result.Failure($"{key} takes a {property.Type.Name}: {parsed.Error}");
 
         property.Value = parsed.Value;
+
+        return Result.Success();
+    }
+
+    // Puts the property back at the default of its class. Only settings that the store made have one.
+    internal Result Reset(SettingProperty property)
+    {
+        if (property.IsReadOnly)
+            return Result.Failure($"{property.Key} is read-only.");
+
+        if (
+            _registered.Find(registered => registered.Properties.Contains(property))
+            is not { CreateDefaults: { } create }
+        )
+        {
+            return Result.Failure($"{property.Key} has no default: its gem makes it and sets it.");
+        }
+
+        property.Value = property.Read(create());
 
         return Result.Success();
     }
@@ -158,38 +187,23 @@ public sealed class Settings
         _givenAtLaunch.Clear();
     }
 
-    // Makes new settings with the defaults, then the overrides, then the values given at launch.
-    internal object Get(Type type)
-    {
-        if (_registered.Find(registered => type.IsInstanceOfType(registered.Part)) is { } running)
-            return running.Part;
-
-        if (!CanMake(type))
-            throw new InvalidOperationException($"{type.Name} is made by its gem, which has not started.");
-
-        if (FindCategory(type) is not { } found)
-            throw new InvalidOperationException(FormatNoCategory(type));
-
-        object settings = CreateDefaults(type);
-        Apply(ListProperties(settings, found, isMade: true), GetOverrides());
-        _made.Add(settings, settings);
-
-        return settings;
-    }
-
-    // A part that Get(Type) did not make, such as the window, gets its values now and is never saved.
-    internal Subscription Register(ISettings part)
+    // A part that Get did not make, such as the window, gets its values now and is never saved. The properties are
+    // those of TSettings, which may be an interface of the part.
+    internal Subscription Register<TSettings>(TSettings part, SettingsKeys keys)
+        where TSettings : class, ISettings
     {
         Type type = part.GetType();
-        if (FindCategory(type) is not { } found)
+        Func<ISettings>? createDefaults = _made.TryGetValue(part, out Func<ISettings>? create) ? create : null;
+        _made.Remove(part);
+        Result<List<SettingProperty>> listed = ListProperties<TSettings>(part, keys, createDefaults is not null);
+        if (!listed.Ok)
         {
-            Log.Error(FormatNoCategory(type));
+            Log.Error($"{GemRegistry.GetGemName(type)}'s {type.Name} cannot be reached: {listed.Error}");
 
             return new Subscription(() => { });
         }
 
-        bool isMade = _made.Remove(part);
-        List<SettingProperty> properties = ListProperties(part, found, isMade);
+        List<SettingProperty> properties = listed.Value;
         foreach (Registration other in _registered)
         {
             if (other.Properties.Find(property => properties.Exists(mine => IsKey(mine, property.Key))) is { } clash)
@@ -204,10 +218,10 @@ public sealed class Settings
 
         // The table is taken now, as the project may change before the gem ends.
         Dictionary<string, JsonElement> overrides = GetOverrides();
-        if (!isMade)
+        if (createDefaults is null)
             Apply(properties, overrides);
 
-        Registration registered = new(part, properties, overrides, isMade);
+        Registration registered = new(part, properties, overrides, createDefaults);
         _registered.Add(registered);
         _all.AddRange(properties);
         _notSaved.UnionWith(properties.Where(property => !property.IsSaved).Select(property => property.Key));
@@ -220,37 +234,13 @@ public sealed class Settings
         });
     }
 
-    private static object CreateDefaults(Type type) =>
-        Activator.CreateInstance(type) ?? throw new InvalidOperationException($"{type.Name} was not made.");
-
-    // The class, or the interface of it, that has the category.
-    private static (Type Type, string Category)? FindCategory(Type type)
-    {
-        foreach (Type each in type.GetInterfaces().Prepend(type))
-        {
-            if (
-                each != typeof(ISettings)
-                && each.IsAssignableTo(typeof(ISettings))
-                && each.GetCustomAttribute<CategoryAttribute>(inherit: false) is { } category
-            )
-            {
-                return (each, category.Category);
-            }
-        }
-
-        return null;
-    }
-
     private static bool IsKey(SettingProperty property, string key) =>
         property.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
-
-    private static string FormatNoCategory(Type type) =>
-        $"{GemRegistry.GetGemName(type)}'s {type.Name} has no [Category] on its class or on an interface of it, which the keys of its settings start with.";
 
     // For settings that the store made, it keeps only each value that differs from its default.
     private static void Capture(Registration registered)
     {
-        object? defaults = registered.IsMade ? CreateDefaults(registered.Part.GetType()) : null;
+        object? defaults = registered.CreateDefaults?.Invoke();
         foreach (SettingProperty property in registered.Properties)
         {
             if (property.IsReadOnly)
@@ -265,7 +255,7 @@ public sealed class Settings
 
             if (
                 defaults is not null
-                && Json.Write(property.Property.GetValue(defaults), property.Type) is { Ok: true } fallback
+                && Json.Write(property.Read(defaults), property.Type) is { Ok: true } fallback
                 && JsonElement.DeepEquals(value.Value, fallback.Value)
             )
             {
@@ -296,6 +286,11 @@ public sealed class Settings
                 {
                     property.Load(read.Value);
                 }
+                else if (json.ValueKind == JsonValueKind.Null && property.CanBeNull)
+                {
+                    // Json.Read takes JSON's null as no value, but it is the value of a property that was set to null.
+                    property.Load(null);
+                }
                 else
                 {
                     overrides.Remove(property.Key);
@@ -314,27 +309,24 @@ public sealed class Settings
         }
     }
 
-    // The public properties of the type that has the category, not of the class.
-    private List<SettingProperty> ListProperties(object part, (Type Type, string Category) found, bool isMade)
+    // The members of the contract of TSettings that can be read, each under its key.
+    private Result<List<SettingProperty>> ListProperties<TSettings>(ISettings part, SettingsKeys keys, bool isMade)
     {
-        Lazy<ImmutableDictionary<string, string>> summaries = new(() => DocComments.ReadSummaries(_files, found.Type));
+        Result<JsonTypeInfo> contract = Json.FindContract(typeof(TSettings));
+        if (!contract.Ok)
+            return Result.Failure(contract.Error);
 
-        return
-        [
-            .. found
-                .Type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(property =>
-                    property is { GetMethod.IsPublic: true } && property.GetIndexParameters().Length == 0
-                )
-                .Select(property => new SettingProperty(
+        return Result.Success<List<SettingProperty>>([
+            .. contract
+                .Value.Properties.Where(member => member.Get is not null)
+                .Select(member => new SettingProperty(
                     _app,
                     part,
-                    property,
-                    property.GetCustomAttribute<CategoryAttribute>()?.Category ?? found.Category,
-                    isMade && !property.IsDefined(typeof(JsonIgnoreAttribute)),
-                    summaries
+                    member,
+                    keys,
+                    isMade && !keys.NotSaved.Contains(member.Name)
                 )),
-        ];
+        ]);
     }
 
     // Reads the settings file of the open project the first time. A file that cannot be read gives none.
@@ -370,10 +362,11 @@ public sealed class Settings
         return overrides;
     }
 
+    // A part that the store made has defaults to reset to and compare with.
     private sealed record Registration(
         ISettings Part,
         List<SettingProperty> Properties,
         Dictionary<string, JsonElement> Overrides,
-        bool IsMade
+        Func<ISettings>? CreateDefaults
     );
 }

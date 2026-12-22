@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.ComponentModel;
 using Magic.Debugging;
 using Magic.Graphics.Steps;
 using Magic.Projects;
@@ -17,14 +16,18 @@ namespace Magic.Graphics.Output;
 /// that shows from <see cref="RenderFrame.DebugView"/> and draws it when it is one of its own.
 /// </para>
 /// <para>
-/// <c>query DebugViews.All</c> lists the views and their identities. Set <c>DebugViews.Shown</c> to one of those
-/// identities to show it, or to <c>null</c> to show the finished picture. The view is state of the run and is not
-/// saved. The game thread writes it, and the render thread reads it at the start of each frame.
+/// <c>query DebugViews.All</c> lists the views, and <c>set DebugViews.Shown Output.Depth</c> shows one;
+/// <c>set DebugViews.Shown Final</c> shows the finished picture again. The view is state of the run and is not saved.
+/// The game thread writes it, and the render thread reads it at the start of each frame.
 /// </para>
 /// </remarks>
-[Category("DebugViews")]
 public sealed class DebugViews : ISettings
 {
+    /// <summary>
+    /// The key that <see cref="Shown"/> has while no view shows: the finished picture.
+    /// </summary>
+    public const string Final = "Final";
+
     private readonly Lock _lock = new();
 
     /// <summary>
@@ -40,31 +43,31 @@ public sealed class DebugViews : ISettings
     public ImmutableArray<DebugView> All { get; private set; } = [];
 
     /// <summary>
-    /// The identity of the view that shows, or null for the finished picture.
+    /// The key of the view that shows, or <see cref="Final"/> while none does.
     /// </summary>
     /// <remarks>
-    /// An identity that no gem registered logs an error and leaves the view as it was.
+    /// A key that no gem registered logs an error and leaves the view as it was.
     /// </remarks>
-    public Guid? Shown
+    public string Shown
     {
-        get => _shown?.Id;
+        get => _shown?.Key ?? Final;
         set
         {
-            if (value is not { } id)
+            if (value == Final)
             {
                 _shown = null;
 
                 return;
             }
 
-            if (Find(id) is { } view)
+            if (Find(value) is { } view)
             {
                 _shown = view;
 
                 return;
             }
 
-            Log.Error($"No debug view has the identity {id}. query DebugViews.All lists the identities.");
+            Log.Error($"No debug view has the key {value}. query DebugViews.All lists the keys.");
         }
     }
 
@@ -77,15 +80,15 @@ public sealed class DebugViews : ISettings
     /// Adds <paramref name="view"/> to the views until the subscription ends. Call it as the gem is made.
     /// </summary>
     /// <remarks>
-    /// It throws when a view with the same identity is registered. When the view ends while it shows, the finished
-    /// picture shows again.
+    /// It throws when a view with the same key is registered. When the view ends while it shows, the finished picture
+    /// shows again.
     /// </remarks>
     public Subscription Register(DebugView view)
     {
         lock (_lock)
         {
-            if (Find(view.Id) is not null)
-                throw new InvalidOperationException($"A debug view with the identity {view.Id} is already registered.");
+            if (Find(view.Key) is not null)
+                throw new InvalidOperationException($"A debug view with the key {view.Key} is already registered.");
 
             All = All.Add(view);
         }
@@ -93,11 +96,11 @@ public sealed class DebugViews : ISettings
         return new Subscription(() => Unregister(view));
     }
 
-    private DebugView? Find(Guid id)
+    private DebugView? Find(string key)
     {
         foreach (DebugView view in All)
         {
-            if (view.Id == id)
+            if (view.Key == key)
                 return view;
         }
 

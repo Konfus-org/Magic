@@ -38,7 +38,7 @@ Enter plan mode. Do the "Understand the problem" step of the [kickoff skill](../
 together, as "Agree on a plan" of the [slice skill](../slice/SKILL.md) says:
 
 - The questions of the kickoff skill.
-- The decisions that each slice depends on (PROJECT.md "Decisions").
+- The decisions that each slice depends on (the slice skill, "Decisions").
 - How many workers can run at the same time. The default is 3.
 - If the user did not set them, the permission flags of the workers: `--permission-mode auto`, or
   `--allowedTools <list>`. Do not use plan mode for a worker.
@@ -77,9 +77,8 @@ Keep each task of a list from the user as a task. Split a task only to fit the h
 A slice is ready when these conditions are true:
 
 - Each slice that it waits for merged into the root or answered.
-- No slice that is not merged changes the same files or module. These files do not count, because each slice can
-  touch them: `src/Magic.slnx`, `Directory.Packages.props`, `Directory.Build.props`, `Directory.Build.targets`,
-  `AGENTS.md` and `docs/`.
+- No slice that is not merged changes the same files or module. The files that each slice can touch do not count
+  (PROJECT.md "Swarms").
 - Fewer workers run than the limit.
 
 Start the spike with the most risk alone, unless the user says that the risk is known.
@@ -93,7 +92,7 @@ The prompt is the line below with the values of the slice. Do not write the rule
 [WORKER.md](WORKER.md) has them. Each brief names one check, the cheapest command that shows that the slice works.
 
 ```text
-Read docs/skills/parallelize/WORKER.md and follow it.
+Read tools/Agents/skills/parallelize/WORKER.md and follow it.
 <the brief, in the format of the slice skill>
 Branch: <branch>. Root: <root>. Decisions: <decisions>. Other slices that run: <each slice and its scope>.
 ```
@@ -143,21 +142,21 @@ Do what each stopped worker needs, by its state:
 Merge one slice at a time, fixes first. In your worktree, on the root:
 
 1. Run `git merge --no-ff <slice>`. If there is a conflict, run `git merge --abort`, and make the slice `conflict`.
-2. Run `tools/Scripts/Validate.ps1 -Only Build`, if the slice changes a file that Magic builds or loads (PROJECT.md
-   "Validation"). If it fails, run `git reset --keep ORIG_HEAD`, and make the slice `broken`, with the error.
+2. Run the check of a merge into the root (PROJECT.md "Swarms"). If it fails, run `git reset --keep ORIG_HEAD`,
+   and make the slice `broken`, with the error.
 3. If it builds, do [Follow-ups](#follow-ups). Leave the worker's worktree and branch: Claude Code removes the
-   worktree, and the merge into `dev` deletes the branch (PROJECT.md "Worktrees").
+   worktree, and the final merge deletes the branch (PROJECT.md "Worktrees").
 
 ### Profiling turns
 
 Only profiling waits for a turn. Give the turns one at a time, in the order of the queue. Resume the first coder
-with "Your profiling turn starts now." The turn ends when that coder stops. If it stopped without a release, run
-`tools/Scripts/Profiling.ps1 -Release` in its worktree.
+with "Your profiling turn starts now." The turn ends when that coder stops. If it stopped without a release, release the turn
+in its worktree (PROJECT.md "Profiling").
 
 ## Status
 
 Post the status each time a worker stops, and each time something else changes. It is the last text of the turn. Do
-not write other text about the turn. Use the block of PROJECT.md "Status" with these lines.
+not write other text about the turn. Use the block of "Status" in the slice skill with these lines.
 
 ```text
 [#########-----------]  44%  4/9 slices merged or answered
@@ -182,8 +181,8 @@ The queue has the questions, the issues from QA and the user's review of the roo
 - When the user answers, resume the worker.
 - Do not put a question in the status.
 - When the check of a fix is the user's eye, such as the look of a picture, merge all such fixes into the root
-  first. Then show them one time: open Magic in a window for the user with `tools/Scripts/Run.ps1`, at the view that
-  shows the fixes.
+  first. Then show them one time: open the app in a window for the user, at the view that shows the fixes
+  (PROJECT.md "Swarms").
 
 ## Follow-ups
 

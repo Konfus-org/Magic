@@ -1,9 +1,10 @@
+using System.Collections;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
@@ -93,32 +94,19 @@ internal static class EntityPaths
     }
 
     /// <summary>
-    /// The public field, or the property with a public getter, of <paramref name="type"/> that
-    /// <paramref name="name"/> names.
+    /// The member of the JSON contract of <paramref name="type"/> that <paramref name="name"/> names and that can be
+    /// read: a public field, or a property with a public getter.
     /// </summary>
-    public static MemberInfo? FindMember(Type type, string name)
+    public static JsonPropertyInfo? FindMember(Type type, string name)
     {
-        MemberInfo[] members =
-        [
-            .. type.GetMembers(BindingFlags.Public | BindingFlags.Instance)
-                .Where(member =>
-                    member is FieldInfo
-                    || (
-                        member is PropertyInfo { GetMethod.IsPublic: true } property
-                        && property.GetIndexParameters().Length == 0
-                    )
-                ),
-        ];
+        if (Json.FindContract(type) is not { Ok: true, Value.Kind: JsonTypeInfoKind.Object } contract)
+            return null;
+
+        JsonPropertyInfo[] members = [.. contract.Value.Properties.Where(static member => member.Get is not null)];
         int index = FindName([.. members.Select(member => member.Name)], name);
 
         return index < 0 ? null : members[index];
     }
-
-    /// <summary>
-    /// Whether <paramref name="property"/> has a public setter, which is the only setter that the console writes
-    /// through.
-    /// </summary>
-    public static bool IsSettable(PropertyInfo property) => property.SetMethod is { IsPublic: true };
 
     /// <summary>
     /// The value at <paramref name="members"/> under <paramref name="owner"/>, and its type; the owner itself for none.
@@ -134,7 +122,7 @@ internal static class EntityPaths
         if (FindMember(type, members[0]) is not { } member)
             return Result.Failure($"{type.Name} has no {members[0]}.");
 
-        if (ValueText.GetValue(member, owner) is not { } value)
+        if (member.Get?.Invoke(owner) is not { } value)
             return Result.Failure($"{type.Name}.{member.Name} is null.");
 
         return ReadMembers(value, value.GetType(), members[1..]);
@@ -162,43 +150,41 @@ internal static class EntityPaths
             return Result.Failure($"{type.Name} has no {members[0]}.");
 
         // A setter that is not public is the code's own, which the console must not reach.
-        if (member is PropertyInfo property && !IsSettable(property))
+        if (member.Set is not { } write)
             return Result.Failure($"{type.Name}.{member.Name} follows from other values; set those.");
 
         if (members.Length == 1)
         {
-            Result<object> parsed = ValueText.Parse(ValueText.GetValueType(member), values);
+            Result<object> parsed = ValueText.Parse(member.PropertyType, values);
             if (!parsed.Ok)
                 return Result.Failure(parsed.Error);
 
-            ValueText.SetMember(member, owner, parsed.Value);
+            write(owner, parsed.Value);
 
             return Result.Success();
         }
 
-        if (ValueText.GetValue(member, owner) is not { } child)
+        if (member.Get?.Invoke(owner) is not { } child)
             return Result.Failure($"{type.Name}.{member.Name} is null.");
 
         Result written = WriteMembers(child, child.GetType(), members[1..], values);
         if (!written.Ok)
             return written;
 
-        ValueText.SetMember(member, owner, child);
+        write(owner, child);
 
         return Result.Success();
     }
 
     /// <summary>
-    /// The dictionary of values by text keys that <paramref name="type"/> is, whose entries a path names by their
-    /// keys; null when it is none.
+    /// The contract of the dictionary of values by text keys that <paramref name="type"/> is, whose entries a path
+    /// names by their keys; null when it is none.
     /// </summary>
-    private static Type? FindEntries(Type type) =>
-        type.GetInterfaces()
-            .FirstOrDefault(face =>
-                face.IsGenericType
-                && face.GetGenericTypeDefinition() == typeof(IDictionary<,>)
-                && face.GenericTypeArguments[0] == typeof(string)
-            );
+    private static JsonTypeInfo? FindEntries(Type type) =>
+        Json.FindContract(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } contract }
+        && contract.KeyType == typeof(string)
+            ? contract
+            : null;
 
     /// <summary>
     /// Writes <paramref name="values"/> at the entry of <paramref name="owner"/>, a dictionary of
@@ -211,7 +197,7 @@ internal static class EntityPaths
     /// </remarks>
     private static Result WriteEntry(
         object owner,
-        Type entries,
+        JsonTypeInfo entries,
         ReadOnlySpan<string> members,
         ReadOnlySpan<string> values
     )
@@ -219,18 +205,21 @@ internal static class EntityPaths
         if (members.Length > 1)
         {
             return Result.Failure(
-                $"{members[0]} of a {entries.Name} is set whole, so leave {string.Join('.', members[1..].ToArray())} out of the path and give the whole value in JSON."
+                $"{members[0]} of a {entries.Type.Name} is set whole, so leave {string.Join('.', members[1..].ToArray())} out of the path and give the whole value in JSON."
             );
         }
 
-        PropertyInfo entry =
-            entries.GetProperty("Item")
-            ?? throw new InvalidOperationException($"{entries.Name} has no entry by a key.");
-        Result<object> parsed = ValueText.Parse(entries.GenericTypeArguments[1], values);
+        if (owner is not IDictionary dictionary || dictionary.IsReadOnly)
+            return Result.Failure($"a {entries.Type.Name} cannot take an entry by a key.");
+
+        if (entries.ElementType is not { } element)
+            return Result.Failure($"a {entries.Type.Name} names no type of its entries.");
+
+        Result<object> parsed = ValueText.Parse(element, values);
         if (!parsed.Ok)
             return Result.Failure($"{parsed.Error} Put the value's JSON in single quotes.");
 
-        entry.SetValue(owner, parsed.Value, [members[0]]);
+        dictionary[members[0]] = parsed.Value;
 
         return Result.Success();
     }
