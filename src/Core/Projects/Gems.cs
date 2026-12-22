@@ -46,17 +46,14 @@ internal sealed class Gems : Disposable
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a part's constructor throws, it is logged and its gem is not made; the others go on."
     )]
-    internal Gems(
-        IReadOnlyList<RegisteredGem> registeredGems,
-        Services services,
-        App app,
-        Settings settings,
-        IFileSystem files,
-        Assets assets,
-        World world,
-        Rendering rendering
-    )
+    internal Gems(IReadOnlyList<RegisteredGem> registeredGems, Services services, World world)
     {
+        // What the host added before the gems.
+        App app = services.Get<App>();
+        Settings settings = services.Get<Settings>();
+        IFileSystem files = services.Get<IFileSystem>();
+        Assets assets = services.Get<Assets>();
+        Rendering rendering = services.Get<Rendering>();
         _renderSteps = new(rendering.State);
         _rendering = rendering;
 

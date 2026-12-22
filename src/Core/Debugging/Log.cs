@@ -52,6 +52,11 @@ public static class Log
     public static int WarningCount => Volatile.Read(ref _warningCount);
 
     /// <summary>
+    /// Whether an error was logged while <see cref="IsErrorFatal"/> is set, which ends the process.
+    /// </summary>
+    internal static bool HasFatalError => IsErrorFatal && ErrorCount > 0;
+
+    /// <summary>
     /// Detail that is usually noise: logged only when <see cref="MinLevel"/> is <see cref="Level.Verbose"/>.
     /// </summary>
     public static void Verbose(
