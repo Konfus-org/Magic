@@ -240,7 +240,7 @@ internal sealed class Gems : Disposable
 
             foreach (Func<object, ILogSink> sink in definition.LogSinks)
             {
-                ends.Add(Log.Register(sink(made)));
+                ends.Add(Log.Register(sink(made), gem.Name));
             }
 
             foreach (AssetPart part in definition.Importers.Concat(definition.Exporters))

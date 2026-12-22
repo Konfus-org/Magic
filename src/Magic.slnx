@@ -28,6 +28,8 @@
     <Project Path="Gems/ScriptStreamer/ScriptStreamer.csproj" />
     <Project Path="Gems/Bridge/Bridge.csproj" />
     <Project Path="Gems/Console/Console.csproj" />
+    <Project Path="Gems/DebuggerLog/DebuggerLog.csproj" />
+    <Project Path="Gems/FileLog/FileLog.csproj" />
   </Folder>
   <Folder Name="/Gems/Rendering/">
     <Project Path="Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj" />

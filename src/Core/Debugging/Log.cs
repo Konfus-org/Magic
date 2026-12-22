@@ -14,19 +14,31 @@ namespace Magic.Debugging;
 /// </remarks>
 public static class Log
 {
+    // The most lines that the log keeps for a sink that registers later. The oldest go first.
+    private const int KeptLines = 10_000;
+
     // Guards the sinks, so that a sink gets each line one time, in order, and never two at a time.
     private static readonly Lock _lock = new();
 
     private static readonly List<ILogSink> _sinks = [];
+
+    // The last lines, each with its index, for a sink that registers later.
+    private static readonly Queue<(long Index, Entry Line)> _kept = new();
+
+    // For the key of each sink that went away, the index of the first line that it did not get.
+    private static readonly Dictionary<string, long> _reached = [];
+
+    // How many lines were written, which is the index of the next line.
+    private static long _written;
 
     private static int _errorCount;
 
     private static int _warningCount;
 
     /// <summary>
-    /// The file that holds the log of this process, in <c>Logs/</c> beside Magic; null when the run has none.
+    /// The file that holds the log of this process; null when the run has none. The gem that writes it sets it.
     /// </summary>
-    public static string? FilePath { get; internal set; }
+    public static string? FilePath { get; set; }
 
     /// <summary>
     /// The lowest level that the log writes. A lower line is dropped, but a warning or an error is still counted.
@@ -112,29 +124,49 @@ public static class Log
     }
 
     /// <summary>
-    /// Sends each line logged from now on to <paramref name="sink"/>, until the subscription is disposed.
+    /// Sends each line logged from now on to <paramref name="sink"/>, until the subscription is disposed. With a
+    /// <paramref name="key"/>, it first gets the kept lines that a sink of that key has not got.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// A gem's sink has the gem's name as its key. The gem is made after the run started, so the first time its sink
+    /// gets the lines from the start of the process. After a restart, the next run's sink gets the lines from where
+    /// the last one stopped. The log keeps only the last lines, so a sink that comes very late misses the oldest.
+    /// </para>
+    /// <para>
     /// Disposal waits until the sink has each line logged before, so the sink can close after it. Do not dispose the
     /// subscription inside the sink's <see cref="ILogSink.Write"/>.
+    /// </para>
     /// </remarks>
-    public static Subscription Register(ILogSink sink)
+    public static Subscription Register(ILogSink sink, string? key = null)
     {
         lock (_lock)
+        {
+            long from = key is null ? _written : _reached.GetValueOrDefault(key);
+            foreach ((long index, Entry line) in _kept)
+            {
+                if (index >= from && TryWrite(sink, line) is { } failed)
+                {
+                    Error($"The log sink {sink.GetType().FullName} threw and was not added: {failed}");
+
+                    return new Subscription(() => { });
+                }
+            }
+
             _sinks.Add(sink);
+        }
 
         return new Subscription(() =>
         {
             lock (_lock)
+            {
                 _sinks.Remove(sink);
+                if (key is not null)
+                    _reached[key] = _written;
+            }
         });
     }
 
-    [SuppressMessage(
-        "Design",
-        "CA1031:Do not catch general exception types",
-        Justification = "Whatever a sink throws, it is logged and the sink is dropped; the log goes on."
-    )]
     private static void Write(
         Level level,
         string message,
@@ -161,21 +193,42 @@ public static class Log
         );
         lock (_lock)
         {
+            _kept.Enqueue((_written++, logged));
+            if (_kept.Count > KeptLines)
+                _ = _kept.Dequeue();
+
             // In reverse, so that a sink that throws can be removed in the loop. It is removed before the error is
             // logged, so that it does not get the line about itself.
             for (int i = _sinks.Count - 1; i >= 0; i--)
             {
                 ILogSink sink = _sinks[i];
-                try
-                {
-                    sink.Write(logged);
-                }
-                catch (Exception ex)
+                if (TryWrite(sink, logged) is { } failed)
                 {
                     _sinks.RemoveAt(i);
-                    Error($"The log sink {sink.GetType().FullName} threw and was removed: {ex}");
+                    Error($"The log sink {sink.GetType().FullName} threw and was removed: {failed}");
                 }
             }
+        }
+    }
+
+    // Gives the line to the sink, and returns what it threw. The caller drops a sink that throws before it logs why,
+    // so that the sink does not get the line about itself.
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Whatever a sink throws, it is logged and the sink is dropped; the log goes on."
+    )]
+    private static Exception? TryWrite(ILogSink sink, in Entry line)
+    {
+        try
+        {
+            sink.Write(line);
+
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
         }
     }
 

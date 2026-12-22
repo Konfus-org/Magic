@@ -1,13 +1,13 @@
 using System.Diagnostics;
 using Magic.Debugging;
 
-namespace Magic;
+namespace Magic.DebuggerLog;
 
 /// <summary>
 /// Writes each line of the log to the output of a debugger while one is attached, such as the Output window of Visual
 /// Studio.
 /// </summary>
-internal sealed class DebuggerOutput : ILogSink
+public sealed class DebuggerOutput : ILogSink
 {
     public void Write(in Log.Entry line)
     {

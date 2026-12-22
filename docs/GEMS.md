@@ -170,6 +170,20 @@ Runs the scripts of the entities, in each language that a gem makes copies of. A
 - A save holds the values of each copy. A copy whose values are not C# properties, such as a table of another
   language, gives them as an `IScriptPropertyTable`.
 
+### DebuggerLog
+
+Sends each line of the log to an attached debugger, such as the Output window of Visual Studio.
+
+### FileLog
+
+Writes the log of the process to `Logs/<start time>_<process id>.log` beside Magic, and gives `Assert` the folder for
+a crash file.
+
+- The file starts with the lines from before the gem was made: the log keeps the last lines, and a gem's sink gets
+  the lines that it did not get yet.
+- Each run of the process writes on in the same file, because the name comes from the start of the process.
+- Without it, a run has no log file, and a crash goes to standard error.
+
 ### DomainImporter
 
 Reads `.domain` files into domains. Provides `IAssetImporter<Domain>`.

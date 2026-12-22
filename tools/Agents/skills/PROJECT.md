@@ -120,8 +120,8 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../../../docs/TOOLS
 - **Profiling turns:** while another branch's profiling turn runs, the scripts that run Magic or the tests wait for
   it to end. On Windows, their builds and formats run at once, at idle priority. A `dotnet build` or test run is
   refused in that time: build with `tools/Scripts/Validate.ps1 -Only Build`.
-- **Logs:** `Logs/` beside the Magic executable. Each run writes `Logs/<time>_<process id>.log`, and `query log`
-  prints its path. A crash writes `Logs/<time>.crash`. When a script started the run, a crash in native code writes
+- **Logs:** `Logs/` beside the Magic executable, from the FileLog gem, which the samples list. Each process writes
+  `Logs/<start time>_<process id>.log`, and `query log` prints its path. A crash writes `Logs/<time>.crash`. When a script started the run, a crash in native code writes
   it too, with the stack from stderr, and a minidump `Logs/Magic_<process id>.dmp`.
 
 ## Agent hooks

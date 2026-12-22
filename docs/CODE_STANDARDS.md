@@ -180,7 +180,8 @@ things:
   failure must not stop the run (a gem's hook, an importer, a forgotten task). In other places, catch what you expect
   or filter with `when`.
 - A log line says what happened and to what, once. Anything that repeats every frame is `Log.Verbose` or a metric.
-- `Assert` is for impossible state and ends the process with a crash file.
+- `Assert` is for impossible state and ends the process with a crash file, or with the crash on standard error when
+  no gem gives it a folder.
 - No null-forgiving `!` (MG0002). It and every nullable warning fail the build. Do not make a value nullable when it is
   always there: pass it in, make it `required`, or group the optional parts into one object.
 - Handle a missing value where you read it, with a guard clause, `is not { } value`, `??` or a `throw` that says what

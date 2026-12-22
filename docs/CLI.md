@@ -55,9 +55,10 @@ not the asset files.
 
 - Standard output holds only the result of a command. The log, the progress bars and the prompt go to standard
   error, so a pipe never mixes the two.
-- The console shows only the warnings and the errors of the log. The log file of the run holds each line, and
-  `query log` prints its path.
+- The console shows only the warnings and the errors of the log. When the project lists the FileLog gem, the log file
+  holds each line, and `query log` prints its path.
 - The prompt appears after the startup load ends.
 - The exit code is `0` for a clean exit. It is `1` for a bad command line, a command that failed or a project that
   does not open. It is `2` at the first error that Magic logs under `--fail-on-error`.
-- After a crash, Magic writes a crash file beside its logs.
+- After a crash, Magic writes a crash file beside its logs, when the project lists the FileLog gem. Without it, the
+  crash goes to standard error.
