@@ -46,8 +46,9 @@ public sealed class Settings
     // Each value of --configure given before a project opened, until a gem with the key is made.
     private readonly Dictionary<string, string> _givenAtLaunch = [with(StringComparer.OrdinalIgnoreCase)];
 
-    // The settings that Get made and no gem has registered yet, each with how to make its defaults.
-    private readonly ConditionalWeakTable<object, Func<ISettings>> _made = [];
+    // The settings that Get made and no gem has registered yet, each with how to make its defaults and the properties
+    // that Get listed, which the registration takes.
+    private readonly ConditionalWeakTable<object, Made> _made = [];
 
     // The keys that are not saved: the table keeps them, but the file does not.
     private readonly HashSet<string> _notSaved = [with(StringComparer.OrdinalIgnoreCase)];
@@ -76,8 +77,9 @@ public sealed class Settings
             return (TSettings)running.Part;
 
         TSettings settings = new();
-        Apply(ListProperties(settings, contract, TSettings.Keys, isMade: true), GetOverrides());
-        _made.Add(settings, static () => new TSettings());
+        List<SettingProperty> properties = ListProperties(settings, contract, TSettings.Keys, isMade: true);
+        Apply(properties, GetOverrides());
+        _made.Add(settings, new Made(static () => new TSettings(), properties));
 
         return settings;
     }
@@ -194,9 +196,10 @@ public sealed class Settings
         where TSettings : class, ISettings
     {
         Type type = part.GetType();
-        Func<ISettings>? createDefaults = _made.TryGetValue(part, out Func<ISettings>? create) ? create : null;
+        Made? made = _made.TryGetValue(part, out Made? found) ? found : null;
         _made.Remove(part);
-        List<SettingProperty> properties = ListProperties(part, contract, keys, createDefaults is not null);
+        Func<ISettings>? createDefaults = made?.CreateDefaults;
+        List<SettingProperty> properties = made?.Properties ?? ListProperties(part, contract, keys, isMade: false);
         foreach (Registration other in _registered)
         {
             if (other.Properties.Find(property => properties.Exists(mine => IsKey(mine, property.Key))) is { } clash)
@@ -361,4 +364,6 @@ public sealed class Settings
         Dictionary<string, JsonElement> Overrides,
         Func<ISettings>? CreateDefaults
     );
+
+    private sealed record Made(Func<ISettings> CreateDefaults, List<SettingProperty> Properties);
 }

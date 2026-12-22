@@ -3,6 +3,7 @@ using System.CommandLine;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Magic.CommandLine;
 using Magic.Debugging;
@@ -157,13 +158,14 @@ internal sealed class Gems : Disposable
                 addType(assets);
             }
             gem.Components = ComponentDefinitions.Register([.. definition.Components]);
-            if (definition.Json is { } context)
-                gem.Ends.Add(Json.Register(context));
 
             // A constructor may load an asset of a type that a gem made after it reads.
             gem.Waits = assets.Expect(gem.Name, [.. definition.Importers.Select(importer => importer.Type)]);
             gems.Add(gem);
         }
+
+        // One dialect for the run: it ends after the last gem, which may still write its types as it ends.
+        Track(Json.Register([.. gems.Select(gem => gem.Definition.Json).OfType<JsonSerializerContext>()]));
 
         foreach (LoadedGem gem in gems)
         {

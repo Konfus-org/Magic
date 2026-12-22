@@ -15,7 +15,7 @@ namespace Magic.Tests.Projects;
 public sealed partial class SettingsTests
 {
     // The store writes the values of the test's settings through the JSON dialect.
-    static SettingsTests() => Json.Register(SettingsTestsJson.Default);
+    static SettingsTests() => Json.Register([SettingsTestsJson.Default]);
 
     private static JsonTypeInfo<DrawSettings> Draw => SettingsTestsJson.Default.DrawSettings;
 

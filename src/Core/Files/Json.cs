@@ -126,13 +126,16 @@ public static class Json
     }
 
     /// <summary>
-    /// Reads and writes the types of <paramref name="context"/> until the subscription ends.
+    /// Reads and writes the types of <paramref name="contexts"/> until the subscription ends.
     /// </summary>
-    internal static Subscription Register(JsonSerializerContext context)
+    /// <remarks>
+    /// Each call builds the dialect again, so register the contexts of a run in one call.
+    /// </remarks>
+    internal static Subscription Register(ImmutableArray<JsonSerializerContext> contexts)
     {
         lock (_gate)
         {
-            _contexts = _contexts.Add(context);
+            _contexts = _contexts.AddRange(contexts);
             _dialect = new Dialect(_contexts);
         }
 
@@ -140,7 +143,7 @@ public static class Json
         {
             lock (_gate)
             {
-                _contexts = _contexts.Remove(context);
+                _contexts = _contexts.RemoveRange(contexts);
                 _dialect = new Dialect(_contexts);
             }
         });
