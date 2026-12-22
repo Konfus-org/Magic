@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
@@ -30,7 +32,7 @@ namespace Magic.PostProcessing;
 /// The exposure of each view lasts across frames, and starts again when the view resets. Render thread.
 /// </para>
 /// </remarks>
-public sealed class Renderer : IRender<PostInputs, Picture>
+public sealed class Renderer : Disposable, IRender<PostInputs, Picture>
 {
     private const string LutPath = "PostProcessing/Luts/AgX-default_contrast.ktx2";
 
@@ -102,6 +104,8 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     /// </summary>
     private readonly ConcurrentDictionary<int, double> _middleGreys = [];
 
+    private readonly Meter _meter = new("Magic.Gems.PostProcessing");
+
     internal Renderer(Assets assets, GpuMaterials materials)
     {
         _materials = materials;
@@ -120,13 +124,20 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             PostProcessingResources.TonemappingLut,
             "The tonemap's LUT did not load"
         );
-    }
 
-    /// <summary>
-    /// The light in nits that the eye adaptation of each view shows as middle grey, as last read back, by the view's
-    /// index. A view has none before its first read. Any thread.
-    /// </summary>
-    internal IEnumerable<KeyValuePair<int, double>> MiddleGreys => _middleGreys;
+        // A view has no value before its first read.
+        _meter.CreateObservableGauge(
+            "magic.gems.post_processing.middle_grey",
+            () =>
+                _middleGreys.Select(view => new Measurement<double>(
+                    view.Value,
+                    new KeyValuePair<string, object?>("magic.gems.post_processing.view", $"view {view.Key}")
+                )),
+            "nit",
+            "The light that the eye adaptation of each view shows as middle grey."
+        );
+        Track(_meter);
+    }
 
     public Picture? Render(in RenderFrame frame, RenderGraph graph, in PostInputs input)
     {

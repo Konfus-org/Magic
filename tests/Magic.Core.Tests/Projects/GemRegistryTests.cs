@@ -28,21 +28,15 @@ public sealed class GemRegistryTests
 
         internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute("")
         {
-            public override void Register(Magic.Projects.GemBuilder gem) => Gem.Register(gem);
+            public override void Register(Magic.Projects.GemDescription gem) => Registration.Register(gem);
         }
 
-        public static class Gem
+        public static class Registration
         {
-            public static void Register(Magic.Projects.GemBuilder gem) =>
-                gem.EntryPoint(static _ => new EntryPoint()).Provides<Loan>(static made => made.Loan);
+            public static void Register(Magic.Projects.GemDescription gem) => gem.Provides(static _ => new Loan());
         }
 
         public sealed class Loan { }
-
-        public sealed class EntryPoint
-        {
-            public Loan Loan { get; } = new();
-        }
         """;
 
     private const string BorrowerSource = """
@@ -52,23 +46,18 @@ public sealed class GemRegistryTests
 
         internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute("")
         {
-            public override void Register(Magic.Projects.GemBuilder gem) => Gem.Register(gem);
+            public override void Register(Magic.Projects.GemDescription gem) => Registration.Register(gem);
         }
 
-        public static class Gem
+        public static class Registration
         {
-            public static void Register(Magic.Projects.GemBuilder gem) =>
-                gem.EntryPoint(static services => new EntryPoint(services.Get<Lender.Loan>()));
+            public static void Register(Magic.Projects.GemDescription gem) =>
+                gem.Provides(static services => new Borrowing(services.Get<Lender.Loan>()));
         }
 
         public sealed class Borrowing(Lender.Loan loan)
         {
             public Lender.Loan Loan { get; } = loan;
-        }
-
-        public sealed class EntryPoint(Lender.Loan loan)
-        {
-            public Borrowing Borrowing { get; } = new(loan);
         }
         """;
 
@@ -79,23 +68,18 @@ public sealed class GemRegistryTests
 
         internal sealed class EntryAttribute() : Magic.Projects.GemEntryAttribute("")
         {
-            public override void Register(Magic.Projects.GemBuilder gem) => Gem.Register(gem);
+            public override void Register(Magic.Projects.GemDescription gem) => Registration.Register(gem);
         }
 
-        public static class Gem
+        public static class Registration
         {
-            public static void Register(Magic.Projects.GemBuilder gem) =>
-                gem.EntryPoint(static _ => new EntryPoint()).Provides<IGreeter>(static made => made.Greeter);
+            public static void Register(Magic.Projects.GemDescription gem) =>
+                gem.Provides<IGreeter>(static _ => new Greeter());
         }
 
         public interface IGreeter { }
 
         public sealed class Greeter : IGreeter { }
-
-        public sealed class EntryPoint
-        {
-            public Greeter Greeter { get; } = new();
-        }
         """;
 
     private static readonly FileSystem _files = new();
@@ -113,7 +97,7 @@ public sealed class GemRegistryTests
         // The loan that the lender provides is the type that the borrower's constructor takes. The registry loaded
         // each gem, so loading it again gives the same code.
         Type? lender = assemblies.Load("Lender").Value?.GetType("Lender.Loan");
-        Type? borrower = assemblies.Load("Borrower").Value?.GetType("Borrower.EntryPoint");
+        Type? borrower = assemblies.Load("Borrower").Value?.GetType("Borrower.Borrowing");
         Assert.NotNull(lender);
         Assert.NotNull(borrower);
         Assert.Same(lender, borrower.GetConstructors()[0].GetParameters()[0].ParameterType);
@@ -152,12 +136,9 @@ public sealed class GemRegistryTests
 
         RegisteredGem gem = Assert.Single(GemRegistry.Register(assemblies, _files, ["Parted"], null));
 
-        Func<Services, object>? create = gem.Definition.Create;
-        Assert.NotNull(create);
-        object made = create(new Services());
-        ProvidedPart provided = Assert.Single(gem.Definition.Parts);
+        ProvidedPart provided = Assert.Single(gem.Given.Parts);
         Assert.Equal("IGreeter", provided.Type.Name);
-        Assert.Same(made.GetType().GetProperty("Greeter")?.GetValue(made), provided.Get(made));
+        Assert.Equal("Greeter", provided.Make(new Services()).GetType().Name);
     }
 
     /// <summary>
@@ -189,7 +170,7 @@ public sealed class GemRegistryTests
         CSharpCompilation compilation = CSharpCompilation.Create(
             name,
             [CSharpSyntaxTree.ParseText(source)],
-            [.. framework, MetadataReference.CreateFromFile(typeof(IGem).Assembly.Location), .. references],
+            [.. framework, MetadataReference.CreateFromFile(typeof(GemDescription).Assembly.Location), .. references],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 

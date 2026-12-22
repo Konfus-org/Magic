@@ -888,7 +888,7 @@ Success = !Log.HasLoggedErrors;
     <Touch Files="@(_NativeGenerated->'%(Stamp)')" AlwaysCreate="true" />
   </Target>
 
-  <!-- A gem's entry. A gem, or a project's code, is a project with a Gem.cs, whose class Gem has Register. Its
+  <!-- A gem's entry. A gem, or a project's code, is a project with a Registration.cs, whose class Registration has Register. Its
        namespace follows its folder, as each namespace does. The build writes the assembly attribute that the loader reads to call it, so a gem never writes one,
        and a Register that is missing or wrong does not build. A gem that the project references only to build it, but
        that its .magic file does not list, is a gem that it needs: it loads with it when the project does not list it.
@@ -896,7 +896,7 @@ Success = !Log.HasLoggedErrors;
   <Target
     Name="_MagicWriteGemEntry"
     BeforeTargets="AssignTargetPaths;CoreCompile"
-    Condition="'@(Compile->AnyHaveMetadataValue('Filename', 'Gem'))' == 'true'"
+    Condition="'@(Compile->AnyHaveMetadataValue('Filename', 'Registration'))' == 'true'"
   >
     <ItemGroup>
       <_MagicNeed
@@ -905,7 +905,7 @@ Success = !Log.HasLoggedErrors;
       />
     </ItemGroup>
     <ItemGroup>
-      <_MagicGemFile Include="@(Compile)" Condition="'%(Filename)' == 'Gem'" />
+      <_MagicGemFile Include="@(Compile)" Condition="'%(Filename)' == 'Registration'" />
     </ItemGroup>
     <PropertyGroup>
       <_MagicNeeds>@(_MagicNeed->'&quot;%(Filename)&quot;', ', ')</_MagicNeeds>
@@ -921,7 +921,7 @@ Success = !Log.HasLoggedErrors;
       <_MagicGemEntryLine Include="[assembly: MagicGemEntry]" />
       <_MagicGemEntryLine Include="internal sealed class MagicGemEntryAttribute() : global::Magic.Projects.GemEntryAttribute(@&quot;$(MagicResourcesPath)&quot;$(_MagicNeedsAfter))" />
       <_MagicGemEntryLine Include="{" />
-      <_MagicGemEntryLine Include="    public override void Register(global::Magic.Projects.GemBuilder gem) =&gt; global::$(_MagicGemNamespace).Gem.Register(gem)%3B" />
+      <_MagicGemEntryLine Include="    public override void Register(global::Magic.Projects.GemDescription gem) =&gt; global::$(_MagicGemNamespace).Registration.Register(gem)%3B" />
       <_MagicGemEntryLine Include="}" />
     </ItemGroup>
     <WriteLinesToFile

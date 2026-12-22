@@ -209,10 +209,10 @@ internal static class GemRegistry
                 references.Add(need);
         }
 
-        GemDefinition definition;
+        GemDescription given;
         try
         {
-            definition = entry is null ? new GemDefinition(name) : GemDefinition.Define(name, entry);
+            given = entry is null ? new GemDescription(name) : GemDescription.Describe(name, entry);
         }
         catch (Exception ex)
         {
@@ -227,15 +227,7 @@ internal static class GemRegistry
         bool hasResources = !isProject && files.DirectoryExists(resources);
 
         return Result.Success(
-            new RegisteredGem(
-                name,
-                author,
-                description,
-                version,
-                definition,
-                references,
-                hasResources ? resources : null
-            )
+            new RegisteredGem(name, author, description, version, given, references, hasResources ? resources : null)
         );
 
         // Adds the code of the gem beside Magic named need, so the gem that needs it finds it; false when there is none.

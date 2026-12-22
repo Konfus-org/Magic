@@ -1,3 +1,4 @@
+using System.CommandLine;
 using Magic.Debugging;
 using Magic.Input;
 using Magic.Threading;
@@ -21,11 +22,12 @@ internal sealed class ReportWindow(
     App app,
     World world,
     IDebugUI? ui,
-    IInput? input,
-    CancellationToken cancel
-)
+    IInput? input
+) : Disposable
 {
     private const string WaitNotice = "Please wait, capturing bug...";
+
+    private readonly CancellationTokenSource _cancel = new();
 
     private Step _step;
 
@@ -115,8 +117,46 @@ internal sealed class ReportWindow(
         if (_step == Step.Closed)
             return;
 
-        _report.TrySetCanceled(cancel);
+        _report.TrySetCanceled(_cancel.Token);
         Close();
+    }
+
+    /// <summary>
+    /// <c>report</c>, which starts a report with the summary that the line gives.
+    /// </summary>
+    internal Command Create()
+    {
+        Argument<string[]> summary = new("summary")
+        {
+            Description =
+                "What went wrong, in one line; when left out, the report window asks for a summary and a description",
+            Arity = ArgumentArity.ZeroOrMore,
+            DefaultValueFactory = _ => [],
+        };
+        Command command = new(
+            "report",
+            "Writes an error report zip with screenshots, the log, the state and what is wrong"
+        )
+        {
+            summary,
+        };
+        command.SetAction(
+            (parsed, cancel) =>
+            {
+                string[] words = parsed.GetRequiredValue(summary);
+
+                return OpenAsync(words.Length > 0 ? string.Join(' ', words) : null);
+            }
+        );
+
+        return command;
+    }
+
+    protected override void OnDispose()
+    {
+        _cancel.Cancel();
+        End();
+        _cancel.Dispose();
     }
 
     private void Ask(IDebugUI shown)
@@ -155,7 +195,7 @@ internal sealed class ReportWindow(
         // The capture and the zip take a few seconds. A minute also lets a few screenshots wait their 15 s and fail,
         // and a close does not wait longer than a user does.
         using MustFinish finish = new(app, "the error report", TimeSpan.FromMinutes(1));
-        _capture = writer.CaptureAsync(cancel);
+        _capture = writer.CaptureAsync(_cancel.Token);
         Result<ReportContents> captured = await _capture.ConfigureAwait(false);
         if (!captured.Ok)
         {
@@ -164,7 +204,7 @@ internal sealed class ReportWindow(
             return;
         }
 
-        await writer.WriteAsync(captured.Value, note, cancel).ConfigureAwait(false);
+        await writer.WriteAsync(captured.Value, note, _cancel.Token).ConfigureAwait(false);
     }
 
     private void Close()

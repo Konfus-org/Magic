@@ -69,13 +69,15 @@ internal sealed class Link(App app, ITerminal terminal, IConsole console) : Disp
     /// <summary>
     /// Starts to read the owner's messages, when an owner holds the input and the output.
     /// </summary>
-    public void Start()
+    public Link Start()
     {
         if (app.Owner is null)
-            return;
+            return this;
 
         _output = Console.OpenStandardOutput();
         ReadAsync(_ending.Token).FireAndForget();
+
+        return this;
     }
 
     public void Write(in Log.Entry line)

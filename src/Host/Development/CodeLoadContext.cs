@@ -15,7 +15,7 @@ namespace Magic.Development;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Magic and the framework come from the host, so all gems share one <see cref="IGem"/>, and two gems can carry
+/// Magic and the framework come from the host, so all gems share one <see cref="GemDescription"/>, and two gems can carry
 /// different versions of one package. Other code of the run that it references, such as a listed gem, comes from that
 /// code's own context, so both see one set of its types.
 /// </para>

@@ -1,0 +1,38 @@
+using Magic.DeferredRendering;
+using Magic.DeferredRendering.Culling;
+using Magic.Graphics.Output;
+using Magic.Graphics.Views;
+using Magic.Graphics.Worlds;
+using Magic.Media;
+using Magic.Projects;
+
+namespace Magic.SkyOcclusion;
+
+public static class Registration
+{
+    public static void Register(GemDescription gem) =>
+        gem.Settings(Contracts.Default.SkyOcclusionSettings)
+            .Provides(static services => new Renderer(services.Get<SkyOcclusionSettings>(), services.Get<Assets>()))
+            .DebugView(static _ => new SurfaceDebugView(
+                "SkyOcclusion",
+                "Visibility",
+                "The part of the sky's diffuse light that reaches each surface, after each gem that writes it, "
+                    + "from black for none to white for all.",
+                SurfaceDebugView.EnvironmentVisibility,
+                OutputMode.RawValue
+            ))
+            .Render<SkyOcclusionViewInputs, AuxiliaryViews>(
+                static services => services.Get<Renderer>(),
+                static inputs => new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>())
+            )
+            .Render<SkyOcclusionInputs>(
+                static services => services.Get<Renderer>(),
+                static inputs =>
+                    new(
+                        inputs.Get<GBuffer>(),
+                        inputs.Get<GpuWorld>(),
+                        inputs.Get<AuxiliaryViews>(),
+                        inputs.Get<DrawLists>()
+                    )
+            );
+}

@@ -38,7 +38,7 @@ namespace Magic.ProbeReflections;
 /// Render thread, but for <see cref="Publish"/>.
 /// </para>
 /// </remarks>
-public sealed class Renderer(Assets assets)
+public sealed class Renderer(Assets assets, IEcs ecs)
     : IRender<GpuWorld, CaptureViews>,
         IRender<ProbeFaceInputs, Picture>,
         IRender<RenderView, ReflectionProbes>
@@ -126,9 +126,9 @@ public sealed class Renderer(Assets assets)
     private int _cubeNames;
 
     /// <summary>
-    /// Gives the renderer the probes of <paramref name="ecs"/>. Game thread.
+    /// Gives the renderer the probes of the world. Game thread.
     /// </summary>
-    public void Publish(IEcs ecs)
+    public void Publish()
     {
         List<WorldProbe> probes = _published.Back.Probes;
         probes.Clear();

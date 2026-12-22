@@ -22,7 +22,7 @@ namespace Magic.Files;
 /// </para>
 /// <para>
 /// It reads and writes only the types of the JSON contexts that .NET generates: Core's, and the one of each gem that
-/// runs (<see cref="Projects.GemBuilder.Json"/>). A type of no context fails, as no type is read by reflection.
+/// runs (<see cref="Projects.GemDescription.Json"/>). A type of no context fails, as no type is read by reflection.
 /// </para>
 /// </remarks>
 public static class Json

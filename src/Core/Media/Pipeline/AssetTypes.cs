@@ -67,9 +67,9 @@ internal sealed record AssetTypes
     public ImmutableDictionary<string, object> Generators { get; init; } = [];
 
     /// <summary>
-    /// The asset types each gem not made yet will read, by the gem's name: a load of one waits for it.
+    /// Whether the gems are still being made: a load of a type that no part reads yet waits for them.
     /// </summary>
-    public ImmutableDictionary<string, ImmutableArray<Type>> Expected { get; init; } = [];
+    public bool IsWaitingForGems { get; init; }
 
     /// <summary>
     /// The format in which Core reads and writes <paramref name="type"/>'s files itself, or null when a gem does.

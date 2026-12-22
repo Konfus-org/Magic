@@ -9,6 +9,7 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
+using Magic.Projects;
 using Magic.Threading;
 using static Magic.ImGuiDebugUI.ImGui;
 using static Magic.ImGuiDebugUI.ImTextureStatus;
@@ -28,6 +29,7 @@ public sealed class Renderer : IRender
     private const int MinBufferBytes = 16 * 1024;
 
     private readonly DrawShaders _shaders;
+    private readonly DebugUI _ui;
 
     /// <summary>
     /// Each frame ImGui ends, copied for the render thread, and what ImGui asks of its textures, in the order it asks.
@@ -47,8 +49,9 @@ public sealed class Renderer : IRender
     /// </summary>
     private ulong _lastTextureId;
 
-    internal Renderer(Assets assets)
+    internal Renderer(Assets assets, DebugUI ui)
     {
+        _ui = ui;
         _shaders = new DrawShaders(
             ShaderEntry.Create(assets, "ImGuiDebugUI/DrawDebugUI", "DrawDebugUIVertex", ShaderStage.Vertex),
             ShaderEntry.Create(assets, "ImGuiDebugUI/DrawDebugUI", "DrawDebugUIPixel", ShaderStage.Pixel)
@@ -166,12 +169,12 @@ public sealed class Renderer : IRender
 
     /// <summary>
     /// Publishes a copy of the frame that ImGui just ended in <paramref name="frame"/> for the render thread, or an empty
-    /// frame while the UI is not <paramref name="shown"/>. Game thread.
+    /// frame while the UI is not enabled. Game thread.
     /// </summary>
     /// <remarks>
     /// The texture changes go also while the UI is hidden, because ImGui waits for them.
     /// </remarks>
-    internal unsafe void Publish(uint frame, bool shown)
+    internal unsafe void Publish(in Frame frame)
     {
         ImDrawData_t* data = ImGui_GetDrawData();
 
@@ -190,19 +193,19 @@ public sealed class Renderer : IRender
             {
                 byte[] pixels = new ReadOnlySpan<byte>(texture->Pixels, texture->Width * texture->Height * 4).ToArray();
                 _textureChanges.Writer.TryWrite(
-                    new DebugUITextureChange(texture->TexID, frame, texture->Width, texture->Height, pixels)
+                    new DebugUITextureChange(texture->TexID, frame.Index, texture->Width, texture->Height, pixels)
                 );
                 ImTextureData_SetStatus(texture, ImTextureStatus_OK);
             }
             else if (texture->Status == ImTextureStatus_WantDestroy && texture->UnusedFrames > 0)
             {
-                _textureChanges.Writer.TryWrite(new DebugUITextureChange(texture->TexID, frame, 0, 0, null));
+                _textureChanges.Writer.TryWrite(new DebugUITextureChange(texture->TexID, frame.Index, 0, 0, null));
                 ImTextureData_SetTexID(texture, 0);
                 ImTextureData_SetStatus(texture, ImTextureStatus_Destroyed);
             }
         }
 
-        _frames.Back.Copy(shown ? data : null, frame);
+        _frames.Back.Copy(_ui.IsEnabled ? data : null, frame.Index);
         _frames.Publish();
     }
 

@@ -1,0 +1,18 @@
+using Magic.Files;
+using Magic.Graphics.Shaders;
+using Magic.Media;
+using Magic.Projects;
+
+namespace Magic.SlangShaderCompiler;
+
+public static class Registration
+{
+    public static void Register(GemDescription gem) =>
+        gem.Settings(Contracts.Default.SlangShaderCompilerSettings)
+            .Provides<IShaderCompiler>(static services => new ShaderCompiler(
+                services.Get<App>(),
+                services.Get<Assets>(),
+                services.Get<BuildCache>(),
+                services.Get<SlangShaderCompilerSettings>()
+            ));
+}

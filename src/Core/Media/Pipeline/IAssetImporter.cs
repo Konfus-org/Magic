@@ -5,16 +5,30 @@ using Magic.Utils;
 namespace Magic.Media.Pipeline;
 
 /// <summary>
+/// A part that reads the files of one asset type: what Core looks for in each part that a gem makes.
+/// </summary>
+/// <remarks>
+/// Implement <see cref="IAssetImporter{T}"/>, which is one. A class reads one asset type.
+/// </remarks>
+public interface IAssetImporter
+{
+    /// <summary>
+    /// Makes it read the files of its type, until the subscription is disposed.
+    /// </summary>
+    internal Subscription RegisterWith(Assets assets);
+}
+
+/// <summary>
 /// Reads the files of one asset type, from a file format on disk into what the engine works with.
 /// </summary>
 /// <remarks>
-/// A gem gives one for its format with <c>Importer</c> in its <c>Register</c>. The host gives it to
-/// <see cref="Assets"/> when the gem is made, and removes it when the gem ends. One importer reads a type. Core
+/// A gem gives one for its format as a part (<c>Provides</c> in its <c>Register</c>). Core gives it to
+/// <see cref="Assets"/> when the part is made, and removes it when the run ends. One importer reads a type. Core
 /// reads some types itself. When an importer is also an <see cref="ICache{T}"/>,
 /// Core caches what it imports by the asset's id and version, and does not call it again until the file, its
 /// <c>.meta</c> or the importer's <see cref="Version"/> changes.
 /// </remarks>
-public interface IAssetImporter<T>
+public interface IAssetImporter<T> : IAssetImporter
     where T : IAsset<T>
 {
     /// <summary>
@@ -44,4 +58,6 @@ public interface IAssetImporter<T>
     /// a worker thread, for several files at the same time.
     /// </remarks>
     Task<Result<T>> ImportAsync(AssetFile file, IProgress<LoadProgress>? progress, CancellationToken cancel);
+
+    Subscription IAssetImporter.RegisterWith(Assets assets) => assets.RegisterImporter(this);
 }

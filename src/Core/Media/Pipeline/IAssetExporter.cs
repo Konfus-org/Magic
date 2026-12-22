@@ -4,14 +4,28 @@ using Magic.Utils;
 namespace Magic.Media.Pipeline;
 
 /// <summary>
+/// A part that writes the files of one asset type: what Core looks for in each part that a gem makes.
+/// </summary>
+/// <remarks>
+/// Implement <see cref="IAssetExporter{T}"/>, which is one. A class writes one asset type.
+/// </remarks>
+public interface IAssetExporter
+{
+    /// <summary>
+    /// Makes it write the files of its type, until the subscription is disposed.
+    /// </summary>
+    internal Subscription RegisterWith(Assets assets);
+}
+
+/// <summary>
 /// Writes the files of one asset type, from what the engine works with into its file format on disk.
 /// </summary>
 /// <remarks>
-/// A gem gives one for its format with <c>Exporter</c> in its <c>Register</c>. The host gives it to
-/// <see cref="Assets"/> when the gem is made, and removes it when the gem ends. One exporter writes a type. It
+/// A gem gives one for its format as a part (<c>Provides</c> in its <c>Register</c>). Core gives it to
+/// <see cref="Assets"/> when the part is made, and removes it when the run ends. One exporter writes a type. It
 /// makes only the bytes: Core puts them on disk (<see cref="Assets.ExportAsync{T}"/>).
 /// </remarks>
-public interface IAssetExporter<T>
+public interface IAssetExporter<T> : IAssetExporter
     where T : IAsset<T>
 {
     /// <summary>
@@ -33,4 +47,6 @@ public interface IAssetExporter<T>
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     );
+
+    Subscription IAssetExporter.RegisterWith(Assets assets) => assets.RegisterExporter(this);
 }

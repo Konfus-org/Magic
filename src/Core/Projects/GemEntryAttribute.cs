@@ -1,7 +1,7 @@
 namespace Magic.Projects;
 
 /// <summary>
-/// The entry of a gem's assembly, which the build writes: it calls the gem's <c>Gem.Register</c>, and names the folder
+/// The entry of a gem's assembly, which the build writes: it calls the gem's <c>Registration.Register</c>, and names the folder
 /// of the gem's own assets and the gems that the gem needs.
 /// </summary>
 /// <remarks>
@@ -24,7 +24,7 @@ public abstract class GemEntryAttribute(string resources, params string[] needs)
     public IReadOnlyList<string> Needs { get; } = needs;
 
     /// <summary>
-    /// Calls the gem's <c>Gem.Register</c>.
+    /// Calls the gem's <c>Registration.Register</c>.
     /// </summary>
-    public abstract void Register(GemBuilder gem);
+    public abstract void Register(GemDescription gem);
 }

@@ -24,14 +24,14 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        EntryPoint first = new(new DrawSettings());
+        Part first = new(new DrawSettings());
         Subscription registered = settings.Register(first.Settings, Draw);
 
         Assert.True(settings.Set("Rendering.Resolution", ["2560", "1440"]).Ok);
         Assert.Equal(new Size(2560, 1440), first.Settings.Resolution);
 
         registered.Dispose();
-        EntryPoint second = new(settings.Get(Draw));
+        Part second = new(settings.Get(Draw));
         settings.Register(second.Settings, Draw).Dispose();
 
         Assert.Equal(new Size(2560, 1440), second.Settings.Resolution);
@@ -42,7 +42,7 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        EntryPoint gem = new(settings.Get(Draw));
+        Part gem = new(settings.Get(Draw));
         using Subscription registered = settings.Register(gem.Settings, Draw);
 
         Assert.True(settings.Set("Rendering.Resolution", ["1280", "720"]).Ok);
@@ -67,7 +67,7 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        EntryPoint gem = new(settings.Get(Draw));
+        Part gem = new(settings.Get(Draw));
         using Subscription registered = settings.Register(gem.Settings, Draw);
 
         Result set = settings.Set("Rendering.Resolution", ["wide"]);
@@ -186,7 +186,7 @@ public sealed partial class SettingsTests
         public int Hour { get; } = hour;
     }
 
-    private sealed class EntryPoint(DrawSettings settings) : IGem
+    private sealed class Part(DrawSettings settings)
     {
         public DrawSettings Settings { get; } = settings;
     }

@@ -905,27 +905,25 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Makes a load of an asset type in <paramref name="reads"/> wait until a part of <paramref name="gem"/> registers
-    /// to read it, or until the subscription is disposed.
+    /// Makes a load of an asset type that no part reads yet wait until the subscription is disposed, as a part that is
+    /// not made yet may read it.
     /// </summary>
     /// <remarks>
-    /// <paramref name="reads"/> are the asset types that the gem's registration names an importer for. A gem made earlier
-    /// can load such a type. Dispose the subscription when the gem is made and its parts registered, or when it was not
-    /// made. Then an asset asked for as a type that only it would read, and that no registered part reads, is read, and
-    /// fails as a type that no gem reads. Game thread.
+    /// Dispose the subscription when every gem is made. Then an asset asked for as a type that no part reads is read,
+    /// and fails as a type that no gem reads. Game thread.
     /// </remarks>
-    internal Subscription Expect(string gem, ImmutableArray<Type> reads)
+    internal Subscription ExpectImporters()
     {
         lock (_gate)
         {
-            Types = Types with { Expected = Types.Expected.SetItem(gem, reads) };
+            Types = Types with { IsWaitingForGems = true };
         }
 
         return new Subscription(() =>
         {
             lock (_gate)
             {
-                Types = Types with { Expected = Types.Expected.Remove(gem) };
+                Types = Types with { IsWaitingForGems = false };
                 Loads = StartWanted(Database, Loads);
             }
         });
@@ -1346,9 +1344,8 @@ public sealed class Assets : Disposable
     private static ulong GetGeneratedVersion(ulong source, int generator) =>
         XxHash3.HashToUInt64([.. BitConverter.GetBytes(source), .. BitConverter.GetBytes(generator)]);
 
-    // Nothing reads type yet, and a gem that is not made yet will.
-    private static bool WaitsForGem(Type type, AssetTypes types) =>
-        !CanImport(type, types) && types.Expected.Values.Any(reads => reads.Contains(type));
+    // Nothing reads type yet, and a part that is not made yet may.
+    private static bool WaitsForGem(Type type, AssetTypes types) => types.IsWaitingForGems && !CanImport(type, types);
 
     // Gives gem each of types that no other gem has.
     private static ImmutableDictionary<Type, object> Claim(
