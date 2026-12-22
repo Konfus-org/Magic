@@ -18,7 +18,7 @@ namespace Magic.Development;
     "RS0030:Do not use banned APIs",
     Justification = "The development loader is the one place that loads code and reads an attribute."
 )]
-public sealed class Assemblies : Disposable
+internal sealed class Assemblies : Disposable
 {
     private readonly IFileSystem _files;
 

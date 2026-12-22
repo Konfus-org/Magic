@@ -506,11 +506,11 @@ public sealed class World : Disposable, IEcs, IWorldClock
     internal void Pump()
     {
         // Open again what places a prefab or domain whose file changed. The load of each waits for the new asset.
-        ReadOnlySpan<AssetChanged> reloaded = _events.GetTaken<AssetChanged>();
-        if (!reloaded.IsEmpty)
+        ReadOnlySpan<AssetChanged> changedAssets = _events.GetTaken<AssetChanged>();
+        if (!changedAssets.IsEmpty)
         {
             HashSet<ulong> changed = [];
-            foreach (AssetChanged asset in reloaded)
+            foreach (AssetChanged asset in changedAssets)
             {
                 if (asset.Type == typeof(Prefab) || asset.Type == typeof(Domain))
                     changed.Add(asset.Id);

@@ -56,7 +56,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
     /// Raised when the bytes written change shape, or the levels are encoded otherwise.
     /// </summary>
     /// <remarks>
-    /// It is the version of both the import and the cache, so a raise also makes dirty what preprocessors made of the
+    /// It is the version of both the import and the cache, so a raise also makes dirty what generators made of the
     /// textures.
     /// </remarks>
     public int Version => 4;

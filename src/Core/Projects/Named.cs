@@ -44,7 +44,7 @@ internal sealed class Named<T>(string what)
     /// Registers <paramref name="added"/>, each by its name, for <paramref name="gem"/>, until the subscription is
     /// disposed when the gem ends. Game thread.
     /// </summary>
-    public Subscription Add(string gem, IEnumerable<(string Name, T Value)> added)
+    public Subscription Register(string gem, IEnumerable<(string Name, T Value)> added)
     {
         ImmutableArray<Entry> entries = [.. added.Select(one => new Entry(one.Name, one.Value, gem))];
         if (entries.IsEmpty)
@@ -57,14 +57,7 @@ internal sealed class Named<T>(string what)
         );
     }
 
-    private sealed class Entry(string name, T value, string gem)
-    {
-        public string Name => name;
-
-        public T Value => value;
-
-        public string Gem => gem;
-    }
+    private sealed record Entry(string Name, T Value, string Gem);
 
     private sealed record Index(
         ImmutableArray<Entry> Entries,

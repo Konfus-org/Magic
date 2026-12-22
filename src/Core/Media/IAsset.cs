@@ -8,12 +8,12 @@ namespace Magic.Media;
 /// </summary>
 /// <remarks>
 /// An asset type holds what its users read, never how its file was read. The <see cref="IAssetImporter{T}"/> that a
-/// gem gives for the type reads the file, or Core reads it for a type that it reads itself. Every
-/// caller that loads an asset gets the same object.
+/// gem or Core gives for the type and the extension of the file reads the file. Every caller that loads an asset gets
+/// the same object.
 /// <para>
-/// The asset depends on each <see cref="AssetHandle{T}"/> that its import reads from JSON, and on each asset that its
-/// import finds by path, so a change to one of them makes it again. A type that a cache or a generator makes holds no
-/// handle.
+/// <see cref="Assets.GetDependencies"/> tells each <see cref="AssetHandle{T}"/> that its import reads from JSON, and
+/// each asset that its import finds by path. Only an asset that its import loads for it makes it again when it
+/// changes. A type that a cache or a generator makes holds no handle.
 /// </para>
 /// </remarks>
 public interface IAsset<TSelf>

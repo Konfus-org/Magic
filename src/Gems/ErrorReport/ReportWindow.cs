@@ -110,18 +110,6 @@ internal sealed class ReportWindow(
     }
 
     /// <summary>
-    /// Ends a report that the gem's end cuts off: the input and the world go back as they were.
-    /// </summary>
-    public void End()
-    {
-        if (_step == Step.Closed)
-            return;
-
-        _report.TrySetCanceled(_cancel.Token);
-        Close();
-    }
-
-    /// <summary>
     /// <c>report</c>, which starts a report with the summary that the line gives.
     /// </summary>
     internal Command Create()
@@ -155,7 +143,14 @@ internal sealed class ReportWindow(
     protected override void OnDispose()
     {
         _cancel.Cancel();
-        End();
+
+        // The gem's end cuts off an open report: the input and the world go back as they were.
+        if (_step != Step.Closed)
+        {
+            _report.TrySetCanceled(_cancel.Token);
+            Close();
+        }
+
         _cancel.Dispose();
     }
 

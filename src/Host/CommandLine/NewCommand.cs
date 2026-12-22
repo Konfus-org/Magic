@@ -36,8 +36,7 @@ internal static class NewCommand
             {
                 using Process process = Process.Start("dotnet", ["new", fullTemplate, "--name", name, .. options]);
 
-                // Holds the terminal until dotnet new ends: at launch nothing else runs yet, and typed while a project
-                // runs it pauses only the terminal's pump.
+                // Holds the terminal until dotnet new ends: at launch nothing else runs yet.
                 process.WaitForExit();
                 if (process.ExitCode != 0)
                     Log.Error($"Couldn't make {name} from {fullTemplate}: dotnet exited with code {process.ExitCode}.");

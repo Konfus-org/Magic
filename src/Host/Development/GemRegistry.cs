@@ -194,10 +194,10 @@ internal static class GemRegistry
                 references.Add(referenced);
         }
 
-        // The project's code needs a Gem class only to register something, such as its scripts.
+        // The project's code needs a Registration class only to register something, such as its scripts.
         GemEntryAttribute? entry = assembly.GetCustomAttribute<GemEntryAttribute>();
         if (entry is null && !isProject)
-            return Result.Failure($"{what} has no gem entry, which the build writes from its Gem.Register.");
+            return Result.Failure($"{what} has no gem entry, which the build writes from its Registration.Register.");
 
         foreach (string need in entry?.Needs ?? [])
         {

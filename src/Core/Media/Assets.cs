@@ -96,8 +96,7 @@ public sealed class Assets : Disposable
         _app = app;
         _listings = new DirectoryListings(files);
         _versions = Track(new SourceVersions(files, buildCache));
-        BuiltIn = Folders.Resources;
-        AddDirectory(BuiltIn, BuiltInRoot);
+        AddDirectory(Folders.Resources, BuiltInRoot);
         Track(AddTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
         foreach (object file in Registration.Core.Given.AssetFiles)
         {
@@ -138,7 +137,7 @@ public sealed class Assets : Disposable
     } = AssetLoads.Empty;
 
     /// <summary>
-    /// The asset types and what reads, writes and preprocesses each now. Any thread reads it, and only a holder of
+    /// The asset types and what reads, writes and generates from each now. Any thread reads it, and only a holder of
     /// <see cref="_gate"/> writes it.
     /// </summary>
     internal AssetTypes Types
@@ -146,11 +145,6 @@ public sealed class Assets : Disposable
         get => Volatile.Read(ref field);
         private set => Volatile.Write(ref field, value);
     } = AssetTypes.Empty;
-
-    /// <summary>
-    /// Magic's built-in <c>Resources/</c>, where the defaults are.
-    /// </summary>
-    internal string BuiltIn { get; }
 
     /// <summary>
     /// The <typeparamref name="T"/> at <paramref name="path"/>, or none when no asset there is one.
@@ -187,7 +181,7 @@ public sealed class Assets : Disposable
         string folder = typeof(T).Name + "s";
         Log.Error(
             $"There is no default {typeof(T).Name}: no {typeof(T).Name} is {folder}/Default or {folder}/Default/Default "
-                + $"under {BuiltIn}."
+                + $"under {Folders.Resources}."
         );
 
         return AssetHandle<T>.None;
@@ -552,7 +546,7 @@ public sealed class Assets : Disposable
 
         return index.Defaults.TryGetValue(type, out IndexedFile? found)
             ? Result.Success(found)
-            : Result.Failure($"there is no default {type}: no {type} is {type}s/Default under {BuiltIn}.");
+            : Result.Failure($"there is no default {type}: no {type} is {type}s/Default under {Folders.Resources}.");
     }
 
     /// <summary>
@@ -652,7 +646,7 @@ public sealed class Assets : Disposable
                 ? [directory]
                 : database.Directories.Insert(database.Directories.Length - 1, directory);
             long indexStart = Metrics.AssetIndexDurations.Start();
-            AssetIndex index = AssetIndex.Create(_listings, directories, BuiltIn);
+            AssetIndex index = AssetIndex.Create(_listings, directories, Folders.Resources);
             Metrics.AssetIndexDurations.RecordSince(indexStart);
             lock (_gate)
             {
@@ -682,7 +676,7 @@ public sealed class Assets : Disposable
     /// subscription is disposed when the gem ends. Game thread.
     /// </summary>
     internal Subscription AddTypes(string gem, IEnumerable<Func<Assets, AssetType>> types) =>
-        _declared.Add(gem, types.Select(create => create(this)).Select(type => (type.Type.Name, type)));
+        _declared.Register(gem, types.Select(create => create(this)).Select(type => (type.Type.Name, type)));
 
     /// <summary>
     /// Asset type <typeparamref name="T"/>, with how these assets read and write its files.
@@ -793,7 +787,7 @@ public sealed class Assets : Disposable
     {
         long start = Metrics.AssetIndexDurations.Start();
         _listings.Refresh(directories, touched);
-        AssetIndex now = AssetIndex.Create(_listings, directories, BuiltIn);
+        AssetIndex now = AssetIndex.Create(_listings, directories, Folders.Resources);
         Metrics.AssetIndexDurations.RecordSince(start);
 
         List<(TaskCompletionSource<Made> Waiter, Made Gone)> told = [];
@@ -807,8 +801,8 @@ public sealed class Assets : Disposable
                 return false;
 
             AssetIndex before = database.Index;
-            AssetLoads loads = RemoveGone(Loads, database.Index, now, told, unloaded);
-            HashSet<ulong> changed = AssetIndex.Diff(database.Index, now, touched);
+            AssetLoads loads = RemoveGone(Loads, before, now, told, unloaded);
+            HashSet<ulong> changed = AssetIndex.Diff(before, now, touched);
             changed.UnionWith(loads.GetListersOf(touched));
             HashSet<ulong> reload = [.. changed, .. loads.GetMadeFromThese(changed)];
             foreach (ulong id in reload)
@@ -950,19 +944,19 @@ public sealed class Assets : Disposable
 
         Result<object?> import = ReadImport<T>(file.Settings);
         if (!import.Ok)
-            return new Made(Result.Failure(notAsset + import.Error), version);
+            return Fail(notAsset + import.Error);
 
         // What was made of the file before, by its id and version, when its importer is also a cache.
         Result<T> imported = await CachedAsync(id, version, reader as ICache<T>, typeName, ImportAsync, cancel)
             .ConfigureAwait(false);
         if (!imported.Ok)
-            return new Made(Result.Failure(imported.Error), version);
+            return Fail(imported.Error);
 
         start = Metrics.AssetLoadDurations.Start();
-        Made made = await GenerateOnImportAsync(id, version, imported.Value, handles.Ids, cancel).ConfigureAwait(false);
+        await RunGeneratorsAsync(id, version, imported.Value, cancel).ConfigureAwait(false);
         RecordPhase(start, typeName, "generate");
 
-        return made;
+        return new Made(Result.Success<object>(imported.Value), version, handles.Ids);
 
         async Task<Result<T>> ImportAsync()
         {
@@ -1172,15 +1166,13 @@ public sealed class Assets : Disposable
         if (Database.Generated.TryGetValue(asset.Id, out GeneratedAsset? generated))
             return generated.FindKnownVersion();
 
-        return Database.Index.ById.TryGetValue(asset.Id, out IndexedFile? file)
-            ? _versions.Find(file.File, file.Settings, GetImporterVersion<T>(file)).Version
+        // A file that no importer reads as a T has no version.
+        return
+            Database.Index.ById.TryGetValue(asset.Id, out IndexedFile? file)
+            && Types.FindImporter(typeof(T), file.Path) is IAssetImporter<T> reader
+            ? _versions.Find(file.File, file.Settings, reader.Version).Version
             : null;
     }
-
-    // The version of the importer that reads file as a T, or 0 when none does.
-    private int GetImporterVersion<T>(IndexedFile file)
-        where T : IAsset<T> =>
-        Types.FindImporter(typeof(T), file.Path) is IAssetImporter<T> reader ? reader.Version : 0;
 
     private Result<AssetType> FindType(ulong id)
     {
@@ -1292,7 +1284,11 @@ public sealed class Assets : Disposable
             ulong cachedAt = GetGeneratedVersion(known, generator.Version);
             Result<TMade> cached = await _buildCache.ReadAsync(id, cachedAt, generator, cancel).ConfigureAwait(false);
             if (cached.Ok)
-                return await GenerateOnImportAsync(id, cachedAt, cached.Value, [], cancel).ConfigureAwait(false);
+            {
+                await RunGeneratorsAsync(id, cachedAt, cached.Value, cancel).ConfigureAwait(false);
+
+                return new Made(Result.Success<object>(cached.Value), cachedAt, []);
+            }
         }
 
         // The source and the version that it loaded at, so that what is made of it is cached under that version.
@@ -1306,9 +1302,11 @@ public sealed class Assets : Disposable
         Result<TMade> made = await CachedAsync(id, version, generator, type, GenerateAsync, cancel)
             .ConfigureAwait(false);
         if (!made.Ok)
-            return new Made(Result.Failure($"{path} is not made: {made.Error}"), version);
+            return Fail($"{path} is not made: {made.Error}");
 
-        return await GenerateOnImportAsync(id, version, made.Value, [], cancel).ConfigureAwait(false);
+        await RunGeneratorsAsync(id, version, made.Value, cancel).ConfigureAwait(false);
+
+        return new Made(Result.Success<object>(made.Value), version, []);
 
         Task<Result<TMade>> GenerateAsync()
         {
@@ -1356,14 +1354,8 @@ public sealed class Assets : Disposable
         return read;
     }
 
-    // The asset and its handles, once each generator with no tag has cached what it makes of the asset.
-    private async Task<Made> GenerateOnImportAsync<T>(
-        ulong id,
-        ulong version,
-        T asset,
-        ImmutableArray<ulong> handles,
-        CancellationToken cancel
-    )
+    // Runs each generator with no tag on the asset, so that the cache has what each makes of it.
+    private async Task RunGeneratorsAsync<T>(ulong id, ulong version, T asset, CancellationToken cancel)
         where T : IAsset<T>
     {
         // They only read the asset, so they run together.
@@ -1374,8 +1366,6 @@ public sealed class Assets : Disposable
                 generators.Select(generator => Task.Run(() => generator.RunOnEach(id, version, asset, cancel), cancel))
             )
             .ConfigureAwait(false);
-
-        return new Made(Result.Success<object>(asset), version, handles);
     }
 
     // Loads each of files whose type Magic or a gem reads.
@@ -1595,11 +1585,9 @@ public sealed class Assets : Disposable
                 done = entry with { Current = null, Error = made.Value.Error };
 
             done = done with { Stage = AssetStage.Loaded, Waiting = [] };
-            AssetLoads loads = Loads with { Entries = Loads.Entries.SetItem(id, done) };
+            Loads = Loads with { Entries = Loads.Entries.SetItem(id, done) };
             if (made.Value.Ok)
                 Database = Database.SetDependencies(id, [.. made.Handles.Union(entry.MadeFrom)]);
-
-            Loads = loads;
         }
 
         if (!made.Value.Ok && before is not null)

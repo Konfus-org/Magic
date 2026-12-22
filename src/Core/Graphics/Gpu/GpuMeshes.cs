@@ -228,7 +228,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     /// <returns>
     /// <see cref="GpuState.Loading"/> when the pools or the upload ring have no room; it is tried again next frame.
     /// </returns>
-    public GpuResource<GpuModel> Upload(in RenderFrame frame, ulong id, LoadedModel source)
+    public GpuResource<GpuModel> Upload(ulong id, LoadedModel source)
     {
         LoadedModel model = source;
         int[] slots = new int[model.Model.Meshes.Length];

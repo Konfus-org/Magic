@@ -8,7 +8,7 @@ namespace Magic.CommandLine.Commands;
 
 /// <summary>
 /// <c>bake [path]</c>: loads one asset, each asset under a folder, or every asset, so that what the importers and
-/// preprocessors make of them is cached.
+/// generators make of them is cached.
 /// </summary>
 /// <remarks>
 /// The command completes when the bake ends, so an <c>exit</c> after it leaves with full caches. It opens no domain,
@@ -29,7 +29,7 @@ internal sealed class BakeCommand(App app, Assets assets)
         };
         Command command = new(
             "bake",
-            "Loads an asset, each asset under a folder, or every asset, so that what importers and preprocessors make is cached"
+            "Loads an asset, each asset under a folder, or every asset, so that what importers and generators make is cached"
         )
         {
             path,

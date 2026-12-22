@@ -21,19 +21,13 @@ public static class Registration
 
                 return new SdlWindow(services.Get<SdlPlatformSettings>(), app.Name, app.IsHeadless);
             })
-            .Provides(static services =>
-            {
-                App app = services.Get<App>();
-
-                return new Window(
-                    services.Get<SdlWindow>(),
-                    services.Get<SdlPlatformSettings>(),
-                    app.Name,
-                    app,
-                    services.Get<Threads>(),
-                    services.Get<Assets>()
-                );
-            })
+            .Provides(static services => new Window(
+                services.Get<SdlWindow>(),
+                services.Get<SdlPlatformSettings>(),
+                services.Get<App>(),
+                services.Get<Threads>(),
+                services.Get<Assets>()
+            ))
             .Provides<IWindow>(static services => services.Get<Window>())
             .Settings(static services => services.Get<IWindow>(), Contracts.Default.IWindow, "Window")
             .Provides<IClipboard>(static services => new Clipboard(services.Get<SdlWindow>(), services.Get<Threads>()))

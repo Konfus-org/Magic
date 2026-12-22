@@ -13,9 +13,6 @@ namespace Magic.Debugging;
 /// </summary>
 public static class Assert
 {
-    // The time at the start of the name of a crash file, so that the names sort by age.
-    private const string TimeFormat = "yyyy-MM-dd_HH-mm-ss.fff";
-
     private static int _crashing;
 
     /// <summary>
@@ -100,27 +97,14 @@ public static class Assert
             text.Append("\nLog: ").Append(Folders.LogFile).Append('\n');
 
         // Log.Critical has already written the message to the terminal.
-        WriteCrashFile(text.ToString());
-
-        Crash(message);
-    }
-
-    [SuppressMessage(
-        "ApiDesign",
-        "RS0030:Do not use banned APIs",
-        Justification = "A crash prints straight to the terminal, past sinks that may be what failed, and can come "
-            + "before any file system exists."
-    )]
-    private static void WriteCrashFile(string text)
-    {
         string path = Path.Join(
             Folders.Logs,
-            DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"
+            DateTime.Now.ToString(Folders.TimeFormat, CultureInfo.InvariantCulture) + ".crash"
         );
         try
         {
             Directory.CreateDirectory(Folders.Logs);
-            File.WriteAllText(path, text.ReplaceLineEndings("\n"));
+            File.WriteAllText(path, text.ToString().ReplaceLineEndings("\n"));
             Console.Error.WriteLine($"Crash file: {path}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -128,13 +112,9 @@ public static class Assert
             Console.Error.WriteLine($"The crash file {path} could not be written: {ex.Message}");
             Console.Error.WriteLine(text);
         }
-    }
 
-    // A developer debugging any build stops here, at the crash, before the process ends. With no debugger attached
-    // nothing waits, so a run nobody watches still ends.
-    [DoesNotReturn]
-    private static void Crash(string message)
-    {
+        // A developer debugging any build stops here, at the crash, before the process ends. With no debugger
+        // attached nothing waits, so a run nobody watches still ends.
         if (Debugger.IsAttached)
             Debugger.Break();
 

@@ -14,6 +14,11 @@ namespace Magic.Files;
 public static class Folders
 {
     /// <summary>
+    /// The time at the start of the name of a log file or a crash file, so that the names sort by age.
+    /// </summary>
+    internal const string TimeFormat = "yyyy-MM-dd_HH-mm-ss.fff";
+
+    /// <summary>
     /// The folder of Magic's executable.
     /// </summary>
     public static string Install { get; } = AppContext.BaseDirectory;
@@ -85,9 +90,8 @@ public static class Folders
     {
         using Process self = Process.GetCurrentProcess();
 
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{self.StartTime:yyyy-MM-dd_HH-mm-ss.fff}_{Environment.ProcessId}.log"
-        );
+        string started = self.StartTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
+
+        return $"{started}_{Environment.ProcessId}.log";
     }
 }

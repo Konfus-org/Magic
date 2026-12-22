@@ -26,7 +26,7 @@ internal enum AssetStage : byte
 }
 
 /// <summary>
-/// Imports asset <paramref name="id"/> as its type, with <paramref name="importer"/>, or with Core when there is none.
+/// Imports asset <paramref name="id"/> as its type, with <paramref name="importer"/>; with none, the import fails.
 /// </summary>
 /// <remarks>
 /// A load of the type runs it on a worker thread.
@@ -124,7 +124,7 @@ internal sealed record AssetEntry
 }
 
 /// <summary>
-/// What has been asked for and made, and the assets registered from memory.
+/// What has been asked for and made.
 /// </summary>
 /// <remarks>
 /// <see cref="AssetDatabase"/> knows which assets there are, and <see cref="AssetTypes"/> what reads them. It is a

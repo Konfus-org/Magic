@@ -50,29 +50,26 @@ things:
 
 ## Gems, hooks and services
 
-- A gem is a `public static class Gem` in the namespace of its folder, with `Register(GemBuilder gem)`, and its parts.
-  The build finds it by its name and writes the code that calls it.
-- `Register` says in plain code what the gem adds. A published game is one program that cannot search its gems, so
-  nothing is found by reflection:
-  - `Json`, `Settings<T>(keys)`, `Asset`, `Component` and `Script` give data, and need no object.
-  - `EntryPoint` makes the gem's object from what it takes, with `services.Get<T>()`, or `services.Find<T>()` for an
-    optional part. The calls on what it returns name the object's parts: `Provides<T>` gives a part to Core and to the
-    other gems, and the other calls say what Core does with a part. It renders, reads or writes assets, makes script
-    copies, has console commands, writes the log, or hooks into a save or a change of the world.
-- The object is a `public sealed class EntryPoint` at the gem's root, which derives from `Disposable`. Its only state is
-  its parts. It makes each part with `new` in its constructor, tracks each disposable part with `Track` when it makes
-  it, and exports the part as a public get-only property. It implements `IGem` only for its hooks, which call its
-  parts.
-- A gem whose `EntryPoint` would only make one part makes that part itself, which keeps its name, such as `Renderer`.
-- A part is a class that does one job. Name a part for its interface: `Renderer`, `Ecs`, `Window`, `Input`,
-  `Clipboard`, `Platform`, `GraphicsApi`, `ShaderCompiler`, `DebugUI`, `Importer`, `Exporter`. Declare its property
-  as its class, not as an interface. Its constructor is `internal`. Parts that share native state take one shared
-  object from `EntryPoint`.
-- The constructor of `EntryPoint` takes everything that the gem depends on: Core's services and the parts of other
-  gems. Gems are made in the order that the project lists them. A gem that takes a part of another gem is made after
-  that gem. They are disposed in the reverse order.
-- The hooks `Update`, `FixedUpdate` and `LateUpdate` of `IGem` run in that order over the gems, on the game thread.
-  The render steps run on the render thread, each after the steps that make its inputs.
+- A gem is a `public static class Registration` in the namespace of its folder, in `Registration.cs`, with
+  `Register(GemDescription gem)`, and its parts. The build finds it by its name and writes the code that calls it.
+- `Register` says in plain code what the gem adds. It only describes: it holds no state, and nothing makes it. A
+  published game is one program that cannot search its gems, so nothing is found by reflection:
+  - `Json`, `Settings`, `Asset`, `Component` and `Script` give data, and need no part.
+  - `Provides<T>` makes a part from what it takes, with `services.Get<T>()`, or `services.Find<T>()` for an optional
+    part. Core and the other gems get the part as `T`. Core also uses a part for what it is: it reads or writes
+    assets, writes the log, or hooks into a save or a change of the world.
+  - `Update`, `FixedUpdate`, `LateUpdate` and `Render` name what runs each frame. `Command` gives a console command,
+    and `DebugView` gives a debug view.
+- A part is a class that does one job, and it holds the gem's state for one run. Core makes it one time, after the
+  parts that it asks for, and disposes the parts in the reverse order at the end of the run. A gem that keeps
+  nothing gives a static method to a hook, and has no part.
+- Name a part for its interface: `Renderer`, `Ecs`, `Window`, `Input`, `Clipboard`, `Platform`, `GraphicsApi`,
+  `ShaderCompiler`, `DebugUI`, `Importer`, `Exporter`. Its constructor is `internal`, and it takes everything that
+  the part depends on: Core's services and other parts. Provide a part as its class, and also as an interface when
+  Core or another gem uses it through one. Parts that share native state take one shared part from the services.
+- The hooks `Update`, `FixedUpdate` and `LateUpdate` run in that order on the game thread. The hooks of one kind run
+  over the gems in the order that the project lists them, and in a gem in the order of its calls. The render steps
+  run on the render thread, each after the steps that make its inputs.
 - The platform thread is the first thread of the process. The part that implements `IPlatform` gets the events of
   the OS on it, and gives the game thread the input from them as data.
 - A gem's `Renderer` records its passes into the render graph of the frame ([Rendering](RENDERING.md#steps)). It uses
@@ -81,15 +78,13 @@ things:
   - `IRenderFrom<TInput>` takes their output.
   - `IRenderInto<TOutput>` makes its own output.
   - `IRender<TInput, TOutput>` does both.
-- A `Renderer` with more than one step in the frame implements a form for each step. The entry point registers
-  each step with `Step`, `StepFrom` or `StepInto` on what `gem.EntryPoint` returns. An input is one output of another gem, or a record
-  of such outputs that the registration builds from `StepInputs`, so Core binds no step by reflection. An output is
-  one type, made for the gems that take it.
+- A `Renderer` with more than one step in the frame implements a form for each step. `Register` names each step with
+  one `Render` call. An input is one output of another gem, or a record of such outputs that the call builds from
+  `StepInputs`, so Core binds no step by reflection. An output is one type, made for the gems that take it.
 - Gems pass what they draw to one another as the data of these steps. They never pass it through a gem in a
   constructor.
 - A step that runs one time for each view keeps what it holds for a view by the view of its frame.
-- `EntryPoint.LateUpdate` calls a method of `Renderer` that publishes what `Render` draws, as data. `Renderer` owns
-  the hand-off. The newest value goes through a `Mailbox<T>`, and what must not be lost goes through a `Channel<T>`.
+- A `LateUpdate` hook of `Renderer` publishes what `Render` draws, as data. `Renderer` owns the hand-off. The newest value goes through a `Mailbox<T>`, and what must not be lost goes through a `Channel<T>`.
 - `Render` reads the gem's settings directly. Core writes them one member at a time, so a frame can see one old
   member and one new member.
 - A gem implements the hooks that it needs. If a gem throws in `Update`, `FixedUpdate` or `LateUpdate`, Core logs it,
@@ -133,7 +128,7 @@ things:
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
   A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from
-  those fields. A gem declares each of its components with `Component(GemJson.Default.Spin)` in `Register`, so that a file can
+  those fields. A gem declares each of its components with `Component(Contracts.Default.Spin)` in `Register`, so that a file can
   name it.
 - Work over many entities is a system: a function over chunks that a gem calls from a hook, on its own thread. It
   reads through `IEcs.Query` and writes through `IEcs.Mutate`.

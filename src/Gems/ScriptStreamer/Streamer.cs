@@ -59,11 +59,6 @@ internal sealed class Streamer(World world, Assets assets, Services services) : 
     private readonly ConcurrentDictionary<AssetHandle<Script>, Result<Script>?> _loaded = new();
 
     /// <summary>
-    /// The scripts that did not load, each logged one time.
-    /// </summary>
-    private readonly HashSet<AssetHandle<Script>> _unmade = [];
-
-    /// <summary>
     /// Writes the state of each copy that runs into its slot of the entity's <see cref="ScriptContainer"/>, so the save
     /// or the domain that opens again keeps it and the copy that comes from it takes it up in place of a start.
     /// </summary>
@@ -267,7 +262,6 @@ internal sealed class Streamer(World world, Assets assets, Services services) : 
     private void Forget(AssetHandle<Script> script)
     {
         _loaded.TryRemove(script, out _);
-        _unmade.Remove(script);
         for (int i = _attached.Count - 1; i >= 0; i--)
         {
             ((Entity entity, AssetHandle<Script> attached), Copy copy) = _attached.GetAt(i);
@@ -294,14 +288,17 @@ internal sealed class Streamer(World world, Assets assets, Services services) : 
         if (loaded is not { } done)
             return null;
 
-        if (!done.Ok && _unmade.Add(script))
-            Log.Error($"Script {assets.GetPath(script) ?? script.ToString()} runs nowhere: {done.Error}");
-
         return done.Ok ? done.Value : null;
     }
 
-    private async Task LoadAsync(AssetHandle<Script> script) =>
-        _loaded[script] = await assets.LoadAsync(script, null, CancellationToken.None).ConfigureAwait(false);
+    private async Task LoadAsync(AssetHandle<Script> script)
+    {
+        Result<Script> loaded = await assets.LoadAsync(script, null, CancellationToken.None).ConfigureAwait(false);
+        if (!loaded.Ok)
+            Log.Error($"Script {assets.GetPath(script) ?? script.ToString()} runs nowhere: {loaded.Error}");
+
+        _loaded[script] = loaded;
+    }
 
     /// <summary>
     /// Makes a copy of the script of <paramref name="slot"/> for <paramref name="entity"/>, sets the values of the slot

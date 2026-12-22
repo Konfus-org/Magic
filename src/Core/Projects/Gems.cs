@@ -40,9 +40,6 @@ internal sealed class Gems : Disposable
 
     private readonly Rendering _rendering;
 
-    // In the order that they were made, as query gems prints it.
-    private readonly JsonArray _started = [];
-
     // The gems are made in the order of the list. A part that another part takes is made before it.
     [SuppressMessage(
         "Design",
@@ -64,7 +61,7 @@ internal sealed class Gems : Disposable
         _rendering = rendering;
 
         // Tracked first, so it runs last as the run ends: the log keeps the lines from then on for the next run's sinks.
-        Track(new Subscription(Log.KeepLines));
+        Track(Log.KeepLines);
 
         // A gem that takes the world is made after the gem that the world is made from.
         services.Add(given =>
@@ -106,14 +103,14 @@ internal sealed class Gems : Disposable
             given.Get<GpuFailures>()
         ));
 
-        // The script classes and factories of the gems, for the gem that runs scripts.
+        // The script classes of the gems, for the gem of their language.
         Scripts scripts = new();
         services.Add(scripts);
 
         // The console commands of Core and the gems, for the gem that runs a console.
         ConsoleCommands commands = new();
         services.Add(commands);
-        commands.Add(Create());
+        commands.Add(CreateGemsQuery());
         commands.Add(StatsQuery.Create());
         commands.Add(FlushCommand.Create(rendering, world));
         commands.Add(WaitDrawnCommand.Create(rendering, services.Get<Threads>()));
@@ -121,7 +118,6 @@ internal sealed class Gems : Disposable
         // The parts and settings of Core and of each gem join the services, to be made when first asked for. A gem's
         // asset directory, asset types and components register now, before any part is made, so a constructor finds
         // them. Core's own are in their registries from the start.
-        bool hasGpu = false;
         HashSet<object> taken = [with(ReferenceEqualityComparer.Instance)];
         LoadedGem core = new(Registration.Core);
         Provide(core);
@@ -158,7 +154,7 @@ internal sealed class Gems : Disposable
 
         importersWait.Dispose();
 
-        if (hasGpu)
+        if (taken.Any(static part => part is IGraphicsApi))
         {
             Resources gpu = services.Get<Resources>();
             rendering.Initialize(
@@ -250,7 +246,7 @@ internal sealed class Gems : Disposable
             if (!taken.Add(part))
                 return;
 
-            Track(new Subscription(() => (part as IDisposable)?.Dispose()));
+            Track(() => (part as IDisposable)?.Dispose());
             if (part is IEcs ecs)
                 Track(world.Register(ecs));
 
@@ -270,7 +266,6 @@ internal sealed class Gems : Disposable
                 Track(() => app.Window = null);
             }
 
-            hasGpu |= part is IGraphicsApi;
             if (part is ILogSink sink)
                 Track(Log.Register(sink));
 
@@ -349,8 +344,7 @@ internal sealed class Gems : Disposable
                 return;
 
             Track(gem.Components);
-            if (given.Scripts.Count > 0)
-                Track(scripts.Add(gem.Name, given.Scripts));
+            Track(scripts.Register(gem.Name, given.Scripts));
 
             // A gem that makes what another makes, or closes a cycle, renders nothing; the others go on.
             try
@@ -367,17 +361,6 @@ internal sealed class Gems : Disposable
             RegisteredGem registered = gem.Registered;
             string what = registered.Description.Length > 0 ? $": {registered.Description}" : string.Empty;
             Log.Info($"Gem {gem.Name} {registered.Version.ToString(3)} by {registered.Author} started{what}");
-            _started.Add(
-                new JsonObject
-                {
-                    ["name"] = gem.Name,
-                    ["version"] = registered.Version.ToString(3),
-                    ["author"] = registered.Author,
-                    ["provides"] = new JsonArray([
-                        .. given.Parts.Select(part => JsonValue.Create(Services.FormatName(part.Type))),
-                    ]),
-                }
-            );
         }
     }
 
@@ -395,15 +378,25 @@ internal sealed class Gems : Disposable
     /// <summary>
     /// <c>query gems</c>, which prints each gem that the run started.
     /// </summary>
-    internal ConsoleQuery Create() =>
+    internal ConsoleQuery CreateGemsQuery() =>
         new(
             "gems",
             "Prints each gem that the run started, with its version, its author and what it provides",
-            _ => new JsonObject { ["gems"] = _started.DeepClone() }
+            _ => new JsonObject
+            {
+                ["gems"] = new JsonArray([
+                    .. _loaded.Select(gem => new JsonObject
+                    {
+                        ["name"] = gem.Name,
+                        ["version"] = gem.Registered.Version.ToString(3),
+                        ["author"] = gem.Registered.Author,
+                        ["provides"] = new JsonArray([
+                            .. gem.Given.Parts.Select(part => JsonValue.Create(Services.FormatName(part.Type))),
+                        ]),
+                    }),
+                ]),
+            }
         );
-
-    // Stop the render thread first, so the parts end on the render thread. They end in reverse order of their making.
-    protected override void OnDispose() => _loaded.Clear();
 
     // Why the gem is refused when Core or another gem already provides one of its types, or null.
     private static string? FindClash(Services services, RegisteredGem gem)

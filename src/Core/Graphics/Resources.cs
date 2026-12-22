@@ -390,21 +390,6 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         }
     }
 
-    // The asks that tell no frame, for what has no step: the image table of the render graph and the failure banner.
-    internal Result<GpuTexture> GetTexture(in TextureDescription description, int view = 0)
-    {
-        TextureDescription ofView = description with { Id = description.Id.ForView(view) };
-
-        return GetNamed(
-            _textures,
-            ofView.Id.Id,
-            ofView.Name,
-            ofView,
-            static (resources, made) => resources.Create(made),
-            static (resources, texture) => resources.Destroy(texture)
-        );
-    }
-
     /// <summary>
     /// Adds a cache that <see cref="Reload"/> reaches. A cache lives as long as these resources.
     /// </summary>
@@ -476,12 +461,19 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     internal Result<Kept<GpuTexture>> GetKept<TFrom>(in TextureDescription description, int? view, in TFrom madeFrom)
         where TFrom : struct, IEquatable<TFrom>
     {
-        Result<GpuTexture> texture = GetTexture(description, view ?? 0);
+        TextureDescription ofView = description with { Id = description.Id.ForView(view ?? 0) };
+        Result<GpuTexture> texture = GetNamed(
+            _textures,
+            ofView.Id.Id,
+            ofView.Name,
+            ofView,
+            static (resources, made) => resources.Create(made),
+            static (resources, texture) => resources.Destroy(texture)
+        );
         if (!texture.Ok)
             return Result.Failure(texture.Error);
 
-        string name = description.Id.ForView(view ?? 0).Name;
-        bool isStale = IsStale(_fills, texture.Value.Id, name, view, madeFrom);
+        bool isStale = IsStale(_fills, texture.Value.Id, ofView.Name, view, madeFrom);
 
         return Result.Success(new Kept<GpuTexture>(texture.Value, isStale));
     }
@@ -515,6 +507,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         return Result.Success(IsWrittenInFrameBefore(previous) ? previous : GpuTexture.None);
     }
 
+    // The ask that tells no frame, for what has no step: the image table of the render graph and the failure banner.
     internal Result<GpuBuffer> GetBuffer(in BufferDescription asked, int view = 0)
     {
         BufferDescription description = asked with { Id = asked.Id.ForView(view) };

@@ -47,18 +47,11 @@ public sealed class Window : IWindow
     /// </summary>
     private long _pacedTimestamp;
 
-    internal unsafe Window(
-        SdlWindow sdl,
-        SdlPlatformSettings settings,
-        string title,
-        App app,
-        Threads threads,
-        Assets assets
-    )
+    internal unsafe Window(SdlWindow sdl, SdlPlatformSettings settings, App app, Threads threads, Assets assets)
     {
         _sdl = sdl;
         _settings = settings;
-        _title = title;
+        _title = app.Name;
         _app = app;
         _threads = threads;
         _assets = assets;

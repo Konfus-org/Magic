@@ -39,6 +39,11 @@ namespace Magic.Terrain;
 internal sealed class Sections : IAssetGenerator<Model, Model>
 {
     /// <summary>
+    /// The tag in the <c>.meta</c> of a model that terrain is cut from.
+    /// </summary>
+    internal const string TerrainTag = "terrain";
+
+    /// <summary>
     /// The most triangles that a node of tiles holds before it splits into its quarters, down to one tile. Magic's own value,
     /// with no source: a tile of that many triangles is one cheap draw, and many of them cull well.
     /// </summary>
@@ -55,7 +60,7 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
     /// </summary>
     private readonly ConditionalWeakTable<Mesh, SectionBuckets> _buckets = [];
 
-    public string Tag => "terrain";
+    public string Tag => TerrainTag;
 
     public int Version => 3;
 

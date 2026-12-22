@@ -13,8 +13,7 @@ namespace Magic.Graphics.Steps;
 /// <para>
 /// A step that takes or makes what other gems draw from implements <see cref="IRenderFrom{TInput}"/>,
 /// <see cref="IRenderInto{TOutput}"/> or <see cref="IRender{TInput, TOutput}"/> instead. A part with more than one
-/// step implements a form for each, and its gem registers each one with <c>gem.Step</c>, <c>gem.StepFrom</c> or
-/// <c>gem.StepInto</c>.
+/// step implements a form for each, and its gem registers each one with <c>gem.Render</c>.
 /// </para>
 /// <para>
 /// Tell <see cref="RenderFrame.Fail"/> what cannot be recorded, and go on. A step that throws fails the frame, and

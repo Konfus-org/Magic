@@ -68,17 +68,12 @@ internal sealed class GpuResourceCache<TSource, T> : IGpuCache
     public GpuResource<T> Get(ulong id)
     {
         ref Entry entry = ref CollectionsMarshal.GetValueRefOrAddDefault(_entries, id, out bool exists);
+        entry = entry with { AskedSec = _nowSec, IsLoading = entry.IsLoading || !exists };
+        GpuResource<T> asked = new(entry.State, entry.Value);
         if (!exists)
-        {
-            entry = new Entry(GpuState.Loading, null, default, null, _nowSec, true, false);
             LoadAsync(id).FireAndForget();
 
-            return new GpuResource<T>(GpuState.Loading, default);
-        }
-
-        entry = entry with { AskedSec = _nowSec };
-
-        return new GpuResource<T>(entry.State, entry.Value);
+        return asked;
     }
 
     /// <summary>
@@ -168,7 +163,7 @@ internal sealed class GpuResourceCache<TSource, T> : IGpuCache
             }
 
             // A new value that waits for room in the upload ring leaves the old one in use.
-            GpuResource<T> made = _upload.Upload(frame, id, source);
+            GpuResource<T> made = _upload.Upload(id, source);
             if (made.State == GpuState.Loading)
             {
                 pending++;

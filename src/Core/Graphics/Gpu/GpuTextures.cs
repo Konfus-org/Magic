@@ -113,7 +113,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     public Task<Result<Texture>> LoadAsync(ulong id, CancellationToken cancel) =>
         _assets.LoadAsync(new AssetHandle<Texture>(id), null, cancel);
 
-    public GpuResource<HeldTexture> Upload(in RenderFrame frame, ulong id, Texture source)
+    public GpuResource<HeldTexture> Upload(ulong id, Texture source)
     {
         GpuFormat format = source.Format switch
         {
@@ -216,7 +216,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
             return loaded.Ok ? loaded : Result.Success(new RenderTexture());
         }
 
-        public GpuResource<HeldRenderTexture> Upload(in RenderFrame frame, ulong id, RenderTexture source)
+        public GpuResource<HeldRenderTexture> Upload(ulong id, RenderTexture source)
         {
             TextureDescription description = new(
                 new ResourceHandle<GpuTexture>($"Render texture {id}"),

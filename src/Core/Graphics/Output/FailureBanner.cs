@@ -20,7 +20,7 @@ namespace Magic.Graphics.Output;
 /// or while its own shaders are not built. Its shader and the font that it imports are in Magic's built-in
 /// <c>Resources/</c>, so a run with no such folder draws no banner. Render thread.
 /// </remarks>
-internal sealed class FailureBanner : Disposable
+internal sealed class FailureBanner
 {
     /// <summary>
     /// The most lines drawn; the last says how many more there are when there are more.

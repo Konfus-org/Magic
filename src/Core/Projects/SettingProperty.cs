@@ -73,7 +73,7 @@ public sealed class SettingProperty
             if (_member.Set is not { } write)
                 throw new InvalidOperationException($"{Key} is read-only.");
 
-            object? old = _member.Get?.Invoke(_owner);
+            object? old = Value;
             write(_owner, value);
             if (!RequiresRestart || Equals(old, value))
                 return;

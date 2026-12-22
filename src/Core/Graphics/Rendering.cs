@@ -322,10 +322,7 @@ internal sealed class Rendering
         Graph.Gpu = gpu;
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
         _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
-        FailureBanner banner = new(assets, gpu);
-        Banner = banner;
-
-        Track(banner);
+        Banner = new FailureBanner(assets, gpu);
         Track(DebugViews.Register(_depthView));
         Track(world.SubscribeDomainLoading(OnDomainLoadingAsync));
         Track(world.SubscribeDomainArrived(OnDomainArrivedAsync));

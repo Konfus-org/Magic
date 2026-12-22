@@ -10,8 +10,8 @@ namespace Magic.Media;
 /// </summary>
 /// <remarks>
 /// It holds only the id, so a component that holds one stays plain unmanaged data. The compiler checks the type: a
-/// texture's handle cannot go where a model's handle is necessary. A handle that an import reads from JSON makes the
-/// asset of the import depend on the asset that it names.
+/// texture's handle cannot go where a model's handle is necessary. A handle that an import reads from JSON is one of
+/// the dependencies that <see cref="Assets.GetDependencies"/> tells for the asset of the import.
 /// </remarks>
 public readonly record struct AssetHandle<T>(ulong Id) : IJsonOnDeserialized
     where T : IAsset<T>

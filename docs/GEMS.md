@@ -1,10 +1,10 @@
 # Gems
 
 A gem is a plugin: a part of the engine that a project adds or replaces. A project runs a gem when its `.magic` file
-lists the name of the gem. A gem has a `public static class Gem` with `Register(GemBuilder gem)`, which says what the
-gem gives. The build writes the code that calls it, so a gem cannot forget it or get it wrong. A gem that has parts or
-hooks makes an object with `gem.EntryPoint(...)`. A gem that gives only data, such as settings or scripts, has no
-object. To make a gem, use the gem template ([Templates](TOOLS.md#templates)).
+lists the name of the gem. A gem has a `public static class Registration` with `Register(GemDescription gem)`, which
+says what the gem gives. The build writes the code that calls it, so a gem cannot forget it or get it wrong. A gem
+keeps its state for one run in parts, which it makes with `gem.Provides(...)`. A gem that gives only data, such as
+settings or scripts, has no part. To make a gem, use the gem template ([Templates](TOOLS.md#templates)).
 
 A published game links its gems into one program, which cannot search them. So Magic finds nothing in a gem by
 reflection: a part that `Register` does not name stays inside the gem.
@@ -12,9 +12,10 @@ reflection: a part that `Register` does not name stays inside the gem.
 ## The JSON types of a gem
 
 Magic reads and writes JSON only through the contracts that .NET generates at build time. So a gem that has its own
-settings, components or assets, or that reads its own files as JSON, has one `JsonSerializerContext`. List each such
-type in it with `[JsonSerializable]`, and name the context in `Register` with `gem.Json(MyGemJson.Default)`. A type that
-no context lists fails when Magic reads or writes it.
+settings, components or assets, or that reads its own files as JSON, has one `JsonSerializerContext`, named
+`Contracts`. List each such type in it with `[JsonSerializable]`. A call that takes a contract, such as `Settings` or
+`Component`, adds the context itself. When the gem's files hold a type that no such call names, name the context in
+`Register` with `gem.Json(Contracts.Default)`. A type that no context lists fails when Magic reads or writes it.
 
 ## Gems that use other gems
 
@@ -33,26 +34,27 @@ the other gem loads with it.
 ## A project's code is a gem
 
 A project's own code is the csproj next to its `.magic` file, and it is a gem. Magic makes it after the gems that
-the `.magic` file lists. A build of the code changes nothing in a run: `restart`, or the owner's `restart` message,
-runs the project again on the new build. Do not list the project's code in
+the `.magic` file lists. A build of the code changes nothing in a run: `restart`, which an owner sends through
+`console/run`, runs the project again on the new build. Do not list the project's code in
 the `.magic` file. The code has no `Resources/` folder: its assets are the files of the project's folder.
 
 The `.magic` file is the one list of the project's gems. The csproj names it with `MagicFile`, and its build builds
 each gem that the file lists (`Directory.Build.targets`). So do not reference a listed gem in the csproj, unless the
-code builds against its types. The code needs a `Gem` class only to give something, such as its scripts.
+code builds against its types. The code needs a `Registration` class only to give something, such as its scripts.
 
 ## Console commands
 
 The Console gem runs the console, so a project that wants commands lists it. Without it, the commands that the gems
-add are kept and nothing runs them. A gem adds to the console what only that gem knows. Build a System.CommandLine `Command` in `Register` with
-`Command` on what `gem.EntryPoint` returns, from the made object or one of its parts:
+add are kept and nothing runs them. A gem adds to the console what only that gem knows. Build a System.CommandLine
+`Command` in `Register` with `gem.Command`, from the services or one of the gem's parts:
 
 ```csharp
-gem.EntryPoint(static services => new EntryPoint(services.Get<App>())).Command(static made =>
+gem.Provides(static services => new Captures(services.Get<App>())).Command(static services =>
 {
+    Captures captures = services.Get<Captures>();
     Option<int> frames = new("--frames") { Description = "How many frames it captures", DefaultValueFactory = _ => 1 };
     Command command = new("render-doc", "Captures the next frames with RenderDoc") { frames };
-    command.SetAction(parsed => made.Captures.Capture(parsed.GetRequiredValue(frames)));
+    command.SetAction(parsed => captures.Capture(parsed.GetRequiredValue(frames)));
 
     return command;
 });
@@ -60,7 +62,7 @@ gem.EntryPoint(static services => new EntryPoint(services.Get<App>())).Command(s
 
 - The action starts on the game thread. An action that returns a task completes only after its work ends. The CLI
   waits before it runs the next command.
-- To show the progress of a load in the terminal, take `IProgress<LoadProgress>` from the services in `EntryPoint`, and
+- To show the progress of a load in the terminal, take `IProgress<LoadProgress>` from the services, and
   pass it to each load that the command starts.
 - A `ConsoleQuery` in place of a `Command` lets a tool read values as JSON, through `query`
   ([Queries](CLI.md#queries)). Its answer is a `JsonObject`, or null when it logs why it has none.
@@ -120,11 +122,13 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 
 - It speaks only when `--owner` names the app that holds the standard input and output. Then the console reads no
   lines from the input and the results of commands go to the standard error, so the output holds only messages.
-- It reads the owner's messages from the terminal's lines, which the host reads for the whole process. A gem that
-  read the input on a thread of its own would keep its code from unloading, and after a `restart` two readers would
-  take turns.
-- `console/run` with `{"line": "..."}` runs a line in the console, as a typed line runs. Wizard sends
-  `console/run` with `restart` after a build. It needs the Console gem, which loads with it.
+- It reads the owner's messages from the terminal, which the host reads for the whole process. A gem that read the
+  input on a thread of its own would keep its code from unloading, and after a `restart` two readers would take
+  turns.
+- What the handshake gave is on `App.Owner`, so the Bridge of the run after a `restart` goes on from it, and sends
+  its frames on the same pipe connection.
+- `console/run` with `{"line": "..."}` enters a line in the terminal, as a typed line comes. Wizard sends
+  `console/run` with `restart` after a build. The project must list the Console gem, which runs the line.
 - It answers the handshake, sends the log as `log` notifications, and sends the picture of the window on the pixel
   pipe that the owner names. A frame that the owner has not read yet makes it skip the next frames, so the render
   loop never waits.

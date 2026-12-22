@@ -13,7 +13,6 @@ public static class Registration
             .Provides(static services => new SectionLoader(
                 services.Get<Assets>(),
                 services.Get<World>(),
-                services.Get<Threads>(),
-                services.Get<Sections>()
+                services.Get<Threads>()
             ));
 }

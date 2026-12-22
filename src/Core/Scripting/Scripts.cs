@@ -26,10 +26,10 @@ public sealed class Scripts
     }
 
     /// <summary>
-    /// Adds the script classes of <paramref name="gem"/> until the result is disposed.
+    /// Registers the script classes of <paramref name="gem"/> until the result is disposed.
     /// </summary>
-    internal Subscription Add(string gem, IReadOnlyList<ScriptClass> classes) =>
-        _classes.Add(gem, classes.Select(script => (script.Name, script.Make)));
+    internal Subscription Register(string gem, IReadOnlyList<ScriptClass> classes) =>
+        _classes.Register(gem, classes.Select(script => (script.Name, script.Make)));
 }
 
 /// <summary>

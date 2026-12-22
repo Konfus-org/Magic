@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
@@ -131,7 +132,7 @@ internal sealed class VulkanShaders : Disposable
     {
         foreach ((ShaderEntry entry, VulkanShader shader) in _shaders)
         {
-            if (!IsMadeFrom(entry, module))
+            if (entry.Module.Id != module && !entry.TypeArguments.Any(argument => argument.Module.Id == module))
                 continue;
 
             shader.Compiles++;
@@ -163,17 +164,6 @@ internal sealed class VulkanShaders : Disposable
 
         if (destroyed > 0)
             Log.Info($"Destroyed {destroyed} pipelines unasked for {UnusedSec} s; {_pipelines.Count} live.");
-    }
-
-    private static bool IsMadeFrom(in ShaderEntry entry, ulong module)
-    {
-        foreach (ShaderTypeArgument argument in entry.TypeArguments)
-        {
-            if (argument.Module.Id == module)
-                return true;
-        }
-
-        return entry.Module.Id == module;
     }
 
     // Builds a draw pipeline on a worker, and keeps it on the render thread. A rebuild leaves the pipeline before it in
@@ -353,8 +343,8 @@ internal sealed class VulkanShaders : Disposable
     }
 
     /// <summary>
-    /// A pipeline, and when a frame last asked for it, in <see cref="Stopwatch"/> ticks.
+    /// A draw pipeline, the time of the last ask for it in <see cref="Stopwatch"/> ticks, and whether a shader of it
+    /// compiled again since it was built.
     /// </summary>
-    // A draw pipeline, the time of the last ask for it, and whether a shader of it compiled again since it was built.
     private record struct Asked(VulkanPipeline? Pipeline, long Timestamp, bool IsStale);
 }

@@ -305,7 +305,7 @@ public sealed class GemDescription
         where T : unmanaged, IComponent
     {
         AddContext(contract);
-        Components.Add(ComponentDefinition.Create(contract));
+        Components.Add(ComponentDefinition.Create<T>());
 
         return this;
     }

@@ -36,5 +36,5 @@ public static class ComponentDefinitions
 
     // Call it on the game thread, and dispose the subscription when the gem ends.
     internal static Subscription Register(string gem, IEnumerable<ComponentDefinition> added) =>
-        _named.Add(gem, added.Select(one => (one.Name, one)));
+        _named.Register(gem, added.Select(one => (one.Name, one)));
 }

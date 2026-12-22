@@ -23,8 +23,8 @@ public interface IAssetImporter
 /// </summary>
 /// <remarks>
 /// A gem gives one for its format as a part (<c>Provides</c> in its <c>Register</c>). Core gives it to
-/// <see cref="Assets"/> when the part is made, and removes it when the run ends. One importer reads a type. Core
-/// reads some types itself. When an importer is also an <see cref="ICache{T}"/>,
+/// <see cref="Assets"/> when the part is made, and removes it when the run ends. One importer reads a type from
+/// an extension, and Core gives the importers of its own types. When an importer is also an <see cref="ICache{T}"/>,
 /// Core caches what it imports by the asset's id and version, and does not call it again until the file, its
 /// <c>.meta</c> or the importer's <see cref="Version"/> changes.
 /// </remarks>
@@ -35,7 +35,7 @@ public interface IAssetImporter<T> : IAssetImporter
     /// Raised when what it makes of a file changes, so that what was cached of its assets is dirty.
     /// </summary>
     /// <remarks>
-    /// It is part of each asset's version, which the importer's own cache and each preprocessor's are checked against.
+    /// It is part of each asset's version, which the importer's own cache and each generator's are checked against.
     /// </remarks>
     int Version { get; }
 
