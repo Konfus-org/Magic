@@ -5,7 +5,6 @@ using Magic.Development;
 using Magic.Events;
 using Magic.Files;
 using Magic.Graphics;
-using Magic.Media;
 using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
@@ -31,7 +30,7 @@ internal sealed class Run
 
     private readonly Gems _gems;
 
-    private readonly Rendering _rendering;
+    private readonly FrameHandoff _frames;
 
     private readonly Threads _threads;
 
@@ -61,14 +60,14 @@ internal sealed class Run
     /// </summary>
     private long _gameWorkStart;
 
-    private Run(App app, World world, EventCoordinator events, Gems gems, Rendering rendering, Threads threads)
+    private Run(App app, Services services, Gems gems)
     {
         _app = app;
-        _world = world;
-        _events = events;
         _gems = gems;
-        _rendering = rendering;
-        _threads = threads;
+        _world = services.Get<World>();
+        _events = services.Get<EventCoordinator>();
+        _frames = services.Get<FrameHandoff>();
+        _threads = services.Get<Threads>();
     }
 
     /// <summary>
@@ -89,39 +88,16 @@ internal sealed class Run
         if (app.Project is not { } project)
             return;
 
-        EventCoordinator events = new();
-        Threads threads = new();
-        using Rendering rendering = new(threads);
-        BuildCache buildCache = new(files, app);
-        using Assets assets = new(files, buildCache, events, app);
-        using World world = new(assets, events, threads, app);
-
-        // The world's settings, which the console reads and sets, with what the last run of the project left.
-        using Subscription worldSettings = settings.Register<IWorldClock>(
-            world,
-            Contracts.Default.IWorldClock,
-            "World"
-        );
-
-        // The project's folder comes first, as the first winning a path two directories have, with its asset paths
-        // under the project's name.
-        assets.AddDirectory(IFileSystem.GetParent(project.Path), project.Name);
-
-        // The services, which the parts of the gems that the project lists join.
+        // What outlives a run joins its services here. Each other service is a part of Core or of a gem, made new for
+        // the run.
         Services services = new();
         services.Add(app);
         services.Add(settings);
         services.Add<IFileSystem>(files);
-        services.Add(events);
-        services.Add(threads);
-        services.Add(buildCache);
-        services.Add(assets);
-        services.Add(rendering);
         services.Add(Terminal.Service);
         services.Add(Terminal.Progress);
 
         Log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
-        Task.Run(buildCache.Sweep).FireAndForget();
 
         // The code of the run, which outlives the gems and the project's code that use it.
         using Assemblies assemblies = new(files);
@@ -133,8 +109,9 @@ internal sealed class Run
             project.Gems,
             project.FindCodePath(files)
         );
-        using Gems gems = new(registered, services, world);
+        using Gems gems = new(registered, services);
         settings.ReportUnknownKeys();
+        Task.Run(services.Get<BuildCache>().Sweep).FireAndForget();
 
         // A run with a window needs a gem that provides the window.
         if (!app.IsHeadless && app.Window is null)
@@ -145,7 +122,7 @@ internal sealed class Run
             app.Exit();
         }
 
-        Run run = new(app, world, events, gems, rendering, threads);
+        Run run = new(app, services, gems);
         run.PumpThreads(restorePoint);
 
         // The world is saved while the gems are still whole, for a restart of this same project; they end as this run
@@ -154,7 +131,7 @@ internal sealed class Run
         Log.Info($"Closing {project.Name} and {(app.IsExiting ? "exiting" : "restarting")}.");
 
         if (isSameNext)
-            worldRestorePoint = world.StartSaveAsync();
+            worldRestorePoint = run._world.StartSaveAsync();
     }
 
     /// <summary>
@@ -241,11 +218,12 @@ internal sealed class Run
 
         _gems.LateUpdate(frame);
 
-        // The frame is published. The one wait on the render thread in a frame, so the game thread never runs more than
-        // a frame ahead of it; the render thread never waits for this one.
-        _rendering.Publish(_world, frame.Index);
+        // The frame is published, also in a run where nothing draws the world. The one wait on the render thread in a
+        // frame, so the game thread never runs more than a frame ahead of it; the render thread never waits for this
+        // one.
+        _frames.Publish(frame.Index);
         Metrics.FrameWorkDurations.RecordSince(_gameWorkStart == 0 ? hooksStart : _gameWorkStart);
-        _rendering.Frames.WaitUntilTaken(frame.Index);
+        _frames.WaitUntilTaken(frame.Index);
         _gameWorkStart = Stopwatch.GetTimestamp();
     }
 
@@ -256,13 +234,13 @@ internal sealed class Run
     /// </summary>
     private void PumpRendering()
     {
-        _rendering.Frames.Take();
+        _frames.Take();
         _renderClock.Start();
         Frame frame = _renderFrames.Next(_renderClock.Elapsed.TotalSeconds, timeScale: 1);
         if (frame.Index > 0)
             Metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
 
         _gems.Render(frame);
-        _rendering.Render();
+        _frames.MarkDrawn();
     }
 }

@@ -75,14 +75,11 @@ public sealed class Services
         return entry.Value;
     }
 
+    // What outlives a run, which the host adds before the parts of the run.
     internal void Add<T>(T value)
         where T : class => _entries.Add(typeof(T), new Entry("Core") { Value = value });
 
-    // Made at its first ask.
-    internal void Add<T>(Func<Services, T> create)
-        where T : class => _entries.Add(typeof(T), new Entry("Core") { Create = create });
-
-    // A gem's part or settings, made at the first ask.
+    // A part or the settings of Core or of a gem, made at the first ask.
     internal void Add(Type type, string owner, Func<Services, object> create) =>
         _entries.Add(type, new Entry(owner) { Create = create });
 

@@ -1,9 +1,7 @@
 using System.Collections.Immutable;
-using Magic.Graphics;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Projects;
-using Magic.Threading;
 using Xunit;
 
 namespace Magic.Tests.Graphics;
@@ -58,8 +56,7 @@ public sealed class RenderingTests
     [Fact]
     public void RegisterThrowsWhenTwoGemsMakeOneType()
     {
-        using Rendering rendering = new(new Threads());
-        RenderSteps steps = new(rendering.State);
+        RenderSteps steps = new(new RenderState());
         steps.Register(Steps(new World([], new View(1))));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
             steps.Register(Steps(new World([], new View(2))))
@@ -71,8 +68,7 @@ public sealed class RenderingTests
     [Fact]
     public void RegisterThrowsWhenInputsFormACycle()
     {
-        using Rendering rendering = new(new Threads());
-        RenderSteps steps = new(rendering.State);
+        RenderSteps steps = new(new RenderState());
         steps.Register(Steps(new Egg()));
 
         Assert.Throws<InvalidOperationException>(() => steps.Register(Steps(new Hen())));
@@ -116,15 +112,16 @@ public sealed class RenderingTests
 
     private static void Pump(params object[] parts)
     {
-        using Rendering rendering = new(new Threads());
-        RenderSteps steps = new(rendering.State);
+        RenderState state = new();
+        RenderGraph graph = new(state);
+        RenderSteps steps = new(state);
         foreach (object part in parts)
         {
             steps.Register(Steps(part));
         }
 
-        steps.Run(_frame, rendering.Graph, null);
-        rendering.Graph.Finish();
+        steps.Run(_frame, graph, null);
+        graph.Finish();
     }
 
     // The steps of a part, as its gem registers them.

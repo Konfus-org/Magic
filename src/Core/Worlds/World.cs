@@ -63,9 +63,9 @@ public sealed class World : Disposable, IEcs, IWorldClock
     // Each open domain as it was read, which a save and a reopen compare the entities with. Game thread.
     private readonly Dictionary<AssetHandle<Domain>, DomainRead> _read = [];
 
-    private IEcs? _ecs;
+    private readonly IEcs? _ecs;
 
-    private ISaveSerializer? _serializer;
+    private readonly ISaveSerializer? _serializer;
 
     private volatile LoadingText? _loading;
 
@@ -82,12 +82,21 @@ public sealed class World : Disposable, IEcs, IWorldClock
     // Counts the frames of the game thread, for the settle limit. Game thread.
     private uint _frame;
 
-    internal World(Assets assets, EventCoordinator events, Threads threads, App app)
+    internal World(
+        Assets assets,
+        EventCoordinator events,
+        Threads threads,
+        App app,
+        IEcs? ecs = null,
+        ISaveSerializer? serializer = null
+    )
     {
         _assets = assets;
         _events = events;
         _threads = threads;
         _app = app;
+        _ecs = ecs;
+        _serializer = serializer;
         _turn = Track(new SemaphoreSlim(1, 1));
     }
 
@@ -527,22 +536,8 @@ public sealed class World : Disposable, IEcs, IWorldClock
     }
 
     /// <summary>
-    /// Uses <paramref name="ecs"/> until the subscription is disposed. Call the Register methods on the game thread.
+    /// Calls <paramref name="hooks"/> until the subscription is disposed. Call the Register methods on the game thread.
     /// </summary>
-    internal Subscription Register(IEcs ecs)
-    {
-        _ecs = ecs;
-
-        return new Subscription(() => _ecs = null);
-    }
-
-    internal Subscription Register(ISaveSerializer serializer)
-    {
-        _serializer = serializer;
-
-        return new Subscription(() => _serializer = null);
-    }
-
     internal Subscription Register(IHookIntoDomainLoading hooks)
     {
         _hooks = _hooks.Add(hooks);

@@ -91,6 +91,9 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     // Set by a flush that another thread asked for. The render thread flushes before the next frame records.
     private bool _isFlushAsked;
 
+    // Set by an unload on any thread. The render thread takes it at the next frame of the world.
+    private bool _isUnloadAsked;
+
     // The count of the frames presented in which each step could ask for what it keeps.
     private ulong _askFrame;
 
@@ -584,6 +587,21 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
         return true;
     }
+
+    /// <summary>
+    /// Flushes, and asks the next frame of the world to unload each asset that the last frame did not ask for. Any
+    /// thread.
+    /// </summary>
+    internal void Unload()
+    {
+        Flush();
+        Volatile.Write(ref _isUnloadAsked, true);
+    }
+
+    /// <summary>
+    /// Whether an unload was asked for since the last call. Render thread.
+    /// </summary>
+    internal bool TakeUnloadAsk() => Interlocked.Exchange(ref _isUnloadAsked, false);
 
     /// <summary>
     /// Forgets what the passes of the frames before drew, so that each step starts again: each ask for a previous

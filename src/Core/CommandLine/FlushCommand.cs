@@ -1,5 +1,6 @@
 using System.CommandLine;
 using Magic.Graphics;
+using Magic.Graphics.Graph;
 using Magic.Worlds;
 
 namespace Magic.CommandLine;
@@ -9,7 +10,7 @@ namespace Magic.CommandLine;
 /// </summary>
 internal static class FlushCommand
 {
-    internal static Command Create(Rendering rendering, World world)
+    internal static Command Create(RenderGraph graph, World world, FrameHandoff frames)
     {
         Command command = new(
             "flush",
@@ -18,12 +19,12 @@ internal static class FlushCommand
         command.SetAction(
             async (_, cancel) =>
             {
-                rendering.Flush();
+                graph.Gpu?.Unload();
                 await world.FlushAsync(cancel).ConfigureAwait(false);
 
                 // The collection waits for the next frame that the render thread draws, which unloads what the flush
                 // asked it to unload. One collection that compacts then gives back what nothing holds.
-                await rendering.Frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
+                await frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
                 GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             }
         );

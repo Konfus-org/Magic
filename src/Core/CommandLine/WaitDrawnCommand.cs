@@ -1,6 +1,7 @@
 using System.CommandLine;
 using Magic.Debugging;
 using Magic.Graphics;
+using Magic.Graphics.Graph;
 
 namespace Magic.CommandLine;
 
@@ -9,20 +10,20 @@ namespace Magic.CommandLine;
 /// </summary>
 internal static class WaitDrawnCommand
 {
-    internal static Command Create(Rendering rendering)
+    internal static Command Create(RenderGraph graph, FrameHandoff frames)
     {
         Command drawn = new("drawn", "Waits until a frame of the world as it is now is drawn");
         drawn.SetAction(
             async (_, cancel) =>
             {
-                if (!rendering.CanPresent)
+                if (graph.Gpu is null)
                 {
                     Log.Error("wait drawn cannot finish: this run has no GPU provider.");
 
                     return;
                 }
 
-                await rendering.Frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
+                await frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
             }
         );
 

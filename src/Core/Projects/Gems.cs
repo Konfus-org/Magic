@@ -6,20 +6,15 @@ using System.Text.Json.Nodes;
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Ecs;
-using Magic.Events;
 using Magic.Files;
-using Magic.Graphics;
 using Magic.Graphics.Api;
-using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Shaders;
-using Magic.Graphics.Views;
+using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Platform;
 using Magic.Scripting;
-using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -30,6 +25,7 @@ namespace Magic.Projects;
 /// </summary>
 /// <remarks>
 /// A gem that cannot be made is logged, and the others go on without it. A gem that throws in a hook leaves the frame.
+/// Core is made as the first gem, and the run does not start without it.
 /// </remarks>
 internal sealed class Gems : Disposable
 {
@@ -38,7 +34,9 @@ internal sealed class Gems : Disposable
 
     private readonly RenderSteps _renderSteps;
 
-    private readonly Rendering _rendering;
+    private readonly RenderGraph _graph;
+
+    private readonly DebugViews _debugViews;
 
     // The gems are made in the order of the list. A part that another part takes is made before it.
     [SuppressMessage(
@@ -46,78 +44,35 @@ internal sealed class Gems : Disposable
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a part's constructor throws, it is logged and its gem is not made; the others go on."
     )]
-    internal Gems(IReadOnlyList<RegisteredGem> registeredGems, Services services, World world)
+    internal Gems(IReadOnlyList<RegisteredGem> registeredGems, Services services)
     {
-        // What the host added before the gems.
-        App app = services.Get<App>();
-        Settings settings = services.Get<Settings>();
-        IFileSystem files = services.Get<IFileSystem>();
-        Assets assets = services.Get<Assets>();
-        Rendering rendering = services.Get<Rendering>();
-        _renderSteps = new(rendering.State);
-        _rendering = rendering;
-
         // Tracked first, so it runs last as the run ends: the log keeps the lines from then on for the next run's sinks.
         Track(Log.KeepLines);
 
-        // A gem that takes the world is made after the gem that the world is made from.
-        services.Add(given =>
-        {
-            _ = given.Find<IEcs>();
-            return world;
-        });
-
-        // The debug views that the gems register, which the console shows as DebugViews.All and DebugViews.Shown.
-        DebugViews debugViews = rendering.DebugViews;
-        services.Add(debugViews);
-
-        // The world's assets on the GPU, made at a renderer's first ask, as they need the gems that provide the GPU and
-        // the shader compiler.
-        services.Add(rendering.Graph);
-        services.Add(rendering.State);
-        services.Add(static given => new Resources(
-            given.Get<IGraphicsApi>(),
-            given.Get<Threads>(),
-            given.Get<RenderGraph>()
-        ));
-        services.Add(static given => new GpuMeshes(
-            given.Get<Assets>(),
-            given.Get<Resources>(),
-            given.Find<IExtraGeometry>()
-        ));
-        services.Add(static given => new GpuTextures(
-            given.Get<Assets>(),
-            given.Get<Resources>(),
-            given.Get<TextureSettings>()
-        ));
-        services.Add(static given => new GpuFailures(given.Get<Resources>()));
-        services.Add(static given => new GpuMaterials(
-            given.Get<Assets>(),
-            given.Get<Resources>(),
-            given.Get<RenderGraph>(),
-            given.Get<IShaderCompiler>(),
-            given.Get<GpuTextures>(),
-            given.Get<GpuFailures>()
-        ));
-
-        // The script classes of the gems, for the gem of their language.
-        Scripts scripts = new();
-        services.Add(scripts);
-
-        // The console commands of Core and the gems, for the gem that runs a console.
-        ConsoleCommands commands = new();
-        services.Add(commands);
-        commands.Add(CreateGemsQuery());
-        commands.Add(StatsQuery.Create());
-        commands.Add(FlushCommand.Create(rendering, world));
-        commands.Add(WaitDrawnCommand.Create(rendering));
-
-        // The parts and settings of Core and of each gem join the services, to be made when first asked for. A gem's
-        // asset directory, asset types and components register now, before any part is made, so a constructor finds
-        // them. Core's own are in their registries from the start.
+        // The parts and settings of Core and of each gem join the services, to be made when first asked for. Core's
+        // come first, so they end last. Its renderer is made after the gems, as it needs the GPU that one of them
+        // provides.
+        Settings settings = services.Get<Settings>();
         HashSet<object> taken = [with(ReferenceEqualityComparer.Instance)];
         LoadedGem core = new(Registration.Core);
+        LoadedGem coreRendering = new(Registration.Rendering);
         Provide(core);
+        Provide(coreRendering);
+        _graph = services.Get<RenderGraph>();
+        _debugViews = services.Get<DebugViews>();
+        _renderSteps = new(services.Get<RenderState>());
+        Scripts scripts = services.Get<Scripts>();
+        ConsoleCommands commands = services.Get<ConsoleCommands>();
+        commands.Add(CreateGemsQuery());
+
+        // The project's folder comes first, as the first winning a path two directories have, with its asset paths
+        // under the project's name.
+        Assets assets = services.Get<Assets>();
+        if (services.Get<App>().Project is { } project)
+            assets.AddDirectory(IFileSystem.GetParent(project.Path), project.Name);
+
+        // A gem's asset directory, asset types and components register now, before any part of a gem is made, so a
+        // constructor finds them. Core's own are in their registries from the start.
         List<LoadedGem> gems = [];
         foreach (RegisteredGem registered in registeredGems)
         {
@@ -149,34 +104,26 @@ internal sealed class Gems : Disposable
             Make(gem);
         }
 
+        if (taken.Any(static part => part is IGraphicsApi))
+            Make(coreRendering);
+
         importersWait.Dispose();
 
-        if (taken.Any(static part => part is IGraphicsApi))
-        {
-            Resources gpu = services.Get<Resources>();
-            rendering.Initialize(
-                gpu,
-                services.Get<GpuMeshes>(),
-                services.Get<GpuTextures>(),
-                services.Get<GpuMaterials>(),
-                services.Get<GpuFailures>(),
-                assets,
-                files,
-                services.Get<ViewSettings>(),
-                services.Get<UpscalingSettings>(),
-                services.Get<OutputSettings>(),
-                world,
-                services.Get<EventCoordinator>(),
-                app
-            );
-            Track(_renderSteps.Register(rendering.CreateSteps()));
-            commands.Add(gpu.Create());
-        }
+        // The run cannot go on without a part of Core.
+        if (core.HasFailed || coreRendering.HasFailed)
+            throw new InvalidOperationException("Core was not made, so the run cannot start.");
 
-        // Once every gem renders, a gem that must take what no listed gem makes does not render until a gem that makes
-        // it registers, so it holds no domain's loading back either.
+        // The hooks into the world register when each gem is made. Once every gem renders, a gem that must take what
+        // no listed gem makes does not render until a gem that makes it registers, so it holds no domain's loading
+        // back either.
+        World world = services.Get<World>();
         foreach (LoadedGem loaded in _loaded)
         {
+            foreach (IHookIntoWorldSave hooks in loaded.SaveHooks)
+            {
+                Track(world.Register(hooks));
+            }
+
             if (loaded.Steps.Any(static step => step.Missing is not null))
                 continue;
 
@@ -245,39 +192,34 @@ internal sealed class Gems : Disposable
                 return;
 
             Track(() => (part as IDisposable)?.Dispose());
-            if (part is IEcs ecs)
-                Track(world.Register(ecs));
-
-            if (part is ISaveSerializer serializer)
-                Track(world.Register(serializer));
-
             if (part is IPlatform platform)
             {
+                App app = services.Get<App>();
                 app.Platform = platform;
                 Track(() => app.Platform = null);
             }
 
             // A headless run has no window. The window is the gem's, which can't unload while the app holds it.
-            if (part is IWindow window && !app.IsHeadless)
+            if (part is IWindow window && services.Get<App>() is { IsHeadless: false } windowed)
             {
-                app.Window = window;
-                Track(() => app.Window = null);
+                windowed.Window = window;
+                Track(() => windowed.Window = null);
             }
 
             if (part is ILogSink sink)
                 Track(Log.Register(sink));
 
             if (part is IAssetImporter importer)
-                Track(importer.RegisterWith(assets));
+                Track(importer.RegisterWith(services.Get<Assets>()));
 
             if (part is IAssetExporter exporter)
-                Track(exporter.RegisterWith(assets));
+                Track(exporter.RegisterWith(services.Get<Assets>()));
 
             if (part is IAssetGenerator generator)
-                Track(generator.RegisterWith(assets));
+                Track(generator.RegisterWith(services.Get<Assets>()));
 
             if (part is IHookIntoWorldSave saveHooks)
-                Track(world.Register(saveHooks));
+                gem.SaveHooks.Add(saveHooks);
 
             if (part is IHookIntoDomainLoading loadingHooks)
                 gem.LoadingHooks.Add(loadingHooks);
@@ -323,7 +265,7 @@ internal sealed class Gems : Disposable
                 gem.Steps = [.. given.Steps.Select(step => step(services))];
                 foreach (Func<Services, DebugView> view in given.DebugViews)
                 {
-                    Track(debugViews.Register(view(services)));
+                    Track(_debugViews.Register(view(services)));
                 }
 
                 foreach (Func<Services, Command> make in given.Commands)
@@ -368,7 +310,12 @@ internal sealed class Gems : Disposable
     public void FixedUpdate(in Frame frame) => RunHook(Metrics.Hook.FixedUpdate, frame);
 
     // The render thread schedules the parts that record this frame's GPU work.
-    public void Render(in Frame frame) => _renderSteps.Run(frame, _rendering.Graph, _rendering.DebugViews.ShownView);
+    public void Render(in Frame frame)
+    {
+        _renderSteps.Run(frame, _graph, _debugViews.ShownView);
+        GpuCommands commands = _graph.Finish();
+        _graph.Gpu?.Present(commands);
+    }
 
     // After the gems' late hooks, the world as they left it goes to the render thread.
     public void LateUpdate(in Frame frame) => RunHook(Metrics.Hook.LateUpdate, frame);
@@ -489,6 +436,9 @@ internal sealed class Gems : Disposable
 
         // The parts that hook into the loading of a domain, which register when every gem renders.
         public List<IHookIntoDomainLoading> LoadingHooks { get; } = [];
+
+        // The parts that hook into a save of the world, which register when every gem is made.
+        public List<IHookIntoWorldSave> SaveHooks { get; } = [];
 
         // Its components stay registered until it ends, or until it is not made. Core's own are never removed.
         public Subscription Components { get; set; } = new(static () => { });

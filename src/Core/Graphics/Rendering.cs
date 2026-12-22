@@ -18,7 +18,6 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -49,12 +48,39 @@ internal sealed class Rendering
     /// </summary>
     private readonly Mailbox<WorldFrame> _worldFrames = new();
 
-    private readonly Threads _threads;
+    private readonly Resources _gpu;
 
-    /// <summary>
-    /// The cover of a load, which a run with a GPU provider has.
-    /// </summary>
-    private Cover? _loadCover;
+    private readonly GpuMeshes _meshes;
+
+    private readonly GpuTextures _textures;
+
+    private readonly GpuMaterials _materials;
+
+    private readonly GpuFailures _failures;
+
+    private readonly Instances _instances;
+
+    private readonly OcclusionBaker _occlusion;
+
+    private readonly Assets _assets;
+
+    private readonly IFileSystem _files;
+
+    private readonly EventCoordinator _events;
+
+    private readonly World _world;
+
+    private readonly FrameHandoff _frames;
+
+    private readonly Cover _loadCover;
+
+    private readonly ViewSettings _settings;
+
+    private readonly UpscalingSettings _upscaling;
+
+    private readonly OutputSettings _outputSettings;
+
+    private readonly FailureBanner _banner;
 
     private readonly RendererPublisher _publisher = new();
 
@@ -80,9 +106,6 @@ internal sealed class Rendering
 
     private int _settledFrames;
 
-    // Set by a flush on any thread. The render thread takes it at the next frame of the world.
-    private bool _isUnloadAsked;
-
     private readonly List<ViewTarget> _views = [];
 
     /// <summary>
@@ -90,17 +113,15 @@ internal sealed class Rendering
     /// </summary>
     private readonly List<ViewHistory> _histories = [];
 
-    private readonly DebugView _depthView = new("Output", "Depth", "The distance to the nearest surface.");
-
     /// <summary>
     /// The shaders that fill the window with one colour: black behind the views, and the cover of a load.
     /// </summary>
-    private DrawShaders _cover;
+    private readonly DrawShaders _cover;
 
     /// <summary>
     /// The shaders that encode the picture of a view into its output.
     /// </summary>
-    private DrawShaders _output;
+    private readonly DrawShaders _output;
 
     private readonly List<string> _screenshots = [];
 
@@ -144,110 +165,95 @@ internal sealed class Rendering
     /// </summary>
     private Sun? _sun;
 
-    internal Rendering(Threads threads)
+    internal Rendering(
+        Assets assets,
+        IFileSystem files,
+        EventCoordinator events,
+        World world,
+        FrameHandoff frames,
+        Cover cover,
+        Resources gpu,
+        GpuMeshes meshes,
+        GpuTextures textures,
+        GpuMaterials materials,
+        GpuFailures failures,
+        ViewSettings settings,
+        UpscalingSettings upscaling,
+        OutputSettings output
+    )
     {
-        _threads = threads;
-        Frames = Track(new FrameHandoff(threads));
-        DebugViews = new();
-        Graph = new RenderGraph(State);
+        _assets = assets;
+        _files = files;
+        _events = events;
+        _world = world;
+        _frames = frames;
+        _loadCover = cover;
+        _gpu = gpu;
+        _meshes = meshes;
+        _textures = textures;
+        _materials = materials;
+        _failures = failures;
+        _settings = settings;
+        _upscaling = upscaling;
+        _outputSettings = output;
+        _instances = new Instances(assets, meshes, materials, failures);
+        _occlusion = new OcclusionBaker(assets);
+        _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
+        _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
+        _banner = new FailureBanner(assets, gpu);
+        Track(events.Subscribe<ScreenshotRequested>(OnScreenshotRequested));
+        Track(events.Subscribe<AssetChanged>(changed => _changed.Writer.TryWrite(changed.Id)));
     }
 
     /// <summary>
-    /// How each frame goes from the game thread to the render thread.
+    /// The debug view that shows the depth of the output.
     /// </summary>
-    internal FrameHandoff Frames { get; }
-
-    /// <summary>
-    /// Whether this run has a GPU provider.
-    /// </summary>
-    internal bool CanPresent => Gpu is not null;
-
-    internal RenderGraph Graph { get; }
-
-    internal RenderState State { get; } = new();
-
-    internal DebugViews DebugViews { get; }
-
-    internal Resources? Gpu { get; private set; }
-
-    private Assets? AssetStore { get; set; }
-
-    private GpuMeshes? Meshes { get; set; }
-
-    private GpuTextures? Textures { get; set; }
-
-    private GpuMaterials? Materials { get; set; }
-
-    private GpuFailures? WorldFailures { get; set; }
-
-    private Instances? WorldInstances { get; set; }
-
-    private OcclusionBaker? Occlusion { get; set; }
-
-    private IFileSystem? FileSystem { get; set; }
-
-    private EventCoordinator? Events { get; set; }
-
-    private ViewSettings? Settings { get; set; }
-
-    private UpscalingSettings? Upscaling { get; set; }
-
-    private OutputSettings? Output { get; set; }
-
-    private FailureBanner? Banner { get; set; }
+    internal DebugView DepthView { get; } = new("Output", "Depth", "The distance to the nearest surface.");
 
     public GpuWorld? Render(in RenderFrame frame, RenderGraph graph)
     {
         if (_worldFrames.TakeNewest() is not { } worldFrame)
             return null;
 
-        Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
-        GpuTextures textures = Textures ?? throw new InvalidOperationException("Rendering is not initialized.");
-        GpuMeshes meshes = Meshes ?? throw new InvalidOperationException("Rendering is not initialized.");
-        GpuMaterials materials = Materials ?? throw new InvalidOperationException("Rendering is not initialized.");
-        Instances instances = WorldInstances ?? throw new InvalidOperationException("Rendering is not initialized.");
-        OcclusionBaker occlusion = Occlusion ?? throw new InvalidOperationException("Rendering is not initialized.");
         _frameCount++;
         bool isNew = !worldFrame.Domains.AsSpan().SequenceEqual(_domains.AsSpan());
         _domains = worldFrame.Domains;
         // What the renderers keep from the frames before shows the world that is gone.
         if (isNew)
-            gpu.Flush();
+            _gpu.Flush();
 
         // An asset that no frame asked for since this time unloads. An unload keeps what the last frame asked for.
-        double keepSinceSec = Interlocked.Exchange(ref _isUnloadAsked, false)
-            ? _lastSec
-            : frame.AppSec - Resources.AssetUnusedSec;
+        double keepSinceSec = _gpu.TakeUnloadAsk() ? _lastSec : frame.AppSec - Resources.AssetUnusedSec;
         _lastSec = frame.AppSec;
         // What is on the GPU from an asset whose file changed loads again, and stays in use until the new one is there.
         while (_changed.Reader.TryRead(out ulong changed))
         {
-            gpu.Reload(changed);
+            _gpu.Reload(changed);
         }
 
-        textures.Update(frame, keepSinceSec);
-        meshes.Update(frame, keepSinceSec);
-        materials.Update(frame, keepSinceSec);
+        _textures.Update(frame, keepSinceSec);
+        _meshes.Update(frame, keepSinceSec);
+        _materials.Update(frame, keepSinceSec);
         if (frame.LacksResource)
             return null;
 
         while (_publisher.Reader.TryRead(out RendererChanges? changes))
         {
-            instances.Apply(changes);
+            _instances.Apply(changes);
             _publisher.Return(changes);
         }
 
-        instances.Prepare();
+        _instances.Prepare();
         if (!TryUpload(frame, out GpuWorld gpuWorld, worldFrame))
             return null;
 
-        // A pass that draws the world's meshes reads the constants, and with them the buffers that they name.
+        // A pass that draws the world's _meshes reads the constants, and with them the buffers that they name.
         graph.Link(gpuWorld.Constants, gpuWorld.Vertices, gpuWorld.Instances, gpuWorld.Meshes, gpuWorld.Materials);
 
-        // The occlusion of the vertices comes before the passes of the gems, which read it with the vertices.
+        // The _occlusion of the vertices comes before the passes of the gems, which read it with the vertices.
         gpuWorld = gpuWorld with
         {
-            PendingOcclusion = occlusion.Bake(frame, graph, gpuWorld),
+            PendingOcclusion = _occlusion.Bake(frame, graph, gpuWorld),
         };
 
         CheckSettled();
@@ -260,7 +266,6 @@ internal sealed class Rendering
     /// </summary>
     public void Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
         _sun = world.Sun;
         while (_asked.Reader.TryRead(out string? path))
         {
@@ -269,7 +274,7 @@ internal sealed class Rendering
 
         _coverOpacity = world.Frame.CoverOpacity;
         _windowViews.Clear();
-        _window = gpu.WindowTarget;
+        _window = _gpu.WindowTarget;
         if (_window.IsNone)
             return;
 
@@ -277,126 +282,13 @@ internal sealed class Rendering
     }
 
     /// <summary>
-    /// Tells that <paramref name="what"/> failed in this frame. See <see cref="RenderFrame.Fail"/>.
+    /// Publishes the world as it is after the late hooks of the gems, for the render thread to draw. Game thread.
     /// </summary>
-    internal void Fail(RenderFailure kind, string what, string reason) => State.Fail(kind, what, reason);
-
-    /// <summary>
-    /// Publishes the world as it is after the hooks before Render of <paramref name="frame"/>, for the render thread
-    /// to draw. Game thread.
-    /// </summary>
-    internal void Publish(World world, uint frame)
+    internal void Publish()
     {
-        // With no GPU provider, nothing draws the world, but the frames still go to the render thread.
-        if (_loadCover is { } cover)
-        {
-            _worldFrames.Back.Fill(world, cover.Opacity);
-            _worldFrames.Publish();
-            _publisher.Publish(world);
-        }
-
-        Frames.Publish(frame);
-    }
-
-    internal void Initialize(
-        Resources gpu,
-        GpuMeshes meshes,
-        GpuTextures textures,
-        GpuMaterials materials,
-        GpuFailures failures,
-        Assets assets,
-        IFileSystem files,
-        ViewSettings settings,
-        UpscalingSettings upscaling,
-        OutputSettings output,
-        World world,
-        EventCoordinator events,
-        App app
-    )
-    {
-        ArgumentNullException.ThrowIfNull(gpu);
-        ArgumentNullException.ThrowIfNull(meshes);
-        ArgumentNullException.ThrowIfNull(textures);
-        ArgumentNullException.ThrowIfNull(materials);
-        ArgumentNullException.ThrowIfNull(failures);
-        ArgumentNullException.ThrowIfNull(assets);
-        ArgumentNullException.ThrowIfNull(files);
-        ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(upscaling);
-        ArgumentNullException.ThrowIfNull(output);
-
-        Gpu = gpu;
-        AssetStore = assets;
-        Meshes = meshes;
-        Textures = textures;
-        Materials = materials;
-        WorldFailures = failures;
-        WorldInstances = new Instances(assets, meshes, materials, failures);
-        Occlusion = new OcclusionBaker(assets);
-        FileSystem = files;
-        Events = events;
-        Settings = settings;
-        Upscaling = upscaling;
-        Output = output;
-        Graph.Gpu = gpu;
-        _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
-        _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
-        Banner = new FailureBanner(assets, gpu);
-        Track(DebugViews.Register(_depthView));
-        _loadCover = new Cover(world, Frames, _threads, app, output);
-        Track(world.Register(this));
-        Track(world.Register(_loadCover));
-        Track(events.Subscribe<ScreenshotRequested>(OnScreenshotRequested));
-        Track(events.Subscribe<AssetChanged>(changed => _changed.Writer.TryWrite(changed.Id)));
-    }
-
-    /// <summary>
-    /// Finalizes the shared graph and presents its commands when a GPU provider exists.
-    /// </summary>
-    internal void Render()
-    {
-        GpuCommands commands = Graph.Finish();
-        Gpu?.Present(commands);
-        Frames.MarkDrawn();
-    }
-
-    /// <summary>
-    /// Unloads rendering resources.
-    /// </summary>
-    internal void Flush()
-    {
-        Graph.Gpu?.Flush();
-        Volatile.Write(ref _isUnloadAsked, true);
-    }
-
-    /// <summary>
-    /// Core's render steps, for the steps of the gems to run between.
-    /// </summary>
-    internal ImmutableArray<RenderStep> CreateSteps()
-    {
-        string gem = GemName.Of(typeof(Rendering));
-
-        return
-        [
-            RenderStep.Of(this, gem),
-            RenderStep.Into(this, gem),
-            RenderStep.Of<ViewsInputs, RenderViews>(
-                this,
-                gem,
-                static inputs => new(inputs.Get<GpuWorld>(), inputs.Find<CaptureViews>())
-            ),
-            RenderStep.Of<ViewInputs, RenderView>(
-                this,
-                gem,
-                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<GpuWorld>(), inputs.Find<TemporalJitter>())
-            ),
-            RenderStep.From<GpuWorld>(this, gem),
-            RenderStep.From<ShowInputs>(
-                this,
-                gem,
-                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
-            ),
-        ];
+        _worldFrames.Back.Fill(_world, _loadCover.Opacity);
+        _worldFrames.Publish();
+        _publisher.Publish(_world);
     }
 
     /// <summary>
@@ -505,8 +397,7 @@ internal sealed class Rendering
         if (drawn.Count == 0)
             return;
 
-        Assets assets = AssetStore ?? throw new InvalidOperationException("Rendering is not initialized.");
-        await Task.WhenAll(drawn.Select(model => assets.LoadAsync(model, null, cancel))).ConfigureAwait(false);
+        await Task.WhenAll(drawn.Select(model => _assets.LoadAsync(model, null, cancel))).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -517,7 +408,7 @@ internal sealed class Rendering
     {
         // The count of the settled frames starts once the render thread has the world that arrived: before that,
         // nothing of it waits for the GPU yet.
-        await Frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
+        await _frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
         TaskCompletionSource settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Interlocked.Exchange(ref _settled, settled)?.TrySetResult();
         using CancellationTokenRegistration stop = cancel.Register(() => settled.TrySetCanceled(cancel));
@@ -531,20 +422,14 @@ internal sealed class Rendering
     /// </summary>
     private GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, List<T> rows)
         where T : struct =>
-        (Gpu ?? throw new InvalidOperationException("Rendering is not initialized.")).GetBuffer(
-            frame,
-            BufferDescription.CreateGrowing(id, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>())
-        );
+        _gpu.GetBuffer(frame, BufferDescription.CreateGrowing(id, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>()));
 
     private void CheckSettled()
     {
         if (Volatile.Read(ref _settled) is not { } settled)
             return;
 
-        GpuMeshes meshes = Meshes ?? throw new InvalidOperationException("Rendering is not initialized.");
-        GpuTextures textures = Textures ?? throw new InvalidOperationException("Rendering is not initialized.");
-        GpuMaterials materials = Materials ?? throw new InvalidOperationException("Rendering is not initialized.");
-        bool isPending = meshes.PendingCount + textures.PendingCount + materials.PendingCount > 0;
+        bool isPending = _meshes.PendingCount + _textures.PendingCount + _materials.PendingCount > 0;
         _settledFrames = isPending ? 0 : _settledFrames + 1;
         if (_settledFrames < SettleFrames)
             return;
@@ -555,37 +440,31 @@ internal sealed class Rendering
 
     private bool TryUpload(in RenderFrame frame, out GpuWorld world, WorldFrame worldFrame)
     {
-        Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
-        GpuMeshes meshes = Meshes ?? throw new InvalidOperationException("Rendering is not initialized.");
-        GpuMaterials materials = Materials ?? throw new InvalidOperationException("Rendering is not initialized.");
-        GpuFailures failures = WorldFailures ?? throw new InvalidOperationException("Rendering is not initialized.");
-        Instances instancesState =
-            WorldInstances ?? throw new InvalidOperationException("Rendering is not initialized.");
         world = default;
-        GpuBuffer instances = GetRows(frame, Resources.Buffers.Instances, instancesState.Rows);
-        GpuBuffer batches = GetRows(frame, Resources.Buffers.Batches, instancesState.BatchRows);
-        GpuBuffer draws = GetRows(frame, Resources.Buffers.Draws, instancesState.Draws);
-        GpuBuffer constants = gpu.GetBuffer(
+        GpuBuffer instances = GetRows(frame, Resources.Buffers.Instances, _instances.Rows);
+        GpuBuffer batches = GetRows(frame, Resources.Buffers.Batches, _instances.BatchRows);
+        GpuBuffer draws = GetRows(frame, Resources.Buffers.Draws, _instances.Draws);
+        GpuBuffer constants = _gpu.GetBuffer(
             frame,
             new BufferDescription(Resources.Constants.World, Unsafe.SizeOf<WorldConstants>())
         );
-        failures.Update(frame);
+        _failures.Update(frame);
         if (frame.LacksResource)
             return false;
 
         WorldConstants row = new()
         {
-            Vertices = meshes.Vertices.Id,
-            Meshes = meshes.Meshes.Id,
+            Vertices = _meshes.Vertices.Id,
+            Meshes = _meshes.Meshes.Id,
             Instances = instances.Id,
-            Materials = materials.Rows.Id,
-            Failures = failures.Table.Id,
+            Materials = _materials.Rows.Id,
+            Failures = _failures.Table.Id,
         };
 
         // The row changes only when a table is made again. A buffer that was made again holds no row.
-        bool isRowSent = row == _sentRow && gpu.IsUploaded(constants);
+        bool isRowSent = row == _sentRow && _gpu.IsUploaded(constants);
         bool isSent =
-            instancesState.Update(gpu, instances, batches, draws) && (isRowSent || gpu.Upload(constants, [row]));
+            _instances.Update(_gpu, instances, batches, draws) && (isRowSent || _gpu.Upload(constants, [row]));
         if (!isSent)
             return false;
 
@@ -594,27 +473,27 @@ internal sealed class Rendering
         {
             Constants = constants,
             Frame = worldFrame,
-            Vertices = meshes.Vertices,
-            Indices = meshes.Indices,
-            Meshes = meshes.Meshes,
+            Vertices = _meshes.Vertices,
+            Indices = _meshes.Indices,
+            Meshes = _meshes.Meshes,
             Instances = instances,
-            InstanceCount = instancesState.Rows.Count,
-            MeshList = meshes.MeshList,
-            MeshesVersion = meshes.Version,
-            Materials = materials.Rows,
-            Failures = failures.Table,
+            InstanceCount = _instances.Rows.Count,
+            MeshList = _meshes.MeshList,
+            MeshesVersion = _meshes.Version,
+            Materials = _materials.Rows,
+            Failures = _failures.Table,
             Draws = draws,
             BatchRows = batches,
-            Batches = ToMemory(instancesState.Batches, ref _batchArray),
-            DrawCount = instancesState.Draws.Count,
+            Batches = ToMemory(_instances.Batches, ref _batchArray),
+            DrawCount = _instances.Draws.Count,
             Sun = Sun.Pick(worldFrame.DirectionalLights),
             Illuminance = Sun.GetGroundIlluminance(worldFrame.DirectionalLights),
             FrameCount = _frameCount,
-            MeshUses = ToMemory(instancesState.MeshUses, ref _meshUseArray),
-            InstancesVersion = instancesState.Version,
-            MovedVersion = instancesState.MovedVersion,
-            MovedMin = instancesState.MovedMin,
-            MovedMax = instancesState.MovedMax,
+            MeshUses = ToMemory(_instances.MeshUses, ref _meshUseArray),
+            InstancesVersion = _instances.Version,
+            MovedVersion = _instances.MovedVersion,
+            MovedMin = _instances.MovedMin,
+            MovedMax = _instances.MovedMax,
         };
 
         return true;
@@ -631,15 +510,14 @@ internal sealed class Rendering
 
     private RenderViews? MakeViews(in ViewsInputs input)
     {
-        UpscalingSettings upscaling = Upscaling ?? throw new InvalidOperationException("Rendering is not initialized.");
-        (Size window, float renderScale) = GetPictureSize(upscaling);
+        (Size window, float renderScale) = GetPictureSize(_upscaling);
         FindViews(input.World.Frame, window);
         if (input.Captures is { } captures)
             AddCaptureViews(captures.Views.Span);
 
         ForgetOtherCameras();
 
-        return new RenderViews(_views.Count, window, renderScale, upscaling.Filter);
+        return new RenderViews(_views.Count, window, renderScale, _upscaling.Filter);
     }
 
     /// <summary>
@@ -650,8 +528,6 @@ internal sealed class Rendering
 
     private RenderView? MakeView(in RenderFrame frame, in ViewInputs input)
     {
-        Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
-        ViewSettings settings = Settings ?? throw new InvalidOperationException("Rendering is not initialized.");
         ViewTarget target = _views[frame.View];
         uint frameCount = input.World.FrameCount;
         // A capture view draws at its own size, with no jitter: nothing resolves it.
@@ -664,7 +540,7 @@ internal sealed class Rendering
         );
         Vector2 jitter = jitterInput?.Offset ?? Vector2.Zero;
         float mipBias = jitterInput?.MipBias ?? 0;
-        GpuTexture depth = gpu.GetTransientTexture(
+        GpuTexture depth = _gpu.GetTransientTexture(
             frame,
             new TextureDescription(
                 Resources.Textures.Depth,
@@ -680,7 +556,7 @@ internal sealed class Rendering
         ViewHistory history = _histories[frame.View];
         // The view has no frame before after a new size, a frame that did not draw it, a replaced world, a flush, and
         // when its index was another camera's, whose history the views step forgot.
-        bool isReset = history.Size != size || !gpu.IsFrameBefore(history.Frame);
+        bool isReset = history.Size != size || !_gpu.IsFrameBefore(history.Frame);
         ViewMatrices matrices = target.GetMatrices(size, jitter);
         // The jitter moves the projection by its pixels, right and down for a positive offset. With row vectors, the
         // third row multiplies the view z, which is the clip w: so this moves the NDC.
@@ -699,11 +575,11 @@ internal sealed class Rendering
             clipFromWorld,
             unjitteredClipFromWorld,
             clipFromView,
-            gpu.Frame
+            _gpu.Frame
         );
         ViewHistory previous = isReset ? current : history;
         // Bevy's Exposure::exposure: what the light is multiplied by at the EV100.
-        float exposure = MathF.Pow(2, -settings.Exposure) / 1.2f;
+        float exposure = MathF.Pow(2, -_settings.Exposure) / 1.2f;
         GpuView row = new()
         {
             ClipFromWorld = clipFromWorld,
@@ -728,7 +604,7 @@ internal sealed class Rendering
             IsLightView = 0,
         };
         _histories[frame.View] = current;
-        GpuBuffer view = gpu.GetConstants(frame, Resources.Constants.View, row);
+        GpuBuffer view = _gpu.GetConstants(frame, Resources.Constants.View, row);
         if (frame.LacksResource)
             return null;
 
@@ -754,14 +630,12 @@ internal sealed class Rendering
     /// </summary>
     private (Size Picture, float RenderScale) GetPictureSize(UpscalingSettings upscaling)
     {
-        Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
-        ViewSettings settings = Settings ?? throw new InvalidOperationException("Rendering is not initialized.");
-        if (gpu.WindowTarget.IsNone)
-            return upscaling.GetPictureSize(settings, null);
+        if (_gpu.WindowTarget.IsNone)
+            return upscaling.GetPictureSize(_settings, null);
 
-        TextureDescription window = gpu.GetDescription(gpu.WindowTarget);
+        TextureDescription window = _gpu.GetDescription(_gpu.WindowTarget);
 
-        return upscaling.GetPictureSize(settings, new Size(window.Width, window.Height));
+        return upscaling.GetPictureSize(_settings, new Size(window.Width, window.Height));
     }
 
     /// <summary>
@@ -771,14 +645,13 @@ internal sealed class Rendering
     /// </summary>
     private void FindViews(WorldFrame worldFrame, Size window)
     {
-        GpuTextures textures = Textures ?? throw new InvalidOperationException("Rendering is not initialized.");
         _views.Clear();
         foreach ((Entity entity, Transform transform, Camera camera) in worldFrame.Cameras)
         {
             if (camera.Target.IsWindow)
                 continue;
 
-            (GpuTexture texture, TextureDescription description) = textures.GetRenderTarget(camera.Target.Texture);
+            (GpuTexture texture, TextureDescription description) = _textures.GetRenderTarget(camera.Target.Texture);
             if (!texture.IsNone)
                 _views.Add(
                     new ViewTarget(
@@ -852,7 +725,6 @@ internal sealed class Rendering
     /// </summary>
     private void ForgetOtherCameras()
     {
-        Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
         for (int i = 0; i < _views.Count; i++)
         {
             if (i == _histories.Count)
@@ -866,7 +738,7 @@ internal sealed class Rendering
                 continue;
 
             _histories[i] = default;
-            gpu.Flush(i);
+            _gpu.Flush(i);
         }
     }
 
@@ -880,7 +752,6 @@ internal sealed class Rendering
 
     private void RenderShow(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
     {
-        Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
         RenderView view = input.View;
         // The gem that asked for a capture view takes its picture: nothing shows it.
         if (view.CaptureOf is not null)
@@ -890,7 +761,7 @@ internal sealed class Rendering
         GpuTexture light = input.Picture.Hdr;
         (GpuTexture picture, OutputMode mode) = input.Picture switch
         {
-            _ when frame.DebugView == _depthView => (view.Depth, OutputMode.Depth),
+            _ when frame.DebugView == DepthView => (view.Depth, OutputMode.Depth),
             { Display: { } display } => (display, input.Picture.Mode),
             _ => (light, OutputMode.Clamped),
         };
@@ -898,7 +769,7 @@ internal sealed class Rendering
         GpuTexture into = view.RenderTexture;
         if (into.IsNone)
         {
-            into = gpu.GetTransientTexture(
+            into = _gpu.GetTransientTexture(
                 frame,
                 new TextureDescription(
                     Resources.Textures.Output,
@@ -910,21 +781,20 @@ internal sealed class Rendering
             );
         }
 
-        OutputSettings settings = Output ?? throw new InvalidOperationException("Rendering is not initialized.");
         // A debug view shows its values as they are.
         bool isStyled = mode is OutputMode.Display or OutputMode.Clamped && frame.DebugView is null;
         OutputConstants row = new()
         {
             Source = picture.Id,
-            Sampler = gpu.GetSampler(frame, Samplers.TrilinearClamp).Id,
+            Sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp).Id,
             Mode = (uint)mode,
             Near = view.Matrices.Near,
-            ColorBits = isStyled ? (uint)settings.ColorBits : 8,
-            IsDithered = isStyled && settings.Dithering ? 1u : 0u,
+            ColorBits = isStyled ? (uint)_outputSettings.ColorBits : 8,
+            IsDithered = isStyled && _outputSettings.Dithering ? 1u : 0u,
         };
         if (isStyled)
         {
-            ImmutableArray<Vector4> colors = settings.Encoded;
+            ImmutableArray<Vector4> colors = _outputSettings.Encoded;
             row.PaletteCount = (uint)colors.Length;
             for (int i = 0; i < colors.Length; i++)
             {
@@ -932,7 +802,7 @@ internal sealed class Rendering
             }
         }
 
-        GpuBuffer constants = gpu.GetConstants(frame, Resources.Constants.OutputConstants, row);
+        GpuBuffer constants = _gpu.GetConstants(frame, Resources.Constants.OutputConstants, row);
         if (frame.LacksResource)
             return;
 
@@ -956,7 +826,7 @@ internal sealed class Rendering
             _exposure = view.Exposure;
             if (!_window.IsNone)
             {
-                TextureDescription window = gpu.GetDescription(_window);
+                TextureDescription window = _gpu.GetDescription(_window);
                 graph.Blit(
                     into,
                     _window,
@@ -987,13 +857,12 @@ internal sealed class Rendering
             bool isDay =
                 _sun is not { } light || (light.Mode != DirectionalLightMode.Moon && light.Illuminance != Vector3.Zero);
             Vector3 color = isDay ? new Vector3(0.93f, 0.92f, 0.9f) : Vector3.Zero;
-            Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
-            GpuBuffer cover = gpu.GetConstants(
+            GpuBuffer cover = _gpu.GetConstants(
                 frame,
                 Resources.Constants.Cover,
                 new Vector4(color * _coverOpacity, _coverOpacity)
             );
-            TextureDescription window = gpu.GetDescription(_window);
+            TextureDescription window = _gpu.GetDescription(_window);
             if (!frame.LacksResource)
             {
                 graph
@@ -1012,8 +881,7 @@ internal sealed class Rendering
             }
         }
 
-        FailureBanner banner = Banner ?? throw new InvalidOperationException("Rendering is not initialized.");
-        banner.Record(graph, frame);
+        _banner.Record(graph, frame);
     }
 
     /// <summary>
@@ -1026,7 +894,6 @@ internal sealed class Rendering
         if (_screenshots.Count == 0)
             return;
 
-        Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
         string path = _screenshots[0];
         _screenshots.RemoveAt(0);
         bool isHdr = path.EndsWith(".pfm", StringComparison.OrdinalIgnoreCase);
@@ -1038,9 +905,9 @@ internal sealed class Rendering
             return;
         }
 
-        TextureDescription description = gpu.GetDescription(shot);
+        TextureDescription description = _gpu.GetDescription(shot);
         int texelBytes = isHdr ? 8 : 4;
-        GpuBuffer readback = gpu.GetBuffer(
+        GpuBuffer readback = _gpu.GetBuffer(
             frame,
             new BufferDescription(
                 isHdr ? Resources.Buffers.HdrScreenshot : Resources.Buffers.Screenshot,
@@ -1087,8 +954,7 @@ internal sealed class Rendering
         if (_windowViews.Count == 0)
             return GpuTexture.None;
 
-        Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
-        GpuTexture composed = gpu.GetTransientTexture(
+        GpuTexture composed = _gpu.GetTransientTexture(
             frame,
             new TextureDescription(
                 isHdr ? Resources.Textures.HdrWindow : Resources.Textures.ComposedWindow,
@@ -1117,8 +983,7 @@ internal sealed class Rendering
     /// </summary>
     private async Task SaveAsync(GpuBuffer readback, string path, TextureDescription shot, bool isHdr, float exposure)
     {
-        Resources gpu = Gpu ?? throw new InvalidOperationException("Rendering is not initialized.");
-        Result<ReadOnlyMemory<byte>> pixels = await gpu.ReadBackAsync(
+        Result<ReadOnlyMemory<byte>> pixels = await _gpu.ReadBackAsync(
                 readback,
                 0,
                 shot.Width * shot.Height * (isHdr ? 8 : 4),
@@ -1135,22 +1000,19 @@ internal sealed class Rendering
         Result written;
         if (isHdr)
         {
-            IFileSystem files = FileSystem ?? throw new InvalidOperationException("Rendering is not initialized.");
-            written = await files
+            written = await _files
                 .WriteAsync(path, ToPfm(pixels.Value, shot.Width, shot.Height, exposure), CancellationToken.None)
                 .ConfigureAwait(false);
         }
         else
         {
-            Assets assets = AssetStore ?? throw new InvalidOperationException("Rendering is not initialized.");
-            written = await assets
+            written = await _assets
                 .ExportAsync(ToTexture(pixels.Value, shot), path, includesDefaults: false, null, CancellationToken.None)
                 .ConfigureAwait(false);
         }
         if (written.Ok)
         {
-            EventCoordinator events = Events ?? throw new InvalidOperationException("Rendering is not initialized.");
-            events.Publish(new ScreenshotSaved(path));
+            _events.Publish(new ScreenshotSaved(path));
         }
         else
             Log.Error($"The screenshot could not be written: {written.Error}");
