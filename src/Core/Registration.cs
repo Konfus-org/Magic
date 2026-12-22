@@ -1,5 +1,6 @@
 using Magic.Graphics.Output;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Projects;
 
 namespace Magic;
@@ -48,16 +49,16 @@ internal static class Registration
             .Component(Contracts.Default.Transform)
             .Component(Contracts.Default.Volume)
             .Asset<Audio>()
-            .Asset<Curve>(AssetFileFormat.Json)
+            .Asset(new JsonAssetFile<Curve>(".curve"))
             .Asset<Domain>()
             .Asset<Font>()
-            .Asset<Icon>(AssetFileFormat.Json)
-            .Asset<Material>(AssetFileFormat.Json)
+            .Asset(new JsonAssetFile<Icon>(".icon"))
+            .Asset(new JsonAssetFile<Material>(".mat"))
             .Asset<Model>()
             .Asset<Prefab>()
-            .Asset<RenderTexture>(AssetFileFormat.Json)
-            .Asset<Script>(AssetFileFormat.Text)
-            .Asset<Shader>(AssetFileFormat.Text)
+            .Asset(new JsonAssetFile<RenderTexture>(".rtex"))
+            .Asset<Script>()
+            .Asset(new ShaderFile())
             .Asset<Texture>()
             .Settings(Contracts.Default.ViewSettings)
             .Settings(Contracts.Default.UpscalingSettings)

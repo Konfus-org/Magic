@@ -7,6 +7,7 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Scripting;
 using Magic.Utils;
 
@@ -51,7 +52,12 @@ public sealed class GemDescription
 
     internal List<Func<Services, Settings, Subscription>> PartSettings { get; } = [];
 
-    internal List<Action<Assets>> AssetTypes { get; } = [];
+    internal List<Func<Assets, AssetType>> AssetTypes { get; } = [];
+
+    /// <summary>
+    /// Core's own importers and exporters, which need no service.
+    /// </summary>
+    internal List<object> AssetFiles { get; } = [];
 
     internal List<ComponentDefinition> Components { get; } = [];
 
@@ -288,7 +294,7 @@ public sealed class GemDescription
     public GemDescription Asset<TAsset>()
         where TAsset : class, IAsset<TAsset>
     {
-        AssetTypes.Add(static assets => assets.AddType<TAsset>(null));
+        AssetTypes.Add(static assets => assets.CreateType<TAsset>());
 
         return this;
     }
@@ -333,13 +339,13 @@ public sealed class GemDescription
         return gem;
     }
 
-    // Core's own asset type, whose files Core reads in format.
-    internal GemDescription Asset<TAsset>(AssetFileFormat format)
+    // Core's own asset type, with the part that reads and writes its files.
+    internal GemDescription Asset<TAsset>(IAssetImporter<TAsset> file)
         where TAsset : class, IAsset<TAsset>
     {
-        AssetTypes.Add(assets => assets.AddType<TAsset>(format));
+        AssetFiles.Add(file);
 
-        return this;
+        return Asset<TAsset>();
     }
 
     private static FrameHook IgnoreFrame(Action hook) => (in Frame _) => hook();

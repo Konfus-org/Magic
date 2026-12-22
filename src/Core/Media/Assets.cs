@@ -56,11 +56,14 @@ public sealed class Assets : Disposable
     /// </summary>
     internal const string BuiltInRoot = "Magic";
 
-    // Held only to swap Database, Loads and Types: never across a wait, a file read or an importer.
     // The .meta settings of a file that has none.
     private static readonly JsonElement _noSettings = JsonElement.Parse("{}");
 
+    // Held only to swap Database, Loads and Types: never across a wait, a file read or an importer.
     private readonly Lock _gate = new();
+
+    // Each asset type that Core and the gems declare, by the name that a .meta gives it.
+    private readonly Named<AssetType> _declared = new("type of asset");
 
     private readonly IFileSystem _files;
 
@@ -83,7 +86,7 @@ public sealed class Assets : Disposable
 
     /// <summary>
     /// Makes the assets with Magic's built-in folder and the asset types that Core registers; add the rest with
-    /// <see cref="AddDirectory"/> and <see cref="AddType{T}"/>.
+    /// <see cref="AddDirectory"/> and <see cref="AddTypes"/>.
     /// </summary>
     internal Assets(IFileSystem files, BuildCache buildCache, EventCoordinator events, App app)
     {
@@ -98,9 +101,14 @@ public sealed class Assets : Disposable
                 ? BuildInfo.Resources
                 : IFileSystem.Combine(AppContext.BaseDirectory, "Resources");
         AddDirectory(BuiltIn, BuiltInRoot);
-        foreach (Action<Assets> addType in Registration.Core.Given.AssetTypes)
+        Track(AddTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
+        foreach (object file in Registration.Core.Given.AssetFiles)
         {
-            addType(this);
+            if (file is IAssetImporter importer)
+                Track(importer.RegisterWith(this));
+
+            if (file is IAssetExporter exporter)
+                Track(exporter.RegisterWith(this));
         }
     }
 
@@ -442,9 +450,8 @@ public sealed class Assets : Disposable
     /// it could not.
     /// </summary>
     /// <remarks>
-    /// With no sidecar, the file is not an asset. The <see cref="IAssetExporter{T}"/> that a gem gives for the type
-    /// writes it, or Core writes it for a type that it reads itself. The path ends in one of the
-    /// exporter's extensions. A value that holds the default of its type is left out, unless
+    /// With no sidecar, the file is not an asset. The <see cref="IAssetExporter{T}"/> of the type whose extensions the
+    /// path ends in writes it. A value that holds the default of its type is left out, unless
     /// <paramref name="includesDefaults"/> asks for every value. Any thread.
     /// </remarks>
     public async Task<Result> ExportAsync<T>(
@@ -459,28 +466,13 @@ public sealed class Assets : Disposable
         ArgumentNullException.ThrowIfNull(asset);
         ArgumentNullException.ThrowIfNull(file);
 
-        Result<ReadOnlyMemory<byte>> bytes;
-        if (Types.Exporters.GetValueOrDefault(typeof(T)) is IAssetExporter<T> exporter)
-        {
-            if (!exporter.Extensions.Any(extension => file.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
-            {
-                string extensions = string.Join(", ", exporter.Extensions);
+        AssetTypes types = Types;
+        if (types.FindExporter(typeof(T), file) is not IAssetExporter<T> exporter)
+            return Result.Failure(types.WhyNoPart(typeof(T), file, true));
 
-                return Result.Failure($"a {typeof(T).Name}'s file ends in one of {extensions}, not {file}.");
-            }
-
-            bytes = await exporter.ExportAsync(asset, includesDefaults, progress, cancel).ConfigureAwait(false);
-        }
-        else if (Types.FindFormat(typeof(T)) is { } format)
-        {
-            bytes = await Task.Run(() => WriteCoreFormat(asset, format, includesDefaults), cancel)
-                .ConfigureAwait(false);
-        }
-        else
-        {
-            return Result.Failure($"no gem the project lists writes {typeof(T).Name}s.");
-        }
-
+        Result<ReadOnlyMemory<byte>> bytes = await exporter
+            .ExportAsync(asset, includesDefaults, progress, cancel)
+            .ConfigureAwait(false);
         if (!bytes.Ok)
             return Result.Failure(bytes.Error);
 
@@ -528,7 +520,7 @@ public sealed class Assets : Disposable
         if (!Database.Index.ById.TryGetValue(asset.Id, out IndexedFile? file))
             return 0;
 
-        int importer = GetImporterVersion<T>();
+        int importer = GetImporterVersion<T>(file);
         SourceVersions.Lookup lookup = _versions.Find(file.File, file.Settings, importer);
         Result<byte[]> bytes = _files.ReadBytes(file.File);
         if (!bytes.Ok)
@@ -812,33 +804,17 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Adds asset type <typeparamref name="T"/>, so a <c>.meta</c> can name it. Core reads and writes its files in
-    /// <paramref name="format"/>, or a gem does when it is null.
+    /// Adds the asset types that <paramref name="gem"/> declares, so a <c>.meta</c> can name each, until the
+    /// subscription is disposed when the gem ends. Game thread.
     /// </summary>
-    /// <remarks>
-    /// A name that another type has already stays with that type, and is an error. Game thread.
-    /// </remarks>
-    internal void AddType<T>(AssetFileFormat? format)
-        where T : class, IAsset<T>
-    {
-        AssetType declared = new(typeof(T), format, RunImportAsync<T>, ExportLoadedAsync<T>);
-        Type first;
-        lock (_gate)
-        {
-            if (!Types.ByName.ContainsKey(declared.Type.Name))
-                Types = Types with { ByName = Types.ByName.Add(declared.Type.Name, declared) };
+    internal Subscription AddTypes(string gem, IEnumerable<Func<Assets, AssetType>> types) =>
+        _declared.Add(gem, types.Select(create => create(this)).Select(type => (type.Type.Name, type)));
 
-            first = Types.ByName[declared.Type.Name].Type;
-        }
-
-        if (first != declared.Type)
-        {
-            Log.Error(
-                $"{declared.Type.FullName} and {first.FullName} are both asset types named {declared.Type.Name}, so a "
-                    + ".meta's \"type\" names the first."
-            );
-        }
-    }
+    /// <summary>
+    /// Asset type <typeparamref name="T"/>, with how these assets read and write its files.
+    /// </summary>
+    internal AssetType CreateType<T>()
+        where T : class, IAsset<T> => new(typeof(T), RunImportAsync<T>, ExportLoadedAsync<T>);
 
     /// <summary>
     /// Makes a load of an asset type that no part reads yet wait until the subscription is disposed, as a part that is
@@ -866,22 +842,22 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Makes <paramref name="importer"/> read the files of <typeparamref name="T"/>, until the subscription is disposed
-    /// when its gem ends.
+    /// Makes <paramref name="importer"/> read the files of <typeparamref name="T"/> that end in its extensions, until
+    /// the subscription is disposed when its gem ends.
     /// </summary>
     /// <remarks>
-    /// A type that another part reads already stays with that part, and is an error. An asset asked for as the type,
-    /// before anything read it, starts now.
+    /// When another part reads one of its extensions already, the files stay with that part, and it is an error. An
+    /// asset asked for as the type, before anything read its file, starts now.
     /// </remarks>
     internal Subscription RegisterImporter<T>(IAssetImporter<T> importer)
-        where T : IAsset<T> => RegisterPart(importer, [typeof(T)], []);
+        where T : IAsset<T> => RegisterPart(new AssetPart(typeof(T), importer.Extensions, importer, false));
 
     /// <summary>
-    /// Makes <paramref name="exporter"/> write the files of <typeparamref name="T"/>, until the subscription is disposed
-    /// when its gem ends.
+    /// Makes <paramref name="exporter"/> write the files of <typeparamref name="T"/> that end in its extensions, until
+    /// the subscription is disposed when its gem ends.
     /// </summary>
     internal Subscription RegisterExporter<T>(IAssetExporter<T> exporter)
-        where T : IAsset<T> => RegisterPart(exporter, [], [typeof(T)]);
+        where T : IAsset<T> => RegisterPart(new AssetPart(typeof(T), exporter.Extensions, exporter, true));
 
     /// <summary>
     /// Indexes <paramref name="directories"/> again after <paramref name="touched"/> changed, and makes the
@@ -919,7 +895,10 @@ public sealed class Assets : Disposable
             {
                 IndexedFile? file = now.ById.GetValueOrDefault(id) ?? before.ById.GetValueOrDefault(id);
                 changes.Add(
-                    new AssetChanged(id, file is null ? null : Types.ByName.GetValueOrDefault(file.Type)?.Type)
+                    new AssetChanged(
+                        id,
+                        file is not null && _declared.Find(file.Type) is { Ok: true } type ? type.Value.Type : null
+                    )
                 );
             }
 
@@ -975,10 +954,10 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Whether something reads <typeparamref name="T"/>'s files: Core itself, or a gem that is made.
+    /// Whether a part that is made reads <typeparamref name="T"/>'s files.
     /// </summary>
     internal bool CanImport<T>()
-        where T : IAsset<T> => CanImport(typeof(T), Types);
+        where T : IAsset<T> => Types.Parts.Any(static part => part.Type == typeof(T) && !part.Writes);
 
     /// <summary>
     /// Asset <paramref name="id"/> as <paramref name="type"/>, at once when it has loaded, else once it has been
@@ -1022,20 +1001,11 @@ public sealed class Assets : Disposable
         where T : IAsset<T>
     {
         string notAsset = $"{file.Path} is not a {typeof(T).Name}: ";
-        IAssetImporter<T>? reader = importer as IAssetImporter<T>;
-
-        if (
-            reader is not null
-            && !reader.Extensions.Any(extension => file.Path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-        )
-        {
-            string extensions = string.Join(", ", reader.Extensions);
-
-            return Fail($"{notAsset}a {typeof(T).Name}'s file ends in {extensions}.");
-        }
+        if (importer is not IAssetImporter<T> reader)
+            return Fail(notAsset + Types.WhyNoPart(typeof(T), file.Path, false));
 
         string typeName = typeof(T).Name;
-        int importerVersion = reader?.Version ?? 0;
+        int importerVersion = reader.Version;
 
         // The handles that the import reads and the assets that it finds: what the asset depends on.
         HandleRecord handles = HandleRecord.Start();
@@ -1089,11 +1059,9 @@ public sealed class Assets : Disposable
         }
 
         start = Metrics.AssetLoadDurations.Start();
-        Result<T> imported = reader is not null
-            ? await reader
-                .ImportAsync(new AssetFile(id, file.Path, bytes, import.Value, version), progress, cancel)
-                .ConfigureAwait(false)
-            : ReadCoreFormat<T>(Types.FindFormat(typeof(T)), bytes);
+        Result<T> imported = await reader
+            .ImportAsync(new AssetFile(id, file.Path, bytes, import.Value, version), progress, cancel)
+            .ConfigureAwait(false);
         RecordPhase(start, typeName, "import");
         if (!imported.Ok)
             return new Made(Result.Failure(notAsset + imported.Error), version);
@@ -1169,48 +1137,6 @@ public sealed class Assets : Disposable
         return Result.Failure($"its .meta is not a {type.Name}, which takes {takes}: {read.Error}");
     }
 
-    // Reads bytes in the AssetFileFormat of T. A type that Core reads takes no import settings.
-    private static Result<T> ReadCoreFormat<T>(AssetFileFormat? format, ReadOnlyMemory<byte> bytes)
-        where T : IAsset<T>
-    {
-        if (format is null)
-            return Result.Failure($"no gem the project lists reads {typeof(T).Name}s.");
-
-        if (format == AssetFileFormat.Json)
-            return Json.Read<T>(bytes.Span);
-
-        ReadOnlySpan<byte> text = bytes.Span;
-        if (text.StartsWith(Encoding.UTF8.Preamble))
-            text = text[Encoding.UTF8.Preamble.Length..];
-
-        JsonObject json = new() { ["text"] = Encoding.UTF8.GetString(text) };
-
-        return Json.Read<T>(Encoding.UTF8.GetBytes(json.ToJsonString(Json.Options)));
-    }
-
-    // Writes asset in the AssetFileFormat of T.
-    private static Result<ReadOnlyMemory<byte>> WriteCoreFormat<T>(
-        T asset,
-        AssetFileFormat format,
-        bool includesDefaults
-    )
-        where T : IAsset<T>
-    {
-        Result<JsonElement> written = Json.Write(asset, typeof(T), includesDefaults);
-        if (!written.Ok)
-            return Result.Failure(written.Error);
-
-        if (JsonObject.Create(written.Value) is not { } json)
-            return Result.Failure($"a {typeof(T).Name} is not a JSON object.");
-
-        if (format == AssetFileFormat.Json)
-            return Result.Success<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(json.ToJsonString(Json.Indented)));
-
-        return json["text"]?.GetValue<string>() is { } text
-            ? Result.Success<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(text))
-            : Result.Failure($"a {typeof(T).Name} has no text.");
-    }
-
     // The type of the indexed assets that have the extension of file.
     private static string? GetTypeOf(AssetIndex index, string file) =>
         index
@@ -1222,10 +1148,6 @@ public sealed class Assets : Disposable
                 )
             )
             ?.Type;
-
-    // Core reads the types that it has a format for, and a gem reads the types that it imports.
-    private static bool CanImport(Type type, AssetTypes types) =>
-        types.FindFormat(type) is not null || types.Importers.ContainsKey(type);
 
     private static Made Fail(string error) => new(Result.Failure(error), 0);
 
@@ -1276,89 +1198,45 @@ public sealed class Assets : Disposable
     private static ulong GetGeneratedVersion(ulong source, int generator) =>
         XxHash3.HashToUInt64([.. BitConverter.GetBytes(source), .. BitConverter.GetBytes(generator)]);
 
-    // Nothing reads type yet, and a part that is not made yet may.
-    private static bool WaitsForGem(Type type, AssetTypes types) => types.IsWaitingForGems && !CanImport(type, types);
+    // No part reads the file of asset id yet, and a part that is not made yet may. A generated asset has no file of its
+    // own to read.
+    private static bool WaitsForGem(AssetDatabase database, AssetTypes types, ulong id, Type type) =>
+        types.IsWaitingForGems
+        && database.Index.ById.TryGetValue(id, out IndexedFile? file)
+        && types.FindImporter(type, file.Path) is null;
 
-    // Gives gem each of types that no other gem has.
-    private static ImmutableDictionary<Type, object> Claim(
-        ImmutableDictionary<Type, object> gems,
-        ImmutableArray<Type> types,
-        object gem
-    )
+    // Adds part, unless another part takes one of its files already, until the subscription is disposed. Each asset
+    // that waited for an importer of its file starts.
+    private Subscription RegisterPart(AssetPart part)
     {
-        foreach (Type type in types)
-        {
-            if (!gems.ContainsKey(type))
-                gems = gems.Add(type, gem);
-        }
-
-        return gems;
-    }
-
-    // Takes from gem each of types that it has.
-    private static ImmutableDictionary<Type, object> Release(
-        ImmutableDictionary<Type, object> gems,
-        ImmutableArray<Type> types,
-        object gem
-    )
-    {
-        foreach (Type type in types)
-        {
-            if (gems.TryGetValue(type, out object? other) && ReferenceEquals(other, gem))
-                gems = gems.Remove(type);
-        }
-
-        return gems;
-    }
-
-    // Logs each of types that another gem has, so gem does not get it.
-    private static void LogClaimedByOthers(
-        ImmutableDictionary<Type, object> gems,
-        ImmutableArray<Type> types,
-        object gem,
-        string verb
-    )
-    {
-        foreach (Type type in types)
-        {
-            object other = gems[type];
-            if (!ReferenceEquals(other, gem))
-            {
-                Log.Error(
-                    $"{GemName.Of(gem.GetType())} {verb} {type.Name}s, which {GemName.Of(other.GetType())} {verb} already, so it "
-                        + "does not."
-                );
-            }
-        }
-    }
-
-    // Gives part the types it reads and writes that no other part has, until the subscription is disposed.
-    private Subscription RegisterPart(object part, ImmutableArray<Type> reads, ImmutableArray<Type> writes)
-    {
-        AssetTypes claimed;
+        AssetPart? other;
         lock (_gate)
         {
-            claimed = Types with
+            other = Types.Parts.FirstOrDefault(part.ClashesWith);
+            if (other is null)
             {
-                Importers = Claim(Types.Importers, reads, part),
-                Exporters = Claim(Types.Exporters, writes, part),
-            };
-            Types = claimed;
-            Loads = StartWanted(Database, Loads);
+                Types = Types with { Parts = Types.Parts.Add(part) };
+                Loads = StartWanted(Database, Loads);
+            }
         }
 
-        LogClaimedByOthers(claimed.Importers, reads, part, "reads");
-        LogClaimedByOthers(claimed.Exporters, writes, part, "writes");
+        if (other is not null)
+        {
+            string verb = part.Writes ? "writes" : "reads";
+            Log.Error(
+                $"{GemName.Of(part.Part.GetType())} {verb} {part.Type.Name}s that end in "
+                    + $"{string.Join(", ", part.Extensions)}, and {GemName.Of(other.Part.GetType())} {verb} one of them "
+                    + "already, so it does not."
+            );
+
+            return new Subscription(static () => { });
+        }
 
         return new Subscription(() =>
         {
             lock (_gate)
             {
-                Types = Types with
-                {
-                    Importers = Release(Types.Importers, reads, part),
-                    Exporters = Release(Types.Exporters, writes, part),
-                };
+                Types = Types with { Parts = Types.Parts.Remove(part) };
             }
         });
     }
@@ -1381,28 +1259,23 @@ public sealed class Assets : Disposable
             return generated.FindKnownVersion();
 
         return Database.Index.ById.TryGetValue(asset.Id, out IndexedFile? file)
-            ? _versions.Find(file.File, file.Settings, GetImporterVersion<T>()).Version
+            ? _versions.Find(file.File, file.Settings, GetImporterVersion<T>(file)).Version
             : null;
     }
 
-    // The version of the importer of T, or 0 when Core reads it.
-    private int GetImporterVersion<T>()
+    // The version of the importer that reads file as a T, or 0 when none does.
+    private int GetImporterVersion<T>(IndexedFile file)
         where T : IAsset<T> =>
-        Types.Importers.GetValueOrDefault(typeof(T)) is IAssetImporter<T> reader ? reader.Version : 0;
+        Types.FindImporter(typeof(T), file.Path) is IAssetImporter<T> reader ? reader.Version : 0;
 
     private Result<AssetType> FindType(ulong id)
     {
         if (Database.FindFile(id) is not { } indexed)
             return Result.Failure($"no asset has the id {id}.");
 
-        if (!Types.ByName.TryGetValue(indexed.Type, out AssetType? type))
-        {
-            return Result.Failure(
-                $"{indexed.Path} is a {indexed.Type}, which neither Magic nor a gem the project lists holds."
-            );
-        }
+        Result<AssetType> type = _declared.Find(indexed.Type);
 
-        return Result.Success(type);
+        return type.Ok ? type : Result.Failure($"{indexed.Path} is a {indexed.Type}: {type.Error}");
     }
 
     private async Task<Result> ExportLoadedAsync<T>(
@@ -1544,7 +1417,10 @@ public sealed class Assets : Disposable
         ImmutableArray<ulong> readable =
         [
             .. files
-                .Where(file => types.ByName.TryGetValue(file.Type, out AssetType? type) && CanImport(type.Type, types))
+                .Where(file =>
+                    _declared.Find(file.Type) is { Ok: true } type
+                    && types.FindImporter(type.Value.Type, file.Path) is not null
+                )
                 .Select(file => file.Id),
         ];
 
@@ -1638,7 +1514,7 @@ public sealed class Assets : Disposable
         };
         loads = loads with { Entries = loads.Entries.SetItem(id, entry) };
 
-        return (WaitsForGem(type, Types) ? loads : StartRead(database, loads, id, entry), waiter.Task);
+        return (WaitsForGem(database, Types, id, type) ? loads : StartRead(database, loads, id, entry), waiter.Task);
     }
 
     // Starts the read of each wanted asset that no longer waits for a gem. Under _gate.
@@ -1646,7 +1522,7 @@ public sealed class Assets : Disposable
     {
         foreach ((ulong id, AssetEntry entry) in loads.Entries)
         {
-            if (entry.Stage == AssetStage.Wanted && !WaitsForGem(entry.Type, Types))
+            if (entry.Stage == AssetStage.Wanted && !WaitsForGem(database, Types, id, entry.Type))
                 loads = StartRead(database, loads, id, entry);
         }
 
@@ -1659,7 +1535,7 @@ public sealed class Assets : Disposable
     {
         IndexedFile file =
             database.FindFile(id) ?? throw new InvalidOperationException($"No asset has the id {id} to read.");
-        object? importer = Types.Importers.GetValueOrDefault(entry.Type);
+        object? importer = Types.FindImporter(entry.Type, file.Path);
         CancellationToken stopped = _app.Lifetime;
         Task.Run(() => ReadFileAsync(id, entry, file, importer, stopped), stopped).FireAndForget();
 

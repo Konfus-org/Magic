@@ -132,10 +132,7 @@ internal sealed class Gems : Disposable
             if (registered.Resources is not null)
                 assets.AddDirectory(registered.Resources, gem.Name);
 
-            foreach (Action<Assets> addType in gem.Given.AssetTypes)
-            {
-                addType(assets);
-            }
+            Track(assets.AddTypes(gem.Name, gem.Given.AssetTypes));
 
             gem.Components = ComponentDefinitions.Register(gem.Name, gem.Given.Components);
             gems.Add(gem);
