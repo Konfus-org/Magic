@@ -13,22 +13,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(SkyOcclusionJson.Default);
-        gem.Settings<SkyOcclusionSettings>(
-            new("Rendering.SkyOcclusion")
-            {
-                Restart =
-                [
-                    nameof(SkyOcclusionSettings.HeightAbove),
-                    nameof(SkyOcclusionSettings.HeightRange),
-                    nameof(SkyOcclusionSettings.RedrawDistance),
-                    nameof(SkyOcclusionSettings.NormalOffset),
-                    nameof(SkyOcclusionSettings.Falloff),
-                    nameof(SkyOcclusionSettings.UnderBias),
-                    nameof(SkyOcclusionSettings.HorizonReach),
-                    nameof(SkyOcclusionSettings.OwnSlopeLeastUp),
-                ],
-            }
-        );
+        gem.Settings(SkyOcclusionJson.Default.SkyOcclusionSettings);
         gem.EntryPoint(static services => new EntryPoint(
                 services.Get<SkyOcclusionSettings>(),
                 services.Get<Assets>(),

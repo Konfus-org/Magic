@@ -92,7 +92,7 @@ internal static class Program
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         DebugSettings debug = new();
         Settings settings = new(app, new FileSystem());
-        using Subscription debugSettings = settings.Register(debug, new SettingsKeys("Debug"));
+        using Subscription debugSettings = settings.Register(debug, CoreJson.Default.DebugSettings);
         Task<Result<byte[]>>? worldRestorePoint = null;
         string[]? launchCommands = commandLine;
 
@@ -155,7 +155,11 @@ internal static class Program
             return (Log.ErrorCount == 0 ? 0 : 1, null);
 
         // The world's settings, which the console reads and sets, with what the last run of the project left.
-        using Subscription worldSettings = settings.Register<IWorldClock>(world, new SettingsKeys("World"));
+        using Subscription worldSettings = settings.Register<IWorldClock>(
+            world,
+            CoreJson.Default.IWorldClock,
+            new SettingsKeys("World")
+        );
 
         // The project's folder comes first, as the first winning a path two directories have, with its asset paths
         // under the project's name.

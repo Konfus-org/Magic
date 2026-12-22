@@ -10,16 +10,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(SlangShaderCompilerJson.Default);
-        gem.Settings<SlangShaderCompilerSettings>(
-            new("Rendering")
-            {
-                Restart =
-                [
-                    nameof(SlangShaderCompilerSettings.ShaderOptimization),
-                    nameof(SlangShaderCompilerSettings.MaxCompilers),
-                ],
-            }
-        );
+        gem.Settings(SlangShaderCompilerJson.Default.SlangShaderCompilerSettings);
         gem.EntryPoint(static services => new EntryPoint(
                 services.Get<App>(),
                 services.Get<Assets>(),

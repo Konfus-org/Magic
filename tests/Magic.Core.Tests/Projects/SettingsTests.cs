@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Magic.Files;
 using Magic.Projects;
 using Magic.Utils;
@@ -13,14 +14,10 @@ namespace Magic.Tests.Projects;
 /// </summary>
 public sealed partial class SettingsTests
 {
-    private static readonly SettingsKeys _drawKeys = new("Rendering")
-    {
-        Restart = [nameof(DrawSettings.Samples)],
-        NotSaved = [nameof(DrawSettings.IsWireframe)],
-    };
-
-    // The store reads the members of the test's settings from their JSON contracts.
+    // The store writes the values of the test's settings through the JSON dialect.
     static SettingsTests() => Json.Register(SettingsTestsJson.Default);
+
+    private static JsonTypeInfo<DrawSettings> Draw => SettingsTestsJson.Default.DrawSettings;
 
     [Fact]
     public void SetByKeyHoldsAcrossARegistration()
@@ -28,14 +25,14 @@ public sealed partial class SettingsTests
         using App app = new();
         Settings settings = new(app, new FileSystem());
         EntryPoint first = new(new DrawSettings());
-        Subscription registered = settings.Register(first.Settings, _drawKeys);
+        Subscription registered = settings.Register(first.Settings, Draw);
 
         Assert.True(settings.Set("Rendering.Resolution", ["2560", "1440"]).Ok);
         Assert.Equal(new Size(2560, 1440), first.Settings.Resolution);
 
         registered.Dispose();
-        EntryPoint second = new(settings.Get<DrawSettings>(_drawKeys));
-        settings.Register(second.Settings, _drawKeys).Dispose();
+        EntryPoint second = new(settings.Get(Draw));
+        settings.Register(second.Settings, Draw).Dispose();
 
         Assert.Equal(new Size(2560, 1440), second.Settings.Resolution);
     }
@@ -45,13 +42,13 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        EntryPoint gem = new(settings.Get<DrawSettings>(_drawKeys));
-        using Subscription registered = settings.Register(gem.Settings, _drawKeys);
+        EntryPoint gem = new(settings.Get(Draw));
+        using Subscription registered = settings.Register(gem.Settings, Draw);
 
         Assert.True(settings.Set("Rendering.Resolution", ["1280", "720"]).Ok);
 
         Assert.Equal(new Size(1280, 720), gem.Settings.Resolution);
-        Assert.Same(gem.Settings, settings.Get<DrawSettings>(_drawKeys));
+        Assert.Same(gem.Settings, settings.Get(Draw));
     }
 
     [Fact]
@@ -62,7 +59,7 @@ public sealed partial class SettingsTests
 
         settings.Configure("Rendering.Resolution", "1280 720");
 
-        Assert.Equal(new Size(1280, 720), settings.Get<DrawSettings>(_drawKeys).Resolution);
+        Assert.Equal(new Size(1280, 720), settings.Get(Draw).Resolution);
     }
 
     [Fact]
@@ -70,8 +67,8 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        EntryPoint gem = new(settings.Get<DrawSettings>(_drawKeys));
-        using Subscription registered = settings.Register(gem.Settings, _drawKeys);
+        EntryPoint gem = new(settings.Get(Draw));
+        using Subscription registered = settings.Register(gem.Settings, Draw);
 
         Result set = settings.Set("Rendering.Resolution", ["wide"]);
 
@@ -84,7 +81,11 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        using Subscription registered = settings.Register(new Clock(3), new SettingsKeys("Clock"));
+        using Subscription registered = settings.Register(
+            new Clock(3),
+            SettingsTestsJson.Default.Clock,
+            new SettingsKeys("Clock")
+        );
 
         Result set = settings.Set("Clock.Hour", ["4"]);
 
@@ -96,7 +97,7 @@ public sealed partial class SettingsTests
     {
         using App app = new();
         Settings settings = new(app, new FileSystem());
-        using Subscription registered = settings.Register(settings.Get<DrawSettings>(_drawKeys), _drawKeys);
+        using Subscription registered = settings.Register(settings.Get(Draw), Draw);
 
         Assert.True(settings.Set("Rendering.Samples", ["8"]).Ok);
 
@@ -113,13 +114,13 @@ public sealed partial class SettingsTests
         try
         {
             Settings saving = new(app, files);
-            using Subscription registered = saving.Register(saving.Get<DrawSettings>(_drawKeys), _drawKeys);
+            using Subscription registered = saving.Register(saving.Get(Draw), Draw);
             Assert.True(saving.Set("Rendering.Resolution", ["1280", "720"]).Ok);
             Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
 
             Settings opening = new(app, files);
 
-            Assert.Equal(new Size(1280, 720), opening.Get<DrawSettings>(_drawKeys).Resolution);
+            Assert.Equal(new Size(1280, 720), opening.Get(Draw).Resolution);
         }
         finally
         {
@@ -136,13 +137,13 @@ public sealed partial class SettingsTests
         try
         {
             Settings saving = new(app, files);
-            using Subscription registered = saving.Register(saving.Get<DrawSettings>(_drawKeys), _drawKeys);
+            using Subscription registered = saving.Register(saving.Get(Draw), Draw);
             Assert.True(saving.Set("Rendering.IsWireframe", ["true"]).Ok);
             Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
 
             Settings opening = new(app, files);
 
-            Assert.False(opening.Get<DrawSettings>(_drawKeys).IsWireframe);
+            Assert.False(opening.Get(Draw).IsWireframe);
         }
         finally
         {
@@ -165,8 +166,11 @@ public sealed partial class SettingsTests
         };
     }
 
-    private sealed class DrawSettings : ISettings
+    private sealed class DrawSettings : ISettings<DrawSettings>
     {
+        public static SettingsKeys Keys { get; } =
+            new("Rendering") { Restart = [nameof(Samples)], NotSaved = [nameof(IsWireframe)] };
+
         public Size Resolution { get; set; } = new(1920, 1080);
 
         public int Samples { get; set; } = 4;

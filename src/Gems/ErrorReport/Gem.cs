@@ -15,7 +15,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(ErrorReportJson.Default);
-        gem.Settings<ErrorReportSettings>(new("Debug.ErrorReport"));
+        gem.Settings(ErrorReportJson.Default.ErrorReportSettings);
         gem.EntryPoint(static services => new EntryPoint(
                 services.Get<ErrorReportSettings>(),
                 services.Get<App>(),

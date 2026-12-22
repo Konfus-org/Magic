@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Linq;
-using Magic.Ecs.Components;
+using Magic.Files;
 using Magic.Utils;
 
 namespace Magic.Ecs;
@@ -17,24 +17,24 @@ public static class ComponentDefinitions
 {
     private static readonly ImmutableArray<ComponentDefinition> _core =
     [
-        ComponentDefinition.Create<Ambiance>(),
-        ComponentDefinition.Create<Camera>(),
-        ComponentDefinition.Create<Contacts>(),
-        ComponentDefinition.Create<DirectionalLight>(),
-        ComponentDefinition.Create<Owner>(),
-        ComponentDefinition.Create<Physics>(),
-        ComponentDefinition.Create<PointLight>(),
-        ComponentDefinition.Create<PostProcessing>(),
-        ComponentDefinition.Create<RectLight>(),
-        ComponentDefinition.Create<Reflection>(),
-        ComponentDefinition.Create<Renderer>(),
-        ComponentDefinition.Create<ScriptContainer>(),
-        ComponentDefinition.Create<Sky>(),
-        ComponentDefinition.Create<Sound>(),
-        ComponentDefinition.Create<SpotLight>(),
-        ComponentDefinition.Create<Tags>(),
-        ComponentDefinition.Create<Transform>(),
-        ComponentDefinition.Create<Volume>(),
+        ComponentDefinition.Create(CoreJson.Default.Ambiance),
+        ComponentDefinition.Create(CoreJson.Default.Camera),
+        ComponentDefinition.Create(CoreJson.Default.Contacts),
+        ComponentDefinition.Create(CoreJson.Default.DirectionalLight),
+        ComponentDefinition.Create(CoreJson.Default.Owner),
+        ComponentDefinition.Create(CoreJson.Default.Physics),
+        ComponentDefinition.Create(CoreJson.Default.PointLight),
+        ComponentDefinition.Create(CoreJson.Default.PostProcessing),
+        ComponentDefinition.Create(CoreJson.Default.RectLight),
+        ComponentDefinition.Create(CoreJson.Default.Reflection),
+        ComponentDefinition.Create(CoreJson.Default.Renderer),
+        ComponentDefinition.Create(CoreJson.Default.ScriptContainer),
+        ComponentDefinition.Create(CoreJson.Default.Sky),
+        ComponentDefinition.Create(CoreJson.Default.Sound),
+        ComponentDefinition.Create(CoreJson.Default.SpotLight),
+        ComponentDefinition.Create(CoreJson.Default.Tags),
+        ComponentDefinition.Create(CoreJson.Default.Transform),
+        ComponentDefinition.Create(CoreJson.Default.Volume),
     ];
 
     // Replaced whole on the game thread, and read whole on any thread.

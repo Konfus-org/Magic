@@ -13,7 +13,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(GemNameJson.Default);
-        gem.Settings<GemNameSettings>(new("GemName"));
+        gem.Settings(GemNameJson.Default.GemNameSettings);
         gem.EntryPoint(static services => new EntryPoint(services.Get<GemNameSettings>()));
     }
 }

@@ -12,7 +12,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(ShadowMapsJson.Default);
-        gem.Settings<ShadowMapsSettings>(new("Rendering.Shadows"));
+        gem.Settings(ShadowMapsJson.Default.ShadowMapsSettings);
         gem.EntryPoint(static services => new EntryPoint(
                 services.Get<ShadowMapsSettings>(),
                 services.Get<DeferredRenderingSettings>(),

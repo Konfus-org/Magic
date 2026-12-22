@@ -13,7 +13,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(CascadedShadowsJson.Default);
-        gem.Settings<CascadedShadowsSettings>(new("Rendering.Shadows"));
+        gem.Settings(CascadedShadowsJson.Default.CascadedShadowsSettings);
         gem.EntryPoint(static services => new EntryPoint(
                 services.Get<CascadedShadowsSettings>(),
                 services.Get<Assets>(),

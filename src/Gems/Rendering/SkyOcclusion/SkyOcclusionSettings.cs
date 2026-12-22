@@ -6,8 +6,25 @@ namespace Magic.SkyOcclusion;
 /// The map of the heights from above, and the metres that its tests use. The talk that the gem comes from gives no
 /// numbers, so these are Magic's.
 /// </summary>
-public sealed class SkyOcclusionSettings : ISettings
+public sealed class SkyOcclusionSettings : ISettings<SkyOcclusionSettings>
 {
+    /// <inheritdoc/>
+    public static SettingsKeys Keys { get; } =
+        new("Rendering.SkyOcclusion")
+        {
+            Restart =
+            [
+                nameof(HeightAbove),
+                nameof(HeightRange),
+                nameof(RedrawDistance),
+                nameof(NormalOffset),
+                nameof(Falloff),
+                nameof(UnderBias),
+                nameof(HorizonReach),
+                nameof(OwnSlopeLeastUp),
+            ],
+        };
+
     /// <summary>
     /// The metres that the map covers along x and along z, centred on the camera. Past it, every point sees the sky.
     /// </summary>

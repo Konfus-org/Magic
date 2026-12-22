@@ -118,9 +118,10 @@ things:
 - A gem's csproj states its `Description`, `Version` and `Authors`. Nothing else does.
 - A value that a player, game or developer would tune is a member of its gem's settings. It is never a const, a
   `#if DEBUG` choice, a toggle on a key or a console string. The settings are a `sealed class` that implements
-  `ISettings`, with settable properties, and a default and a doc comment for each property. `Register` provides them
-  with `Settings<T>(keys)`, where the `SettingsKeys` give the category, the properties that require a restart and
-  those that are not saved. `EntryPoint` takes the settings in its constructor, exports them as a public property,
+  `ISettings<T>`, with settable properties, and a default and a doc comment for each property. Its static `Keys` give
+  the category, the properties that require a restart and those that are not saved, so that each registration of the
+  type has the same keys. `Register` provides them with `Settings(GemJson.Default.GemSettings)`: the generated contract
+  is the declaration, so a type that the JSON context does not list does not compile. `EntryPoint` takes the settings in its constructor, exports them as a public property,
   and gives them to the parts that read them. Core changes a member on that same object. Game code takes the settings
   class of the gem, or gets it from `Settings` by type, and sets its properties. The console and tools use the key,
   as `Rendering.DetailTolerance`.
@@ -133,7 +134,8 @@ things:
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
   A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from
-  those fields. A gem declares each of its components with `Component<T>()` in `Register`, so that a file can name it.
+  those fields. A gem declares each of its components with `Component(GemJson.Default.Spin)` in `Register`, so that a file can
+  name it.
 - Work over many entities is a system: a function over chunks that a gem calls from a hook, on its own thread. It
   reads through `IEcs.Query` and writes through `IEcs.Mutate`.
 - A game is its assets and scripts, never a gem.

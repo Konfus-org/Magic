@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Magic.Ecs;
 using Magic.Media;
 using Magic.Scripting;
@@ -54,15 +55,16 @@ public sealed class GemBuilder
 
     /// <summary>
     /// Provides the gem's settings of type <typeparamref name="TSettings"/>, which the store makes with their defaults
-    /// and the overrides, and which the console and <c>--configure</c> reach by <paramref name="keys"/>.
+    /// and the overrides, and which the console and <c>--configure</c> reach by the keys of the type.
     /// </summary>
-    public void Settings<TSettings>(SettingsKeys keys)
-        where TSettings : class, ISettings, new() =>
+    /// <param name="contract">The type's property of the gem's JSON context, as <c>GemJson.Default.GemSettings</c>.</param>
+    public void Settings<TSettings>(JsonTypeInfo<TSettings> contract)
+        where TSettings : class, ISettings<TSettings>, new() =>
         _gem.Settings.Add(
             new StoredSettings(
                 typeof(TSettings),
-                store => store.Get<TSettings>(keys),
-                (store, made) => store.Register((TSettings)made, keys)
+                store => store.Get(contract),
+                (store, made) => store.Register((TSettings)made, contract)
             )
         );
 
@@ -76,8 +78,9 @@ public sealed class GemBuilder
     /// <summary>
     /// Declares the component struct <typeparamref name="T"/>, which files name by the name of the struct.
     /// </summary>
-    public void Component<T>()
-        where T : unmanaged, IComponent => _gem.Components.Add(ComponentDefinition.Create<T>());
+    /// <param name="contract">The type's property of the gem's JSON context, as <c>GemJson.Default.Spin</c>.</param>
+    public void Component<T>(JsonTypeInfo<T> contract)
+        where T : unmanaged, IComponent => _gem.Components.Add(ComponentDefinition.Create(contract));
 
     /// <summary>
     /// Declares the script class <typeparamref name="T"/>, which runs the script file of the same name, as

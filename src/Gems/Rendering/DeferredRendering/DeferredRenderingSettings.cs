@@ -5,8 +5,19 @@ namespace Magic.DeferredRendering;
 /// <summary>
 /// The level of detail that the culling picks, and how many lights have a shadow map.
 /// </summary>
-public sealed class DeferredRenderingSettings : ISettings
+public sealed class DeferredRenderingSettings : ISettings<DeferredRenderingSettings>
 {
+    /// <inheritdoc/>
+    public static SettingsKeys Keys { get; } =
+        new("Rendering")
+        {
+            Categories = new Dictionary<string, string>
+            {
+                [nameof(MaxPointMaps)] = "Rendering.Shadows",
+                [nameof(MaxSpotMaps)] = "Rendering.Shadows",
+            },
+        };
+
     /// <summary>
     /// The most pixels on screen that a level of detail may be off from its mesh. A larger value picks coarser levels
     /// nearer the camera.

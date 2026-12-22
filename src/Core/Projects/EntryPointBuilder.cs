@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Text.Json.Serialization.Metadata;
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Graphics.Graph;
@@ -28,10 +29,17 @@ public sealed class EntryPointBuilder<T>
     /// Makes the properties of <typeparamref name="TSettings"/> of a part that the gem makes itself, such as its
     /// window, reachable by <paramref name="keys"/>. Its values are not saved.
     /// </summary>
-    public EntryPointBuilder<T> Settings<TSettings>(Func<T, TSettings> get, SettingsKeys keys)
+    /// <param name="get">Gives the part.</param>
+    /// <param name="contract">The JSON contract of <typeparamref name="TSettings"/>, which lists its properties.</param>
+    /// <param name="keys">The category of the keys, which the gem picks for the part.</param>
+    public EntryPointBuilder<T> Settings<TSettings>(
+        Func<T, TSettings> get,
+        JsonTypeInfo<TSettings> contract,
+        SettingsKeys keys
+    )
         where TSettings : class, ISettings
     {
-        _gem.SettingsParts.Add((made, store) => store.Register(get((T)made), keys));
+        _gem.SettingsParts.Add((made, store) => store.Register(get((T)made), contract, keys));
 
         return this;
     }

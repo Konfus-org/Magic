@@ -10,7 +10,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(TerrainJson.Default);
-        gem.Component<Terrain>();
+        gem.Component(TerrainJson.Default.Terrain);
         gem.EntryPoint(static services => new SectionLoader(
                 services.Get<Assets>(),
                 services.Get<World>(),

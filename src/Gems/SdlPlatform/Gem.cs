@@ -13,20 +13,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(SdlPlatformJson.Default);
-        gem.Settings<SdlPlatformSettings>(
-            new("Window")
-            {
-                Restart = [nameof(SdlPlatformSettings.WindowedSize)],
-                Categories = new Dictionary<string, string>
-                {
-                    [nameof(SdlPlatformSettings.IsPausedWhenUnfocused)] = "World",
-                    [nameof(SdlPlatformSettings.MouseSensitivity)] = "Input",
-                    [nameof(SdlPlatformSettings.MouseSmoothing)] = "Input",
-                    [nameof(SdlPlatformSettings.StickDeadZone)] = "Input",
-                    [nameof(SdlPlatformSettings.StickCurve)] = "Input",
-                },
-            }
-        );
+        gem.Settings(SdlPlatformJson.Default.SdlPlatformSettings);
         gem.EntryPoint(static services => new EntryPoint(
                 services.Get<SdlPlatformSettings>(),
                 services.Get<App>(),
@@ -35,7 +22,7 @@ public static class Gem
                 services.Get<IFileSystem>(),
                 services.Get<World>()
             ))
-            .Settings<IWindow>(static made => made.Window, new("Window"))
+            .Settings<IWindow>(static made => made.Window, SdlPlatformJson.Default.IWindow, new("Window"))
             .Provides<IWindow>(static made => made.Window)
             .Provides<IClipboard>(static made => made.Clipboard)
             .Provides<IInput>(static made => made.Input)

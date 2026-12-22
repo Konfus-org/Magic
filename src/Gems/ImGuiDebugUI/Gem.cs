@@ -12,7 +12,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(ImGuiDebugUIJson.Default);
-        gem.Settings<ImGuiDebugUISettings>(new("Debug"));
+        gem.Settings(ImGuiDebugUIJson.Default.ImGuiDebugUISettings);
         gem.EntryPoint(static services => new EntryPoint(
                 services.Get<ImGuiDebugUISettings>(),
                 services.Get<App>(),

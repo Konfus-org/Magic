@@ -12,7 +12,7 @@ public static class Gem
     {
         gem.Json(SkyJson.Default);
         gem.EntryPoint(static services => new EntryPoint(services.Get<Assets>(), services.Get<IEcs>()))
-            .Settings(static made => made.State, new("Sky"))
+            .Settings(static made => made.State, SkyJson.Default.SkyState, new("Sky"))
             .Step(static made => made.Renderer)
             .StepFrom(
                 static made => made.Renderer,

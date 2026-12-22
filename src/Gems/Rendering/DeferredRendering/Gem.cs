@@ -12,16 +12,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(DeferredRenderingJson.Default);
-        gem.Settings<DeferredRenderingSettings>(
-            new("Rendering")
-            {
-                Categories = new Dictionary<string, string>
-                {
-                    [nameof(DeferredRenderingSettings.MaxPointMaps)] = "Rendering.Shadows",
-                    [nameof(DeferredRenderingSettings.MaxSpotMaps)] = "Rendering.Shadows",
-                },
-            }
-        );
+        gem.Settings(DeferredRenderingJson.Default.DeferredRenderingSettings);
         gem.Asset<LookupTable>();
         gem.EntryPoint(static services => new EntryPoint(
                 services.Get<DeferredRenderingSettings>(),

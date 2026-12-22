@@ -6,8 +6,23 @@ namespace Magic.SdlPlatform;
 /// <summary>
 /// The window's settings with the frames' pace and the pause while it has no focus, and the input's settings.
 /// </summary>
-public sealed class SdlPlatformSettings : ISettings
+public sealed class SdlPlatformSettings : ISettings<SdlPlatformSettings>
 {
+    /// <inheritdoc/>
+    public static SettingsKeys Keys { get; } =
+        new("Window")
+        {
+            Restart = [nameof(WindowedSize)],
+            Categories = new Dictionary<string, string>
+            {
+                [nameof(IsPausedWhenUnfocused)] = "World",
+                [nameof(MouseSensitivity)] = "Input",
+                [nameof(MouseSmoothing)] = "Input",
+                [nameof(StickDeadZone)] = "Input",
+                [nameof(StickCurve)] = "Input",
+            },
+        };
+
     /// <summary>
     /// How the window shows: fullscreen fills the display without a border, maximized fills it as a window, and windowed
     /// is a window of its last size.

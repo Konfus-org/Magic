@@ -65,21 +65,18 @@ public sealed class Settings
 
     /// <summary>
     /// The settings that the gem with <typeparamref name="TSettings"/> runs with; with no such gem, new settings with
-    /// the defaults, then the overrides, then the values given at launch.
+    /// the defaults, then the overrides, then the values given at launch. <paramref name="contract"/> is the type's
+    /// JSON contract, which lists its properties.
     /// </summary>
-    /// <exception cref="InvalidOperationException">If no JSON context has <typeparamref name="TSettings"/>.</exception>
-    public TSettings Get<TSettings>(SettingsKeys keys)
-        where TSettings : class, ISettings, new()
+    public TSettings Get<TSettings>(JsonTypeInfo<TSettings> contract)
+        where TSettings : class, ISettings<TSettings>, new()
     {
+        ArgumentNullException.ThrowIfNull(contract);
         if (_registered.Find(static registered => registered.Part is TSettings) is { } running)
             return (TSettings)running.Part;
 
         TSettings settings = new();
-        Result<List<SettingProperty>> properties = ListProperties<TSettings>(settings, keys, isMade: true);
-        if (!properties.Ok)
-            throw new InvalidOperationException(properties.Error);
-
-        Apply(properties.Value, GetOverrides());
+        Apply(ListProperties(settings, contract, TSettings.Keys, isMade: true), GetOverrides());
         _made.Add(settings, static () => new TSettings());
 
         return settings;
@@ -187,23 +184,19 @@ public sealed class Settings
         _givenAtLaunch.Clear();
     }
 
+    // Settings that Get made, with the keys of their type.
+    internal Subscription Register<TSettings>(TSettings made, JsonTypeInfo<TSettings> contract)
+        where TSettings : class, ISettings<TSettings> => Register(made, contract, TSettings.Keys);
+
     // A part that Get did not make, such as the window, gets its values now and is never saved. The properties are
-    // those of TSettings, which may be an interface of the part.
-    internal Subscription Register<TSettings>(TSettings part, SettingsKeys keys)
+    // those of the contract of TSettings, which may be an interface of the part.
+    internal Subscription Register<TSettings>(TSettings part, JsonTypeInfo<TSettings> contract, SettingsKeys keys)
         where TSettings : class, ISettings
     {
         Type type = part.GetType();
         Func<ISettings>? createDefaults = _made.TryGetValue(part, out Func<ISettings>? create) ? create : null;
         _made.Remove(part);
-        Result<List<SettingProperty>> listed = ListProperties<TSettings>(part, keys, createDefaults is not null);
-        if (!listed.Ok)
-        {
-            Log.Error($"{GemName.Of(type)}'s {type.Name} cannot be reached: {listed.Error}");
-
-            return new Subscription(() => { });
-        }
-
-        List<SettingProperty> properties = listed.Value;
+        List<SettingProperty> properties = ListProperties(part, contract, keys, createDefaults is not null);
         foreach (Registration other in _registered)
         {
             if (other.Properties.Find(property => properties.Exists(mine => IsKey(mine, property.Key))) is { } clash)
@@ -309,16 +302,16 @@ public sealed class Settings
         }
     }
 
-    // The members of the contract of TSettings that can be read, each under its key.
-    private Result<List<SettingProperty>> ListProperties<TSettings>(ISettings part, SettingsKeys keys, bool isMade)
-    {
-        Result<JsonTypeInfo> contract = Json.FindContract(typeof(TSettings));
-        if (!contract.Ok)
-            return Result.Failure(contract.Error);
-
-        return Result.Success<List<SettingProperty>>([
+    // The members of the contract that can be read, each under its key.
+    private List<SettingProperty> ListProperties(
+        ISettings part,
+        JsonTypeInfo contract,
+        SettingsKeys keys,
+        bool isMade
+    ) =>
+        [
             .. contract
-                .Value.Properties.Where(member => member.Get is not null)
+                .Properties.Where(member => member.Get is not null)
                 .Select(member => new SettingProperty(
                     _app,
                     part,
@@ -326,8 +319,7 @@ public sealed class Settings
                     keys,
                     isMade && !keys.NotSaved.Contains(member.Name)
                 )),
-        ]);
-    }
+        ];
 
     // Reads the settings file of the open project the first time. A file that cannot be read gives none.
     private Dictionary<string, JsonElement> GetOverrides()

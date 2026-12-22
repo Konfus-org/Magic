@@ -11,7 +11,7 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(SamplesJson.Default);
-        gem.Settings<Day>(new("Day") { NotSaved = [nameof(Day.Hour)] });
+        gem.Settings(SamplesJson.Default.Day);
         gem.Script<CameraController>();
         gem.Script<DayCycle>();
         gem.Script<Flicker>();

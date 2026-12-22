@@ -5,8 +5,11 @@ namespace Magic.VulkanGraphics;
 /// <summary>
 /// How frames reach the window, and the GPU that draws them.
 /// </summary>
-public sealed class VulkanGraphicsSettings : ISettings
+public sealed class VulkanGraphicsSettings : ISettings<VulkanGraphicsSettings>
 {
+    /// <inheritdoc/>
+    public static SettingsKeys Keys { get; } = new("Rendering") { Restart = [nameof(Gpu)] };
+
     /// <summary>
     /// Whether a frame waits for the display to show it, which caps the frame rate at the display's and never tears.
     /// Off, frames show as fast as they are drawn, and can tear.

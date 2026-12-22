@@ -3,6 +3,7 @@ using System.CommandLine;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Ecs;
@@ -103,16 +104,14 @@ internal sealed class Gems : Disposable
         ));
 
         // Core's rendering settings, which the renderer takes as services and the console shows under Rendering.
-        ViewSettings view = GetCoreSettings<ViewSettings>(new("Rendering"));
+        ViewSettings view = GetCoreSettings(CoreJson.Default.ViewSettings);
         services.Add(view);
-        UpscalingSettings upscaling = GetCoreSettings<UpscalingSettings>(new("Rendering.Upscaling"));
+        UpscalingSettings upscaling = GetCoreSettings(CoreJson.Default.UpscalingSettings);
         services.Add(upscaling);
-        OutputSettings output = GetCoreSettings<OutputSettings>(new("Rendering.Output"));
-        TextureSettings textures = GetCoreSettings<TextureSettings>(
-            new("Rendering.Textures") { Restart = [nameof(TextureSettings.Filter), nameof(TextureSettings.Anisotropy)] }
-        );
+        OutputSettings output = GetCoreSettings(CoreJson.Default.OutputSettings);
+        TextureSettings textures = GetCoreSettings(CoreJson.Default.TextureSettings);
         services.Add(textures);
-        Track(settings.Register(debugViews, new SettingsKeys("DebugViews")));
+        Track(settings.Register(debugViews, CoreJson.Default.DebugViews));
 
         // The script classes and factories of the gems, for the gem that runs scripts.
         Scripts scripts = new();
@@ -206,11 +205,11 @@ internal sealed class Gems : Disposable
         }
 
         // Core's own settings, kept with the store while the gems run.
-        T GetCoreSettings<T>(SettingsKeys keys)
-            where T : class, ISettings, new()
+        T GetCoreSettings<T>(JsonTypeInfo<T> contract)
+            where T : class, ISettings<T>, new()
         {
-            T made = settings.Get<T>(keys);
-            Track(settings.Register(made, keys));
+            T made = settings.Get(contract);
+            Track(settings.Register(made, contract));
 
             return made;
         }

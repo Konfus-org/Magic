@@ -11,13 +11,8 @@ public static class Gem
     public static void Register(GemBuilder gem)
     {
         gem.Json(VulkanGraphicsJson.Default);
-        gem.Settings<VulkanGraphicsSettings>(new("Rendering") { Restart = [nameof(VulkanGraphicsSettings.Gpu)] });
-        gem.Settings<ValidationSettings>(
-            new("Rendering.Validation")
-            {
-                Restart = [nameof(ValidationSettings.Enabled), nameof(ValidationSettings.Sync)],
-            }
-        );
+        gem.Settings(VulkanGraphicsJson.Default.VulkanGraphicsSettings);
+        gem.Settings(VulkanGraphicsJson.Default.ValidationSettings);
         gem.EntryPoint(static services => new EntryPoint(
                 services.Get<VulkanGraphicsSettings>(),
                 services.Get<ValidationSettings>(),

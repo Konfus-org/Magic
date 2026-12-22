@@ -5,8 +5,12 @@ namespace Magic.SlangShaderCompiler;
 /// <summary>
 /// How shaders compile.
 /// </summary>
-public sealed class SlangShaderCompilerSettings : ISettings
+public sealed class SlangShaderCompilerSettings : ISettings<SlangShaderCompilerSettings>
 {
+    /// <inheritdoc/>
+    public static SettingsKeys Keys { get; } =
+        new("Rendering") { Restart = [nameof(ShaderOptimization), nameof(MaxCompilers)] };
+
     /// <summary>
     /// How hard the compiler optimizes shaders, trading the time a load spends compiling against how fast they run on the
     /// GPU: None compiles quickest, High and Maximal run quickest. Each level is cached apart, so a level not used before

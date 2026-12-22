@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Magic.Platform;
 
 namespace Magic.SdlPlatform;
 
@@ -7,4 +8,5 @@ namespace Magic.SdlPlatform;
 /// </summary>
 [JsonSourceGenerationOptions(IncludeFields = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(SdlPlatformSettings))]
+[JsonSerializable(typeof(IWindow))]
 internal sealed partial class SdlPlatformJson : JsonSerializerContext;

@@ -6,8 +6,11 @@ namespace Magic.ErrorReport;
 /// <summary>
 /// The key that opens the report window, where the reports go, and what each report holds.
 /// </summary>
-public sealed class ErrorReportSettings : ISettings
+public sealed class ErrorReportSettings : ISettings<ErrorReportSettings>
 {
+    /// <inheritdoc/>
+    public static SettingsKeys Keys { get; } = new("Debug.ErrorReport");
+
     /// <summary>
     /// The key that opens the report window, which asks what is wrong before the report captures.
     /// </summary>

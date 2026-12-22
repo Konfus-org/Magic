@@ -6,8 +6,12 @@ namespace Magic.Graphics.Gpu;
 /// <summary>
 /// How the materials sample the textures of the world, which the renderer reads when it loads a texture.
 /// </summary>
-public sealed class TextureSettings : ISettings
+public sealed class TextureSettings : ISettings<TextureSettings>
 {
+    /// <inheritdoc/>
+    public static SettingsKeys Keys { get; } =
+        new("Rendering.Textures") { Restart = [nameof(Filter), nameof(Anisotropy)] };
+
     /// <summary>
     /// How each texture is sampled: as its asset says, in hard texels, or smooth.
     /// </summary>
