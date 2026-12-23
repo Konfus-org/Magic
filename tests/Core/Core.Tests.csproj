@@ -16,6 +16,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
+    <!-- The ECS of the world, for the tests of the world. -->
+    <ProjectReference Include="$(MagicRoot)src/Gems/ArchEcs/ArchEcs.csproj" />
     <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
   </ItemGroup>
 </Project>

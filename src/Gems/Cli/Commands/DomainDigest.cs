@@ -11,7 +11,6 @@ using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
 using Magic.Utils;
-using Magic.Worlds;
 
 namespace Magic.CommandLine.Commands;
 
@@ -35,7 +34,7 @@ namespace Magic.CommandLine.Commands;
 /// tell the files that no entity names.
 /// </para>
 /// </remarks>
-internal sealed class DomainDigest(App app, IFileSystem files, Assets assets, World world)
+internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
 {
     /// <summary>
     /// The digest of each asset's files that a row read, by the asset's id.
@@ -54,13 +53,10 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets, Wo
 
     public async Task<JsonObject> DescribeAsync(ImmutableArray<DomainQuery.Spawned> spawned)
     {
-        ImmutableDictionary<ulong, ImmutableArray<PlacedPart>> prefabs = await DomainQuery
-            .ReadPrefabsAsync(app, assets, world, spawned)
-            .ConfigureAwait(false);
         List<JsonObject> rows = [];
         foreach (DomainQuery.Spawned entity in spawned)
         {
-            if (DomainQuery.FindPart(prefabs, entity) is not { } part)
+            if (entity.Placed is not { } part)
                 continue;
 
             rows.Add(await DescribeAsync(part).ConfigureAwait(false));

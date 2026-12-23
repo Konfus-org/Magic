@@ -15,7 +15,7 @@ namespace Magic.CommandLine.Commands;
 /// <summary>
 /// <c>go-to</c>: moves the player to a position or named place, or opens a domain and moves there.
 /// </summary>
-internal sealed class GoToCommand(App app, Assets assets, World world, Threads threads)
+internal sealed class GoToCommand(Assets assets, World world, Threads threads)
 {
     public async Task GoToAsync(IProgress<LoadProgress> progress, string[] place)
     {
@@ -115,13 +115,10 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
             }
         }
 
-        ImmutableDictionary<ulong, ImmutableArray<PlacedPart>> prefabs = await DomainQuery
-            .ReadPrefabsAsync(app, assets, world, spawned)
-            .ConfigureAwait(false);
         foreach (DomainQuery.Spawned entity in spawned)
         {
             if (
-                DomainQuery.FindPart(prefabs, entity) is not { } part
+                entity.Placed is not { } part
                 || part.Part.Name is not { Length: > 0 } name
                 || !name.Equals(asked, StringComparison.OrdinalIgnoreCase)
             )

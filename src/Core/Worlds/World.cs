@@ -460,6 +460,16 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     }
 
     /// <summary>
+    /// The part that placed each entity of the open domains, as the files of its domain hold it and where they place
+    /// it, by the <see cref="Owner"/> of the entity. Call it on the game thread.
+    /// </summary>
+    /// <remarks>
+    /// The entity itself can have moved or changed since its domain opened.
+    /// </remarks>
+    public Dictionary<Owner, PlacedPart> GetPlaced() =>
+        _read.Values.SelectMany(GetPlaced).ToDictionary(static placed => placed.Owner, static placed => placed.Part);
+
+    /// <summary>
     /// Copies the world on the game thread, then compares it and writes the save on a worker.
     /// </summary>
     /// <remarks>
@@ -630,14 +640,14 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     // One entity for each part of the prefab, as Prefab.Place orders and places them.
     private static ImmutableArray<ImmutableArray<IComponent>> GetEntities(Prefab prefab, Transform at) =>
+        ImmutableArray.CreateRange(prefab.Place(at), ToComponents);
+
+    // The components of the entity of a placed part: those of the part, with its transform where it is placed.
+    private static ImmutableArray<IComponent> ToComponents(PlacedPart placed) =>
         ImmutableArray.CreateRange(
-            prefab.Place(at),
-            static placed =>
-                ImmutableArray.CreateRange(
-                    placed.Part.Components,
-                    static (component, at) => component is Transform ? at : component,
-                    placed.At
-                )
+            placed.Part.Components,
+            static (component, at) => component is Transform ? at : component,
+            placed.At
         );
 
     // Where the domain places each of its prefabs: its globals first, then its chunks.
@@ -650,23 +660,24 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         ];
 
     // The entities of the prefabs of the domain, each with its owner.
-    private static ImmutableArray<ImmutableArray<IComponent>> GetEntities(DomainRead domain)
+    private static ImmutableArray<ImmutableArray<IComponent>> GetEntities(DomainRead domain) =>
+        [.. GetPlaced(domain).Select(static placed => ToComponents(placed.Part).Add(placed.Owner))];
+
+    // Each part that the domain places, with the owner of its entity. The index of an owner counts the parts of one
+    // prefab through each place of it, so a prefab that the domain places two times gives each part its own owner.
+    private static IEnumerable<(Owner Owner, PlacedPart Part)> GetPlaced(DomainRead domain)
     {
-        ImmutableArray<ImmutableArray<IComponent>>.Builder entities = ImmutableArray.CreateBuilder<
-            ImmutableArray<IComponent>
-        >();
-        Dictionary<AssetHandle<Prefab>, int> spawned = [];
-        foreach (PlacedPrefab placed in domain.Prefabs)
+        Dictionary<AssetHandle<Prefab>, int> counts = [];
+        foreach (PlacedPrefab prefab in domain.Prefabs)
         {
-            foreach (ImmutableArray<IComponent> part in GetEntities(placed.Prefab, placed.At))
+            foreach (PlacedPart part in prefab.Prefab.Place(prefab.At))
             {
-                int before = spawned.GetValueOrDefault(placed.Handle);
-                spawned[placed.Handle] = before + 1;
-                entities.Add(part.Add(new Owner(domain.Handle, placed.Handle, before)));
+                int index = counts.GetValueOrDefault(prefab.Handle);
+                counts[prefab.Handle] = index + 1;
+
+                yield return (new Owner(domain.Handle, prefab.Handle, index), part);
             }
         }
-
-        return entities.ToImmutable();
     }
 
     private async Task StartAsync(

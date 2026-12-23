@@ -79,7 +79,7 @@ public sealed class Cli
         _commands.Add(new ResetCommand(settings).Create());
         _commands.Add(new SpawnCommand(world, assets, _terminal).Create());
         _commands.Add(new WaitCommand(world, threads).Create());
-        _commands.Add(new GoToCommand(_app, assets, world, threads).Create(progress));
+        _commands.Add(new GoToCommand(assets, world, threads).Create(progress));
         _commands.Add(new ExitCommand(_app).Create());
         _commands.Add(RestartCommand.Create(_app));
         _commands.Add(new DomainQuery(_app, files, assets, world).Create());
