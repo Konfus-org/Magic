@@ -81,14 +81,11 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
         sampler = 0;
         if (param.RenderTexture != AssetHandle<RenderTexture>.None)
         {
-            GpuTexture target = GetRenderTarget(param.RenderTexture).Texture;
-            if (target.IsNone)
-                return GpuState.Loading;
-
-            texture = target.Id;
+            GpuResource<HeldRenderTexture> target = _renderTextures.Get(param.RenderTexture.Id);
+            texture = target.Value.Texture.Id;
             sampler = GetSampler(TextureFilter.Linear, TextureWrap.Clamp).Id;
 
-            return GpuState.Ready;
+            return target.State;
         }
 
         GpuResource<HeldTexture> held = _textures.Get(param.Texture.Id);
