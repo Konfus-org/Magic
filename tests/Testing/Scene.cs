@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Magic.Ecs.Components;
 using Magic.Media;
 using Magic.Projects;
@@ -13,6 +14,12 @@ public static class Scene
     public const ulong TreeId = 1;
 
     public const ulong YardId = 2;
+
+    /// <summary>
+    /// The files of the tree and the yard, for the project of a run.
+    /// </summary>
+    public static ImmutableArray<TestAsset> Assets { get; } =
+    [new("Tree.prefab", TreeId, nameof(Prefab)), new("Yard.domain", YardId, nameof(Domain))];
 
     /// <summary>
     /// A gem that gives the tree for each <c>.prefab</c> file and the yard for each <c>.domain</c> file.
@@ -33,15 +40,4 @@ public static class Scene
                 ".domain",
                 new Domain { Chunks = [new Chunk(0, 0, 0, new AssetHandle<Prefab>(TreeId))] }
             ));
-
-    /// <summary>
-    /// Writes the files of the tree and the yard into the project of the run, and runs the frames in which the world
-    /// takes them.
-    /// </summary>
-    public static void Write(TestRun run)
-    {
-        run.WriteAsset<Prefab>("Tree.prefab", TreeId, string.Empty);
-        run.WriteAsset<Domain>("Yard.domain", YardId, string.Empty);
-        run.TakeAssetChanges();
-    }
 }

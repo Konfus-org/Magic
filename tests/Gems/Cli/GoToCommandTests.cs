@@ -41,8 +41,7 @@ public sealed class GoToCommandTests
     [Fact]
     public void GoToWithOneWordOpensTheDomainOfThatName()
     {
-        using CliRun cli = new(Scene.Register);
-        Scene.Write(cli.Run);
+        using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter("go-to Yard");
 

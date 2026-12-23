@@ -4,6 +4,7 @@ using System.Numerics;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Projects;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
@@ -19,20 +20,23 @@ public sealed class WorldTests
 {
     private const float ChunkSize = 16;
 
+    // A second domain file, which the same importer reads as the yard.
+    private const ulong FieldId = 3;
+
     [Fact]
     public void OpenMakesAnEntityForEachPartThatTheDomainPlaces()
     {
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(1))));
+        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))));
 
         Open(run);
 
-        Assert.Equal(2, CountEntities(run.Get<World>()));
+        Assert.Equal(2, run.GetEntities().Length);
     }
 
     [Fact]
     public void OpenListsTheDomain()
     {
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(1))));
+        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))));
 
         AssetHandle<Domain> yard = Open(run);
 
@@ -42,10 +46,9 @@ public sealed class WorldTests
     [Fact]
     public void OpenTakesThePlaceOfTheOpenDomain()
     {
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(1))));
+        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))));
         Open(run);
-        AssetHandle<Domain> field = run.WriteAsset<Domain>("Field.domain", 3, string.Empty);
-        run.TakeAssetChanges();
+        AssetHandle<Domain> field = new(FieldId);
 
         Open(run, field);
 
@@ -58,8 +61,8 @@ public sealed class WorldTests
         List<string> steps = [];
         using TestRun run = CreateRun(
             Tree(),
-            Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(1))),
-            new Listener(steps)
+            Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))),
+            gem => gem.Provides(_ => new Listener(steps))
         );
 
         Open(run);
@@ -118,7 +121,7 @@ public sealed class WorldTests
     [Fact]
     public void SaveGivesAFailureWhenNoGemGivesASerializer()
     {
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(1))));
+        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))));
         Open(run);
 
         Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
@@ -144,14 +147,14 @@ public sealed class WorldTests
         using TestRun run = CreateSaveRun();
         Open(run);
         World world = run.Get<World>();
-        Entity moved = GetEntities(world)[0];
+        Entity moved = run.GetEntities()[0];
         world.Mutate<Transform>(moved).Position = new Vector3(5, 0, 0);
         byte[] saved = Save(run);
         world.Mutate<Transform>(moved).Position = new Vector3(9, 0, 0);
 
         Restore(run, saved);
 
-        Assert.Contains(5, GetEntities(world).Select(entity => world.Get<Transform>(entity).Position.X));
+        Assert.Contains(5, run.GetEntities().Select(entity => world.Get<Transform>(entity).Position.X));
     }
 
     [Fact]
@@ -161,11 +164,11 @@ public sealed class WorldTests
         Open(run);
         World world = run.Get<World>();
         byte[] saved = Save(run);
-        world.Destroy(GetEntities(world)[0]);
+        world.Destroy(run.GetEntities()[0]);
 
         Restore(run, saved);
 
-        Assert.Equal(2, CountEntities(world));
+        Assert.Equal(2, run.GetEntities().Length);
     }
 
     [Fact]
@@ -174,12 +177,12 @@ public sealed class WorldTests
         using TestRun run = CreateSaveRun();
         Open(run);
         World world = run.Get<World>();
-        world.Destroy(GetEntities(world)[0]);
+        world.Destroy(run.GetEntities()[0]);
         byte[] saved = Save(run);
 
         Restore(run, saved);
 
-        Assert.Equal(1, CountEntities(world));
+        Assert.Single(run.GetEntities());
     }
 
     [Fact]
@@ -194,7 +197,7 @@ public sealed class WorldTests
 
         Restore(run, saved);
 
-        Assert.Equal(3, CountEntities(world));
+        Assert.Equal(3, run.GetEntities().Length);
     }
 
     [Fact]
@@ -225,34 +228,29 @@ public sealed class WorldTests
 
     private static Domain Yard(params ImmutableArray<Chunk> chunks) => new() { ChunkSize = ChunkSize, Chunks = chunks };
 
-    // A run with the ECS, and with the tree and the yard as the assets 1 and 2 of its project.
-    private static TestRun CreateRun(Prefab tree, Domain yard, Listener? listener = null, bool canSave = false)
-    {
-        TestRun run = new(
-            ArchEcs.Registration.Register,
-            gem =>
-                gem.Provides(_ => new FixedImporter<Prefab>(".prefab", tree))
-                    .Provides(_ => new FixedImporter<Domain>(".domain", yard)),
-            gem => gem.Provides(_ => listener ?? new Listener([])),
-            gem =>
-            {
-                if (canSave)
-                    gem.Provides<ISaveSerializer>(_ => new Kept());
-            }
+    // A run with the ECS, whose project holds the files of the scene and a second domain file.
+    private static TestRun CreateRun(Prefab tree, Domain yard, params ReadOnlySpan<Action<GemDescription>> gems) =>
+        new(
+            [.. Scene.Assets, new TestAsset("Field.domain", FieldId, nameof(Domain))],
+            [
+                ArchEcs.Registration.Register,
+                gem =>
+                    gem.Provides(_ => new FixedImporter<Prefab>(".prefab", tree))
+                        .Provides(_ => new FixedImporter<Domain>(".domain", yard)),
+                .. gems,
+            ]
         );
-        run.WriteAsset<Prefab>("Tree.prefab", 1, string.Empty);
-        run.WriteAsset<Domain>("Yard.domain", 2, string.Empty);
-        run.TakeAssetChanges();
-
-        return run;
-    }
 
     // A run that can save, with the tree in one chunk of the yard.
     private static TestRun CreateSaveRun() =>
-        CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(1))), canSave: true);
+        CreateRun(
+            Tree(),
+            Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))),
+            gem => gem.Provides<ISaveSerializer>(_ => new Kept())
+        );
 
     // Opens the yard, and runs the frames of the world until it is open.
-    private static AssetHandle<Domain> Open(TestRun run) => Open(run, new AssetHandle<Domain>(2));
+    private static AssetHandle<Domain> Open(TestRun run) => Open(run, new AssetHandle<Domain>(Scene.YardId));
 
     private static AssetHandle<Domain> Open(TestRun run, AssetHandle<Domain> yard)
     {
@@ -279,19 +277,6 @@ public sealed class WorldTests
 
         return run.Wait(task);
     }
-
-    private static List<Entity> GetEntities(World world)
-    {
-        List<Entity> entities = [];
-        foreach (EcsChunk chunk in world.Query())
-        {
-            entities.AddRange(chunk.Entities);
-        }
-
-        return entities;
-    }
-
-    private static int CountEntities(World world) => GetEntities(world).Count;
 
     // Keeps the name of each step of a load that the world tells it, in the order that they come.
     private sealed class Listener(List<string> steps) : IHookIntoDomainLoading

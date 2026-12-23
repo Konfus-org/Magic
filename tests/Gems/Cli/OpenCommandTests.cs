@@ -13,8 +13,7 @@ public sealed class OpenCommandTests
     [Fact]
     public void OpenOpensADomainByTheNameOfItsFile()
     {
-        using CliRun cli = new(Scene.Register);
-        Scene.Write(cli.Run);
+        using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter("open Yard");
 
@@ -24,8 +23,7 @@ public sealed class OpenCommandTests
     [Fact]
     public void OpenOpensADomainByItsPath()
     {
-        using CliRun cli = new(Scene.Register);
-        Scene.Write(cli.Run);
+        using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter("open Tests/Yard.domain");
 
@@ -35,8 +33,7 @@ public sealed class OpenCommandTests
     [Fact]
     public void OpenOfADomainThatTheProjectDoesNotHaveLeavesTheWorld()
     {
-        using CliRun cli = new(Scene.Register);
-        Scene.Write(cli.Run);
+        using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter("open Field.domain");
 

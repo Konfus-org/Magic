@@ -1,4 +1,3 @@
-using Magic.Ecs;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Worlds;
@@ -17,11 +16,11 @@ public sealed class SaveCommandsTests
         using CliRun cli = CreateRun();
         World world = cli.Run.Get<World>();
         cli.Enter("save First");
-        world.Destroy(GetEntities(world)[0]);
+        world.Destroy(cli.Run.GetEntities()[0]);
 
         cli.Enter("load First");
 
-        Assert.Equal(2, GetEntities(world).Count);
+        Assert.Equal(2, cli.Run.GetEntities().Length);
     }
 
     [Fact]
@@ -30,12 +29,12 @@ public sealed class SaveCommandsTests
         using CliRun cli = CreateRun();
         World world = cli.Run.Get<World>();
         cli.Enter("save First");
-        world.Destroy(GetEntities(world)[0]);
+        world.Destroy(cli.Run.GetEntities()[0]);
         cli.Enter("save Second");
 
         cli.Enter("load First");
 
-        Assert.Equal(2, GetEntities(world).Count);
+        Assert.Equal(2, cli.Run.GetEntities().Length);
     }
 
     [Fact]
@@ -43,11 +42,11 @@ public sealed class SaveCommandsTests
     {
         using CliRun cli = CreateRun();
         World world = cli.Run.Get<World>();
-        world.Destroy(GetEntities(world)[0]);
+        world.Destroy(cli.Run.GetEntities()[0]);
 
         cli.Enter("load Never");
 
-        Assert.Single(GetEntities(world));
+        Assert.Single(cli.Run.GetEntities());
     }
 
     [Fact]
@@ -63,21 +62,9 @@ public sealed class SaveCommandsTests
     // A run with the save commands and the yard open: the two entities of its tree.
     private static CliRun CreateRun()
     {
-        CliRun cli = new(Scene.Register, Registration.Register);
-        Scene.Write(cli.Run);
+        CliRun cli = new(Scene.Assets, Scene.Register, Registration.Register);
         cli.Enter("open Yard");
 
         return cli;
-    }
-
-    private static List<Entity> GetEntities(World world)
-    {
-        List<Entity> entities = [];
-        foreach (EcsChunk chunk in world.Query())
-        {
-            entities.AddRange(chunk.Entities);
-        }
-
-        return entities;
     }
 }

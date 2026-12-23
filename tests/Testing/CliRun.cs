@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.CommandLine;
 using System.Text.Json.Nodes;
 using Magic.CommandLine;
@@ -17,14 +18,24 @@ public sealed class CliRun : Disposable
     /// Starts the run with the gems that <paramref name="gems"/> register, then the Cli gem.
     /// </summary>
     public CliRun(params ReadOnlySpan<Action<GemDescription>> gems)
+        : this([], gems) { }
+
+    /// <summary>
+    /// Starts the run with <paramref name="assets"/> in its project and the gems that <paramref name="gems"/>
+    /// register, then the Cli gem.
+    /// </summary>
+    public CliRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemDescription>> gems)
     {
-        Run = new TestRun([
-            ArchEcs.Registration.Register,
-            gem => gem.Provides<ITerminal>(_ => Terminal),
-            .. gems,
-            CommandLine.Registration.Register,
-            gem => gem.Command(_ => CreateDone()),
-        ]);
+        Run = new TestRun(
+            assets,
+            [
+                ArchEcs.Registration.Register,
+                gem => gem.Provides<ITerminal>(_ => Terminal),
+                .. gems,
+                CommandLine.Registration.Register,
+                gem => gem.Command(_ => CreateDone()),
+            ]
+        );
         Track(Run);
     }
 

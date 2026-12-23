@@ -15,8 +15,7 @@ public sealed class SpawnCommandTests
     [Fact]
     public void SpawnPrintsTheIdOfEachEntityOfThePrefab()
     {
-        using CliRun cli = new(Scene.Register);
-        Scene.Write(cli.Run);
+        using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter("spawn Tree 1 2 3");
 
@@ -26,8 +25,7 @@ public sealed class SpawnCommandTests
     [Fact]
     public void SpawnPutsThePrefabAtThePosition()
     {
-        using CliRun cli = new(Scene.Register);
-        Scene.Write(cli.Run);
+        using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter("spawn Tree 1 2 3");
 
@@ -37,8 +35,7 @@ public sealed class SpawnCommandTests
     [Fact]
     public void SpawnWithNoPositionAndNoPlayerPutsThePrefabAtTheOrigin()
     {
-        using CliRun cli = new(Scene.Register);
-        Scene.Write(cli.Run);
+        using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter("spawn Tree");
 
@@ -48,8 +45,7 @@ public sealed class SpawnCommandTests
     [Fact]
     public void SpawnOfAPositionThatIsNotThreeNumbersMakesNoEntity()
     {
-        using CliRun cli = new(Scene.Register);
-        Scene.Write(cli.Run);
+        using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter("spawn Tree 1 2");
 

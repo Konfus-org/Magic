@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using Magic.Ecs;
 using Magic.Events;
 using Magic.Files;
 using Magic.Media;
@@ -39,8 +41,24 @@ public sealed class TestRun : Disposable
     /// Starts a run with the gems that <paramref name="gems"/> register, in that order.
     /// </summary>
     public TestRun(params ReadOnlySpan<Action<GemDescription>> gems)
+        : this([], gems) { }
+
+    /// <summary>
+    /// Starts a run whose project holds <paramref name="assets"/>, with the gems that <paramref name="gems"/>
+    /// register, in that order.
+    /// </summary>
+    /// <remarks>
+    /// The files are there before the run indexes its project, as the files of a project are on the disk before a run
+    /// starts. So they are no change, as a file of <see cref="WriteAsset{T}(string, ulong, string)"/> is.
+    /// </remarks>
+    public TestRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemDescription>> gems)
     {
         Files.CreateDirectory(ProjectFolder);
+        foreach (TestAsset asset in assets)
+        {
+            Write(asset.Name, asset.Id, asset.Type, string.Empty);
+        }
+
         _app = new App
         {
             Project = new Project
@@ -145,18 +163,17 @@ public sealed class TestRun : Disposable
     }
 
     /// <summary>
-    /// Runs the frames in which the world takes the changes of the assets that the test wrote.
+    /// Each entity of the world.
     /// </summary>
-    /// <remarks>
-    /// The world opens a domain again when a file that it places changes. Call this method after the last
-    /// <see cref="WriteAsset{T}(string, ulong, string)"/> and before the world opens a domain, so that the first files
-    /// of the test are not a change of that domain.
-    /// </remarks>
-    public void TakeAssetChanges()
+    public ImmutableArray<Entity> GetEntities()
     {
-        // One frame takes the events, and the world reads them when the next frame starts.
-        int frames = 0;
-        UpdateUntil(() => frames++ == 2);
+        ImmutableArray<Entity>.Builder entities = ImmutableArray.CreateBuilder<Entity>();
+        foreach (EcsChunk chunk in Get<World>().Query())
+        {
+            entities.AddRange(chunk.Entities);
+        }
+
+        return entities.ToImmutable();
     }
 
     /// <summary>
@@ -175,10 +192,7 @@ public sealed class TestRun : Disposable
     public AssetHandle<T> WriteAsset<T>(string name, ulong id, string text)
         where T : IAsset<T>
     {
-        string file = IFileSystem.Combine(ProjectFolder, name);
-        Files.Write(file, text);
-        Files.Write(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{typeof(T).Name}}" }""");
-        Get<Assets>().Reload([file]);
+        Get<Assets>().Reload([Write(name, id, typeof(T).Name, text)]);
 
         return new AssetHandle<T>(id);
     }
@@ -212,5 +226,15 @@ public sealed class TestRun : Disposable
         {
             threads.Pump(thread);
         }
+    }
+
+    // Writes an asset file with its sidecar into the project of the run, and gives the path of the file.
+    private string Write(string name, ulong id, string type, string text)
+    {
+        string file = IFileSystem.Combine(ProjectFolder, name);
+        Files.Write(file, text);
+        Files.Write(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{type}}" }""");
+
+        return file;
     }
 }

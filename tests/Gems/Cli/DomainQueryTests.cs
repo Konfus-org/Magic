@@ -67,8 +67,7 @@ public sealed class DomainQueryTests
     // A run with the yard open: the two entities of its tree.
     private static CliRun CreateRun()
     {
-        CliRun cli = new(Scene.Register);
-        Scene.Write(cli.Run);
+        CliRun cli = new(Scene.Assets, Scene.Register);
         cli.Enter("open Yard");
 
         return cli;
