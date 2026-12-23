@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text.Json;
 using Magic.Media.Pipeline;
 using Magic.Testing;
@@ -7,8 +8,8 @@ using Xunit;
 namespace Magic.Tests.Media.Pipeline;
 
 /// <summary>
-/// The files with a sidecar under the asset directories: which of them are assets, what changed between two
-/// indexes, and the version of what a file makes.
+/// The asset directories and the files with a sidecar under them: which of them are assets, where each is, what
+/// changed between two indexes, and the version of what a file makes.
 /// </summary>
 public sealed class AssetIndexTests
 {
@@ -241,6 +242,117 @@ public sealed class AssetIndexTests
         Assert.Equal(["long", "old"], read.Value?.Tags);
     }
 
+    [Fact]
+    public void FindDirectoryGivesTheLongestDirectoryThatHoldsTheFile()
+    {
+        AssetDirectory project = new("Project", "Tests");
+        AssetDirectory gem = new("Project/Gems/Lamp", "Lamp");
+        AssetIndex index = AssetIndex.Create([project, gem], BuiltIn);
+
+        AssetDirectory? found = index.FindDirectory("Project/Gems/Lamp/Shade.note");
+
+        Assert.Same(gem, found);
+    }
+
+    [Fact]
+    public void FindDirectoryGivesNullForAFileThatNoDirectoryHolds()
+    {
+        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn);
+
+        AssetDirectory? found = index.FindDirectory("Elsewhere/First.note");
+
+        Assert.Null(found);
+    }
+
+    [Fact]
+    public void GetAssetPathGivesThePathUnderTheRootOfTheDirectory()
+    {
+        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn);
+
+        string path = index.GetAssetPath("Project/Notes/First.note");
+
+        Assert.Equal("Tests/Notes/First.note", path);
+    }
+
+    [Fact]
+    public void GetAssetPathGivesTheNameOfAFileThatNoDirectoryHolds()
+    {
+        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn);
+
+        string path = index.GetAssetPath("Elsewhere/First.note");
+
+        Assert.Equal("First.note", path);
+    }
+
+    [Fact]
+    public void GetNextIdGivesTheIdAfterTheHighestOfTheDirectory()
+    {
+        AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4), ("Project/Second.note", 9));
+
+        Result<ulong> next = index.GetNextId("Project/Third.note");
+
+        Assert.Equal(10UL, next.Value);
+    }
+
+    [Fact]
+    public void GetNextIdSkipsAnIdThatAFileOfAnotherDirectoryHas()
+    {
+        AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4), ("Other/Second.note", 5));
+
+        Result<ulong> next = index.GetNextId("Project/Third.note");
+
+        Assert.Equal(6UL, next.Value);
+    }
+
+    [Fact]
+    public void GetNextIdFailsForAFileThatNoDirectoryHolds()
+    {
+        AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4));
+
+        Result<ulong> next = index.GetNextId("Elsewhere/Third.note");
+
+        Assert.False(next.Ok);
+    }
+
+    [Fact]
+    public void FindFileGivesTheFileOfAnId()
+    {
+        AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4));
+
+        IndexedFile? file = index.FindFile(4);
+
+        Assert.Equal("Tests/First.note", file?.Path);
+    }
+
+    [Fact]
+    public void FindFileGivesNullForAnIdThatNoFileHas()
+    {
+        AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4));
+
+        IndexedFile? file = index.FindFile(5);
+
+        Assert.Null(file);
+    }
+
+    /// <summary>
+    /// The index of the directories <c>Project</c>, with the root <c>Tests</c>, and <c>Other</c>, with each of
+    /// <paramref name="notes"/> in it.
+    /// </summary>
+    private static AssetIndex CreateIndexOfNotes(params (string File, ulong Id)[] notes)
+    {
+        MemoryFileSystem files = new();
+        AssetDirectory project = new("Project", "Tests");
+        AssetDirectory other = new("Other", "Others");
+        files.CreateDirectory(project.Folder);
+        files.CreateDirectory(other.Folder);
+        foreach ((string file, ulong id) in notes)
+        {
+            Write(files, file, id, "Note");
+        }
+
+        return CreateIndex(files, project, other);
+    }
+
     /// <summary>
     /// Writes an empty file with a sidecar that gives it <paramref name="id"/> and <paramref name="type"/>.
     /// </summary>
@@ -253,14 +365,6 @@ public sealed class AssetIndexTests
     /// <summary>
     /// The index of what <paramref name="directories"/> hold now.
     /// </summary>
-    private static AssetIndex CreateIndex(MemoryFileSystem files, params AssetDirectory[] directories)
-    {
-        DirectoryListings listings = new(files);
-        foreach (AssetDirectory directory in directories)
-        {
-            listings.Read(directory);
-        }
-
-        return AssetIndex.Create(listings, [.. directories], BuiltIn);
-    }
+    private static AssetIndex CreateIndex(MemoryFileSystem files, params AssetDirectory[] directories) =>
+        AssetIndex.Create([.. directories.Select(directory => directory.Read(files))], BuiltIn);
 }

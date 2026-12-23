@@ -1,9 +1,18 @@
+using System.Collections.Immutable;
+using System.Linq;
+using Magic.Debugging;
+using Magic.Files;
+using Magic.Utils;
+
 namespace Magic.Media.Pipeline;
 
 /// <summary>
-/// A folder that assets are found under, and the root that the paths of its assets start with.
+/// A folder that assets are found under, the root that the paths of its assets start with, and the files with a
+/// sidecar that it holds.
 /// </summary>
 /// <remarks>
+/// It is a value: <see cref="Read"/> and <see cref="Refresh"/> give a new one, so that a new
+/// <see cref="AssetIndex"/> reads no directory again.
 /// The root keeps the paths of two asset directories apart: Magic's built-in folder is <c>Magic</c>, a gem's is the
 /// gem's name and a project's is the project's name. Its file <c>Shaders/Core/Heap.slang</c> has the asset path
 /// <c>Magic/Shaders/Core/Heap.slang</c>.
@@ -12,6 +21,69 @@ namespace Magic.Media.Pipeline;
 /// <param name="Root">The first folder of each asset path in it.</param>
 internal sealed record AssetDirectory(string Folder, string Root)
 {
+    /// <summary>
+    /// The files with a sidecar under <see cref="Folder"/> as last read, in the order of their paths.
+    /// </summary>
+    public ImmutableArray<IndexedFile> Files { get; init; } = [];
+
+    /// <summary>
+    /// This directory with its files as <paramref name="files"/> holds them now.
+    /// </summary>
+    /// <remarks>
+    /// A sidecar without its file is warned about, and a broken one is an error and gives no asset. The sidecars are
+    /// read in parallel.
+    /// </remarks>
+    public AssetDirectory Read(IFileSystem files)
+    {
+        Result<IndexedFile[]> read = ReadUnder(files, Folder);
+        if (!read.Ok)
+            Log.Error($"The assets under {Folder} could not be listed: {read.Error}");
+
+        return this with
+        {
+            Files = Sort(read.Ok ? read.Value : []),
+        };
+    }
+
+    /// <summary>
+    /// This directory with only <paramref name="touched"/>, asset paths, read again: what is gone leaves, and what is
+    /// there is read.
+    /// </summary>
+    /// <remarks>
+    /// A touched path can be a file, its sidecar (counted as the file) or a folder, which stands for what is under it.
+    /// </remarks>
+    public AssetDirectory Refresh(IFileSystem files, IReadOnlySet<string> touched)
+    {
+        List<IndexedFile> now = [];
+        foreach (IndexedFile file in Files)
+        {
+            if (!IsUnder(file.Path, touched))
+                now.Add(file);
+        }
+
+        foreach (string path in touched)
+        {
+            // A path under another root is not in this directory.
+            if (FindFile(path) is not { } full)
+                continue;
+
+            if (files.FileExists(full + IndexedFile.Sidecar))
+            {
+                if (ReadOne(files, full + IndexedFile.Sidecar) is { } read)
+                    now.Add(read);
+            }
+            else if (files.DirectoryExists(full) && ReadUnder(files, full) is { Ok: true } read)
+            {
+                now.AddRange(read.Value);
+            }
+        }
+
+        return this with
+        {
+            Files = Sort(now),
+        };
+    }
+
     /// <summary>
     /// The asset path of <paramref name="file"/>, a file or folder under <see cref="Folder"/>: the root, then the path
     /// under the folder, with <c>/</c>.
@@ -34,4 +106,62 @@ internal sealed record AssetDirectory(string Folder, string Root)
     /// </remarks>
     public bool Holds(string file) =>
         file.Replace('\\', '/').StartsWith(Folder.Replace('\\', '/') + "/", StringComparison.OrdinalIgnoreCase);
+
+    // Whether path is one of paths, or under one.
+    private static bool IsUnder(string path, IReadOnlySet<string> paths)
+    {
+        if (paths.Contains(path))
+            return true;
+
+        for (
+            int slash = path.LastIndexOf('/', StringComparison.Ordinal);
+            slash > 0;
+            slash = path.LastIndexOf('/', slash - 1, StringComparison.Ordinal)
+        )
+        {
+            if (paths.Contains(path[..slash]))
+                return true;
+        }
+
+        return false;
+    }
+
+    // The order of a directory is its files' paths, so that which of two ids wins does not depend on the listing or on
+    // when it was read.
+    private static ImmutableArray<IndexedFile> Sort(IEnumerable<IndexedFile> found) =>
+        [.. found.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)];
+
+    // The assets that the sidecars under folder make, read in parallel, or why the folder could not be listed.
+    private Result<IndexedFile[]> ReadUnder(IFileSystem files, string folder)
+    {
+        Result<string[]> sidecars = files.EnumerateFiles(folder, "*" + IndexedFile.Sidecar, recursive: true);
+        if (!sidecars.Ok)
+            return Result.Failure(sidecars.Error);
+
+        IndexedFile?[] read = new IndexedFile?[sidecars.Value.Length];
+        Parallel.For(0, read.Length, i => read[i] = ReadOne(files, sidecars.Value[i]));
+
+        return Result.Success(read.OfType<IndexedFile>().ToArray());
+    }
+
+    // The file that sidecar makes an asset, or null, with a log, when it is not one.
+    private IndexedFile? ReadOne(IFileSystem files, string sidecar)
+    {
+        string file = sidecar[..^IndexedFile.Sidecar.Length];
+        string path = GetPath(file);
+        if (!files.FileExists(file))
+        {
+            Log.Warn($"{path}{IndexedFile.Sidecar} has no {path} beside it.");
+            return null;
+        }
+
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, sidecar, path, file);
+        if (!read.Ok)
+        {
+            Log.Error($"{path}{IndexedFile.Sidecar} is not a sidecar, so {path} is not an asset: {read.Error}");
+            return null;
+        }
+
+        return read.Value;
+    }
 }

@@ -143,7 +143,7 @@ internal sealed record AssetEntry
 /// What has been asked for and made.
 /// </summary>
 /// <remarks>
-/// <see cref="AssetDatabase"/> knows which assets there are, and <see cref="AssetTypes"/> what reads them. It is a
+/// <see cref="AssetIndex"/> knows which assets there are, and <see cref="AssetTypes"/> what reads them. It is a
 /// value: it is replaced whole under the assets' lock, and any thread can read it.
 /// </remarks>
 internal sealed record AssetLoads

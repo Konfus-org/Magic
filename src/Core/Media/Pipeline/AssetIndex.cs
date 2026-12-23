@@ -1,6 +1,8 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.IO;
 using System.IO.Hashing;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Magic.Debugging;
@@ -10,22 +12,22 @@ using Magic.Utils;
 namespace Magic.Media.Pipeline;
 
 /// <summary>
-/// Every file with a <c>.meta</c> sidecar under the asset directories at one moment, by id, path and folder, and the
-/// defaults by type.
+/// What assets there are at one moment, and where they are: the asset directories, every file with a <c>.meta</c>
+/// sidecar under them by id, path and folder, the defaults by type, and the generated assets.
 /// </summary>
 /// <remarks>
-/// It is a value: indexing again makes a new one, and <see cref="Diff"/> gives what differs between two.
+/// It is a value: indexing again makes a new one, and <see cref="Diff"/> gives what differs between two. It is
+/// replaced whole under the assets' lock, and any thread can read it.
 /// </remarks>
 internal sealed record AssetIndex
 {
-    public static AssetIndex Empty { get; } =
-        new()
-        {
-            ById = [],
-            ByPath = [],
-            ByFolder = [],
-            Defaults = [],
-        };
+    public static AssetIndex Empty { get; } = Create([], string.Empty);
+
+    /// <summary>
+    /// The folders assets are found under, with their roots and files, in order, the first winning a path two of them
+    /// have.
+    /// </summary>
+    public required ImmutableArray<AssetDirectory> Directories { get; init; }
 
     public required FrozenDictionary<ulong, IndexedFile> ById { get; init; }
 
@@ -47,19 +49,21 @@ internal sealed record AssetIndex
     public required FrozenDictionary<string, IndexedFile> Defaults { get; init; }
 
     /// <summary>
-    /// What <paramref name="directories"/> hold, as <paramref name="listings"/> has them; when two hold the same path, the
-    /// first wins.
+    /// The generated assets that were named so far
+    /// (<see cref="Assets.GetGenerated{T, TMade}(AssetHandle{T}, string, string)"/>), by their ids: what stands for
+    /// each as its file, and how it is made.
+    /// </summary>
+    public ImmutableDictionary<ulong, GeneratedAsset> Generated { get; init; } = [];
+
+    /// <summary>
+    /// What <paramref name="directories"/> hold, as each was last read; when two hold the same path, the first wins.
     /// </summary>
     /// <remarks>
     /// <paramref name="builtIn"/> is the directory whose files are built in. A file with an id that another file has
     /// already is an error and gives no asset, unless it is at the same path in a later directory, which the first
     /// overrides.
     /// </remarks>
-    public static AssetIndex Create(
-        DirectoryListings listings,
-        ImmutableArray<AssetDirectory> directories,
-        string builtIn
-    )
+    public static AssetIndex Create(ImmutableArray<AssetDirectory> directories, string builtIn)
     {
         Dictionary<ulong, IndexedFile> byId = [];
         Dictionary<string, IndexedFile> byPath = [with(StringComparer.OrdinalIgnoreCase)];
@@ -68,7 +72,7 @@ internal sealed record AssetIndex
         foreach (AssetDirectory directory in directories)
         {
             bool isBuiltIn = string.Equals(directory.Folder, builtIn, StringComparison.OrdinalIgnoreCase);
-            foreach (IndexedFile indexed in listings.Get(directory))
+            foreach (IndexedFile indexed in directory.Files)
             {
                 string path = indexed.Path;
 
@@ -112,6 +116,7 @@ internal sealed record AssetIndex
 
         return new()
         {
+            Directories = directories,
             ById = byId.ToFrozenDictionary(),
             ByPath = byPath.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
             ByFolder = byFolder.ToFrozenDictionary(
@@ -178,6 +183,62 @@ internal sealed record AssetIndex
     }
 
     /// <summary>
+    /// The id to give <paramref name="file"/>, which has no <c>.meta</c> yet: one above the highest id of the asset
+    /// directory that holds it, so that the ids of a project, of a gem and of Magic stay apart, and past each id that
+    /// another asset directory of the run already holds.
+    /// </summary>
+    /// <remarks>
+    /// Only the files directly in that asset directory count, not the files of an asset directory in it, such as a
+    /// gem's folder in a project's folder. In an asset directory with no assets, the ids start at 1. It fails for a
+    /// file that no asset directory of the run holds. This is the one rule that gives a new id.
+    /// </remarks>
+    public Result<ulong> GetNextId(string file)
+    {
+        if (FindDirectory(file) is not { } directory)
+            return Result.Failure($"{file} is in no folder that this run reads assets from.");
+
+        ulong id =
+            ById.Values.Where(indexed =>
+                    directory.FindFile(indexed.Path) is { } held
+                    && ToSlashes(indexed.File).Equals(ToSlashes(held), StringComparison.OrdinalIgnoreCase)
+                )
+                .Select(indexed => indexed.Id)
+                .DefaultIfEmpty()
+                .Max() + 1;
+        while (ById.ContainsKey(id))
+            id++;
+
+        return Result.Success(id);
+    }
+
+    /// <summary>
+    /// The path that <paramref name="file"/> has as an asset: the root of the asset directory that holds it, then its
+    /// path in that directory, as <c>Samples/Materials/Carpet.mat</c>.
+    /// </summary>
+    /// <remarks>
+    /// For a file that no asset directory of the run holds, it is the name of the file.
+    /// </remarks>
+    public string GetAssetPath(string file) =>
+        FindDirectory(file) is { } directory ? directory.GetPath(file) : Path.GetFileName(file);
+
+    /// <summary>
+    /// What messages call asset <paramref name="id"/>: its path, or its id when no file has it.
+    /// </summary>
+    public string GetName(ulong id) => FindFile(id)?.Path ?? $"The asset {id}";
+
+    /// <summary>
+    /// The file of asset <paramref name="id"/>, or for a generated asset what stands for it; null when no asset has
+    /// the id.
+    /// </summary>
+    public IndexedFile? FindFile(ulong id)
+    {
+        if (ById.TryGetValue(id, out IndexedFile? file))
+            return file;
+
+        return Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.File : null;
+    }
+
+    /// <summary>
     /// The asset the sidecar at <paramref name="sidecar"/> makes <paramref name="file"/>, at <paramref name="path"/>:
     /// its id, its type's name, and the rest of it, the import settings its importer reads.
     /// </summary>
@@ -227,6 +288,11 @@ internal sealed record AssetIndex
             : Result.Failure(settings.Error);
     }
 
+    // The asset directory that holds file, or null when none does. The longest one wins, because the directory of a
+    // gem can be in the directory of a project.
+    internal AssetDirectory? FindDirectory(string file) =>
+        Directories.Where(directory => directory.Holds(file)).MaxBy(directory => directory.Folder.Length);
+
     // Keeps file, of directory, as the default of its type when its path under the root names it so. The first one
     // found wins: in path order, Materials/Default.mat comes before Materials/Default/Default.mat.
     private static void AddDefault(Dictionary<string, IndexedFile> defaults, AssetDirectory directory, IndexedFile file)
@@ -240,6 +306,8 @@ internal sealed record AssetIndex
             defaults.TryAdd(file.Type, file);
     }
 
+    private static string ToSlashes(string path) => path.Replace('\\', '/');
+
     // Materials/Default for Materials/Default.mat.
     private static string WithoutExtension(string path)
     {
@@ -249,6 +317,19 @@ internal sealed record AssetIndex
         return dot < 0 ? path : path[..dot];
     }
 }
+
+/// <summary>
+/// A generated asset: what stands for its file, with its id, type and path, and how it is made.
+/// </summary>
+/// <param name="File">
+/// Its id, the name of its type, and its path: its source's path, then <c>/</c>, its generator's tag when it has one,
+/// <c>/</c> and its name. Its file, settings and tags are its source's.
+/// </param>
+/// <param name="Make">Reads it from the cache, else makes it from its source and caches it.</param>
+/// <param name="FindKnownVersion">
+/// Its version when it is known without a read of its source, else null.
+/// </param>
+internal sealed record GeneratedAsset(IndexedFile File, AssetImportRun Make, Func<ulong?> FindKnownVersion);
 
 /// <summary>
 /// A file with a sidecar under an asset directory.

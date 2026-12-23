@@ -59,7 +59,7 @@ public sealed class Assets : Disposable
     // The .meta settings of a file that has none.
     private static readonly JsonElement _noSettings = JsonElement.Parse("{}");
 
-    // Held only to swap Database, Loads and Types: never across a wait, a file read or an importer.
+    // Held only to swap Index, Loads and Types: never across a wait, a file read or an importer.
     private readonly Lock _gate = new();
 
     // Each asset type that Core and the gems declare, by the name that a .meta gives it.
@@ -72,7 +72,9 @@ public sealed class Assets : Disposable
     // What WatchFolders tells of each asset directory that is added.
     private ImmutableArray<Action<string>> _folderWatches = [];
 
-    private readonly DirectoryListings _listings;
+    // Held for a whole read of the asset directories and the swap of Index that follows, so that two reads do not
+    // lose what the other found. Take it before _gate.
+    private readonly Lock _indexing = new();
 
     private readonly SourceVersions _versions;
 
@@ -94,7 +96,6 @@ public sealed class Assets : Disposable
         _buildCache = buildCache;
         _events = events;
         _app = app;
-        _listings = new DirectoryListings(files);
         _versions = Track(new SourceVersions(files, buildCache));
         AddDirectory(Folders.Resources, BuiltInRoot);
         Track(AddTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
@@ -103,7 +104,7 @@ public sealed class Assets : Disposable
     /// <summary>
     /// Each file that is an asset now, in no order. Any thread.
     /// </summary>
-    public IEnumerable<IndexedFile> Files => Database.Index.ByPath.Values;
+    public IEnumerable<IndexedFile> Files => Index.ByPath.Values;
 
     /// <summary>
     /// Whether an asset was asked for and has not landed yet. Any thread.
@@ -113,11 +114,11 @@ public sealed class Assets : Disposable
     /// <summary>
     /// What assets there are now. Any thread reads it, and only a holder of <see cref="_gate"/> writes it.
     /// </summary>
-    internal AssetDatabase Database
+    internal AssetIndex Index
     {
         get => Volatile.Read(ref field);
         private set => Volatile.Write(ref field, value);
-    } = AssetDatabase.Empty;
+    } = AssetIndex.Empty;
 
     /// <summary>
     /// What was asked for and made now. Any thread reads it, and only a holder of <see cref="_gate"/> writes it.
@@ -145,7 +146,7 @@ public sealed class Assets : Disposable
         where T : IAsset<T>
     {
         // An import that finds an asset depends on it.
-        if (Database.Index.ByPath.TryGetValue(path, out IndexedFile? found) && found.Type == typeof(T).Name)
+        if (Index.ByPath.TryGetValue(path, out IndexedFile? found) && found.Type == typeof(T).Name)
         {
             HandleRecord.Add(found.Id);
 
@@ -167,7 +168,7 @@ public sealed class Assets : Disposable
     public AssetHandle<T> GetDefault<T>()
         where T : IAsset<T>
     {
-        if (Database.Index.Defaults.TryGetValue(typeof(T).Name, out IndexedFile? found))
+        if (Index.Defaults.TryGetValue(typeof(T).Name, out IndexedFile? found))
             return new AssetHandle<T>(found.Id);
 
         string folder = typeof(T).Name + "s";
@@ -209,7 +210,7 @@ public sealed class Assets : Disposable
     /// Where <paramref name="asset"/> is, as <see cref="Find{T}"/> takes it; null when no file has its id.
     /// </summary>
     public string? GetPath<T>(AssetHandle<T> asset)
-        where T : IAsset<T> => Database.FindFile(asset.Id)?.Path;
+        where T : IAsset<T> => Index.FindFile(asset.Id)?.Path;
 
     /// <summary>
     /// Loads the asset, or tells why it could not be loaded.
@@ -283,7 +284,7 @@ public sealed class Assets : Disposable
         ArgumentNullException.ThrowIfNull(tag);
         ArgumentNullException.ThrowIfNull(name);
 
-        if (Database.FindFile(source.Id) is not { } file || file.Type != typeof(T).Name)
+        if (Index.FindFile(source.Id) is not { } file || file.Type != typeof(T).Name)
             return AssetHandle<TMade>.None;
 
         if (FindGenerator<T, TMade>(file, tag) is null)
@@ -293,7 +294,7 @@ public sealed class Assets : Disposable
         ulong id = GetGeneratedId(source.Id, named);
         lock (_gate)
         {
-            if (!Database.Generated.ContainsKey(id))
+            if (!Index.Generated.ContainsKey(id))
             {
                 IndexedFile stand = new(id, typeof(TMade).Name, $"{file.Path}/{named}", file.File, file.Settings)
                 {
@@ -306,12 +307,12 @@ public sealed class Assets : Disposable
                     (_, _, _, _, cancel) => GenerateAsync<T, TMade>(id, source, tag, name, cancel),
                     () =>
                         FindKnownVersion(source) is { } known
-                        && Database.FindFile(source.Id) is { } found
+                        && Index.FindFile(source.Id) is { } found
                         && FindGenerator<T, TMade>(found, tag) is { } generator
                             ? GetGeneratedVersion(known, generator.Version)
                             : null
                 );
-                Database = Database with { Generated = Database.Generated.Add(id, generated) };
+                Index = Index with { Generated = Index.Generated.Add(id, generated) };
             }
         }
 
@@ -356,7 +357,7 @@ public sealed class Assets : Disposable
     /// The paths of the assets directly in <paramref name="folder"/>, as <see cref="Find{T}"/> takes them.
     /// </summary>
     public ImmutableArray<string> GetPaths(string folder) =>
-        Database.Index.ByFolder.TryGetValue(folder, out ImmutableArray<string> paths) ? paths : [];
+        Index.ByFolder.TryGetValue(folder, out ImmutableArray<string> paths) ? paths : [];
 
     /// <summary>
     /// The paths of the assets in <paramref name="folder"/> and every folder under it, as <see cref="Find{T}"/>
@@ -365,7 +366,7 @@ public sealed class Assets : Disposable
     public ImmutableArray<string> GetPathsUnder(string folder)
     {
         ImmutableArray<string>.Builder paths = ImmutableArray.CreateBuilder<string>();
-        foreach ((string indexed, ImmutableArray<string> files) in Database.Index.ByFolder)
+        foreach ((string indexed, ImmutableArray<string> files) in Index.ByFolder)
         {
             bool isUnder =
                 indexed.Equals(folder, StringComparison.OrdinalIgnoreCase)
@@ -382,7 +383,7 @@ public sealed class Assets : Disposable
     /// <see cref="IAssetGenerator{T, TMade}"/> with no tag makes. It gives their ids, or why one could not be loaded.
     /// </summary>
     public Task<Result<ImmutableArray<ulong>>> BakeAsync(IProgress<LoadProgress>? progress, CancellationToken cancel) =>
-        BakeAsync(Database.Index.ById.Values, progress, cancel);
+        BakeAsync(Index.ById.Values, progress, cancel);
 
     /// <summary>
     /// Loads the asset at <paramref name="path"/>, or each asset in the folder there and every folder under it, as
@@ -400,7 +401,7 @@ public sealed class Assets : Disposable
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        AssetIndex index = Database.Index;
+        AssetIndex index = Index;
         if (index.ByPath.TryGetValue(path, out IndexedFile? file))
             return BakeAsync([file], progress, cancel);
 
@@ -429,7 +430,7 @@ public sealed class Assets : Disposable
     {
         ArgumentNullException.ThrowIfNull(added);
         ImmutableInterlocked.Update(ref _folderWatches, static (watches, add) => watches.Add(add), added);
-        foreach (AssetDirectory directory in Database.Directories)
+        foreach (AssetDirectory directory in Index.Directories)
         {
             added(directory.Folder);
         }
@@ -450,37 +451,33 @@ public sealed class Assets : Disposable
     public void Reload(IReadOnlyCollection<string> files)
     {
         ArgumentNullException.ThrowIfNull(files);
-        while (true)
+        AssetIndex index = Index;
+        HashSet<string> touched = [with(StringComparer.OrdinalIgnoreCase)];
+        foreach (string file in files)
         {
-            AssetDatabase database = Database;
-            HashSet<string> touched = [with(StringComparer.OrdinalIgnoreCase)];
-            foreach (string file in files)
-            {
-                if (database.FindDirectory(file)?.GetPath(file) is not { } path)
-                    continue;
+            if (index.FindDirectory(file)?.GetPath(file) is not { } path)
+                continue;
 
-                touched.Add(
-                    path.EndsWith(IndexedFile.Sidecar, StringComparison.OrdinalIgnoreCase)
-                        ? path[..^IndexedFile.Sidecar.Length]
-                        : path
-                );
-            }
-
-            // A directory was added during the read, so read again with it.
-            if (touched.Count == 0 || Reindex(database.Directories, touched))
-                return;
+            touched.Add(
+                path.EndsWith(IndexedFile.Sidecar, StringComparison.OrdinalIgnoreCase)
+                    ? path[..^IndexedFile.Sidecar.Length]
+                    : path
+            );
         }
+
+        if (touched.Count > 0)
+            Reindex(touched);
     }
 
     /// <summary>
     /// The file of the asset at the asset path <paramref name="path"/>; null when no asset is there. Any thread.
     /// </summary>
-    public IndexedFile? FindFile(string path) => Database.Index.ByPath.GetValueOrDefault(path);
+    public IndexedFile? FindFile(string path) => Index.ByPath.GetValueOrDefault(path);
 
     /// <summary>
     /// The file of asset <paramref name="id"/>; null when no file has the id, as for a generated asset. Any thread.
     /// </summary>
-    public IndexedFile? FindFile(ulong id) => Database.Index.ById.GetValueOrDefault(id);
+    public IndexedFile? FindFile(ulong id) => Index.ById.GetValueOrDefault(id);
 
     /// <summary>
     /// Each asset that asset <paramref name="id"/> depends on, also through another asset: what it is made from, and
@@ -532,7 +529,7 @@ public sealed class Assets : Disposable
     /// </summary>
     public Result<IndexedFile> FindDefaultOf(string file)
     {
-        AssetIndex index = Database.Index;
+        AssetIndex index = Index;
         if (GetTypeOf(index, file) is not { } type)
         {
             return Result.Failure(
@@ -557,7 +554,7 @@ public sealed class Assets : Disposable
         if (!_files.FileExists(file))
             return Result.Failure($"there is no file at {file}.");
 
-        AssetDatabase database = Database;
+        AssetIndex index = Index;
         string sidecar = file + IndexedFile.Sidecar;
         if (_files.FileExists(sidecar))
         {
@@ -569,12 +566,12 @@ public sealed class Assets : Disposable
                 );
             }
 
-            Result<IndexedFile> held = AssetIndex.ReadSidecar(_files, sidecar, database.GetAssetPath(file), file);
+            Result<IndexedFile> held = AssetIndex.ReadSidecar(_files, sidecar, index.GetAssetPath(file), file);
 
             return held.Ok ? held : Result.Failure($"{sidecar} is not a sidecar, so {file} is no asset: {held.Error}");
         }
 
-        if (GetTypeOf(database.Index, file) is not { } type)
+        if (GetTypeOf(index, file) is not { } type)
         {
             return Result.Failure(
                 $"no asset of this run has the extension of {file}, so its type is not known; give the file an "
@@ -582,7 +579,7 @@ public sealed class Assets : Disposable
             );
         }
 
-        Result<ulong> next = database.GetNextId(file);
+        Result<ulong> next = index.GetNextId(file);
         if (!next.Ok)
             return Result.Failure(next.Error);
 
@@ -597,8 +594,8 @@ public sealed class Assets : Disposable
         // A gem that watches the folder gives the asset to Reload only after its changes settle, and a run can have
         // no such gem, so the folders are read now: the next file gets the id after this one, and the asset loads at once. No folder joins them during the read,
         // because both happen on the game thread.
-        IndexedFile made = new(next.Value, type, database.GetAssetPath(file), file, default);
-        Reindex(Database.Directories, ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, made.Path));
+        IndexedFile made = new(next.Value, type, index.GetAssetPath(file), file, default);
+        Reindex(ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, made.Path));
 
         return Result.Success(made);
     }
@@ -618,7 +615,7 @@ public sealed class Assets : Disposable
         if (!_files.DirectoryExists(folder))
             return;
 
-        if (Database.Directories.Any(added => added.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)))
+        if (Index.Directories.Any(added => added.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)))
             return;
 
         AssetDirectory directory = new(folder, root);
@@ -630,41 +627,30 @@ public sealed class Assets : Disposable
             watch(folder);
         }
 
-        long readStart = Metrics.AssetIndexDurations.Start();
-        _listings.Read(directory);
-        Metrics.AssetIndexDurations.RecordSince(readStart);
         List<(TaskCompletionSource<Made> Waiter, Made Gone)> told = [];
         List<string> unloaded = [];
-        while (true)
+        AssetIndex index;
+        lock (_indexing)
         {
-            AssetDatabase database = Database;
-            ImmutableArray<AssetDirectory> directories = database.Directories.IsEmpty
-                ? [directory]
-                : database.Directories.Insert(database.Directories.Length - 1, directory);
-            long indexStart = Metrics.AssetIndexDurations.Start();
-            AssetIndex index = AssetIndex.Create(_listings, directories, Folders.Resources);
-            Metrics.AssetIndexDurations.RecordSince(indexStart);
+            long start = Metrics.AssetIndexDurations.Start();
+            AssetIndex before = Index;
+            ImmutableArray<AssetDirectory> directories = before.Directories.IsEmpty
+                ? [directory.Read(_files)]
+                : before.Directories.Insert(before.Directories.Length - 1, directory.Read(_files));
+            index = AssetIndex.Create(directories, Folders.Resources);
+            Metrics.AssetIndexDurations.RecordSince(start);
             lock (_gate)
             {
-                // Indexed again meanwhile, they are read again, so neither read loses what the other found.
-                if (!ReferenceEquals(Database.Index, database.Index))
-                {
-                    _listings.Read(directory);
-                    continue;
-                }
-
                 // A file deleted since the last index has no asset now, as in Reindex.
-                Loads = RemoveGone(Loads, database.Index, index, told, unloaded);
-                Database = Database with { Directories = directories, Index = index };
+                Loads = RemoveGone(Loads, before, index, told, unloaded);
+                Index = index with { Generated = Index.Generated };
             }
-
-            TellUnloaded(told, unloaded);
-            Log.Info(
-                $"Assets indexed: {folder} as {root}. {index.ById.Count} assets under {directories.Length} folders."
-            );
-
-            return;
         }
+
+        TellUnloaded(told, unloaded);
+        Log.Info(
+            $"Assets indexed: {folder} as {root}. {index.ById.Count} assets under {index.Directories.Length} folders."
+        );
     }
 
     /// <summary>
@@ -700,7 +686,7 @@ public sealed class Assets : Disposable
             lock (_gate)
             {
                 Types = Types with { IsWaitingForGems = false };
-                Loads = StartWanted(Database, Loads);
+                Loads = StartWanted(Index, Loads);
             }
         });
     }
@@ -770,80 +756,79 @@ public sealed class Assets : Disposable
         where T : IAsset<T> => RegisterPart(new AssetPart(typeof(T), exporter.Extensions, exporter, true));
 
     /// <summary>
-    /// Indexes <paramref name="directories"/> again after <paramref name="touched"/> changed, and makes the
-    /// changed assets again. Any thread.
+    /// Reads <paramref name="touched"/> again in the asset directories, indexes them again, and makes the changed
+    /// assets again. Any thread.
     /// </summary>
     /// <remarks>
     /// <paramref name="touched"/> holds asset paths. A held asset is read again when its file
     /// changed, it lists a folder that changed, or it was made from one of those. An asset that nothing holds is
-    /// forgotten. Each asset to make again gets <see cref="AssetChanged"/>. It returns false and does nothing when a
-    /// directory was added during the read.
+    /// forgotten. Each asset to make again gets <see cref="AssetChanged"/>.
     /// </remarks>
-    internal bool Reindex(ImmutableArray<AssetDirectory> directories, IReadOnlySet<string> touched)
+    internal void Reindex(IReadOnlySet<string> touched)
     {
-        long start = Metrics.AssetIndexDurations.Start();
-        _listings.Refresh(directories, touched);
-        AssetIndex now = AssetIndex.Create(_listings, directories, Folders.Resources);
-        Metrics.AssetIndexDurations.RecordSince(start);
-
         List<(TaskCompletionSource<Made> Waiter, Made Gone)> told = [];
         List<string> unloaded = [];
         List<AssetChanged> changes = [];
         int reloading = 0;
-        lock (_gate)
+        lock (_indexing)
         {
-            AssetDatabase database = Database;
-            if (database.Directories != directories)
-                return false;
-
-            AssetIndex before = database.Index;
-            AssetLoads loads = RemoveGone(Loads, before, now, told, unloaded);
-            HashSet<ulong> changed = AssetIndex.Diff(before, now, touched);
-            changed.UnionWith(loads.GetListersOf(touched));
-            HashSet<ulong> reload = [.. changed, .. loads.GetMadeFromThese(changed)];
-            foreach (ulong id in reload)
+            long start = Metrics.AssetIndexDurations.Start();
+            AssetIndex before = Index;
+            AssetIndex now = AssetIndex.Create(
+                [.. before.Directories.Select(directory => directory.Refresh(_files, touched))],
+                Folders.Resources
+            );
+            Metrics.AssetIndexDurations.RecordSince(start);
+            lock (_gate)
             {
-                IndexedFile? file = now.ById.GetValueOrDefault(id) ?? before.ById.GetValueOrDefault(id);
-                changes.Add(
-                    new AssetChanged(
-                        id,
-                        file is not null && _declared.Find(file.Type) is { Ok: true } type ? type.Value.Type : null
-                    )
-                );
-            }
-
-            database = database with { Index = now };
-            foreach (ulong id in reload)
-            {
-                if (!loads.Entries.TryGetValue(id, out AssetEntry? entry))
-                    continue;
-
-                // One not read yet reads the file as it is now; one being read is read again as that lands.
-                if (entry.Stage == AssetStage.Wanted)
-                    continue;
-
-                // A loaded asset that nothing holds is let go, not read again: the next ask reads the file as it is. A
-                // failed one is read again, so its asker hears when it loads.
-                if (entry.Stage == AssetStage.Loaded && entry.GetValue() is null && entry.Error.Length == 0)
+                now = now with { Generated = Index.Generated };
+                AssetLoads loads = RemoveGone(Loads, before, now, told, unloaded);
+                HashSet<ulong> changed = AssetIndex.Diff(before, now, touched);
+                changed.UnionWith(loads.GetListersOf(touched));
+                HashSet<ulong> reload = [.. changed, .. loads.GetMadeFromThese(changed)];
+                foreach (ulong id in reload)
                 {
-                    unloaded.Add(database.GetName(id));
-                    loads = loads with { Entries = loads.Entries.Remove(id) };
-
-                    continue;
+                    IndexedFile? file = now.ById.GetValueOrDefault(id) ?? before.ById.GetValueOrDefault(id);
+                    changes.Add(
+                        new AssetChanged(
+                            id,
+                            file is not null && _declared.Find(file.Type) is { Ok: true } type ? type.Value.Type : null
+                        )
+                    );
                 }
 
-                reloading++;
-                loads =
-                    entry.Stage == AssetStage.Loaded
-                        ? StartRead(database, loads, id, entry)
-                        : loads with
-                        {
-                            Entries = loads.Entries.SetItem(id, entry with { IsStale = true }),
-                        };
-            }
+                foreach (ulong id in reload)
+                {
+                    if (!loads.Entries.TryGetValue(id, out AssetEntry? entry))
+                        continue;
 
-            Database = database;
-            Loads = loads;
+                    // One not read yet reads the file as it is now; one being read is read again as that lands.
+                    if (entry.Stage == AssetStage.Wanted)
+                        continue;
+
+                    // A loaded asset that nothing holds is let go, not read again: the next ask reads the file as it is. A
+                    // failed one is read again, so its asker hears when it loads.
+                    if (entry.Stage == AssetStage.Loaded && entry.GetValue() is null && entry.Error.Length == 0)
+                    {
+                        unloaded.Add(now.GetName(id));
+                        loads = loads with { Entries = loads.Entries.Remove(id) };
+
+                        continue;
+                    }
+
+                    reloading++;
+                    loads =
+                        entry.Stage == AssetStage.Loaded
+                            ? StartRead(now, loads, id, entry)
+                            : loads with
+                            {
+                                Entries = loads.Entries.SetItem(id, entry with { IsStale = true }),
+                            };
+                }
+
+                Index = now;
+                Loads = loads;
+            }
         }
 
         TellUnloaded(told, unloaded);
@@ -854,8 +839,6 @@ public sealed class Assets : Disposable
 
         if (reloading > 0)
             Log.Info($"Reloading {reloading} assets.");
-
-        return true;
     }
 
     /// <summary>
@@ -877,13 +860,13 @@ public sealed class Assets : Disposable
         CancellationToken cancel
     )
     {
-        string work = $"Loading {Database.GetName(id)}";
+        string work = $"Loading {Index.GetName(id)}";
         progress?.Report(new LoadProgress(work, 0, 1));
 
         Task<Made> answer;
         lock (_gate)
         {
-            (Loads, answer) = Request(Database, Loads, id, dependent, type, import, progress);
+            (Loads, answer) = Request(Index, Loads, id, dependent, type, import, progress);
         }
 
         Made made = await answer.WaitAsync(cancel).ConfigureAwait(false);
@@ -1091,9 +1074,9 @@ public sealed class Assets : Disposable
 
     // No part reads the file of asset id yet, and a part that is not made yet may. A generated asset has no file of its
     // own to read.
-    private static bool WaitsForGem(AssetDatabase database, AssetTypes types, ulong id, Type type) =>
+    private static bool WaitsForGem(AssetIndex index, AssetTypes types, ulong id, Type type) =>
         types.IsWaitingForGems
-        && database.Index.ById.TryGetValue(id, out IndexedFile? file)
+        && index.ById.TryGetValue(id, out IndexedFile? file)
         && types.FindImporter(type, file.Path) is null;
 
     // Adds part, unless another part takes one of its files already, until the subscription is disposed. Each asset
@@ -1107,7 +1090,7 @@ public sealed class Assets : Disposable
             if (other is null)
             {
                 Types = Types with { Parts = Types.Parts.Add(part) };
-                Loads = StartWanted(Database, Loads);
+                Loads = StartWanted(Index, Loads);
             }
         }
 
@@ -1154,12 +1137,12 @@ public sealed class Assets : Disposable
         )
             return kept.Version;
 
-        if (Database.Generated.TryGetValue(asset.Id, out GeneratedAsset? generated))
+        if (Index.Generated.TryGetValue(asset.Id, out GeneratedAsset? generated))
             return generated.FindKnownVersion();
 
         // A file that no importer reads as a T has no version.
         return
-            Database.Index.ById.TryGetValue(asset.Id, out IndexedFile? file)
+            Index.ById.TryGetValue(asset.Id, out IndexedFile? file)
             && Types.FindImporter(typeof(T), file.Path) is IAssetImporter<T> reader
             ? _versions.Find(file.File, file.Settings, reader.Version).Version
             : null;
@@ -1167,7 +1150,7 @@ public sealed class Assets : Disposable
 
     private Result<AssetType> FindType(ulong id)
     {
-        if (Database.FindFile(id) is not { } indexed)
+        if (Index.FindFile(id) is not { } indexed)
             return Result.Failure($"no asset has the id {id}.");
 
         Result<AssetType> type = _declared.Find(indexed.Type);
@@ -1258,9 +1241,9 @@ public sealed class Assets : Disposable
         where T : IAsset<T>
         where TMade : IAsset<TMade>
     {
-        string path = Database.GetName(id);
+        string path = Index.GetName(id);
         string type = typeof(TMade).Name;
-        if (Database.FindFile(source.Id) is not { } file || FindGenerator<T, TMade>(file, tag) is not { } generator)
+        if (Index.FindFile(source.Id) is not { } file || FindGenerator<T, TMade>(file, tag) is not { } generator)
             return Fail($"{path} is not made: no generator of the tag \"{tag}\" makes a {type} from it.");
 
         // It is made from its source, so a change to the source makes it again, also when it is read from the cache.
@@ -1303,7 +1286,7 @@ public sealed class Assets : Disposable
             // What is made of a newer source must not go to the cache under the version of the older one. The change
             // of the source makes this asset again.
             if (from.Version != sourceVersion)
-                return Result.Failure($"{Database.GetName(source.Id)} changed while it loaded.");
+                return Result.Failure($"{Index.GetName(source.Id)} changed while it loaded.");
 
             long start = Metrics.AssetLoadDurations.Start();
             Result<TMade> generated = generator.Generate((T)from.Value.Value, name);
@@ -1390,7 +1373,7 @@ public sealed class Assets : Disposable
 
     // What a request for asset id as type gets, and loads with the request recorded. Under _gate.
     private (AssetLoads, Task<Made>) Request(
-        AssetDatabase database,
+        AssetIndex index,
         AssetLoads loads,
         ulong id,
         ulong dependent,
@@ -1406,7 +1389,7 @@ public sealed class Assets : Disposable
         {
             if (id == dependent || loads.IsMadeFrom(id, dependent))
             {
-                string name = database.GetName(dependent);
+                string name = index.GetName(dependent);
 
                 return (
                     loads,
@@ -1419,7 +1402,7 @@ public sealed class Assets : Disposable
         }
 
         // Kept as a failed entry, so Reindex reads it, and its asker hears, once a file with the id is added.
-        if (database.FindFile(id) is not { } file)
+        if (index.FindFile(id) is not { } file)
         {
             Made none = Fail($"No asset has the id {id}.");
             AssetEntry failed = new()
@@ -1464,23 +1447,23 @@ public sealed class Assets : Disposable
         entry = new AssetEntry
         {
             Type = type,
-            Import = database.Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.Make : import,
+            Import = index.Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.Make : import,
             Stage = AssetStage.Wanted,
             Progress = progress,
             Waiting = [waiter],
         };
         loads = loads with { Entries = loads.Entries.SetItem(id, entry) };
 
-        return (WaitsForGem(database, Types, id, type) ? loads : StartRead(database, loads, id, entry), waiter.Task);
+        return (WaitsForGem(index, Types, id, type) ? loads : StartRead(index, loads, id, entry), waiter.Task);
     }
 
     // Starts the read of each wanted asset that no longer waits for a gem. Under _gate.
-    private AssetLoads StartWanted(AssetDatabase database, AssetLoads loads)
+    private AssetLoads StartWanted(AssetIndex index, AssetLoads loads)
     {
         foreach ((ulong id, AssetEntry entry) in loads.Entries)
         {
-            if (entry.Stage == AssetStage.Wanted && !WaitsForGem(database, Types, id, entry.Type))
-                loads = StartRead(database, loads, id, entry);
+            if (entry.Stage == AssetStage.Wanted && !WaitsForGem(index, Types, id, entry.Type))
+                loads = StartRead(index, loads, id, entry);
         }
 
         return loads;
@@ -1488,10 +1471,10 @@ public sealed class Assets : Disposable
 
     // Starts the read of asset id on a worker. It forgets what the asset was made from, because the read records
     // that again. Under _gate.
-    private AssetLoads StartRead(AssetDatabase database, AssetLoads loads, ulong id, AssetEntry entry)
+    private AssetLoads StartRead(AssetIndex index, AssetLoads loads, ulong id, AssetEntry entry)
     {
         IndexedFile file =
-            database.FindFile(id) ?? throw new InvalidOperationException($"No asset has the id {id} to read.");
+            index.FindFile(id) ?? throw new InvalidOperationException($"No asset has the id {id} to read.");
         object? importer = Types.FindImporter(entry.Type, file.Path);
         CancellationToken stopped = _app.Lifetime;
         Task.Run(() => ReadFileAsync(id, entry, file, importer, stopped), stopped).FireAndForget();
@@ -1563,7 +1546,7 @@ public sealed class Assets : Disposable
 
             if (entry.IsStale)
             {
-                Loads = StartRead(Database, Loads, id, entry);
+                Loads = StartRead(Index, Loads, id, entry);
 
                 return;
             }
