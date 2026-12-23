@@ -18,6 +18,7 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -201,8 +202,6 @@ internal sealed class Rendering
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
         _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
         _banner = new FailureBanner(assets, gpu);
-        Track(events.Subscribe<ScreenshotRequested>(OnScreenshotRequested));
-        Track(events.Subscribe<AssetChanged>(changed => _changed.Writer.TryWrite(changed.Id)));
     }
 
     /// <summary>
@@ -284,8 +283,18 @@ internal sealed class Rendering
     /// <summary>
     /// Publishes the world as it is after the late hooks of the gems, for the render thread to draw. Game thread.
     /// </summary>
-    internal void Publish()
+    internal void Publish(in Frame frame)
     {
+        foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
+        {
+            _asked.Writer.TryWrite(asked.Path);
+        }
+
+        foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
+        {
+            _changed.Writer.TryWrite(changed.Id);
+        }
+
         _worldFrames.Back.Fill(_world, _loadCover.Opacity);
         _worldFrames.Publish();
         _publisher.Publish(_world);
@@ -414,8 +423,6 @@ internal sealed class Rendering
         using CancellationTokenRegistration stop = cancel.Register(() => settled.TrySetCanceled(cancel));
         await settled.Task.ConfigureAwait(false);
     }
-
-    private void OnScreenshotRequested(ScreenshotRequested asked) => _asked.Writer.TryWrite(asked.Path);
 
     /// <summary>
     /// A buffer of <paramref name="rows"/>, which holds at least one row.

@@ -71,9 +71,6 @@ public sealed class Cli
         );
         _commands.Add(new ScreenshotCommand(events).Create());
 
-        // The path of each screenshot that the renderer saved is a result. It lasts as the events of the run do.
-        _ = events.Subscribe<ScreenshotSaved>(saved => _terminal.WriteResult(saved.Path));
-
         _commands.Add(new Command("save", "Saves what the run holds") { SaveSettingsCommand.Create(settings) });
         _commands.Add(new BakeCommand(_app, assets).Create(progress));
         _commands.Add(new ImportCommand(_app, files, assets, _terminal).Create(progress));
@@ -101,8 +98,14 @@ public sealed class Cli
     /// <summary>
     /// Runs the next typed line when the current command has ended.
     /// </summary>
-    public void Update()
+    public void Update(in Frame frame)
     {
+        // The path of each screenshot that the renderer saved is a result.
+        foreach (ScreenshotSaved saved in frame.Events.Get<ScreenshotSaved>())
+        {
+            _terminal.WriteResult(saved.Path);
+        }
+
         if (_commands.IsRunning)
             return;
 

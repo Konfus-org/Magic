@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Numerics;
 using Magic.Projects;
-using Magic.Utils;
 
 namespace Magic.Events;
 
@@ -27,20 +26,12 @@ public sealed class EventCoordinator
     public void Publish<T>(in T message)
         where T : struct, IEvent => GetQueue<T>().Published.Enqueue(message);
 
-    /// <summary>
-    /// Calls <paramref name="subscriber"/> when each <typeparamref name="T"/> is taken for a frame, until the
-    /// subscription is disposed.
-    /// </summary>
-    public Subscription Subscribe<T>(Action<T> subscriber)
-        where T : struct, IEvent => GetQueue<T>().Subscribe(subscriber);
-
     // Call it only from the frame loop, one time each frame, before the frame starts.
     internal FrameEvents Take()
     {
         foreach (IEventQueue queue in Volatile.Read(ref _all))
         {
             queue.Take();
-            queue.Dispatch();
         }
 
         return new FrameEvents(this);
@@ -74,8 +65,6 @@ public sealed class EventCoordinator
     private interface IEventQueue
     {
         void Take();
-
-        void Dispatch();
     }
 
     private sealed class EventQueue<T> : IEventQueue
@@ -86,23 +75,7 @@ public sealed class EventCoordinator
 
         private int _takenCount;
 
-        private Action<T>? _subscribers;
-
         public ConcurrentQueue<T> Published { get; } = new();
-
-        public Subscription Subscribe(Action<T> subscriber)
-        {
-            ArgumentNullException.ThrowIfNull(subscriber);
-            Action<T>? current;
-            Action<T>? updated;
-            do
-            {
-                current = Volatile.Read(ref _subscribers);
-                updated = (Action<T>?)Delegate.Combine(current, subscriber);
-            } while (Interlocked.CompareExchange(ref _subscribers, updated, current) != current);
-
-            return new Subscription(() => Remove(subscriber));
-        }
 
         // Removes the handled messages, so that a reader does not get a message that an earlier reader handled.
         public Span<T> GetUnhandled()
@@ -132,29 +105,6 @@ public sealed class EventCoordinator
             {
                 _taken[_takenCount++] = message;
             }
-        }
-
-        public void Dispatch()
-        {
-            Action<T>? subscribers = Volatile.Read(ref _subscribers);
-            if (subscribers is null)
-                return;
-
-            for (int i = 0; i < _takenCount; i++)
-            {
-                subscribers(_taken[i]);
-            }
-        }
-
-        private void Remove(Action<T> subscriber)
-        {
-            Action<T>? current;
-            Action<T>? updated;
-            do
-            {
-                current = Volatile.Read(ref _subscribers);
-                updated = (Action<T>?)Delegate.Remove(current, subscriber);
-            } while (Interlocked.CompareExchange(ref _subscribers, updated, current) != current);
         }
     }
 }
