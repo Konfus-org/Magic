@@ -62,8 +62,8 @@ gem.Provides(static services => new Captures(services.Get<App>())).Command(stati
 
 - The action starts on the game thread. An action that returns a task completes only after its work ends. The CLI
   waits before it runs the next command.
-- To show the progress of a load in the terminal, take `IProgress<LoadProgress>` from the services, and
-  pass it to each load that the command starts.
+- To show the progress of a load in the terminal, take `ITerminal` from the services, and pass its `Progress` to
+  each load that the command starts.
 - A `CliQuery` in place of a `Command` lets a tool read values as JSON, through `query`
   ([Queries](CLI.md#queries)). Its answer is a `JsonObject`, or null when it logs why it has none.
 - Give a command a name that no other has. The first that Magic adds keeps the name. Two commands of one name join

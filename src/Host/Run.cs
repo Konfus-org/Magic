@@ -95,7 +95,6 @@ internal sealed class Run
         services.Add(settings);
         services.Add<IFileSystem>(files);
         services.Add(Terminal.Service);
-        services.Add(Terminal.Progress);
 
         Log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
 
