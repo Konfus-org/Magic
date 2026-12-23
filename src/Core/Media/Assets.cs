@@ -69,9 +69,6 @@ public sealed class Assets : Disposable
 
     private readonly BuildCache _buildCache;
 
-    // What WatchFolders tells of each asset directory that is added.
-    private ImmutableArray<Action<string>> _folderWatches = [];
-
     // Held for a whole read of the asset directories and the swap of Index that follows, so that two reads do not
     // lose what the other found. Take it before _gate.
     private readonly Lock _indexing = new();
@@ -105,6 +102,15 @@ public sealed class Assets : Disposable
     /// Each file that is an asset now, in no order. Any thread.
     /// </summary>
     public IEnumerable<IndexedFile> Files => Index.ByPath.Values;
+
+    /// <summary>
+    /// The folder of each asset directory. Any thread.
+    /// </summary>
+    /// <remarks>
+    /// Core watches no folder: a development gem watches these, and gives what changes to <see cref="Reload"/>. Each
+    /// asset directory is added before the gems are made.
+    /// </remarks>
+    public IEnumerable<string> DirectoryFolders => Index.Directories.Select(static directory => directory.Folder);
 
     /// <summary>
     /// Whether an asset was asked for and has not landed yet. Any thread.
@@ -418,29 +424,6 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Calls <paramref name="added"/> with the folder of each asset directory, now and as each one is added, until the
-    /// subscription ends.
-    /// </summary>
-    /// <remarks>
-    /// Core watches no folder: a development gem watches these, and gives what changes to <see cref="Reload"/>. A folder
-    /// added while this call runs can be told two times. <paramref name="added"/> runs on the thread that adds the
-    /// folder, before the folder is read.
-    /// </remarks>
-    public Subscription WatchFolders(Action<string> added)
-    {
-        ArgumentNullException.ThrowIfNull(added);
-        ImmutableInterlocked.Update(ref _folderWatches, static (watches, add) => watches.Add(add), added);
-        foreach (AssetDirectory directory in Index.Directories)
-        {
-            added(directory.Folder);
-        }
-
-        return new Subscription(() =>
-            ImmutableInterlocked.Update(ref _folderWatches, static (watches, gone) => watches.Remove(gone), added)
-        );
-    }
-
-    /// <summary>
     /// Reads again what changed on disk at <paramref name="files"/>, the full paths of files or folders under the asset
     /// directories, and makes again each held asset that was made from one of them. Any thread.
     /// </summary>
@@ -618,15 +601,8 @@ public sealed class Assets : Disposable
         if (Index.Directories.Any(added => added.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)))
             return;
 
-        AssetDirectory directory = new(folder, root);
-
-        // Told to the watches before it is read, so nothing written meanwhile is missed. Only this directory is read:
-        // the others are as their listings have them.
-        foreach (Action<string> watch in _folderWatches)
-        {
-            watch(folder);
-        }
-
+        // Only this directory is read: the others are as they were last read.
+        AssetDirectory directory = new AssetDirectory(folder, root).Read(_files);
         List<(TaskCompletionSource<Made> Waiter, Made Gone)> told = [];
         List<string> unloaded = [];
         AssetIndex index;
@@ -635,8 +611,8 @@ public sealed class Assets : Disposable
             long start = Metrics.AssetIndexDurations.Start();
             AssetIndex before = Index;
             ImmutableArray<AssetDirectory> directories = before.Directories.IsEmpty
-                ? [directory.Read(_files)]
-                : before.Directories.Insert(before.Directories.Length - 1, directory.Read(_files));
+                ? [directory]
+                : before.Directories.Insert(before.Directories.Length - 1, directory);
             index = AssetIndex.Create(directories, Folders.Resources);
             Metrics.AssetIndexDurations.RecordSince(start);
             lock (_gate)
