@@ -1269,27 +1269,20 @@ public sealed class Assets : Disposable
             Loads = Loads.AddMadeFrom(id, source.Id);
         }
 
-        // The cache holds it while the source is as it was, which its version tells without a load of the source.
-        if (FindKnownVersion(source) is { } known)
+        // The version of a source that is as it was is known without a load of it. The cache then gives what was made
+        // of it, and the source does not load.
+        Made? loaded = null;
+        if (FindKnownVersion(source) is not { } sourceVersion)
         {
-            ulong cachedAt = GetGeneratedVersion(known, generator.Version);
-            Result<TMade> cached = await _buildCache.ReadAsync(id, cachedAt, generator, cancel).ConfigureAwait(false);
-            if (cached.Ok)
-            {
-                await RunGeneratorsAsync(id, cachedAt, cached.Value, cancel).ConfigureAwait(false);
+            Made first = await LoadSourceAsync().ConfigureAwait(false);
+            if (!first.Value.Ok)
+                return Fail($"{path} is not made: {first.Value.Error}");
 
-                return new Made(Result.Success<object>(cached.Value), cachedAt, []);
-            }
+            loaded = first;
+            sourceVersion = first.Version;
         }
 
-        // The source and the version that it loaded at, so that what is made of it is cached under that version.
-        Made loaded = await RequestAsync(source.Id, id, typeof(T), RunImportAsync<T>, null, cancel)
-            .ConfigureAwait(false);
-        if (!loaded.Value.Ok)
-            return Fail($"{path} is not made: {loaded.Value.Error}");
-
-        // The import of the source, or another load of the asset, may have cached it while the source loaded.
-        ulong version = GetGeneratedVersion(loaded.Version, generator.Version);
+        ulong version = GetGeneratedVersion(sourceVersion, generator.Version);
         Result<TMade> made = await CachedAsync(id, version, generator, type, GenerateAsync, cancel)
             .ConfigureAwait(false);
         if (!made.Ok)
@@ -1299,13 +1292,24 @@ public sealed class Assets : Disposable
 
         return new Made(Result.Success<object>(made.Value), version, []);
 
-        Task<Result<TMade>> GenerateAsync()
+        Task<Made> LoadSourceAsync() => RequestAsync(source.Id, id, typeof(T), RunImportAsync<T>, null, cancel);
+
+        async Task<Result<TMade>> GenerateAsync()
         {
+            Made from = loaded ?? await LoadSourceAsync().ConfigureAwait(false);
+            if (!from.Value.Ok)
+                return Result.Failure(from.Value.Error);
+
+            // What is made of a newer source must not go to the cache under the version of the older one. The change
+            // of the source makes this asset again.
+            if (from.Version != sourceVersion)
+                return Result.Failure($"{Database.GetName(source.Id)} changed while it loaded.");
+
             long start = Metrics.AssetLoadDurations.Start();
-            Result<TMade> generated = generator.Generate((T)loaded.Value.Value, name);
+            Result<TMade> generated = generator.Generate((T)from.Value.Value, name);
             RecordPhase(start, type, "generate");
 
-            return Task.FromResult(generated);
+            return generated;
         }
     }
 
