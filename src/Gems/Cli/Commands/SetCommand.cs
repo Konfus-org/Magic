@@ -18,7 +18,14 @@ namespace Magic.CommandLine.Commands;
 /// an entity, and <see cref="CommandLookups.FindAssetPath"/> the path of an asset. <c>export</c> writes a changed asset
 /// back to its own file.
 /// </remarks>
-internal sealed class SetCommand(App app, Settings settings, Assets assets, World world, Threads threads)
+internal sealed class SetCommand(
+    App app,
+    Settings settings,
+    Assets assets,
+    World world,
+    Threads threads,
+    IProgress<LoadProgress> progress
+)
 {
     /// <summary>
     /// The assets that set changed, held so that the GC frees none of them before an export writes it: an asset stays
@@ -29,7 +36,7 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
     /// <summary>
     /// <c>set</c>, which runs <see cref="SetAsync"/>.
     /// </summary>
-    internal Command Create(IProgress<LoadProgress> progress)
+    internal Command Create()
     {
         Argument<string> what = new("setting")
         {
@@ -51,14 +58,12 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
             what,
             values,
         };
-        command.SetAction(
-            (parsed, cancel) => SetAsync(progress, parsed.GetRequiredValue(what), parsed.GetRequiredValue(values))
-        );
+        command.SetAction((parsed, cancel) => SetAsync(parsed.GetRequiredValue(what), parsed.GetRequiredValue(values)));
 
         return command;
     }
 
-    private async Task SetAsync(IProgress<LoadProgress> progress, string what, string[] values)
+    private async Task SetAsync(string what, string[] values)
     {
         // A setting for its key, or a member of its value: the words read as the type it is declared as.
         if (SettingPaths.Find(settings, what) is { } found)
@@ -86,7 +91,7 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
         // Else a value of the asset that the path names before its members.
         if (CommandLookups.FindAssetPath(assets, what) is { } asset)
         {
-            await SetAssetAsync(asset, values, progress).ConfigureAwait(false);
+            await SetAssetAsync(asset, values).ConfigureAwait(false);
 
             return;
         }
@@ -95,11 +100,7 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
     }
 
     // Loads the asset, then writes the values into it on the game thread, where an asset is changed.
-    private async Task SetAssetAsync(
-        (IndexedFile Asset, string[] Members) asset,
-        string[] values,
-        IProgress<LoadProgress> progress
-    )
+    private async Task SetAssetAsync((IndexedFile Asset, string[] Members) asset, string[] values)
     {
         Result<object> loaded = await assets.LoadAsync(asset.Asset.Id, progress, app.Lifetime).ConfigureAwait(false);
         await threads.Enter(EngineThread.Game);

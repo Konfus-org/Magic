@@ -16,9 +16,16 @@ namespace Magic.CommandLine.Commands;
 /// A tool that makes an asset of its own, as the Blender add-on makes a material, makes it here, then writes its
 /// values with <c>set</c> and <c>export</c>: the type and the format stay Magic's.
 /// </remarks>
-internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, Threads threads, ITerminal terminal)
+internal sealed class AssetCommand(
+    App app,
+    IFileSystem files,
+    Assets assets,
+    Threads threads,
+    ITerminal terminal,
+    IProgress<LoadProgress> progress
+)
 {
-    public async Task MakeAsync(IProgress<LoadProgress> progress, string file)
+    public async Task MakeAsync(string file)
     {
         // The export writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
         // that exists would take every value of it away.
@@ -68,7 +75,7 @@ internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, Th
     /// <summary>
     /// <c>new asset</c>, which runs <see cref="MakeAsync"/>.
     /// </summary>
-    internal Command Create(IProgress<LoadProgress> progress)
+    internal Command Create()
     {
         Argument<string> file = new("file")
         {
@@ -82,7 +89,7 @@ internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, Th
         {
             file,
         };
-        command.SetAction((parsed, cancel) => MakeAsync(progress, parsed.GetRequiredValue(file)));
+        command.SetAction((parsed, cancel) => MakeAsync(parsed.GetRequiredValue(file)));
 
         return command;
     }

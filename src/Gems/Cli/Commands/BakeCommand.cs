@@ -14,12 +14,12 @@ namespace Magic.CommandLine.Commands;
 /// The command completes when the bake ends, so an <c>exit</c> after it leaves with full caches. It opens no domain,
 /// so what only drawing makes, such as a compiled shader, is cached when a domain first draws.
 /// </remarks>
-internal sealed class BakeCommand(App app, Assets assets)
+internal sealed class BakeCommand(App app, Assets assets, IProgress<LoadProgress> progress)
 {
     /// <summary>
     /// <c>bake</c>, which runs <see cref="BakeAsync"/>.
     /// </summary>
-    internal Command Create(IProgress<LoadProgress> progress)
+    internal Command Create()
     {
         Argument<string?> path = new("path")
         {
@@ -34,12 +34,12 @@ internal sealed class BakeCommand(App app, Assets assets)
         {
             path,
         };
-        command.SetAction((parsed, cancel) => BakeAsync(progress, parsed.GetValue(path)));
+        command.SetAction((parsed, cancel) => BakeAsync(parsed.GetValue(path)));
 
         return command;
     }
 
-    private async Task BakeAsync(IProgress<LoadProgress> progress, string? path)
+    private async Task BakeAsync(string? path)
     {
         Task<Result<ImmutableArray<ulong>>> loading = path is null
             ? assets.BakeAsync(progress, app.Lifetime)

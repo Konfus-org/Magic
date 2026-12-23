@@ -31,7 +31,6 @@ internal static class QueryCommand
 
     public static Command Create(
         Settings settings,
-        SettingsQuery settingsQuery,
         IFileSystem files,
         World world,
         Option<string> output,
@@ -84,7 +83,7 @@ internal static class QueryCommand
             }
 
             // Else each setting of a category.
-            JsonObject rows = settingsQuery.Describe(what);
+            JsonObject rows = new SettingsQuery(settings).Describe(what);
             if (rows["settings"] is JsonArray { Count: > 0 })
             {
                 CommandLookups.Print(terminal, files, file, rows, "The settings are in");

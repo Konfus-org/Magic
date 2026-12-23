@@ -3,9 +3,7 @@ using Magic.CommandLine.Commands;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
-using Magic.Media;
 using Magic.Projects;
-using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
 using GemServices = Magic.Projects.Services;
@@ -22,73 +20,27 @@ namespace Magic.CommandLine;
 /// </remarks>
 public sealed class Cli
 {
-    /// <summary>
-    /// <c>query</c>, which takes the subjects that the gems add.
-    /// </summary>
-    private readonly Command _query;
-
-    /// <summary>
-    /// The <c>--out</c> option of <c>query</c>, which a subject that a gem adds reads as Magic's own do.
-    /// </summary>
-    private readonly Option<string> _queryOutput = QueryCommand.CreateOutput();
-
-    private readonly App _app;
-
     private readonly ITerminal _terminal;
 
     private readonly RuntimeCommands _commands;
 
     internal Cli(GemServices services)
     {
-        _app = services.Get<App>();
         _terminal = services.Get<ITerminal>();
-        Settings settings = services.Get<Settings>();
         IFileSystem files = services.Get<IFileSystem>();
-        EventCoordinator events = services.Get<EventCoordinator>();
-        Threads threads = services.Get<Threads>();
-        Assets assets = services.Get<Assets>();
         World world = services.Get<World>();
-        IProgress<LoadProgress> progress = _terminal.Progress;
-
-        SettingsQuery settingsQuery = new(settings);
-        _query = QueryCommand.Create(settings, settingsQuery, files, world, _queryOutput, _terminal);
+        Option<string> output = QueryCommand.CreateOutput();
+        Command query = QueryCommand.Create(services.Get<Settings>(), files, world, output, _terminal);
 
         // The root holds the commands that others go under. A typed line can give an option of the root, as help,
         // without its leading --.
-        RootCommand root = new("The Magic CLI.") { Subcommands = { _query } };
+        RootCommand root = new("The Magic CLI.") { Subcommands = { query } };
 
         // An option's action runs only before its command's own, so the root has one, which does nothing.
         root.SetAction(_ => { });
-        _commands = new RuntimeCommands(root, _query, _queryOutput, files, _terminal);
+        _commands = new RuntimeCommands(root, query, output, files, _terminal);
 
-        // The CLI's own commands and subjects of query, each given only the services it uses.
-        _commands.Add(new OpenCommand(_app, files, assets, world).Create(progress));
-        _commands.Add(
-            new Command("new", "Makes the file of an asset")
-            {
-                new AssetCommand(_app, files, assets, threads, _terminal).Create(progress),
-            }
-        );
-        _commands.Add(new ScreenshotCommand(events).Create());
-
-        _commands.Add(new Command("save", "Saves what the run holds") { SaveSettingsCommand.Create(settings) });
-        _commands.Add(new BakeCommand(_app, assets).Create(progress));
-        _commands.Add(new ImportCommand(_app, files, assets, _terminal).Create(progress));
-        _commands.Add(new ExportCommand(_app, assets).Create(progress));
-        _commands.Add(new SetCommand(_app, settings, assets, world, threads).Create(progress));
-        _commands.Add(new ResetCommand(settings).Create());
-        _commands.Add(new SpawnCommand(world, assets, _terminal).Create());
-        _commands.Add(new WaitCommand(world, threads).Create());
-        _commands.Add(new GoToCommand(assets, world, threads).Create(progress));
-        _commands.Add(new ExitCommand(_app).Create());
-        _commands.Add(RestartCommand.Create(_app));
-        _commands.Add(new DomainQuery(_app, files, assets, world).Create());
-        _commands.Add(ComponentsQuery.Create());
-        _commands.Add(new AssetQuery(assets).Create());
-        _commands.Add(settingsQuery.Create());
-        _commands.Add(new WorldQuery(assets, world).Create());
-
-        // The commands of Core and the other gems, as they come.
+        // The commands of each gem, this one too, as they come.
         services.Get<CliCommands>().Take(_commands.Add);
 
         // No typed line runs until the world has started.

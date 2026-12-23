@@ -15,12 +15,12 @@ namespace Magic.CommandLine.Commands;
 /// after the file is written. The asset's own file keeps the <c>.meta</c> beside it, and so the asset keeps its id: that
 /// is how a value which <c>set</c> changed goes back into the project.
 /// </remarks>
-internal sealed class ExportCommand(App app, Assets assets)
+internal sealed class ExportCommand(App app, Assets assets, IProgress<LoadProgress> progress)
 {
     /// <summary>
     /// <c>export</c>, which runs <see cref="WriteAsync"/>.
     /// </summary>
-    internal Command Create(IProgress<LoadProgress> progress)
+    internal Command Create()
     {
         Argument<string> asset = new("asset")
         {
@@ -44,13 +44,13 @@ internal sealed class ExportCommand(App app, Assets assets)
         };
         command.SetAction(
             (parsed, cancel) =>
-                WriteAsync(parsed.GetRequiredValue(asset), parsed.GetValue(file), parsed.GetValue(defaults), progress)
+                WriteAsync(parsed.GetRequiredValue(asset), parsed.GetValue(file), parsed.GetValue(defaults))
         );
 
         return command;
     }
 
-    private async Task WriteAsync(string asked, string? file, bool includesDefaults, IProgress<LoadProgress> progress)
+    private async Task WriteAsync(string asked, string? file, bool includesDefaults)
     {
         Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
         if (!found.Ok)

@@ -19,12 +19,18 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// The command completes after the asset loads, so its importer makes are cached before the next line runs.
 /// </remarks>
-internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, ITerminal terminal)
+internal sealed class ImportCommand(
+    App app,
+    IFileSystem files,
+    Assets assets,
+    ITerminal terminal,
+    IProgress<LoadProgress> progress
+)
 {
     /// <summary>
     /// <c>import</c>, which runs <see cref="ImportAsync"/>.
     /// </summary>
-    internal Command Create(IProgress<LoadProgress> progress)
+    internal Command Create()
     {
         Argument<string> file = new("file")
         {
@@ -59,7 +65,6 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, I
         command.SetAction(
             (parsed, cancel) =>
                 ImportAsync(
-                    progress,
                     parsed.GetRequiredValue(file),
                     parsed.GetValue(folder),
                     parsed.GetValue(replace),
@@ -81,7 +86,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, I
         return read.Ok ? read : Result.Failure($"--meta is no JSON object: {read.Error}");
     }
 
-    private Task ImportAsync(IProgress<LoadProgress> progress, string file, string? folder, bool replace, string? meta)
+    private Task ImportAsync(string file, string? folder, bool replace, string? meta)
     {
         Result<JsonObject> settings = Settings(meta);
         if (!settings.Ok)
@@ -95,11 +100,11 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, I
             InProject(file) is { } held ? assets.CreateSidecar(held, settings.Value)
             : replace ? Replace(file, folder, settings.Value)
             : Add(file, folder, settings.Value);
-        return LoadAssetAsync(file, made, progress);
+        return LoadAssetAsync(file, made);
     }
 
     // Loads the asset that one of the two writes made, or says why it made none.
-    private Task LoadAssetAsync(string file, Result<IndexedFile> made, IProgress<LoadProgress> progress)
+    private Task LoadAssetAsync(string file, Result<IndexedFile> made)
     {
         if (!made.Ok)
         {
@@ -108,7 +113,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, I
             return Task.CompletedTask;
         }
 
-        return LoadAssetAsync(made.Value, progress);
+        return LoadAssetAsync(made.Value);
     }
 
     // The file as it stands in the project, which gets its .meta there: nothing is copied, and the asset keeps the
@@ -198,7 +203,7 @@ internal sealed class ImportCommand(App app, IFileSystem files, Assets assets, I
         return copied.Ok ? Result.Success() : Result.Failure($"{copy} was not written: {copied.Error}");
     }
 
-    private async Task LoadAssetAsync(IndexedFile made, IProgress<LoadProgress> progress)
+    private async Task LoadAssetAsync(IndexedFile made)
     {
         Result<ImmutableArray<ulong>> loaded = await assets
             .BakeAsync(made.Path, progress, app.Lifetime)

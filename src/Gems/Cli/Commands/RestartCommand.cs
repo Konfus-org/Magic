@@ -10,9 +10,9 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// A build of a gem or of the project's code changes nothing in a run, so this is how the new build starts.
 /// </remarks>
-internal static class RestartCommand
+internal sealed class RestartCommand(App app)
 {
-    internal static Command Create(App app)
+    internal Command Create()
     {
         Command command = new("restart", "Ends the run and runs the project again on the code that is built now");
         command.SetAction(_ =>

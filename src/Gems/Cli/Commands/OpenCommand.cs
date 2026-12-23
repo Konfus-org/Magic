@@ -15,12 +15,18 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// For a domain, it holds <c>wait loaded</c> while the domain comes.
 /// </remarks>
-internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, World world)
+internal sealed class OpenCommand(
+    App app,
+    IFileSystem files,
+    Assets assets,
+    World world,
+    IProgress<LoadProgress> progress
+)
 {
     /// <summary>
     /// <c>open</c>, which runs <see cref="OpenAsync"/>.
     /// </summary>
-    internal Command Create(IProgress<LoadProgress> progress)
+    internal Command Create()
     {
         Argument<string> project = new("project")
         {
@@ -33,7 +39,7 @@ internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, Wor
         {
             project,
         };
-        command.SetAction((parsed, cancel) => OpenAsync(progress, parsed.GetRequiredValue(project)));
+        command.SetAction((parsed, cancel) => OpenAsync(parsed.GetRequiredValue(project)));
 
         return command;
     }
@@ -43,13 +49,13 @@ internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, Wor
     /// <c>wait loaded</c> waits for. Else it reads the project at the path and has the app run it; one that won't read
     /// is logged as an error, and whatever runs goes on.
     /// </summary>
-    private Task OpenAsync(IProgress<LoadProgress> progress, string project)
+    private Task OpenAsync(string project)
     {
         AssetHandle<Domain> domain = app.Project is null
             ? AssetHandle<Domain>.None
             : CommandLookups.FindAsset<Domain>(assets, project);
         if (domain != AssetHandle<Domain>.None)
-            return OpenDomainAsync(project, domain, progress);
+            return OpenDomainAsync(project, domain);
 
         if (project.EndsWith(".domain", StringComparison.OrdinalIgnoreCase))
         {
@@ -70,7 +76,7 @@ internal sealed class OpenCommand(App app, IFileSystem files, Assets assets, Wor
         return Task.CompletedTask;
     }
 
-    private async Task OpenDomainAsync(string path, AssetHandle<Domain> domain, IProgress<LoadProgress> progress)
+    private async Task OpenDomainAsync(string path, AssetHandle<Domain> domain)
     {
         Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
         if (!opened.Ok)

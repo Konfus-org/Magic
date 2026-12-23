@@ -15,9 +15,9 @@ namespace Magic.CommandLine.Commands;
 /// <summary>
 /// <c>go-to</c>: moves the player to a position or named place, or opens a domain and moves there.
 /// </summary>
-internal sealed class GoToCommand(Assets assets, World world, Threads threads)
+internal sealed class GoToCommand(Assets assets, World world, Threads threads, IProgress<LoadProgress> progress)
 {
-    public async Task GoToAsync(IProgress<LoadProgress> progress, string[] place)
+    public async Task GoToAsync(string[] place)
     {
         if (place.Length == 3)
         {
@@ -41,7 +41,7 @@ internal sealed class GoToCommand(Assets assets, World world, Threads threads)
             && float.TryParse(place[3], CultureInfo.InvariantCulture, out float z)
         )
         {
-            await OpenDomainAsync(place[0], progress).ConfigureAwait(false);
+            await OpenDomainAsync(place[0]).ConfigureAwait(false);
             await threads.Enter(EngineThread.Game);
             MovePlayer(new Vector3(x, y, z));
 
@@ -50,7 +50,7 @@ internal sealed class GoToCommand(Assets assets, World world, Threads threads)
 
         if (place.Length == 1)
         {
-            if (await OpenDomainAsync(place[0], progress).ConfigureAwait(false))
+            if (await OpenDomainAsync(place[0]).ConfigureAwait(false))
                 return;
 
             await GoToEntityAsync(place[0]).ConfigureAwait(false);
@@ -64,7 +64,7 @@ internal sealed class GoToCommand(Assets assets, World world, Threads threads)
     /// <summary>
     /// <c>go-to</c>, which runs <see cref="GoToAsync"/>.
     /// </summary>
-    internal Command Create(IProgress<LoadProgress> progress)
+    internal Command Create()
     {
         Argument<string[]> place = new("place")
         {
@@ -73,7 +73,7 @@ internal sealed class GoToCommand(Assets assets, World world, Threads threads)
             DefaultValueFactory = _ => [],
         };
         Command command = new("go-to", "Goes to a position, domain, entity id or named place") { place };
-        command.SetAction((parsed, cancel) => GoToAsync(progress, parsed.GetRequiredValue(place)));
+        command.SetAction((parsed, cancel) => GoToAsync(parsed.GetRequiredValue(place)));
 
         return command;
     }
@@ -87,7 +87,7 @@ internal sealed class GoToCommand(Assets assets, World world, Threads threads)
             $"{{\"x\":{value.X},\"y\":{value.Y},\"z\":{value.Z},\"w\":{value.W}}}"
         );
 
-    private async Task<bool> OpenDomainAsync(string name, IProgress<LoadProgress> progress)
+    private async Task<bool> OpenDomainAsync(string name)
     {
         AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, name);
         if (domain == AssetHandle<Domain>.None)
