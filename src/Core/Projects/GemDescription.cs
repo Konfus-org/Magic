@@ -54,11 +54,6 @@ public sealed class GemDescription
 
     internal List<Func<Assets, AssetType>> AssetTypes { get; } = [];
 
-    /// <summary>
-    /// Core's own importers and exporters, which need no service.
-    /// </summary>
-    internal List<object> AssetFiles { get; } = [];
-
     internal List<ComponentDefinition> Components { get; } = [];
 
     internal List<ScriptClass> Scripts { get; } = [];
@@ -335,15 +330,6 @@ public sealed class GemDescription
         register(gem);
 
         return gem;
-    }
-
-    // Core's own asset type, with the part that reads and writes its files.
-    internal GemDescription Asset<TAsset>(IAssetImporter<TAsset> file)
-        where TAsset : class, IAsset<TAsset>
-    {
-        AssetFiles.Add(file);
-
-        return Asset<TAsset>();
     }
 
     private static FrameHook IgnoreFrame(Action hook) => (in Frame _) => hook();

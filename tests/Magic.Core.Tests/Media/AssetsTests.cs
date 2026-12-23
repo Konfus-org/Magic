@@ -23,6 +23,7 @@ public sealed class AssetsTests
             using App app = new();
             EventCoordinator events = new();
             using Assets assets = new(files, new BuildCache(files, app), events, app);
+            using Subscription shaderFiles = assets.RegisterImporter(new ShaderFile());
             files.CreateDirectory(IFileSystem.Combine(directory, "Shaders"));
             assets.AddDirectory(directory, "Tests");
             AssetHandle<Shader> missing = new(0x5EED_0000_0000_0001);

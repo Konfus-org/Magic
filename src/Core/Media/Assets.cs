@@ -86,7 +86,7 @@ public sealed class Assets : Disposable
 
     /// <summary>
     /// Makes the assets with Magic's built-in folder and the asset types that Core registers; add the rest with
-    /// <see cref="AddDirectory"/> and <see cref="AddTypes"/>.
+    /// <see cref="AddDirectory"/> and <see cref="AddTypes"/>. Core's importers come as Core's parts, as a gem's do.
     /// </summary>
     internal Assets(IFileSystem files, BuildCache buildCache, EventCoordinator events, App app)
     {
@@ -98,14 +98,6 @@ public sealed class Assets : Disposable
         _versions = Track(new SourceVersions(files, buildCache));
         AddDirectory(Folders.Resources, BuiltInRoot);
         Track(AddTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
-        foreach (object file in Registration.Core.Given.AssetFiles)
-        {
-            if (file is IAssetImporter importer)
-                Track(importer.RegisterWith(this));
-
-            if (file is IAssetExporter exporter)
-                Track(exporter.RegisterWith(this));
-        }
     }
 
     /// <summary>
