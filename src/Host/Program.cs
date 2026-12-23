@@ -18,7 +18,8 @@ internal static class Program
         // What outlasts a run: the app, which the command line and the commands set, the settings, and the world as the
         // last run saved it.
         using App app = new();
-        using Subscription terminal = Terminal.Start();
+        Terminal terminal = new();
+        using Subscription terminalLog = terminal.Start();
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         FileSystem files = new();
         Settings settings = new(app, files);
@@ -31,7 +32,7 @@ internal static class Program
         }
 
         // Only the command line gives the owner, which holds the input and the output to the end.
-        Terminal.IsOwned = app.Owner is not null;
+        terminal.IsOwned = app.Owner is not null;
 
         // The runs, each all new: a typed command that asks for another project, or a restart that the user or the
         // owner asks for, ends the run, and the next run starts new.
@@ -41,7 +42,7 @@ internal static class Program
             if (GetExitCode(app) is { } code)
                 return code;
 
-            Run.Play(app, settings, files, ref worldRestorePoint);
+            Run.Play(app, settings, files, terminal, ref worldRestorePoint);
         }
     }
 

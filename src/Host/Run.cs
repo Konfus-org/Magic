@@ -34,6 +34,8 @@ internal sealed class Run
 
     private readonly Threads _threads;
 
+    private readonly ITerminal _terminal;
+
     /// <summary>
     /// The game thread's real time, from its first frame: time begins with the first frame of the run, not with what
     /// was loaded before it.
@@ -68,6 +70,7 @@ internal sealed class Run
         _events = services.Get<EventCoordinator>();
         _frames = services.Get<FrameHandoff>();
         _threads = services.Get<Threads>();
+        _terminal = services.Get<ITerminal>();
     }
 
     /// <summary>
@@ -79,7 +82,13 @@ internal sealed class Run
     /// entry point of the project. At the end it holds the world as this run saved it when the next run is the same
     /// project again, else null.
     /// </remarks>
-    public static void Play(App app, Settings settings, FileSystem files, ref Task<Result<byte[]>>? worldRestorePoint)
+    public static void Play(
+        App app,
+        Settings settings,
+        FileSystem files,
+        ITerminal terminal,
+        ref Task<Result<byte[]>>? worldRestorePoint
+    )
     {
         // The run's lifetime starts before the project is read, so a change of the project from here on ends this run.
         Task<Result<byte[]>>? restorePoint = worldRestorePoint;
@@ -94,7 +103,7 @@ internal sealed class Run
         services.Add(app);
         services.Add(settings);
         services.Add<IFileSystem>(files);
-        services.Add(Terminal.Service);
+        services.Add(terminal);
 
         Log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
 
@@ -145,7 +154,7 @@ internal sealed class Run
     private void PumpThreads(Task<Result<byte[]>>? worldRestorePoint)
     {
         using Subscription renderThread = _threads.Start(EngineThread.Render, PumpRendering);
-        _world.Start(worldRestorePoint?.WaitAsync(_app.Lifetime), Terminal.Progress, _app.Lifetime);
+        _world.Start(worldRestorePoint?.WaitAsync(_app.Lifetime), _terminal.Progress, _app.Lifetime);
         using Subscription gameThread = _threads.Start(EngineThread.Game, PumpGame);
         while (!_app.Lifetime.IsCancellationRequested)
         {
