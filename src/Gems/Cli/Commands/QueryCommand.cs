@@ -30,7 +30,6 @@ internal static class QueryCommand
         };
 
     public static Command Create(
-        App app,
         Settings settings,
         SettingsQuery settingsQuery,
         IFileSystem files,
@@ -94,9 +93,6 @@ internal static class QueryCommand
             }
 
             // Else the value at the path on each entity it names, or why there is none.
-            if (!CommandLookups.IsProjectOpen(app, $"query {what} in"))
-                return;
-
             Result<JsonArray> read = EntityPaths.Read(world, what);
             if (!read.Ok)
             {

@@ -41,9 +41,6 @@ internal sealed class BakeCommand(App app, Assets assets)
 
     private async Task BakeAsync(IProgress<LoadProgress> progress, string? path)
     {
-        if (!CommandLookups.IsProjectOpen(app, "bake"))
-            return;
-
         Task<Result<ImmutableArray<ulong>>> loading = path is null
             ? assets.BakeAsync(progress, app.Lifetime)
             : assets.BakeAsync(path, progress, app.Lifetime);

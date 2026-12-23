@@ -14,24 +14,11 @@ using Magic.Utils;
 namespace Magic.CommandLine.Commands;
 
 /// <summary>
-/// What several commands check or look up the same way: an open project, an asset by its path, its id or its file's
-/// name, the player, and a position typed as x y z.
+/// What several commands look up the same way: an asset by its path, its id or its file's name, the player, and a
+/// position typed as x y z.
 /// </summary>
 internal static class CommandLookups
 {
-    /// <summary>
-    /// Whether a project is open for a command that needs one to <paramref name="what"/>; it logs an error when not.
-    /// </summary>
-    public static bool IsProjectOpen(App app, string what)
-    {
-        if (app.Project is not null)
-            return true;
-
-        Log.Error($"No project is running to {what}.");
-
-        return false;
-    }
-
     /// <summary>
     /// Writes <paramref name="json"/> to <paramref name="file"/>, or to standard output when no file is named.
     /// </summary>

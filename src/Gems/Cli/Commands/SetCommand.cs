@@ -73,9 +73,6 @@ internal sealed class SetCommand(App app, Settings settings, Assets assets, Worl
         }
 
         // Else an entity's value, on each entity the path names that has the component.
-        if (!CommandLookups.IsProjectOpen(app, $"set {what} in"))
-            return;
-
         Result<int> written = EntityPaths.Write(world, what, values);
         if (written.Ok)
         {

@@ -51,7 +51,7 @@ public sealed class Cli
         IProgress<LoadProgress> progress = _terminal.Progress;
 
         SettingsQuery settingsQuery = new(settings);
-        _query = QueryCommand.Create(_app, settings, settingsQuery, files, world, _queryOutput, _terminal);
+        _query = QueryCommand.Create(settings, settingsQuery, files, world, _queryOutput, _terminal);
 
         // The root holds the commands that others go under. A typed line can give an option of the root, as help,
         // without its leading --.
@@ -69,7 +69,7 @@ public sealed class Cli
                 new AssetCommand(_app, files, assets, threads, _terminal).Create(progress),
             }
         );
-        _commands.Add(new ScreenshotCommand(_app, events).Create());
+        _commands.Add(new ScreenshotCommand(events).Create());
 
         // The path of each screenshot that the renderer saved is a result. It lasts as the events of the run do.
         _ = events.Subscribe<ScreenshotSaved>(saved => _terminal.WriteResult(saved.Path));
@@ -80,14 +80,14 @@ public sealed class Cli
         _commands.Add(new ExportCommand(_app, assets).Create(progress));
         _commands.Add(new SetCommand(_app, settings, assets, world, threads).Create(progress));
         _commands.Add(new ResetCommand(settings).Create());
-        _commands.Add(new SpawnCommand(_app, world, assets, _terminal).Create());
+        _commands.Add(new SpawnCommand(world, assets, _terminal).Create());
         _commands.Add(new WaitCommand(world, threads).Create());
         _commands.Add(new GoToCommand(_app, assets, world, threads).Create(progress));
         _commands.Add(new ExitCommand(_app).Create());
         _commands.Add(RestartCommand.Create(_app));
         _commands.Add(new DomainQuery(_app, files, assets, world).Create());
         _commands.Add(ComponentsQuery.Create());
-        _commands.Add(new AssetQuery(_app, assets).Create());
+        _commands.Add(new AssetQuery(assets).Create());
         _commands.Add(settingsQuery.Create());
         _commands.Add(new WorldQuery(assets, world).Create());
 

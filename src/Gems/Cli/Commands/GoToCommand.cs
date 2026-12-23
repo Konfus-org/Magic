@@ -19,9 +19,6 @@ internal sealed class GoToCommand(App app, Assets assets, World world, Threads t
 {
     public async Task GoToAsync(IProgress<LoadProgress> progress, string[] place)
     {
-        if (!CommandLookups.IsProjectOpen(app, "go to in"))
-            return;
-
         if (place.Length == 3)
         {
             Result<Vector3> position = CommandLookups.ParsePosition(place);

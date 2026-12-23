@@ -82,11 +82,6 @@ internal sealed class GpuResourceCache<TSource, T> : IGpuCache
     public string? GetError(ulong id) => _entries.TryGetValue(id, out Entry entry) ? entry.Error : null;
 
     /// <summary>
-    /// The state of the asset with <paramref name="id"/>, or null when it is not here. It does not count as an ask.
-    /// </summary>
-    public GpuState? GetState(ulong id) => _entries.TryGetValue(id, out Entry entry) ? entry.Given : null;
-
-    /// <summary>
     /// Loads the asset with <paramref name="id"/> again, as its file changed, when it is here. What is on the GPU stays
     /// in use until the new one is uploaded, and when the new one fails.
     /// </summary>

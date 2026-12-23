@@ -144,26 +144,6 @@ public sealed class MemoryFileSystem : IFileSystem
     }
 
     /// <inheritdoc/>
-    public Task<Result<string[]>> ReadLinesAsync(string path, CancellationToken cancel) =>
-        Task.FromResult(ReadLines(path));
-
-    /// <inheritdoc/>
-    public Result<string> ReadText(string path)
-    {
-        if (Find(path) is not { } entry)
-            return Missing(path);
-
-        // A file that an editor wrote can start with a byte order mark, which is not text.
-        ReadOnlySpan<byte> bytes = entry.Bytes;
-        ReadOnlySpan<byte> mark = Encoding.UTF8.Preamble;
-
-        return Result.Success(_utf8.GetString(bytes.StartsWith(mark) ? bytes[mark.Length..] : bytes));
-    }
-
-    /// <inheritdoc/>
-    public Task<Result<string>> ReadTextAsync(string path, CancellationToken cancel) => Task.FromResult(ReadText(path));
-
-    /// <inheritdoc/>
     public Result<byte[]> ReadBytes(string path) => ReadBytes(path, int.MaxValue);
 
     /// <inheritdoc/>
@@ -266,6 +246,19 @@ public sealed class MemoryFileSystem : IFileSystem
         pattern.StartsWith('*', StringComparison.Ordinal)
             ? name.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase)
             : name.Equals(pattern, StringComparison.OrdinalIgnoreCase);
+
+    // The text of the file at path.
+    private Result<string> ReadText(string path)
+    {
+        if (Find(path) is not { } entry)
+            return Missing(path);
+
+        // A file that an editor wrote can start with a byte order mark, which is not text.
+        ReadOnlySpan<byte> bytes = entry.Bytes;
+        ReadOnlySpan<byte> mark = Encoding.UTF8.Preamble;
+
+        return Result.Success(_utf8.GetString(bytes.StartsWith(mark) ? bytes[mark.Length..] : bytes));
+    }
 
     private Entry? Find(string path)
     {

@@ -18,7 +18,7 @@ namespace Magic.CommandLine.Commands;
 internal sealed class ExportCommand(App app, Assets assets)
 {
     /// <summary>
-    /// <c>export</c>, which runs <see cref="ExportAsync"/>.
+    /// <c>export</c>, which runs <see cref="WriteAsync"/>.
     /// </summary>
     internal Command Create(IProgress<LoadProgress> progress)
     {
@@ -44,18 +44,10 @@ internal sealed class ExportCommand(App app, Assets assets)
         };
         command.SetAction(
             (parsed, cancel) =>
-                ExportAsync(progress, parsed.GetRequiredValue(asset), parsed.GetValue(file), parsed.GetValue(defaults))
+                WriteAsync(parsed.GetRequiredValue(asset), parsed.GetValue(file), parsed.GetValue(defaults), progress)
         );
 
         return command;
-    }
-
-    private Task ExportAsync(IProgress<LoadProgress> progress, string asset, string? file, bool defaults)
-    {
-        if (!CommandLookups.IsProjectOpen(app, "export an asset of"))
-            return Task.CompletedTask;
-
-        return WriteAsync(asset, file, defaults, progress);
     }
 
     private async Task WriteAsync(string asked, string? file, bool includesDefaults, IProgress<LoadProgress> progress)

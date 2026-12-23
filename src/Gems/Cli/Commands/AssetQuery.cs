@@ -13,7 +13,7 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// A tool that holds an id or a path reads the other from here, so that no tool reads a <c>.meta</c> itself.
 /// </remarks>
-internal sealed class AssetQuery(App app, Assets assets)
+internal sealed class AssetQuery(Assets assets)
 {
     /// <summary>
     /// <c>query asset</c>, which prints what <see cref="Describe"/> gives.
@@ -40,9 +40,6 @@ internal sealed class AssetQuery(App app, Assets assets)
 
     private JsonObject? Describe(string? path, string? id)
     {
-        if (!CommandLookups.IsProjectOpen(app, "look up an asset"))
-            return null;
-
         if ((id ?? path) is not { } asked)
         {
             Log.Error("No asset was printed: give an asset's path, or its id as --id 300124.");

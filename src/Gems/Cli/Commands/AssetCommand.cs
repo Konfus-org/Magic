@@ -20,9 +20,6 @@ internal sealed class AssetCommand(App app, IFileSystem files, Assets assets, Th
 {
     public async Task MakeAsync(IProgress<LoadProgress> progress, string file)
     {
-        if (!CommandLookups.IsProjectOpen(app, "make an asset of"))
-            return;
-
         // The export writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
         // that exists would take every value of it away.
         if (files.FileExists(file))

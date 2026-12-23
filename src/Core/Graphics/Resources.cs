@@ -214,20 +214,6 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     /// <summary>
-    /// Gets the state on the GPU of the asset with the id <paramref name="asset"/>, or null when no cache holds it.
-    /// </summary>
-    public GpuState? GetState(ulong asset)
-    {
-        foreach (IGpuCache cache in _caches)
-        {
-            if (cache.GetState(asset) is { } state)
-                return state;
-        }
-
-        return null;
-    }
-
-    /// <summary>
     /// Whether each of <paramref name="shaders"/> is built, so that a step can record the passes that run them. When
     /// one of them failed, it tells <paramref name="frame"/> that the gem lacks a shader.
     /// </summary>

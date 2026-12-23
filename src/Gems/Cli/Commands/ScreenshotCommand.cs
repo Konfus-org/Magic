@@ -9,7 +9,7 @@ namespace Magic.CommandLine.Commands;
 /// <c>screenshot</c>: asks the part that draws the frame to save the next frame as a PNG under <c>Screenshots/</c>
 /// beside Magic; with <c>--hdr</c>, its lit light before the exposure, as a PFM.
 /// </summary>
-internal sealed class ScreenshotCommand(App app, EventCoordinator events)
+internal sealed class ScreenshotCommand(EventCoordinator events)
 {
     /// <summary>
     /// Where the screenshots go.
@@ -36,9 +36,6 @@ internal sealed class ScreenshotCommand(App app, EventCoordinator events)
 
     private void RequestScreenshot(bool hdr)
     {
-        if (!CommandLookups.IsProjectOpen(app, "screenshot"))
-            return;
-
         string name = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
         string path = IFileSystem.Combine(Folder, $"{name}.{(hdr ? "pfm" : "png")}");
         events.Publish(new ScreenshotRequested(path));

@@ -19,7 +19,7 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// It holds <c>wait loaded</c> while the prefab comes, and prints the ids of the entities that it made as JSON.
 /// </remarks>
-internal sealed class SpawnCommand(App app, World world, Assets assets, ITerminal terminal)
+internal sealed class SpawnCommand(World world, Assets assets, ITerminal terminal)
 {
     /// <summary>
     /// How far in front of the player a prefab spawned without a place goes.
@@ -28,9 +28,6 @@ internal sealed class SpawnCommand(App app, World world, Assets assets, ITermina
 
     public async Task SpawnAsync(string name, string[] where)
     {
-        if (!CommandLookups.IsProjectOpen(app, $"spawn {name} in"))
-            return;
-
         AssetHandle<Prefab> found = CommandLookups.FindAsset<Prefab>(assets, name);
         if (found == AssetHandle<Prefab>.None)
         {
