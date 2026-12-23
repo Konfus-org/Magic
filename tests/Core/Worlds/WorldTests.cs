@@ -4,7 +4,6 @@ using System.Numerics;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
-using Magic.Media.Pipeline;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
@@ -115,6 +114,103 @@ public sealed class WorldTests
         Assert.All(owners, owner => Assert.True(placed.ContainsKey(owner)));
     }
 
+    [Fact]
+    public void SaveGivesAFailureWhenNoGemGivesASerializer()
+    {
+        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(1))));
+        Open(run);
+
+        Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
+
+        Assert.False(saved.Ok);
+    }
+
+    [Fact]
+    public void RestoreOpensTheDomainsOfTheSave()
+    {
+        using TestRun run = CreateSaveRun();
+        AssetHandle<Domain> yard = Open(run);
+        byte[] saved = Save(run);
+
+        Restore(run, saved);
+
+        Assert.Equal([yard], run.Get<World>().Domains);
+    }
+
+    [Fact]
+    public void RestoreGivesAPlacedEntityTheStateThatItHadAtTheSave()
+    {
+        using TestRun run = CreateSaveRun();
+        Open(run);
+        World world = run.Get<World>();
+        Entity moved = GetEntities(world)[0];
+        world.Mutate<Transform>(moved).Position = new Vector3(5, 0, 0);
+        byte[] saved = Save(run);
+        world.Mutate<Transform>(moved).Position = new Vector3(9, 0, 0);
+
+        Restore(run, saved);
+
+        Assert.Contains(5, GetEntities(world).Select(entity => world.Get<Transform>(entity).Position.X));
+    }
+
+    [Fact]
+    public void RestoreBringsBackAPlacedEntityThatWasDestroyedAfterTheSave()
+    {
+        using TestRun run = CreateSaveRun();
+        Open(run);
+        World world = run.Get<World>();
+        byte[] saved = Save(run);
+        world.Destroy(GetEntities(world)[0]);
+
+        Restore(run, saved);
+
+        Assert.Equal(2, CountEntities(world));
+    }
+
+    [Fact]
+    public void RestoreLeavesOutAPlacedEntityThatWasDestroyedBeforeTheSave()
+    {
+        using TestRun run = CreateSaveRun();
+        Open(run);
+        World world = run.Get<World>();
+        world.Destroy(GetEntities(world)[0]);
+        byte[] saved = Save(run);
+
+        Restore(run, saved);
+
+        Assert.Equal(1, CountEntities(world));
+    }
+
+    [Fact]
+    public void RestoreBringsBackAnEntityThatNoDomainPlaced()
+    {
+        using TestRun run = CreateSaveRun();
+        Open(run);
+        World world = run.Get<World>();
+        Entity made = world.Create([new Transform()]);
+        byte[] saved = Save(run);
+        world.Destroy(made);
+
+        Restore(run, saved);
+
+        Assert.Equal(3, CountEntities(world));
+    }
+
+    [Fact]
+    public void RestoreSetsThePauseOfTheSave()
+    {
+        using TestRun run = CreateSaveRun();
+        Open(run);
+        World world = run.Get<World>();
+        world.IsPaused = true;
+        byte[] saved = Save(run);
+        world.IsPaused = false;
+
+        Restore(run, saved);
+
+        Assert.True(world.IsPaused);
+    }
+
     // A prefab of two parts: a trunk and its crown above it.
     private static Prefab Tree() =>
         new()
@@ -129,13 +225,19 @@ public sealed class WorldTests
     private static Domain Yard(params ImmutableArray<Chunk> chunks) => new() { ChunkSize = ChunkSize, Chunks = chunks };
 
     // A run with the ECS, and with the tree and the yard as the assets 1 and 2 of its project.
-    private static TestRun CreateRun(Prefab tree, Domain yard, Listener? listener = null)
+    private static TestRun CreateRun(Prefab tree, Domain yard, Listener? listener = null, bool canSave = false)
     {
         TestRun run = new(
             ArchEcs.Registration.Register,
             gem =>
-                gem.Provides(_ => new Made<Prefab>(".prefab", tree)).Provides(_ => new Made<Domain>(".domain", yard)),
-            gem => gem.Provides(_ => listener ?? new Listener([]))
+                gem.Provides(_ => new FixedImporter<Prefab>(".prefab", tree))
+                    .Provides(_ => new FixedImporter<Domain>(".domain", yard)),
+            gem => gem.Provides(_ => listener ?? new Listener([])),
+            gem =>
+            {
+                if (canSave)
+                    gem.Provides<ISaveSerializer>(_ => new Kept());
+            }
         );
         run.WriteAsset<Prefab>("Tree.prefab", 1, string.Empty);
         run.WriteAsset<Domain>("Yard.domain", 2, string.Empty);
@@ -143,33 +245,51 @@ public sealed class WorldTests
         return run;
     }
 
+    // A run that can save, with the tree in one chunk of the yard.
+    private static TestRun CreateSaveRun() =>
+        CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(1))), canSave: true);
+
     // Opens the yard, and runs the frames of the world until it is open.
     private static AssetHandle<Domain> Open(TestRun run) => Open(run, new AssetHandle<Domain>(2));
 
     private static AssetHandle<Domain> Open(TestRun run, AssetHandle<Domain> yard)
     {
-        World world = run.Get<World>();
-        Task<Result> opening = world.OpenAsync(yard, null, CancellationToken.None);
-        run.UpdateUntil(() =>
-        {
-            world.Pump();
-
-            return opening.IsCompleted;
-        });
+        Finish(run, run.Get<World>().OpenAsync(yard, null, CancellationToken.None));
 
         return yard;
     }
 
-    private static int CountEntities(World world)
+    private static byte[] Save(TestRun run)
     {
-        int count = 0;
+        Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
+        Assert.True(saved.Ok);
+
+        return saved.Value;
+    }
+
+    private static void Restore(TestRun run, byte[] saved) =>
+        Finish(run, run.Get<World>().RestoreAsync(saved, null, CancellationToken.None));
+
+    // Runs the frames of the world until the task ends, and gives its result.
+    private static T Finish<T>(TestRun run, Task<T> task)
+    {
+        run.UpdateUntil(() => task.IsCompleted);
+
+        return run.Wait(task);
+    }
+
+    private static List<Entity> GetEntities(World world)
+    {
+        List<Entity> entities = [];
         foreach (EcsChunk chunk in world.Query())
         {
-            count += chunk.Entities.Length;
+            entities.AddRange(chunk.Entities);
         }
 
-        return count;
+        return entities;
     }
+
+    private static int CountEntities(World world) => GetEntities(world).Count;
 
     /// <summary>
     /// Keeps the name of each step of a load that the world tells it, in the order that they come.
@@ -206,19 +326,19 @@ public sealed class WorldTests
     }
 
     /// <summary>
-    /// Gives one asset for each file of its extension, as an importer gem gives what it reads.
+    /// Keeps each save in memory: the bytes of a save are its number.
     /// </summary>
-    private sealed class Made<T>(string extension, T asset) : IAssetImporter<T>
-        where T : IAsset<T>
+    private sealed class Kept : ISaveSerializer
     {
-        public int Version => 1;
+        private readonly List<SaveData> _saves = [];
 
-        public ImmutableArray<string> Extensions { get; } = [extension];
+        public Result<byte[]> Write(SaveData data)
+        {
+            _saves.Add(data);
 
-        public Task<Result<T>> ImportAsync(
-            AssetFile file,
-            IProgress<LoadProgress>? progress,
-            CancellationToken cancel
-        ) => Task.FromResult(Result.Success(asset));
+            return Result.Success<byte[]>([(byte)(_saves.Count - 1)]);
+        }
+
+        public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => Result.Success(_saves[bytes[0]]);
     }
 }

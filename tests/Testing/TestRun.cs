@@ -6,6 +6,7 @@ using Magic.Media.Pipeline;
 using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
+using Magic.Worlds;
 
 namespace Magic.Testing;
 
@@ -135,6 +136,9 @@ public sealed class TestRun : Disposable
                 throw new TimeoutException($"What the test waits for did not come in {FrameLimit} frames.");
 
             Pump();
+
+            // As the host does when a frame starts, so that a load of the world goes on.
+            Get<World>().Pump();
             Update(NextFrame());
             spin.SpinOnce();
         }
