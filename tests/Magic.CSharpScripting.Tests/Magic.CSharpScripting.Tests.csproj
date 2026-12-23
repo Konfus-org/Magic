@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tests of the CSharpScripting gem: one class each. -->
+  <PropertyGroup>
+    <RootNamespace>Magic.CSharpScripting.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MagicRoot)src/Gems/CSharpScripting/CSharpScripting.csproj" />
+    <!-- The ECS of the world that the systems run over. -->
+    <ProjectReference Include="$(MagicRoot)src/Gems/ArchEcs/ArchEcs.csproj" />
+    <ProjectReference Include="$(MagicRoot)tests/Magic.Testing/Magic.Testing.csproj" />
+  </ItemGroup>
+</Project>
