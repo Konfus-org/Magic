@@ -97,7 +97,20 @@ skill, write a plan, and get the user's yes before the first edit.
 > redundancies or inconsistencies.
 > /simplify /cleanup
 
+The user added this after the first message:
+
+> I would also like that tests do not need to prefix magic in their folder name, its obvious, tests should mirror
+> the folder structure of the src, tests for a thing going in the associated mirrored place.
+
 Points for the plan:
+
+- **Test layout.** Today the test projects are `tests/Magic.Core.Tests`, `tests/Magic.ScriptStreamer.Tests`,
+  `tests/Magic.CSharpScripting.Tests` and `tests/Magic.Testing`, and the tests of the host are in
+  `tests/Magic.Core.Tests/Host`. The user wants `tests/` to mirror `src/` with no `Magic.` prefix, for example
+  `tests/Core`, `tests/Host` and `tests/Gems/ScriptStreamer`. The move changes `src/Magic.slnx`, each
+  `InternalsVisibleTo`, `docs/TESTS.md` ("Test projects") and the validation scripts if they name a test folder. Ask
+  the user if the assembly names keep `Magic.` (the `InternalsVisibleTo` names use them). Do this move before the
+  open test slices, so the new tests go to the right place.
 
 - **Order.** The asset pipeline has tests from T2: `AssetsTests`, `AssetLoadsTests`, `AssetDatabaseTests`,
   `AssetIndexTests`, `AssetDirectoryTests`. A merge of `Assets`, `AssetDatabase` and `AssetLoads` changes or removes
