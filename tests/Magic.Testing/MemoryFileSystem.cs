@@ -182,6 +182,17 @@ public sealed class MemoryFileSystem : IFileSystem
         return Result.Success();
     }
 
+    /// <summary>
+    /// Writes a file of bytes, such as compiled code, with no task to wait for.
+    /// </summary>
+    public void Write(string path, byte[] bytes)
+    {
+        lock (_lock)
+        {
+            _files[Normalize(path)] = new Entry(path, bytes, NextTicks());
+        }
+    }
+
     /// <inheritdoc/>
     public Task<Result> WriteAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
     {
@@ -261,14 +272,6 @@ public sealed class MemoryFileSystem : IFileSystem
         lock (_lock)
         {
             return _files.TryGetValue(Normalize(path), out Entry entry) ? entry : null;
-        }
-    }
-
-    private void Write(string path, byte[] bytes)
-    {
-        lock (_lock)
-        {
-            _files[Normalize(path)] = new Entry(path, bytes, NextTicks());
         }
     }
 
