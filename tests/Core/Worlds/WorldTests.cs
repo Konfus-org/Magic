@@ -45,6 +45,7 @@ public sealed class WorldTests
         using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(1))));
         Open(run);
         AssetHandle<Domain> field = run.WriteAsset<Domain>("Field.domain", 3, string.Empty);
+        run.TakeAssetChanges();
 
         Open(run, field);
 
@@ -241,6 +242,7 @@ public sealed class WorldTests
         );
         run.WriteAsset<Prefab>("Tree.prefab", 1, string.Empty);
         run.WriteAsset<Domain>("Yard.domain", 2, string.Empty);
+        run.TakeAssetChanges();
 
         return run;
     }

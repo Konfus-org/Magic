@@ -145,6 +145,21 @@ public sealed class TestRun : Disposable
     }
 
     /// <summary>
+    /// Runs the frames in which the world takes the changes of the assets that the test wrote.
+    /// </summary>
+    /// <remarks>
+    /// The world opens a domain again when a file that it places changes. Call this method after the last
+    /// <see cref="WriteAsset{T}(string, ulong, string)"/> and before the world opens a domain, so that the first files
+    /// of the test are not a change of that domain.
+    /// </remarks>
+    public void TakeAssetChanges()
+    {
+        // One frame takes the events, and the world reads them when the next frame starts.
+        int frames = 0;
+        UpdateUntil(() => frames++ == 2);
+    }
+
+    /// <summary>
     /// Runs the hooks of the fixed step of the gems.
     /// </summary>
     public void FixedUpdate(in Frame frame) => _gems.FixedUpdate(frame);

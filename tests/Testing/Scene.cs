@@ -35,11 +35,13 @@ public static class Scene
             ));
 
     /// <summary>
-    /// Writes the files of the tree and the yard into the project of the run.
+    /// Writes the files of the tree and the yard into the project of the run, and runs the frames in which the world
+    /// takes them.
     /// </summary>
     public static void Write(TestRun run)
     {
         run.WriteAsset<Prefab>("Tree.prefab", TreeId, string.Empty);
         run.WriteAsset<Domain>("Yard.domain", YardId, string.Empty);
+        run.TakeAssetChanges();
     }
 }
