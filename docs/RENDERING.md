@@ -136,7 +136,8 @@ Each gem registers the debug views of its own data with Core's `DebugViews`, eac
 `query DebugViews.All` lists them. `set DebugViews.Shown <key>` shows one in place of the picture, and `Final` shows
 the finished frame.
 
-- Each view has a summary, which `query DebugViews.All` gives. The debug UI names the view while it shows.
+- Each view has a summary, which `query DebugViews.All` gives. The gem of the debug lines names the view while it
+  shows ([DebugTools](DEBUGGING.md#debugtools)).
 - A step does work for its own views only while one shows.
 - A Data view shows as it is. A Light view goes through the temporal gem and the post effects as the picture does.
 

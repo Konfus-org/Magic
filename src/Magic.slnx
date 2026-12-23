@@ -15,6 +15,7 @@
     <Project Path="Gems/ArchEcs/ArchEcs.csproj" />
     <Project Path="Gems/AssetWatcher/AssetWatcher.csproj" />
     <Project Path="Gems/AssimpModelImporter/AssimpModelImporter.csproj" />
+    <Project Path="Gems/DebugTools/DebugTools.csproj" />
     <Project Path="Gems/DomainImporter/DomainImporter.csproj" />
     <Project Path="Gems/PrefabImporter/PrefabImporter.csproj" />
     <Project Path="Gems/SaveFiles/SaveFiles.csproj" />
