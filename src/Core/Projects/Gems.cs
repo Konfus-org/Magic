@@ -269,9 +269,9 @@ internal sealed class Gems : Disposable
                     Track(register(services, settings));
                 }
 
-                gem.Updates = [.. given.Updates.Select(hook => hook(services))];
-                gem.FixedUpdates = [.. given.FixedUpdates.Select(hook => hook(services))];
-                gem.LateUpdates = [.. given.LateUpdates.Select(hook => hook(services))];
+                gem.Hooks = given
+                    .Hooks.GroupBy(static hook => hook.Kind, hook => hook.Make(services))
+                    .ToDictionary(static kind => kind.Key, static kind => kind.ToImmutableArray());
                 gem.Steps = [.. given.Steps.Select(step => step(services))];
                 foreach (Func<Services, DebugView> view in given.DebugViews)
                 {
@@ -382,18 +382,7 @@ internal sealed class Gems : Disposable
     )]
     private static void RunHook(Metrics.Hook hook, in Frame frame, LoadedGem gem)
     {
-        ImmutableArray<FrameHook> hooks = hook switch
-        {
-            Metrics.Hook.Update => gem.Updates,
-            Metrics.Hook.FixedUpdate => gem.FixedUpdates,
-            Metrics.Hook.LateUpdate => gem.LateUpdates,
-            Metrics.Hook.Render or _ => throw new ArgumentOutOfRangeException(
-                nameof(hook),
-                hook,
-                "There is no such hook."
-            ),
-        };
-        if (gem.HasFailed || hooks.IsEmpty)
+        if (gem.HasFailed || !gem.Hooks.TryGetValue(hook, out ImmutableArray<FrameHook> hooks))
             return;
 
         long start = Metrics.HookDurations.Start();
@@ -434,12 +423,8 @@ internal sealed class Gems : Disposable
 
         public GemDescription Given => registered.Given;
 
-        // What it runs each frame, in the order of its calls.
-        public ImmutableArray<FrameHook> Updates { get; set; } = [];
-
-        public ImmutableArray<FrameHook> FixedUpdates { get; set; } = [];
-
-        public ImmutableArray<FrameHook> LateUpdates { get; set; } = [];
+        // What it runs each frame, by the kind of hook, each kind in the order of its calls.
+        public Dictionary<Metrics.Hook, ImmutableArray<FrameHook>> Hooks { get; set; } = [];
 
         // The render steps that it registered.
         public ImmutableArray<RenderStep> Steps { get; set; } = [];

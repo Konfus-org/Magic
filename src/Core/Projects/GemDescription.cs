@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Magic.CommandLine;
+using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
@@ -58,11 +59,10 @@ public sealed class GemDescription
 
     internal List<ScriptClass> Scripts { get; } = [];
 
-    internal List<Func<Services, FrameHook>> Updates { get; } = [];
-
-    internal List<Func<Services, FrameHook>> FixedUpdates { get; } = [];
-
-    internal List<Func<Services, FrameHook>> LateUpdates { get; } = [];
+    /// <summary>
+    /// The frame hooks, each with its kind, in the order of the calls.
+    /// </summary>
+    internal List<(Metrics.Hook Kind, Func<Services, FrameHook> Make)> Hooks { get; } = [];
 
     internal List<Func<Services, RenderStep>> Steps { get; } = [];
 
@@ -96,7 +96,7 @@ public sealed class GemDescription
     /// </remarks>
     public GemDescription Update(Func<Services, FrameHook> hook)
     {
-        Updates.Add(hook);
+        Hooks.Add((Metrics.Hook.Update, hook));
 
         return this;
     }
@@ -116,7 +116,7 @@ public sealed class GemDescription
     /// </remarks>
     public GemDescription FixedUpdate(Func<Services, FrameHook> hook)
     {
-        FixedUpdates.Add(hook);
+        Hooks.Add((Metrics.Hook.FixedUpdate, hook));
 
         return this;
     }
@@ -133,7 +133,7 @@ public sealed class GemDescription
     /// </summary>
     public GemDescription LateUpdate(Func<Services, FrameHook> hook)
     {
-        LateUpdates.Add(hook);
+        Hooks.Add((Metrics.Hook.LateUpdate, hook));
 
         return this;
     }
