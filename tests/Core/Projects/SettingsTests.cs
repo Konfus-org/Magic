@@ -135,6 +135,92 @@ public sealed partial class SettingsTests
         Assert.False(opened.IsWireframe);
     }
 
+    [Fact]
+    public async Task AValueSetBackToItsDefaultIsNoLongerSaved()
+    {
+        MemoryFileSystem files = new();
+        using App app = new() { Project = CreateProject() };
+        Settings saving = new(app, files);
+        using Subscription registered = saving.Register(Draw, "Rendering").Registered;
+        Assert.True(Set(saving, "Rendering.Resolution", "1280", "720").Ok);
+        Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
+        Assert.True(saving.Find("Rendering.Resolution")?.Reset().Ok);
+        Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
+
+        Settings opening = new(app, files);
+
+        (DrawSettings opened, Subscription registeredAgain) = opening.Register(Draw, "Rendering");
+        using Subscription _ = registeredAgain;
+        Assert.Equal(new Size(1920, 1080), opened.Resolution);
+    }
+
+    [Fact]
+    public async Task SaveFailsWithNoProject()
+    {
+        using App app = new();
+        Settings settings = new(app, new MemoryFileSystem());
+
+        Result saved = await settings.SaveAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(saved.Ok);
+    }
+
+    [Fact]
+    public void ResetGivesAPropertyItsDefault()
+    {
+        using App app = new();
+        Settings settings = new(app, new MemoryFileSystem());
+        (DrawSettings made, Subscription registered) = settings.Register(Draw, "Rendering");
+        using Subscription _ = registered;
+        Assert.True(Set(settings, "Rendering.Resolution", "1280", "720").Ok);
+
+        Result reset = settings.Find("Rendering.Resolution")?.Reset() ?? Result.Failure("no such setting.");
+
+        Assert.True(reset.Ok);
+        Assert.Equal(new Size(1920, 1080), made.Resolution);
+    }
+
+    [Fact]
+    public void FindTakesAKeyInAnyCase()
+    {
+        using App app = new();
+        Settings settings = new(app, new MemoryFileSystem());
+        using Subscription registered = settings.Register(Draw, "Rendering").Registered;
+
+        SettingProperty? found = settings.Find("rendering.resolution");
+
+        Assert.NotNull(found);
+    }
+
+    [Fact]
+    public void TheSettingsOfAGemThatEndedAreNotFound()
+    {
+        using App app = new();
+        Settings settings = new(app, new MemoryFileSystem());
+        Subscription registered = settings.Register(Draw, "Rendering").Registered;
+
+        registered.Dispose();
+
+        Assert.Null(settings.Find("Rendering.Resolution"));
+    }
+
+    [Fact]
+    public void ASettingThatAnotherPartHasIsNotRegisteredAgain()
+    {
+        using App app = new();
+        Settings settings = new(app, new MemoryFileSystem());
+        using Subscription first = settings.Register(Draw, "Rendering").Registered;
+        (WindowSettings second, Subscription registered) = settings.Register(
+            SettingsTestsJson.Default.WindowSettings,
+            "Rendering"
+        );
+        using Subscription _ = registered;
+
+        Assert.True(Set(settings, "Rendering.Resolution", "1280", "720").Ok);
+
+        Assert.Equal(new Size(640, 480), second.Resolution);
+    }
+
     /// <summary>
     /// A project, which the saved settings need: they are kept for one project.
     /// </summary>
@@ -162,6 +248,14 @@ public sealed partial class SettingsTests
     }
 
     /// <summary>
+    /// The settings of another part, with a key that <see cref="DrawSettings"/> has too.
+    /// </summary>
+    private sealed class WindowSettings
+    {
+        public Size Resolution { get; set; } = new(640, 480);
+    }
+
+    /// <summary>
     /// A part that its gem makes, with a value that only the gem sets.
     /// </summary>
     private sealed class Clock(int hour)
@@ -172,5 +266,6 @@ public sealed partial class SettingsTests
     [JsonSourceGenerationOptions(IncludeFields = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
     [JsonSerializable(typeof(DrawSettings))]
     [JsonSerializable(typeof(Clock))]
+    [JsonSerializable(typeof(WindowSettings))]
     private sealed partial class SettingsTestsJson : JsonSerializerContext;
 }

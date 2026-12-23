@@ -1,0 +1,85 @@
+using Magic.Graphics.Output;
+using Magic.Utils;
+using Xunit;
+
+namespace Magic.Tests.Graphics.Output;
+
+/// <summary>
+/// The debug views that the gems register, and the one that is shown: a registered view by its key, or the final
+/// picture.
+/// </summary>
+public sealed class DebugViewsTests
+{
+    [Fact]
+    public void ARegisteredViewIsShownByItsKey()
+    {
+        DebugViews views = new();
+        DebugView depth = new("Tests", "Depth", "The depth of the output");
+        using Subscription registered = views.Register(depth);
+
+        views.Shown = depth.Key;
+
+        Assert.Equal(depth, views.ShownView);
+    }
+
+    [Fact]
+    public void AKeyThatNoViewHasKeepsWhatIsShown()
+    {
+        DebugViews views = new();
+        DebugView depth = new("Tests", "Depth", "The depth of the output");
+        using Subscription registered = views.Register(depth);
+        views.Shown = depth.Key;
+
+        views.Shown = "Tests.Absent";
+
+        Assert.Equal(depth.Key, views.Shown);
+    }
+
+    [Fact]
+    public void TheFinalPictureShowsNoView()
+    {
+        DebugViews views = new();
+        DebugView depth = new("Tests", "Depth", "The depth of the output");
+        using Subscription registered = views.Register(depth);
+        views.Shown = depth.Key;
+
+        views.Shown = DebugViews.Final;
+
+        Assert.Null(views.ShownView);
+    }
+
+    [Fact]
+    public void ASecondViewWithTheSameKeyIsRefused()
+    {
+        DebugViews views = new();
+        using Subscription registered = views.Register(new DebugView("Tests", "Depth", "The depth of the output"));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            views.Register(new DebugView("Tests", "Depth", "Another view of the depth"))
+        );
+    }
+
+    [Fact]
+    public void AViewThatItsGemTakesAwayIsNotListed()
+    {
+        DebugViews views = new();
+        Subscription registered = views.Register(new DebugView("Tests", "Depth", "The depth of the output"));
+
+        registered.Dispose();
+
+        Assert.Empty(views.All);
+    }
+
+    [Fact]
+    public void TheFinalPictureIsShownWhenTheShownViewIsTakenAway()
+    {
+        DebugViews views = new();
+        DebugView depth = new("Tests", "Depth", "The depth of the output");
+        Subscription registered = views.Register(depth);
+        views.Shown = depth.Key;
+
+        registered.Dispose();
+
+        Assert.Equal(DebugViews.Final, views.Shown);
+    }
+}

@@ -64,6 +64,7 @@
     <Project Path="../tests/Core/Core.Tests.csproj" />
     <Project Path="../tests/Gems/CSharpScripting/CSharpScripting.Tests.csproj" />
     <Project Path="../tests/Gems/ScriptStreamer/ScriptStreamer.Tests.csproj" />
+    <Project Path="../tests/Host/Host.Tests.csproj" />
     <Project Path="../tests/Testing/Testing.csproj" />
   </Folder>
   <Folder Name="/Samples/">
