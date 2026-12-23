@@ -1,8 +1,12 @@
+using System.Buffers;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
+using System.Text;
 using Magic.Events;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Projects;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
@@ -10,38 +14,398 @@ using Xunit;
 namespace Magic.Tests.Media;
 
 /// <summary>
-/// An asset whose file comes after it was asked for.
+/// The assets of a run: how a file loads, how a change on disk makes an asset again, what a change does to the
+/// assets that depend on it, and what ends with the run.
 /// </summary>
+/// <remarks>
+/// Each test has its own asset types, a note and a page, with importers that count their imports. The files are in a
+/// file system in memory.
+/// </remarks>
 public sealed class AssetsTests
 {
     [Fact]
+    public async Task ALoadGivesTheAssetOfTheFile()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+
+        Result<Note> loaded = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("ink", loaded.Value?.Text);
+    }
+
+    [Fact]
+    public async Task ASecondLoadOfAHeldAssetGivesTheSameAsset()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        Result<Note> first = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        Result<Note> second = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        Assert.Same(first.Value, second.Value);
+    }
+
+    [Fact]
+    public async Task TwoLoadsAtTheSameTimeImportTheFileOneTime()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+
+        Result<Note>[] loaded = await Task.WhenAll(
+            library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken),
+            library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(1, library.Notes.Count);
+        GC.KeepAlive(loaded);
+    }
+
+    [Fact]
+    public async Task ALoadFailsWhenTheImporterFails()
+    {
+        using Library library = new();
+        library.Notes.Fails = true;
+        AssetHandle<Note> note = library.Write<Note>("Torn.note", 1, "ink");
+
+        Result<Note> loaded = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        Assert.False(loaded.Ok);
+    }
+
+    [Fact]
+    public async Task ALoadFailsWhenTheImporterThrows()
+    {
+        using Library library = new();
+        library.Notes.Throws = true;
+        AssetHandle<Note> note = library.Write<Note>("Torn.note", 1, "ink");
+
+        Result<Note> loaded = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        Assert.False(loaded.Ok);
+    }
+
+    [Fact]
+    public async Task ALoadFailsForAFileOfAnotherType()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+
+        Result<Page> loaded = await library.Assets.LoadAsync(
+            new AssetHandle<Page>(note.Id),
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(loaded.Ok);
+    }
+
+    [Fact]
+    public async Task ALoadFailsWhenNoImporterReadsTheFile()
+    {
+        using Library library = new();
+        AssetHandle<Page> page = library.Write<Page>("First.page", 1, "paper");
+
+        Result<Page> loaded = await library.Assets.LoadAsync(page, null, TestContext.Current.CancellationToken);
+
+        Assert.False(loaded.Ok);
+    }
+
+    [Fact]
+    public async Task ALoadOfTheNoneHandleFails()
+    {
+        using Library library = new();
+
+        Result<Note> loaded = await library.Assets.LoadAsync(
+            AssetHandle<Note>.None,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(loaded.Ok);
+    }
+
+    [Fact]
+    public void FindGivesTheHandleOfTheAssetAtAPath()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+
+        AssetHandle<Note> found = library.Assets.Find<Note>("Tests/First.note");
+
+        Assert.Equal(note, found);
+    }
+
+    [Fact]
+    public async Task AChangedFileMakesItsHeldAssetAgain()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
+        Result<Note> held = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+        library.Write<Note>("First.note", 1, "after");
+
+        Result<Note> loaded = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("after", loaded.Value?.Text);
+        GC.KeepAlive(held);
+    }
+
+    [Fact]
+    public async Task AChangedFilePublishesTheChangeOfItsAsset()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
+        Result<Note> held = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+        _ = TakeChanged(library.Events);
+
+        library.Write<Note>("First.note", 1, "after");
+
+        Assert.Contains(TakeChanged(library.Events), changed => changed.Id == note.Id);
+        GC.KeepAlive(held);
+    }
+
+    [Fact]
+    public async Task AFailedReloadKeepsTheAssetThatLoadedBefore()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
+        Result<Note> held = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+        library.Notes.Fails = true;
+        library.Write<Note>("First.note", 1, "after");
+
+        Result<Note> loaded = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        Assert.Same(held.Value, loaded.Value);
+    }
+
+    [Fact]
+    public async Task AnAssetMadeFromAChangedAssetIsMadeAgain()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
+        PageFile pages = new(library.Assets, note, isMadeFromNote: true);
+        using Subscription registered = library.Assets.RegisterImporter(pages);
+        AssetHandle<Page> page = library.Write<Page>("First.page", 2, "paper");
+        Result<Page> held = await library.Assets.LoadAsync(page, null, TestContext.Current.CancellationToken);
+        library.Write<Note>("First.note", 1, "after");
+
+        Result<Page> loaded = await library.Assets.LoadAsync(page, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("after", loaded.Value?.Text);
+        GC.KeepAlive(held);
+    }
+
+    [Fact]
+    public async Task AnAssetThatRefersToAChangedAssetIsNotMadeAgain()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
+        PageFile pages = new(library.Assets, note, isMadeFromNote: false);
+        using Subscription registered = library.Assets.RegisterImporter(pages);
+        AssetHandle<Page> page = library.Write<Page>("First.page", 2, "paper");
+        Result<Page> held = await library.Assets.LoadAsync(page, null, TestContext.Current.CancellationToken);
+        library.Write<Note>("First.note", 1, "after");
+
+        Result<Page> loaded = await library.Assets.LoadAsync(page, null, TestContext.Current.CancellationToken);
+
+        Assert.Same(held.Value, loaded.Value);
+    }
+
+    [Fact]
+    public async Task GetDependenciesGivesTheAssetsThatAnAssetRefersTo()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        PageFile pages = new(library.Assets, note, isMadeFromNote: false);
+        using Subscription registered = library.Assets.RegisterImporter(pages);
+        AssetHandle<Page> page = library.Write<Page>("First.page", 2, "paper");
+        Result<Page> held = await library.Assets.LoadAsync(page, null, TestContext.Current.CancellationToken);
+
+        IReadOnlySet<ulong> dependencies = library.Assets.GetDependencies(page.Id);
+
+        Assert.Contains(note.Id, dependencies);
+        GC.KeepAlive(held);
+    }
+
+    [Fact]
+    public async Task AnAssetThatLoadsItselfAsItIsMadeFails()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        SelfPageFile pages = new(library.Assets);
+        using Subscription registered = library.Assets.RegisterImporter(pages);
+        AssetHandle<Page> page = library.Write<Page>("First.page", 2, "paper");
+
+        Result<Page> loaded = await library.Assets.LoadAsync(page, null, TestContext.Current.CancellationToken);
+
+        Assert.False(loaded.Ok);
+        GC.KeepAlive(note);
+    }
+
+    [Fact]
+    public async Task AnAssetThatNothingHoldsIsImportedAgainAtTheNextLoad()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        await LoadAndLetGoAsync(library.Assets, note);
+        await CollectAsync();
+
+        Result<Note> loaded = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, library.Notes.Count);
+        GC.KeepAlive(loaded);
+    }
+
+    [Fact]
+    public async Task AChangedFileDoesNotImportAnAssetThatNothingHolds()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
+        await LoadAndLetGoAsync(library.Assets, note);
+        await CollectAsync();
+
+        library.Write<Note>("First.note", 1, "after");
+
+        Assert.False(library.Assets.HasLoadsInFlight);
+        Assert.Equal(1, library.Notes.Count);
+    }
+
+    [Fact]
+    public async Task ADeletedFileFailsTheLoadOfItsAsset()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        Result<Note> held = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+        library.Delete("First.note");
+
+        Result<Note> loaded = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        Assert.False(loaded.Ok);
+        GC.KeepAlive(held);
+    }
+
+    [Fact]
     public async Task AnIdNoFileHadIsReloadedOnceAFileWithItIsAdded()
     {
-        MemoryFileSystem files = new();
-        const string Directory = "Project";
-        using App app = new();
-        EventCoordinator events = new();
-        using Assets assets = new(files, new BuildCache(files, app), events, app);
-        using Subscription shaderFiles = assets.RegisterImporter(new ShaderFile());
-        files.CreateDirectory(IFileSystem.Combine(Directory, "Shaders"));
-        assets.AddDirectory(Directory, "Tests");
-        AssetHandle<Shader> missing = new(0x5EED_0000_0000_0001);
-        Result<Shader> failed = await assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
+        using Library library = new();
+        AssetHandle<Note> missing = new(7);
+        Result<Note> failed = await library.Assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
+        _ = TakeChanged(library.Events);
 
-        files.Write(IFileSystem.Combine(Directory, "Shaders", "Added.slang"), "// added");
-        files.Write(
-            IFileSystem.Combine(Directory, "Shaders", "Added.slang.meta"),
-            $$"""{ "id": {{missing.Id}}, "type": "Shader" }"""
-        );
-        ImmutableArray<AssetDirectory> directories = assets.Database.Directories;
-        HashSet<string> touched = ["Tests/Shaders/Added.slang"];
-        assets.Reindex(directories, touched);
-
-        Result<Shader> loaded = await assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
+        library.Write<Note>("Added.note", missing.Id, "added");
 
         Assert.False(failed.Ok);
-        Assert.Contains(TakeChanged(events), changed => changed.Id == missing.Id);
-        Assert.Equal("// added", loaded.Value?.Text);
+        Assert.Contains(TakeChanged(library.Events), changed => changed.Id == missing.Id);
+    }
+
+    [Fact]
+    public async Task HasLoadsInFlightIsTrueWhileAnImportRuns()
+    {
+        using Library library = new();
+        library.Notes.Held = new TaskCompletionSource();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        Task<Result<Note>> load = library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        bool isLoading = library.Assets.HasLoadsInFlight;
+
+        library.Notes.Held.SetResult();
+        Result<Note> loaded = await load.ConfigureAwait(true);
+        Assert.True(isLoading);
+        GC.KeepAlive(loaded);
+    }
+
+    [Fact]
+    public async Task HasLoadsInFlightIsFalseOnceTheAssetLoaded()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        Result<Note> loaded = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        bool isLoading = library.Assets.HasLoadsInFlight;
+
+        Assert.False(isLoading);
+        GC.KeepAlive(loaded);
+    }
+
+    [Fact]
+    public async Task ALoadInProgressIsCancelledWhenTheAssetsEnd()
+    {
+        Library library = new();
+        library.Notes.Held = new TaskCompletionSource();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        Task<Result<Note>> load = library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        library.Dispose();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => load);
+        library.Notes.Held.SetResult();
+    }
+
+    [Fact]
+    public async Task AGeneratedAssetIsWhatItsGeneratorMakesOfItsSource()
+    {
+        using Library library = new();
+        using Subscription registered = library.Assets.RegisterGenerator(new Lengths());
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        AssetHandle<Length> length = library.Assets.GetGenerated<Note, Length>(note);
+
+        Result<Length> loaded = await library.Assets.LoadAsync(length, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, loaded.Value?.Count);
+    }
+
+    [Fact]
+    public async Task AGeneratedAssetIsMadeAgainWhenItsSourceChanges()
+    {
+        using Library library = new();
+        using Subscription registered = library.Assets.RegisterGenerator(new Lengths());
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        AssetHandle<Length> length = library.Assets.GetGenerated<Note, Length>(note);
+        Result<Length> held = await library.Assets.LoadAsync(length, null, TestContext.Current.CancellationToken);
+        library.Write<Note>("First.note", 1, "more ink");
+
+        Result<Length> loaded = await library.Assets.LoadAsync(length, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(8, loaded.Value?.Count);
+        GC.KeepAlive(held);
+    }
+
+    [Fact]
+    public async Task AGeneratedAssetComesFromTheCacheInTheNextRun()
+    {
+        MemoryFileSystem files = new();
+        Library first = new(files);
+        using Subscription registered = first.Assets.RegisterGenerator(new Lengths());
+        AssetHandle<Note> note = first.Write<Note>("First.note", 1, "ink");
+        _ = await first.Assets.LoadAsync(
+            first.Assets.GetGenerated<Note, Length>(note),
+            null,
+            TestContext.Current.CancellationToken
+        );
+        first.Dispose();
+        using Library second = new(files);
+        Lengths lengths = new();
+        using Subscription registeredAgain = second.Assets.RegisterGenerator(lengths);
+
+        Result<Length> loaded = await second.Assets.LoadAsync(
+            second.Assets.GetGenerated<Note, Length>(note),
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(3, loaded.Value?.Count);
+        Assert.Equal(0, lengths.Count);
+    }
+
+    [Fact]
+    public void GetGeneratedGivesNoneWhenNoGeneratorMakesTheType()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+
+        AssetHandle<Length> length = library.Assets.GetGenerated<Note, Length>(note);
+
+        Assert.Equal(AssetHandle<Length>.None, length);
     }
 
     /// <summary>
@@ -52,5 +416,248 @@ public sealed class AssetsTests
         events.Take();
 
         return events.GetTaken<AssetChanged>().ToArray();
+    }
+
+    /// <summary>
+    /// Loads the asset and keeps nothing of it. It is a method of its own, so that the caller holds no reference to
+    /// the asset when it returns.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task LoadAndLetGoAsync(Assets assets, AssetHandle<Note> note) =>
+        _ = await assets.LoadAsync(note, null, TestContext.Current.CancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Collects each object that nothing holds. It continues on a new stack first: the stack that completed a load
+    /// can still hold what the load made.
+    /// </summary>
+    private static async Task CollectAsync()
+    {
+        await Task.Yield();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+    }
+
+    /// <summary>
+    /// The assets over one folder of a file system in memory, with the note, page and length types and the importer
+    /// of the notes.
+    /// </summary>
+    private sealed class Library : Disposable
+    {
+        private const string Folder = "Project";
+
+        private readonly MemoryFileSystem _files;
+
+        private readonly App _app;
+
+        public Library()
+            : this(new MemoryFileSystem()) { }
+
+        public Library(MemoryFileSystem files)
+        {
+            _files = files;
+            // The build cache keeps what a generator makes for one project.
+            _app = new App
+            {
+                Project = new Project
+                {
+                    Name = "Tests",
+                    Gems = [],
+                    Path = "Tests.magic",
+                },
+            };
+            Track(_app);
+
+            // A new project ends the run that was. The next run starts here, as the host starts it.
+            _app.Start();
+            files.CreateDirectory(Folder);
+            Assets = new Assets(files, new BuildCache(files, _app), Events, _app);
+            Track(Assets);
+            Track(
+                Assets.AddTypes(
+                    "Tests",
+                    [
+                        static assets => assets.CreateType<Note>(),
+                        static assets => assets.CreateType<Page>(),
+                        static assets => assets.CreateType<Length>(),
+                    ]
+                )
+            );
+            Track(Assets.RegisterImporter(Notes));
+            Assets.AddDirectory(Folder, "Tests");
+        }
+
+        public EventCoordinator Events { get; } = new();
+
+        public NoteFile Notes { get; } = new();
+
+        public Assets Assets { get; }
+
+        /// <summary>
+        /// Writes the file and its sidecar, and tells the assets that the file changed.
+        /// </summary>
+        public AssetHandle<T> Write<T>(string name, ulong id, string text)
+            where T : IAsset<T>
+        {
+            string file = IFileSystem.Combine(Folder, name);
+            _files.Write(file, text);
+            _files.Write(file + ".meta", $$"""{ "id": {{id}}, "type": "{{typeof(T).Name}}" }""");
+            Assets.Reload([file]);
+
+            return new AssetHandle<T>(id);
+        }
+
+        /// <summary>
+        /// Deletes the file and its sidecar, and tells the assets that the file changed.
+        /// </summary>
+        public void Delete(string name)
+        {
+            string file = IFileSystem.Combine(Folder, name);
+            _files.Delete(file);
+            _files.Delete(file + ".meta");
+            Assets.Reload([file]);
+        }
+    }
+
+    /// <summary>
+    /// Text in a file.
+    /// </summary>
+    private sealed class Note(string text) : IAsset<Note>
+    {
+        public string Text => text;
+    }
+
+    /// <summary>
+    /// Text that an import takes from a note.
+    /// </summary>
+    private sealed class Page(string text) : IAsset<Page>
+    {
+        public string Text => text;
+    }
+
+    /// <summary>
+    /// How many characters a note has, which a generator makes.
+    /// </summary>
+    private sealed class Length(int count) : IAsset<Length>
+    {
+        public int Count => count;
+    }
+
+    /// <summary>
+    /// Reads a note, and counts the imports. A test can make it fail, throw, or wait.
+    /// </summary>
+    private sealed class NoteFile : IAssetImporter<Note>
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        public bool Fails { get; set; }
+
+        public bool Throws { get; set; }
+
+        /// <summary>
+        /// When set, each import waits until it completes.
+        /// </summary>
+        public TaskCompletionSource? Held { get; set; }
+
+        public int Version => 1;
+
+        public ImmutableArray<string> Extensions => [".note"];
+
+        public async Task<Result<Note>> ImportAsync(
+            AssetFile file,
+            IProgress<LoadProgress>? progress,
+            CancellationToken cancel
+        )
+        {
+            Interlocked.Increment(ref _count);
+            if (Held is { } held)
+                await held.Task.ConfigureAwait(false);
+
+            if (Throws)
+                throw new FormatException("The note cannot be read.");
+
+            return Fails
+                ? Result.Failure("the note is torn.")
+                : Result.Success(new Note(Encoding.UTF8.GetString(file.Bytes.Span)));
+        }
+    }
+
+    /// <summary>
+    /// Makes a page with the text of a note. It loads the note as what the page is made from, or only records that
+    /// the page refers to it.
+    /// </summary>
+    private sealed class PageFile(Assets assets, AssetHandle<Note> note, bool isMadeFromNote) : IAssetImporter<Page>
+    {
+        public int Version => 1;
+
+        public ImmutableArray<string> Extensions => [".page"];
+
+        public async Task<Result<Page>> ImportAsync(
+            AssetFile file,
+            IProgress<LoadProgress>? progress,
+            CancellationToken cancel
+        )
+        {
+            if (!isMadeFromNote)
+            {
+                HandleRecord.Add(note.Id);
+
+                return Result.Success(new Page(string.Empty));
+            }
+
+            Result<Note> from = await assets.LoadAsync(note, file.Id, progress, cancel).ConfigureAwait(false);
+
+            return from.Ok ? Result.Success(new Page(from.Value.Text)) : Result.Failure(from.Error);
+        }
+    }
+
+    /// <summary>
+    /// Makes a page that loads itself as it is made.
+    /// </summary>
+    private sealed class SelfPageFile(Assets assets) : IAssetImporter<Page>
+    {
+        public int Version => 1;
+
+        public ImmutableArray<string> Extensions => [".page"];
+
+        public async Task<Result<Page>> ImportAsync(
+            AssetFile file,
+            IProgress<LoadProgress>? progress,
+            CancellationToken cancel
+        )
+        {
+            Result<Page> self = await assets
+                .LoadAsync(new AssetHandle<Page>(file.Id), file.Id, progress, cancel)
+                .ConfigureAwait(false);
+
+            return self.Ok ? Result.Success(new Page(self.Value.Text)) : Result.Failure(self.Error);
+        }
+    }
+
+    /// <summary>
+    /// Generates the length of a note, and counts what it generates.
+    /// </summary>
+    private sealed class Lengths : IAssetGenerator<Note, Length>
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        public string Tag => string.Empty;
+
+        public int Version => 1;
+
+        public Result<Length> Generate(Note source, string name)
+        {
+            Interlocked.Increment(ref _count);
+
+            return Result.Success(new Length(source.Text.Length));
+        }
+
+        public void Write(Length value, IBufferWriter<byte> bytes) => bytes.Write(BitConverter.GetBytes(value.Count));
+
+        public Result<Length> Read(ReadOnlySpan<byte> bytes) => Result.Success(new Length(BitConverter.ToInt32(bytes)));
     }
 }
