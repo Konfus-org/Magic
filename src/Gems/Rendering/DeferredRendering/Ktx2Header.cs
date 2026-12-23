@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using Magic.Utils;
 
-namespace Magic.Media.Pipeline;
+namespace Magic.DeferredRendering;
 
 /// <summary>
 /// The header of a <c>.ktx2</c> file without supercompression, and where the texels of its first level are (KTX File
@@ -15,7 +15,7 @@ namespace Magic.Media.Pipeline;
 /// <param name="FaceCount">6 for a cube map, otherwise 1.</param>
 /// <param name="LevelOffset">Where the first level starts in the file, in bytes.</param>
 /// <param name="LevelLength">The bytes of the first level: each layer, then each face, then z, y and x.</param>
-public readonly record struct Ktx2Header(
+internal readonly record struct Ktx2Header(
     uint Format,
     int Width,
     int Height,

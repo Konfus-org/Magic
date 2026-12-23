@@ -10,17 +10,7 @@ namespace Magic.Media.Pipeline;
 /// Its import settings: the record of the asset type's <see cref="IAsset{TSelf}.ImportSettings"/>, as its
 /// <c>.meta</c> sets it, or null for a type that takes none. Read it with <see cref="Import{TImport}"/>.
 /// </param>
-/// <param name="Version">
-/// A hash of the file, its <c>.meta</c> and the importer's <see cref="IAssetImporter{T}.Version"/>, which changes when
-/// any does: what a cache of work done on it is checked against.
-/// </param>
-public readonly record struct AssetFile(
-    ulong Id,
-    string Path,
-    ReadOnlyMemory<byte> Bytes,
-    object? Settings,
-    ulong Version
-)
+public readonly record struct AssetFile(ulong Id, string Path, ReadOnlyMemory<byte> Bytes, object? Settings)
 {
     /// <summary>
     /// The import settings of the file, as its <c>.meta</c> sets them.

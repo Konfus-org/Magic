@@ -111,9 +111,9 @@ internal sealed record AssetEntry
     public IProgress<LoadProgress>? Progress { get; init; }
 
     /// <summary>
-    /// The callers waiting for its load to land.
+    /// What the callers that wait for its load to land get; null when none waits.
     /// </summary>
-    public ImmutableArray<TaskCompletionSource<Made>> Waiting { get; init; } = [];
+    public TaskCompletionSource<Made>? Landing { get; init; }
 
     /// <summary>
     /// The ids of what it is made from: when one of them is made again, so is it.

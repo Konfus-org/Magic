@@ -209,7 +209,7 @@ public sealed class Assets : Disposable
             }
         }
 
-        return GetPaths(folder);
+        return Index.ByFolder.TryGetValue(folder, out ImmutableArray<string> paths) ? paths : [];
     }
 
     /// <summary>
@@ -357,31 +357,6 @@ public sealed class Assets : Disposable
             return Result.Failure(bytes.Error);
 
         return await _files.WriteAsync(file, bytes.Value, cancel).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// The paths of the assets directly in <paramref name="folder"/>, as <see cref="Find{T}"/> takes them.
-    /// </summary>
-    public ImmutableArray<string> GetPaths(string folder) =>
-        Index.ByFolder.TryGetValue(folder, out ImmutableArray<string> paths) ? paths : [];
-
-    /// <summary>
-    /// The paths of the assets in <paramref name="folder"/> and every folder under it, as <see cref="Find{T}"/>
-    /// takes them.
-    /// </summary>
-    public ImmutableArray<string> GetPathsUnder(string folder)
-    {
-        ImmutableArray<string>.Builder paths = ImmutableArray.CreateBuilder<string>();
-        foreach ((string indexed, ImmutableArray<string> files) in Index.ByFolder)
-        {
-            bool isUnder =
-                indexed.Equals(folder, StringComparison.OrdinalIgnoreCase)
-                || indexed.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
-            if (isUnder)
-                paths.AddRange(files);
-        }
-
-        return paths.ToImmutable();
     }
 
     /// <summary>
@@ -921,7 +896,7 @@ public sealed class Assets : Disposable
 
             long began = Metrics.AssetLoadDurations.Start();
             Result<T> result = await reader
-                .ImportAsync(new AssetFile(id, file.Path, bytes, import.Value, version), progress, cancel)
+                .ImportAsync(new AssetFile(id, file.Path, bytes, import.Value), progress, cancel)
                 .ConfigureAwait(false);
             RecordPhase(began, typeName, "import");
 
@@ -940,7 +915,7 @@ public sealed class Assets : Disposable
         List<TaskCompletionSource<Made>> waiting;
         lock (_gate)
         {
-            waiting = [.. Loads.Entries.Values.SelectMany(entry => entry.Waiting)];
+            waiting = [.. Loads.Entries.Values.Select(entry => entry.Landing).OfType<TaskCompletionSource<Made>>()];
         }
 
         foreach (TaskCompletionSource<Made> waiter in waiting)
@@ -1014,7 +989,9 @@ public sealed class Assets : Disposable
                 continue;
 
             Made gone = Fail($"{file.Path} is gone.");
-            told.AddRange(entry.Waiting.Select(waiter => (waiter, gone)));
+            if (entry.Landing is { } waiter)
+                told.Add((waiter, gone));
+
             unloaded.Add(file.Path);
             loads = loads with { Entries = loads.Entries.Remove(id) };
         }
@@ -1054,6 +1031,22 @@ public sealed class Assets : Disposable
         types.IsWaitingForGems
         && index.ById.TryGetValue(id, out IndexedFile? file)
         && types.FindImporter(type, file.Path) is null;
+
+    // The paths of the assets in folder and every folder under it, as Find takes them.
+    private ImmutableArray<string> GetPathsUnder(string folder)
+    {
+        ImmutableArray<string>.Builder paths = ImmutableArray.CreateBuilder<string>();
+        foreach ((string indexed, ImmutableArray<string> files) in Index.ByFolder)
+        {
+            bool isUnder =
+                indexed.Equals(folder, StringComparison.OrdinalIgnoreCase)
+                || indexed.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+            if (isUnder)
+                paths.AddRange(files);
+        }
+
+        return paths.ToImmutable();
+    }
 
     // Adds part, unless another part takes one of its files already, until the subscription is disposed. Each asset
     // that waited for an importer of its file starts.
@@ -1411,10 +1404,11 @@ public sealed class Assets : Disposable
             entry = null;
         }
 
-        TaskCompletionSource<Made> waiter = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<Made> waiter =
+            entry?.Landing ?? new TaskCompletionSource<Made>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (entry is not null)
         {
-            entry = entry with { Waiting = entry.Waiting.Add(waiter) };
+            entry = entry with { Landing = waiter };
 
             return (loads with { Entries = loads.Entries.SetItem(id, entry) }, waiter.Task);
         }
@@ -1426,7 +1420,7 @@ public sealed class Assets : Disposable
             Import = index.Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.Make : import,
             Stage = AssetStage.Wanted,
             Progress = progress,
-            Waiting = [waiter],
+            Landing = waiter,
         };
         loads = loads with { Entries = loads.Entries.SetItem(id, entry) };
 
@@ -1538,7 +1532,7 @@ public sealed class Assets : Disposable
             else
                 done = entry with { Current = null, Error = made.Value.Error };
 
-            done = done with { Stage = AssetStage.Loaded, Waiting = [] };
+            done = done with { Stage = AssetStage.Loaded, Landing = null };
             Loads = Loads with { Entries = Loads.Entries.SetItem(id, done) };
             if (made.Value.Ok)
                 Loads = Loads.AddHandles(id, made.Handles);
@@ -1550,9 +1544,6 @@ public sealed class Assets : Disposable
         // The waiters get what was made, held here, as the entry holds it only weakly; or what loaded before, a failed
         // reload's.
         Made outcome = made.Value.Ok ? made : done.GetOutcome() ?? made;
-        foreach (TaskCompletionSource<Made> waiter in entry.Waiting)
-        {
-            waiter.TrySetResult(outcome);
-        }
+        entry.Landing?.TrySetResult(outcome);
     }
 }
