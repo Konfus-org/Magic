@@ -10,9 +10,9 @@
     <!-- The host starts the run through Core's own members. -->
     <InternalsVisibleTo Include="Magic" />
     <!-- The tests drive the render steps' order directly. -->
-    <InternalsVisibleTo Include="Magic.Core.Tests" />
+    <InternalsVisibleTo Include="Core.Tests" />
     <!-- The test support makes Core's objects for the test of a gem, which cannot make them. -->
-    <InternalsVisibleTo Include="Magic.Testing" />
+    <InternalsVisibleTo Include="Testing" />
   </ItemGroup>
   <ItemGroup>
     <!-- Where Magic's own assets are in the source, so that a development run reads them there. Empty in a release. -->

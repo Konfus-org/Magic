@@ -16,6 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
-    <ProjectReference Include="$(MagicRoot)tests/Magic.Testing/Magic.Testing.csproj" />
+    <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
   </ItemGroup>
 </Project>

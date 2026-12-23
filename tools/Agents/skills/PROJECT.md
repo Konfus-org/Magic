@@ -104,7 +104,7 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../../../docs/TOOLS
 | Validate one step | `tools/Scripts/Validate.ps1 -Only Build`, `Test`, `Headless` or `Screenshot`, with `-Project` for one sample ([Tools](../../../docs/TOOLS.md#script-notes)) |
 | Run the app | `tools/Scripts/Run.ps1 -Project <project> -Headless -Commands 'wait loaded', <commands>, 'exit'`. It exits `2` at the first error |
 | Take a screenshot | `tools/Scripts/Screenshot.ps1 -Project <project> -Commands <commands>`. It runs a project until its world loads and prints the screenshot's path. Use `-Domains` to reach what the samples do not show |
-| Run one test project | `dotnet test --project tests/<Gem>.Tests/<Gem>.Tests.csproj` |
+| Run one test project | `dotnet test --project tests/Gems/<Gem>/<Gem>.Tests.csproj` |
 | Read a value while the app runs | The CLI command `query <setting>` |
 | Measure against the frame budget | `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>`, in a profiling turn ([Tools](../../../docs/TOOLS.md#framebudgetps1)) |
 | Take or release a profiling turn | `tools/Scripts/Profiling.ps1` (the [profiling skill](profiling/SKILL.md)) |

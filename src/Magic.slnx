@@ -61,10 +61,10 @@
     <File Path="../docs/TOOLS.md" />
   </Folder>
   <Folder Name="/Tests/">
-    <Project Path="../tests/Magic.Core.Tests/Magic.Core.Tests.csproj" />
-    <Project Path="../tests/Magic.CSharpScripting.Tests/Magic.CSharpScripting.Tests.csproj" />
-    <Project Path="../tests/Magic.ScriptStreamer.Tests/Magic.ScriptStreamer.Tests.csproj" />
-    <Project Path="../tests/Magic.Testing/Magic.Testing.csproj" />
+    <Project Path="../tests/Core/Core.Tests.csproj" />
+    <Project Path="../tests/Gems/CSharpScripting/CSharpScripting.Tests.csproj" />
+    <Project Path="../tests/Gems/ScriptStreamer/ScriptStreamer.Tests.csproj" />
+    <Project Path="../tests/Testing/Testing.csproj" />
   </Folder>
   <Folder Name="/Samples/">
     <File Path="../samples/Samples.magic" />

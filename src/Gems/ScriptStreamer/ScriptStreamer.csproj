@@ -10,7 +10,7 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Magic.ScriptStreamer.Tests" />
+    <InternalsVisibleTo Include="ScriptStreamer.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its World. -->

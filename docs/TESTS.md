@@ -7,14 +7,15 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 ## Run the tests
 
 - To run all the tests, run `tools/Scripts/Validate.ps1 -Only Test`. It runs them against the last build.
-- To run one test project, run `dotnet test --project tests/<Name>/<Name>.csproj`.
+- To run one test project, run `dotnet test --project <the csproj of the test project>`.
 
 ## Test projects
 
-- Each tested project has one xunit test project in `tests/`, with the name of the tested project and `.Tests`. The
-  test project of a gem is `Magic.<Gem>.Tests`.
+- `tests/` has the same folders as `src/`. Each tested project has one xunit test project, in the folder that its
+  own folder has in `src/`: `tests/Core` for Core, and `tests/Gems/<Gem>` for a gem. The name of the test project is
+  the name of that folder and `.Tests`.
 - A gem gets a test project only when it has types with behaviour.
-- `tests/Magic.Testing` holds what the test projects share, and no tests: the fakes of the edges that a test must not
+- `tests/Testing` holds what the test projects share, and no tests: the fakes of the edges that a test must not
   use, such as the disk and the GPU, and Core's objects for the test of a gem, which only Core can make.
 - A test project whose tests start a run of Magic runs its tests one at a time (`Serial.cs`). A run gives Core state
   for the whole process, so two runs at one time see the state of each other.
@@ -41,7 +42,7 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 - **One class, one file:** `FooTests.cs` tests `Foo`. Put the file in the test project and folder that match the source
   file.
 - **Nothing shared between files:** Test files do not share code. Write a fake as a small private class in its test
-  file. The one exception is `Magic.Testing`: a fake goes there when more than one test project needs it.
+  file. The one exception is `tests/Testing`: a fake goes there when more than one test project needs it.
 - **One behaviour:** A test checks one behaviour of one method or property. If the test name needs "and", make two
   tests.
 - **Arrange, act, assert:** A test has one arrange part, one act part and one assert part, in that order. Put a blank

@@ -15,7 +15,7 @@ namespace Magic.Tests.Graphics;
 /// </remarks>
 public sealed class RenderingTests
 {
-    private const string Gem = "Magic.Core.Tests";
+    private const string Gem = "Core.Tests";
 
     private static readonly Frame _frame = new()
     {
