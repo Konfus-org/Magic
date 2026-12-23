@@ -26,7 +26,7 @@ namespace Magic.Projects;
 /// made with its defaults, then the overrides. When a gem ends, its values go back into the table, so a gem made again
 /// after a restart runs with what it ran with. <see cref="SaveAsync"/> writes the table, less
 /// the properties that are not saved (<see cref="SettingProperty.IsSaved"/>), to <c>Settings.json</c> in the user's
-/// folder of the project (<see cref="Folders.GetUserProject"/>), and the next run reads it.
+/// folder of the project (<see cref="Folders.RelativeToUser"/>), and the next run reads it.
 /// </para>
 /// <para>
 /// A part that the gem makes itself, such as the window, is only listed: the gem names the type whose properties the
@@ -177,8 +177,7 @@ public sealed class Settings
         }
     }
 
-    private static string GetFile(Project project) =>
-        IFileSystem.Combine(Folders.GetUserProject(project), "Settings.json");
+    private static string GetFile(Project project) => Folders.RelativeToUser(project.Name, "Settings.json");
 
     // Lists the members of the contract that can be read, each under its key, and gives them their values.
     private Subscription Add(object part, object? defaults, JsonTypeInfo contract, string category)

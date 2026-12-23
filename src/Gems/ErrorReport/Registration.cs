@@ -1,5 +1,6 @@
 using Magic.Debugging;
 using Magic.Events;
+using Magic.FileLog;
 using Magic.Files;
 using Magic.Graphics.Output;
 using Magic.Input;
@@ -23,7 +24,8 @@ public static class Registration
                 services.Get<IFileSystem>(),
                 services.Get<EventCoordinator>(),
                 services.Get<DebugViews>(),
-                services.Find<IPlatform>()
+                services.Find<IPlatform>(),
+                services.Get<LogFile>()
             ))
             .Provides(static services => new ReportWindow(
                 services.Get<ErrorReportSettings>(),

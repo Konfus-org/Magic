@@ -89,7 +89,6 @@ public sealed class CommandConsole
         _commands.Add(ComponentsQuery.Create());
         _commands.Add(new AssetQuery(_app, assets).Create());
         _commands.Add(settingsQuery.Create());
-        _commands.Add(LogQuery.Create(files));
         _commands.Add(new WorldQuery(assets, world).Create());
 
         // The commands of Core and the other gems, as they come.

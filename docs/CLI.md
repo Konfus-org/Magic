@@ -60,4 +60,4 @@ not the asset files.
 - The prompt appears after the startup load ends.
 - The exit code is `0` for a clean exit. It is `1` for a bad command line, a command that failed or a project that
   does not open. It is `2` at the first error that Magic logs under `--fail-on-error`.
-- After a crash, Magic writes a crash file in `Logs/`, also when the project has no FileLog gem.
+- After a crash, Magic writes a crash file in `Crashes/` beside the executable.

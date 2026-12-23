@@ -101,6 +101,6 @@ public sealed class Captures
 
         // RenderDoc makes the folder when it writes the capture.
         string name = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
-        _api.Capture(IFileSystem.Combine(Folders.Captures, name), frames);
+        _api.Capture(Folders.RelativeToInstall("Captures", name), frames);
     }
 }

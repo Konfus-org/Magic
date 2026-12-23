@@ -9,5 +9,6 @@ namespace Magic.FileLog;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides(static services => LogFile.Open(services.Get<IFileSystem>()));
+        gem.Provides(static services => LogFile.Open(services.Get<IFileSystem>()))
+            .Command(static services => LogQuery.Create(services.Get<LogFile>()));
 }

@@ -12,6 +12,7 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
+using Magic.FileLog;
 using Magic.Files;
 using Magic.Graphics.Output;
 using Magic.Media;
@@ -62,6 +63,8 @@ public sealed class ErrorReportWriter
 
     private readonly IPlatform? _platform;
 
+    private readonly LogFile _log;
+
     /// <summary>
     /// How many times the gem updated: a capture reads it to wait for frames of the game.
     /// </summary>
@@ -76,7 +79,8 @@ public sealed class ErrorReportWriter
         IFileSystem files,
         EventCoordinator events,
         DebugViews debugViews,
-        IPlatform? platform
+        IPlatform? platform,
+        LogFile log
     )
     {
         _settings = settings;
@@ -88,6 +92,7 @@ public sealed class ErrorReportWriter
         _events = events;
         _debugViews = debugViews;
         _platform = platform;
+        _log = log;
     }
 
     /// <summary>
@@ -104,7 +109,7 @@ public sealed class ErrorReportWriter
     /// </remarks>
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
-        string folder = _settings.Folder.Length > 0 ? _settings.Folder : Folders.BugReports;
+        string folder = _settings.Folder.Length > 0 ? _settings.Folder : Folders.RelativeToUser("Bug Reports");
         (Vector3 Position, Quaternion Rotation)? player = FindPlayer();
         Vector3 position = player?.Position ?? Vector3.Zero;
         string[] domains =
@@ -301,11 +306,11 @@ public sealed class ErrorReportWriter
     private async Task<Result<byte[]>> MakeZipAsync(ReportContents contents, string note, CancellationToken cancel)
     {
         byte[]? log = null;
-        if (_files.FileExists(Folders.LogFile))
+        if (_log.Path is { } logPath)
         {
-            Result<byte[]> read = await _files.ReadBytesAsync(Folders.LogFile, cancel).ConfigureAwait(false);
+            Result<byte[]> read = await _files.ReadBytesAsync(logPath, cancel).ConfigureAwait(false);
             if (!read.Ok)
-                return Result.Failure($"the log {Folders.LogFile} could not be read: {read.Error}");
+                return Result.Failure($"the log {logPath} could not be read: {read.Error}");
 
             log = read.Value;
         }
@@ -316,8 +321,8 @@ public sealed class ErrorReportWriter
             byte[] details = Encoding.UTF8.GetBytes(contents.Details.ToJsonString(_indented));
             await AddAsync(archive, "report.json", details, cancel).ConfigureAwait(false);
             await AddAsync(archive, "note.txt", Encoding.UTF8.GetBytes(note), cancel).ConfigureAwait(false);
-            if (log is not null)
-                await AddAsync(archive, Path.GetFileName(Folders.LogFile), log, cancel).ConfigureAwait(false);
+            if (log is not null && _log.Path is { } logFile)
+                await AddAsync(archive, Path.GetFileName(logFile), log, cancel).ConfigureAwait(false);
 
             foreach (Screenshot screenshot in contents.Screenshots)
             {

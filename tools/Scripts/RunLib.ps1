@@ -18,16 +18,17 @@ function Get-MagicPath([string] $Configuration = 'Debug') {
     return $magic
 }
 
-# Makes each Magic that the script starts after this call write a minidump to Logs/Magic_<process id>.dmp beside
+# Makes each Magic that the script starts after this call write a minidump to Crashes/Magic_<process id>.dmp beside
 # $Magic, when it ends with a fault in native code. .NET cannot catch such a fault, so Magic writes no crash file for
 # it. The dump holds the stack of each thread and the memory that the stacks point to.
 function Set-CrashDump([string] $Magic) {
     $env:DOTNET_DbgEnableMiniDump = '1'
     $env:DOTNET_DbgMiniDumpType = '2'
-    $env:DOTNET_DbgMiniDumpName = Join-Path (Join-Path (Split-Path -Parent $Magic) 'Logs') 'Magic_%p.dmp'
+    $env:DOTNET_DbgMiniDumpName = Join-Path (Join-Path (Split-Path -Parent $Magic) 'Crashes') 'Magic_%p.dmp'
 }
 
-# Writes Logs/<time>.crash beside $Magic when $Code is a fault in native code, as Magic writes one for its own crashes.
+# Writes Crashes/<time>.crash beside $Magic when $Code is a fault in native code, as Magic writes one for its own
+# crashes.
 # The file holds the exit code, the last lines of $Errors (the stack that .NET printed to stderr), and the paths of the
 # log and the minidump of the run (Set-CrashDump). A fault on Windows is an NTSTATUS error code, such as 0xC0000005,
 # and elsewhere a signal, as 128 + its number. Nothing is written when Magic wrote a crash file for the run itself.
@@ -39,9 +40,9 @@ function Write-NativeCrash([string] $Magic, [System.Diagnostics.Process] $Proces
     } elseif ($Code -le 128 -or $Code -gt 128 + 64) {
         return
     }
-    $logs = Join-Path (Split-Path -Parent $Magic) 'Logs'
+    $crashes = Join-Path (Split-Path -Parent $Magic) 'Crashes'
     $started = $Process.StartTime
-    $written = @(Get-ChildItem $logs -Filter '*.crash' -ErrorAction SilentlyContinue |
+    $written = @(Get-ChildItem $crashes -Filter '*.crash' -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $started })
     if ($written.Count -gt 0) { return }
 
@@ -54,13 +55,15 @@ function Write-NativeCrash([string] $Magic, [System.Diagnostics.Process] $Proces
     if ($first -lt 0) { $first = [Math]::Max(0, $lines.Count - 40) }
     $text = @("Crash: Magic ended with the native fault 0x$($status.ToString('X8')) (exit code $Code).")
     $text += $lines[$first..($lines.Count - 1)] | Where-Object { $null -ne $_ }
+    # The FileLog gem writes the log of the run, named by the id of the process.
+    $logs = Join-Path (Split-Path -Parent $Magic) 'Logs'
     $log = Get-ChildItem $logs -Filter "*_$($Process.Id).log" -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($log) { $text += "Log: $($log.FullName)" }
-    $dump = Join-Path $logs "Magic_$($Process.Id).dmp"
+    $dump = Join-Path $crashes "Magic_$($Process.Id).dmp"
     $text += if (Test-Path $dump) { "Dump: $dump" } else { 'Dump: none was written.' }
 
-    New-Item -ItemType Directory -Force -Path $logs | Out-Null
-    $path = Join-Path $logs ((Get-Date).ToString('yyyy-MM-dd_HH-mm-ss.fff') + '.crash')
+    New-Item -ItemType Directory -Force -Path $crashes | Out-Null
+    $path = Join-Path $crashes ((Get-Date).ToString('yyyy-MM-dd_HH-mm-ss.fff') + '.crash')
     [IO.File]::WriteAllText($path, (($text -join "`n") + "`n"))
     Write-Host "Crash file: $path"
 }

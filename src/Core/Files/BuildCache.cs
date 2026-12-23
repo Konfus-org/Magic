@@ -40,6 +40,9 @@ public sealed class BuildCache
 
     private static readonly TimeSpan _keptUnused = TimeSpan.FromDays(30);
 
+    // What this machine built from the assets of the projects, each in a folder of its name.
+    private static readonly string _caches = Folders.RelativeToUser("Cache");
+
     private readonly SemaphoreSlim[] _writeGates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
 
     private readonly IFileSystem _files;
@@ -58,7 +61,7 @@ public sealed class BuildCache
     private string ProjectCacheFolder => IFileSystem.Combine(IFileSystem.GetParent(Project.Path), "Cache");
 
     // Read after the cache folder of the project, and the only one written.
-    private string UserCacheFolder => Folders.GetCache(Project);
+    private string UserCacheFolder => IFileSystem.Combine(_caches, Project.Name);
 
     // Kept when first asked: a project that opens as the run ends belongs to the next run.
     private Project Project =>
@@ -169,13 +172,13 @@ public sealed class BuildCache
     // Deletes the entries of every project that no run used for 30 days, then the empty folders. Any thread.
     internal void Sweep()
     {
-        if (!_files.DirectoryExists(Folders.Caches))
+        if (!_files.DirectoryExists(_caches))
             return;
 
-        Result<string[]> entries = _files.EnumerateFiles(Folders.Caches, "*", recursive: true);
+        Result<string[]> entries = _files.EnumerateFiles(_caches, "*", recursive: true);
         if (!entries.Ok)
         {
-            Log.Warn($"{Folders.Caches} could not be swept: {entries.Error}");
+            Log.Warn($"{_caches} could not be swept: {entries.Error}");
             return;
         }
 
@@ -188,7 +191,7 @@ public sealed class BuildCache
 
         // Each type folder, then its project's, that holds nothing now: the disk refuses to delete a folder that holds
         // something, such as an entry that a run writes as the sweep goes.
-        if (_files.EnumerateDirectories(Folders.Caches) is not { Ok: true, Value: { } projects })
+        if (_files.EnumerateDirectories(_caches) is not { Ok: true, Value: { } projects })
             return;
 
         foreach (string project in projects)

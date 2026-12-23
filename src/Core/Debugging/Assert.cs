@@ -13,6 +13,9 @@ namespace Magic.Debugging;
 /// </summary>
 public static class Assert
 {
+    // The time at the start of the name of a crash file, so that the names sort by age.
+    private const string TimeFormat = "yyyy-MM-dd_HH-mm-ss.fff";
+
     private static int _crashing;
 
     /// <summary>
@@ -56,9 +59,9 @@ public static class Assert
     /// is disposed.
     /// </summary>
     /// <remarks>
-    /// The crash file is &lt;time&gt;.crash in <see cref="Folders.Logs"/>, with the message, the calling stack and the
-    /// path of the log file, which holds the lines logged before when a gem writes it. The terminal shows its path. If
-    /// the file cannot be written, the same text goes to standard error. An attached debugger breaks first.
+    /// The crash file is &lt;time&gt;.crash in <see cref="Folders.Crashes"/>, with the message, the calling stack and
+    /// the id of the process, which finds the log of the run when a gem writes one. The terminal shows its path. If the
+    /// file cannot be written, the same text goes to standard error. An attached debugger breaks first.
     /// </remarks>
     [DoesNotReturn]
     [SuppressMessage(
@@ -93,17 +96,16 @@ public static class Assert
             .Append(")\n")
             .Append(new StackTrace(1, true).ToString());
 
-        if (File.Exists(Folders.LogFile))
-            text.Append("\nLog: ").Append(Folders.LogFile).Append('\n');
+        text.Append("\nProcess: ").Append(Environment.ProcessId).Append('\n');
 
         // Log.Critical has already written the message to the terminal.
         string path = Path.Join(
-            Folders.Logs,
-            DateTime.Now.ToString(Folders.TimeFormat, CultureInfo.InvariantCulture) + ".crash"
+            Folders.Crashes,
+            DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"
         );
         try
         {
-            Directory.CreateDirectory(Folders.Logs);
+            Directory.CreateDirectory(Folders.Crashes);
             File.WriteAllText(path, text.ToString().ReplaceLineEndings("\n"));
             Console.Error.WriteLine($"Crash file: {path}");
         }

@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Magic.Debugging;
@@ -20,14 +22,26 @@ public sealed class LogFile : Disposable, ILogSink
 {
     private const int KeptFiles = 20;
 
+    private static readonly string _folder = Folders.RelativeToInstall("Logs");
+
     private readonly StreamWriter? _writer;
 
-    private LogFile(StreamWriter? writer)
+    private LogFile(string? path, StreamWriter? writer)
     {
+        Path = path;
         _writer = writer;
         if (writer is not null)
             Track(writer);
     }
+
+    /// <summary>
+    /// The path of the file, or null when it could not be made.
+    /// </summary>
+    /// <remarks>
+    /// The start of the process and its id name the file, so that each run of the process writes on in it, the names
+    /// sort by age, and two processes that start together stay apart.
+    /// </remarks>
+    public string? Path { get; }
 
     public void Write(in Log.Entry line) => _writer?.WriteLine(line.ToString());
 
@@ -44,8 +58,8 @@ public sealed class LogFile : Disposable, ILogSink
     )]
     internal static LogFile Open(IFileSystem files)
     {
-        string path = Folders.LogFile;
-        Result made = files.CreateDirectory(Folders.Logs);
+        string path = IFileSystem.Combine(_folder, NameFile());
+        Result made = files.CreateDirectory(_folder);
         if (!made.Ok)
             return Without(path, made.Error);
 
@@ -57,7 +71,7 @@ public sealed class LogFile : Disposable, ILogSink
             // Another process can read the file while this one writes it.
             FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read);
 
-            return new LogFile(new StreamWriter(stream) { AutoFlush = true });
+            return new LogFile(path, new StreamWriter(stream) { AutoFlush = true });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -69,7 +83,7 @@ public sealed class LogFile : Disposable, ILogSink
     // still writes cannot be deleted, and stays.
     private static void DeleteOldest(IFileSystem files)
     {
-        Result<string[]> logs = files.EnumerateFiles(Folders.Logs, "*.log", false);
+        Result<string[]> logs = files.EnumerateFiles(_folder, "*.log", false);
         foreach (string old in logs.Ok ? logs.Value.OrderDescending().Skip(KeptFiles - 1) : [])
         {
             Result deleted = files.Delete(old);
@@ -82,6 +96,15 @@ public sealed class LogFile : Disposable, ILogSink
     {
         Log.Warn($"The log file {path} could not be made, so this run has none: {why}");
 
-        return new LogFile(null);
+        return new LogFile(null, null);
+    }
+
+    private static string NameFile()
+    {
+        using Process self = Process.GetCurrentProcess();
+
+        string started = self.StartTime.ToString("yyyy-MM-dd_HH-mm-ss.fff", CultureInfo.InvariantCulture);
+
+        return $"{started}_{Environment.ProcessId}.log";
     }
 }

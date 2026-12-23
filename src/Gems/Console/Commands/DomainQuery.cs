@@ -278,7 +278,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
         {
             ["name"] = project.Name,
             ["path"] = project.Path,
-            ["screenshots"] = Folders.Screenshots,
+            ["screenshots"] = ScreenshotCommand.Folder,
             ["entryPoint"] = DescribeHandle(project.EntryPoint.Id),
             ["domains"] = new JsonArray([.. world.Domains.Select(open => DescribeHandle(open.Id))]),
         };

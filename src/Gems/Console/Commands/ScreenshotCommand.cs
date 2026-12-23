@@ -12,6 +12,11 @@ namespace Magic.CommandLine.Commands;
 internal sealed class ScreenshotCommand(App app, EventCoordinator events)
 {
     /// <summary>
+    /// Where the screenshots go.
+    /// </summary>
+    internal static string Folder { get; } = Folders.RelativeToInstall("Screenshots");
+
+    /// <summary>
     /// <c>screenshot</c>, which runs <see cref="RequestScreenshot"/>.
     /// </summary>
     internal Command Create()
@@ -35,7 +40,7 @@ internal sealed class ScreenshotCommand(App app, EventCoordinator events)
             return;
 
         string name = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
-        string path = IFileSystem.Combine(Folders.Screenshots, $"{name}.{(hdr ? "pfm" : "png")}");
+        string path = IFileSystem.Combine(Folder, $"{name}.{(hdr ? "pfm" : "png")}");
         events.Publish(new ScreenshotRequested(path));
     }
 }
