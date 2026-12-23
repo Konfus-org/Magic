@@ -67,6 +67,7 @@ public float3 get_diffuse_transmitted_light(
         transmissive_lighting_input.metallic = 0.0;
         transmissive_lighting_input.F0_dielectric = float3(0.0);
         transmissive_lighting_input.F0_metallic = float3(0.0);
+        transmissive_lighting_input.F0 = float3(0.0);
         transmissive_lighting_input.F_ab = float2(0.1);
 
         float3 transmitted_light_contrib = directional_light(lights.directional_lights[0], transmissive_lighting_input, true);

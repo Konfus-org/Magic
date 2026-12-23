@@ -50,6 +50,9 @@ public struct LightingInput
     // Specular reflectance at the normal incidence angle.
     public float3 F0_dielectric;
     public float3 F0_metallic;
+    // Magic: the reflectance of the surface, lerp(F0_dielectric, F0_metallic, metallic). Each light reads it, so the
+    // code that fills the input works it out one time.
+    public float3 F0;
     // Constants for the BRDF approximation. See `EnvBRDFApprox` in
     // <https://www.unrealengine.com/en-US/blog/physically-based-shading-on-mobile>. What we call `F_ab` they call `AB`.
     public float2 F_ab;
@@ -199,7 +202,7 @@ public float3 specular(LightingInput input, DerivedLightingInput derived_input, 
 {
     // Unpack.
     float NdotV = input.layers[LAYER_BASE].NdotV;
-    float3 F0 = lerp(input.F0_dielectric, input.F0_metallic, input.metallic);
+    float3 F0 = input.F0;
     float NdotL = derived_input.NdotL;
     float NdotH = derived_input.NdotH;
     float LdotH = derived_input.LdotH;
@@ -511,7 +514,7 @@ public float3 rect_light(
     float diff = enable_diffuse ? ltc_integrate_quad(N, V, P, identity, corners) : 0.0;
 
     // t2.x encodes the bsdf magnitude and t2.y the fresnel direction
-    float3 F0 = lerp(input.F0_dielectric, input.F0_metallic, input.metallic);
+    float3 F0 = input.F0;
     float3 spec_weight = F0 * t2.x + (1.0 - F0) * t2.y;
 
     return (spec_weight * spec + diffuse_color * diff) * light.color.rgb * range_falloff;

@@ -204,6 +204,7 @@ public EnvironmentMapLight get_transmitted_environment_light(
     transmissive_environment_light_input.metallic = 0.0;
     transmissive_environment_light_input.F0_dielectric = float3(1.0);
     transmissive_environment_light_input.F0_metallic = float3(0.0);
+    transmissive_environment_light_input.F0 = float3(1.0);
     transmissive_environment_light_input.F_ab = float2(0.1);
 
     return environment_map_light(environment, transmissive_environment_light_input, -N);
