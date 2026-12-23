@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The tests of Core and the host: one class each. They run on the testing platform xunit v3
+  <!-- The tests of Core: one class each. They run on the testing platform xunit v3
        carries, which dotnet test drives. -->
   <PropertyGroup>
     <RootNamespace>Magic.Tests</RootNamespace>
@@ -13,15 +13,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
-    <!-- Core's, which Core keeps from what references it: without it, the tests load the older copy that the code
-         analysis package carries, and Core's hashing fails to load. -->
-    <PackageReference Include="System.IO.Hashing" TreatAsUsed="true" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
-    <!-- The host, whose development loader the gem tests load gems through. -->
-    <ProjectReference Include="$(MagicRoot)src/Host/Magic.Host.csproj" />
     <ProjectReference Include="$(MagicRoot)tests/Magic.Testing/Magic.Testing.csproj" />
   </ItemGroup>
 </Project>
