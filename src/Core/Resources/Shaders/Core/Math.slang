@@ -7,6 +7,7 @@ module "Magic/Core/Math";
 public static const float Pi = 3.14159265358979f;
 public static const float TwoPi = 6.28318530717959f;
 public static const float HalfPi = 1.57079632679490f;
+public static const float Sqrt2 = 1.4142135623730951;
 
 // The least length a vector is normalised at, and the least value a division is guarded with.
 public static const float Epsilon = 1e-6f;

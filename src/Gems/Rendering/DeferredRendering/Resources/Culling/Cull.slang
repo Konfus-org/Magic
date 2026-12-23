@@ -589,7 +589,7 @@ bool CastsOnVisibleReceiver(CullConstants constants, uint light_view, GpuInstanc
         uv_max = max(uv_max, uv);
     }
 
-    return covers_receivers(constants.receiver_masks, light_view, uv_min, uv_max);
+    return has_receivers(constants.receiver_masks, light_view, uv_min, uv_max);
 }
 
 // The culling of the views of the lights, by their frustums alone: the caster views first, then the auxiliary

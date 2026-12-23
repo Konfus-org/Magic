@@ -6,10 +6,8 @@ module "ShadowMaps/SurfaceShadows";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 import Magic.View.View;
-import Magic.World.World;
 import DeferredRendering.Lights;
 import DeferredRendering.DepthNormal;
-import DeferredRendering.PbrFunctions;
 import DeferredRendering.PbrLighting;
 import DeferredRendering.LightVisibility;
 import DeferredRendering.Layers;
@@ -88,7 +86,7 @@ void store_shadows(
     {
         uint light_id = constants.shadowed_lights[i];
         GpuLight light = constants.lights[light_id];
-        if (!takes_shadow_channel(light, world_position))
+        if (!has_shadow_channel(light, world_position))
             continue;
 
         uint taken = channel++;

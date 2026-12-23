@@ -57,7 +57,7 @@ public uint DecodeRowMeshFlags(uint flags)
 
 // A unit normal from its octahedral encoding in two 12-bit parts (Cigolle et al. 2014, "A Survey of Efficient
 // Representations for Independent Unit Vectors").
-public float3 UnpackNormal(uint p)
+public float3 DecodeNormal(uint p)
 {
     float2 e = float2(p & 4095u, (p >> 12u) & 4095u) / 4095.0 * 2.0 - 1.0;
     float3 n = float3(e, 1.0 - abs(e.x) - abs(e.y));
@@ -84,44 +84,45 @@ public uint2 LoadLayerHeads(TransparencyConstants list, uint2 pixel)
     return list.layers.Load<uint2>((pixel.y * list.width + pixel.x) * 8u);
 }
 
-// The surface of the layer at a pixel, 0 for the nearest: its depth, its normal and its mesh flags, or false when the
-// pixel has no such layer. list_id is the layers' constants (GBuffer.Layers in GBuffer.cs of DeferredRendering), 0
-// for none.
-public bool LoadLayerPoint(uint list_id, uint2 pixel, uint layer, out float depth, out float3 N, out uint mesh_flags)
+// The surface of a layer at a pixel: its depth, its normal and its mesh flags. isFound is false when the pixel has no
+// such layer.
+public struct LayerPoint
 {
-    depth = 0.0;
-    N = float3(0.0, 1.0, 0.0);
-    mesh_flags = 0u;
-    uint4 first;
-    if (!LoadLayerFirstWords(list_id, pixel, layer, first))
-        return false;
-
-    depth = asfloat(first.x);
-    N = UnpackNormal(first.z);
-    mesh_flags = DecodeRowMeshFlags(first.w >> 24u);
-    return true;
+    public bool isFound;
+    public float depth;
+    public float3 N;
+    public uint mesh_flags;
 }
 
-// The first words of the row of the layer at a pixel: the depth, the base colour, the normal in the low 24 bits, then
-// the roughness, the metallic and the reflectance with the flags in the top byte. False when the pixel has no such
-// layer.
-bool LoadLayerFirstWords(uint list_id, uint2 pixel, uint layer, out uint4 first)
+// The surface of the layer at a pixel, 0 for the nearest. list_id is the layers' constants (GBuffer.Layers in
+// GBuffer.cs of DeferredRendering), 0 for none.
+public LayerPoint LoadLayerPoint(uint list_id, uint2 pixel, uint layer)
 {
-    first = uint4(0u);
+    LayerPoint point;
+    point.isFound = false;
+    point.depth = 0.0;
+    point.N = float3(0.0, 1.0, 0.0);
+    point.mesh_flags = 0u;
     if (list_id == 0u)
-        return false;
+        return point;
 
     TransparencyConstants list = LoadConstants<TransparencyConstants>(list_id);
     if (!IsLayerTileTouched(list, pixel))
-        return false;
+        return point;
 
     uint2 layers = LoadLayerHeads(list, pixel);
     uint head = layer == 0u ? layers.x : layers.y;
     if (head == 0u)
-        return false;
+        return point;
 
-    first = list.rows.Load<uint4>((head - 1u) * ROW_BYTES);
-    return true;
+    // The first words of the row: the depth, the base colour, the normal in the low 24 bits, then the roughness, the
+    // metallic and the reflectance with the flags in the top byte.
+    uint4 first = list.rows.Load<uint4>((head - 1u) * ROW_BYTES);
+    point.isFound = true;
+    point.depth = asfloat(first.x);
+    point.N = DecodeNormal(first.z);
+    point.mesh_flags = DecodeRowMeshFlags(first.w >> 24u);
+    return point;
 }
 
 // What a pass that writes images of SurfaceImages gives to WriteSurfaceLayers: the write of each layer of a pixel.
@@ -160,12 +161,10 @@ public void WriteSurfaceLayers<TWriter : ISurfaceWriter>(
 
     for (uint layer = 0u; layer < LAYER_COUNT; layer++)
     {
-        float layer_depth;
-        float3 N;
-        uint mesh_flags;
-        if (!LoadLayerPoint(list_id, pixel, layer, layer_depth, N, mesh_flags))
+        LayerPoint point = LoadLayerPoint(list_id, pixel, layer);
+        if (!point.isFound)
             continue;
 
-        writer.StoreLayer(view, pixel, layer + 1u, layer_depth, N, mesh_flags);
+        writer.StoreLayer(view, pixel, layer + 1u, point.depth, point.N, point.mesh_flags);
     }
 }

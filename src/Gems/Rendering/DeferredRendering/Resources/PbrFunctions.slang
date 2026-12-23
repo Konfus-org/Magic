@@ -20,7 +20,6 @@
 module "DeferredRendering/PbrFunctions";
 import Magic.Core.Heap;
 import Magic.Core.Math;
-import Magic.Core.Pass;
 import Magic.Surface.MaterialSurface;
 import Magic.View.View;
 import DeferredRendering.Lights;
@@ -420,7 +419,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         uint light_id = lights.get_clusterable_object_id(i);
         GpuLight light = lights.clustered_lights[light_id];
 
-        uint channel = takes_shadow_channel(light, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
+        uint channel = has_shadow_channel(light, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
         float shadow = channel < LOCAL_SHADOW_CHANNELS ? local_shadows[channel] : 1.0;
         float3 lamp = get_fill_lamp(light, in.world_position.xyz);
         lamps += lamp;
@@ -447,7 +446,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
 
         // Magic: the shadow of the rect light, by the rule of the point and spot lights above. The rect lights come
         // after them in the world's lights, so the count of the channels runs on.
-        uint channel = takes_shadow_channel(row, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
+        uint channel = has_shadow_channel(row, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
         float3 light_contrib = rect_light(
             light, lighting_input, enable_diffuse, lights.area_light_luts, lights.area_light_luts_sampler);
         if (!any(light_contrib > 0.0))
