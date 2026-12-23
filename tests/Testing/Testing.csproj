@@ -7,5 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
+    <!-- For CliRun: a run that takes typed lines, with the ECS of its world. -->
+    <ProjectReference Include="$(MagicRoot)src/Gems/Cli/Cli.csproj" />
+    <ProjectReference Include="$(MagicRoot)src/Gems/ArchEcs/ArchEcs.csproj" />
   </ItemGroup>
 </Project>
