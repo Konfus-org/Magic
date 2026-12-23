@@ -32,7 +32,7 @@ public struct SunShadowsConstants
 }
 
 // Writes the sun's shadow at a surface into the image, at the layer of the pixel. N is the normal that lights the
-// surface, world_normal the normal of the surface itself, which the shadow bias takes.
+// surface.
 void store_sun_shadow(
     SunShadowsConstants constants,
     GpuView view,
@@ -40,7 +40,6 @@ void store_sun_shadow(
     uint layer,
     float depth,
     float3 N,
-    float3 world_normal,
     uint mesh_flags)
 {
     float light = 1.0;
@@ -54,6 +53,9 @@ void store_sun_shadow(
     {
         float3 world_position = get_world_position(view, int2(pixel), depth);
         float view_z = view.position_world_to_view(world_position).z;
+        // The normal of the surface itself, which the shadow bias takes. An opaque surface has it from the depths,
+        // which costs reads of the depth, so only a surface that reads the shadow works it out.
+        float3 world_normal = layer == 0u ? get_depth_normal(view, constants.depth, int2(pixel), depth) : N;
         light = fetch_directional_shadow(constants.cascades, sun, float4(world_position, 1.0),
             faces_light ? world_normal : -world_normal, view_z, float2(pixel) + 0.5, view.frame_count);
     }
@@ -74,9 +76,8 @@ extension SunShadowsConstants : ISurfaceWriter
         // The normal of the G-buffer, and the porous flag that it holds.
         float4 encoded_normal = normal.Load(int2(pixel), 0);
         float3 N = DecodeNormal(encoded_normal.xyz);
-        float3 world_normal = get_depth_normal(view, this.depth, int2(pixel), depth);
         uint flags = is_porous_normal_flag(encoded_normal.a) ? MESH_FLAGS_POROUS_BIT : 0u;
-        store_sun_shadow(this, view, pixel, 0u, depth, N, world_normal, flags);
+        store_sun_shadow(this, view, pixel, 0u, depth, N, flags);
     }
 
     // Where no surface is, nothing shadows the sun.
@@ -84,7 +85,7 @@ extension SunShadowsConstants : ISurfaceWriter
 
     void StoreLayer(GpuView view, uint2 pixel, uint layer, float depth, float3 N, uint mesh_flags)
     {
-        store_sun_shadow(this, view, pixel, layer, depth, N, N, mesh_flags);
+        store_sun_shadow(this, view, pixel, layer, depth, N, mesh_flags);
     }
 }
 
