@@ -491,9 +491,13 @@ public sealed class Assets : Disposable
     public IndexedFile? FindFile(ulong id) => Database.Index.ById.GetValueOrDefault(id);
 
     /// <summary>
-    /// Each asset that asset <paramref name="id"/> is made from, also through another asset. Any thread.
+    /// Each asset that asset <paramref name="id"/> depends on, also through another asset: what it is made from, and
+    /// what it holds a handle to. Any thread.
     /// </summary>
-    public IReadOnlySet<ulong> GetDependencies(ulong id) => Database.GetDependencies(id);
+    /// <remarks>
+    /// It tells what is known from the loads so far: an asset that was not loaded yet depends on nothing here.
+    /// </remarks>
+    public IReadOnlySet<ulong> GetDependencies(ulong id) => Loads.GetDependencies(id);
 
     /// <summary>
     /// Loads asset <paramref name="id"/> as the type its <c>.meta</c> names, and writes it to <paramref name="file"/>
@@ -817,11 +821,6 @@ public sealed class Assets : Disposable
             }
 
             database = database with { Index = now };
-            foreach (ulong id in changed)
-            {
-                database = database.RemoveDependencies(id);
-            }
-
             foreach (ulong id in reload)
             {
                 if (!loads.Entries.TryGetValue(id, out AssetEntry? entry))
@@ -1509,7 +1508,7 @@ public sealed class Assets : Disposable
                 {
                     Stage = AssetStage.Loading,
                     IsStale = false,
-                    MadeFrom = [],
+                    DependsOn = [],
                     Folders = [],
                     Progress = null,
                 }
@@ -1587,7 +1586,7 @@ public sealed class Assets : Disposable
             done = done with { Stage = AssetStage.Loaded, Waiting = [] };
             Loads = Loads with { Entries = Loads.Entries.SetItem(id, done) };
             if (made.Value.Ok)
-                Database = Database.SetDependencies(id, [.. made.Handles.Union(entry.MadeFrom)]);
+                Loads = Loads.AddHandles(id, made.Handles);
         }
 
         if (!made.Value.Ok && before is not null)

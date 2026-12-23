@@ -6,7 +6,7 @@ using Magic.Utils;
 namespace Magic.Media.Pipeline;
 
 /// <summary>
-/// What assets there are, where they are, and what each depends on.
+/// What assets there are, and where they are.
 /// </summary>
 /// <remarks>
 /// It is a value: it is replaced whole under the assets' lock, and any thread can read it.
@@ -28,31 +28,6 @@ internal sealed record AssetDatabase
     /// each as its file, and how it is made.
     /// </summary>
     public ImmutableDictionary<ulong, GeneratedAsset> Generated { get; init; } = [];
-
-    /// <summary>
-    /// What each asset holds handles to or was made from: an asset is here once that is known, even if it is nothing,
-    /// and leaves when its file changes.
-    /// </summary>
-    private ImmutableDictionary<ulong, ImmutableArray<ulong>> Dependencies { get; init; } = [];
-
-    /// <summary>
-    /// What is reached from <paramref name="start"/> through <paramref name="neighbours"/>, however far, each once.
-    /// </summary>
-    public static HashSet<ulong> Walk(IEnumerable<ulong> start, Func<ulong, IEnumerable<ulong>> neighbours)
-    {
-        HashSet<ulong> found = [];
-        Stack<ulong> next = new(start);
-        while (next.TryPop(out ulong id))
-        {
-            foreach (ulong neighbour in neighbours(id))
-            {
-                if (found.Add(neighbour))
-                    next.Push(neighbour);
-            }
-        }
-
-        return found;
-    }
 
     /// <summary>
     /// The id to give <paramref name="file"/>, which has no <c>.meta</c> yet: one above the highest id of the asset
@@ -110,25 +85,6 @@ internal sealed record AssetDatabase
 
         return Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.File : null;
     }
-
-    /// <summary>
-    /// What <paramref name="asset"/> depends on, as far as is known, however deep.
-    /// </summary>
-    public HashSet<ulong> GetDependencies(ulong asset) => Walk([asset], id => Dependencies.GetValueOrDefault(id, []));
-
-    /// <summary>
-    /// This database with <paramref name="dependencies"/> being all <paramref name="asset"/> depends on.
-    /// </summary>
-    public AssetDatabase SetDependencies(ulong asset, ImmutableArray<ulong> dependencies) =>
-        this with
-        {
-            Dependencies = Dependencies.SetItem(asset, dependencies),
-        };
-
-    /// <summary>
-    /// This database having forgotten what <paramref name="asset"/> depends on.
-    /// </summary>
-    public AssetDatabase RemoveDependencies(ulong asset) => this with { Dependencies = Dependencies.Remove(asset) };
 
     // The asset directory that holds file, or null when none does. The longest one wins, because the directory of a
     // gem can be in the directory of a project.
