@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The tests of Core and the host's loader: how the gems load and reference one another, and how rendering orders and runs gem steps. They run on the testing platform xunit v3
+  <!-- The tests of Core and the host: one class each. They run on the testing platform xunit v3
        carries, which dotnet test drives. -->
   <PropertyGroup>
     <RootNamespace>Magic.Tests</RootNamespace>
@@ -22,5 +22,6 @@
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
     <!-- The host, whose development loader the gem tests load gems through. -->
     <ProjectReference Include="$(MagicRoot)src/Host/Magic.Host.csproj" />
+    <ProjectReference Include="$(MagicRoot)tests/Magic.Testing/Magic.Testing.csproj" />
   </ItemGroup>
 </Project>

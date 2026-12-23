@@ -3,6 +3,7 @@ using Magic.Events;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 
@@ -16,38 +17,31 @@ public sealed class AssetsTests
     [Fact]
     public async Task AnIdNoFileHadIsReloadedOnceAFileWithItIsAdded()
     {
-        FileSystem files = new();
-        string directory = IFileSystem.Combine(System.IO.Path.GetTempPath(), $"Magic-{Guid.NewGuid():N}");
-        try
-        {
-            using App app = new();
-            EventCoordinator events = new();
-            using Assets assets = new(files, new BuildCache(files, app), events, app);
-            using Subscription shaderFiles = assets.RegisterImporter(new ShaderFile());
-            files.CreateDirectory(IFileSystem.Combine(directory, "Shaders"));
-            assets.AddDirectory(directory, "Tests");
-            AssetHandle<Shader> missing = new(0x5EED_0000_0000_0001);
-            Result<Shader> failed = await assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
+        MemoryFileSystem files = new();
+        const string Directory = "Project";
+        using App app = new();
+        EventCoordinator events = new();
+        using Assets assets = new(files, new BuildCache(files, app), events, app);
+        using Subscription shaderFiles = assets.RegisterImporter(new ShaderFile());
+        files.CreateDirectory(IFileSystem.Combine(Directory, "Shaders"));
+        assets.AddDirectory(Directory, "Tests");
+        AssetHandle<Shader> missing = new(0x5EED_0000_0000_0001);
+        Result<Shader> failed = await assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
 
-            files.Write(IFileSystem.Combine(directory, "Shaders", "Added.slang"), "// added");
-            files.Write(
-                IFileSystem.Combine(directory, "Shaders", "Added.slang.meta"),
-                $$"""{ "id": {{missing.Id}}, "type": "Shader" }"""
-            );
-            ImmutableArray<AssetDirectory> directories = assets.Database.Directories;
-            HashSet<string> touched = ["Tests/Shaders/Added.slang"];
-            assets.Reindex(directories, touched);
+        files.Write(IFileSystem.Combine(Directory, "Shaders", "Added.slang"), "// added");
+        files.Write(
+            IFileSystem.Combine(Directory, "Shaders", "Added.slang.meta"),
+            $$"""{ "id": {{missing.Id}}, "type": "Shader" }"""
+        );
+        ImmutableArray<AssetDirectory> directories = assets.Database.Directories;
+        HashSet<string> touched = ["Tests/Shaders/Added.slang"];
+        assets.Reindex(directories, touched);
 
-            Result<Shader> loaded = await assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
+        Result<Shader> loaded = await assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
 
-            Assert.False(failed.Ok);
-            Assert.Contains(TakeChanged(events), changed => changed.Id == missing.Id);
-            Assert.Equal("// added", loaded.Value?.Text);
-        }
-        finally
-        {
-            files.Delete(directory, true);
-        }
+        Assert.False(failed.Ok);
+        Assert.Contains(TakeChanged(events), changed => changed.Id == missing.Id);
+        Assert.Equal("// added", loaded.Value?.Text);
     }
 
     /// <summary>

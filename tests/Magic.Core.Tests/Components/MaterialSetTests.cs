@@ -2,7 +2,7 @@ using Magic.Ecs.Components;
 using Magic.Media;
 using Xunit;
 
-namespace Magic.Tests.Ecs;
+namespace Magic.Tests.Components;
 
 /// <summary>
 /// A renderer's material set: equal slots are one set, and the sets made in code that no renderer holds any more are

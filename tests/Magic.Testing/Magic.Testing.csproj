@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What the test projects share: the fakes of the edges that a test must not use, such as the disk and the GPU,
+       and Core's objects for the test of a gem, which cannot make them. It holds no tests. -->
+  <PropertyGroup>
+    <RootNamespace>Magic.Testing</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
+  </ItemGroup>
+</Project>

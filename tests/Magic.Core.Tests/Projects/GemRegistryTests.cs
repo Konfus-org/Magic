@@ -4,6 +4,7 @@ using System.Linq;
 using Magic.Development;
 using Magic.Files;
 using Magic.Projects;
+using Magic.Testing;
 using Magic.Utils;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -16,7 +17,7 @@ namespace Magic.Tests.Projects;
 /// </summary>
 /// <remarks>
 /// A gem that references another shares that gem's one copy of its types, loads after it, and brings it when the
-/// project doesn't list it. Each gem is compiled here and written where Magic finds gems, beside the tests.
+/// project doesn't list it. Each gem is compiled here and written where Magic finds gems, in a file system in memory.
 /// </remarks>
 public sealed class GemRegistryTests
 {
@@ -82,16 +83,15 @@ public sealed class GemRegistryTests
         public sealed class Greeter : IGreeter { }
         """;
 
-    private static readonly FileSystem _files = new();
-
     [Fact]
     public async Task RegisterResolvesAReferencedGemToThatGemsOwnCopy()
     {
-        await CreateGemsAsync("Lender", "Borrower").ConfigureAwait(true);
+        MemoryFileSystem files = new();
+        await CreateGemsAsync(files, "Lender", "Borrower").ConfigureAwait(true);
 
-        using Assemblies assemblies = new(_files);
+        using Assemblies assemblies = new(files);
 
-        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Lender", "Borrower"], null);
+        List<RegisteredGem> gems = GemRegistry.Register(assemblies, files, ["Lender", "Borrower"], null);
         Assert.Equal(2, gems.Count);
 
         // The loan that the lender provides is the type that the borrower's constructor takes. The registry loaded
@@ -106,11 +106,12 @@ public sealed class GemRegistryTests
     [Fact]
     public async Task RegisterPutsAGemAfterTheGemsItReferences()
     {
-        await CreateGemsAsync("Lender", "Borrower").ConfigureAwait(true);
+        MemoryFileSystem files = new();
+        await CreateGemsAsync(files, "Lender", "Borrower").ConfigureAwait(true);
 
-        using Assemblies assemblies = new(_files);
+        using Assemblies assemblies = new(files);
 
-        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Borrower", "Lender"], null);
+        List<RegisteredGem> gems = GemRegistry.Register(assemblies, files, ["Borrower", "Lender"], null);
 
         Assert.Equal(["Lender", "Borrower"], gems.ConvertAll(gem => gem.Name));
     }
@@ -118,11 +119,12 @@ public sealed class GemRegistryTests
     [Fact]
     public async Task RegisterLoadsTheGemThatAListedGemReferences()
     {
-        await CreateGemsAsync("Absent", "Orphan").ConfigureAwait(true);
+        MemoryFileSystem files = new();
+        await CreateGemsAsync(files, "Absent", "Orphan").ConfigureAwait(true);
 
-        using Assemblies assemblies = new(_files);
+        using Assemblies assemblies = new(files);
 
-        List<RegisteredGem> gems = GemRegistry.Register(assemblies, _files, ["Orphan"], null);
+        List<RegisteredGem> gems = GemRegistry.Register(assemblies, files, ["Orphan"], null);
 
         Assert.Equal(["Absent", "Orphan"], gems.ConvertAll(gem => gem.Name));
     }
@@ -130,11 +132,12 @@ public sealed class GemRegistryTests
     [Fact]
     public async Task RegisterProvidesAnInterfaceByThePartThatImplementsIt()
     {
-        await WriteGemAsync("Parted", Compile("Parted", PartedSource, [])).ConfigureAwait(true);
+        MemoryFileSystem files = new();
+        await WriteGemAsync(files, "Parted", Compile("Parted", PartedSource, [])).ConfigureAwait(true);
 
-        using Assemblies assemblies = new(_files);
+        using Assemblies assemblies = new(files);
 
-        RegisteredGem gem = Assert.Single(GemRegistry.Register(assemblies, _files, ["Parted"], null));
+        RegisteredGem gem = Assert.Single(GemRegistry.Register(assemblies, files, ["Parted"], null));
 
         ProvidedPart provided = Assert.Single(gem.Given.Parts);
         Assert.Equal("IGreeter", provided.Type.Name);
@@ -145,7 +148,7 @@ public sealed class GemRegistryTests
     /// Compiles the lender gem as <paramref name="lender"/> and the borrower, which references it, as
     /// <paramref name="borrower"/>, each alone in its folder under <c>Gems/</c>.
     /// </summary>
-    private static async Task CreateGemsAsync(string lender, string borrower)
+    private static async Task CreateGemsAsync(IFileSystem files, string lender, string borrower)
     {
         byte[] lent = Compile(lender, LenderSource.Replace("Lender", lender, StringComparison.Ordinal), []);
         string borrowed = BorrowerSource
@@ -153,8 +156,8 @@ public sealed class GemRegistryTests
             .Replace("Borrower", borrower, StringComparison.Ordinal);
         byte[] borrowing = Compile(borrower, borrowed, [MetadataReference.CreateFromImage(lent)]);
 
-        await WriteGemAsync(lender, lent).ConfigureAwait(false);
-        await WriteGemAsync(borrower, borrowing).ConfigureAwait(false);
+        await WriteGemAsync(files, lender, lent).ConfigureAwait(false);
+        await WriteGemAsync(files, borrower, borrowing).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -181,11 +184,11 @@ public sealed class GemRegistryTests
         return image.ToArray();
     }
 
-    private static async Task WriteGemAsync(string name, byte[] image)
+    private static async Task WriteGemAsync(IFileSystem files, string name, byte[] image)
     {
         string folder = IFileSystem.Combine(Folders.Gems, name);
-        Assert.True(_files.CreateDirectory(folder).Ok);
-        Result written = await _files
+        Assert.True(files.CreateDirectory(folder).Ok);
+        Result written = await files
             .WriteAsync(IFileSystem.Combine(folder, name + ".dll"), image, TestContext.Current.CancellationToken)
             .ConfigureAwait(false);
         Assert.True(written.Ok, written.Error);

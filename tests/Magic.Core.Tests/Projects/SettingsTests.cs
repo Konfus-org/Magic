@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Magic.Files;
 using Magic.Projects;
+using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 
@@ -23,7 +24,7 @@ public sealed partial class SettingsTests
     public void SetByKeyHoldsAcrossARegistration()
     {
         using App app = new();
-        Settings settings = new(app, new FileSystem());
+        Settings settings = new(app, new MemoryFileSystem());
         (DrawSettings first, Subscription registered) = settings.Register(Draw, "Rendering");
 
         Assert.True(Set(settings, "Rendering.Resolution", "2560", "1440").Ok);
@@ -40,7 +41,7 @@ public sealed partial class SettingsTests
     public void SetByKeyChangesTheSettingsInPlace()
     {
         using App app = new();
-        Settings settings = new(app, new FileSystem());
+        Settings settings = new(app, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(Draw, "Rendering");
         using Subscription _ = registered;
 
@@ -53,7 +54,7 @@ public sealed partial class SettingsTests
     public void ConfigureBeforeAProjectOpensReachesTheGemMadeLater()
     {
         using App app = new();
-        Settings settings = new(app, new FileSystem());
+        Settings settings = new(app, new MemoryFileSystem());
 
         settings.Configure("Rendering.Resolution", "1280 720");
 
@@ -66,7 +67,7 @@ public sealed partial class SettingsTests
     public void SetRefusesTextThatIsNotTheValueOfTheProperty()
     {
         using App app = new();
-        Settings settings = new(app, new FileSystem());
+        Settings settings = new(app, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(Draw, "Rendering");
         using Subscription _ = registered;
 
@@ -80,7 +81,7 @@ public sealed partial class SettingsTests
     public void SetRefusesAReadOnlyProperty()
     {
         using App app = new();
-        Settings settings = new(app, new FileSystem());
+        Settings settings = new(app, new MemoryFileSystem());
         using Subscription registered = settings.Register(new Clock(3), SettingsTestsJson.Default.Clock, "Clock");
 
         Result set = Set(settings, "Clock.Hour", "4");
@@ -92,7 +93,7 @@ public sealed partial class SettingsTests
     public void SetOfAPropertyThatRequiresARestartRestartsTheRun()
     {
         using App app = new();
-        Settings settings = new(app, new FileSystem());
+        Settings settings = new(app, new MemoryFileSystem());
         using Subscription registered = settings.Register(Draw, "Rendering").Registered;
 
         Assert.True(Set(settings, "Rendering.Samples", "8").Ok);
@@ -103,68 +104,47 @@ public sealed partial class SettingsTests
     [Fact]
     public async Task SavedSettingsOpenWithTheProject()
     {
-        // A project of its own, whose folder under the user's local application data goes when the test ends.
-        FileSystem files = new();
-        Project project = CreateProject();
-        using App app = new() { Project = project };
-        try
-        {
-            Settings saving = new(app, files);
-            using Subscription registered = saving.Register(Draw, "Rendering").Registered;
-            Assert.True(Set(saving, "Rendering.Resolution", "1280", "720").Ok);
-            Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
+        MemoryFileSystem files = new();
+        using App app = new() { Project = CreateProject() };
+        Settings saving = new(app, files);
+        using Subscription registered = saving.Register(Draw, "Rendering").Registered;
+        Assert.True(Set(saving, "Rendering.Resolution", "1280", "720").Ok);
+        Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
 
-            Settings opening = new(app, files);
+        Settings opening = new(app, files);
 
-            (DrawSettings opened, Subscription registeredAgain) = opening.Register(Draw, "Rendering");
-            using Subscription _ = registeredAgain;
-            Assert.Equal(new Size(1280, 720), opened.Resolution);
-        }
-        finally
-        {
-            files.Delete(Folders.RelativeToUser(project.Name), recursive: true);
-        }
+        (DrawSettings opened, Subscription registeredAgain) = opening.Register(Draw, "Rendering");
+        using Subscription _ = registeredAgain;
+        Assert.Equal(new Size(1280, 720), opened.Resolution);
     }
 
     [Fact]
     public async Task ARuntimeOnlyPropertyIsNotSaved()
     {
-        FileSystem files = new();
-        Project project = CreateProject();
-        using App app = new() { Project = project };
-        try
-        {
-            Settings saving = new(app, files);
-            using Subscription registered = saving.Register(Draw, "Rendering").Registered;
-            Assert.True(Set(saving, "Rendering.IsWireframe", "true").Ok);
-            Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
+        MemoryFileSystem files = new();
+        using App app = new() { Project = CreateProject() };
+        Settings saving = new(app, files);
+        using Subscription registered = saving.Register(Draw, "Rendering").Registered;
+        Assert.True(Set(saving, "Rendering.IsWireframe", "true").Ok);
+        Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
 
-            Settings opening = new(app, files);
+        Settings opening = new(app, files);
 
-            (DrawSettings opened, Subscription registeredAgain) = opening.Register(Draw, "Rendering");
-            using Subscription _ = registeredAgain;
-            Assert.False(opened.IsWireframe);
-        }
-        finally
-        {
-            files.Delete(Folders.RelativeToUser(project.Name), recursive: true);
-        }
+        (DrawSettings opened, Subscription registeredAgain) = opening.Register(Draw, "Rendering");
+        using Subscription _ = registeredAgain;
+        Assert.False(opened.IsWireframe);
     }
 
     /// <summary>
-    /// A project of its own name, so that its folder under the user's local application data is the test's alone.
+    /// A project, which the saved settings need: they are kept for one project.
     /// </summary>
-    private static Project CreateProject()
-    {
-        string name = $"Magic.Tests.{Guid.NewGuid():N}";
-
-        return new Project
+    private static Project CreateProject() =>
+        new()
         {
-            Name = name,
+            Name = "Tests",
             Gems = [],
-            Path = $"{name}.magic",
+            Path = "Tests.magic",
         };
-    }
 
     // Sets the setting of the key from its words, as the console does.
     private static Result Set(Settings settings, string key, params string[] words) =>

@@ -11,8 +11,11 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 
 ## Test projects
 
-- Each tested project has one xunit test project in `tests/`, with the name of the tested project and `.Tests`.
+- Each tested project has one xunit test project in `tests/`, with the name of the tested project and `.Tests`. The
+  test project of a gem is `Magic.<Gem>.Tests`.
 - A gem gets a test project only when it has types with behaviour.
+- `tests/Magic.Testing` holds what the test projects share, and no tests: the fakes of the edges that a test must not
+  use, such as the disk and the GPU, and Core's objects for the test of a gem, which only Core can make.
 - A test project references the project that it tests with a plain `<ProjectReference>`.
 - The tests must pass on all supported operating systems ([Cross platform](CODE_STANDARDS.md#cross-platform)).
 
@@ -36,7 +39,7 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 - **One class, one file:** `FooTests.cs` tests `Foo`. Put the file in the test project and folder that match the source
   file.
 - **Nothing shared between files:** Test files do not share code. Write a fake as a small private class in its test
-  file.
+  file. The one exception is `Magic.Testing`: a fake goes there when more than one test project needs it.
 - **One behaviour:** A test checks one behaviour of one method or property. If the test name needs "and", make two
   tests.
 - **Arrange, act, assert:** A test has one arrange part, one act part and one assert part, in that order. Put a blank
@@ -51,4 +54,5 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 - **Behaviour, not text:** Do not check exact log lines, window layouts or other text. Do not copy the implementation
   to get the expected value.
 - **Fakes only at the edge:** Make fakes only for the interfaces at the edge, for example `IFileSystem`. Use the real
-  types for plain data and math.
+  types for plain data and math. A fake replaces what can fail with no fault of ours. Do not make a fake of a type
+  that we wrote only to make a test shorter.
