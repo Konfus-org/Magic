@@ -211,12 +211,11 @@ public EnvironmentMapLight get_transmitted_environment_light(
 }
 
 // Adds the light that a surface with a specular transmission, such as glass, lets through to transmitted_light, and
-// gives the sum after the material took its part of it. sky_visibility is the part of the sky's light that the
-// surface lets through.
+// gives the sum after the material took its part of it. transmitted_sky_light is the specular light of the sky on the
+// exit side (get_transmitted_environment_light), and sky_visibility the part of it that the surface lets through.
 public float3 apply_specular_transmission(
     GpuView view,
     TransmissionInputs inputs,
-    EnvironmentMapRef environment,
     StandardMaterial material,
     float4 world_position,
     float3 frag_coord,
@@ -224,6 +223,7 @@ public float3 apply_specular_transmission(
     float3 N,
     float3 V,
     float3 F0,
+    float3 transmitted_sky_light,
     float sky_visibility,
     float3 transmitted_light)
 {
@@ -232,8 +232,7 @@ public float3 apply_specular_transmission(
 
     // we'll use the specular component of the transmitted environment light in the call to
     // `specular_transmissive_light()` below
-    EnvironmentMapLight transmitted_environment_light = get_transmitted_environment_light(environment, material, world_position, N, V);
-    float3 specular_transmitted_environment_light = transmitted_environment_light.specular * specular_transmissive_color * sky_visibility;
+    float3 specular_transmitted_environment_light = transmitted_sky_light * specular_transmissive_color * sky_visibility;
 
     transmitted_light += specular_transmissive_light(
         view,

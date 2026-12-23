@@ -244,7 +244,7 @@ void write_cascade(
     // then move it in front of the clamped caster, and the receiver reads as lit: at the top of a wall under a roof, the
     // sun lit a line through the roof. The biases are those of sample_directional_cascade in
     // CascadedShadows/Cascades.slang, with the normal bias's sqrt(2) for a diagonal offset.
-    float normal_reach = (setup.shadow_normal_bias * sqrt(2.0) + 1.0) * texel_size;
+    float normal_reach = (setup.shadow_normal_bias * Sqrt2 + 1.0) * texel_size;
     float near_z = low.z - setup.shadow_depth_bias - normal_reach;
     // The far plane goes away from the light by as far as the normal bias can move a receiver that faces away from it,
     // and one texel more, so that each receiver's depth stays above 0, the far plane.

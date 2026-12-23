@@ -15,20 +15,20 @@ module "DeferredRendering/DiffuseTransmission";
 import Magic.Surface.MaterialSurface;
 import DeferredRendering.Lights;
 import DeferredRendering.PbrLighting;
-import DeferredRendering.EnvironmentLight;
-import DeferredRendering.Transmission;
 
 // The light that the surface lets through from its back. directional_visibility is the part of the directional light
-// that reaches the surface, and sky_visibility the part of the sky's light that the surface lets through.
+// that reaches the surface. transmitted_sky_light is the diffuse light of the sky on the exit side
+// (get_transmitted_environment_light of Transmission.slang), and sky_visibility the part of it that the surface lets
+// through.
 public float3 get_diffuse_transmitted_light(
     GpuLights lights,
-    EnvironmentMapRef environment,
     StandardMaterial material,
     float4 world_position,
     float3 N,
     float3 V,
     float directional_visibility,
     float3 ambient_color,
+    float3 transmitted_sky_light,
     float sky_visibility,
     float3 diffuse_occlusion)
 {
@@ -87,10 +87,9 @@ public float3 get_diffuse_transmitted_light(
 
     if (diffuse_transmission > 0.0)
     {
-        EnvironmentMapLight transmitted_environment_light = get_transmitted_environment_light(environment, material, world_position, N, V);
         // Magic: the sky light that reaches the back of a leaf goes through the same crown as the light that reaches
         // its front, so it takes the same diffuse occlusion as the reflected sky light. Bevy leaves it unoccluded.
-        transmitted_light += transmitted_environment_light.diffuse * diffuse_transmissive_color
+        transmitted_light += transmitted_sky_light * diffuse_transmissive_color
             * sky_visibility * diffuse_occlusion;
     }
 

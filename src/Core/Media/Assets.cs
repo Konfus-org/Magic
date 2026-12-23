@@ -118,15 +118,6 @@ public sealed class Assets : Disposable
     internal bool HasLoadsInFlight => Loads.Entries.Values.Any(entry => entry.Stage != AssetStage.Loaded);
 
     /// <summary>
-    /// What assets there are now. Any thread reads it, and only a holder of <see cref="_gate"/> writes it.
-    /// </summary>
-    internal AssetIndex Index
-    {
-        get => Volatile.Read(ref field);
-        private set => Volatile.Write(ref field, value);
-    } = AssetIndex.Empty;
-
-    /// <summary>
     /// What was asked for and made now. Any thread reads it, and only a holder of <see cref="_gate"/> writes it.
     /// </summary>
     internal AssetLoads Loads
@@ -144,6 +135,13 @@ public sealed class Assets : Disposable
         get => Volatile.Read(ref field);
         private set => Volatile.Write(ref field, value);
     } = AssetTypes.Empty;
+
+    // What assets there are now. Any thread reads it, and only a holder of _gate writes it.
+    private AssetIndex Index
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    } = AssetIndex.Empty;
 
     /// <summary>
     /// The <typeparamref name="T"/> at <paramref name="path"/>, or none when no asset there is one.
@@ -386,7 +384,7 @@ public sealed class Assets : Disposable
         if (index.ByPath.TryGetValue(path, out IndexedFile? file))
             return BakeAsync([file], progress, cancel);
 
-        ImmutableArray<string> under = GetPathsUnder(path.TrimEnd('/'));
+        ImmutableArray<string> under = GetPathsUnder(index, path.TrimEnd('/'));
         if (under.IsEmpty)
         {
             return Task.FromResult<Result<ImmutableArray<ulong>>>(
@@ -394,8 +392,7 @@ public sealed class Assets : Disposable
             );
         }
 
-        // A path that left the index between the two reads of it is left out.
-        return BakeAsync(under.Select(index.ByPath.GetValueOrDefault).OfType<IndexedFile>(), progress, cancel);
+        return BakeAsync(under.Select(indexed => index.ByPath[indexed]), progress, cancel);
     }
 
     /// <summary>
@@ -550,8 +547,8 @@ public sealed class Assets : Disposable
             return Result.Failure($"{sidecar} was not written: {written.Error}");
 
         // A gem that watches the folder gives the asset to Reload only after its changes settle, and a run can have
-        // no such gem, so the folders are read now: the next file gets the id after this one, and the asset loads at once. No folder joins them during the read,
-        // because both happen on the game thread.
+        // no such gem, so the folders are read now: the next file gets the id after this one, and the asset loads at
+        // once.
         IndexedFile made = new(next.Value, type, index.GetAssetPath(file), file, default);
         Reindex(ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, made.Path));
 
@@ -578,8 +575,6 @@ public sealed class Assets : Disposable
 
         // Only this directory is read: the others are as they were last read.
         AssetDirectory directory = new AssetDirectory(folder, root).Read(_files);
-        List<(TaskCompletionSource<Made> Waiter, Made Gone)> told = [];
-        List<string> unloaded = [];
         AssetIndex index;
         lock (_indexing)
         {
@@ -592,13 +587,10 @@ public sealed class Assets : Disposable
             Metrics.AssetIndexDurations.RecordSince(start);
             lock (_gate)
             {
-                // A file deleted since the last index has no asset now, as in Reindex.
-                Loads = RemoveGone(Loads, before, index, told, unloaded);
                 Index = index with { Generated = Index.Generated };
             }
         }
 
-        TellUnloaded(told, unloaded);
         Log.Info(
             $"Assets indexed: {folder} as {root}. {index.ById.Count} assets under {index.Directories.Length} folders."
         );
@@ -705,92 +697,6 @@ public sealed class Assets : Disposable
     /// </summary>
     internal Subscription RegisterExporter<T>(IAssetExporter<T> exporter)
         where T : IAsset<T> => RegisterPart(new AssetPart(typeof(T), exporter.Extensions, exporter, true));
-
-    /// <summary>
-    /// Reads <paramref name="touched"/> again in the asset directories, indexes them again, and makes the changed
-    /// assets again. Any thread.
-    /// </summary>
-    /// <remarks>
-    /// <paramref name="touched"/> holds asset paths. A held asset is read again when its file
-    /// changed, it lists a folder that changed, or it was made from one of those. An asset that nothing holds is
-    /// forgotten. Each asset to make again gets <see cref="AssetChanged"/>.
-    /// </remarks>
-    internal void Reindex(IReadOnlySet<string> touched)
-    {
-        List<(TaskCompletionSource<Made> Waiter, Made Gone)> told = [];
-        List<string> unloaded = [];
-        List<AssetChanged> changes = [];
-        int reloading = 0;
-        lock (_indexing)
-        {
-            long start = Metrics.AssetIndexDurations.Start();
-            AssetIndex before = Index;
-            AssetIndex now = AssetIndex.Create(
-                [.. before.Directories.Select(directory => directory.Refresh(_files, touched))],
-                Folders.Resources
-            );
-            Metrics.AssetIndexDurations.RecordSince(start);
-            lock (_gate)
-            {
-                now = now with { Generated = Index.Generated };
-                AssetLoads loads = RemoveGone(Loads, before, now, told, unloaded);
-                HashSet<ulong> changed = AssetIndex.Diff(before, now, touched);
-                changed.UnionWith(loads.GetListersOf(touched));
-                HashSet<ulong> reload = [.. changed, .. loads.GetMadeFromThese(changed)];
-                foreach (ulong id in reload)
-                {
-                    IndexedFile? file = now.ById.GetValueOrDefault(id) ?? before.ById.GetValueOrDefault(id);
-                    changes.Add(
-                        new AssetChanged(
-                            id,
-                            file is not null && _declared.Find(file.Type) is { Ok: true } type ? type.Value.Type : null
-                        )
-                    );
-                }
-
-                foreach (ulong id in reload)
-                {
-                    if (!loads.Entries.TryGetValue(id, out AssetEntry? entry))
-                        continue;
-
-                    // One not read yet reads the file as it is now; one being read is read again as that lands.
-                    if (entry.Stage == AssetStage.Wanted)
-                        continue;
-
-                    // A loaded asset that nothing holds is let go, not read again: the next ask reads the file as it is. A
-                    // failed one is read again, so its asker hears when it loads.
-                    if (entry.Stage == AssetStage.Loaded && entry.GetValue() is null && entry.Error.Length == 0)
-                    {
-                        unloaded.Add(now.GetName(id));
-                        loads = loads with { Entries = loads.Entries.Remove(id) };
-
-                        continue;
-                    }
-
-                    reloading++;
-                    loads =
-                        entry.Stage == AssetStage.Loaded
-                            ? StartRead(now, loads, id, entry)
-                            : loads with
-                            {
-                                Entries = loads.Entries.SetItem(id, entry with { IsStale = true }),
-                            };
-                }
-
-                Index = now;
-                Loads = loads;
-            }
-        }
-
-        TellUnloaded(told, unloaded);
-        foreach (AssetChanged change in changes)
-        {
-            _events.Publish(change);
-        }
-
-        if (reloading > 0)
-            Log.Info($"Reloading {reloading} assets.");
-    }
 
     /// <summary>
     /// Whether a part that is made reads <typeparamref name="T"/>'s files.
@@ -1033,10 +939,10 @@ public sealed class Assets : Disposable
         && types.FindImporter(type, file.Path) is null;
 
     // The paths of the assets in folder and every folder under it, as Find takes them.
-    private ImmutableArray<string> GetPathsUnder(string folder)
+    private static ImmutableArray<string> GetPathsUnder(AssetIndex index, string folder)
     {
         ImmutableArray<string>.Builder paths = ImmutableArray.CreateBuilder<string>();
-        foreach ((string indexed, ImmutableArray<string> files) in Index.ByFolder)
+        foreach ((string indexed, ImmutableArray<string> files) in index.ByFolder)
         {
             bool isUnder =
                 indexed.Equals(folder, StringComparison.OrdinalIgnoreCase)
@@ -1046,6 +952,88 @@ public sealed class Assets : Disposable
         }
 
         return paths.ToImmutable();
+    }
+
+    // Reads touched again in the asset directories, indexes them again, and makes the changed
+    // assets again. Any thread.
+    // touched holds asset paths. A held asset is read again when its file
+    // changed, it lists a folder that changed, or it was made from one of those. An asset that nothing holds is
+    // forgotten. Each asset to make again gets AssetChanged.
+    private void Reindex(IReadOnlySet<string> touched)
+    {
+        List<(TaskCompletionSource<Made> Waiter, Made Gone)> told = [];
+        List<string> unloaded = [];
+        List<AssetChanged> changes = [];
+        int reloading = 0;
+        lock (_indexing)
+        {
+            long start = Metrics.AssetIndexDurations.Start();
+            AssetIndex before = Index;
+            AssetIndex now = AssetIndex.Create(
+                [.. before.Directories.Select(directory => directory.Refresh(_files, touched))],
+                Folders.Resources
+            );
+            Metrics.AssetIndexDurations.RecordSince(start);
+            lock (_gate)
+            {
+                now = now with { Generated = Index.Generated };
+                AssetLoads loads = RemoveGone(Loads, before, now, told, unloaded);
+                HashSet<ulong> changed = AssetIndex.Diff(before, now, touched);
+                changed.UnionWith(loads.GetListersOf(touched));
+                HashSet<ulong> reload = [.. changed, .. loads.GetMadeFromThese(changed)];
+                foreach (ulong id in reload)
+                {
+                    IndexedFile? file = now.ById.GetValueOrDefault(id) ?? before.ById.GetValueOrDefault(id);
+                    changes.Add(
+                        new AssetChanged(
+                            id,
+                            file is not null && _declared.Find(file.Type) is { Ok: true } type ? type.Value.Type : null
+                        )
+                    );
+                }
+
+                foreach (ulong id in reload)
+                {
+                    if (!loads.Entries.TryGetValue(id, out AssetEntry? entry))
+                        continue;
+
+                    // One not read yet reads the file as it is now; one being read is read again as that lands.
+                    if (entry.Stage == AssetStage.Wanted)
+                        continue;
+
+                    // A loaded asset that nothing holds is let go, not read again: the next ask reads the file as it is. A
+                    // failed one is read again, so its asker hears when it loads.
+                    if (entry.Stage == AssetStage.Loaded && entry.GetValue() is null && entry.Error.Length == 0)
+                    {
+                        unloaded.Add(now.GetName(id));
+                        loads = loads with { Entries = loads.Entries.Remove(id) };
+
+                        continue;
+                    }
+
+                    reloading++;
+                    loads =
+                        entry.Stage == AssetStage.Loaded
+                            ? StartRead(now, loads, id, entry)
+                            : loads with
+                            {
+                                Entries = loads.Entries.SetItem(id, entry with { IsStale = true }),
+                            };
+                }
+
+                Index = now;
+                Loads = loads;
+            }
+        }
+
+        TellUnloaded(told, unloaded);
+        foreach (AssetChanged change in changes)
+        {
+            _events.Publish(change);
+        }
+
+        if (reloading > 0)
+            Log.Info($"Reloading {reloading} assets.");
     }
 
     // Adds part, unless another part takes one of its files already, until the subscription is disposed. Each asset

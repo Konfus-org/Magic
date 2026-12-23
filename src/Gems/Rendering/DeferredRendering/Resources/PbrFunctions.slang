@@ -358,16 +358,26 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     // We need to divide the emissive light by the exposure, since Bevy's emissive is in nits.
     emissive_light = emissive_light * lerp(1.0, view.exposure, emissive.a);
 
-    // Transmitted light: through a leaf (DiffuseTransmission.slang), then through glass (Transmission.slang).
+    // Transmitted light: through a leaf (DiffuseTransmission.slang), then through glass (Transmission.slang). Both
+    // read the light of the sky on the exit side.
+    EnvironmentMapLight transmitted_environment_light;
+    transmitted_environment_light.diffuse = float3(0.0);
+    transmitted_environment_light.specular = float3(0.0);
+    if (specular_transmission > 0.0 || diffuse_transmission > 0.0)
+    {
+        transmitted_environment_light = get_transmitted_environment_light(
+            features.environment, in.material, in.world_position, in.N, in.V);
+    }
+
     float3 transmitted_light = get_diffuse_transmitted_light(
         lights,
-        features.environment,
         in.material,
         in.world_position,
         in.N,
         in.V,
         directional_visibility,
         ambient.color,
+        transmitted_environment_light.diffuse,
         environment_visibility.b,
         diffuse_occlusion);
     if (specular_transmission > 0.0)
@@ -375,7 +385,6 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         transmitted_light = apply_specular_transmission(
             view,
             features.transmission,
-            features.environment,
             in.material,
             in.world_position,
             in.frag_coord.xyz,
@@ -383,6 +392,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
             in.N,
             in.V,
             F0,
+            transmitted_environment_light.specular,
             environment_visibility.b,
             transmitted_light);
     }
