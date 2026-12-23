@@ -20,7 +20,7 @@
 //   the maps as it is. Bevy's world is right-handed with -Z forward, and Bevy negates the z of the direction for its
 //   cube textures; Magic does not. Magic's sky has no rotation, so Bevy's view_rotation is left out.
 // - Each call reads one map, the sky's or a probe's, so only the path without MULTIPLE_LIGHT_PROBES_IN_ARRAY is ported;
-//   compute_cubemap_sample_dir is in PbrFunctions.slang, where get_probe_specular corrects the parallax of a probe.
+//   compute_cubemap_sample_dir is in ReflectionProbes.slang, where get_probe_specular corrects the parallax of a probe.
 //   With no constants (id 0), there is no light, as Bevy's view_cubemap_index < 0.
 // - Magic's materials have no clearcoat and no lightmaps, so environment_map_light_clearcoat, the LIGHTMAP branch and
 //   found_diffuse_indirect are not ported.

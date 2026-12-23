@@ -2,6 +2,9 @@
 // the noise and spiral of crates/bevy_pbr/src/render/utils.wesl, Bevy v0.20.1, MIT or Apache-2.0
 // (THIRD-PARTY-NOTICES.md).
 //
+// get_transmitted_environment_light and apply_specular_transmission are the specular transmission parts of
+// apply_pbr_lighting of crates/bevy_pbr/src/render/pbr_functions.wesl, which calls them (PbrFunctions.slang).
+//
 // Changes from the source: the view, the background and the prepass depth are passed in; the background is always
 // HDR, as Magic tonemaps after the frame; and the blur always takes Bevy's fallback of 8 taps. The noise and the taps
 // of the spiral are GetInterleavedGradientNoise and SpiralOffsets of Core/Noise.slang.
@@ -10,7 +13,9 @@ import Magic.Core.Noise;
 import Magic.Core.Math;
 import Magic.Core.Heap;
 import Magic.View.View;
+import Magic.Surface.MaterialSurface;
 import DeferredRendering.PbrLighting;
+import DeferredRendering.EnvironmentLight;
 
 // What the transmission samples: the opaque picture of the view, and the prepass depth.
 public struct TransmissionInputs
@@ -169,4 +174,89 @@ public float4 fetch_transmissive_background(GpuView view, TransmissionInputs inp
 
     result /= float(num_taps);
     return result;
+}
+
+// The light of the sky on the exit side of a transmissive surface: its diffuse part for the light through a leaf
+// (DiffuseTransmission.slang), and its specular part for the light through glass.
+public EnvironmentMapLight get_transmitted_environment_light(
+    EnvironmentMapRef environment,
+    StandardMaterial material,
+    float4 world_position,
+    float3 N,
+    float3 V)
+{
+    float perceptual_roughness = material.perceptual_roughness;
+    float roughness = perceptualRoughnessToRoughness(perceptual_roughness);
+
+    // NOTE: We use the diffuse transmissive color, inverted normal and view vectors, and the following simplified
+    // values for the transmitted environment light, so that the environment map is sampled for the exit side.
+    float3 T = -normalize(V + refract(V, -N, 1.0 / material.ior) * material.thickness);
+
+    LightingInput transmissive_environment_light_input;
+    transmissive_environment_light_input.diffuse_color = float3(1.0);
+    transmissive_environment_light_input.layers[LAYER_BASE].NdotV = 1.0;
+    transmissive_environment_light_input.P = world_position.xyz;
+    transmissive_environment_light_input.layers[LAYER_BASE].N = -N;
+    transmissive_environment_light_input.V = V;
+    transmissive_environment_light_input.layers[LAYER_BASE].R = T;
+    transmissive_environment_light_input.layers[LAYER_BASE].perceptual_roughness = perceptual_roughness;
+    transmissive_environment_light_input.layers[LAYER_BASE].roughness = roughness;
+    transmissive_environment_light_input.metallic = 0.0;
+    transmissive_environment_light_input.F0_dielectric = float3(1.0);
+    transmissive_environment_light_input.F0_metallic = float3(0.0);
+    transmissive_environment_light_input.F_ab = float2(0.1);
+
+    return environment_map_light(environment, transmissive_environment_light_input, -N);
+}
+
+// Adds the light that a surface with a specular transmission, such as glass, lets through to transmitted_light, and
+// gives the sum after the material took its part of it. sky_visibility is the part of the sky's light that the
+// surface lets through.
+public float3 apply_specular_transmission(
+    GpuView view,
+    TransmissionInputs inputs,
+    EnvironmentMapRef environment,
+    StandardMaterial material,
+    float4 world_position,
+    float3 frag_coord,
+    float view_z,
+    float3 N,
+    float3 V,
+    float3 F0,
+    float sky_visibility,
+    float3 transmitted_light)
+{
+    float thickness = material.thickness;
+    float3 specular_transmissive_color = material.specular_transmission * material.base_color.rgb;
+
+    // we'll use the specular component of the transmitted environment light in the call to
+    // `specular_transmissive_light()` below
+    EnvironmentMapLight transmitted_environment_light = get_transmitted_environment_light(environment, material, world_position, N, V);
+    float3 specular_transmitted_environment_light = transmitted_environment_light.specular * specular_transmissive_color * sky_visibility;
+
+    transmitted_light += specular_transmissive_light(
+        view,
+        inputs,
+        world_position,
+        frag_coord,
+        view_z,
+        N,
+        V,
+        F0,
+        material.ior,
+        thickness,
+        material.perceptual_roughness,
+        specular_transmissive_color,
+        specular_transmitted_environment_light);
+
+    if ((material.flags & STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT) != 0u && material.attenuation_distance != 0.0)
+    {
+        // We reuse the `atmospheric_fog()` function here, as it's fundamentally equivalent to the attenuation
+        // that takes place inside the material volume, and will allow us to eventually hook up subsurface
+        // scattering more easily
+        float3 transmittance = pow(material.attenuation_color.rgb, float3(thickness / material.attenuation_distance));
+        transmitted_light *= transmittance;
+    }
+
+    return transmitted_light;
 }
