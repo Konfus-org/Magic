@@ -192,20 +192,17 @@ internal static class Registration
             ))
             // The world goes to the render thread after the late hooks of the gems, which are made before this one.
             .LateUpdate(static services => services.Get<Rendering>().Publish)
-            .Render(static IRender (services) => services.Get<Rendering>())
-            .Render(static IRenderInto<GpuWorld> (services) => services.Get<Rendering>())
-            .Render<ViewsInputs, RenderViews>(
-                static services => services.Get<Rendering>(),
-                static inputs => new(inputs.Get<GpuWorld>(), inputs.Find<CaptureViews>())
+            .Render<Rendering>()
+            .Render<Rendering, GpuWorld>()
+            .Render<Rendering, ViewsInputs, RenderViews>(static inputs =>
+                new(inputs.Get<GpuWorld>(), inputs.Find<CaptureViews>())
             )
-            .Render<ViewInputs, RenderView>(
-                static services => services.Get<Rendering>(),
-                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<GpuWorld>(), inputs.Find<TemporalJitter>())
+            .Render<Rendering, ViewInputs, RenderView>(static inputs =>
+                new(inputs.Get<RenderViews>(), inputs.Get<GpuWorld>(), inputs.Find<TemporalJitter>())
             )
-            .Render(static IRenderFrom<GpuWorld> (services) => services.Get<Rendering>())
-            .Render<ShowInputs>(
-                static services => services.Get<Rendering>(),
-                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
+            .Render<Rendering, GpuWorld>(static inputs => inputs.Get<GpuWorld>())
+            .Render<Rendering, ShowInputs>(static inputs =>
+                new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
             )
             .DebugView(static services => services.Get<Rendering>().DepthView)
             .Command(static services => services.Get<Resources>().Create());

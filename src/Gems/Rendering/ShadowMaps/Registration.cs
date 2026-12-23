@@ -16,30 +16,25 @@ public static class Registration
                 services.Get<LightShadowSettings>(),
                 services.Get<Assets>()
             ))
-            .Render<ShadowInputs, CasterViews>(
-                static services => services.Get<Renderer>(),
-                static inputs =>
-                    new(
-                        inputs.Get<RenderView>(),
-                        inputs.Get<GpuWorld>(),
-                        inputs.Get<WorldLights>(),
-                        inputs.Find<CasterViews>(),
-                        inputs.Find<MeshProxies>()
-                    )
+            .Render<Renderer, ShadowInputs, CasterViews>(static inputs =>
+                new(
+                    inputs.Get<RenderView>(),
+                    inputs.Get<GpuWorld>(),
+                    inputs.Get<WorldLights>(),
+                    inputs.Find<CasterViews>(),
+                    inputs.Find<MeshProxies>()
+                )
             )
-            .Render<ShadowDrawInputs, DrawnShadowMaps>(
-                static services => services.Get<Renderer>(),
-                static inputs =>
-                    new(
-                        inputs.Get<RenderView>(),
-                        inputs.Get<GpuWorld>(),
-                        inputs.Get<WorldLights>(),
-                        inputs.Get<CasterViews>(),
-                        inputs.Get<DrawLists>()
-                    )
+            .Render<Renderer, ShadowDrawInputs, DrawnShadowMaps>(static inputs =>
+                new(
+                    inputs.Get<RenderView>(),
+                    inputs.Get<GpuWorld>(),
+                    inputs.Get<WorldLights>(),
+                    inputs.Get<CasterViews>(),
+                    inputs.Get<DrawLists>()
+                )
             )
-            .Render(
-                static services => services.Get<Renderer>(),
-                static inputs => new(inputs.Get<GBuffer>(), inputs.Get<WorldLights>(), inputs.Find<DrawnShadowMaps>())
+            .Render<Renderer, SurfaceShadowInputs>(static inputs =>
+                new(inputs.Get<GBuffer>(), inputs.Get<WorldLights>(), inputs.Find<DrawnShadowMaps>())
             );
 }

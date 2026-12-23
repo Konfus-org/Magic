@@ -14,10 +14,9 @@ public static class Registration
         gem.Provides(static services => new Renderer(services.Get<Assets>(), services.Get<IEcs>()))
             .DebugView(static _ => Renderer.FacesView)
             .LateUpdate(static services => services.Get<Renderer>().Publish)
-            .Render<GpuWorld, CaptureViews>(static services => services.Get<Renderer>())
-            .Render<ProbeFaceInputs, Picture>(
-                static services => services.Get<Renderer>(),
-                static inputs => new(inputs.Get<RenderView>(), inputs.Get<Picture>())
+            .Render<Renderer, GpuWorld, CaptureViews>()
+            .Render<Renderer, ProbeFaceInputs, Picture>(static inputs =>
+                new(inputs.Get<RenderView>(), inputs.Get<Picture>())
             )
-            .Render<RenderView, ReflectionProbes>(static services => services.Get<Renderer>());
+            .Render<Renderer, RenderView, ReflectionProbes>();
 }

@@ -1,3 +1,4 @@
+using Magic.DeferredRendering;
 using Magic.Graphics.Output;
 using Magic.Media;
 using Magic.Projects;
@@ -8,5 +9,5 @@ public static class Registration
 {
     public static void Register(GemDescription gem) =>
         gem.Provides(static services => new Renderer(services.Get<Assets>(), services.Get<DebugViews>()))
-            .Render(static services => services.Get<Renderer>());
+            .Render<Renderer, GBuffer>();
 }

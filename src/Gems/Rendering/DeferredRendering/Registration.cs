@@ -25,34 +25,29 @@ public static class Registration
                 services.Get<DeferredRenderingSettings>(),
                 services.Get<Assets>()
             ))
-            .Render<GpuWorld, WorldLights>(static services => services.Get<Renderer>())
-            .Render<DrawInputs, GBuffer>(
-                static services => services.Get<Renderer>(),
-                static inputs => new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>(), inputs.Get<DrawLists>())
+            .Render<Renderer, GpuWorld, WorldLights>()
+            .Render<Renderer, DrawInputs, GBuffer>(static inputs =>
+                new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>(), inputs.Get<DrawLists>())
             )
-            .Render<LightInputs, Picture>(
-                static services => services.Get<Renderer>(),
-                static inputs =>
-                    new(
-                        inputs.Get<GBuffer>(),
-                        inputs.Get<GpuWorld>(),
-                        inputs.Get<WorldLights>(),
-                        inputs.Get<DrawLists>(),
-                        inputs.Find<EnvironmentLight>(),
-                        inputs.Find<ReflectionProbes>()
-                    )
+            .Render<Renderer, LightInputs, Picture>(static inputs =>
+                new(
+                    inputs.Get<GBuffer>(),
+                    inputs.Get<GpuWorld>(),
+                    inputs.Get<WorldLights>(),
+                    inputs.Get<DrawLists>(),
+                    inputs.Find<EnvironmentLight>(),
+                    inputs.Find<ReflectionProbes>()
+                )
             )
-            .Render(
-                static services => services.Get<Culling.Renderer>(),
-                static inputs =>
-                    new(
-                        inputs.Get<RenderView>(),
-                        inputs.Get<GpuWorld>(),
-                        inputs.Find<CasterViews>(),
-                        inputs.Find<MeshLods>(),
-                        inputs.Find<AuxiliaryViews>(),
-                        inputs.Find<MeshProxies>()
-                    )
+            .Render<Culling.Renderer, CullInputs, DrawLists>(static inputs =>
+                new(
+                    inputs.Get<RenderView>(),
+                    inputs.Get<GpuWorld>(),
+                    inputs.Find<CasterViews>(),
+                    inputs.Find<MeshLods>(),
+                    inputs.Find<AuxiliaryViews>(),
+                    inputs.Find<MeshProxies>()
+                )
             );
     }
 }

@@ -11,12 +11,8 @@ public static class Registration
 {
     public static void Register(GemDescription gem) =>
         gem.Provides(static services => new Renderer(services.Get<Assets>()))
-            .Render<JitterInputs, TemporalJitter>(
-                static services => services.Get<Renderer>(),
-                static inputs => new(inputs.Get<RenderViews>())
-            )
-            .Render<TaaInputs, Picture>(
-                static services => services.Get<Renderer>(),
-                static inputs => new(inputs.Get<GBuffer>(), inputs.Get<Picture>(), inputs.Get<RenderViews>())
+            .Render<Renderer, JitterInputs, TemporalJitter>(static inputs => new(inputs.Get<RenderViews>()))
+            .Render<Renderer, TaaInputs, Picture>(static inputs =>
+                new(inputs.Get<GBuffer>(), inputs.Get<Picture>(), inputs.Get<RenderViews>())
             );
 }

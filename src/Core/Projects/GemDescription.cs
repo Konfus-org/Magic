@@ -145,62 +145,65 @@ public sealed class GemDescription
         LateUpdate(services => IgnoreFrame(hook(services)));
 
     /// <summary>
-    /// Runs the render step of a part on the render thread. It takes nothing from the other steps and makes nothing
-    /// for them.
+    /// Runs the render step of the part <typeparamref name="TPart"/>, which the gem provides, on the render thread.
+    /// It takes nothing from the other steps and makes nothing for them.
     /// </summary>
-    public GemDescription Render(Func<Services, IRender> part)
+    public GemDescription Render<TPart>()
+        where TPart : class, IRender
     {
-        Steps.Add(services => RenderStep.Of(part(services), Name));
+        Steps.Add(services => RenderStep.Of(services.Get<TPart>(), Name));
 
         return this;
     }
 
     /// <summary>
-    /// Runs the render step of a part that takes a <typeparamref name="TInput"/> on the render thread, after the steps
-    /// that make what it takes.
+    /// Runs the render step of the part <typeparamref name="TPart"/> that takes a <typeparamref name="TInput"/> on
+    /// the render thread, after the steps that make what it takes.
     /// </summary>
-    /// <param name="part">Gives the part, as <c>services.Get&lt;Renderer&gt;()</c>.</param>
     /// <param name="inputs">
     /// How the input is built from what the steps before it made, for an input that is a record of other steps'
-    /// outputs. Left out, the input is one output of another step.
+    /// outputs. Left out, the input is one output of another step. A part that also makes a
+    /// <typeparamref name="TInput"/> gives it, so that the call means this step.
     /// </param>
-    public GemDescription Render<TInput>(
-        Func<Services, IRenderFrom<TInput>> part,
-        Func<StepInputs, TInput>? inputs = null
-    )
+    public GemDescription Render<TPart, TInput>(Func<StepInputs, TInput>? inputs = null)
+        where TPart : class, IRenderFrom<TInput>
         where TInput : struct
     {
-        Steps.Add(services => RenderStep.From(part(services), Name, inputs));
+        Steps.Add(services => RenderStep.From(services.Get<TPart>(), Name, inputs));
 
         return this;
     }
 
     /// <summary>
-    /// Runs the render step of a part that makes a <typeparamref name="TOutput"/> for other steps on the render thread.
+    /// Runs the render step of the part <typeparamref name="TPart"/> that makes a <typeparamref name="TOutput"/> for
+    /// other steps on the render thread.
     /// </summary>
-    public GemDescription Render<TOutput>(Func<Services, IRenderInto<TOutput>> part)
+    public GemDescription Render<TPart, TOutput>()
+        where TPart : class, IRenderInto<TOutput>
         where TOutput : struct
     {
-        Steps.Add(services => RenderStep.Into(part(services), Name));
+        Steps.Add(services => RenderStep.Into(services.Get<TPart>(), Name));
 
         return this;
     }
 
     /// <summary>
-    /// Runs the render step of a part that takes a <typeparamref name="TInput"/> and makes a
-    /// <typeparamref name="TOutput"/> on the render thread.
+    /// Runs the render step of the part <typeparamref name="TPart"/> that takes a <typeparamref name="TInput"/> and
+    /// makes a <typeparamref name="TOutput"/> on the render thread.
     /// </summary>
+    /// <param name="inputs">
+    /// How the input is built from what the steps before it made. Left out, the input is one output of another step.
+    /// </param>
     /// <remarks>
-    /// A part with more than one render step names the types of each: <c>gem.Render&lt;GBuffer, Picture&gt;(...)</c>.
+    /// A part with more than one render step has one call for each:
+    /// <c>gem.Render&lt;Renderer, GBuffer, Picture&gt;()</c>.
     /// </remarks>
-    public GemDescription Render<TInput, TOutput>(
-        Func<Services, IRender<TInput, TOutput>> part,
-        Func<StepInputs, TInput>? inputs = null
-    )
+    public GemDescription Render<TPart, TInput, TOutput>(Func<StepInputs, TInput>? inputs = null)
+        where TPart : class, IRender<TInput, TOutput>
         where TInput : struct
         where TOutput : struct
     {
-        Steps.Add(services => RenderStep.Of(part(services), Name, inputs));
+        Steps.Add(services => RenderStep.Of(services.Get<TPart>(), Name, inputs));
 
         return this;
     }

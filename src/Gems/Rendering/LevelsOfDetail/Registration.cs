@@ -1,4 +1,6 @@
+using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Gpu;
+using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Projects;
 
@@ -10,5 +12,5 @@ public static class Registration
         gem.Provides(static _ => new LevelsGenerator())
             .Provides(static services => new Renderer(services.Get<Assets>()))
             .Provides<IExtraGeometry>(static services => services.Get<Renderer>())
-            .Render(static services => services.Get<Renderer>());
+            .Render<Renderer, GpuWorld, MeshLods>();
 }
