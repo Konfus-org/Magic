@@ -18,7 +18,7 @@ internal sealed class AssetQuery(App app, Assets assets)
     /// <summary>
     /// <c>query asset</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal ConsoleQuery Create()
+    internal CliQuery Create()
     {
         Argument<string?> path = new("path")
         {
@@ -27,7 +27,7 @@ internal sealed class AssetQuery(App app, Assets assets)
             Arity = ArgumentArity.ZeroOrOne,
         };
         Option<string?> id = new("--id") { Description = "An asset's id, which gives its path and its type" };
-        return new ConsoleQuery(
+        return new CliQuery(
             "asset",
             "Prints the id, the path and the type of an asset, by its path or its id",
             parsed => Describe(parsed.GetValue(path), parsed.GetValue(id))

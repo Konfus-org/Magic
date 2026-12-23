@@ -14,7 +14,7 @@ namespace Magic.CommandLine;
 public interface ITerminal
 {
     /// <summary>
-    /// The lines for the console: those that a person typed or that were piped in, and those that
+    /// The lines for the CLI: those that a person typed or that were piped in, and those that
     /// <see cref="Enter"/> gave. When an owner holds the input (<see cref="App.Owner"/>), only <see cref="Enter"/>
     /// gives lines.
     /// </summary>

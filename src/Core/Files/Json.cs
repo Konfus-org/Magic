@@ -112,7 +112,7 @@ public static class Json
 
     /// <summary>
     /// The contract of <paramref name="type"/> with each member by its name in C#, for code that reads and writes the
-    /// members of a value by name, such as the settings store, the console and a script's save. It fails for a type of
+    /// members of a value by name, such as the settings store, the CLI and a script's save. It fails for a type of
     /// no context.
     /// </summary>
     public static Result<JsonTypeInfo> FindContract(Type type)
@@ -244,7 +244,7 @@ public static class Json
         public JsonSerializerOptions Members { get; }
 
         // The generator lists the properties of a type from a compiled library by name, not in the order that the type
-        // declares them, so a size has its height first. The console reads and writes the parts of a value in contract
+        // declares them, so a size has its height first. The CLI reads and writes the parts of a value in contract
         // order, as "2560 1440" for a width and a height.
         private static void OrderAsDeclared(JsonTypeInfo contract)
         {

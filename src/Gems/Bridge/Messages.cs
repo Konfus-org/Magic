@@ -16,7 +16,7 @@ internal sealed record InitializeParams(FrameOffer? Frames);
 internal sealed record FrameOffer(string? Pipe, string[]? Transports);
 
 /// <summary>
-/// What <c>console/run</c> gives: a line for the console, as <c>{"line":"query gems"}</c>.
+/// What <c>console/run</c> gives: a line for the CLI, as <c>{"line":"query gems"}</c>.
 /// </summary>
 internal sealed record RunParams(string? Line);
 

@@ -12,7 +12,7 @@ namespace Magic.Sky;
 public readonly record struct SunLight(Vector3 Towards, Vector3 Illuminance, DirectionalLightMode Mode);
 
 /// <summary>
-/// What the gem tells the console about the light of the world. Game thread.
+/// What the gem tells the CLI about the light of the world. Game thread.
 /// </summary>
 public sealed class SkyState
 {

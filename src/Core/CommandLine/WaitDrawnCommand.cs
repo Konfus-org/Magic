@@ -6,7 +6,7 @@ using Magic.Graphics.Graph;
 namespace Magic.CommandLine;
 
 /// <summary>
-/// <c>wait drawn</c>: waits until a frame of the world as it is now is drawn. It joins the <c>wait</c> of the console.
+/// <c>wait drawn</c>: waits until a frame of the world as it is now is drawn. It joins the <c>wait</c> of the CLI.
 /// </summary>
 internal static class WaitDrawnCommand
 {

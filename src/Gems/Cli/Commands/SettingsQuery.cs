@@ -47,14 +47,14 @@ internal sealed class SettingsQuery(Settings settings)
     /// <summary>
     /// <c>query settings</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal ConsoleQuery Create()
+    internal CliQuery Create()
     {
         Argument<string?> named = new("category-or-key")
         {
             Description = "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
             Arity = ArgumentArity.ZeroOrOne,
         };
-        return new ConsoleQuery(
+        return new CliQuery(
             "settings",
             "Prints the settings, a category's or one, each with its value",
             parsed => Describe(parsed.GetValue(named))

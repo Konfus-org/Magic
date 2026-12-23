@@ -10,7 +10,7 @@ namespace Magic.CommandLine;
 /// Magic does not know, such as <c>-o</c>.
 /// </summary>
 /// <remarks>
-/// It is a command of the command line that Magic starts with. In a run, the console's <c>new asset</c> makes the file
+/// It is a command of the command line that Magic starts with. In a run, the CLI's <c>new asset</c> makes the file
 /// of an asset.
 /// </remarks>
 internal static class NewCommand

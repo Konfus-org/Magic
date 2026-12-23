@@ -51,7 +51,7 @@ internal static class StatsQuery
     /// <summary>
     /// <c>query stats</c>, which prints what <see cref="DescribeAsync"/> gives.
     /// </summary>
-    internal static ConsoleQuery Create()
+    internal static CliQuery Create()
     {
         Argument<string> category = new("category")
         {
@@ -63,7 +63,7 @@ internal static class StatsQuery
         {
             Description = "Log it every so many seconds, in place of one print; 0 stops the log",
         };
-        return new ConsoleQuery(
+        return new CliQuery(
             "stats",
             "Prints what the meters measure over a second, or a category of it",
             (parsed, _) => DescribeAsync(parsed.GetRequiredValue(category), parsed.GetValue(every))

@@ -1,13 +1,13 @@
 # Command Line
 
 Magic's command line opens a project (`open`) or makes one from a template (`new`), with the options that set how
-it runs. In a run, the Console gem runs the commands that come from the terminal, when the project lists it
-([Console](GEMS.md#console)). `Magic --help` lists the options of the command line, and `help` in a run lists the
+it runs. In a run, the Cli gem runs the commands that come from the terminal, when the project lists it
+([Cli](GEMS.md#cli)). `Magic --help` lists the options of the command line, and `help` in a run lists the
 commands of the run. This doc gives only what the help does not.
 
 ## Supported Commands and Options
 
-The console runs one command at a time, so a command after a load or a bake runs when that work ended. The options of
+The CLI runs one command at a time, so a command after a load or a bake runs when that work ended. The options of
 the command line, such as `--headless`, apply to the process: a run does not take them.
 
 ### Entities and assets
@@ -36,7 +36,7 @@ the command line, such as `--headless`, apply to the process: a run does not tak
 - At launch, `--configure` sets settings over the saved values, as in
   `--configure Window.Mode=windowed Rendering.Resolution="1280 720"`.
 - A part that a gem makes, such as the window, can give its properties a path too
-  ([Console commands](GEMS.md#console-commands)). Magic does not save these values.
+  ([CLI commands](GEMS.md#cli-commands)). Magic does not save these values.
 
 ### Queries
 
@@ -55,7 +55,7 @@ not the asset files.
 
 - Standard output holds only the result of a command. The log, the progress bars and the prompt go to standard
   error, so a pipe never mixes the two.
-- The console shows only the warnings and the errors of the log. When the project lists the FileLog gem, the log file
+- The terminal shows only the warnings and the errors of the log. When the project lists the FileLog gem, the log file
   holds each line, and `query log` prints its path.
 - The prompt appears after the startup load ends.
 - The exit code is `0` for a clean exit. It is `1` for a bad command line, a command that failed or a project that

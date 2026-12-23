@@ -1,1 +1,1 @@
-{ "name": "ProjectName", "gems": ["FileLog", "DebuggerLog", "ArchEcs", "CSharpScripting", "Console"] }
+{ "name": "ProjectName", "gems": ["FileLog", "DebuggerLog", "ArchEcs", "CSharpScripting", "Cli"] }

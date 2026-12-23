@@ -7,7 +7,7 @@ namespace Magic.Graphics.Output;
 
 /// <summary>
 /// The debug views that the gems registered, and the one that the window shows in place of the finished picture, under
-/// the console path <c>DebugViews</c>.
+/// the CLI path <c>DebugViews</c>.
 /// </summary>
 /// <remarks>
 /// <para>

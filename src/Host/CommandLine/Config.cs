@@ -13,7 +13,7 @@ namespace Magic.CommandLine;
 /// that say how the process runs.
 /// </summary>
 /// <remarks>
-/// Magic reads it one time, before the first run, so a restart keeps it. The console gem runs the lines that come after
+/// Magic reads it one time, before the first run, so a restart keeps it. The Cli gem runs the lines that come after
 /// it. Only <c>open</c> runs a project: each other command does its job, and then Magic exits.
 /// </remarks>
 internal static class Config

@@ -11,13 +11,13 @@ namespace Magic.CommandLine;
 /// Add its arguments and options as a command's. The answer starts on the game thread, and the CLI waits for it
 /// before it runs another command. A null answer prints nothing: the answer logs why.
 /// </remarks>
-public sealed class ConsoleQuery(
+public sealed class CliQuery(
     string name,
     string description,
     Func<ParseResult, CancellationToken, Task<JsonObject?>> answer
 ) : Command(name, description), IEnumerable<Symbol>
 {
-    public ConsoleQuery(string name, string description, Func<ParseResult, JsonObject?> answer)
+    public CliQuery(string name, string description, Func<ParseResult, JsonObject?> answer)
         : this(name, description, (parsed, _) => Task.FromResult(answer(parsed))) { }
 
     public Func<ParseResult, CancellationToken, Task<JsonObject?>> Answer { get; } = answer;

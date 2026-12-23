@@ -21,7 +21,7 @@
     <PackageReference Include="System.IO.Hashing" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The gems build their console commands with it, so it flows to them. -->
+    <!-- The gems build their CLI commands with it, so it flows to them. -->
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 </Project>

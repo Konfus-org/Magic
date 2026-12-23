@@ -11,7 +11,7 @@ namespace Magic.CommandLine.Commands;
 /// <c>query world</c>: prints the world's domains and how many entities it holds.
 /// </summary>
 /// <remarks>
-/// The console path <c>World</c> gives what a path can give, as <c>query World.IsPaused</c>, and <c>wait loaded</c>
+/// The CLI path <c>World</c> gives what a path can give, as <c>query World.IsPaused</c>, and <c>wait loaded</c>
 /// holds a line until the world is there.
 /// </remarks>
 internal sealed class WorldQuery(Assets assets, World world)
@@ -19,7 +19,7 @@ internal sealed class WorldQuery(Assets assets, World world)
     /// <summary>
     /// <c>query world</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal ConsoleQuery Create() =>
+    internal CliQuery Create() =>
         new("world", "Prints the world's domains and how many entities it holds", _ => Describe());
 
     private JsonObject Describe()

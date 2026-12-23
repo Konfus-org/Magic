@@ -60,7 +60,7 @@ run.
 
 ## RenderDoc capture
 
-The console command `render-doc` writes the next frames to a RenderDoc capture file. It captures only when RenderDoc
+The CLI command `render-doc` writes the next frames to a RenderDoc capture file. It captures only when RenderDoc
 started Magic, on Windows. Magic never loads RenderDoc itself. A headless run presents no frame, so it captures
 nothing.
 

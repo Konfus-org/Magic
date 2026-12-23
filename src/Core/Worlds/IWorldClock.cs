@@ -1,7 +1,7 @@
 namespace Magic.Worlds;
 
 /// <summary>
-/// What the console sets and reads of the time of the world, under the path <c>World</c>.
+/// What the CLI sets and reads of the time of the world, under the path <c>World</c>.
 /// </summary>
 internal interface IWorldClock
 {

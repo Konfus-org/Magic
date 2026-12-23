@@ -11,7 +11,7 @@ using Magic.Utils;
 namespace Magic.Bridge;
 
 /// <summary>
-/// The JSON-RPC link to the owner on the standard input and output: the handshake, the log, the console lines and the
+/// The JSON-RPC link to the owner on the standard input and output: the handshake, the log, the CLI lines and the
 /// stop.
 /// </summary>
 /// <remarks>
@@ -171,7 +171,7 @@ internal sealed class Link(App app, ITerminal terminal) : Disposable, ILogSink
         Send(new Reply<InitializeResult>(message.Id, result), Contracts.Default.ReplyInitializeResult);
     }
 
-    // Gives a line to the console, as a typed line comes. Its results come as log lines, as the terminal writes them.
+    // Gives a line to the CLI, as a typed line comes. Its results come as log lines, as the terminal writes them.
     private void RunLine(Request message)
     {
         if (ReadParams(message, Contracts.Default.RunParams)?.Line is not { } line)

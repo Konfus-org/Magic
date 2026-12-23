@@ -7,7 +7,7 @@ using Magic.Worlds;
 namespace Magic.SaveFiles;
 
 /// <summary>
-/// The console commands <c>save &lt;name&gt;</c> and <c>load &lt;name&gt;</c>.
+/// The CLI commands <c>save &lt;name&gt;</c> and <c>load &lt;name&gt;</c>.
 /// </summary>
 /// <remarks>
 /// A save is <c>Magic/&lt;project&gt;/Saves/&lt;name&gt;.save</c> under the local application data of the user. Each

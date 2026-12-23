@@ -262,7 +262,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
     /// <summary>
     /// <c>query vram</c>, which prints what <see cref="DescribeMemory"/> gives.
     /// </summary>
-    internal ConsoleQuery CreateVram() =>
+    internal CliQuery CreateVram() =>
         new(
             "vram",
             "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
@@ -272,7 +272,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
     /// <summary>
     /// <c>query gpu</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal ConsoleQuery CreateGpu() =>
+    internal CliQuery CreateGpu() =>
         new(
             "gpu",
             "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates",

@@ -6,7 +6,7 @@ using Magic.Utils;
 namespace Magic.CommandLine;
 
 /// <summary>
-/// Reads and writes a setting, or a member of its value, named by a console path such as <c>Window.Title</c> or
+/// Reads and writes a setting, or a member of its value, named by a CLI path such as <c>Window.Title</c> or
 /// <c>Sky.Sun.Direction</c>.
 /// </summary>
 /// <remarks>

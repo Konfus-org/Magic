@@ -14,13 +14,13 @@ using RuntimeCommands = Magic.CommandLine.Services.Commands;
 namespace Magic.CommandLine;
 
 /// <summary>
-/// The console: the commands that a person types or pipes in, run against the <see cref="App"/>.
+/// The CLI: the commands that a person types or pipes in, run against the <see cref="App"/>.
 /// </summary>
 /// <remarks>
-/// The host reads the command line that Magic starts with. The console runs the lines that come after it, and holds
+/// The host reads the command line that Magic starts with. The CLI runs the lines that come after it, and holds
 /// them until the world has started.
 /// </remarks>
-public sealed class CommandConsole
+public sealed class Cli
 {
     /// <summary>
     /// <c>query</c>, which takes the subjects that the gems add.
@@ -38,7 +38,7 @@ public sealed class CommandConsole
 
     private readonly RuntimeCommands _commands;
 
-    internal CommandConsole(GemServices services)
+    internal Cli(GemServices services)
     {
         _app = services.Get<App>();
         _terminal = services.Get<ITerminal>();
@@ -55,13 +55,13 @@ public sealed class CommandConsole
 
         // The root holds the commands that others go under. A typed line can give an option of the root, as help,
         // without its leading --.
-        RootCommand root = new("The Magic console.") { Subcommands = { _query } };
+        RootCommand root = new("The Magic CLI.") { Subcommands = { _query } };
 
         // An option's action runs only before its command's own, so the root has one, which does nothing.
         root.SetAction(_ => { });
         _commands = new RuntimeCommands(root, _query, _queryOutput, files, _terminal);
 
-        // The console's own commands and subjects of query, each given only the services it uses.
+        // The CLI's own commands and subjects of query, each given only the services it uses.
         _commands.Add(new OpenCommand(_app, files, assets, world).Create(progress));
         _commands.Add(
             new Command("new", "Makes the file of an asset")
@@ -92,7 +92,7 @@ public sealed class CommandConsole
         _commands.Add(new WorldQuery(assets, world).Create());
 
         // The commands of Core and the other gems, as they come.
-        services.Get<ConsoleCommands>().Take(_commands.Add);
+        services.Get<CliCommands>().Take(_commands.Add);
 
         // No typed line runs until the world has started.
         _commands.Run(_ => world.Started);

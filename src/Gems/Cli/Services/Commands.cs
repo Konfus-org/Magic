@@ -12,7 +12,7 @@ using Magic.Utils;
 namespace Magic.CommandLine.Services;
 
 /// <summary>
-/// Registers and runs the commands and query subjects of the console, its own and those that Core and the gems add.
+/// Registers and runs the commands and query subjects of the CLI, its own and those that Core and the gems add.
 /// </summary>
 internal sealed class Commands(
     RootCommand root,
@@ -44,7 +44,7 @@ internal sealed class Commands(
     public bool IsRunning => _running is { IsCompleted: false };
 
     /// <summary>
-    /// Puts <paramref name="command"/> in the console, from any thread: a <see cref="ConsoleQuery"/> under
+    /// Puts <paramref name="command"/> in the CLI, from any thread: a <see cref="CliQuery"/> under
     /// <c>query</c>, and each other command at the top.
     /// </summary>
     public void Add(Command command)
@@ -95,7 +95,7 @@ internal sealed class Commands(
     /// Puts <paramref name="command"/> under <paramref name="parent"/>.
     /// </summary>
     /// <remarks>
-    /// Two commands of one name join when at most one of them has an action, as the console's <c>save settings</c>
+    /// Two commands of one name join when at most one of them has an action, as the CLI's <c>save settings</c>
     /// joins the <c>save</c> of a gem: the one with the action takes the subcommands of the other.
     /// </remarks>
     private static void Place(Command parent, Command command)
@@ -110,7 +110,7 @@ internal sealed class Commands(
 
         if (same.Action is not null && command.Action is not null)
         {
-            Log.Error($"The command {command.Name} was not added: the console has a command of that name.");
+            Log.Error($"The command {command.Name} was not added: the CLI has a command of that name.");
 
             return;
         }
@@ -188,12 +188,12 @@ internal sealed class Commands(
     }
 
     /// <summary>
-    /// Puts <paramref name="command"/> in the console. A query prints its answer, or writes it to the file that
+    /// Puts <paramref name="command"/> in the CLI. A query prints its answer, or writes it to the file that
     /// <c>--out</c> names.
     /// </summary>
     private void Register(Command command)
     {
-        if (command is not ConsoleQuery query)
+        if (command is not CliQuery query)
         {
             Place(_root, command);
 

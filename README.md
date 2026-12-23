@@ -52,7 +52,7 @@ An editor such as Wizard hosts Magic through the Bridge gem ([Bridge](docs/GEMS.
 | Folder | Holds |
 | --- | --- |
 | `src/Core/` | The engine: the parts that Magic is made from, and the API that the gems compile against |
-| `src/Host/` | The `Magic` program: the command line, the console commands, and the loop that runs a project |
+| `src/Host/` | The `Magic` program: the command line, the CLI commands, and the loop that runs a project |
 | `src/Gems/` | The gems that come with Magic ([Gems](docs/GEMS.md)) |
 | `samples/` | The samples: one project |
 | `tools/` | The scripts, the templates and the analyzer ([Tools](docs/TOOLS.md)) |

@@ -105,7 +105,7 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../../../docs/TOOLS
 | Run the app | `tools/Scripts/Run.ps1 -Project <project> -Headless -Commands 'wait loaded', <commands>, 'exit'`. It exits `2` at the first error |
 | Take a screenshot | `tools/Scripts/Screenshot.ps1 -Project <project> -Commands <commands>`. It runs a project until its world loads and prints the screenshot's path. Use `-Domains` to reach what the samples do not show |
 | Run one test project | `dotnet test --project tests/<Gem>.Tests/<Gem>.Tests.csproj` |
-| Read a value while the app runs | The console command `query <setting>` |
+| Read a value while the app runs | The CLI command `query <setting>` |
 | Measure against the frame budget | `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>`, in a profiling turn ([Tools](../../../docs/TOOLS.md#framebudgetps1)) |
 | Take or release a profiling turn | `tools/Scripts/Profiling.ps1` (the [profiling skill](profiling/SKILL.md)) |
 | The visual tests and the reference tools | [Rendering commands](#rendering-commands) |
@@ -202,7 +202,7 @@ tools/Scripts/Run.ps1 -Configuration Optimize -Project <project> -Seconds 150 -C
 ```
 
 Magic measures itself on its `Magic.*` meters and the `System.Runtime` meter of .NET
-([Debugging](../../../docs/DEBUGGING.md#measuring)). The console command `query stats <category> --every <seconds>`
+([Debugging](../../../docs/DEBUGGING.md#measuring)). The CLI command `query stats <category> --every <seconds>`
 logs them. Read `magic.core.*`, `magic.gems.<gem>.*` and `dotnet.*`.
 
 | Area | Instruments | Commands |
@@ -260,7 +260,7 @@ Each row is true of Magic's renderer. To change one is the user's decision.
 ### Views
 
 The test scene is the Cabin domain of `samples/Samples.magic`. A view of another domain names it in the views file. The
-console command `go-to <entity>` moves to a view, by the entity that the views file names for it. The hours and the
+CLI command `go-to <entity>` moves to a view, by the entity that the views file names for it. The hours and the
 points of each view are in the views file.
 To add a view or a point, follow [Reference views](../../../docs/DEBUGGING.md#reference-views).
 
@@ -299,9 +299,9 @@ The options of each script are in its help and in [Tools](../../../docs/TOOLS.md
 | The references | `tools/Scripts/UpdateReferences.ps1`, the one script that runs Cycles |
 | The frame budget | `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>` |
 | A picture of a view | `tools/Scripts/Run.ps1 -Commands 'wait loaded', 'go-to ReferenceView.<Name>', 'wait 120', 'screenshot', 'wait 5s', 'exit'` |
-| Magic's light before the exposure, as a PFM | The console command `screenshot --hdr`, in place of `screenshot` |
+| Magic's light before the exposure, as a PFM | The CLI command `screenshot --hdr`, in place of `screenshot` |
 | The light at a point of a picture, in nits | `tools/Reference/Probe.py <picture> --point <name> --view <view> --hour <hour>`, with Blender's own `<Blender>/<version>/python/bin/python.exe` |
-| The light at an hour | The console commands `set Day.Hour <hour>`, then `query Sky.Sun` |
+| The light at an hour | The CLI commands `set Day.Hour <hour>`, then `query Sky.Sun` |
 | A RenderDoc capture of a view | `tools/Scripts/Capture.ps1 -View <view> -Hour <hour>`, then `tools/Scripts/ReadCapture.ps1 -Capture <file.rdc>` ([RenderDoc capture](../../../docs/DEBUGGING.md#renderdoc-capture)) |
 
 ### The engine's own commands
@@ -316,7 +316,7 @@ tools/Scripts/Run.ps1 -Headless -Project samples/Samples.magic -Commands 'wait l
 
 ### Debug views and stage settings
 
-Read a stage with `set` and `query`, in `tools/Scripts/Run.ps1 -Commands`, a script or the console.
+Read a stage with `set` and `query`, in `tools/Scripts/Run.ps1 -Commands`, a script or the CLI.
 `query DebugViews.All` lists the debug views. `set DebugViews.Shown <Owner.Name>` shows one in place of the
 picture, and `set DebugViews.Shown Final` shows the picture again. The summary of each view says what it shows. A
 new debug view is a view of the gem that owns the data ([Debug views](../../../docs/RENDERING.md#debug-views)).

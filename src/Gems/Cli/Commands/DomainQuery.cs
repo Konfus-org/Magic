@@ -130,7 +130,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
     /// <summary>
     /// <c>query domain</c>, which prints what <see cref="DescribeAsync(string[], string[], bool, bool)"/> gives.
     /// </summary>
-    internal ConsoleQuery Create()
+    internal CliQuery Create()
     {
         Option<string[]> names = new("--names")
         {
@@ -154,7 +154,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
             Description =
                 "One short row for each entity that the domain's files place: its kind, a sphere around it and a digest of what draws it",
         };
-        return new ConsoleQuery(
+        return new CliQuery(
             "domain",
             "Prints the open domain as the engine resolves it, as JSON: the project, and every entity with its world transform, components and materials",
             (parsed, _) =>

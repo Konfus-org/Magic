@@ -336,7 +336,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// <summary>
     /// <c>query resources</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal ConsoleQuery Create() =>
+    internal CliQuery Create() =>
         new(
             "resources",
             "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history",

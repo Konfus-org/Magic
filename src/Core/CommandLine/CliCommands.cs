@@ -3,13 +3,13 @@ using System.CommandLine;
 namespace Magic.CommandLine;
 
 /// <summary>
-/// The console commands that Core and the gems add, for the gem that runs a console. Any thread.
+/// The CLI commands that Core and the gems add, for the gem that runs a CLI. Any thread.
 /// </summary>
 /// <remarks>
-/// A <see cref="ConsoleQuery"/> goes under <c>query</c>, and each other command at the top. A run with no console gem
+/// A <see cref="CliQuery"/> goes under <c>query</c>, and each other command at the top. A run with no Cli gem
 /// keeps them and runs none.
 /// </remarks>
-public sealed class ConsoleCommands
+public sealed class CliCommands
 {
     private readonly Lock _lock = new();
     private readonly List<Command> _added = [];

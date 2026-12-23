@@ -30,7 +30,7 @@ public sealed class SettingProperty
     }
 
     /// <summary>
-    /// The category and the name, as <c>Rendering.Resolution</c>: what the console and <c>--configure</c> call it.
+    /// The category and the name, as <c>Rendering.Resolution</c>: what the CLI and <c>--configure</c> call it.
     /// </summary>
     public string Key { get; }
 
@@ -106,7 +106,7 @@ public sealed class SettingProperty
 #endif
 
     /// <summary>
-    /// Sets the value from <paramref name="words"/>, the text of a value as the console takes it, or returns why not.
+    /// Sets the value from <paramref name="words"/>, the text of a value as the CLI takes it, or returns why not.
     /// </summary>
     public Result Set(ReadOnlySpan<string> words)
     {

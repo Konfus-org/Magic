@@ -42,10 +42,10 @@ The `.magic` file is the one list of the project's gems. The csproj names it wit
 each gem that the file lists (`Directory.Build.targets`). So do not reference a listed gem in the csproj, unless the
 code builds against its types. The code needs a `Registration` class only to give something, such as its scripts.
 
-## Console commands
+## CLI commands
 
-The Console gem runs the console, so a project that wants commands lists it. Without it, the commands that the gems
-add are kept and nothing runs them. A gem adds to the console what only that gem knows. Build a System.CommandLine
+The Cli gem runs the CLI, so a project that wants commands lists it. Without it, the commands that the gems
+add are kept and nothing runs them. A gem adds to the CLI what only that gem knows. Build a System.CommandLine
 `Command` in `Register` with `gem.Command`, from the services or one of the gem's parts:
 
 ```csharp
@@ -64,7 +64,7 @@ gem.Provides(static services => new Captures(services.Get<App>())).Command(stati
   waits before it runs the next command.
 - To show the progress of a load in the terminal, take `IProgress<LoadProgress>` from the services, and
   pass it to each load that the command starts.
-- A `ConsoleQuery` in place of a `Command` lets a tool read values as JSON, through `query`
+- A `CliQuery` in place of a `Command` lets a tool read values as JSON, through `query`
   ([Queries](CLI.md#queries)). Its answer is a `JsonObject`, or null when it logs why it has none.
 - Give a command a name that no other has. The first that Magic adds keeps the name. Two commands of one name join
   when at most one of them has an action: the one with the action takes the subcommands of the other. So the
@@ -120,7 +120,7 @@ folder, and a changed file loads at the next restart.
 Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 (`Wizard/docs/protocol/v1.md`). `tools/Wizard/engine.json` starts Magic for Wizard.
 
-- It speaks only when `--owner` names the app that holds the standard input and output. Then the console reads no
+- It speaks only when `--owner` names the app that holds the standard input and output. Then the CLI reads no
   lines from the input and the results of commands go to the standard error, so the output holds only messages.
 - It reads the owner's messages from the terminal, which the host reads for the whole process. A gem that read the
   input on a thread of its own would keep its code from unloading, and after a `restart` two readers would take
@@ -128,7 +128,7 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 - What the handshake gave is on `App.Owner`, so the Bridge of the run after a `restart` goes on from it, and sends
   its frames on the same pipe connection.
 - `console/run` with `{"line": "..."}` enters a line in the terminal, as a typed line comes. Wizard sends
-  `console/run` with `restart` after a build. The project must list the Console gem, which runs the line.
+  `console/run` with `restart` after a build. The project must list the Cli gem, which runs the line.
 - It answers the handshake, sends the log as `log` notifications, and sends the picture of the window on the pixel
   pipe that the owner names. A frame that the owner has not read yet makes it skip the next frames, so the render
   loop never waits.
@@ -136,9 +136,9 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
   owner allows for work that cannot stop, such as a shader compile, and it saves nothing. When the input ends, the
   run ends as usual.
 
-### Console
+### Cli
 
-Runs the console: the lines of the terminal, which a person types or pipes in, or which another gem enters, as
+Runs the CLI: the lines of the terminal, which a person types or pipes in, or which another gem enters, as
 Bridge does for `console/run`. The host reads the command line that Magic starts with, and the terminal, which
 outlasts the runs ([Command Line](CLI.md)).
 
@@ -240,7 +240,7 @@ Reads FBX, glTF and OBJ files into models. Provides `IAssetImporter<Model>`.
 
 ### RenderDoc
 
-Captures frames with RenderDoc, through the console command `render-doc`
+Captures frames with RenderDoc, through the CLI command `render-doc`
 ([RenderDoc capture](DEBUGGING.md#renderdoc-capture)).
 
 ### SdlPlatform

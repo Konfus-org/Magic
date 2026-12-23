@@ -16,7 +16,7 @@ namespace Magic.Projects;
 /// A gem's settings are a <c>sealed class</c> of settable properties, each with its default and a doc comment. The gem
 /// names the type's JSON contract and the category of its keys in its registration, as
 /// <c>gem.Settings(Contracts.Default.GemSettings, "Rendering.Shadows")</c>, and its parts take the settings from the
-/// services. Code that changes a setting writes the property of that class. The console and <c>--configure</c> reach
+/// services. Code that changes a setting writes the property of that class. The CLI and <c>--configure</c> reach
 /// each property by its key, the category and the name, through <see cref="All"/>. The properties are those of the JSON
 /// contract, so the type must be in the JSON context of its assembly. <see cref="RestartAttribute"/> and
 /// <see cref="NotSavedAttribute"/> mark a property.

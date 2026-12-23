@@ -5,7 +5,7 @@ its time limit. Agents start Magic only through this script and the scripts that
 
 .DESCRIPTION
 Magic opens the project with --name, the worktree's branch (or its folder and short commit on a detached HEAD), when
-it has a window, so the window shows whose run it is. Then it reads the console lines of -Commands. End -Commands with
+it has a window, so the window shows whose run it is. Then it reads the CLI lines of -Commands. End -Commands with
 exit to end the run. Without exit, a run with a window goes on until the user closes it. A run still going after -Seconds is killed.
 A run still going when the script fails or is stopped is killed too. With -Headless, the run has no
 window and exits 2 at the first error logged. The log is shown as it comes, and the script's output is what Magic

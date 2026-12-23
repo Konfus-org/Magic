@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- A gem: Magic loads it from Gems/Console/Console.dll when a project lists Console. -->
+  <!-- A gem: Magic loads it from Gems/Cli/Cli.dll when a project lists Cli. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>The console: the commands that a person types, pipes in or an editor sends, such as query and set.</Description>
+    <Description>The CLI: the commands that a person types, pipes in or an editor sends, such as query and set.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
-    <!-- Not Magic.Console, which would hide System.Console in each project that references the gem. -->
+    <!-- The namespace of the command line types of Core, which the commands of the gem add to. -->
     <RootNamespace>Magic.CommandLine</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

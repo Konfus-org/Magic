@@ -71,7 +71,7 @@ internal sealed class Gems : Disposable
         _debugViews = services.Get<DebugViews>();
         _renderSteps = new(services.Get<RenderState>());
         Scripts scripts = services.Get<Scripts>();
-        ConsoleCommands commands = services.Get<ConsoleCommands>();
+        CliCommands commands = services.Get<CliCommands>();
         commands.Add(CreateGemsQuery());
 
         // The project's folder comes first, as the first winning a path two directories have, with its asset paths
@@ -333,7 +333,7 @@ internal sealed class Gems : Disposable
     /// <summary>
     /// <c>query gems</c>, which prints each gem that the run started.
     /// </summary>
-    internal ConsoleQuery CreateGemsQuery() =>
+    internal CliQuery CreateGemsQuery() =>
         new(
             "gems",
             "Prints each gem that the run started, with its version, its author and what it provides",

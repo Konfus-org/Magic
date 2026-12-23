@@ -107,7 +107,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
 
     /// <summary>
     /// The start of the run's world: the world that the last run saved, or the entry point. It ends when the first
-    /// domain is open, so a console can hold the typed lines until then.
+    /// domain is open, so a CLI can hold the typed lines until then.
     /// </summary>
     public Task Started { get; private set; } = Task.CompletedTask;
 

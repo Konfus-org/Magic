@@ -211,7 +211,7 @@ public sealed class GemDescription
     }
 
     /// <summary>
-    /// Adds the console command that <paramref name="make"/> builds, or a <see cref="ConsoleQuery"/> under
+    /// Adds the CLI command that <paramref name="make"/> builds, or a <see cref="CliQuery"/> under
     /// <c>query</c>, for the rest of the run.
     /// </summary>
     public GemDescription Command(Func<Services, Command> make)
@@ -249,7 +249,7 @@ public sealed class GemDescription
 
     /// <summary>
     /// Provides the gem's settings of type <typeparamref name="TSettings"/>, which the store makes with their defaults
-    /// and the overrides, and which the console and <c>--configure</c> reach by their keys.
+    /// and the overrides, and which the CLI and <c>--configure</c> reach by their keys.
     /// </summary>
     /// <param name="contract">The type's property of the gem's JSON context, as <c>Contracts.Default.GemSettings</c>.</param>
     /// <param name="category">

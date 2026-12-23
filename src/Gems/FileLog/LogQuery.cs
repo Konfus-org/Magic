@@ -9,7 +9,7 @@ namespace Magic.FileLog;
 /// </summary>
 internal static class LogQuery
 {
-    internal static ConsoleQuery Create(LogFile log) =>
+    internal static CliQuery Create(LogFile log) =>
         new(
             "log",
             "Prints the path of the log file of this process, and how many warnings and errors were logged",

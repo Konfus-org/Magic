@@ -90,7 +90,7 @@ internal static class CommandLookups
     }
 
     /// <summary>
-    /// The asset that the first parts of the console path <paramref name="path"/> name, and the members of it that the
+    /// The asset that the first parts of the CLI path <paramref name="path"/> name, and the members of it that the
     /// parts after it name; null when no part of it names an asset.
     /// </summary>
     /// <remarks>

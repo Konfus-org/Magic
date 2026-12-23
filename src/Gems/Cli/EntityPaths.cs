@@ -13,13 +13,13 @@ using Magic.Utils;
 namespace Magic.CommandLine;
 
 /// <summary>
-/// Reads and writes a value of an entity, named by a console path such as <c>player.transform.rotation.y</c>, and the
+/// Reads and writes a value of an entity, named by a CLI path such as <c>player.transform.rotation.y</c>, and the
 /// members under any value that such a path names.
 /// </summary>
 /// <remarks>
 /// A path is <c>entity.component.member</c>, to any depth, and <c>entity.component</c> is the whole component. The
 /// entity is an id, or the name of a tag, which names each entity with that tag. A component or member is its name in
-/// any case, or the initials of its capitals (<c>fov</c> for <c>FieldOfView</c>). The query command of the console
+/// any case, or the initials of its capitals (<c>fov</c> for <c>FieldOfView</c>). The query command of the CLI
 /// reads one, and its set command writes one.
 /// </remarks>
 internal static class EntityPaths
@@ -149,7 +149,7 @@ internal static class EntityPaths
         if (FindMember(type, members[0]) is not { } member)
             return Result.Failure($"{type.Name} has no {members[0]}.");
 
-        // A setter that is not public is the code's own, which the console must not reach.
+        // A setter that is not public is the code's own, which the CLI must not reach.
         if (member.Set is not { } write)
             return Result.Failure($"{type.Name}.{member.Name} follows from other values; set those.");
 

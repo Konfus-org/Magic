@@ -7,7 +7,7 @@ namespace Magic.Graphics.Output;
 /// <see cref="DebugViews"/> and draws while it shows.
 /// </summary>
 /// <remarks>
-/// The console and the tools name it by its <see cref="Key"/>, as <c>Output.Depth</c>. A step compares
+/// The CLI and the tools name it by its <see cref="Key"/>, as <c>Output.Depth</c>. A step compares
 /// <see cref="RenderFrame.DebugView"/> with the views that it registered to know which one to draw. A gem that needs
 /// more of a view than its name extends the record.
 /// </remarks>

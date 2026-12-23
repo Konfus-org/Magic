@@ -49,7 +49,7 @@ public sealed class App : Disposable
     /// </summary>
     /// <remarks>
     /// The gem that provides the window reads it as it makes the window, and shows nothing else.
-    /// <c>set Window.Title</c> in the console renames a window that is already open.
+    /// <c>set Window.Title</c> in the CLI renames a window that is already open.
     /// </remarks>
     public string Name
     {

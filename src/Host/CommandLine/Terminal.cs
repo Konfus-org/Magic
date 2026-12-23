@@ -34,7 +34,7 @@ internal static class Terminal
     // Drawn again after the prompt, below each line that is written meanwhile.
     private static readonly StringBuilder _typing = new();
 
-    // The lines for the console, and the owner's messages. The reader of the standard input gives its lines to the one
+    // The lines for the CLI, and the owner's messages. The reader of the standard input gives its lines to the one
     // that IsOwned picks.
     private static readonly Channel<string> _lines = Channel.CreateUnbounded<string>(new() { SingleReader = true });
 
@@ -61,7 +61,7 @@ internal static class Terminal
     public static bool IsOwned { get; set; }
 
     /// <summary>
-    /// The lines for the console: those that a person typed or that were piped in, and those that <see cref="Enter"/>
+    /// The lines for the CLI: those that a person typed or that were piped in, and those that <see cref="Enter"/>
     /// gave. The first use starts the reader and greets a person.
     /// </summary>
     public static ChannelReader<string> Lines

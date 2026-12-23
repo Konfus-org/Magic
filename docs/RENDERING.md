@@ -159,7 +159,7 @@ no gem holds a texture, a buffer or a sampler from frame to frame.
   - A texture of this frame keeps nothing from the frame before. Its first use in each frame writes all of it.
   - A previous texture is what the frame before wrote under the same name, or none.
   - A kept resource stays, and tells when it is stale. The step fills it in each frame that gives it as stale.
-- **A flush** makes each previous texture none and each kept resource stale: the console command `flush`, a
+- **A flush** makes each previous texture none and each kept resource stale: the CLI command `flush`, a
   replaced world, and a frame that left out the pass that writes the resource or a pass that makes what its writer
   reads.
 - **Ask for an asset in each frame that draws with it.** A model, a texture or a material that no frame asked for in

@@ -7,7 +7,7 @@ using Magic.Files;
 namespace Magic.Utils;
 
 /// <summary>
-/// A value as the console types it: JSON, or bare words for text, a choice, the parts of a value or a list.
+/// A value as the CLI types it: JSON, or bare words for text, a choice, the parts of a value or a list.
 /// </summary>
 /// <remarks>
 /// Text or a choice is one bare word. A value with several parts is one word per part, in their order (<c>1 2 3</c>
@@ -132,7 +132,7 @@ public static class ValueText
         text is "true" or "false" or "null"
         || (text.Length > 0 && "-+.0123456789{[\"".Contains(text[0], StringComparison.Ordinal));
 
-    // The parts of a value, in the order that the console types them: the members of its contract that can be read
+    // The parts of a value, in the order that the CLI types them: the members of its contract that can be read
     // and written, by their order in the contract.
     private static JsonPropertyInfo[] GetParts(JsonTypeInfo contract) =>
         contract.Kind == JsonTypeInfoKind.Object

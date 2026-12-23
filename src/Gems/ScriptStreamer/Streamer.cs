@@ -185,7 +185,7 @@ internal sealed class Streamer(World world, Assets assets, Services services) : 
         _attached.TryGetValue((entity, slot.Script), out Copy? copy) && slot.Values == copy.Values;
 
     /// <summary>
-    /// Gives <paramref name="copy"/> the values that its slot holds now, so a console line or a file that changed
+    /// Gives <paramref name="copy"/> the values that its slot holds now, so a CLI line or a file that changed
     /// them reaches the script while it runs.
     /// </summary>
     [SuppressMessage(
