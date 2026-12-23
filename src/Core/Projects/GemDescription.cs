@@ -122,12 +122,6 @@ public sealed class GemDescription
     }
 
     /// <summary>
-    /// Runs a hook that does not read the frame, as <see cref="FixedUpdate(Func{Services, FrameHook})"/> does.
-    /// </summary>
-    public GemDescription FixedUpdate(Func<Services, Action> hook) =>
-        FixedUpdate(services => IgnoreFrame(hook(services)));
-
-    /// <summary>
     /// Runs the hook that <paramref name="hook"/> gives for what follows from the frame's work: transforms,
     /// listeners, and what goes back to where it came from.
     /// </summary>
