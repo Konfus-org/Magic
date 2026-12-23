@@ -279,6 +279,12 @@ public float3 point_light(GpuLight light, LightingInput input, bool enable_diffu
     float distance = sqrt(distance_square);
     float rangeAttenuation = getDistanceAttenuation(distance_square, light.color_inverse_square_range.w);
 
+    // Magic: a point out of the range of the light takes none of its light: the result is a product with the range
+    // attenuation, which is 0 there. A cluster holds each light that reaches a part of it, so many of its points are
+    // out of the range.
+    if (rangeAttenuation == 0.0)
+        return float3(0.0);
+
     // Base layer
     float a = input.layers[LAYER_BASE].roughness;
     float4 specular_L_a_prime = compute_specular_layer_values_for_point_light(
@@ -322,13 +328,17 @@ public float3 point_light(GpuLight light, LightingInput input, bool enable_diffu
 
 public float3 spot_light(GpuLight light, LightingInput input, bool enable_diffuse)
 {
-    // reuse the point light calculations
-    float3 point_light_color = point_light(light, input, enable_diffuse);
-
     // calculate attenuation based on filament formula https://google.github.io/filament/Filament.html#listing_glslpunctuallight
     float3 light_to_frag = light.position_radius.xyz - input.P.xyz;
     float attenuation = light.get_spot_cone(light_to_frag);
     float spot_attenuation = attenuation * attenuation;
+
+    // Magic: the attenuation comes before the point light, so that a point out of the cone pays for no point light.
+    if (attenuation == 0.0)
+        return float3(0.0);
+
+    // reuse the point light calculations
+    float3 point_light_color = point_light(light, input, enable_diffuse);
 
     return point_light_color * spot_attenuation;
 }
@@ -459,6 +469,10 @@ public float3 rect_light(
     float distance_square = dot(light_to_frag, light_to_frag);
     float inverse_range_squared = 1.0 / max(light.range * light.range, 0.0001);
     float range_falloff = getRangeFalloff(distance_square, inverse_range_squared);
+
+    // Magic: a point out of the range of the light takes none of its light, as in point_light.
+    if (range_falloff == 0.0)
+        return float3(0.0);
 
     float3 light_normal = cross(light.up, light.right);
     float3 hw = light.right * light.width * 0.5;
