@@ -128,7 +128,11 @@ internal static class Registration
             .Settings(Contracts.Default.OutputSettings, "Rendering.Output")
             .Settings(Contracts.Default.TextureSettings, "Rendering.Textures")
             .Settings(static services => services.Get<DebugViews>(), Contracts.Default.DebugViews, "DebugViews")
-            .Settings<IWorldClock>(static services => services.Get<World>(), Contracts.Default.IWorldClock, "World");
+            .Settings<IWorldSettings>(
+                static services => services.Get<World>(),
+                Contracts.Default.IWorldSettings,
+                "World"
+            );
 
     private static void RegisterRendering(GemDescription gem) =>
         gem.Provides(static services =>

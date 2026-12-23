@@ -796,6 +796,7 @@ internal sealed class Rendering
         {
             ImmutableArray<Vector4> colors = _outputSettings.Encoded;
             row.PaletteCount = (uint)colors.Length;
+            row.PaletteStep = _outputSettings.EncodedStep;
             for (int i = 0; i < colors.Length; i++)
             {
                 row.Palette[i] = colors[i];

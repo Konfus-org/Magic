@@ -77,5 +77,5 @@ namespace Magic;
 [JsonSerializable(typeof(UpscalingSettings))]
 [JsonSerializable(typeof(ViewSettings))]
 [JsonSerializable(typeof(IWindow))]
-[JsonSerializable(typeof(IWorldClock))]
+[JsonSerializable(typeof(IWorldSettings))]
 internal sealed partial class Contracts : JsonSerializerContext;

@@ -37,13 +37,8 @@ internal readonly record struct DomainRead(
 /// domain placed has its <see cref="Owner"/>, for saves and for when the domain opens again. Make entity calls on the
 /// game thread. Make the other calls on any thread.
 /// </remarks>
-public sealed class World : Disposable, IEcs, IWorldClock
+public sealed class World : Disposable, IEcs, IWorldSettings
 {
-    // The settle ends when both limits pass: a gem that never settles ends it, a low frame rate alone does not.
-    private const double SettleLimitSec = 5; // PROTO
-
-    private const uint SettleLimitFrames = 120; // PROTO
-
     private const string NoEcs = "no gem the project lists provides the ECS (IEcs), so the world holds no entities.";
 
     private const string NoSaveSerializer =
@@ -149,6 +144,28 @@ public sealed class World : Disposable, IEcs, IWorldClock
         get;
         set => field = Math.Max(value, 0);
     } = 1;
+
+    /// <summary>
+    /// The seconds that the gems get to settle what a load brought, before the world shows as it is.
+    /// </summary>
+    /// <remarks>
+    /// The settle ends when this limit and <see cref="SettleLimitFrames"/> both pass: a gem that never settles ends
+    /// it, a low frame rate alone does not.
+    /// </remarks>
+    public double SettleLimitSec
+    {
+        get;
+        set => field = Math.Max(value, 0);
+    } = 5;
+
+    /// <summary>
+    /// The frames that the gems get to settle what a load brought, before the world shows as it is.
+    /// </summary>
+    public int SettleLimitFrames
+    {
+        get;
+        set => field = Math.Max(value, 0);
+    } = 120;
 
     /// <summary>
     /// The domains open, in the order they came. It is empty while the loading screen shows.
@@ -895,7 +912,7 @@ public sealed class World : Disposable, IEcs, IWorldClock
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         Task settled = RunHooksAsync(hooks => hooks.OnDomainArrivedAsync(limit.Token), "settling");
         long start = Stopwatch.GetTimestamp();
-        uint lastFrame = _frame + SettleLimitFrames;
+        uint lastFrame = _frame + (uint)SettleLimitFrames;
         while (
             !settled.IsCompleted
             && (Stopwatch.GetElapsedTime(start).TotalSeconds < SettleLimitSec || _frame < lastFrame)

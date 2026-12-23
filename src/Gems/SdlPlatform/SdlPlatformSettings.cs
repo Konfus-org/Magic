@@ -46,7 +46,8 @@ public sealed class SdlPlatformSettings
     public int UnfocusedMaxFrameRate { get; set; }
 
     /// <summary>
-    /// Whether the world pauses while the window doesn't have the focus, and goes on as it gets it back.
+    /// Whether the world pauses while the window doesn't have the focus, and goes on as it gets it back. A world that
+    /// was paused before stays paused.
     /// </summary>
     public bool IsPausedWhenUnfocused { get; set; }
 }

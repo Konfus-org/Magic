@@ -71,6 +71,11 @@ public sealed class Input : Disposable, IInput
     /// </summary>
     private readonly Dictionary<uint, nint> _gamepads = [];
 
+    /// <summary>
+    /// Whether the world is paused because the window lost the focus.
+    /// </summary>
+    private bool _isPausedByFocus;
+
     internal unsafe Input(
         SdlWindow sdl,
         SdlPlatformSettings windowSettings,
@@ -265,9 +270,17 @@ public sealed class Input : Disposable, IInput
                 case SDL_EVENT_WINDOW_FOCUS_LOST:
                     _sdl.IsFocused = (SDL_EventType)sdlEvent.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
 
-                    // PROTO: coming back resumes a world the game had paused itself, until a game's menu owns the pause.
-                    if (_windowSettings.IsPausedWhenUnfocused)
-                        _world.IsPaused = !_sdl.IsFocused;
+                    // The window ends only the pause that it made, so a world that the game paused stays paused.
+                    if (!_sdl.IsFocused && _windowSettings.IsPausedWhenUnfocused && !_world.IsPaused)
+                    {
+                        _world.IsPaused = true;
+                        _isPausedByFocus = true;
+                    }
+                    else if (_sdl.IsFocused && _isPausedByFocus)
+                    {
+                        _world.IsPaused = false;
+                        _isPausedByFocus = false;
+                    }
 
                     break;
                 case SDL_EVENT_KEYBOARD_ADDED:

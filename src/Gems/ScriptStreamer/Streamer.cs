@@ -29,7 +29,9 @@ namespace Magic.ScriptStreamer;
 /// error is logged and the handle is taken off the entity. A behaviour far from the cameras updates less often
 /// (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
-internal sealed class Streamer(World world, Assets assets, Services services) : Disposable, IHookIntoWorldSave
+internal sealed class Streamer(World world, Assets assets, Services services, PacingSettings pacing)
+    : Disposable,
+        IHookIntoWorldSave
 {
     /// <summary>
     /// The state of a copy as JSON, which a save keeps and a copy from a save takes up.
@@ -235,7 +237,11 @@ internal sealed class Streamer(World world, Assets assets, Services services) : 
         if (isGlobal || !world.Has<Transform>(entity))
             return 1;
 
-        return Pacing.GetIntervalFrames(world.Get<Transform>(entity).Position, CollectionsMarshal.AsSpan(_cameras));
+        return Pacing.GetIntervalFrames(
+            world.Get<Transform>(entity).Position,
+            CollectionsMarshal.AsSpan(_cameras),
+            pacing
+        );
     }
 
     /// <summary>

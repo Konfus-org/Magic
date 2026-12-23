@@ -64,6 +64,7 @@ public sealed class OutputSettings
             }
 
             Encoded = [.. field.Select(Encode)];
+            EncodedStep = GetStep(Encoded);
         }
     } = [];
 
@@ -72,10 +73,40 @@ public sealed class OutputSettings
     /// </summary>
     internal ImmutableArray<Vector4> Encoded { get; private set; } = [];
 
+    /// <summary>
+    /// The step between the colours of <see cref="Encoded"/>, which is how far the dithering moves a colour: the mean
+    /// distance from each colour to the colour nearest to it. It is 0 with fewer than two colours.
+    /// </summary>
+    /// <remarks>
+    /// For colours on a grid, it is the step of the grid, as the dithering of few colour bits uses.
+    /// </remarks>
+    internal float EncodedStep { get; private set; }
+
     // The sRGB colour of a linear colour, as EncodeSrgb in Core/Output.slang: the output compares the colours as the
     // screen shows them.
     private static Vector4 Encode(Color color) =>
         new(EncodeChannel(color.R), EncodeChannel(color.G), EncodeChannel(color.B), 1);
+
+    private static float GetStep(ImmutableArray<Vector4> colors)
+    {
+        if (colors.Length < 2)
+            return 0;
+
+        float total = 0;
+        for (int i = 0; i < colors.Length; i++)
+        {
+            float nearest = float.MaxValue;
+            for (int j = 0; j < colors.Length; j++)
+            {
+                if (j != i)
+                    nearest = MathF.Min(nearest, Vector4.DistanceSquared(colors[i], colors[j]));
+            }
+
+            total += MathF.Sqrt(nearest);
+        }
+
+        return total / colors.Length;
+    }
 
     private static float EncodeChannel(float linear)
     {

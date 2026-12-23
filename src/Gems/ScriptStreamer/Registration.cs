@@ -15,7 +15,13 @@ namespace Magic.ScriptStreamer;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides(static services => new Streamer(services.Get<World>(), services.Get<Assets>(), services))
+        gem.Settings(Contracts.Default.PacingSettings, "Scripts.Pacing")
+            .Provides(static services => new Streamer(
+                services.Get<World>(),
+                services.Get<Assets>(),
+                services,
+                services.Get<PacingSettings>()
+            ))
             .Update(static services => services.Get<Streamer>().Update)
             .FixedUpdate(static services => services.Get<Streamer>().FixedUpdate)
             .LateUpdate(static services => services.Get<Streamer>().LateUpdate);
