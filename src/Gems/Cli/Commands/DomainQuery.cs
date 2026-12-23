@@ -137,10 +137,8 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
         return names;
     }
 
-    /// <summary>
-    /// <paramref name="value"/> as a JSON node of its own, with or without the defaults of its type as a file is
-    /// written, or none when JSON cannot hold it, which it logs.
-    /// </summary>
+    // value as a JSON node of its own, with or without the defaults of its type as a file is
+    // written, or none when JSON cannot hold it, which it logs.
     private static JsonNode? Written(object value, Type type, bool includesDefaults)
     {
         Result<JsonElement> written = Json.Write(value, type, includesDefaults);
@@ -154,10 +152,8 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
         return JsonNode.Parse(written.Value.GetRawText());
     }
 
-    /// <summary>
-    /// <paramref name="value"/> with each field that <paramref name="other"/> holds the same left out; null when the
-    /// two are the same. A field that the other does not have at all stays.
-    /// </summary>
+    // value with each field that other holds the same left out; null when the
+    // two are the same. A field that the other does not have at all stays.
     private static JsonNode? Without(JsonNode? value, JsonNode? other)
     {
         if (other is null)

@@ -22,25 +22,17 @@ namespace Magic.Graphics.Output;
 /// </remarks>
 internal sealed class FailureBanner
 {
-    /// <summary>
-    /// The most lines drawn; the last says how many more there are when there are more.
-    /// </summary>
+    // The most lines drawn; the last says how many more there are when there are more.
     private const int MaxLines = 8;
 
-    /// <summary>
-    /// A line's words, <c>FailureBanner.slang</c>'s: the length of the text, then the text, 4 character codes in
-    /// each.
-    /// </summary>
+    // A line's words, FailureBanner.slang's: the length of the text, then the text, 4 character codes in
+    // each.
     private const int LineWords = 32;
 
-    /// <summary>
-    /// A line's height in window pixels: 11 dots of the font, each 2 pixels.
-    /// </summary>
+    // A line's height in window pixels: 11 dots of the font, each 2 pixels.
     private const int LinePixels = 22;
 
-    /// <summary>
-    /// The words of each kind, by its value.
-    /// </summary>
+    // The words of each kind, by its value.
     private static readonly string[] _kinds = ["Pass", "Resource", "Shader"];
 
     private readonly Resources _gpu;
@@ -113,9 +105,7 @@ internal sealed class FailureBanner
             .DrawTriangle(drawn);
     }
 
-    /// <summary>
-    /// Writes "Kind failed: what", as the log writes it, cut short where the line is full.
-    /// </summary>
+    // Writes "Kind failed: what", as the log writes it, cut short where the line is full.
     private static void WriteLine(Span<uint> line, RenderFailure kind, string what)
     {
         Span<byte> text = MemoryMarshal.AsBytes(line[1..]);
@@ -124,9 +114,7 @@ internal sealed class FailureBanner
         line[0] = (uint)Write(text, length, what);
     }
 
-    /// <summary>
-    /// Writes "and N more".
-    /// </summary>
+    // Writes "and N more".
     private static void WriteMore(Span<uint> line, int more)
     {
         Span<byte> text = MemoryMarshal.AsBytes(line[1..]);
@@ -135,11 +123,9 @@ internal sealed class FailureBanner
         line[0] = (uint)Write(text, length + digits, " more");
     }
 
-    /// <summary>
-    /// Writes <paramref name="part"/>'s character codes from <paramref name="at"/> on, as many as fit and up to its
-    /// first that is not ASCII.
-    /// </summary>
-    /// <returns>Where the text ends.</returns>
+    // Writes part's character codes from at on, as many as fit and up to its
+    // first that is not ASCII.
+    // Returns: Where the text ends.
     private static int Write(Span<byte> text, int at, string part)
     {
         _ = Ascii.FromUtf16(part, text[at..], out int written);

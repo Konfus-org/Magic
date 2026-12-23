@@ -60,10 +60,8 @@ internal static class LightViews
         );
     }
 
-    /// <summary>
-    /// Bevy's <c>orthonormalize</c>: a rotation whose rows are an orthonormal basis with <paramref name="zBasis"/> as
-    /// its z. Shadows.slang builds the same basis on the GPU.
-    /// </summary>
+    // Bevy's orthonormalize: a rotation whose rows are an orthonormal basis with zBasis as
+    // its z. Shadows.slang builds the same basis on the GPU.
     private static Matrix4x4 Orthonormalize(Vector3 zBasis)
     {
         float sign = MathF.CopySign(1, zBasis.Z);

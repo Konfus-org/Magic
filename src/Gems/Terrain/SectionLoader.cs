@@ -27,14 +27,10 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
     private readonly Threads _threads;
 
-    /// <summary>
-    /// The section of each terrain entity's place, from the read of its domain. Any thread: lock it.
-    /// </summary>
+    // The section of each terrain entity's place, from the read of its domain. Any thread: lock it.
     private readonly Dictionary<SectionKey, AssetHandle<Model>> _sections = [];
 
-    /// <summary>
-    /// Stops the loads when the gem goes.
-    /// </summary>
+    // Stops the loads when the gem goes.
     private readonly CancellationTokenSource _stop = new();
 
     internal SectionLoader(Assets assets, World world, Threads threads)
@@ -153,9 +149,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         }
     }
 
-    /// <summary>
-    /// The terrain of an entity and the prefab that placed it; null for an entity with no terrain.
-    /// </summary>
+    // The terrain of an entity and the prefab that placed it; null for an entity with no terrain.
     private static (Terrain Terrain, Owner Owner)? GetTerrain(ImmutableArray<IComponent> components)
     {
         Terrain? terrain = null;
@@ -171,9 +165,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         return terrain is { } found && owner is { } by ? (found, by) : null;
     }
 
-    /// <summary>
-    /// Gives each terrain entity the full model of its section, and returns the models. Game thread.
-    /// </summary>
+    // Gives each terrain entity the full model of its section, and returns the models. Game thread.
     private HashSet<AssetHandle<Model>> Assign()
     {
         HashSet<AssetHandle<Model>> models = [];
@@ -208,8 +200,6 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         return models;
     }
 
-    /// <summary>
-    /// A terrain in one chunk of a domain: which section it draws.
-    /// </summary>
+    // A terrain in one chunk of a domain: which section it draws.
     private readonly record struct SectionKey(AssetHandle<Domain> Domain, AssetHandle<Prefab> Prefab, Terrain Terrain);
 }

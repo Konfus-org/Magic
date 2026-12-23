@@ -27,10 +27,8 @@ internal sealed class SetCommand(
     IProgress<LoadProgress> progress
 )
 {
-    /// <summary>
-    /// The assets that set changed, held so that the GC frees none of them before an export writes it: an asset stays
-    /// only while something holds it.
-    /// </summary>
+    // The assets that set changed, held so that the GC frees none of them before an export writes it: an asset stays
+    // only while something holds it.
     private readonly Dictionary<ulong, object> _changed = [];
 
     /// <summary>

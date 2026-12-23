@@ -38,25 +38,18 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
 
     private const int BakeStripsPerFrame = 1;
 
-    /// <summary>
-    /// The stage of the passes that write the sky's visibility of the surfaces: after
-    /// <see cref="DeferredStage.Lighting"/>, where the other gems write the image, and before the light pass. So the
-    /// gem reads their writes, in any order of the gems.
-    /// </summary>
+    // The stage of the passes that write the sky's visibility of the surfaces: after
+    // DeferredStage.Lighting, where the other gems write the image, and before the light pass. So the
+    // gem reads their writes, in any order of the gems.
     private static readonly RenderStage _visibilityStage = new(80);
 
-    /// <inheritdoc cref="SkyOcclusionSettings.HeightAbove"/>
     private readonly float _above;
 
-    /// <inheritdoc cref="SkyOcclusionSettings.HeightRange"/>
     private readonly float _depthRange;
 
-    /// <inheritdoc cref="SkyOcclusionSettings.RedrawDistance"/>
     private readonly float _redrawDistance;
 
-    /// <summary>
-    /// The metres of the settings that the shaders read, read when the gem is made.
-    /// </summary>
+    // The metres of the settings that the shaders read, read when the gem is made.
     private readonly SkyOcclusionConstants _metres;
 
     private readonly SkyOcclusionSettings _settings;
@@ -73,9 +66,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
 
     private readonly ShaderEntry _skyVisibility;
 
-    /// <summary>
-    /// What each view holds of its view from above this frame, by its index.
-    /// </summary>
+    // What each view holds of its view from above this frame, by its index.
     private readonly List<ViewState> _views = [];
 
     internal Renderer(SkyOcclusionSettings settings, Assets assets)
@@ -448,15 +439,11 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
 
-    /// <summary>
-    /// Gets the maps that stay between redraws, made from <paramref name="map"/>. They are stale when one of them does
-    /// not hold what the passes make from it.
-    /// </summary>
-    /// <remarks>
-    /// The blurs make the maps from the depths of a redraw, and they run also in a frame that leaves out a draw of a
-    /// depth, such as while the draw's pipeline builds. The graph then gives the maps as stale in the next frame,
-    /// because a pass that made them read what a pass left out makes.
-    /// </remarks>
+    // Gets the maps that stay between redraws, made from map. They are stale when one of them does
+    // not hold what the passes make from it.
+    // The blurs make the maps from the depths of a redraw, and they run also in a frame that leaves out a draw of a
+    // depth, such as while the draw's pipeline builds. The graph then gives the maps as stale in the next frame,
+    // because a pass that made them read what a pass left out makes.
     private static Maps GetMaps(in RenderFrame frame, RenderGraph graph, in DrawnMap map)
     {
         int size = map.Size;
@@ -536,10 +523,8 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             .Writes(horizonsFirst, horizonsLast)
             .DispatchOver(size, rows);
 
-    /// <summary>
-    /// Turns a depth from above into world heights, and blurs them along x and then along y. The pass along x also
-    /// keeps the heights as they are in <paramref name="raw"/>, unless it is <see cref="GpuTexture.None"/>.
-    /// </summary>
+    // Turns a depth from above into world heights, and blurs them along x and then along y. The pass along x also
+    // keeps the heights as they are in raw, unless it is GpuTexture.None.
     private void Blur(
         RenderGraph graph,
         GpuBuffer blurConstants,
@@ -562,11 +547,9 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
             .DispatchOver(size, size);
     }
 
-    /// <summary>
-    /// Draws the opaque and masked batches that the culling kept for the view from above into its depth, the first
-    /// clearing it, or with <paramref name="isSolidOnly"/> those whose material is not porous. The talk renders the
-    /// world's depth whole, so both sides of each face draw.
-    /// </summary>
+    // Draws the opaque and masked batches that the culling kept for the view from above into its depth, the first
+    // clearing it, or with isSolidOnly those whose material is not porous. The talk renders the
+    // world's depth whole, so both sides of each face draw.
     private void DrawHeights(
         RenderGraph graph,
         in SkyOcclusionInputs input,
@@ -625,9 +608,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         }
     }
 
-    /// <summary>
-    /// The shaders of a batch's draws: both sides of each triangle, with the depth clamped.
-    /// </summary>
+    // The shaders of a batch's draws: both sides of each triangle, with the depth clamped.
     private DrawShaders GetShaders(in DrawBatch batch) => _depthShaders.Get(batch, CullMode.None, true);
 
     private ViewState GetState(int view)
@@ -640,11 +621,9 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         return _views[view];
     }
 
-    /// <summary>
-    /// What a map is made from: the settings, the instances, the count of the frames in which an instance moved
-    /// within the map, and the count of the times that the camera moved far from where the map was drawn. A change
-    /// to any of them draws the map again.
-    /// </summary>
+    // What a map is made from: the settings, the instances, the count of the frames in which an instance moved
+    // within the map, and the count of the times that the camera moved far from where the map was drawn. A change
+    // to any of them draws the map again.
     private readonly record struct DrawnMap(
         int Size,
         float Extent,
@@ -654,10 +633,8 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         uint Recentres
     );
 
-    /// <summary>
-    /// The maps that stay between redraws, the two depths of a redraw, which are none between redraws, and whether one
-    /// of them is stale.
-    /// </summary>
+    // The maps that stay between redraws, the two depths of a redraw, which are none between redraws, and whether one
+    // of them is stale.
     private readonly record struct Maps(
         GpuTexture Heights,
         GpuTexture SolidHeights,
@@ -668,9 +645,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
         bool AreHorizonsStale
     );
 
-    /// <summary>
-    /// What a view holds of its view from above, kept across frames so that a frame allocates nothing.
-    /// </summary>
+    // What a view holds of its view from above, kept across frames so that a frame allocates nothing.
     private sealed class ViewState
     {
         public readonly Matrix4x4[] ClipFromWorld = new Matrix4x4[1];

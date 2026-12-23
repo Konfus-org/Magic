@@ -91,13 +91,9 @@ internal sealed class Commands(
         _running.FireAndForget();
     }
 
-    /// <summary>
-    /// Puts <paramref name="command"/> under <paramref name="parent"/>.
-    /// </summary>
-    /// <remarks>
-    /// Two commands of one name join when at most one of them has an action, as the CLI's <c>save settings</c>
-    /// joins the <c>save</c> of a gem: the one with the action takes the subcommands of the other.
-    /// </remarks>
+    // Puts command under parent.
+    // Two commands of one name join when at most one of them has an action, as the CLI's save settings
+    // joins the save of a gem: the one with the action takes the subcommands of the other.
     private static void Place(Command parent, Command command)
     {
         Command? same = parent.Subcommands.FirstOrDefault(sub => sub.Name == command.Name);
@@ -128,15 +124,11 @@ internal sealed class Commands(
         }
     }
 
-    /// <summary>
-    /// <paramref name="command"/> in its words: a space ends a word, and a pair of quotes holds one together and goes
-    /// with it, as a shell does.
-    /// </summary>
-    /// <remarks>
-    /// A word in single quotes keeps its double quotes, so a value in JSON comes through whole:
-    /// <c>set sun.scriptcontainer '[{"id":100421}]'</c>. A pair of quotes alone is an empty word, and a doubled quote
-    /// inside a quoted word is one quote of the word: <c>set player.name 'it''s'</c>.
-    /// </remarks>
+    // command in its words: a space ends a word, and a pair of quotes holds one together and goes
+    // with it, as a shell does.
+    // A word in single quotes keeps its double quotes, so a value in JSON comes through whole:
+    // set sun.scriptcontainer '[{"id":100421}]'. A pair of quotes alone is an empty word, and a doubled quote
+    // inside a quoted word is one quote of the word: set player.name 'it''s'.
     private static string[] SplitWords(string command)
     {
         List<string> words = [];
@@ -187,10 +179,8 @@ internal sealed class Commands(
             Log.Error(errors.ToString().TrimEnd());
     }
 
-    /// <summary>
-    /// Puts <paramref name="command"/> in the CLI. A query prints its answer, or writes it to the file that
-    /// <c>--out</c> names.
-    /// </summary>
+    // Puts command in the CLI. A query prints its answer, or writes it to the file that
+    // --out names.
     private void Register(Command command)
     {
         if (command is not CliQuery query)
@@ -212,13 +202,9 @@ internal sealed class Commands(
         Place(_query, query);
     }
 
-    /// <summary>
-    /// Runs <paramref name="parsed"/>, or returns why it does not run.
-    /// </summary>
-    /// <remarks>
-    /// What it prints, such as help, goes through the terminal, so the prompt comes back under it. What it throws is
-    /// logged.
-    /// </remarks>
+    // Runs parsed, or returns why it does not run.
+    // What it prints, such as help, goes through the terminal, so the prompt comes back under it. What it throws is
+    // logged.
     private Result Invoke(ParseResult parsed)
     {
         if (parsed.Errors.Count > 0)

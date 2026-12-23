@@ -54,9 +54,7 @@ public sealed class IParallelSystemTests
         Assert.Equal(1, world.Get<Transform>(tagged).Position.Y);
     }
 
-    /// <summary>
-    /// Moves each transform one metre up.
-    /// </summary>
+    // Moves each transform one metre up.
     private sealed class Lift : IParallelSystem<Transform>
     {
         public void Run(in Frame frame, EcsMutableChunk<Transform> chunk)
@@ -68,9 +66,7 @@ public sealed class IParallelSystemTests
         }
     }
 
-    /// <summary>
-    /// Moves each transform that has tags one metre up.
-    /// </summary>
+    // Moves each transform that has tags one metre up.
     private sealed class LiftTagged : IParallelSystem<Transform, Tags>
     {
         public void Run(in Frame frame, EcsMutableChunk<Transform, Tags> chunk)

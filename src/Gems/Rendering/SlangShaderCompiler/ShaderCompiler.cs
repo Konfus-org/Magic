@@ -152,14 +152,10 @@ public sealed class ShaderCompiler : Disposable, IShaderCompiler
         return reflected.Ok ? Result.Success(reflected.Value.Constant == 1) : Result.Failure(reflected.Error);
     }
 
-    /// <summary>
-    /// Reads with <paramref name="read"/> the struct that <paramref name="type"/> names, in a session of its module and
-    /// its imports; or why not.
-    /// </summary>
-    /// <remarks>
-    /// The result is cached under the struct and the <paramref name="constant"/> asked of it, which is empty for the
-    /// fields.
-    /// </remarks>
+    // Reads with read the struct that type names, in a session of its module and
+    // its imports; or why not.
+    // The result is cached under the struct and the constant asked of it, which is empty for the
+    // fields.
     private async Task<Result<Reflection>> ReflectAsync(
         ShaderTypeArgument type,
         string constant,

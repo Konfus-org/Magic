@@ -39,13 +39,9 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
     private const int BlockTexels = 4;
     private const int BlockBytes = 16;
 
-    /// <summary>
-    /// What the BC7 encoder is told for every block: the error of each channel weighs the same, as most textures are
-    /// data.
-    /// </summary>
-    /// <remarks>
-    /// It is made once, with the tables that the encoder needs before its first block.
-    /// </remarks>
+    // What the BC7 encoder is told for every block: the error of each channel weighs the same, as most textures are
+    // data.
+    // It is made once, with the tables that the encoder needs before its first block.
     private static readonly bc7enc_compress_block_params _blockOptions = CreateBlockOptions();
 
     internal Importer() { }
@@ -120,14 +116,10 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         );
     }
 
-    /// <summary>
-    /// Imports the image in <paramref name="file"/> as a texture, with its mip levels in one array when its
-    /// <c>.meta</c> asks.
-    /// </summary>
-    /// <remarks>
-    /// Each level is half the one above. It calls SDL itself first, so SDL_image binds to the SDL that every gem
-    /// shares.
-    /// </remarks>
+    // Imports the image in file as a texture, with its mip levels in one array when its
+    // .meta asks.
+    // Each level is half the one above. It calls SDL itself first, so SDL_image binds to the SDL that every gem
+    // shares.
     private static Result<Texture> Import(in AssetFile file)
     {
         TextureImport import = file.Import<TextureImport>();
@@ -254,10 +246,8 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         );
     }
 
-    /// <summary>
-    /// Packs the rows of blocks of every level in one loop, not one loop for each level, so that small levels cost no loop of their own.
-    /// A block past a level's edge repeats its last texels.
-    /// </summary>
+    // Packs the rows of blocks of every level in one loop, not one loop for each level, so that small levels cost no loop of their own.
+    // A block past a level's edge repeats its last texels.
     private static void EncodeBlocks(SDL_Surface*[] surfaces, ImmutableArray<TextureLevel> levels, byte[] pixels)
     {
         // The rows of block of each level, counted from the first level's.
@@ -310,15 +300,11 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
     }
 
-    /// <summary>
-    /// The part of an RGBA8 level whose alpha, times <paramref name="alphaScale"/>, is over
-    /// <paramref name="alphaRef"/>, from 4 x 4 points between each 2 x 2 texels, which the GPU blends: NVIDIA Texture
-    /// Tools' <c>FloatImage::alphaTestCoverage</c>.
-    /// </summary>
-    /// <remarks>
-    /// A level one texel wide or high has no texels to blend, so its texels are counted, as the source's other branch
-    /// does.
-    /// </remarks>
+    // The part of an RGBA8 level whose alpha, times alphaScale, is over
+    // alphaRef, from 4 x 4 points between each 2 x 2 texels, which the GPU blends: NVIDIA Texture
+    // Tools' FloatImage::alphaTestCoverage.
+    // A level one texel wide or high has no texels to blend, so its texels are counted, as the source's other branch
+    // does.
     private static float AlphaTestCoverage(SDL_Surface* surface, float alphaRef, float alphaScale = 1)
     {
         int w = surface->w;
@@ -374,11 +360,9 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         return coverage / ((w - 1) * (h - 1));
     }
 
-    /// <summary>
-    /// Scales the alpha of an RGBA8 level so that <see cref="AlphaTestCoverage"/> is as near as it gets to
-    /// <paramref name="desiredCoverage"/>, by a binary search of 10 steps over a scale from 0 to 4: NVIDIA Texture
-    /// Tools' <c>FloatImage::scaleAlphaToCoverage</c>.
-    /// </summary>
+    // Scales the alpha of an RGBA8 level so that AlphaTestCoverage is as near as it gets to
+    // desiredCoverage, by a binary search of 10 steps over a scale from 0 to 4: NVIDIA Texture
+    // Tools' FloatImage::scaleAlphaToCoverage.
     private static void ScaleAlphaToCoverage(SDL_Surface* surface, float desiredCoverage, float alphaRef)
     {
         float minAlphaScale = 0.0f;
@@ -417,9 +401,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
     }
 
-    /// <summary>
-    /// The alpha of one texel of an RGBA8 level, from 0 to 1, times <paramref name="scale"/> and clamped to 1.
-    /// </summary>
+    // The alpha of one texel of an RGBA8 level, from 0 to 1, times scale and clamped to 1.
     private static float GetAlpha(byte* pixels, int pitch, int x, int y, float scale) =>
         Math.Clamp(pixels[(y * pitch) + (x * TexelBytes) + 3] / 255f * scale, 0f, 1f);
 
@@ -432,9 +414,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
     }
 
-    /// <summary>
-    /// How many blocks cover <paramref name="texels"/> texels along one side.
-    /// </summary>
+    // How many blocks cover texels texels along one side.
     private static int GetBlocks(int texels) => (texels + BlockTexels - 1) / BlockTexels;
 
     private static bc7enc_compress_block_params CreateBlockOptions()

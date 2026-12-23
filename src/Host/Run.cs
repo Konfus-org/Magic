@@ -17,9 +17,7 @@ namespace Magic;
 /// </summary>
 internal sealed class Run
 {
-    /// <summary>
-    /// How long the platform thread waits between checks for posted work, when no platform gem waits on the OS.
-    /// </summary>
+    // How long the platform thread waits between checks for posted work, when no platform gem waits on the OS.
     private static readonly TimeSpan _platformWait = TimeSpan.FromMilliseconds(10);
 
     private readonly App _app;
@@ -36,30 +34,22 @@ internal sealed class Run
 
     private readonly ITerminal _terminal;
 
-    /// <summary>
-    /// The game thread's real time, from its first frame: time begins with the first frame of the run, not with what
-    /// was loaded before it.
-    /// </summary>
+    // The game thread's real time, from its first frame: time begins with the first frame of the run, not with what
+    // was loaded before it.
     private readonly Stopwatch _gameClock = new();
 
-    /// <summary>
-    /// The render thread's own real time, from the first frame it draws.
-    /// </summary>
+    // The render thread's own real time, from the first frame it draws.
     private readonly Stopwatch _renderClock = new();
 
     private readonly FrameClock _gameFrames = new();
 
     private readonly FrameClock _renderFrames = new();
 
-    /// <summary>
-    /// 60 steps a second, and at most 4 in a frame.
-    /// </summary>
+    // 60 steps a second, and at most 4 in a frame.
     private readonly FixedSteps _fixedSteps = new(1.0 / 60, 4);
 
-    /// <summary>
-    /// When the last wait for the render thread ended, 0 before the first frame's: where a frame's work starts. Game
-    /// thread.
-    /// </summary>
+    // When the last wait for the render thread ended, 0 before the first frame's: where a frame's work starts. Game
+    // thread.
     private long _gameWorkStart;
 
     private Run(App app, Services services, Gems gems)
@@ -142,15 +132,11 @@ internal sealed class Run
             worldRestorePoint = run._world.StartSaveAsync();
     }
 
-    /// <summary>
-    /// Runs the engine's threads until the run ends.
-    /// </summary>
-    /// <remarks>
-    /// The render thread draws the newest frame that the game thread published, until the run ends, before the gems
-    /// do. The world starts on this thread while this thread is still the game thread. Then the game thread runs the
-    /// frames, and this thread, the platform thread, pumps the OS's events until the run ends. Then the game thread's
-    /// last frame finishes, and this thread is the game thread for what ends.
-    /// </remarks>
+    // Runs the engine's threads until the run ends.
+    // The render thread draws the newest frame that the game thread published, until the run ends, before the gems
+    // do. The world starts on this thread while this thread is still the game thread. Then the game thread runs the
+    // frames, and this thread, the platform thread, pumps the OS's events until the run ends. Then the game thread's
+    // last frame finishes, and this thread is the game thread for what ends.
     private void PumpThreads(Task<Result<byte[]>>? worldRestorePoint)
     {
         using Subscription renderThread = _threads.Start(EngineThread.Render, PumpRendering);
@@ -162,10 +148,8 @@ internal sealed class Run
         }
     }
 
-    /// <summary>
-    /// One turn of the platform thread: what was posted to it, then the OS's events through the platform gem, which
-    /// waits for them. With no platform gem, it waits a short time for the run to end.
-    /// </summary>
+    // One turn of the platform thread: what was posted to it, then the OS's events through the platform gem, which
+    // waits for them. With no platform gem, it waits a short time for the run to end.
     private void PumpPlatform()
     {
         _threads.Pump(EngineThread.Platform);
@@ -175,13 +159,11 @@ internal sealed class Run
             _app.Lifetime.WaitHandle.WaitOne(_platformWait);
     }
 
-    /// <summary>
-    /// One frame of the game thread, after what was posted to it: the world, then every gem's hooks but Render with the
-    /// fixed steps that the simulation owes, then the frame is published. It waits until the render thread has taken
-    /// the frame, so the next frame is worked out while this one draws, and the frames run at the render thread's
-    /// pace. Core's own steps are timed for whatever listens, and the gems' hooks are timed one by one. Under
-    /// --fail-on-error, the first error logged ends the run, and the exit code says so.
-    /// </summary>
+    // One frame of the game thread, after what was posted to it: the world, then every gem's hooks but Render with the
+    // fixed steps that the simulation owes, then the frame is published. It waits until the render thread has taken
+    // the frame, so the next frame is worked out while this one draws, and the frames run at the render thread's
+    // pace. Core's own steps are timed for whatever listens, and the gems' hooks are timed one by one. Under
+    // --fail-on-error, the first error logged ends the run, and the exit code says so.
     private void PumpGame()
     {
         if (Log.HasFatalError)
@@ -235,11 +217,9 @@ internal sealed class Run
         _gameWorkStart = Stopwatch.GetTimestamp();
     }
 
-    /// <summary>
-    /// One frame of the render thread, after what was posted to it, as fast as the GPU and the display let it, never
-    /// waiting for the game thread. It takes the newest published frame, schedules the gems' render steps and presents
-    /// the commands.
-    /// </summary>
+    // One frame of the render thread, after what was posted to it, as fast as the GPU and the display let it, never
+    // waiting for the game thread. It takes the newest published frame, schedules the gems' render steps and presents
+    // the commands.
     private void PumpRendering()
     {
         _frames.Take();

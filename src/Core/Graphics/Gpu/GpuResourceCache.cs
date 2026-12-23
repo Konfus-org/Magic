@@ -195,11 +195,9 @@ internal sealed class GpuResourceCache<TSource, T> : IGpuCache
     private async Task LoadAsync(ulong id) =>
         _loaded.Enqueue((id, await _upload.LoadAsync(id, CancellationToken.None).ConfigureAwait(false)));
 
-    /// <summary>
-    /// An asset: whether it is on the GPU, its source while it waits to be uploaded, its value on the GPU, why it did
-    /// not load, the time of the frame that last asked for it, whether it loads, and whether its file changed while it
-    /// loads.
-    /// </summary>
+    // An asset: whether it is on the GPU, its source while it waits to be uploaded, its value on the GPU, why it did
+    // not load, the time of the frame that last asked for it, whether it loads, and whether its file changed while it
+    // loads.
     private readonly record struct Entry(
         GpuState State,
         TSource? Source,

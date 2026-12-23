@@ -31,30 +31,20 @@ internal sealed class ReportWindow(
 
     private Step _step;
 
-    /// <summary>
-    /// The report of the open window: the write's task once the capture starts, or a completed task when the window
-    /// closes with no report.
-    /// </summary>
+    // The report of the open window: the write's task once the capture starts, or a completed task when the window
+    // closes with no report.
     private TaskCompletionSource<Task> _report = new();
 
-    /// <summary>
-    /// The capture, from its start until it ends; null at other times.
-    /// </summary>
+    // The capture, from its start until it ends; null at other times.
     private Task<Result<ReportContents>>? _capture;
 
-    /// <summary>
-    /// What is wrong, in one line.
-    /// </summary>
+    // What is wrong, in one line.
     private string _summary = string.Empty;
 
-    /// <summary>
-    /// What happened, in as many lines as the user needs.
-    /// </summary>
+    // What happened, in as many lines as the user needs.
     private string _description = string.Empty;
 
-    /// <summary>
-    /// Whether the world was paused before the report paused it, which it goes back to when the capture ends.
-    /// </summary>
+    // Whether the world was paused before the report paused it, which it goes back to when the capture ends.
     private bool _wasPaused;
 
     /// <summary>
@@ -181,10 +171,8 @@ internal sealed class ReportWindow(
         _report.SetResult(CaptureAndWriteAsync($"Summary: {_summary}\n\nDescription:\n{_description}\n"));
     }
 
-    /// <summary>
-    /// Captures the report and writes its zip, and Magic does not close until both are done. Starts on the game thread,
-    /// which the capture reads the state on.
-    /// </summary>
+    // Captures the report and writes its zip, and Magic does not close until both are done. Starts on the game thread,
+    // which the capture reads the state on.
     private async Task CaptureAndWriteAsync(string note)
     {
         // The capture and the zip take a few seconds. A minute also lets a few screenshots wait their 15 s and fail,

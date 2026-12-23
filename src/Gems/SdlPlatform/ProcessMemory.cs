@@ -14,15 +14,11 @@ namespace Magic.SdlPlatform;
 /// </remarks>
 internal static unsafe partial class ProcessMemory
 {
-    /// <summary>
-    /// <c>GetCurrentProcess</c>'s pseudo handle, which needs no closing.
-    /// </summary>
+    // GetCurrentProcess's pseudo handle, which needs no closing.
     private const nint CurrentProcess = -1;
 
-    /// <summary>
-    /// <c>RUSAGE_INFO_V2</c>, and where its <c>ri_phys_footprint</c> is in it, counted in 64-bit words: a 16-byte uuid,
-    /// then user time, system time, idle wakeups, interrupt wakeups, page-ins, wired and resident size.
-    /// </summary>
+    // RUSAGE_INFO_V2, and where its ri_phys_footprint is in it, counted in 64-bit words: a 16-byte uuid,
+    // then user time, system time, idle wakeups, interrupt wakeups, page-ins, wired and resident size.
     private const int RusageInfoV2 = 2;
 
     private const int RusageInfoV2Words = 20;
@@ -84,9 +80,7 @@ internal static unsafe partial class ProcessMemory
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial int proc_pid_rusage(int pid, int flavor, ulong* buffer);
 
-    /// <summary>
-    /// <c>PROCESS_MEMORY_COUNTERS_EX2</c>, Windows 10 1809 and later.
-    /// </summary>
+    // PROCESS_MEMORY_COUNTERS_EX2, Windows 10 1809 and later.
     [StructLayout(LayoutKind.Sequential)]
     private struct ProcessMemoryCountersEx2
     {

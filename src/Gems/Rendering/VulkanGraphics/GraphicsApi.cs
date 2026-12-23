@@ -329,10 +329,8 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         return described;
     }
 
-    /// <summary>
-    /// Logs the passes of the first frame that the GPU refused, one time: with the frames before it, which the GPU
-    /// still drew, they are where to look for the cause.
-    /// </summary>
+    // Logs the passes of the first frame that the GPU refused, one time: with the frames before it, which the GPU
+    // still drew, they are where to look for the cause.
     private void ReportRefused(ulong serial, in GpuCommands commands, ReadOnlySpan<Recording> recordings)
     {
         if (_isRefusalReported)

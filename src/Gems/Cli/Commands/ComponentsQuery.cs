@@ -37,9 +37,7 @@ internal static class ComponentsQuery
             _ => Describe()
         );
 
-    /// <summary>
-    /// Each type of <paramref name="types"/>: its name, and each field that a file can set.
-    /// </summary>
+    // Each type of types: its name, and each field that a file can set.
     private static JsonArray DescribeTypes(IEnumerable<Type> types)
     {
         JsonArray described = [];
@@ -71,14 +69,10 @@ internal static class ComponentsQuery
         return described;
     }
 
-    /// <summary>
-    /// Each field of <paramref name="contract"/> that a file sets: the name that the JSON uses, the type, the default
-    /// from <paramref name="defaults"/>, and the values of a field that is one of a set.
-    /// </summary>
-    /// <remarks>
-    /// It reads the fields as the query command and the prefab reader do: the members of the contract. A member that
-    /// follows from others is left out, because a file cannot set it.
-    /// </remarks>
+    // Each field of contract that a file sets: the name that the JSON uses, the type, the default
+    // from defaults, and the values of a field that is one of a set.
+    // It reads the fields as the query command and the prefab reader do: the members of the contract. A member that
+    // follows from others is left out, because a file cannot set it.
     private static JsonArray DescribeFields(JsonTypeInfo contract, JsonObject defaults)
     {
         JsonArray described = [];

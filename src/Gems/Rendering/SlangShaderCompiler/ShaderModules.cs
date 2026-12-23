@@ -17,12 +17,8 @@ namespace Magic.SlangShaderCompiler;
 /// </remarks>
 internal sealed partial class ShaderModules(Assets assets)
 {
-    /// <summary>
-    /// The asset paths that each shader imports, kept while the asset lives (a cache).
-    /// </summary>
-    /// <remarks>
-    /// Many entries import the same modules, so the text of a module is searched one time, not one time for each entry.
-    /// </remarks>
+    // The asset paths that each shader imports, kept while the asset lives (a cache).
+    // Many entries import the same modules, so the text of a module is searched one time, not one time for each entry.
     private readonly ConditionalWeakTable<Shader, string[]> _imports = [];
 
     /// <summary>
@@ -100,10 +96,8 @@ internal sealed partial class ShaderModules(Assets assets)
     [GeneratedRegex(@"^\s*(?:__exported\s+)?import\s+([A-Za-z_][\w.]*)\s*;", RegexOptions.Multiline)]
     private static partial Regex ImportLine();
 
-    /// <summary>
-    /// Finds the asset path of each module that the text of <paramref name="shader"/> imports, in the order of the
-    /// text.
-    /// </summary>
+    // Finds the asset path of each module that the text of shader imports, in the order of the
+    // text.
     private string[] FindImports(Shader shader)
     {
         MatchCollection lines = ImportLine().Matches(shader.Text);
@@ -116,10 +110,8 @@ internal sealed partial class ShaderModules(Assets assets)
         return imports;
     }
 
-    /// <summary>
-    /// Loads the <see cref="Shader"/> asset at <paramref name="path"/>, or why not. The shader at
-    /// <paramref name="importedBy"/>, when there is one, is recorded as made from it.
-    /// </summary>
+    // Loads the Shader asset at path, or why not. The shader at
+    // importedBy, when there is one, is recorded as made from it.
     private async Task<Result<Shader>> LoadShaderAsync(string path, string importedBy, CancellationToken cancel)
     {
         AssetHandle<Shader> handle = assets.Find<Shader>(path);

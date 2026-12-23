@@ -41,20 +41,14 @@ namespace Magic.Sky;
 /// </remarks>
 public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<SkyDrawInputs>
 {
-    /// <summary>
-    /// What a frame lacks when the sky's material does not load or is not a sky: the line of the failure banner.
-    /// </summary>
+    // What a frame lacks when the sky's material does not load or is not a sky: the line of the failure banner.
     private const string NotDrawn = "The sky is not drawn";
 
-    /// <summary>
-    /// Godot's default background intensity of an environment in physical light units, in nits.
-    /// </summary>
+    // Godot's default background intensity of an environment in physical light units, in nits.
     private const float BackgroundIntensityNits = 30000;
 
-    /// <summary>
-    /// The illuminance of the full sun, in lux, as <see cref="DirectionalLightMode.Sun"/> has it. Magic\'s own round
-    /// value, a little under the solar illuminance constant of about 128 000 lux (Wikipedia, "Sunlight").
-    /// </summary>
+    // The illuminance of the full sun, in lux, as DirectionalLightMode.Sun has it. Magic\'s own round
+    // value, a little under the solar illuminance constant of about 128 000 lux (Wikipedia, "Sunlight").
     private const float FullSunLux = 120000;
 
     private readonly Assets _assets;
@@ -63,33 +57,23 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
 
     private readonly AssetHandle<Material> _defaultMaterial;
 
-    /// <summary>
-    /// The shaders of the sky behind a view. The triangle is at depth 0, so the test lets it draw only where the
-    /// prepass found no surface.
-    /// </summary>
+    // The shaders of the sky behind a view. The triangle is at depth 0, so the test lets it draw only where the
+    // prepass found no surface.
     private readonly DrawShaders _shaders;
 
     private readonly SkyLight _light;
 
-    /// <summary>
-    /// The material whose load was started last.
-    /// </summary>
+    // The material whose load was started last.
     private AssetHandle<Material> _asked;
 
-    /// <summary>
-    /// The load of <see cref="_asked"/>, or null before the first ask.
-    /// </summary>
+    // The load of _asked, or null before the first ask.
     private Task<Result<Material>>? _material;
 
-    /// <summary>
-    /// What the load of <see cref="_asked"/> gave, once it ended, with the text of a failure made one time.
-    /// </summary>
+    // What the load of _asked gave, once it ended, with the text of a failure made one time.
     private Result<Material>? _loaded;
 
-    /// <summary>
-    /// The constants that <see cref="CreateConstants"/> made last, and what it made them from: the material, the
-    /// version of its params, the sky's brightness and the sun.
-    /// </summary>
+    // The constants that CreateConstants made last, and what it made them from: the material, the
+    // version of its params, the sky's brightness and the sun.
     private (SkyConstants Constants, Material Material, long Params, float Brightness, Sun? Sun)? _made;
 
     internal Renderer(Assets assets)
@@ -104,19 +88,13 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
         _light = new SkyLight(assets);
     }
 
-    /// <summary>
-    /// Godot's default <c>sky_top_color</c>, linear.
-    /// </summary>
+    // Godot's default sky_top_color, linear.
     private static Vector3 DefaultSkyTopColor => new(0.1226f, 0.17391f, 0.26327f);
 
-    /// <summary>
-    /// Godot's default <c>sky_horizon_color</c> and <c>ground_horizon_color</c>, linear.
-    /// </summary>
+    // Godot's default sky_horizon_color and ground_horizon_color, linear.
     private static Vector3 DefaultHorizonColor => new(0.37529f, 0.3876f, 0.40753f);
 
-    /// <summary>
-    /// Godot's default <c>ground_bottom_color</c>, linear.
-    /// </summary>
+    // Godot's default ground_bottom_color, linear.
     private static Vector3 DefaultGroundBottomColor => new(0.0331f, 0.02425f, 0.01593f);
 
     /// <summary>
@@ -162,22 +140,16 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
             .DrawTriangle(new Rectangle(Point.Empty, view.Size));
     }
 
-    /// <summary>
-    /// The colour param <paramref name="name"/> of <paramref name="material"/>, or <paramref name="fallback"/>.
-    /// </summary>
+    // The colour param name of material, or fallback.
     private static Vector3 GetColor(Material material, string name, Vector3 fallback) =>
         material.Params.TryGetValue(name, out MaterialParam? param) ? new Vector3(param.R, param.G, param.B) : fallback;
 
-    /// <summary>
-    /// The number param <paramref name="name"/> of <paramref name="material"/>, or <paramref name="fallback"/>.
-    /// </summary>
+    // The number param name of material, or fallback.
     private static float GetScalar(Material material, string name, float fallback) =>
         material.Params.TryGetValue(name, out MaterialParam? param) ? param.X : fallback;
 
-    /// <summary>
-    /// Godot's uniforms of <paramref name="material"/>, as the setters of <c>ProceduralSkyMaterial</c> write them, and
-    /// the light of the sky and of <paramref name="sun"/>.
-    /// </summary>
+    // Godot's uniforms of material, as the setters of ProceduralSkyMaterial write them, and
+    // the light of the sky and of sun.
     private static SkyConstants CreateConstants(Material material, float brightness, Sun? sun)
     {
         float skyEnergy = GetScalar(material, "skyEnergyMultiplier", 1);
@@ -224,10 +196,8 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
         };
     }
 
-    /// <summary>
-    /// The sky's constants for <paramref name="world"/>, without the cube, or false without a sky and while its
-    /// material loads. A material that failed or is not a procedural sky tells the frame.
-    /// </summary>
+    // The sky's constants for world, without the cube, or false without a sky and while its
+    // material loads. A material that failed or is not a procedural sky tells the frame.
     private bool TryCreateConstants(in RenderFrame frame, in GpuWorld world, out SkyConstants constants)
     {
         constants = default;

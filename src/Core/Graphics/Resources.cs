@@ -984,18 +984,14 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
             throw new InvalidOperationException("The GPU's resources are the render thread's.");
     }
 
-    /// <summary>
-    /// A named resource, the description it was made to, and the frame that last asked for it, as a count of the
-    /// frames in which each step could ask.
-    /// </summary>
+    // A named resource, the description it was made to, and the frame that last asked for it, as a count of the
+    // frames in which each step could ask.
     private record struct Named<TDescription, T>(TDescription Description, T Made, ulong Asked);
 
-    /// <summary>
-    /// What a texture or a buffer that outlives its frame holds: the view that it is of, or null when the views share
-    /// it, and for a kept one, what its step said that it is made from. Then the last frame in which a pass that ran
-    /// wrote it, or null when none did since that changed, the last frame that left out a pass that writes it, and the
-    /// last frame that uploaded into it.
-    /// </summary>
+    // What a texture or a buffer that outlives its frame holds: the view that it is of, or null when the views share
+    // it, and for a kept one, what its step said that it is made from. Then the last frame in which a pass that ran
+    // wrote it, or null when none did since that changed, the last frame that left out a pass that writes it, and the
+    // last frame that uploaded into it.
     private record struct Fill(
         string Name,
         int? View,
@@ -1005,11 +1001,9 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         ulong? Uploaded = null
     );
 
-    /// <summary>
-    /// A texture that a step writes in one frame and reads in the next: the texture of the frame that asked last, the
-    /// texture of the frame that asked before it, the frame of their last swap, and the frame that last asked, as a
-    /// count of the frames in which each step could ask.
-    /// </summary>
+    // A texture that a step writes in one frame and reads in the next: the texture of the frame that asked last, the
+    // texture of the frame that asked before it, the frame of their last swap, and the frame that last asked, as a
+    // count of the frames in which each step could ask.
     private record struct History(
         TextureDescription Description,
         GpuTexture Current,
@@ -1018,10 +1012,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         ulong Asked
     );
 
-    /// <summary>
-    /// What a named resource got since it was made: the bytes of all its uploads, the bytes of those of the last
-    /// frame that uploaded into it, and for a pool the bytes of it that are in use, else -1.
-    /// </summary>
+    // What a named resource got since it was made: the bytes of all its uploads, the bytes of those of the last
+    // frame that uploaded into it, and for a pool the bytes of it that are in use, else -1.
     private readonly record struct Uploads(
         string Name,
         long Bytes = 0,
@@ -1100,9 +1092,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         internal static readonly ResourceHandle<GpuTexture> HdrWindow = new("HDR window");
     }
 
-    /// <summary>
-    /// Holds what a kept resource is made from, so that the value is compared and set with no boxing.
-    /// </summary>
+    // Holds what a kept resource is made from, so that the value is compared and set with no boxing.
     private sealed class MadeFrom<T>
         where T : struct
     {

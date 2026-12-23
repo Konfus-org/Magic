@@ -17,9 +17,7 @@ namespace Magic.SaveFiles;
 /// </remarks>
 internal sealed class SaveCommands(App app, World world, IFileSystem files, IProgress<LoadProgress> progress)
 {
-    /// <summary>
-    /// The write of the last save, which a load waits for. Game thread.
-    /// </summary>
+    // The write of the last save, which a load waits for. Game thread.
     private Task _lastWrite = Task.CompletedTask;
 
     /// <summary>

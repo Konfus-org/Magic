@@ -293,9 +293,7 @@ public sealed class WorldTests
 
     private static int CountEntities(World world) => GetEntities(world).Count;
 
-    /// <summary>
-    /// Keeps the name of each step of a load that the world tells it, in the order that they come.
-    /// </summary>
+    // Keeps the name of each step of a load that the world tells it, in the order that they come.
     private sealed class Listener(List<string> steps) : IHookIntoDomainLoading
     {
         public Task OnDomainReadAsync(ImmutableArray<ImmutableArray<IComponent>> entities, CancellationToken cancel)
@@ -327,9 +325,7 @@ public sealed class WorldTests
         }
     }
 
-    /// <summary>
-    /// Keeps each save in memory: the bytes of a save are its number.
-    /// </summary>
+    // Keeps each save in memory: the bytes of a save are its number.
     private sealed class Kept : ISaveSerializer
     {
         private readonly List<SaveData> _saves = [];

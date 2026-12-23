@@ -19,9 +19,7 @@ public sealed class Captures
 
     private readonly bool _hasWindow;
 
-    /// <summary>
-    /// The capture files that the log names already.
-    /// </summary>
+    // The capture files that the log names already.
     private int _logged;
 
     internal Captures(bool hasWindow)
@@ -70,10 +68,8 @@ public sealed class Captures
         return command;
     }
 
-    /// <summary>
-    /// Asks RenderDoc to capture the next <paramref name="frames"/> frames that the window presents, or logs why it
-    /// cannot.
-    /// </summary>
+    // Asks RenderDoc to capture the next frames frames that the window presents, or logs why it
+    // cannot.
     private void Capture(int frames)
     {
         if (_api is null)

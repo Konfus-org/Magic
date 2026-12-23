@@ -23,30 +23,22 @@ internal sealed class DebugLines(
     IInput? input
 ) : Disposable
 {
-    /// <summary>
-    /// Seconds between two reads of the meters.
-    /// </summary>
+    // Seconds between two reads of the meters.
     private const double CollectSec = 0.5;
 
-    /// <summary>
-    /// What listens to the meters, while the line of the frame rate shows; null while it does not.
-    /// </summary>
+    // What listens to the meters, while the line of the frame rate shows; null while it does not.
     private FrameMeter? _meter;
 
     private long _collectedTimestamp;
 
     private string _counterLine = string.Empty;
 
-    /// <summary>
-    /// The key of the debug view that <see cref="_debugViewLine"/> names, so the line is made one time for each view.
-    /// </summary>
+    // The key of the debug view that _debugViewLine names, so the line is made one time for each view.
     private string _debugView = DebugViews.Final;
 
     private string _debugViewLine = string.Empty;
 
-    /// <summary>
-    /// The load whose step <see cref="_loadingStepLine"/> shows, so the line is made one time for each step.
-    /// </summary>
+    // The load whose step _loadingStepLine shows, so the line is made one time for each step.
     private LoadingText? _loading;
 
     private string _loadingStepLine = string.Empty;

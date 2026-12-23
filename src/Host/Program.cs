@@ -46,13 +46,9 @@ internal static class Program
         }
     }
 
-    /// <summary>
-    /// The exit code of the process, or null while the app has a project to run.
-    /// </summary>
-    /// <remarks>
-    /// It is 2 at the first error under --fail-on-error. With no project, a job such as new is done, or the project
-    /// did not open: 1 if an error was logged, else 0. After an exit, it is 0.
-    /// </remarks>
+    // The exit code of the process, or null while the app has a project to run.
+    // It is 2 at the first error under --fail-on-error. With no project, a job such as new is done, or the project
+    // did not open: 1 if an error was logged, else 0. After an exit, it is 0.
     private static int? GetExitCode(App app)
     {
         if (Log.HasFatalError)

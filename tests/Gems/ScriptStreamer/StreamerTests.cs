@@ -309,10 +309,8 @@ public sealed partial class StreamerTests
         GC.KeepAlive(held);
     }
 
-    /// <summary>
-    /// A run with the ECS, the streamer, and a gem that reads a <c>.script</c> file as the script that
-    /// <paramref name="make"/> gives.
-    /// </summary>
+    // A run with the ECS, the streamer, and a gem that reads a .script file as the script that
+    // make gives.
     private static TestRun CreateRun(Func<IScript> make) =>
         new(
             ArchEcs.Registration.Register,
@@ -320,9 +318,7 @@ public sealed partial class StreamerTests
             gem => gem.Json(StreamerTestsJson.Default).Provides(_ => new ScriptFile(make))
         );
 
-    /// <summary>
-    /// Writes the script asset and loads it. The caller holds what loaded, so the streamer finds it loaded.
-    /// </summary>
+    // Writes the script asset and loads it. The caller holds what loaded, so the streamer finds it loaded.
     private static AssetHandle<Script> LoadScript(TestRun run, out Result<Script> held)
     {
         AssetHandle<Script> script = run.WriteAsset<Script>("Counter.script", 1, string.Empty);
@@ -331,9 +327,7 @@ public sealed partial class StreamerTests
         return script;
     }
 
-    /// <summary>
-    /// Makes an entity with the script, and runs the two updates that find the asset loaded and start the copy.
-    /// </summary>
+    // Makes an entity with the script, and runs the two updates that find the asset loaded and start the copy.
     private static Entity Attach(TestRun run, AssetHandle<Script> script, ScriptValues values = default)
     {
         ScriptContainer scripts = default;
@@ -345,9 +339,7 @@ public sealed partial class StreamerTests
         return entity;
     }
 
-    /// <summary>
-    /// Reads a script asset as the script that the test gives.
-    /// </summary>
+    // Reads a script asset as the script that the test gives.
     private sealed class ScriptFile(Func<IScript> make) : IAssetImporter<Script>
     {
         public int Version => 1;
@@ -366,9 +358,7 @@ public sealed partial class StreamerTests
         }
     }
 
-    /// <summary>
-    /// A system that counts its runs.
-    /// </summary>
+    // A system that counts its runs.
     private sealed class Sweeper : ISystem
     {
         public int Runs { get; private set; }
@@ -376,9 +366,7 @@ public sealed partial class StreamerTests
         public void Run(in Frame frame, World world) => Runs++;
     }
 
-    /// <summary>
-    /// A behaviour that counts its calls, with one value that a file can set.
-    /// </summary>
+    // A behaviour that counts its calls, with one value that a file can set.
     private sealed class Counter : IBehavior
     {
         public int Step { get; set; }

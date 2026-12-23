@@ -172,9 +172,7 @@ public sealed class GpuResourceCacheTests
             new RenderState()
         );
 
-    /// <summary>
-    /// Loads each asset at once, and gives each upload the next number as its value on the GPU.
-    /// </summary>
+    // Loads each asset at once, and gives each upload the next number as its value on the GPU.
     private sealed class Uploader : IGpuUpload<string, int>
     {
         private int _uploads;

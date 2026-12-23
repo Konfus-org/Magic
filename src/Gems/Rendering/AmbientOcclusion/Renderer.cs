@@ -28,67 +28,43 @@ namespace Magic.AmbientOcclusion;
 /// </remarks>
 public sealed class Renderer : Disposable, IRenderFrom<GBuffer>
 {
-    /// <summary>
-    /// The levels of the depth that the generation reads.
-    /// </summary>
+    // The levels of the depth that the generation reads.
     private const int DepthMipLevels = 4;
 
-    /// <summary>
-    /// The layers that hold each a pixel of each 2 by 2 pixels.
-    /// </summary>
+    // The layers that hold each a pixel of each 2 by 2 pixels.
     private const int LayerCount = 4;
 
     // The settings are FFX_CACAO_DEFAULT_SETTINGS of sdk/include/FidelityFX/host/ffx_cacao.h, at the commit of the
     // port. ffxCacaoUpdateConstants turns them into the constants.
 
-    /// <summary>
-    /// The metres of the sphere around a point in which a surface occludes its ambient light.
-    /// </summary>
+    // The metres of the sphere around a point in which a surface occludes its ambient light.
     private const float Radius = 1.2f;
 
-    /// <summary>
-    /// The strength of the occlusion, as the host multiplies it: <c>shadowMultiplier</c>, 1, times 4.3.
-    /// </summary>
+    // The strength of the occlusion, as the host multiplies it: shadowMultiplier, 1, times 4.3.
     private const float ShadowStrength = 1 * 4.3f;
 
-    /// <summary>
-    /// The power that the visibility is raised to before the blur.
-    /// </summary>
+    // The power that the visibility is raised to before the blur.
     private const float ShadowPower = 1.5f;
 
-    /// <summary>
-    /// The most occlusion, before <see cref="ShadowPower"/>.
-    /// </summary>
+    // The most occlusion, before ShadowPower.
     private const float ShadowClamp = 0.98f;
 
-    /// <summary>
-    /// Limits the occlusion of a surface by itself.
-    /// </summary>
+    // Limits the occlusion of a surface by itself.
     private const float HorizonAngleThreshold = 0.06f;
 
-    /// <summary>
-    /// The metres from the camera at which the occlusion starts to fade out.
-    /// </summary>
+    // The metres from the camera at which the occlusion starts to fade out.
     private const float FadeOutFrom = 50;
 
-    /// <summary>
-    /// The metres from the camera at which no occlusion is left.
-    /// </summary>
+    // The metres from the camera at which no occlusion is left.
     private const float FadeOutTo = 300;
 
-    /// <summary>
-    /// How well the blur keeps to the edges, from 0 to 1.
-    /// </summary>
+    // How well the blur keeps to the edges, from 0 to 1.
     private const float Sharpness = 0.98f;
 
-    /// <summary>
-    /// The strength of the occlusion by the pixels side by side.
-    /// </summary>
+    // The strength of the occlusion by the pixels side by side.
     private const float DetailShadowStrength = 0.5f;
 
-    /// <summary>
-    /// <c>blurPassCount</c>: how many times the one dispatch of the blur blurs, as <c>EdgeSensitiveBlur2</c>.
-    /// </summary>
+    // blurPassCount: how many times the one dispatch of the blur blurs, as EdgeSensitiveBlur2.
     private const int BlurPassCount = 2;
 
     private readonly ShaderEntry _prepareDepths;
@@ -271,14 +247,10 @@ public sealed class Renderer : Disposable, IRenderFrom<GBuffer>
     private static uint CountGroups(int pixels, int pixelsOfGroup) =>
         (uint)((pixels + pixelsOfGroup - 1) / pixelsOfGroup);
 
-    /// <summary>
-    /// CACAO's constants for a view with the projection <paramref name="proj"/>: a port of
-    /// <c>ffxCacaoUpdateConstants</c> in ffx_cacao.cpp, without the sizes and the resources.
-    /// </summary>
-    /// <remarks>
-    /// Magic's projection is reversed with no far plane, so the depth unpacks to <c>near / depth</c>: the first
-    /// constant is <c>-near</c> and the second 0. Its view space is CACAO's, so the rest applies as it is.
-    /// </remarks>
+    // CACAO's constants for a view with the projection proj: a port of
+    // ffxCacaoUpdateConstants in ffx_cacao.cpp, without the sizes and the resources.
+    // Magic's projection is reversed with no far plane, so the depth unpacks to near / depth: the first
+    // constant is -near and the second 0. Its view space is CACAO's, so the rest applies as it is.
     private static CacaoConstants CreateConstants(in Matrix4x4 proj)
     {
         float tanHalfFovY = 1 / proj.M22;

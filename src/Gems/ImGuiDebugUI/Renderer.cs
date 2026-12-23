@@ -31,22 +31,16 @@ public sealed class Renderer : IRender
     private readonly DrawShaders _shaders;
     private readonly DebugUI _ui;
 
-    /// <summary>
-    /// Each frame ImGui ends, copied for the render thread, and what ImGui asks of its textures, in the order it asks.
-    /// </summary>
+    // Each frame ImGui ends, copied for the render thread, and what ImGui asks of its textures, in the order it asks.
     private readonly Mailbox<DebugUIFrame> _frames = new();
     private readonly Channel<DebugUITextureChange> _textureChanges = Channel.CreateUnbounded<DebugUITextureChange>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
     );
 
-    /// <summary>
-    /// By the id the UI gave it, what each of ImGui's textures the UI holds is made to. Render thread.
-    /// </summary>
+    // By the id the UI gave it, what each of ImGui's textures the UI holds is made to. Render thread.
     private readonly Dictionary<ulong, TextureDescription> _textures = [];
 
-    /// <summary>
-    /// The id the last of ImGui's textures was given. Game thread.
-    /// </summary>
+    // The id the last of ImGui's textures was given. Game thread.
     private ulong _lastTextureId;
 
     internal Renderer(Assets assets, DebugUI ui)
@@ -209,13 +203,9 @@ public sealed class Renderer : IRender
         _frames.Publish();
     }
 
-    /// <summary>
-    /// Takes in the texture changes queued up to the UI's frame <paramref name="index"/>: a texture made, filled again
-    /// or destroyed.
-    /// </summary>
-    /// <remarks>
-    /// Later changes wait, because a texture let go of in a later frame can still draw in this one.
-    /// </remarks>
+    // Takes in the texture changes queued up to the UI's frame index: a texture made, filled again
+    // or destroyed.
+    // Later changes wait, because a texture let go of in a later frame can still draw in this one.
     private void TakeTextureChanges(in RenderFrame frame, RenderGraph graph, uint index)
     {
         while (_textureChanges.Reader.TryPeek(out DebugUITextureChange change) && change.Frame <= index)
@@ -230,10 +220,8 @@ public sealed class Renderer : IRender
         }
     }
 
-    /// <summary>
-    /// Asks for the texture at the change's size, under a name of its own, and fills it with <paramref name="pixels"/>.
-    /// </summary>
-    /// <returns>False while the texture is not made, or the ring has no room for the pixels.</returns>
+    // Asks for the texture at the change's size, under a name of its own, and fills it with pixels.
+    // Returns: False while the texture is not made, or the ring has no room for the pixels.
     private bool FillTexture(in RenderFrame frame, RenderGraph graph, in DebugUITextureChange change, byte[] pixels)
     {
         TextureDescription description = new(

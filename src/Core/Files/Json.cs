@@ -199,9 +199,7 @@ public static class Json
     private static Result<T> ToResult<T>(T? value) =>
         value is null ? Result.Failure("it is null.") : Result.Success(value);
 
-    /// <summary>
-    /// The options of the dialect over one list of contexts.
-    /// </summary>
+    // The options of the dialect over one list of contexts.
     private sealed class Dialect
     {
         public Dialect(ImmutableArray<JsonSerializerContext> contexts)

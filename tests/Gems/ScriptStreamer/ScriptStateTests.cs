@@ -167,9 +167,7 @@ public sealed partial class ScriptStateTests
         ]);
     }
 
-    /// <summary>
-    /// A script with two members that a file can set, and one that it cannot.
-    /// </summary>
+    // A script with two members that a file can set, and one that it cannot.
     private sealed class Turret : IScript
     {
         public int Range { get; set; }
@@ -179,9 +177,7 @@ public sealed partial class ScriptStateTests
         public int Shots { get; }
     }
 
-    /// <summary>
-    /// A script with one member that cannot be read.
-    /// </summary>
+    // A script with one member that cannot be read.
     private sealed class Jammed : IScript
     {
         public int Range { get; set; }
@@ -193,17 +189,13 @@ public sealed partial class ScriptStateTests
         }
     }
 
-    /// <summary>
-    /// A script that no JSON contract lists.
-    /// </summary>
+    // A script that no JSON contract lists.
     private sealed class Unlisted : IScript
     {
         public int Range { get; set; }
     }
 
-    /// <summary>
-    /// A script that reads and writes its own state.
-    /// </summary>
+    // A script that reads and writes its own state.
     private sealed class Table : IScript, IScriptPropertyTable
     {
         public int Level { get; set; }

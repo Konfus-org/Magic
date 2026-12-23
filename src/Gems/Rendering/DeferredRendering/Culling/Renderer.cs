@@ -32,37 +32,25 @@ namespace Magic.DeferredRendering.Culling;
 /// </remarks>
 public sealed class Renderer : IRender<CullInputs, DrawLists>
 {
-    /// <summary>
-    /// Threads in a group of the culling passes, as the shaders' <c>numthreads</c>.
-    /// </summary>
+    // Threads in a group of the culling passes, as the shaders' numthreads.
     private const int CullGroupSize = 64;
 
-    /// <summary>
-    /// The most instances that a world can have: the index of an instance takes the low 24 bits of a slot.
-    /// </summary>
+    // The most instances that a world can have: the index of an instance takes the low 24 bits of a slot.
     private const int MaxInstances = (1 << 24) - 1;
 
-    /// <summary>
-    /// Texels of the depth buffer, along each side, that a group of the first downsample covers.
-    /// </summary>
+    // Texels of the depth buffer, along each side, that a group of the first downsample covers.
     private const int DownsampleGroupTexels = 64;
 
-    /// <summary>
-    /// The levels of the pyramid that the first downsample writes: the second writes the rest.
-    /// </summary>
+    // The levels of the pyramid that the first downsample writes: the second writes the rest.
     private const int FirstDownsampleLevels = 6;
 
-    /// <summary>
-    /// The texels of one shadow view's receiver mask with its pyramid, as <c>MASK_TEXELS</c> in
-    /// <c>Culling/ReceiverMask.slang</c>.
-    /// </summary>
+    // The texels of one shadow view's receiver mask with its pyramid, as MASK_TEXELS in
+    // Culling/ReceiverMask.slang.
     private const int ReceiverMaskTexels = 1365;
 
-    /// <summary>
-    /// The pixels from one pixel of the camera's depth that marks the receivers of the caster culling to the next,
-    /// along each axis: 2 marks every second one, a quarter of the work. A larger step can miss a receiver that is
-    /// thinner than the step, which then takes no shadow from a caster that only it sees.
-    /// </summary>
+    // The pixels from one pixel of the camera's depth that marks the receivers of the caster culling to the next,
+    // along each axis: 2 marks every second one, a quarter of the work. A larger step can miss a receiver that is
+    // thinner than the step, which then takes no shadow from a caster that only it sees.
     private const int ReceiverPixelStep = 2;
 
     private readonly DeferredRenderingSettings _settings;
@@ -453,15 +441,11 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         }
     }
 
-    /// <summary>
-    /// Bevy's <c>previous_power_of_two</c>: <paramref name="x"/> rounded down to a power of two.
-    /// </summary>
+    // Bevy's previous_power_of_two: x rounded down to a power of two.
     private static int GetPreviousPowerOfTwo(int x) => 1 << BitOperations.Log2((uint)x);
 
-    /// <summary>
-    /// The buffers of the shadow views' receiver masks, with each view's matrix and the constants of their passes; null
-    /// when no view casts shadows, a shader is not ready or a buffer was not made or sent.
-    /// </summary>
+    // The buffers of the shadow views' receiver masks, with each view's matrix and the constants of their passes; null
+    // when no view casts shadows, a shader is not ready or a buffer was not made or sent.
     private ReceiverMasks? GetReceiverMasks(
         in RenderFrame frame,
         RenderGraph graph,
@@ -505,16 +489,12 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
         return new ReceiverMasks(masks, matrices, constants, casterViews.Length);
     }
 
-    /// <summary>
-    /// Bevy's <c>ViewDepthPyramid::downsample_depth_with_ctx</c>: the depth pyramid of the view's depth, with the
-    /// least depth of each 2x2 texels.
-    /// </summary>
-    /// <remarks>
-    /// Each level that the shader sees must have sides that are powers of two for a conservative downsample. So it
-    /// reads the depth as if it were scaled up to sides of the next power of two, and doubled when a side is one
-    /// already, so the top level loses no precision. Despite the name "single-pass downsampling", it takes two passes,
-    /// as nothing makes the first pass's writes visible to its other groups.
-    /// </remarks>
+    // Bevy's ViewDepthPyramid::downsample_depth_with_ctx: the depth pyramid of the view's depth, with the
+    // least depth of each 2x2 texels.
+    // Each level that the shader sees must have sides that are powers of two for a conservative downsample. So it
+    // reads the depth as if it were scaled up to sides of the next power of two, and doubled when a side is one
+    // already, so the top level loses no precision. Despite the name "single-pass downsampling", it takes two passes,
+    // as nothing makes the first pass's writes visible to its other groups.
     private void BuildDepthPyramid(
         RenderGraph graph,
         string name,
@@ -540,10 +520,8 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
             graph.Compute(name, _downsampleSecond, header, stage).Writes(pyramid).Dispatch(1);
     }
 
-    /// <summary>
-    /// The buffers of the shadow views' receiver masks: the masks, each view's matrix and the constants of their
-    /// passes.
-    /// </summary>
+    // The buffers of the shadow views' receiver masks: the masks, each view's matrix and the constants of their
+    // passes.
     private readonly record struct ReceiverMasks(
         GpuBuffer Masks,
         GpuBuffer ClipFromWorld,

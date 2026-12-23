@@ -365,9 +365,7 @@ public sealed partial class GemsTests
         Assert.Contains(Marker, lines.Messages);
     }
 
-    /// <summary>
-    /// What the host adds before the parts of a run: the application, its settings and the file system.
-    /// </summary>
+    // What the host adds before the parts of a run: the application, its settings and the file system.
     private static Services CreateServices(App app)
     {
         MemoryFileSystem files = new();
@@ -379,9 +377,7 @@ public sealed partial class GemsTests
         return services;
     }
 
-    /// <summary>
-    /// A gem with the name <paramref name="name"/> and what <paramref name="register"/> describes.
-    /// </summary>
+    // A gem with the name name and what register describes.
     private static RegisteredGem Describe(string name, Action<GemDescription> register) =>
         new(name, "Tests", string.Empty, new Version(1, 0, 0), GemDescription.Describe(name, register), [], null);
 
@@ -395,25 +391,19 @@ public sealed partial class GemsTests
             SimDeltaSec = 0,
         };
 
-    /// <summary>
-    /// A part that takes nothing, and adds its name to the list that it gets when it is made.
-    /// </summary>
+    // A part that takes nothing, and adds its name to the list that it gets when it is made.
     private sealed class Lender
     {
         public Lender(List<string> made) => made.Add(nameof(Lender));
     }
 
-    /// <summary>
-    /// A second part that takes nothing.
-    /// </summary>
+    // A second part that takes nothing.
     private sealed class Keeper
     {
         public Keeper(List<string> made) => made.Add(nameof(Keeper));
     }
 
-    /// <summary>
-    /// A part that takes a <see cref="Lender"/>.
-    /// </summary>
+    // A part that takes a Lender.
     private sealed class Borrower
     {
         public Borrower(Lender lender, List<string> made)
@@ -425,25 +415,19 @@ public sealed partial class GemsTests
         public Lender Lender { get; }
     }
 
-    /// <summary>
-    /// A part that adds <paramref name="name"/> to <paramref name="ended"/> when it ends.
-    /// </summary>
+    // A part that adds name to ended when it ends.
     private sealed class Ender(string name, List<string> ended) : IDisposable
     {
         public void Dispose() => ended.Add(name);
     }
 
-    /// <summary>
-    /// A second part that says when it ends, as the services hold one part of each type.
-    /// </summary>
+    // A second part that says when it ends, as the services hold one part of each type.
     private sealed class LastEnder(string name, List<string> ended) : IDisposable
     {
         public void Dispose() => ended.Add(name);
     }
 
-    /// <summary>
-    /// A log sink that keeps the message of each line.
-    /// </summary>
+    // A log sink that keeps the message of each line.
     private sealed class Lines : ILogSink
     {
         public List<string> Messages { get; } = [];
@@ -451,9 +435,7 @@ public sealed partial class GemsTests
         public void Write(in Log.Entry line) => Messages.Add(line.Message);
     }
 
-    /// <summary>
-    /// A log sink that adds "sink" to <paramref name="ended"/> when it ends.
-    /// </summary>
+    // A log sink that adds "sink" to ended when it ends.
     private sealed class EndingSink(List<string> ended) : ILogSink, IDisposable
     {
         public void Dispose() => ended.Add("sink");
@@ -461,9 +443,7 @@ public sealed partial class GemsTests
         public void Write(in Log.Entry line) { }
     }
 
-    /// <summary>
-    /// A script that does nothing.
-    /// </summary>
+    // A script that does nothing.
     private sealed class Greeter : IScript;
 
     [JsonSerializable(typeof(GemsTestsMark))]

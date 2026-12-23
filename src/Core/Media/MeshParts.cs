@@ -157,9 +157,7 @@ public sealed record MeshParts(
         return count >= MinSmallParts;
     }
 
-    /// <summary>
-    /// The root of <paramref name="node"/>'s set in a union-find forest, with path halving.
-    /// </summary>
+    // The root of node's set in a union-find forest, with path halving.
     private static int FindRoot(int[] parents, int node)
     {
         while (parents[node] != node)

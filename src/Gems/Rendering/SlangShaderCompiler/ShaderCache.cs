@@ -114,13 +114,9 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
         );
     }
 
-    /// <summary>
-    /// Adds the UTF-8 bytes of <paramref name="text"/> to <paramref name="hash"/>.
-    /// </summary>
-    /// <remarks>
-    /// The bytes go through a buffer of the stack or of the pool, because the text of a module is long and each
-    /// compile hashes every module.
-    /// </remarks>
+    // Adds the UTF-8 bytes of text to hash.
+    // The bytes go through a buffer of the stack or of the pool, because the text of a module is long and each
+    // compile hashes every module.
     private static void Append(XxHash64 hash, string text)
     {
         int maxBytes = Encoding.UTF8.GetMaxByteCount(text.Length);
@@ -131,15 +127,11 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
             ArrayPool<byte>.Shared.Return(rented);
     }
 
-    /// <summary>
-    /// Adds the four bytes of <paramref name="value"/> to <paramref name="hash"/>, as the machine holds them.
-    /// </summary>
+    // Adds the four bytes of value to hash, as the machine holds them.
     private static void Append(XxHash64 hash, int value) =>
         hash.Append(MemoryMarshal.AsBytes(new ReadOnlySpan<int>(in value)));
 
-    /// <summary>
-    /// Writes <paramref name="text"/> as its length in bytes, then its UTF-8 bytes.
-    /// </summary>
+    // Writes text as its length in bytes, then its UTF-8 bytes.
     private static void WriteText(IBufferWriter<byte> bytes, string text)
     {
         int textBytes = Encoding.UTF8.GetByteCount(text);
@@ -149,9 +141,7 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
         bytes.Advance(4 + textBytes);
     }
 
-    /// <summary>
-    /// Reads what <see cref="WriteText"/> wrote at the start of <paramref name="bytes"/>, and moves past it.
-    /// </summary>
+    // Reads what WriteText wrote at the start of bytes, and moves past it.
     private static string ReadText(ref ReadOnlySpan<byte> bytes)
     {
         int length = BinaryPrimitives.ReadInt32LittleEndian(bytes);

@@ -33,14 +33,10 @@ internal readonly record struct Ktx2Header(
 
     private const int LevelIndexOffset = 80;
 
-    /// <summary>
-    /// The offset, the length and the length without supercompression of a level, each 8 bytes.
-    /// </summary>
+    // The offset, the length and the length without supercompression of a level, each 8 bytes.
     private const int LevelIndexBytes = 24;
 
-    /// <summary>
-    /// The first bytes of every KTX2 file.
-    /// </summary>
+    // The first bytes of every KTX2 file.
     private static ReadOnlySpan<byte> Identifier =>
         [0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A];
 

@@ -1118,10 +1118,8 @@ public sealed class RenderGraph
         _view++;
     }
 
-    /// <summary>
-    /// An image of the view: its key, its texture once a pass is given it to write, how many writes were given, and
-    /// the write that runs first with its index in the view's passes.
-    /// </summary>
+    // An image of the view: its key, its texture once a pass is given it to write, how many writes were given, and
+    // the write that runs first with its index in the view's passes.
     private readonly record struct Image(ImageKey Key)
     {
         public GpuTexture Texture { get; init; }

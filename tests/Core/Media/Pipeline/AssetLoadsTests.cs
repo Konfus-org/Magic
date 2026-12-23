@@ -135,9 +135,7 @@ public sealed class AssetLoadsTests
         Assert.Empty(listers);
     }
 
-    /// <summary>
-    /// The loads with one loaded entry for each of <paramref name="ids"/>, which depends on nothing.
-    /// </summary>
+    // The loads with one loaded entry for each of ids, which depends on nothing.
     private static AssetLoads CreateLoads(params ulong[] ids) =>
         new()
         {

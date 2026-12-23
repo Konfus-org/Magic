@@ -91,8 +91,6 @@ public record struct GpuFrustum
         };
     }
 
-    /// <summary>
-    /// Bevy's <c>HalfSpace::new</c>: the plane scaled so that its normal has a length of 1.
-    /// </summary>
+    // Bevy's HalfSpace::new: the plane scaled so that its normal has a length of 1.
     private static Vector4 ToHalfSpace(Vector4 plane) => plane / new Vector3(plane.X, plane.Y, plane.Z).Length();
 }

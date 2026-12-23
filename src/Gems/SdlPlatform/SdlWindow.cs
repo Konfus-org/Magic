@@ -206,9 +206,7 @@ internal sealed unsafe class SdlWindow : Disposable
         Volatile.Write(ref DisplayScale, SDL_GetWindowDisplayScale(Pointer));
     }
 
-    /// <summary>
-    /// Sets the named number in <paramref name="properties"/>.
-    /// </summary>
+    // Sets the named number in properties.
     private static void SetNumber(uint properties, ReadOnlySpan<byte> name, long value)
     {
         fixed (byte* key = name)

@@ -18,10 +18,8 @@ namespace Magic.LevelsOfDetail;
 internal sealed record ModelLevels(LevelRange[] Levels, uint[] Indices, ExtraVertex[] Vertices, int[] VertexCounts)
     : IAsset<ModelLevels>
 {
-    /// <summary>
-    /// The index in <see cref="Levels"/> of the first level of each mesh, by the mesh's index, and the count of the
-    /// levels at the end: the levels of a mesh are in a row, so a mesh finds them without a walk over each level.
-    /// </summary>
+    // The index in Levels of the first level of each mesh, by the mesh's index, and the count of the
+    // levels at the end: the levels of a mesh are in a row, so a mesh finds them without a walk over each level.
     private readonly int[] _meshStarts = CreateMeshStarts(Levels, VertexCounts.Length);
 
     /// <summary>
@@ -81,10 +79,8 @@ internal sealed record ModelLevels(LevelRange[] Levels, uint[] Indices, ExtraVer
         return (first, levels[^1].FirstIndex + levels[^1].IndexCount - first, levels.Length);
     }
 
-    /// <summary>
-    /// The first level of each of <paramref name="meshCount"/> meshes in <paramref name="levels"/>, which are by mesh,
-    /// and the count of the levels at the end. A level of a mesh past the count is for no mesh.
-    /// </summary>
+    // The first level of each of meshCount meshes in levels, which are by mesh,
+    // and the count of the levels at the end. A level of a mesh past the count is for no mesh.
     private static int[] CreateMeshStarts(LevelRange[] levels, int meshCount)
     {
         int[] starts = new int[meshCount + 1];

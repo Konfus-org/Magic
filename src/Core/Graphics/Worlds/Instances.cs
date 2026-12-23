@@ -37,14 +37,10 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
 
     private readonly Dictionary<DrawBatch, int> _batchIndices = [];
 
-    /// <summary>
-    /// The meshes of one renderer that draw, with their materials, while its rows are made.
-    /// </summary>
+    // The meshes of one renderer that draw, with their materials, while its rows are made.
     private readonly List<(int Mesh, GpuMaterial Material)> _draws = [];
 
-    /// <summary>
-    /// The draw group of each batch and mesh, as <see cref="GetGroup"/> numbers them.
-    /// </summary>
+    // The draw group of each batch and mesh, as GetGroup numbers them.
     private readonly Dictionary<(int Batch, uint Mesh), int> _groupIds = [];
 
     private readonly List<int> _groupBatches = [];
@@ -53,26 +49,18 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
 
     private readonly List<uint> _groupPlaces = [];
 
-    /// <summary>
-    /// The mesh of each draw group, by its place.
-    /// </summary>
+    // The mesh of each draw group, by its place.
     private readonly List<uint> _placedMeshes = [];
 
-    /// <summary>
-    /// The first draw of each draw group, by its place.
-    /// </summary>
+    // The first draw of each draw group, by its place.
     private readonly List<uint> _firstDraws = [];
 
-    /// <summary>
-    /// The versions of the models and the materials when the rows were last made.
-    /// </summary>
+    // The versions of the models and the materials when the rows were last made.
     private (int Models, int Materials) _madeAt = (-1, -1);
 
     private bool _isAllDirty = true;
 
-    /// <summary>
-    /// Whether the rows were made again and are not yet all on the GPU.
-    /// </summary>
+    // Whether the rows were made again and are not yet all on the GPU.
     private bool _isUnsent;
 
     // The models and the materials that the rows use. Each frame asks for them, so that they stay on the GPU.
@@ -262,10 +250,8 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         return true;
     }
 
-    /// <summary>
-    /// Makes a row for each mesh of each renderer whose model and material are on the GPU, and the batches that draw
-    /// them, each batch's draws after the batches before it.
-    /// </summary>
+    // Makes a row for each mesh of each renderer whose model and material are on the GPU, and the batches that draw
+    // them, each batch's draws after the batches before it.
     private void Make()
     {
         Rows.Clear();
@@ -419,9 +405,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         }
     }
 
-    /// <summary>
-    /// Writes the transforms of the rows of <paramref name="tracked"/>, and marks them to be uploaded.
-    /// </summary>
+    // Writes the transforms of the rows of tracked, and marks them to be uploaded.
     private void Write(in Tracked tracked)
     {
         if (tracked.RowCount == 0)
@@ -445,9 +429,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         _dirty.Add((tracked.FirstRow, tracked.RowCount));
     }
 
-    /// <summary>
-    /// Grows the box of what moved by the meshes of an instance, at its last place and at its place now.
-    /// </summary>
+    // Grows the box of what moved by the meshes of an instance, at its last place and at its place now.
     private void AddMovedBounds(in Tracked tracked)
     {
         ReadOnlySpan<GpuInstance> rows = CollectionsMarshal.AsSpan(Rows).Slice(tracked.FirstRow, tracked.RowCount);
@@ -459,9 +441,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         }
     }
 
-    /// <summary>
-    /// Grows the box of what moved by a box of a mesh under a transform: the box around the turned box.
-    /// </summary>
+    // Grows the box of what moved by a box of a mesh under a transform: the box around the turned box.
     private void AddMovedBox(Vector3 center, Vector3 halfExtents, in Matrix4x4 world)
     {
         Vector3 worldCenter = Vector3.Transform(center, world);
@@ -473,10 +453,8 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         MovedMax = Vector3.Max(MovedMax, worldCenter + reach);
     }
 
-    /// <summary>
-    /// The draw group of <paramref name="mesh"/> in <paramref name="batch"/>, numbered as they come until
-    /// <see cref="PlaceGroups"/> puts each batch's groups in a row. A row holds it as its first draw until then.
-    /// </summary>
+    // The draw group of mesh in batch, numbered as they come until
+    // PlaceGroups puts each batch's groups in a row. A row holds it as its first draw until then.
     private uint GetGroup(int batch, uint mesh)
     {
         ref int group = ref CollectionsMarshal.GetValueRefOrAddDefault(_groupIds, (batch, mesh), out bool exists);
@@ -490,11 +468,9 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         return (uint)group;
     }
 
-    /// <summary>
-    /// Numbers the draw groups again so that each batch's are in a row, and gives each group a draw for each level of
-    /// detail of its mesh, after the draws of the groups before it. Each batch's draws are those of its groups, and
-    /// each row gets the first draw of its group.
-    /// </summary>
+    // Numbers the draw groups again so that each batch's are in a row, and gives each group a draw for each level of
+    // detail of its mesh, after the draws of the groups before it. Each batch's draws are those of its groups, and
+    // each row gets the first draw of its group.
     private void PlaceGroups()
     {
         Span<int> counts = Batches.Count <= 256 ? stackalloc int[Batches.Count] : new int[Batches.Count];
@@ -549,9 +525,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         _groupMeshes.Clear();
     }
 
-    /// <summary>
-    /// Counts the instances of each mesh into <see cref="MeshUses"/>, with the first of them and its batch.
-    /// </summary>
+    // Counts the instances of each mesh into MeshUses, with the first of them and its batch.
     private void CountMeshUses()
     {
         MeshUses.Clear();
@@ -575,11 +549,9 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         }
     }
 
-    /// <summary>
-    /// The batch of a material: one for each material shader, phase, alpha mode, sides, and whether it casts shadows.
-    /// Porous and solid instances share a batch: a view that keeps only the solid surfaces drops the porous ones by
-    /// their instance flag.
-    /// </summary>
+    // The batch of a material: one for each material shader, phase, alpha mode, sides, and whether it casts shadows.
+    // Porous and solid instances share a batch: a view that keeps only the solid surfaces drops the porous ones by
+    // their instance flag.
     private int GetBatch(in GpuMaterial material, bool castsShadows)
     {
         // The key is the batch before it has draws.
@@ -602,9 +574,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         return index;
     }
 
-    /// <summary>
-    /// A renderer that the game thread sent: what it is, its last transform, and its rows.
-    /// </summary>
+    // A renderer that the game thread sent: what it is, its last transform, and its rows.
     private record struct Tracked(RendererItem Item, Matrix4x4 Previous, int FirstRow, int RowCount)
     {
         /// <summary>

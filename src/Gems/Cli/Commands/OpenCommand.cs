@@ -44,11 +44,9 @@ internal sealed class OpenCommand(
         return command;
     }
 
-    /// <summary>
-    /// Opens the domain that the running project has at the path or by the name, and returns the open, which
-    /// <c>wait loaded</c> waits for. Else it reads the project at the path and has the app run it; one that won't read
-    /// is logged as an error, and whatever runs goes on.
-    /// </summary>
+    // Opens the domain that the running project has at the path or by the name, and returns the open, which
+    // wait loaded waits for. Else it reads the project at the path and has the app run it; one that won't read
+    // is logged as an error, and whatever runs goes on.
     private Task OpenAsync(string project)
     {
         AssetHandle<Domain> domain = app.Project is null

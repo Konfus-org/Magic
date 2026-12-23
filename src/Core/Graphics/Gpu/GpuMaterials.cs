@@ -112,20 +112,14 @@ public sealed class GpuMaterials
     /// </summary>
     internal int PendingCount { get; private set; }
 
-    /// <summary>
-    /// The bytes of the <see cref="GpuMaterialProperties"/> before each row. The twin of
-    /// <c>MATERIAL_PROPERTIES_BYTES</c> in <c>Surface/MaterialSurface.slang</c>, which takes the size of the Slang twin.
-    /// </summary>
+    // The bytes of the GpuMaterialProperties before each row. The twin of
+    // MATERIAL_PROPERTIES_BYTES in Surface/MaterialSurface.slang, which takes the size of the Slang twin.
     private static int PropertiesBytes => Unsafe.SizeOf<GpuMaterialProperties>();
 
-    /// <summary>
-    /// The ids under which the failures' rows are kept: no material asset has them.
-    /// </summary>
+    // The ids under which the failures' rows are kept: no material asset has them.
     private static ReadOnlySpan<ulong> FailureMaterialIds => [ulong.MaxValue - 2, ulong.MaxValue - 1, ulong.MaxValue];
 
-    /// <summary>
-    /// The colours of the solid failures, as the debugging doc names them.
-    /// </summary>
+    // The colours of the solid failures, as the debugging doc names them.
     private static ReadOnlySpan<float> FailureColors => [0, 0.5f, 0.5f, 1, 0, 1, 0.5f, 0, 1];
 
     /// <summary>
@@ -247,9 +241,7 @@ public sealed class GpuMaterials
 
     private static int Align(int bytes) => (bytes + RowAlignment - 1) / RowAlignment * RowAlignment;
 
-    /// <summary>
-    /// The alpha mode of <paramref name="material"/>: its own, or the one of its transparency.
-    /// </summary>
+    // The alpha mode of material: its own, or the one of its transparency.
     private static AlphaMode GetAlphaMode(Material? material) =>
         material?.AlphaMode
         ?? material?.Transparency switch
@@ -260,10 +252,8 @@ public sealed class GpuMaterials
             _ => AlphaMode.Opaque,
         };
 
-    /// <summary>
-    /// What the material asset says beyond its params, as the shader reads it before the row of the struct. A
-    /// translucent material shader with no specular transmission of its own lets one less its alpha through.
-    /// </summary>
+    // What the material asset says beyond its params, as the shader reads it before the row of the struct. A
+    // translucent material shader with no specular transmission of its own lets one less its alpha through.
     private static GpuMaterialProperties GetProperties(Material? material, AlphaMode alphaMode, bool isTranslucent)
     {
         MaterialTransmission transmission = material?.Transmission ?? new MaterialTransmission();
@@ -287,11 +277,9 @@ public sealed class GpuMaterials
         };
     }
 
-    /// <summary>
-    /// Bevy's render phase of a material (<c>MaterialProperties::render_phase_type</c> in
-    /// <c>crates/bevy_pbr/src/material.rs</c>): a material that light goes through is transmissive, whatever its
-    /// alpha mode; else a blend of any kind is transparent.
-    /// </summary>
+    // Bevy's render phase of a material (MaterialProperties::render_phase_type in
+    // crates/bevy_pbr/src/material.rs): a material that light goes through is transmissive, whatever its
+    // alpha mode; else a blend of any kind is transparent.
     private static BatchPhase GetPhase(AlphaMode alphaMode, bool isTransmissive) =>
         isTransmissive
             ? BatchPhase.Transmissive
@@ -304,10 +292,8 @@ public sealed class GpuMaterials
                 _ => BatchPhase.Opaque,
             };
 
-    /// <summary>
-    /// Packs the row of <paramref name="instance"/> when its material and shader are known and it changed.
-    /// </summary>
-    /// <returns>False while it loads.</returns>
+    // Packs the row of instance when its material and shader are known and it changed.
+    // Returns: False while it loads.
     private bool Pack(MaterialInstance instance, RowEntry row)
     {
         int failure = FailureMaterialIds.IndexOf(instance.Handle.Id);
@@ -416,9 +402,7 @@ public sealed class GpuMaterials
         return !isWaiting;
     }
 
-    /// <summary>
-    /// Points the row of <paramref name="instance"/> at the row of a failure, once that row is packed.
-    /// </summary>
+    // Points the row of instance at the row of a failure, once that row is packed.
     private bool Point(MaterialInstance instance, RowEntry row, FailureKind kind, ulong failed)
     {
         if (!TryGetFailure(kind, out GpuMaterial material))
@@ -445,16 +429,12 @@ public sealed class GpuMaterials
         return true;
     }
 
-    /// <summary>
-    /// The path of the asset with <paramref name="id"/>, or its id where it has no file.
-    /// </summary>
+    // The path of the asset with id, or its id where it has no file.
     private string GetName(ulong id) =>
         _assets.GetPath(new AssetHandle<Material>(id))
         ?? id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>
-    /// Gets a range of the pool for a row. Its bytes are what a row before it left, so the caller writes all of them.
-    /// </summary>
+    // Gets a range of the pool for a row. Its bytes are what a row before it left, so the caller writes all of them.
     private int Allocate(int size)
     {
         int offset = _poolRanges.Allocate(size);
@@ -464,18 +444,14 @@ public sealed class GpuMaterials
         return offset;
     }
 
-    /// <summary>
-    /// Gives the bytes of <paramref name="row"/> back to the pool. A row that points at the row of a failure has none.
-    /// </summary>
+    // Gives the bytes of row back to the pool. A row that points at the row of a failure has none.
     private void Free(in RowEntry row)
     {
         if (row.Size > 0)
             _poolRanges.Free((int)row.Offset - PropertiesBytes, row.Size + PropertiesBytes);
     }
 
-    /// <summary>
-    /// Unloads each row that nothing asked for since <paramref name="keepSinceSec"/>. The rows of the failures stay.
-    /// </summary>
+    // Unloads each row that nothing asked for since keepSinceSec. The rows of the failures stay.
     private void UnloadUnused(double keepSinceSec)
     {
         bool isRemoved = false;
@@ -494,19 +470,14 @@ public sealed class GpuMaterials
             CollectionsMarshal.SetCount(_pool, _poolRanges.End);
     }
 
-    /// <summary>
-    /// Packs the params of a slot, over those of its material, into <paramref name="words"/>, each into the field of
-    /// <paramref name="fields"/> that it names. It notes each texture param that the row asks for.
-    /// </summary>
-    /// <remarks>
-    /// A texture's heap id goes into its <c>TextureRef</c> field, and its sampler's into the <c>SamplerRef</c> field
-    /// named for it with "Sampler" after. A texture given to a field that is no texture, or numbers to one that is,
-    /// fits nothing and leaves the field as it was. A field that no param sets stays as it was.
-    /// </remarks>
-    /// <returns>
-    /// Loading while a texture loads, the id of the first texture that failed, which packs as none, and the first
-    /// field that no param fits.
-    /// </returns>
+    // Packs the params of a slot, over those of its material, into words, each into the field of
+    // fields that it names. It notes each texture param that the row asks for.
+    // A texture's heap id goes into its TextureRef field, and its sampler's into the SamplerRef field
+    // named for it with "Sampler" after. A texture given to a field that is no texture, or numbers to one that is,
+    // fits nothing and leaves the field as it was. A field that no param sets stays as it was.
+    // Returns:
+    // Loading while a texture loads, the id of the first texture that failed, which packs as none, and the first
+    // field that no param fits.
     private (GpuState State, ulong FailedTexture, string? Misfit) PackParams(
         ImmutableArray<ShaderField> fields,
         Material material,
@@ -705,13 +676,11 @@ public sealed class GpuMaterials
         return read.Ok ? read.Value.ToArray() : null;
     }
 
-    /// <summary>
-    /// A material's row: its byte offset in the pool, or none yet; its size, or 0 when it has no bytes of its own; the
-    /// version of the material's params it holds, or -1 before it is packed; whether it waits for a texture, and the
-    /// <see cref="GpuTextures.Version"/> it was packed at; its <see cref="GpuMaterial"/>; whether its bytes are on the
-    /// GPU; the texture params that it asks for; the time of the frame that last asked for it; and the material, the
-    /// default row of its shader and the <see cref="GpuTextures.Replaced"/> that it was packed from.
-    /// </summary>
+    // A material's row: its byte offset in the pool, or none yet; its size, or 0 when it has no bytes of its own; the
+    // version of the material's params it holds, or -1 before it is packed; whether it waits for a texture, and the
+    // GpuTextures.Version it was packed at; its GpuMaterial; whether its bytes are on the
+    // GPU; the texture params that it asks for; the time of the frame that last asked for it; and the material, the
+    // default row of its shader and the GpuTextures.Replaced that it was packed from.
     private readonly record struct RowEntry(
         uint Offset,
         int Size,

@@ -334,10 +334,8 @@ public sealed class AssetIndexTests
         Assert.Null(file);
     }
 
-    /// <summary>
-    /// The index of the directories <c>Project</c>, with the root <c>Tests</c>, and <c>Other</c>, with each of
-    /// <paramref name="notes"/> in it.
-    /// </summary>
+    // The index of the directories Project, with the root Tests, and Other, with each of
+    // notes in it.
     private static AssetIndex CreateIndexOfNotes(params (string File, ulong Id)[] notes)
     {
         MemoryFileSystem files = new();
@@ -353,18 +351,14 @@ public sealed class AssetIndexTests
         return CreateIndex(files, project, other);
     }
 
-    /// <summary>
-    /// Writes an empty file with a sidecar that gives it <paramref name="id"/> and <paramref name="type"/>.
-    /// </summary>
+    // Writes an empty file with a sidecar that gives it id and type.
     private static void Write(MemoryFileSystem files, string file, ulong id, string type)
     {
         files.Write(file, string.Empty);
         files.Write(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{type}}" }""");
     }
 
-    /// <summary>
-    /// The index of what <paramref name="directories"/> hold now.
-    /// </summary>
+    // The index of what directories hold now.
     private static AssetIndex CreateIndex(MemoryFileSystem files, params AssetDirectory[] directories) =>
         AssetIndex.Create([.. directories.Select(directory => directory.Read(files))], BuiltIn);
 }

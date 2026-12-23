@@ -14,9 +14,7 @@ namespace Magic.VulkanGraphics.Device;
 /// </remarks>
 internal static class VulkanTranslate
 {
-    /// <summary>
-    /// The engine's word for each format a swapchain may come in.
-    /// </summary>
+    // The engine's word for each format a swapchain may come in.
     private static readonly FrozenDictionary<VkFormat, GpuFormat> _windowFormats = new Dictionary<VkFormat, GpuFormat>
     {
         [VkFormat.R8G8B8A8Unorm] = GpuFormat.R8G8B8A8Unorm,

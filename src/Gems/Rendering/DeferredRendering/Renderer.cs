@@ -197,9 +197,7 @@ public sealed class Renderer
         };
     }
 
-    /// <summary>
-    /// The constants of the view that each pass of the shading reads; a pass sets its own fields over them.
-    /// </summary>
+    // The constants of the view that each pass of the shading reads; a pass sets its own fields over them.
     private static ShadingConstants GetConstants(
         in RenderFrame frame,
         in RenderView view,

@@ -41,9 +41,7 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
 
     private readonly SurfaceShadows _surfaceShadows = new(assets);
 
-    /// <summary>
-    /// What each view holds of its shadows this frame, by its index.
-    /// </summary>
+    // What each view holds of its shadows this frame, by its index.
     private readonly List<ViewShadows> _views = [];
 
     // The names of the resources, made once each, so that a frame formats no text.
@@ -238,9 +236,7 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
     public void Render(in RenderFrame frame, RenderGraph graph, in SurfaceShadowInputs input) =>
         _surfaceShadows.Draw(frame, graph, input);
 
-    /// <summary>
-    /// <paramref name="casters"/> with the views that <paramref name="shadows"/> draws in this frame after its own.
-    /// </summary>
+    // casters with the views that shadows draws in this frame after its own.
     private static CasterViews AddViews(ViewShadows shadows, in CasterViews casters)
     {
         int first = casters.ClipFromWorld.Length;
@@ -279,10 +275,8 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
         };
     }
 
-    /// <summary>
-    /// The resource at <paramref name="index"/> in <paramref name="ids"/>, named as <paramref name="prefix"/> and the
-    /// index, made the first time it is asked for.
-    /// </summary>
+    // The resource at index in ids, named as prefix and the
+    // index, made the first time it is asked for.
     private static ResourceHandle<T> GetId<T>(List<ResourceHandle<T>> ids, string prefix, int index)
         where T : struct
     {
@@ -294,11 +288,9 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
         return ids[index];
     }
 
-    /// <summary>
-    /// What the map of the light in <paramref name="slot"/> is made from in this frame: the light, the map's size,
-    /// the instances, the count of the frames in which an instance moved within the light's range, and whether the
-    /// culling of this frame has the proxies of the meshes, which the map draws with.
-    /// </summary>
+    // What the map of the light in slot is made from in this frame: the light, the map's size,
+    // the instances, the count of the frames in which an instance moved within the light's range, and whether the
+    // culling of this frame has the proxies of the meshes, which the map draws with.
     private static LightKey GetKey(
         ViewShadows shadows,
         int slot,
@@ -336,11 +328,9 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
         );
     }
 
-    /// <summary>
-    /// Draws the casters that the culling kept for the shadow view of <paramref name="face"/> into its kept map, with
-    /// <see cref="CasterDepth"/>. A kept map carries from frame to frame, and with a draw index of -1 it is not drawn.
-    /// </summary>
-    /// <returns>False when the step stops, because an ask of the step failed.</returns>
+    // Draws the casters that the culling kept for the shadow view of face into its kept map, with
+    // CasterDepth. A kept map carries from frame to frame, and with a draw index of -1 it is not drawn.
+    // Returns: False when the step stops, because an ask of the step failed.
     private bool TryDrawShadowView(
         in RenderFrame frame,
         RenderGraph graph,
@@ -398,24 +388,18 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
         return true;
     }
 
-    /// <summary>
-    /// One view of a light that is drawn in this frame: its matrices and its frustum.
-    /// </summary>
+    // One view of a light that is drawn in this frame: its matrices and its frustum.
     private readonly record struct ShadowView(Matrix4x4 ViewFromWorld, Matrix4x4 ClipFromView, GpuFrustum Frustum)
     {
         public Matrix4x4 ClipFromWorld => ViewFromWorld * ClipFromView;
     }
 
-    /// <summary>
-    /// A face of a point or rect light or the view of a spot light: the name of its map, the texels along an edge of
-    /// the map, its index in the views that the step adds, which is -1 when its kept map is not drawn in this frame,
-    /// and what its kept map is made from.
-    /// </summary>
+    // A face of a point or rect light or the view of a spot light: the name of its map, the texels along an edge of
+    // the map, its index in the views that the step adds, which is -1 when its kept map is not drawn in this frame,
+    // and what its kept map is made from.
     private readonly record struct LightFace(ResourceHandle<GpuTexture> Map, int Size, int DrawIndex, LightKey Key);
 
-    /// <summary>
-    /// What a kept map of a light is made from: a change to any of it draws the map again.
-    /// </summary>
+    // What a kept map of a light is made from: a change to any of it draws the map again.
     private readonly record struct LightKey(
         Vector3 Position,
         Vector3 Direction,
@@ -428,9 +412,7 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
         bool HasProxies
     );
 
-    /// <summary>
-    /// What the step counts for the kept map of one light.
-    /// </summary>
+    // What the step counts for the kept map of one light.
     private struct KeptLight
     {
         /// <summary>
@@ -444,9 +426,7 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
         public uint Moves;
     }
 
-    /// <summary>
-    /// What a view holds of its shadows this frame, kept across frames so that a frame allocates nothing.
-    /// </summary>
+    // What a view holds of its shadows this frame, kept across frames so that a frame allocates nothing.
     private sealed class ViewShadows
     {
         public Matrix4x4[] ClipFromWorld = [];

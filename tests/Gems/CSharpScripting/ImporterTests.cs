@@ -44,8 +44,6 @@ public sealed class ImporterTests
         return loaded.Value ?? throw new InvalidOperationException($"{file} did not load: {loaded.Error}");
     }
 
-    /// <summary>
-    /// A script that does nothing.
-    /// </summary>
+    // A script that does nothing.
     private sealed class Spinner : IScript;
 }

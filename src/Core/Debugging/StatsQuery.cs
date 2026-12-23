@@ -14,9 +14,7 @@ namespace Magic.Debugging;
 /// </remarks>
 internal static class StatsQuery
 {
-    /// <summary>
-    /// How long one print measures for, so rates have something to be rates of.
-    /// </summary>
+    // How long one print measures for, so rates have something to be rates of.
     private static readonly TimeSpan _sampleTime = TimeSpan.FromSeconds(1);
 
     public static async Task<JsonObject?> DescribeAsync(string category, double? every)

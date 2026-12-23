@@ -21,9 +21,7 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class SpawnCommand(World world, Assets assets, ITerminal terminal)
 {
-    /// <summary>
-    /// How far in front of the player a prefab spawned without a place goes.
-    /// </summary>
+    // How far in front of the player a prefab spawned without a place goes.
     private const float SpawnAheadMetres = 3;
 
     public async Task SpawnAsync(string name, string[] where)

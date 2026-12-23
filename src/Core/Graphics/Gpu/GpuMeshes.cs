@@ -373,9 +373,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         _indexRanges.Free(ranges.FirstIndex, ranges.IndexCount);
     }
 
-    /// <summary>
-    /// Makes the lists of the meshes as long as the rows that are in use reach, with no mesh in a new row.
-    /// </summary>
+    // Makes the lists of the meshes as long as the rows that are in use reach, with no mesh in a new row.
     private void ResizeRows()
     {
         int count = _meshes.Count;
@@ -389,10 +387,8 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         CollectionsMarshal.AsSpan(_meshList)[count..].Clear();
     }
 
-    /// <summary>
-    /// The extra geometry of each mesh of <paramref name="model"/> that a gem gives, or default when no gem gives it or
-    /// it failed; the model then goes on the GPU with its own geometry alone.
-    /// </summary>
+    // The extra geometry of each mesh of model that a gem gives, or default when no gem gives it or
+    // it failed; the model then goes on the GPU with its own geometry alone.
     private async Task<ImmutableArray<ExtraGeometry>> LoadExtraGeometryAsync(
         AssetHandle<Model> model,
         Model loaded,
@@ -423,9 +419,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         return default;
     }
 
-    /// <summary>
-    /// A count of rows of the meshes, of vertices and of indices.
-    /// </summary>
+    // A count of rows of the meshes, of vertices and of indices.
     private readonly record struct ModelCounts(int Meshes, int Vertices, int Indices);
 
     /// <summary>

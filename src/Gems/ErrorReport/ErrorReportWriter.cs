@@ -35,14 +35,10 @@ namespace Magic.ErrorReport;
 /// </remarks>
 public sealed class ErrorReportWriter
 {
-    /// <summary>
-    /// How long a capture waits for the renderer to write its screenshots.
-    /// </summary>
+    // How long a capture waits for the renderer to write its screenshots.
     private static readonly TimeSpan _screenshotTimeout = TimeSpan.FromSeconds(15);
 
-    /// <summary>
-    /// How <c>report.json</c> is written: indented, for a person to read.
-    /// </summary>
+    // How report.json is written: indented, for a person to read.
     private static readonly JsonSerializerOptions _indented = new() { WriteIndented = true };
 
     private readonly ErrorReportSettings _settings;
@@ -65,9 +61,7 @@ public sealed class ErrorReportWriter
 
     private readonly LogFile _log;
 
-    /// <summary>
-    /// How many times the gem updated: a capture reads it to wait for frames of the game.
-    /// </summary>
+    // How many times the gem updated: a capture reads it to wait for frames of the game.
     private int _updateCount;
 
     internal ErrorReportWriter(
@@ -273,9 +267,7 @@ public sealed class ErrorReportWriter
 
     private static JsonArray ToJson(IEnumerable<string> lines) => [.. lines.Select(line => JsonValue.Create(line))];
 
-    /// <summary>
-    /// <paramref name="name"/> with <c>_</c> for each character that a file name can not hold on some OS.
-    /// </summary>
+    // name with _ for each character that a file name can not hold on some OS.
     private static string MakeFileName(string name) =>
         string.Create(
             name.Length,
@@ -290,9 +282,7 @@ public sealed class ErrorReportWriter
             }
         );
 
-    /// <summary>
-    /// Deletes the work folder of <paramref name="contents"/> and its screenshots.
-    /// </summary>
+    // Deletes the work folder of contents and its screenshots.
     private void DeleteWorkFolder(ReportContents contents)
     {
         Result deleted = _files.Delete(contents.WorkFolder, recursive: true);
@@ -300,9 +290,7 @@ public sealed class ErrorReportWriter
             Log.Warn($"The folder {contents.WorkFolder} of the error report {contents.Name} stays: {deleted.Error}");
     }
 
-    /// <summary>
-    /// The zip of the report: <c>report.json</c>, <c>note.txt</c>, the screenshots and the log of this run.
-    /// </summary>
+    // The zip of the report: report.json, note.txt, the screenshots and the log of this run.
     private async Task<Result<byte[]>> MakeZipAsync(ReportContents contents, string note, CancellationToken cancel)
     {
         byte[]? log = null;
@@ -337,15 +325,11 @@ public sealed class ErrorReportWriter
         return Result.Success(bytes.ToArray());
     }
 
-    /// <summary>
-    /// Shows <paramref name="view"/> and waits until a frame that shows it can be drawn. False when the view went away,
-    /// or the game did not update two times within <see cref="_screenshotTimeout"/>.
-    /// </summary>
-    /// <remarks>
-    /// A frame that the render thread draws at this time can still show the view before, and it can draw the same frame
-    /// of the game again. So the screenshot waits two frames of the game: the frame that takes its event then starts
-    /// only when a frame that began after the change is drawn.
-    /// </remarks>
+    // Shows view and waits until a frame that shows it can be drawn. False when the view went away,
+    // or the game did not update two times within _screenshotTimeout.
+    // A frame that the render thread draws at this time can still show the view before, and it can draw the same frame
+    // of the game again. So the screenshot waits two frames of the game: the frame that takes its event then starts
+    // only when a frame that began after the change is drawn.
     private async Task<bool> ShowAsync(string view, CancellationToken cancel)
     {
         if (_debugViews.Shown == view)
@@ -365,10 +349,8 @@ public sealed class ErrorReportWriter
         return _debugViews.Shown == view;
     }
 
-    /// <summary>
-    /// Whether <paramref name="path"/> is there within <see cref="_screenshotTimeout"/>. The renderer writes it whole
-    /// and then moves it in place, so a file that is there is complete.
-    /// </summary>
+    // Whether path is there within _screenshotTimeout. The renderer writes it whole
+    // and then moves it in place, so a file that is there is complete.
     private async Task<bool> WaitForFileAsync(string path, CancellationToken cancel)
     {
         long started = Stopwatch.GetTimestamp();
@@ -383,9 +365,7 @@ public sealed class ErrorReportWriter
         return true;
     }
 
-    /// <summary>
-    /// The transform of the first entity tagged player; null when none has one.
-    /// </summary>
+    // The transform of the first entity tagged player; null when none has one.
     private (Vector3 Position, Quaternion Rotation)? FindPlayer()
     {
         foreach (EcsChunk<Tags, Transform> chunk in _world.Query<Tags, Transform>())
@@ -400,10 +380,8 @@ public sealed class ErrorReportWriter
         return null;
     }
 
-    /// <summary>
-    /// Each directional light, the sun and the moon: its mode, where its light goes, its height over the horizon in
-    /// degrees and its intensity. The hour of a day cycle is the game's own, so the height is what says it here.
-    /// </summary>
+    // Each directional light, the sun and the moon: its mode, where its light goes, its height over the horizon in
+    // degrees and its intensity. The hour of a day cycle is the game's own, so the height is what says it here.
     private JsonArray ReadDirectionalLights()
     {
         JsonArray lights = [];

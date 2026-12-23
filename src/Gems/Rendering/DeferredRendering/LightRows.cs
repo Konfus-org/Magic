@@ -66,9 +66,7 @@ internal sealed class LightRows(LightShadowSettings settings)
         return _rows.AsMemory(0, count);
     }
 
-    /// <summary>
-    /// Counts a light that casts shadows against the count of maps, and clears the shadow flag of a light past it.
-    /// </summary>
+    // Counts a light that casts shadows against the count of maps, and clears the shadow flag of a light past it.
     private static void SetMapped(ref GpuLight row, ref int mapped, int max)
     {
         if (!row.CastsShadows)
@@ -80,9 +78,7 @@ internal sealed class LightRows(LightShadowSettings settings)
             mapped++;
     }
 
-    /// <summary>
-    /// The row of a point light.
-    /// </summary>
+    // The row of a point light.
     private static GpuLight ToPoint(in Transform transform, in PointLight light)
     {
         float range = light.Reach;
@@ -109,9 +105,7 @@ internal sealed class LightRows(LightShadowSettings settings)
         };
     }
 
-    /// <summary>
-    /// The row of a spot light.
-    /// </summary>
+    // The row of a spot light.
     private static GpuLight ToSpot(in Transform transform, in SpotLight light)
     {
         float range = light.Reach;
@@ -146,9 +140,7 @@ internal sealed class LightRows(LightShadowSettings settings)
         };
     }
 
-    /// <summary>
-    /// The row of a rect light.
-    /// </summary>
+    // The row of a rect light.
     private static GpuLight ToRect(in Transform transform, in RectLight light)
     {
         // The scale of the entity changes the size of the rectangle: Bevy's effective_width and effective_height.

@@ -53,8 +53,6 @@ public sealed class ScriptsTests
         Assert.False(scripts.Make("Spinner").Ok);
     }
 
-    /// <summary>
-    /// A script that does nothing.
-    /// </summary>
+    // A script that does nothing.
     private sealed class Spinner : IScript;
 }

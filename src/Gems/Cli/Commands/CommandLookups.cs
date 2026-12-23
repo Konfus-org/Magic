@@ -156,9 +156,7 @@ internal static class CommandLookups
         return Result.Success(new Vector3(numbers));
     }
 
-    /// <summary>
-    /// The asset at the path <paramref name="named"/>, or the one with that id; null when there is neither.
-    /// </summary>
+    // The asset at the path named, or the one with that id; null when there is neither.
     private static IndexedFile? FindIndexed(Assets assets, string named)
     {
         if (assets.FindFile(named) is { } indexed)
@@ -169,10 +167,8 @@ internal static class CommandLookups
             : null;
     }
 
-    /// <summary>
-    /// The assets whose file is named <paramref name="name"/>, without its extension and in any case, in the order of
-    /// their paths.
-    /// </summary>
+    // The assets whose file is named name, without its extension and in any case, in the order of
+    // their paths.
     private static IEnumerable<IndexedFile> FindNamed(Assets assets, string name) =>
         assets
             .Files.Where(other =>

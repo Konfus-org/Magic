@@ -20,14 +20,10 @@ namespace Magic.AssimpModelImporter;
 /// </remarks>
 public sealed unsafe class Importer : IAssetImporter<Model>
 {
-    /// <summary>
-    /// The steps that bring a file into the engine's frame: left-handed, clockwise triangles, metres, node transforms
-    /// applied.
-    /// </summary>
-    /// <remarks>
-    /// Thus a model is its triangles and nothing else. The import relies on these steps: triangulating and sorting by
-    /// type leave only triangles in a triangle mesh, and generating normals gives every mesh normals.
-    /// </remarks>
+    // The steps that bring a file into the engine's frame: left-handed, clockwise triangles, metres, node transforms
+    // applied.
+    // Thus a model is its triangles and nothing else. The import relies on these steps: triangulating and sorting by
+    // type leave only triangles in a triangle mesh, and generating normals gives every mesh normals.
     private const uint Steps = (uint)(
         aiProcess_Triangulate
         | aiProcess_GenSmoothNormals
@@ -42,9 +38,7 @@ public sealed unsafe class Importer : IAssetImporter<Model>
         | aiProcess_FlipUVs
     );
 
-    /// <summary>
-    /// How many metres of a mesh without texture coordinates one tile of its material covers.
-    /// </summary>
+    // How many metres of a mesh without texture coordinates one tile of its material covers.
     private const float PlanarUvMetres = 4;
 
     internal Importer() { }
@@ -59,13 +53,9 @@ public sealed unsafe class Importer : IAssetImporter<Model>
         CancellationToken cancel
     ) => Task.FromResult(Import(file));
 
-    /// <summary>
-    /// Imports every triangle mesh of the file as one <see cref="Mesh"/> per material slot, in the order that the file
-    /// first uses its materials.
-    /// </summary>
-    /// <remarks>
-    /// A file with more than <see cref="MaterialSlots.Capacity"/> materials is refused.
-    /// </remarks>
+    // Imports every triangle mesh of the file as one Mesh per material slot, in the order that the file
+    // first uses its materials.
+    // A file with more than MaterialSlots.Capacity materials is refused.
     private static Result<Model> Import(AssetFile file)
     {
         // Read the scene

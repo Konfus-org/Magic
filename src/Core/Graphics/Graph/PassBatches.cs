@@ -123,14 +123,11 @@ internal sealed class PassBatches
         }
     }
 
-    /// <summary>
-    /// What one resource went through in the view so far: its last group of uses, and the batches around it.
-    /// </summary>
-    /// <param name="Read">
-    /// The access of the last group when it is a read group, else <see cref="GpuAccess.None"/>.
-    /// </param>
-    /// <param name="Before">The last batch of the group before the last group, or -1.</param>
-    /// <param name="Last">The last batch of the last group.</param>
+    // What one resource went through in the view so far: its last group of uses, and the batches around it.
+    // Read:
+    // The access of the last group when it is a read group, else GpuAccess.None.
+    // Before: The last batch of the group before the last group, or -1.
+    // Last: The last batch of the last group.
     private readonly record struct Timeline(GpuAccess Read, int Before, int Last)
     {
         public static Timeline Start(GpuAccess access, int before, int batch) =>

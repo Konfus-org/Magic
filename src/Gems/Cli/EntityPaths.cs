@@ -176,25 +176,19 @@ internal static class EntityPaths
         return Result.Success();
     }
 
-    /// <summary>
-    /// The contract of the dictionary of values by text keys that <paramref name="type"/> is, whose entries a path
-    /// names by their keys; null when it is none.
-    /// </summary>
+    // The contract of the dictionary of values by text keys that type is, whose entries a path
+    // names by their keys; null when it is none.
     private static JsonTypeInfo? FindEntries(Type type) =>
         Json.FindContract(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } contract }
         && contract.KeyType == typeof(string)
             ? contract
             : null;
 
-    /// <summary>
-    /// Writes <paramref name="values"/> at the entry of <paramref name="owner"/>, a dictionary of
-    /// <paramref name="entries"/>, that the first of <paramref name="members"/> names by its key.
-    /// </summary>
-    /// <remarks>
-    /// The key is as the asset's file writes it, letter for letter, and a key the dictionary has not is added. An
-    /// entry is written whole, as a param of a material is a value that nothing changes in its place, so a path that
-    /// names members under an entry is an error.
-    /// </remarks>
+    // Writes values at the entry of owner, a dictionary of
+    // entries, that the first of members names by its key.
+    // The key is as the asset's file writes it, letter for letter, and a key the dictionary has not is added. An
+    // entry is written whole, as a param of a material is a value that nothing changes in its place, so a path that
+    // names members under an entry is an error.
     private static Result WriteEntry(
         object owner,
         JsonTypeInfo entries,
@@ -224,9 +218,7 @@ internal static class EntityPaths
         return Result.Success();
     }
 
-    /// <summary>
-    /// The component <paramref name="path"/> names on each entity it names that has one, boxed copies to read or write.
-    /// </summary>
+    // The component path names on each entity it names that has one, boxed copies to read or write.
     private static Result<ImmutableArray<(Entity Entity, IComponent Component)>> FindComponents(IEcs ecs, string path)
     {
         string[] parts = path.Split('.');
@@ -251,9 +243,7 @@ internal static class EntityPaths
             : Result.Success(found.ToImmutable());
     }
 
-    /// <summary>
-    /// The entity numbered <paramref name="selector"/>, or every entity tagged it.
-    /// </summary>
+    // The entity numbered selector, or every entity tagged it.
     private static ImmutableArray<Entity> FindEntities(IEcs ecs, string selector)
     {
         if (int.TryParse(selector, NumberStyles.None, CultureInfo.InvariantCulture, out int id))
@@ -273,9 +263,7 @@ internal static class EntityPaths
         return found.ToImmutable();
     }
 
-    /// <summary>
-    /// The alive entity with <paramref name="id"/>, or none: only one holds an id at a time.
-    /// </summary>
+    // The alive entity with id, or none: only one holds an id at a time.
     private static ImmutableArray<Entity> FindEntity(IEcs ecs, int id)
     {
         foreach (EcsChunk chunk in ecs.Query())
@@ -290,12 +278,8 @@ internal static class EntityPaths
         return [];
     }
 
-    /// <summary>
-    /// Returns the index in <paramref name="names"/> of the name that <paramref name="name"/> names, or -1 for none.
-    /// </summary>
-    /// <remarks>
-    /// It matches the name in any case first, then the initials: the first letter and each capital after it.
-    /// </remarks>
+    // Returns the index in names of the name that name names, or -1 for none.
+    // It matches the name in any case first, then the initials: the first letter and each capital after it.
     private static int FindName(string[] names, string name)
     {
         int index = Array.FindIndex(names, named => string.Equals(named, name, StringComparison.OrdinalIgnoreCase));

@@ -42,23 +42,17 @@ namespace Magic.LevelsOfDetail;
 /// </remarks>
 internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 {
-    /// <summary>
-    /// The least part of the area of a mesh's triangles that a level keeps. Magic's own value: no source gives one.
-    /// </summary>
+    // The least part of the area of a mesh's triangles that a level keeps. Magic's own value: no source gives one.
     private const float MinAreaRatio = 0.9f;
 
-    /// <summary>
-    /// The part of the level before that a step of meshopt_simplify keeps, above which it stalled and the chain stops.
-    /// Source: meshoptimizer v1.3, <c>demo/clusterlod.h</c>, <c>clodDefaultConfig</c>: <c>simplify_threshold</c> 0.85,
-    /// which "considers clusters that don't reach the threshold stuck".
-    /// </summary>
+    // The part of the level before that a step of meshopt_simplify keeps, above which it stalled and the chain stops.
+    // Source: meshoptimizer v1.3, demo/clusterlod.h, clodDefaultConfig: simplify_threshold 0.85,
+    // which "considers clusters that don't reach the threshold stuck".
     private const float StallRatio = 0.85f;
 
-    /// <summary>
-    /// The most pruned levels of a mesh. The last keeps 1/16 of the small parts, each grown to 4 times its size; a
-    /// tree smaller on the screen than that draws as its proxy. Magic's own value, with no source: four steps give a
-    /// proxy 16 times smaller in the area of its small parts, and a fifth step grows the parts past a leaf.
-    /// </summary>
+    // The most pruned levels of a mesh. The last keeps 1/16 of the small parts, each grown to 4 times its size; a
+    // tree smaller on the screen than that draws as its proxy. Magic's own value, with no source: four steps give a
+    // proxy 16 times smaller in the area of its small parts, and a fifth step grows the parts past a leaf.
     private const int MaxPrunedSteps = 4;
 
     /// <summary>
@@ -196,9 +190,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         return Result.Success(new ModelLevels(levels, indices, vertices, vertexCounts));
     }
 
-    /// <summary>
-    /// The sum of the areas of the triangles of <paramref name="indices"/>.
-    /// </summary>
+    // The sum of the areas of the triangles of indices.
     private static double GetArea(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
     {
         double area = 0;
@@ -213,9 +205,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         return area;
     }
 
-    /// <summary>
-    /// A fixed random number for <paramref name="value"/>: splitmix64's finalizer.
-    /// </summary>
+    // A fixed random number for value: splitmix64's finalizer.
     private static ulong Hash(ulong value)
     {
         unchecked
@@ -228,10 +218,8 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         }
     }
 
-    /// <summary>
-    /// The edges of the triangles of <paramref name="indices"/> by the positions of their ends, each once; with
-    /// <paramref name="isBorderOnly"/>, only the edges of one triangle, which are the border.
-    /// </summary>
+    // The edges of the triangles of indices by the positions of their ends, each once; with
+    // isBorderOnly, only the edges of one triangle, which are the border.
     private static HashSet<long> GetEdges(ReadOnlySpan<uint> indices, int[] positions, bool isBorderOnly)
     {
         Dictionary<long, int> uses = [];
@@ -256,13 +244,11 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         return edges;
     }
 
-    /// <summary>
-    /// Adds the levels of <paramref name="mesh"/> after level 0, the mesh itself, to <paramref name="levels"/> and
-    /// their indices to <paramref name="indices"/>. A mesh that <paramref name="isJoined"/> to another keeps its border
-    /// at each level.
-    /// </summary>
-    /// <returns>The indices of the last level, which is the mesh itself when it has no other, and its error in the
-    /// mesh's metres.</returns>
+    // Adds the levels of mesh after level 0, the mesh itself, to levels and
+    // their indices to indices. A mesh that isJoined to another keeps its border
+    // at each level.
+    // Returns: The indices of the last level, which is the mesh itself when it has no other, and its error in the
+    // mesh's metres.
     private static unsafe (uint[] Indices, float Error) AddLevels(
         Mesh mesh,
         int index,
@@ -349,16 +335,12 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         }
     }
 
-    /// <summary>
-    /// Adds the pruned levels of <paramref name="mesh"/> after the level of <paramref name="source"/>, the last that
-    /// simplifying made, to <paramref name="levels"/>, their indices to <paramref name="indices"/>, and the vertices of
-    /// their grown parts to <paramref name="extraVertices"/> (Cook et al. 2007, "Stochastic pruning").
-    /// </summary>
-    /// <remarks>
-    /// A part is the triangles of <paramref name="source"/> that share positions with each other. A small part, such
-    /// as a needle or a leaf, can go; a large part, such as a branch, stays as it is in each level.
-    /// </remarks>
-    /// <returns>How many extra vertices the mesh's levels added: none for a mesh of too few small parts.</returns>
+    // Adds the pruned levels of mesh after the level of source, the last that
+    // simplifying made, to levels, their indices to indices, and the vertices of
+    // their grown parts to extraVertices (Cook et al. 2007, "Stochastic pruning").
+    // A part is the triangles of source that share positions with each other. A small part, such
+    // as a needle or a leaf, can go; a large part, such as a branch, stays as it is in each level.
+    // Returns: How many extra vertices the mesh's levels added: none for a mesh of too few small parts.
     private static unsafe int AddPrunedLevels(
         Mesh mesh,
         int index,
@@ -505,8 +487,6 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         return extraVertices.Count - firstExtra;
     }
 
-    /// <summary>
-    /// What leads the cached bytes: the counts of what follows, in native byte order like the rest.
-    /// </summary>
+    // What leads the cached bytes: the counts of what follows, in native byte order like the rest.
     private readonly record struct Header(int LevelCount, int IndexCount, int VertexCount, int MeshCount);
 }

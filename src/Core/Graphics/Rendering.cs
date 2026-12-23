@@ -44,9 +44,7 @@ internal sealed class Rendering
 {
     private const int SettleFrames = 30;
 
-    /// <summary>
-    /// The frames that a new world draws with all it needs before it counts as settled.
-    /// </summary>
+    // The frames that a new world draws with all it needs before it counts as settled.
     private readonly Mailbox<WorldFrame> _worldFrames = new();
 
     private readonly Resources _gpu;
@@ -93,14 +91,10 @@ internal sealed class Rendering
 
     private uint _frameCount;
 
-    /// <summary>
-    /// The row of the world's constants that the buffer holds.
-    /// </summary>
+    // The row of the world's constants that the buffer holds.
     private WorldConstants _sentRow;
 
-    /// <summary>
-    /// The <see cref="RenderFrame.AppSec"/> of the last frame of the world: the time of its asks for assets.
-    /// </summary>
+    // The RenderFrame.AppSec of the last frame of the world: the time of its asks for assets.
     private double _lastSec;
 
     private TaskCompletionSource? _settled;
@@ -109,61 +103,43 @@ internal sealed class Rendering
 
     private readonly List<ViewTarget> _views = [];
 
-    /// <summary>
-    /// What each view keeps from its last frame, by its index.
-    /// </summary>
+    // What each view keeps from its last frame, by its index.
     private readonly List<ViewHistory> _histories = [];
 
-    /// <summary>
-    /// The shaders that fill the window with one colour: black behind the views, and the cover of a load.
-    /// </summary>
+    // The shaders that fill the window with one colour: black behind the views, and the cover of a load.
     private readonly DrawShaders _cover;
 
-    /// <summary>
-    /// The shaders that encode the picture of a view into its output.
-    /// </summary>
+    // The shaders that encode the picture of a view into its output.
     private readonly DrawShaders _output;
 
     private readonly List<string> _screenshots = [];
 
-    /// <summary>
-    /// The screenshots asked for on the game thread, which no frame may lose.
-    /// </summary>
+    // The screenshots asked for on the game thread, which no frame may lose.
     private readonly Channel<string> _asked = Channel.CreateUnbounded<string>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
     );
 
-    /// <summary>
-    /// The ids of the assets whose files changed, told on the game thread, which the GPU loads again.
-    /// </summary>
+    // The ids of the assets whose files changed, told on the game thread, which the GPU loads again.
     private readonly Channel<ulong> _changed = Channel.CreateUnbounded<ulong>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
     );
 
-    /// <summary>
-    /// What this frame shows in the window, in the order that it draws: each view's light, its output and its part of
-    /// the window, for the screenshots. The light is the picture after a gem that resolves it, before the post effects:
-    /// what the viewer sees. Without a gem that resolves it, it is the lit picture.
-    /// </summary>
+    // What this frame shows in the window, in the order that it draws: each view's light, its output and its part of
+    // the window, for the screenshots. The light is the picture after a gem that resolves it, before the post effects:
+    // what the viewer sees. Without a gem that resolves it, it is the lit picture.
     private readonly List<(GpuTexture Light, GpuTexture Output, Rectangle Section)> _windowViews = [];
 
-    /// <summary>
-    /// The size of the picture that the sections of <see cref="_windowViews"/> are parts of.
-    /// </summary>
+    // The size of the picture that the sections of _windowViews are parts of.
     private Size _windowSize;
 
-    /// <summary>
-    /// What the light of each view of the window is multiplied by, which an HDR screenshot takes out again.
-    /// </summary>
+    // What the light of each view of the window is multiplied by, which an HDR screenshot takes out again.
     private float _exposure;
 
     private float _coverOpacity;
 
     private GpuTexture _window;
 
-    /// <summary>
-    /// The light that lights the world in this frame, as Core's world step picked it, for the colour of the cover.
-    /// </summary>
+    // The light that lights the world in this frame, as Core's world step picked it, for the colour of the cover.
     private Sun? _sun;
 
     internal Rendering(
@@ -246,10 +222,10 @@ internal sealed class Rendering
         if (!TryUpload(frame, out GpuWorld gpuWorld, worldFrame))
             return null;
 
-        // A pass that draws the world's _meshes reads the constants, and with them the buffers that they name.
+        // A pass that draws the world's meshes reads the constants, and with them the buffers that they name.
         graph.Link(gpuWorld.Constants, gpuWorld.Vertices, gpuWorld.Instances, gpuWorld.Meshes, gpuWorld.Materials);
 
-        // The _occlusion of the vertices comes before the passes of the gems, which read it with the vertices.
+        // The occlusion of the vertices comes before the passes of the gems, which read it with the vertices.
         gpuWorld = gpuWorld with
         {
             PendingOcclusion = _occlusion.Bake(frame, graph, gpuWorld),
@@ -300,10 +276,8 @@ internal sealed class Rendering
         _publisher.Publish(_world);
     }
 
-    /// <summary>
-    /// The items of <paramref name="list"/> in <paramref name="array"/>, which grows to hold them, so a frame allocates
-    /// nothing.
-    /// </summary>
+    // The items of list in array, which grows to hold them, so a frame allocates
+    // nothing.
     private static ReadOnlyMemory<T> ToMemory<T>(List<T> list, ref T[] array)
     {
         if (array.Length < list.Count)
@@ -314,10 +288,8 @@ internal sealed class Rendering
         return array.AsMemory(0, list.Count);
     }
 
-    /// <summary>
-    /// The half floats of <paramref name="pixels"/> as a PFM: its header, then each row's red, green and blue as
-    /// 32-bit floats, from the bottom row up.
-    /// </summary>
+    // The half floats of pixels as a PFM: its header, then each row's red, green and blue as
+    // 32-bit floats, from the bottom row up.
     private static byte[] ToPfm(ReadOnlyMemory<byte> pixels, int width, int height, float exposure)
     {
         byte[] header = System.Text.Encoding.ASCII.GetBytes($"PF\n{width} {height}\n-1.0\n");
@@ -340,10 +312,8 @@ internal sealed class Rendering
         return file;
     }
 
-    /// <summary>
-    /// Where <paramref name="section"/> of a picture of the size <paramref name="picture"/> shows in a window of the
-    /// size <paramref name="window"/>: the picture is as large as fits with its shape, in the middle of the window.
-    /// </summary>
+    // Where section of a picture of the size picture shows in a window of the
+    // size window: the picture is as large as fits with its shape, in the middle of the window.
     private static Rectangle FitInWindow(Rectangle section, Size picture, Size window)
     {
         if (picture == window)
@@ -361,9 +331,7 @@ internal sealed class Rendering
         );
     }
 
-    /// <summary>
-    /// The texels of <paramref name="pixels"/> as an opaque RGBA texture.
-    /// </summary>
+    // The texels of pixels as an opaque RGBA texture.
     private static Texture ToTexture(ReadOnlyMemory<byte> pixels, TextureDescription shot)
     {
         bool isBgra = shot.Format is GpuFormat.B8G8R8A8Srgb or GpuFormat.B8G8R8A8Unorm;
@@ -424,9 +392,7 @@ internal sealed class Rendering
         await settled.Task.ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// A buffer of <paramref name="rows"/>, which holds at least one row.
-    /// </summary>
+    // A buffer of rows, which holds at least one row.
     private GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, List<T> rows)
         where T : struct =>
         _gpu.GetBuffer(frame, BufferDescription.CreateGrowing(id, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>()));
@@ -631,10 +597,8 @@ internal sealed class Rendering
         };
     }
 
-    /// <summary>
-    /// The size of the picture of the window's views, and the part of it that the world draws at
-    /// (<see cref="UpscalingSettings.GetPictureSize"/>).
-    /// </summary>
+    // The size of the picture of the window's views, and the part of it that the world draws at
+    // (UpscalingSettings.GetPictureSize).
     private (Size Picture, float RenderScale) GetPictureSize(UpscalingSettings upscaling)
     {
         if (_gpu.WindowTarget.IsNone)
@@ -645,11 +609,9 @@ internal sealed class Rendering
         return upscaling.GetPictureSize(_settings, new Size(window.Width, window.Height));
     }
 
-    /// <summary>
-    /// Finds the views of the frame: each camera that draws into a render texture, then each that draws into the
-    /// window, whose size is <paramref name="window"/>, the full window first, so a part of the window draws over it.
-    /// With no camera for the window, one at the origin draws into it.
-    /// </summary>
+    // Finds the views of the frame: each camera that draws into a render texture, then each that draws into the
+    // window, whose size is window, the full window first, so a part of the window draws over it.
+    // With no camera for the window, one at the origin draws into it.
     private void FindViews(WorldFrame worldFrame, Size window)
     {
         _views.Clear();
@@ -701,11 +663,9 @@ internal sealed class Rendering
         }
     }
 
-    /// <summary>
-    /// Adds each view that a gem asked for after the views of the cameras, so that the camera's view whose shadows it
-    /// uses draws first. A view of a camera that the frame does not draw is left out, and so is a view whose camera's
-    /// index was another camera's in the frame before: the gem asked for it at that camera.
-    /// </summary>
+    // Adds each view that a gem asked for after the views of the cameras, so that the camera's view whose shadows it
+    // uses draws first. A view of a camera that the frame does not draw is left out, and so is a view whose camera's
+    // index was another camera's in the frame before: the gem asked for it at that camera.
     private void AddCaptureViews(ReadOnlySpan<CaptureView> captures)
     {
         int cameraViews = _views.Count;
@@ -726,10 +686,8 @@ internal sealed class Rendering
         }
     }
 
-    /// <summary>
-    /// Forgets what is kept for each view whose index was another camera's in the last frame that drew it. The index
-    /// of a view moves when a camera before it comes or goes, and the gems keep what they hold for a view by its index.
-    /// </summary>
+    // Forgets what is kept for each view whose index was another camera's in the last frame that drew it. The index
+    // of a view moves when a camera before it comes or goes, and the gems keep what they hold for a view by its index.
     private void ForgetOtherCameras()
     {
         for (int i = 0; i < _views.Count; i++)
@@ -892,11 +850,9 @@ internal sealed class Rendering
         _banner.Record(graph, frame);
     }
 
-    /// <summary>
-    /// Copies the window for each screenshot asked for, and writes it once the GPU is done. An HDR screenshot, and one
-    /// without a window, puts the views of the window together itself. A screenshot that the frame cannot take goes
-    /// behind the others, so a later frame tries it again and it holds none of them up.
-    /// </summary>
+    // Copies the window for each screenshot asked for, and writes it once the GPU is done. An HDR screenshot, and one
+    // without a window, puts the views of the window together itself. A screenshot that the frame cannot take goes
+    // behind the others, so a later frame tries it again and it holds none of them up.
     private void SaveScreenshots(in RenderFrame frame, RenderGraph graph)
     {
         if (_screenshots.Count == 0)
@@ -934,10 +890,8 @@ internal sealed class Rendering
         SaveAsync(readback, path, description, isHdr, _exposure).FireAndForget();
     }
 
-    /// <summary>
-    /// Clears <paramref name="texture"/> to black, so a part that no view draws is black. The pass draws nothing: its
-    /// clear writes zero. The window is opaque, and a screenshot keeps no alpha, so the zero alpha does not show.
-    /// </summary>
+    // Clears texture to black, so a part that no view draws is black. The pass draws nothing: its
+    // clear writes zero. The window is opaque, and a screenshot keeps no alpha, so the zero alpha does not show.
     private void FillBlack(RenderGraph graph, GpuTexture texture, RenderStage stage) =>
         graph
             .Draw(
@@ -952,11 +906,9 @@ internal sealed class Rendering
             )
             .DrawTriangle(Rectangle.Empty);
 
-    /// <summary>
-    /// Puts the light of each view of the window, or its output, in its part of one picture, as the window shows them.
-    /// A part that no view draws is black.
-    /// </summary>
-    /// <returns>The picture, or none when no view draws into the window or it was not made.</returns>
+    // Puts the light of each view of the window, or its output, in its part of one picture, as the window shows them.
+    // A part that no view draws is black.
+    // Returns: The picture, or none when no view draws into the window or it was not made.
     private GpuTexture ComposeWindow(in RenderFrame frame, RenderGraph graph, bool isHdr)
     {
         if (_windowViews.Count == 0)
@@ -984,11 +936,9 @@ internal sealed class Rendering
         return composed;
     }
 
-    /// <summary>
-    /// Writes what was read back to <paramref name="path"/> once the GPU is done with it. An HDR screenshot is a PFM
-    /// of the light before the exposure. Another is the picture, opaque as the window shows it, through the gem that
-    /// writes textures.
-    /// </summary>
+    // Writes what was read back to path once the GPU is done with it. An HDR screenshot is a PFM
+    // of the light before the exposure. Another is the picture, opaque as the window shows it, through the gem that
+    // writes textures.
     private async Task SaveAsync(GpuBuffer readback, string path, TextureDescription shot, bool isHdr, float exposure)
     {
         Result<ReadOnlyMemory<byte>> pixels = await _gpu.ReadBackAsync(
@@ -1026,11 +976,9 @@ internal sealed class Rendering
             Log.Error($"The screenshot could not be written: {written.Error}");
     }
 
-    /// <summary>
-    /// A view of the frame as the views step found it: its camera and the entity of that camera, the size it goes out
-    /// at, its render texture or its part of the window, and for a capture view the camera's view whose shadows and
-    /// light it uses. A capture view has the entity of that view's camera.
-    /// </summary>
+    // A view of the frame as the views step found it: its camera and the entity of that camera, the size it goes out
+    // at, its render texture or its part of the window, and for a capture view the camera's view whose shadows and
+    // light it uses. A capture view has the entity of that view's camera.
     private readonly record struct ViewTarget(
         Entity Entity,
         Transform Transform,
@@ -1070,10 +1018,8 @@ internal sealed class Rendering
         }
     }
 
-    /// <summary>
-    /// What a view keeps from its last frame: its size, its camera, whether it was a capture view, its matrices for the
-    /// motion, and the frame that it drew in, as <see cref="Resources.Frame"/> counts it.
-    /// </summary>
+    // What a view keeps from its last frame: its size, its camera, whether it was a capture view, its matrices for the
+    // motion, and the frame that it drew in, as Resources.Frame counts it.
     private readonly record struct ViewHistory(
         Size Size,
         Entity Entity,

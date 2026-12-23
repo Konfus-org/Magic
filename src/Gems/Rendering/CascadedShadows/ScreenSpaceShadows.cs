@@ -16,14 +16,10 @@ namespace Magic.CascadedShadows;
 /// </summary>
 internal sealed class ScreenSpaceShadows(Assets assets)
 {
-    /// <summary>
-    /// The threads of a wave, which march one ray: <c>WAVE_SIZE</c> of the shader.
-    /// </summary>
+    // The threads of a wave, which march one ray: WAVE_SIZE of the shader.
     private const int WaveSize = 64;
 
-    /// <summary>
-    /// Bend's <c>DispatchList</c>, kept so that a frame makes no new list.
-    /// </summary>
+    // Bend's DispatchList, kept so that a frame makes no new list.
     private readonly DispatchData[] _dispatches = new DispatchData[8];
 
     public ShaderEntry Shader { get; } =
@@ -80,11 +76,9 @@ internal sealed class ScreenSpaceShadows(Assets assets)
         return output;
     }
 
-    /// <summary>
-    /// Bend's <c>BuildDispatchList</c> for the whole view: writes the dispatches into <see cref="_dispatches"/> and
-    /// returns how many there are. <paramref name="lightProjection"/> is the sun's direction in clip space, and
-    /// <paramref name="lightCoordinate"/> is what the shader takes of it.
-    /// </summary>
+    // Bend's BuildDispatchList for the whole view: writes the dispatches into _dispatches and
+    // returns how many there are. lightProjection is the sun's direction in clip space, and
+    // lightCoordinate is what the shader takes of it.
     private int BuildDispatchList(Vector4 lightProjection, int width, int height, out Vector4 lightCoordinate)
     {
         // Floating point division in the shader has a practical limit for precision when the light is *very* far off
@@ -216,10 +210,8 @@ internal sealed class ScreenSpaceShadows(Assets assets)
         return count;
     }
 
-    /// <summary>
-    /// Bend's <c>DispatchData</c>: the groups of a dispatch on y and z (it has <see cref="WaveSize"/> on x), and the
-    /// wave offset that its shader takes.
-    /// </summary>
+    // Bend's DispatchData: the groups of a dispatch on y and z (it has WaveSize on x), and the
+    // wave offset that its shader takes.
     private struct DispatchData
     {
         public int WaveCountY;

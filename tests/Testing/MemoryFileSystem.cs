@@ -15,9 +15,7 @@ namespace Magic.Testing;
 /// </remarks>
 public sealed class MemoryFileSystem : IFileSystem
 {
-    /// <summary>
-    /// The time of the first write. Each later write is one second after the one before it.
-    /// </summary>
+    // The time of the first write. Each later write is one second after the one before it.
     private static readonly DateTime _firstWrite = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     private static readonly UTF8Encoding _utf8 = new(encoderShouldEmitUTF8Identifier: false);
@@ -238,10 +236,8 @@ public sealed class MemoryFileSystem : IFileSystem
         && normalized[folder.Length] == '/'
         && normalized.StartsWith(folder, StringComparison.Ordinal);
 
-    /// <summary>
-    /// Whether <paramref name="name"/> fits a pattern of the forms that Magic searches with: <c>*</c>, <c>*.ext</c>
-    /// or a whole name.
-    /// </summary>
+    // Whether name fits a pattern of the forms that Magic searches with: *, *.ext
+    // or a whole name.
     private static bool Matches(string name, string pattern) =>
         pattern.StartsWith('*', StringComparison.Ordinal)
             ? name.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase)
@@ -275,8 +271,6 @@ public sealed class MemoryFileSystem : IFileSystem
 
     private long NextTicks() => _firstWrite.Ticks + (++_writes * TimeSpan.TicksPerSecond);
 
-    /// <summary>
-    /// A file: its path as it was written, its bytes and the time of its last write.
-    /// </summary>
+    // A file: its path as it was written, its bytes and the time of its last write.
     private readonly record struct Entry(string Path, byte[] Bytes, long Ticks);
 }

@@ -408,9 +408,7 @@ public sealed class AssetsTests
         Assert.Equal(AssetHandle<Length>.None, length);
     }
 
-    /// <summary>
-    /// Each <see cref="AssetChanged"/> that was published, taken as a frame takes it.
-    /// </summary>
+    // Each AssetChanged that was published, taken as a frame takes it.
     private static AssetChanged[] TakeChanged(EventCoordinator events)
     {
         events.Take();
@@ -418,18 +416,14 @@ public sealed class AssetsTests
         return events.GetTaken<AssetChanged>().ToArray();
     }
 
-    /// <summary>
-    /// Loads the asset and keeps nothing of it. It is a method of its own, so that the caller holds no reference to
-    /// the asset when it returns.
-    /// </summary>
+    // Loads the asset and keeps nothing of it. It is a method of its own, so that the caller holds no reference to
+    // the asset when it returns.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static async Task LoadAndLetGoAsync(Assets assets, AssetHandle<Note> note) =>
         _ = await assets.LoadAsync(note, null, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-    /// <summary>
-    /// Collects each object that nothing holds. It continues on a new stack first: the stack that completed a load
-    /// can still hold what the load made.
-    /// </summary>
+    // Collects each object that nothing holds. It continues on a new stack first: the stack that completed a load
+    // can still hold what the load made.
     private static async Task CollectAsync()
     {
         await Task.Yield();
@@ -438,10 +432,8 @@ public sealed class AssetsTests
         GC.Collect();
     }
 
-    /// <summary>
-    /// The assets over one folder of a file system in memory, with the note, page and length types and the importer
-    /// of the notes.
-    /// </summary>
+    // The assets over one folder of a file system in memory, with the note, page and length types and the importer
+    // of the notes.
     private sealed class Library : Disposable
     {
         private const string Folder = "Project";
@@ -519,33 +511,25 @@ public sealed class AssetsTests
         }
     }
 
-    /// <summary>
-    /// Text in a file.
-    /// </summary>
+    // Text in a file.
     private sealed class Note(string text) : IAsset<Note>
     {
         public string Text => text;
     }
 
-    /// <summary>
-    /// Text that an import takes from a note.
-    /// </summary>
+    // Text that an import takes from a note.
     private sealed class Page(string text) : IAsset<Page>
     {
         public string Text => text;
     }
 
-    /// <summary>
-    /// How many characters a note has, which a generator makes.
-    /// </summary>
+    // How many characters a note has, which a generator makes.
     private sealed class Length(int count) : IAsset<Length>
     {
         public int Count => count;
     }
 
-    /// <summary>
-    /// Reads a note, and counts the imports. A test can make it fail, throw, or wait.
-    /// </summary>
+    // Reads a note, and counts the imports. A test can make it fail, throw, or wait.
     private sealed class NoteFile : IAssetImporter<Note>
     {
         private int _count;
@@ -584,10 +568,8 @@ public sealed class AssetsTests
         }
     }
 
-    /// <summary>
-    /// Makes a page with the text of a note. It loads the note as what the page is made from, or only records that
-    /// the page refers to it.
-    /// </summary>
+    // Makes a page with the text of a note. It loads the note as what the page is made from, or only records that
+    // the page refers to it.
     private sealed class PageFile(Assets assets, AssetHandle<Note> note, bool isMadeFromNote) : IAssetImporter<Page>
     {
         public int Version => 1;
@@ -613,9 +595,7 @@ public sealed class AssetsTests
         }
     }
 
-    /// <summary>
-    /// Makes a page that loads itself as it is made.
-    /// </summary>
+    // Makes a page that loads itself as it is made.
     private sealed class SelfPageFile(Assets assets) : IAssetImporter<Page>
     {
         public int Version => 1;
@@ -636,9 +616,7 @@ public sealed class AssetsTests
         }
     }
 
-    /// <summary>
-    /// Generates the length of a note, and counts what it generates.
-    /// </summary>
+    // Generates the length of a note, and counts what it generates.
     private sealed class Lengths : IAssetGenerator<Note, Length>
     {
         private int _count;

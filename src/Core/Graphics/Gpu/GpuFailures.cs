@@ -28,23 +28,17 @@ internal enum FailureKind : byte
 /// </remarks>
 internal sealed class GpuFailures(Resources gpu)
 {
-    /// <summary>
-    /// The bytes of a row, <c>GpuFailureBytes</c> in the shader.
-    /// </summary>
+    // The bytes of a row, GpuFailureBytes in the shader.
     private const int RowBytes = 64;
 
-    /// <summary>
-    /// The characters of a row's text.
-    /// </summary>
+    // The characters of a row's text.
     private const int TextBytes = 56;
 
     private static readonly string[] _kinds = ["Model", "Material", "Shader", "Param", "Texture"];
 
     private readonly Dictionary<(FailureKind, string), uint> _indices = [];
 
-    /// <summary>
-    /// The rows, row 0 empty.
-    /// </summary>
+    // The rows, row 0 empty.
     private readonly List<byte> _rows = [.. new byte[RowBytes]];
 
     private bool _isSent;

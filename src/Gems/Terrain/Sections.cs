@@ -43,21 +43,15 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
     /// </summary>
     internal const string TerrainTag = "terrain";
 
-    /// <summary>
-    /// The most triangles that a node of tiles holds before it splits into its quarters, down to one tile. Magic's own value,
-    /// with no source: a tile of that many triangles is one cheap draw, and many of them cull well.
-    /// </summary>
+    // The most triangles that a node of tiles holds before it splits into its quarters, down to one tile. Magic's own value,
+    // with no source: a tile of that many triangles is one cheap draw, and many of them cull well.
     private const int TrianglesPerTile = 8192;
 
-    /// <summary>
-    /// The tiles along each side of a section. Magic's own value, with no source: 16 tiles let the culling drop the
-    /// parts of a section that are out of view.
-    /// </summary>
+    // The tiles along each side of a section. Magic's own value, with no source: 16 tiles let the culling drop the
+    // parts of a section that are out of view.
     private const int TilesPerSection = 4;
 
-    /// <summary>
-    /// The triangles of each mesh that a section was cut from, by section, so that the next section scans none of them.
-    /// </summary>
+    // The triangles of each mesh that a section was cut from, by section, so that the next section scans none of them.
     private readonly ConditionalWeakTable<Mesh, SectionBuckets> _buckets = [];
 
     public string Tag => TerrainTag;
@@ -105,10 +99,8 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
 
     public Result<Model> Read(ReadOnlySpan<byte> bytes) => Model.Read(bytes);
 
-    /// <summary>
-    /// Adds to <paramref name="nodes"/> the triangles of <paramref name="cells"/> in the quarters of the node of
-    /// <paramref name="side"/> tiles at <paramref name="x"/>, <paramref name="z"/>.
-    /// </summary>
+    // Adds to nodes the triangles of cells in the quarters of the node of
+    // side tiles at x, z.
     private static void JoinQuarters(
         List<(int X, int Z)> cells,
         Dictionary<(int X, int Z), List<int>> triangles,
@@ -130,11 +122,9 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         }
     }
 
-    /// <summary>
-    /// The quadtree node of <paramref name="side"/> tiles at <paramref name="x"/>, <paramref name="z"/>: one tile of
-    /// all the triangles of its <paramref name="cells"/> when they are few enough or the node is one tile, else its
-    /// four quarters.
-    /// </summary>
+    // The quadtree node of side tiles at x, z: one tile of
+    // all the triangles of its cells when they are few enough or the node is one tile, else its
+    // four quarters.
     private static void Join(
         List<(int X, int Z)> cells,
         Dictionary<(int X, int Z), List<int>> triangles,
@@ -169,10 +159,8 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         JoinQuarters(cells, triangles, x, z, side, nodes);
     }
 
-    /// <summary>
-    /// The tile of the section at <paramref name="corner"/> that holds <paramref name="centre"/>. A centre on the
-    /// column's far side can round into the next tile: it stays in the last one.
-    /// </summary>
+    // The tile of the section at corner that holds centre. A centre on the
+    // column's far side can round into the next tile: it stays in the last one.
     private static (int X, int Z) GetTile(Vector3 centre, Vector3 corner, float size)
     {
         float tile = size / TilesPerSection;
@@ -198,12 +186,10 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
             + vertices[(int)indices[first + 2]].Position
         ) / 3;
 
-    /// <summary>
-    /// The first index of each triangle of <paramref name="mesh"/> whose centre is in the column of
-    /// <paramref name="size"/> metres at <paramref name="section"/>, with the positions of the mesh that are on the
-    /// border of a tile and the step of the grid that they go to. The first ask for a mesh sorts all its triangles
-    /// into their columns, so a later ask for another section of the mesh scans none.
-    /// </summary>
+    // The first index of each triangle of mesh whose centre is in the column of
+    // size metres at section, with the positions of the mesh that are on the
+    // border of a tile and the step of the grid that they go to. The first ask for a mesh sorts all its triangles
+    // into their columns, so a later ask for another section of the mesh scans none.
     private (List<int> Triangles, HashSet<Vector3> Border, float Step) GetSectionTriangles(
         Mesh mesh,
         (int X, int Z) section,
@@ -271,12 +257,10 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         }
     }
 
-    /// <summary>
-    /// Adds to <paramref name="meshes"/> a mesh for each node of the triangles of <paramref name="mesh"/> whose
-    /// centre is in the column of <paramref name="size"/> metres at <paramref name="section"/>, each with the vertices
-    /// that its triangles use, relative to the column's corner at height 0. A vertex on the border of a tile is on
-    /// the grid that the meshes share.
-    /// </summary>
+    // Adds to meshes a mesh for each node of the triangles of mesh whose
+    // centre is in the column of size metres at section, each with the vertices
+    // that its triangles use, relative to the column's corner at height 0. A vertex on the border of a tile is on
+    // the grid that the meshes share.
     private void Cut(Mesh mesh, (int X, int Z) section, float size, List<Mesh> meshes)
     {
         ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
@@ -364,10 +348,8 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         }
     }
 
-    /// <summary>
-    /// The triangles of a mesh by the column that holds their centre, for the size of the column that was asked last,
-    /// with the positions on the border of a tile and the step of their grid.
-    /// </summary>
+    // The triangles of a mesh by the column that holds their centre, for the size of the column that was asked last,
+    // with the positions on the border of a tile and the step of their grid.
     private sealed class SectionBuckets
     {
         public float Size;

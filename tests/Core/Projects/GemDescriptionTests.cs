@@ -97,9 +97,7 @@ public sealed partial class GemDescriptionTests
 
     private sealed class Axle;
 
-    /// <summary>
-    /// A script that does nothing.
-    /// </summary>
+    // A script that does nothing.
     private sealed class Spinner : IScript;
 
     [JsonSerializable(typeof(GemDescriptionTestsSpin))]

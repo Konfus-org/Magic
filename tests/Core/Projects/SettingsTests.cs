@@ -221,9 +221,7 @@ public sealed partial class SettingsTests
         Assert.Equal(new Size(640, 480), second.Resolution);
     }
 
-    /// <summary>
-    /// A project, which the saved settings need: they are kept for one project.
-    /// </summary>
+    // A project, which the saved settings need: they are kept for one project.
     private static Project CreateProject() =>
         new()
         {
@@ -247,17 +245,13 @@ public sealed partial class SettingsTests
         public bool IsWireframe { get; set; }
     }
 
-    /// <summary>
-    /// The settings of another part, with a key that <see cref="DrawSettings"/> has too.
-    /// </summary>
+    // The settings of another part, with a key that DrawSettings has too.
     private sealed class WindowSettings
     {
         public Size Resolution { get; set; } = new(640, 480);
     }
 
-    /// <summary>
-    /// A part that its gem makes, with a value that only the gem sets.
-    /// </summary>
+    // A part that its gem makes, with a value that only the gem sets.
     private sealed class Clock(int hour)
     {
         public int Hour { get; } = hour;

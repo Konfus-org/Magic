@@ -49,47 +49,33 @@ public sealed class VolumeEffects
         IRender<RenderView, CameraView>,
         IRenderFrom<VolumesViewInputs>
 {
-    /// <summary>
-    /// The most volumes of one point effect that apply in a view. Each pixel that reads the effect tests each of
-    /// them, so more cost each pixel. A view that sees more keeps those of the highest priority, which apply over the
-    /// others, and the step logs a warning one time for the effect.
-    /// </summary>
+    // The most volumes of one point effect that apply in a view. Each pixel that reads the effect tests each of
+    // them, so more cost each pixel. A view that sees more keeps those of the highest priority, which apply over the
+    // others, and the step logs a warning one time for the effect.
     private const int MaxPointVolumes = 64;
 
-    /// <summary>
-    /// The bytes of a point effect's params in a row, after its <see cref="GpuVolume"/>: the most that the point
-    /// effect contract allows. The twin of the size of <c>PointEffectParams</c> in <c>Effect/IPointEffect.slang</c>.
-    /// </summary>
+    // The bytes of a point effect's params in a row, after its GpuVolume: the most that the point
+    // effect contract allows. The twin of the size of PointEffectParams in Effect/IPointEffect.slang.
     private const int PointParamsBytes = 64;
 
-    /// <summary>
-    /// The pixel effects and the camera effects of the world, the lowest priority first.
-    /// </summary>
+    // The pixel effects and the camera effects of the world, the lowest priority first.
     private readonly List<Row> _cameraRows = [];
 
-    /// <summary>
-    /// The point effects of the world. The rows of one effect shader are together, the lowest priority first.
-    /// </summary>
+    // The point effects of the world. The rows of one effect shader are together, the lowest priority first.
     private readonly List<Row> _pointRows = [];
 
     private readonly List<ViewCameraEffects> _cameraEffects = [];
 
     private readonly List<ViewPointEffects> _pointEffects = [];
 
-    /// <summary>
-    /// The point effect shaders that a view saw too many volumes of, each warned of one time.
-    /// </summary>
+    // The point effect shaders that a view saw too many volumes of, each warned of one time.
     private readonly HashSet<ulong> _warned = [];
 
-    /// <summary>
-    /// The point effect shaders whose params are larger than <see cref="PointParamsBytes"/>, each warned of one time.
-    /// </summary>
+    // The point effect shaders whose params are larger than PointParamsBytes, each warned of one time.
     private readonly HashSet<ulong> _tooLarge = [];
 
-    /// <summary>
-    /// The questions to the compiler for each effect shader: whether it implements <c>IPointEffect</c>, and whether
-    /// it implements <c>IPixelEffect</c>.
-    /// </summary>
+    // The questions to the compiler for each effect shader: whether it implements IPointEffect, and whether
+    // it implements IPixelEffect.
     private readonly Dictionary<ShaderTypeArgument, (Task<Result<bool>> Point, Task<Result<bool>> Pixel)> _contracts =
     [];
 
@@ -97,9 +83,7 @@ public sealed class VolumeEffects
 
     private readonly IShaderCompiler _compiler;
 
-    /// <summary>
-    /// The module of the point effect that scales the sky's light.
-    /// </summary>
+    // The module of the point effect that scales the sky's light.
     private readonly AssetHandle<Shader> _skyOcclusionEffect;
 
     private readonly ShaderEntry _surfaceVolumes;
@@ -352,10 +336,8 @@ public sealed class VolumeEffects
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
 
-    /// <summary>
-    /// Adds the row of <paramref name="row"/>'s volume to <paramref name="effects"/>, and returns its bytes after the
-    /// <see cref="GpuVolume"/>, cleared, for the params.
-    /// </summary>
+    // Adds the row of row's volume to effects, and returns its bytes after the
+    // GpuVolume, cleared, for the params.
     private static Span<byte> AddPointRow(ViewPointEffects effects, in Row row, int rowBytes)
     {
         GpuVolume volume = row.Volume.Volume;
@@ -368,10 +350,8 @@ public sealed class VolumeEffects
         return pointRow[Unsafe.SizeOf<GpuVolume>()..];
     }
 
-    /// <summary>
-    /// Gets whether <paramref name="shader"/> implements the point effect contract and the pixel effect contract.
-    /// False until the compiler tells both. The first ask starts the questions.
-    /// </summary>
+    // Gets whether shader implements the point effect contract and the pixel effect contract.
+    // False until the compiler tells both. The first ask starts the questions.
     private bool TryGetContracts(ShaderTypeArgument shader, out bool isPoint, out bool isPixel)
     {
         if (!_contracts.TryGetValue(shader, out (Task<Result<bool>> Point, Task<Result<bool>> Pixel) asked))
@@ -396,11 +376,9 @@ public sealed class VolumeEffects
         return point.IsCompleted && pixel.IsCompleted;
     }
 
-    /// <summary>
-    /// One effect material of one volume, or one <see cref="Ecs.Components.Ambiance"/>: its shader, or
-    /// <see cref="ViewPointEffects.AmbianceRows"/> for an ambiance, its place in the world's order, its volume, the
-    /// material, whether it is a pixel effect, and the values of an ambiance.
-    /// </summary>
+    // One effect material of one volume, or one Ecs.Components.Ambiance: its shader, or
+    // ViewPointEffects.AmbianceRows for an ambiance, its place in the world's order, its volume, the
+    // material, whether it is a pixel effect, and the values of an ambiance.
     private readonly record struct Row(
         ulong Shader,
         int Order,

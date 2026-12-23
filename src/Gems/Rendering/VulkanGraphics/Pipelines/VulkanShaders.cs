@@ -347,9 +347,7 @@ internal sealed class VulkanShaders : Disposable
         return Result.Success();
     }
 
-    /// <summary>
-    /// A draw pipeline, the time of the last ask for it in <see cref="Stopwatch"/> ticks, and whether a shader of it
-    /// compiled again since it was built.
-    /// </summary>
+    // A draw pipeline, the time of the last ask for it in Stopwatch ticks, and whether a shader of it
+    // compiled again since it was built.
     private record struct Asked(VulkanPipeline? Pipeline, long Timestamp, bool IsStale);
 }

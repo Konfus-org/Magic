@@ -28,34 +28,24 @@ namespace Magic.DeferredRendering;
 /// </remarks>
 internal sealed class Transparency(Assets assets)
 {
-    /// <summary>
-    /// The rows of the pool for each pixel of the view. The pool has a fixed size for the view, as Bevy's linked list of
-    /// order-independent transparency (<c>bevy_core_pipeline/src/oit/mod.rs</c>, <c>fragments_per_pixel_average</c>):
-    /// with <see cref="RowBytes"/>, about 133 MB at 1920x1080 and 530 MB at 3840x2160. A pool sized from the measured
-    /// need would get the measure frames late, so glass would be missing for some frames each time the need grows.
-    /// Magic: 2 rows for each pixel, where Bevy's default is 4 fragments.
-    /// </summary>
+    // The rows of the pool for each pixel of the view. The pool has a fixed size for the view, as Bevy's linked list of
+    // order-independent transparency (bevy_core_pipeline/src/oit/mod.rs, fragments_per_pixel_average):
+    // with RowBytes, about 133 MB at 1920x1080 and 530 MB at 3840x2160. A pool sized from the measured
+    // need would get the measure frames late, so glass would be missing for some frames each time the need grows.
+    // Magic: 2 rows for each pixel, where Bevy's default is 4 fragments.
     private const int RowsPerPixel = 2;
 
-    /// <summary>
-    /// The bytes of a row, <c>ROW_BYTES</c> in <c>DeferredRendering/Layers.slang</c>.
-    /// </summary>
+    // The bytes of a row, ROW_BYTES in DeferredRendering/Layers.slang.
     private const int RowBytes = 32;
 
-    /// <summary>
-    /// The pixels across a tile of the resolve, <c>TILE_SIZE</c> in the shader.
-    /// </summary>
+    // The pixels across a tile of the resolve, TILE_SIZE in the shader.
     private const int TileSize = 8;
 
-    /// <summary>
-    /// The bytes of the tiles' buffer before its first list, <c>TILES_START</c> in the shader: the resolve's dispatch,
-    /// the draw of each layer, and the copy of the far layer's tiles.
-    /// </summary>
+    // The bytes of the tiles' buffer before its first list, TILES_START in the shader: the resolve's dispatch,
+    // the draw of each layer, and the copy of the far layer's tiles.
     private const int TilesStart = 64;
 
-    /// <summary>
-    /// The frames between two reads of the counts.
-    /// </summary>
+    // The frames between two reads of the counts.
     private const int ReadFrames = 60;
 
     private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
@@ -85,9 +75,7 @@ internal sealed class Transparency(Assets assets)
         "CopyFarTiles"
     );
 
-    /// <summary>
-    /// The shaders that light a layer over the tiles of its list.
-    /// </summary>
+    // The shaders that light a layer over the tiles of its list.
     private readonly DrawShaders _layerShaders = new(
         ShaderEntry.Create(assets, "DeferredRendering/Transparency", "DrawLayerTileVertex", ShaderStage.Vertex),
         ShaderEntry.Create(assets, "DeferredRendering/Transparency", "DrawLayerPixel", ShaderStage.Pixel)
@@ -98,9 +86,7 @@ internal sealed class Transparency(Assets assets)
 
     private readonly Dictionary<(ShaderTypeArgument, bool), DrawShaders> _shaders = [];
 
-    /// <summary>
-    /// What each view keeps of its list from frame to frame, by the view's index.
-    /// </summary>
+    // What each view keeps of its list from frame to frame, by the view's index.
     private readonly List<ViewList> _lists = [];
 
     /// <summary>
@@ -348,10 +334,8 @@ internal sealed class Transparency(Assets assets)
         }
     }
 
-    /// <summary>
-    /// Reads the counts of the list of the view <paramref name="view"/> after the GPU finishes the frame, and logs the
-    /// fragments that the pool dropped when they change.
-    /// </summary>
+    // Reads the counts of the list of the view view after the GPU finishes the frame, and logs the
+    // fragments that the pool dropped when they change.
     private static async Task ReadCountsAsync(
         RenderGraph graph,
         GpuBuffer counters,
@@ -385,10 +369,8 @@ internal sealed class Transparency(Assets assets)
         }
     }
 
-    /// <summary>
-    /// The shaders that append a batch's fragments: they test the opaque depth, write none, and draw both sides of a
-    /// two-sided material.
-    /// </summary>
+    // The shaders that append a batch's fragments: they test the opaque depth, write none, and draw both sides of a
+    // two-sided material.
     private DrawShaders GetShaders(in DrawBatch batch)
     {
         (ShaderTypeArgument, bool) key = (batch.Material, batch.IsDoubleSided);
@@ -412,9 +394,7 @@ internal sealed class Transparency(Assets assets)
         return shaders;
     }
 
-    /// <summary>
-    /// What a view keeps of its list from frame to frame.
-    /// </summary>
+    // What a view keeps of its list from frame to frame.
     private sealed class ViewList
     {
         /// <summary>

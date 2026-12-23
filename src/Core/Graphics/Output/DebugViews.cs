@@ -29,9 +29,7 @@ public sealed class DebugViews
 
     private readonly Lock _lock = new();
 
-    /// <summary>
-    /// The view that shows; null for the finished picture.
-    /// </summary>
+    // The view that shows; null for the finished picture.
     private volatile DebugView? _shown;
 
     internal DebugViews() { }

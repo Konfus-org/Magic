@@ -36,19 +36,13 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
 {
-    /// <summary>
-    /// The digest of each asset's files that a row read, by the asset's id.
-    /// </summary>
+    // The digest of each asset's files that a row read, by the asset's id.
     private readonly Dictionary<ulong, string> _assetDigests = [];
 
-    /// <summary>
-    /// The sphere of each model in its own space, by its id; null for one that did not load.
-    /// </summary>
+    // The sphere of each model in its own space, by its id; null for one that did not load.
     private readonly Dictionary<ulong, (Vector3 Centre, float Radius)?> _models = [];
 
-    /// <summary>
-    /// Each file that a digest read.
-    /// </summary>
+    // Each file that a digest read.
     private readonly SortedSet<string> _read = [with(StringComparer.Ordinal)];
 
     public async Task<JsonObject> DescribeAsync(ImmutableArray<DomainQuery.Spawned> spawned)

@@ -22,9 +22,7 @@ public sealed class LogTests
         Assert.Equal(1, sink.Count);
     }
 
-    /// <summary>
-    /// Counts the lines it gets, and throws on each.
-    /// </summary>
+    // Counts the lines it gets, and throws on each.
     private sealed class ThrowingSink : ILogSink
     {
         public int Count { get; private set; }

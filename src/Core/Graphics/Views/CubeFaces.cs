@@ -18,9 +18,7 @@ public static class CubeFaces
     /// </summary>
     public const int Count = 6;
 
-    /// <summary>
-    /// The rotation of a view that looks out of each face. Each row is the world direction of the view's x, y and z.
-    /// </summary>
+    // The rotation of a view that looks out of each face. Each row is the world direction of the view's x, y and z.
     private static readonly Matrix4x4[] _rotations =
     [
         CreateRotation(-Vector3.UnitZ, Vector3.UnitY, Vector3.UnitX),

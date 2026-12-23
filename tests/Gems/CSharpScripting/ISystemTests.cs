@@ -54,9 +54,7 @@ public sealed class ISystemTests
         Assert.Equal(1, world.Get<Transform>(tagged).Position.Y);
     }
 
-    /// <summary>
-    /// Moves each transform one metre up.
-    /// </summary>
+    // Moves each transform one metre up.
     private sealed class Lift : ISystem<Transform>
     {
         public void Run(in Frame frame, EcsQuery<EcsMutableChunk<Transform>> entities)
@@ -71,9 +69,7 @@ public sealed class ISystemTests
         }
     }
 
-    /// <summary>
-    /// Moves each transform that has tags one metre up.
-    /// </summary>
+    // Moves each transform that has tags one metre up.
     private sealed class LiftTagged : ISystem<Transform, Tags>
     {
         public void Run(in Frame frame, EcsQuery<EcsMutableChunk<Transform, Tags>> entities)

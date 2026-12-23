@@ -17,19 +17,13 @@ internal sealed class FrameMeter : Disposable
 {
     private const double BytesPerGigabyte = 1024 * 1024 * 1024;
 
-    /// <summary>
-    /// .NET's name for the RAM of the process, shared pages included.
-    /// </summary>
+    // .NET's name for the RAM of the process, shared pages included.
     private const string WorkingSet = "dotnet.process.memory.working_set";
 
-    /// <summary>
-    /// The end of the name of the gauge that a platform gem gives for the RAM that only this process holds.
-    /// </summary>
+    // The end of the name of the gauge that a platform gem gives for the RAM that only this process holds.
     private const string ProcessMemory = ".process.memory.usage";
 
-    /// <summary>
-    /// The end of the name of the gauge that a GPU provider gives for the memory of the GPU that it holds.
-    /// </summary>
+    // The end of the name of the gauge that a GPU provider gives for the memory of the GPU that it holds.
     private const string GpuMemory = ".gpu.memory.usage";
 
     private readonly MeterListener _listener = new();

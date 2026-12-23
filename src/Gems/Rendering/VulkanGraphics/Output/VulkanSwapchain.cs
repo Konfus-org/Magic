@@ -25,10 +25,8 @@ internal sealed unsafe class VulkanSwapchain : Disposable
     public const VkImageUsageFlags ImageUsage =
         VkImageUsageFlags.ColorAttachment | VkImageUsageFlags.TransferDst | VkImageUsageFlags.TransferSrc;
 
-    /// <summary>
-    /// How the window's images blend with what is behind the window, most wanted first: the image is opaque, else the
-    /// window system decides, else the image's alpha blends it. Each surface has at least one.
-    /// </summary>
+    // How the window's images blend with what is behind the window, most wanted first: the image is opaque, else the
+    // window system decides, else the image's alpha blends it. Each surface has at least one.
     private static readonly VkCompositeAlphaFlagsKHR[] _compositeAlphas =
     [
         VkCompositeAlphaFlagsKHR.Opaque,
@@ -37,11 +35,9 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         VkCompositeAlphaFlagsKHR.PostMultiplied,
     ];
 
-    /// <summary>
-    /// How frames reach the window without waiting for the display, most wanted first: immediate, which can tear, else
-    /// mailbox, which never tears but which some drivers hold to the display's rate, as NVIDIA's does on a laptop panel
-    /// another GPU drives.
-    /// </summary>
+    // How frames reach the window without waiting for the display, most wanted first: immediate, which can tear, else
+    // mailbox, which never tears but which some drivers hold to the display's rate, as NVIDIA's does on a laptop panel
+    // another GPU drives.
     private static readonly VkPresentModeKHR[] _unsyncedModes = [VkPresentModeKHR.Immediate, VkPresentModeKHR.Mailbox];
 
     private readonly VulkanDevice _device;
@@ -158,9 +154,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         _swapchain = VkSwapchainKHR.Null;
     }
 
-    /// <summary>
-    /// Waits until the GPU is idle, then frees the textures and semaphores of the images. The swapchain stays.
-    /// </summary>
+    // Waits until the GPU is idle, then frees the textures and semaphores of the images. The swapchain stays.
     private void FreeImages()
     {
         if (_swapchain.IsNull)
@@ -182,13 +176,9 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         _rendered = [];
     }
 
-    /// <summary>
-    /// Makes the images again, from the swapchain before them, which is destroyed after, whether they are made or not.
-    /// </summary>
-    /// <remarks>
-    /// The window then goes from the old images to the new ones with no gap, and the driver can use the memory of the
-    /// old images again.
-    /// </remarks>
+    // Makes the images again, from the swapchain before them, which is destroyed after, whether they are made or not.
+    // The window then goes from the old images to the new ones with no gap, and the driver can use the memory of the
+    // old images again.
     private void Recreate()
     {
         VkSwapchainKHR old = _swapchain;
@@ -343,9 +333,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         }
     }
 
-    /// <summary>
-    /// Picks an sRGB 8-bit format that the surface has, else its first format.
-    /// </summary>
+    // Picks an sRGB 8-bit format that the surface has, else its first format.
     private VkSurfaceFormatKHR PickFormat(VkSurfaceKHR surface)
     {
         VkResult result = _device.InstanceApi.vkGetPhysicalDeviceSurfaceFormatsKHR(
@@ -382,13 +370,9 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             : new VkSurfaceFormatKHR(VkFormat.B8G8R8A8Unorm, VkColorSpaceKHR.SrgbNonLinear);
     }
 
-    /// <summary>
-    /// Picks FIFO while vsync is on, because it waits for the display and every surface has it.
-    /// </summary>
-    /// <remarks>
-    /// Otherwise it picks the first of <see cref="_unsyncedModes"/> that the surface has in <paramref name="modes"/>,
-    /// else FIFO.
-    /// </remarks>
+    // Picks FIFO while vsync is on, because it waits for the display and every surface has it.
+    // Otherwise it picks the first of _unsyncedModes that the surface has in modes,
+    // else FIFO.
     private VkPresentModeKHR PickPresentMode(VkPresentModeKHR[] modes)
     {
         if (_isVSyncOn)
