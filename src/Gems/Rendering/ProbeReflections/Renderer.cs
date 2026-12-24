@@ -144,8 +144,9 @@ public sealed class Renderer(Assets assets, IEcs ecs)
         // A cube draws one face a frame, so a sun that turns a texel costs a sixth of a cube in each of 6 frames, and
         // not a whole cube in one. The source of the method: Godot's reflection probe update, which runs one step of a
         // probe each frame, in RendererSceneCull::_render_reflection_probe_step and reflection_probe_render_list of
-        // servers/rendering/renderer_scene_cull.cpp (godotengine/godot, commit 1c20993ef3873430525f437aba20de7a7996c312,
-        // MIT). The order of the faces and the restart on a turn of the sun are Magic's own.
+        // servers/rendering/renderer_scene_cull.cpp (godotengine/godot, commit
+        // 1c20993ef3873430525f437aba20de7a7996c312, MIT). The order of the faces and the restart on a turn of the sun
+        // are Magic's own.
         if (_capturing is null)
         {
             foreach (ProbeCube cube in _cubes.Values)

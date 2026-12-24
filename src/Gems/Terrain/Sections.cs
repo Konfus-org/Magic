@@ -43,8 +43,8 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
     /// </summary>
     internal const string TerrainTag = "terrain";
 
-    // The most triangles that a node of tiles holds before it splits into its quarters, down to one tile. Magic's own value,
-    // with no source: a tile of that many triangles is one cheap draw, and many of them cull well.
+    // The most triangles that a node of tiles holds before it splits into its quarters, down to one tile. Magic's own
+    // value, with no source: a tile of that many triangles is one cheap draw, and many of them cull well.
     private const int TrianglesPerTile = 8192;
 
     // The tiles along each side of a section. Magic's own value, with no source: 16 tiles let the culling drop the

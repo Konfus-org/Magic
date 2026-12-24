@@ -127,11 +127,11 @@ public sealed class Renderer(Assets assets) : IRender<JitterInputs, TemporalJitt
         };
     }
 
-    // The jitter of frame index in pixels: Filament's HALTON_23_SCALED pattern, the Halton
-    // sequence (2, 3) less 0.5 (Halton, "On the efficiency of certain quasi-random sequences of points in evaluating
-    // multi-dimensional integrals", Numerische Mathematik 2, 1960; the pattern is from Filament,
-    // PostProcessManager.cpp, commit 56fd585c, as THIRD-PARTY-NOTICES.md lists), which starts again after 8 points for each pixel of the output in a pixel drawn, when
-    // a view draws upscaling times smaller than its output.
+    // The jitter of frame index in pixels: Filament's HALTON_23_SCALED pattern, the Halton sequence (2, 3) less 0.5
+    // (Halton, "On the efficiency of certain quasi-random sequences of points in evaluating multi-dimensional
+    // integrals", Numerische Mathematik 2, 1960; the pattern is from Filament, PostProcessManager.cpp, commit 56fd585c,
+    // as THIRD-PARTY-NOTICES.md lists), which starts again after 8 points for each pixel of the output in a pixel
+    // drawn, when a view draws upscaling times smaller than its output.
     private static Vector2 GetJitter(uint index, float upscaling)
     {
         uint phaseCount = Math.Clamp((uint)MathF.Ceiling(8 * upscaling * upscaling), 8, 128);

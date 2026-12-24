@@ -161,8 +161,8 @@ public sealed class Input : Disposable, IInput
     internal unsafe void Update(in Frame frame)
     {
         // What happened last frame is over: pressed and released clear, and a mouse's wheel goes back to 0. Its motion
-        // eases: it keeps what the frame's share of new motion leaves of last frame's, all of it gone with no smoothing.
-        // The share grows with the frame's length, so the ease is the same at any frame rate.
+        // eases: it keeps what the frame's share of new motion leaves of last frame's, all of it gone with no
+        // smoothing. The share grows with the frame's length, so the ease is the same at any frame rate.
         float smoothingSec = _settings.MouseSmoothing;
         float motionShare = smoothingSec > 0 ? 1 - MathF.Exp(-(float)frame.AppDeltaSec / smoothingSec) : 1;
         for (int i = 0; i < _devices.Count; i++)

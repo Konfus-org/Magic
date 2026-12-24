@@ -99,8 +99,8 @@ internal sealed unsafe class SdlWindow : Disposable
             ),
         };
 
-        // macOS draws through a Metal layer, which the window must be opened for; elsewhere the OS's window is enough. The
-        // window opens centred on its display, as one already fullscreen or maximized can't be moved there.
+        // macOS draws through a Metal layer, which the window must be opened for; elsewhere the OS's window is enough.
+        // The window opens centred on its display, as one already fullscreen or maximized can't be moved there.
         ulong flags =
             mode
             | (settings.IsResizable ? SDL_WINDOW_RESIZABLE : 0)

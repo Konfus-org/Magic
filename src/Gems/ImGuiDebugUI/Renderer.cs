@@ -172,9 +172,9 @@ public sealed class Renderer : IRender
     {
         ImDrawData_t* data = ImGui_GetDrawData();
 
-        // What ImGui asks of its textures, queued for the render thread with the frame, and ImGui told it is done. A new
-        // texture gets an id and a fill, and a changed one a fill again. One that ImGui let go of is dropped once the
-        // frame just ended draws nothing with it.
+        // What ImGui asks of its textures, queued for the render thread with the frame, and ImGui told it is done. A
+        // new texture gets an id and a fill, and a changed one a fill again. One that ImGui let go of is dropped once
+        // the frame just ended draws nothing with it.
         ImVector_ImTextureDataPtr_t* textures = data->Textures;
         for (int i = 0; textures != null && i < textures->Size; i++)
         {

@@ -1001,8 +1001,8 @@ public sealed class Assets : Disposable
                     if (entry.Stage == AssetStage.Wanted)
                         continue;
 
-                    // A loaded asset that nothing holds is let go, not read again: the next ask reads the file as it is. A
-                    // failed one is read again, so its asker hears when it loads.
+                    // A loaded asset that nothing holds is let go, not read again: the next ask reads the file as it
+                    // is. A failed one is read again, so its asker hears when it loads.
                     if (entry.Stage == AssetStage.Loaded && entry.GetValue() is null && entry.Error.Length == 0)
                     {
                         unloaded.Add(now.GetName(id));
@@ -1160,8 +1160,8 @@ public sealed class Assets : Disposable
             .ContinueWith(static _ => { }, TaskScheduler.Default)
             .Wait(TimeSpan.FromSeconds(5));
 
-    // What cache holds of asset id at version; else what make gives, which goes to the cache as the caller goes on. With
-    // no cache, it is what make gives.
+    // What cache holds of asset id at version; else what make gives, which goes to the cache as the caller goes on.
+    // With no cache, it is what make gives.
     private async Task<Result<T>> CachedAsync<T>(
         ulong id,
         ulong version,

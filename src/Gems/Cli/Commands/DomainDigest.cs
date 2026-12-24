@@ -123,8 +123,8 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
 
             text.Append(type.Name).Append('=').Append(written.Value.GetRawText()).Append('|');
             FindIds(JsonNode.Parse(written.Value.GetRawText()), ids);
-            // A renderer with no model, such as a terrain entity's before its gem gives it a section, draws nothing of its
-            // own, so the part counts as global.
+            // A renderer with no model, such as a terrain entity's before its gem gives it a section, draws nothing of
+            // its own, so the part counts as global.
             isDrawn |= component is Renderer { Model.Id: not 0 };
             isLamp |= component is PointLight or RectLight;
             isMarker &= component is Transform;

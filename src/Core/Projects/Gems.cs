@@ -438,7 +438,8 @@ internal sealed class Gems : Disposable
         // Its components stay registered until it ends, or until it is not made. Core's own are never removed.
         public Subscription Components { get; set; } = new(static () => { });
 
-        // A part of it was not made, or it threw in a hook and no longer runs. Its made parts still end with the others.
+        // A part of it was not made, or it threw in a hook and no longer runs. Its made parts still end with the
+        // others.
         public bool HasFailed { get; set; }
     }
 }

@@ -120,8 +120,8 @@ public sealed class Window : IWindow
 
         _shown = settings;
 
-        // The frame is held back until a frame at the cap's rate is due after the last one held back, so frames start no
-        // faster than the cap; a frame already late is let go at once, and the next is due a whole frame after it.
+        // The frame is held back until a frame at the cap's rate is due after the last one held back, so frames start
+        // no faster than the cap; a frame already late is let go at once, and the next is due a whole frame after it.
         int framesPerSecond = _sdl.IsFocused ? _settings.MaxFrameRate : _settings.UnfocusedMaxFrameRate;
         if (framesPerSecond <= 0)
             return;

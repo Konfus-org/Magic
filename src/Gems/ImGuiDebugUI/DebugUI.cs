@@ -127,8 +127,8 @@ public sealed class DebugUI : Disposable, IDebugUI
         _input = input;
         _clipboard = clipboard;
 
-        // ImGui writes no ini file, and is told the renderer takes the textures it makes and changes, and draws by vertex
-        // offset; it takes the engine's style, scaled each frame (BeginFrame).
+        // ImGui writes no ini file, and is told the renderer takes the textures it makes and changes, and draws by
+        // vertex offset; it takes the engine's style, scaled each frame (BeginFrame).
         _context = ImGui_CreateContext(null);
         ImGui_SetCurrentContext(_context);
         ImGuiIO_t* io = ImGui_GetIO();
@@ -465,8 +465,8 @@ public sealed class DebugUI : Disposable, IDebugUI
             ImGui_TextUnformatted(_text.Add(cells[i]));
         }
 
-        // The first cell last, spanning the row, so the row is the item a tooltip after it rests on. Rows may start with
-        // the same text, so the row's index, not its text, is its id.
+        // The first cell last, spanning the row, so the row is the item a tooltip after it rests on. Rows may start
+        // with the same text, so the row's index, not its text, is its id.
         if (cells.Length == 0)
             return;
 
@@ -501,7 +501,8 @@ public sealed class DebugUI : Disposable, IDebugUI
         ImGuiIO_t* io = ImGui_GetIO();
         if (!IsEnabled)
         {
-            // Hidden, ImGui lets go of the keys and buttons it holds and sees no mouse, so no widget answers to a click.
+            // Hidden, ImGui lets go of the keys and buttons it holds and sees no mouse, so no widget answers to a
+            // click.
             ImGuiIO_AddFocusEvent(io, false);
             ImGuiIO_AddMousePosEvent(io, -float.MaxValue, -float.MaxValue);
             _input?.IsKeyboardTaken = false;
@@ -513,8 +514,8 @@ public sealed class DebugUI : Disposable, IDebugUI
             ImGuiInput.Feed(io, input, _text);
         }
 
-        // The style at the UI's scale and font size, made again from scale 1 only when either changed. ImGui scales the font
-        // by FontScaleMain itself, and its spacing only by ScaleAllSizes.
+        // The style at the UI's scale and font size, made again from scale 1 only when either changed. ImGui scales the
+        // font by FontScaleMain itself, and its spacing only by ScaleAllSizes.
         ImGuiStyle_t* style = ImGui_GetStyle();
         float scale = _settings.UiScale > 0 ? _settings.UiScale : (_app.Window?.DisplayScale ?? 1);
         if (style->FontScaleMain != scale || style->FontSizeBase != FontSize)
@@ -558,8 +559,8 @@ public sealed class DebugUI : Disposable, IDebugUI
         ImGui_Render();
     }
 
-    // A linear colour as ImGui packs one, encoded to sRGB as the target wants: alpha, blue, green, red from the top byte
-    // down.
+    // A linear colour as ImGui packs one, encoded to sRGB as the target wants: alpha, blue, green, red from the top
+    // byte down.
     private static uint PackColor(Color color)
     {
         return (Byte(color.A) << 24)
@@ -585,7 +586,8 @@ public sealed class DebugUI : Disposable, IDebugUI
             clipboard.Text = CString.Read(text);
     }
 
-    // The clipboard's text from the frame's arena: ImGui copies it within the call, which a widget makes during the frame.
+    // The clipboard's text from the frame's arena: ImGui copies it within the call, which a widget makes during the
+    // frame.
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static unsafe byte* GetClipboard(ImGuiContext_t* context)
     {

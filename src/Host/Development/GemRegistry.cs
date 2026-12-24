@@ -229,7 +229,8 @@ internal static class GemRegistry
             new RegisteredGem(name, author, description, version, given, references, hasResources ? resources : null)
         );
 
-        // Adds the code of the gem beside Magic named need, so the gem that needs it finds it; false when there is none.
+        // Adds the code of the gem beside Magic named need, so the gem that needs it finds it; false when there is
+        // none.
         bool Need(string need)
         {
             string needed = GetPath(need);

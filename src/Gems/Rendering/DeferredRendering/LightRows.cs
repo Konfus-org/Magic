@@ -40,8 +40,8 @@ internal sealed class LightRows(LightShadowSettings settings)
         if (_rows.Length < count)
             _rows = new GpuLight[(int)BitOperations.RoundUpToPowerOf2((uint)count)];
 
-        // Bevy's point_light_shadow_maps_count and spot_light_shadow_maps_count: only the first lights of each kind that
-        // cast shadows have a map, so only they have the shadow flag. A rect light counts as a point light.
+        // Bevy's point_light_shadow_maps_count and spot_light_shadow_maps_count: only the first lights of each kind
+        // that cast shadows have a map, so only they have the shadow flag. A rect light counts as a point light.
         int next = 0;
         int mapped = 0;
         foreach ((Transform transform, PointLight light) in world.PointLights)

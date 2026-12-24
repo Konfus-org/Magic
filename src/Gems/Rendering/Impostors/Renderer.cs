@@ -43,8 +43,8 @@ public sealed class Renderer(Assets assets) : IRender<GpuWorld, MeshProxies>, IR
     // The texels along each side of an atlas.
     private const int AtlasTexels = Frames * FrameTexels;
 
-    // The instances that must draw a mesh before it gets an impostor, which costs three atlases of 8 views a side. Magic's
-    // own value, with no source: below 64 draws the mesh's levels cost less than the atlases and the bake.
+    // The instances that must draw a mesh before it gets an impostor, which costs three atlases of 8 views a side.
+    // Magic's own value, with no source: below 64 draws the mesh's levels cost less than the atlases and the bake.
     private const int MinInstances = 64;
 
     private readonly ShaderEntry _bakeVertex = ShaderEntry.Create(

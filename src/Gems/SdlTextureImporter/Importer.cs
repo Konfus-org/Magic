@@ -246,8 +246,8 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         );
     }
 
-    // Packs the rows of blocks of every level in one loop, not one loop for each level, so that small levels cost no loop of their own.
-    // A block past a level's edge repeats its last texels.
+    // Packs the rows of blocks of every level in one loop, not one loop for each level, so that small levels cost no
+    // loop of their own. A block past a level's edge repeats its last texels.
     private static void EncodeBlocks(SDL_Surface*[] surfaces, ImmutableArray<TextureLevel> levels, byte[] pixels)
     {
         // The rows of block of each level, counted from the first level's.

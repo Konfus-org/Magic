@@ -6,12 +6,12 @@ Build/
 [Bb]in/
 [Oo]bj/
 
-# Import and shader caches (Project.Cache); rebuilt on demand
+# Import and shader caches; rebuilt on demand
 Library/
 Cache/
 
-# Written at runtime next to the executable (Project.Logs, Project.Screenshots, Project.Cache); kept out in case an
-# older build or a tool wrote them under a project root
+# Written at runtime beside the executable, or in the user's folder for the caches; kept out in case an older build
+# or a tool wrote them under a project root
 logs/
 Logs/
 screenshots/

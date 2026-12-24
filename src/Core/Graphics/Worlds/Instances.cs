@@ -172,7 +172,8 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         if (!_isAllDirty && versions == _madeAt)
             return;
 
-        // What moved stays in its lists, so that the rows made again keep its motion and its catch-up of the next frame.
+        // What moved stays in its lists, so that the rows made again keep its motion and its catch-up of the next
+        // frame.
         Make();
         _madeAt = versions;
         _isAllDirty = false;
