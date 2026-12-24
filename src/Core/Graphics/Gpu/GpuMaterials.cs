@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.IO;
-using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -158,21 +157,6 @@ public sealed class GpuMaterials
         bytes = info.Value?.Defaults;
 
         return info.State;
-    }
-
-    /// <summary>
-    /// Each row that loads, with what it waits for, for the log of a load that did not settle. Render thread.
-    /// </summary>
-    internal string DescribePending()
-    {
-        List<string> pending = [];
-        foreach ((MaterialInstance instance, RowEntry row) in _rows)
-        {
-            if (FindWait(instance, row) is { } wait)
-                pending.Add($"{GetName(instance.Handle.Id)} waits for {wait}");
-        }
-
-        return pending.Count == 0 ? "none" : string.Join("; ", pending);
     }
 
     /// <summary>
@@ -446,40 +430,6 @@ public sealed class GpuMaterials
     }
 
     // The path of the asset with id, or its id where it has no file.
-    // What the row of instance waits for, in the order that Pack asks for them, or null when nothing of it loads.
-    private string? FindWait(MaterialInstance instance, RowEntry row)
-    {
-        Material? material = null;
-        if (FailureMaterialIds.IndexOf(instance.Handle.Id) < 0)
-        {
-            GpuResource<Material> loaded = _materials.Get(instance.Handle.Id);
-            if (loaded.State == GpuState.Loading)
-                return "its file";
-
-            material = loaded.Value;
-            if (material is null)
-                return null;
-        }
-
-        AssetHandle<Shader> shader = material?.Shader ?? _failureModule;
-        if (_shaders.Get(shader.Id).State == GpuState.Loading)
-            return $"the shader {_assets.GetPath(shader) ?? "with no file"}";
-
-        if (!row.IsWaiting)
-            return null;
-
-        IEnumerable<string> loading = row
-            .Textures.Where(param => _textures.Get(param, out _, out _) == GpuState.Loading)
-            .Select(param =>
-                param.RenderTexture != AssetHandle<RenderTexture>.None
-                    ? _assets.GetPath(param.RenderTexture)
-                    : _assets.GetPath(param.Texture)
-            )
-            .Select(path => path ?? "a texture with no file");
-
-        return $"the textures {string.Join(", ", loading)}";
-    }
-
     private string GetName(ulong id) =>
         _assets.GetPath(new AssetHandle<Material>(id))
         ?? id.ToString(System.Globalization.CultureInfo.InvariantCulture);

@@ -6,7 +6,6 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Testing;
 using Magic.Threading;
 using Xunit;
@@ -42,7 +41,7 @@ public sealed class GpuMeshesTests
         GpuMeshes meshes = Create(run, new FakeGraphicsApi { IsUploadFull = true });
         meshes.Get(new AssetHandle<Model>(CrateId));
 
-        meshes.Update(At(0), keepSinceSec: 0);
+        meshes.Update(TestGpu.At(0), keepSinceSec: 0);
 
         Assert.Equal(1, meshes.PendingCount);
     }
@@ -102,7 +101,7 @@ public sealed class GpuMeshesTests
         GpuMeshes meshes = Create(run, new FakeGraphicsApi());
         Settle(run, meshes, new AssetHandle<Model>(CrateId));
 
-        meshes.Update(At(20), keepSinceSec: 10);
+        meshes.Update(TestGpu.At(20), keepSinceSec: 10);
 
         Assert.True(meshes.MeshList.IsEmpty);
     }
@@ -144,7 +143,7 @@ public sealed class GpuMeshesTests
         GpuResource<GpuModel> asked = default;
         run.UpdateUntil(() =>
         {
-            meshes.Update(At(0), keepSinceSec: 0);
+            meshes.Update(TestGpu.At(0), keepSinceSec: 0);
             asked = meshes.Get(model);
 
             return asked.State != GpuState.Loading;
@@ -152,20 +151,4 @@ public sealed class GpuMeshesTests
 
         return asked;
     }
-
-    // The frame of the render thread at the time sec.
-    private static RenderFrame At(double sec) =>
-        new(
-            new Frame
-            {
-                Index = 0,
-                AppSec = sec,
-                AppDeltaSec = 0,
-                SimSec = sec,
-                SimDeltaSec = 0,
-            },
-            null,
-            null,
-            new RenderState()
-        );
 }

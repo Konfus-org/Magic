@@ -8,7 +8,6 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Testing;
 using Magic.Threading;
 using Magic.Utils;
@@ -48,7 +47,7 @@ public sealed class GpuMaterialsTests
         GpuMaterials materials = Create(run, new FakeGraphicsApi { ShaderState = GpuState.Loading });
         materials.TryGet(Instance(PaintId), out _);
 
-        materials.Update(At(0), keepSinceSec: 0);
+        materials.Update(TestGpu.At(0), keepSinceSec: 0);
 
         Assert.NotEqual(0, materials.PendingCount);
     }
@@ -106,7 +105,7 @@ public sealed class GpuMaterialsTests
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
         Settle(run, materials, Instance(PaintId));
 
-        materials.Update(At(20), keepSinceSec: 10);
+        materials.Update(TestGpu.At(20), keepSinceSec: 10);
 
         Assert.False(materials.TryGet(Instance(PaintId), out _));
     }
@@ -117,10 +116,10 @@ public sealed class GpuMaterialsTests
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
         Settle(run, materials, Instance(PaintId));
-        materials.Update(At(15), keepSinceSec: 0);
+        materials.Update(TestGpu.At(15), keepSinceSec: 0);
         materials.TryGet(Instance(PaintId), out _);
 
-        materials.Update(At(20), keepSinceSec: 10);
+        materials.Update(TestGpu.At(20), keepSinceSec: 10);
 
         Assert.True(materials.TryGet(Instance(PaintId), out _));
     }
@@ -166,29 +165,13 @@ public sealed class GpuMaterialsTests
         GpuMaterial material = default;
         run.UpdateUntil(() =>
         {
-            materials.Update(At(0), keepSinceSec: 0);
+            materials.Update(TestGpu.At(0), keepSinceSec: 0);
 
             return materials.TryGet(instance, out material);
         });
 
         return material;
     }
-
-    // The frame of the render thread at the time sec.
-    private static RenderFrame At(double sec) =>
-        new(
-            new Frame
-            {
-                Index = 0,
-                AppSec = sec,
-                AppDeltaSec = 0,
-                SimSec = sec,
-                SimDeltaSec = 0,
-            },
-            null,
-            null,
-            new RenderState()
-        );
 
     // Reflects each material shader as a struct with one field: a colour named Tint. The failures draw with a
     // colour too, so the struct has room for it.

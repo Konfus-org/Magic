@@ -4,7 +4,6 @@ using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Testing;
 using Magic.Threading;
 using Xunit;
@@ -41,7 +40,7 @@ public sealed class GpuTexturesTests
         GpuTextures textures = Create(run, new FakeGraphicsApi { IsUploadFull = true });
         textures.Get(Sample(WallId), out _, out _);
 
-        textures.Update(At(0), keepSinceSec: 0);
+        textures.Update(TestGpu.At(0), keepSinceSec: 0);
 
         Assert.Equal(1, textures.PendingCount);
     }
@@ -87,7 +86,7 @@ public sealed class GpuTexturesTests
         GpuTextures textures = Create(run, api);
         Settle(run, textures, Sample(WallId));
 
-        textures.Update(At(20), keepSinceSec: 10);
+        textures.Update(TestGpu.At(20), keepSinceSec: 10);
 
         Assert.Empty(api.Textures);
     }
@@ -139,7 +138,7 @@ public sealed class GpuTexturesTests
         GpuState state = GpuState.Loading;
         run.UpdateUntil(() =>
         {
-            textures.Update(At(0), keepSinceSec: 0);
+            textures.Update(TestGpu.At(0), keepSinceSec: 0);
             state = textures.Get(param, out _, out _);
 
             return state != GpuState.Loading;
@@ -147,20 +146,4 @@ public sealed class GpuTexturesTests
 
         return state;
     }
-
-    // The frame of the render thread at the time sec.
-    private static RenderFrame At(double sec) =>
-        new(
-            new Frame
-            {
-                Index = 0,
-                AppSec = sec,
-                AppDeltaSec = 0,
-                SimSec = sec,
-                SimDeltaSec = 0,
-            },
-            null,
-            null,
-            new RenderState()
-        );
 }

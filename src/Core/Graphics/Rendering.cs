@@ -271,14 +271,118 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     /// <summary>
     /// The views of this frame, as the views step found them.
     /// </summary>
-    internal RenderViews? RenderViewList(in RenderFrame frame, RenderGraph graph, in ViewsInputs input) =>
-        MakeViews(input);
+    internal RenderViews? RenderViewList(in RenderFrame _, RenderGraph _1, in ViewsInputs input)
+    {
+        (Size window, float renderScale) = GetPictureSize(_upscaling);
+        FindViews(input.World.Frame, window);
+        if (input.Captures is { } captures)
+            AddCaptureViews(captures.Views.Span);
+
+        ForgetOtherCameras();
+
+        return new RenderViews(_views.Count, window, renderScale, _upscaling.Filter);
+    }
 
     /// <summary>
     /// The view step: the depth and the row of one view.
     /// </summary>
-    internal RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph graph, in ViewInputs input) =>
-        MakeView(frame, input);
+    internal RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph _, in ViewInputs input)
+    {
+        ViewTarget target = _views[frame.View];
+        uint frameCount = input.World.FrameCount;
+        // A capture view draws at its own size, with no jitter: nothing resolves it.
+        bool isCapture = target.CaptureOf is not null;
+        TemporalJitter? jitterInput = isCapture ? null : input.Jitter;
+        float scale = isCapture ? 1 : input.Views.RenderScale;
+        Size size = new(
+            Math.Max((int)MathF.Round(target.Size.Width * scale), 1),
+            Math.Max((int)MathF.Round(target.Size.Height * scale), 1)
+        );
+        Vector2 jitter = jitterInput?.Offset ?? Vector2.Zero;
+        float mipBias = jitterInput?.MipBias ?? 0;
+        GpuTexture depth = _gpu.GetTransientTexture(
+            frame,
+            new TextureDescription(
+                Resources.Textures.Depth,
+                size.Width,
+                size.Height,
+                GpuFormat.D32Sfloat,
+                TextureUsages.DepthTarget | TextureUsages.Sampled | TextureUsages.CopySource
+            )
+        );
+        if (frame.LacksResource)
+            return null;
+
+        ViewHistory history = _histories[frame.View];
+        // The view has no frame before after a new size, a frame that did not draw it, a replaced world, a flush, and
+        // when its index was another camera's, whose history the views step forgot.
+        bool isReset = history.Size != size || !_gpu.IsFrameBefore(history.Frame);
+        ViewMatrices matrices = target.GetMatrices(size, jitter);
+        // The jitter moves the projection by its pixels, right and down for a positive offset. With row vectors, the
+        // third row multiplies the view z, which is the clip w: so this moves the NDC.
+        Matrix4x4 clipFromView = matrices.ClipFromView;
+        clipFromView.M31 += 2 * jitter.X / size.Width;
+        clipFromView.M32 -= 2 * jitter.Y / size.Height;
+        Matrix4x4 clipFromWorld = matrices.ViewFromWorld * clipFromView;
+        Matrix4x4 unjitteredClipFromWorld = matrices.ClipFromWorld;
+        Matrix4x4.Invert(clipFromWorld, out Matrix4x4 worldFromClip);
+        Matrix4x4.Invert(clipFromView, out Matrix4x4 viewFromClip);
+        ViewHistory current = new(
+            size,
+            target.Entity,
+            isCapture,
+            matrices.ViewFromWorld,
+            clipFromWorld,
+            unjitteredClipFromWorld,
+            clipFromView,
+            _gpu.Frame
+        );
+        ViewHistory previous = isReset ? current : history;
+        // Bevy's Exposure::exposure: what the light is multiplied by at the EV100.
+        float exposure = MathF.Pow(2, -_settings.Exposure) / 1.2f;
+        GpuView row = new()
+        {
+            ClipFromWorld = clipFromWorld,
+            UnjitteredClipFromWorld = unjitteredClipFromWorld,
+            WorldFromClip = worldFromClip,
+            WorldFromView = matrices.WorldFromView,
+            ViewFromWorld = matrices.ViewFromWorld,
+            ClipFromView = clipFromView,
+            ViewFromClip = viewFromClip,
+            PreviousViewFromWorld = previous.ViewFromWorld,
+            PreviousClipFromWorld = previous.ClipFromWorld,
+            PreviousUnjitteredClipFromWorld = previous.UnjitteredClipFromWorld,
+            PreviousClipFromView = previous.ClipFromView,
+            WorldPosition = matrices.Position,
+            Exposure = exposure,
+            Viewport = new Vector4(0, 0, size.Width, size.Height),
+            Frustum = GpuFrustum.FromClipFromWorld(unjitteredClipFromWorld),
+            Jitter = jitter,
+            MipBias = mipBias,
+            FrameCount = frameCount,
+            RenderScale = scale,
+            IsLightView = 0,
+        };
+        _histories[frame.View] = current;
+        GpuBuffer view = _gpu.GetConstants(frame, Resources.Constants.View, row);
+        if (frame.LacksResource)
+            return null;
+
+        return new RenderView
+        {
+            Index = frame.View,
+            Size = size,
+            OutputSize = target.Size,
+            Row = view,
+            Depth = depth,
+            Matrices = matrices,
+            Exposure = exposure,
+            FrameCount = frameCount,
+            RenderTexture = target.RenderTexture,
+            Section = target.Section,
+            CaptureOf = target.CaptureOf,
+        };
+    }
 
     /// <summary>
     /// The show: what the view shows, into its render texture, or into its output texture and from there into its part
@@ -544,14 +648,14 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         if (Volatile.Read(ref _settled) is not { } settled)
             return;
 
-        // The world gave the wait up at its limit. What it still waited for goes to the log, so that the load says why
-        // it did not settle. This thread reads the rows, so the line comes with the frame after the limit.
+        // The wait ended before the renderer settled. What it still waited for goes to the log, so that a load that
+        // hit the settle limit says why. This thread owns the counts, so the line comes with the frame after the end.
         if (settled.Task.IsCanceled)
         {
             Log.Warn(
-                $"The renderer did not settle: {_meshes.PendingCount} models, {_textures.PendingCount} textures and "
+                $"The wait for the renderer to settle ended: {_meshes.PendingCount} models, {_textures.PendingCount} textures and "
                     + $"{_materials.PendingCount} materials were not on the GPU, and {_settledFrames} of {SettleFrames} "
-                    + $"frames in a row drew with all of them. Materials that load: {_materials.DescribePending()}."
+                    + "frames in a row drew with all of them."
             );
             Interlocked.CompareExchange(ref _settled, null, settled);
 
@@ -626,116 +730,6 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         };
 
         return true;
-    }
-
-    private RenderViews? MakeViews(in ViewsInputs input)
-    {
-        (Size window, float renderScale) = GetPictureSize(_upscaling);
-        FindViews(input.World.Frame, window);
-        if (input.Captures is { } captures)
-            AddCaptureViews(captures.Views.Span);
-
-        ForgetOtherCameras();
-
-        return new RenderViews(_views.Count, window, renderScale, _upscaling.Filter);
-    }
-
-    private RenderView? MakeView(in RenderFrame frame, in ViewInputs input)
-    {
-        ViewTarget target = _views[frame.View];
-        uint frameCount = input.World.FrameCount;
-        // A capture view draws at its own size, with no jitter: nothing resolves it.
-        bool isCapture = target.CaptureOf is not null;
-        TemporalJitter? jitterInput = isCapture ? null : input.Jitter;
-        float scale = isCapture ? 1 : input.Views.RenderScale;
-        Size size = new(
-            Math.Max((int)MathF.Round(target.Size.Width * scale), 1),
-            Math.Max((int)MathF.Round(target.Size.Height * scale), 1)
-        );
-        Vector2 jitter = jitterInput?.Offset ?? Vector2.Zero;
-        float mipBias = jitterInput?.MipBias ?? 0;
-        GpuTexture depth = _gpu.GetTransientTexture(
-            frame,
-            new TextureDescription(
-                Resources.Textures.Depth,
-                size.Width,
-                size.Height,
-                GpuFormat.D32Sfloat,
-                TextureUsages.DepthTarget | TextureUsages.Sampled | TextureUsages.CopySource
-            )
-        );
-        if (frame.LacksResource)
-            return null;
-
-        ViewHistory history = _histories[frame.View];
-        // The view has no frame before after a new size, a frame that did not draw it, a replaced world, a flush, and
-        // when its index was another camera's, whose history the views step forgot.
-        bool isReset = history.Size != size || !_gpu.IsFrameBefore(history.Frame);
-        ViewMatrices matrices = target.GetMatrices(size, jitter);
-        // The jitter moves the projection by its pixels, right and down for a positive offset. With row vectors, the
-        // third row multiplies the view z, which is the clip w: so this moves the NDC.
-        Matrix4x4 clipFromView = matrices.ClipFromView;
-        clipFromView.M31 += 2 * jitter.X / size.Width;
-        clipFromView.M32 -= 2 * jitter.Y / size.Height;
-        Matrix4x4 clipFromWorld = matrices.ViewFromWorld * clipFromView;
-        Matrix4x4 unjitteredClipFromWorld = matrices.ClipFromWorld;
-        Matrix4x4.Invert(clipFromWorld, out Matrix4x4 worldFromClip);
-        Matrix4x4.Invert(clipFromView, out Matrix4x4 viewFromClip);
-        ViewHistory current = new(
-            size,
-            target.Entity,
-            isCapture,
-            matrices.ViewFromWorld,
-            clipFromWorld,
-            unjitteredClipFromWorld,
-            clipFromView,
-            _gpu.Frame
-        );
-        ViewHistory previous = isReset ? current : history;
-        // Bevy's Exposure::exposure: what the light is multiplied by at the EV100.
-        float exposure = MathF.Pow(2, -_settings.Exposure) / 1.2f;
-        GpuView row = new()
-        {
-            ClipFromWorld = clipFromWorld,
-            UnjitteredClipFromWorld = unjitteredClipFromWorld,
-            WorldFromClip = worldFromClip,
-            WorldFromView = matrices.WorldFromView,
-            ViewFromWorld = matrices.ViewFromWorld,
-            ClipFromView = clipFromView,
-            ViewFromClip = viewFromClip,
-            PreviousViewFromWorld = previous.ViewFromWorld,
-            PreviousClipFromWorld = previous.ClipFromWorld,
-            PreviousUnjitteredClipFromWorld = previous.UnjitteredClipFromWorld,
-            PreviousClipFromView = previous.ClipFromView,
-            WorldPosition = matrices.Position,
-            Exposure = exposure,
-            Viewport = new Vector4(0, 0, size.Width, size.Height),
-            Frustum = GpuFrustum.FromClipFromWorld(unjitteredClipFromWorld),
-            Jitter = jitter,
-            MipBias = mipBias,
-            FrameCount = frameCount,
-            RenderScale = scale,
-            IsLightView = 0,
-        };
-        _histories[frame.View] = current;
-        GpuBuffer view = _gpu.GetConstants(frame, Resources.Constants.View, row);
-        if (frame.LacksResource)
-            return null;
-
-        return new RenderView
-        {
-            Index = frame.View,
-            Size = size,
-            OutputSize = target.Size,
-            Row = view,
-            Depth = depth,
-            Matrices = matrices,
-            Exposure = exposure,
-            FrameCount = frameCount,
-            RenderTexture = target.RenderTexture,
-            Section = target.Section,
-            CaptureOf = target.CaptureOf,
-        };
     }
 
     // The size of the picture of the window's views, and the part of it that the world draws at
