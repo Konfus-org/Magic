@@ -97,7 +97,7 @@ public sealed class VolumeEffects
     /// The world step: takes the rows of the frame from Core's world on the GPU. An effect whose material still loads,
     /// or whose contracts the compiler has not told yet, has none yet.
     /// </summary>
-    public void RenderWorld(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public void RenderWorld(in RenderFrame _, RenderGraph _1, in GpuWorld world)
     {
         _cameraRows.Clear();
         _pointRows.Clear();

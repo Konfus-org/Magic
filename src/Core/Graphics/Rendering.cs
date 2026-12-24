@@ -30,7 +30,8 @@ namespace Magic.Graphics;
 /// Core's render steps, each render form after each form whose output it takes.
 /// </summary>
 /// <remarks>
-/// <c>Gems.Render</c> schedules these steps with the gems' steps on the render thread; they record into the shared graph.
+/// <c>Gems.Render</c> schedules these steps with the gems' steps on the render thread; they record into the shared
+/// graph.
 /// </remarks>
 internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 {
@@ -231,7 +232,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     /// <summary>
     /// The start of the frame: takes the screenshots and the cover, and fills the window with black.
     /// </summary>
-    public void RenderStart(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public void RenderStart(in RenderFrame _, RenderGraph graph, in GpuWorld world)
     {
         _sun = world.Sun;
         while (_asked.Reader.TryRead(out string? path))
@@ -853,7 +854,18 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         string path = _screenshots[0];
         _screenshots.RemoveAt(0);
         bool isHdr = path.EndsWith(".pfm", StringComparison.OrdinalIgnoreCase);
-        GpuTexture shot = isHdr || _window.IsNone ? ComposeWindow(frame, graph, isHdr) : _window;
+        bool isComposed = isHdr || _window.IsNone;
+
+        // A whole frame with no view in the window has nothing to save, and a later frame has no more. While a shader
+        // is still built, the views can be absent only for that time, so a later frame tries again.
+        if (isComposed && _windowViews.Count == 0 && !_gpu.IsBuildingShaders)
+        {
+            FailScreenshot(path, "no view draws into the window");
+
+            return;
+        }
+
+        GpuTexture shot = isComposed ? ComposeWindow(frame, graph, isHdr) : _window;
         if (shot.IsNone)
         {
             _screenshots.Add(path);
@@ -942,8 +954,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             .ConfigureAwait(false);
         if (!pixels.Ok)
         {
-            Log.Error($"The screenshot could not be read back: {pixels.Error}");
-            _events.Publish(new ScreenshotFailed(path, pixels.Error));
+            FailScreenshot(path, pixels.Error);
 
             return;
         }
@@ -966,10 +977,14 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             _events.Publish(new ScreenshotSaved(path));
         }
         else
-        {
-            Log.Error($"The screenshot could not be written: {written.Error}");
-            _events.Publish(new ScreenshotFailed(path, written.Error));
-        }
+            FailScreenshot(path, written.Error);
+    }
+
+    // Says in the log and to the part that asked why the screenshot at path is not there. Any thread.
+    private void FailScreenshot(string path, string error)
+    {
+        Log.Error($"The screenshot {path} could not be saved: {error}");
+        _events.Publish(new ScreenshotFailed(path, error));
     }
 
     // A view of the frame as the views step found it: its camera and the entity of that camera, the size it goes out

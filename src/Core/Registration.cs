@@ -133,7 +133,29 @@ internal static class Registration
             .Settings(Contracts.Default.OutputSettings, "Rendering.Output")
             .Settings(Contracts.Default.TextureSettings, "Rendering.Textures")
             .Settings(static services => services.Get<DebugViews>(), Contracts.Default.DebugViews, "DebugViews")
-            .Settings(static services => services.Get<World>(), Contracts.Default.IWorldSettings, "World");
+            .Settings(static services => services.Get<World>(), Contracts.Default.IWorldSettings, "World")
+            .Update(RefuseScreenshots);
+
+    // In a run with no GPU provider, Core's renderer is not made, so nothing would answer a request for a screenshot,
+    // and the part that asked would wait with no end. The hook gives each request its failure.
+    private static FrameHook RefuseScreenshots(Services services)
+    {
+        EventCoordinator events = services.Get<EventCoordinator>();
+
+        return (in frame) =>
+        {
+            foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
+            {
+                // The gems are made after Core, so the provider is looked for when a request comes.
+                if (services.Find<IGraphicsApi>() is not null)
+                    return;
+
+                const string Error = "this run has no GPU provider";
+                Log.Error($"The screenshot {asked.Path} could not be saved: {Error}.");
+                events.Publish(new ScreenshotFailed(asked.Path, Error));
+            }
+        };
+    }
 
     private static void RegisterRendering(GemDescription gem) =>
         gem.Provides(static services =>

@@ -7,50 +7,37 @@ namespace Magic.Cli.Tests;
 
 /// <summary>
 /// <c>screenshot</c> asks the renderer for a picture of the next frame, and ends when the renderer wrote the file or
-/// gave it up, so that the line after it runs with the file there.
+/// gave it up, so that the line after it runs with the file there. The run of a test has no GPU provider, so Core
+/// gives each request its failure.
 /// </summary>
 public sealed class ScreenshotCommandTests
 {
     [Fact]
     public void ScreenshotAsksForAPng()
     {
-        Renderer renderer = new();
-        using CliRun cli = new(renderer.Register);
+        List<string> asked = [];
+        using CliRun cli = new(gem => gem.Update(_ => (in frame) => Keep(frame, asked)));
 
         cli.Enter("screenshot");
 
-        Assert.EndsWith(".png", Assert.Single(renderer.Asked), StringComparison.Ordinal);
+        Assert.EndsWith(".png", Assert.Single(asked), StringComparison.Ordinal);
     }
 
     [Fact]
     public void ScreenshotWithTheHdrOptionAsksForAPfm()
     {
-        Renderer renderer = new();
-        using CliRun cli = new(renderer.Register);
+        List<string> asked = [];
+        using CliRun cli = new(gem => gem.Update(_ => (in frame) => Keep(frame, asked)));
 
         cli.Enter("screenshot --hdr");
 
-        Assert.EndsWith(".pfm", Assert.Single(renderer.Asked), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TheSavedScreenshotIsAResultBeforeTheLineAfterItRuns()
-    {
-        Renderer renderer = new();
-        using CliRun cli = new(renderer.Register);
-        cli.Terminal.Enter("screenshot");
-
-        cli.Enter("query stats");
-
-        Assert.Equal(renderer.Asked[0], cli.Terminal.Results[0]);
-        Assert.Equal(2, cli.Terminal.Results.Count);
+        Assert.EndsWith(".pfm", Assert.Single(asked), StringComparison.Ordinal);
     }
 
     [Fact]
     public void AScreenshotThatFailedLetsTheNextLineRun()
     {
-        Renderer renderer = new() { Fails = true };
-        using CliRun cli = new(renderer.Register);
+        using CliRun cli = new();
         cli.Terminal.Enter("screenshot");
 
         cli.Enter("query stats");
@@ -58,31 +45,33 @@ public sealed class ScreenshotCommandTests
         Assert.Single(cli.Terminal.Results);
     }
 
-    // Stands in for the renderer: it answers each request for a screenshot in the frame after the request.
-    private sealed class Renderer
+    [Fact]
+    public void ARunWithNoGpuProviderSaysThatTheScreenshotFailed()
     {
-        public List<string> Asked { get; } = [];
+        List<string> failed = [];
+        using CliRun cli = new(gem =>
+            gem.Update(_ =>
+                (in frame) =>
+                {
+                    foreach (ScreenshotFailed failure in frame.Events.Get<ScreenshotFailed>())
+                    {
+                        failed.Add(failure.Path);
+                    }
+                }
+            )
+        );
 
-        public bool Fails { get; init; }
+        cli.Enter("screenshot");
 
-        public void Register(GemDescription gem) =>
-            gem.Update(services =>
-            {
-                EventCoordinator events = services.Get<EventCoordinator>();
+        Assert.EndsWith(".png", Assert.Single(failed), StringComparison.Ordinal);
+    }
 
-                return (in frame) => Answer(frame, events);
-            });
-
-        private void Answer(in Frame frame, EventCoordinator events)
+    // Keeps the path of each screenshot that the frame asks for.
+    private static void Keep(in Frame frame, List<string> asked)
+    {
+        foreach (ScreenshotRequested request in frame.Events.Get<ScreenshotRequested>())
         {
-            foreach (ScreenshotRequested request in frame.Events.Get<ScreenshotRequested>())
-            {
-                Asked.Add(request.Path);
-                if (Fails)
-                    events.Publish(new ScreenshotFailed(request.Path, "The disk is full."));
-                else
-                    events.Publish(new ScreenshotSaved(request.Path));
-            }
+            asked.Add(request.Path);
         }
     }
 }

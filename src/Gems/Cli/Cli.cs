@@ -49,7 +49,7 @@ public sealed class Cli
     /// <summary>
     /// Runs the next typed line when the current command has ended.
     /// </summary>
-    public void Update(in Frame frame)
+    public void Update()
     {
         if (_commands.IsRunning)
             return;

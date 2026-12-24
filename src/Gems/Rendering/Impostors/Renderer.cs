@@ -235,7 +235,7 @@ public sealed class Renderer(Assets assets)
     /// The G-buffer step: draws the impostor quads of each view into its G-buffer, after the renderer's batches of the
     /// same list, early then late, so that the late culling sees the early ones.
     /// </summary>
-    public void RenderImpostors(in RenderFrame frame, RenderGraph graph, in ImpostorDrawInputs input)
+    public void RenderImpostors(in RenderFrame _, RenderGraph graph, in ImpostorDrawInputs input)
     {
         GBuffer gbuffer = input.GBuffer;
         GpuWorld world = input.World;

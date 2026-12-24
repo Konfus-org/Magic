@@ -12,8 +12,8 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 /// <remarks>
 /// The gem that writes the asset's type makes the file, or Core for a type that it reads itself. The command completes
-/// after the file is written. The asset's own file keeps the <c>.meta</c> beside it, and so the asset keeps its id: that
-/// is how a value which <c>set</c> changed goes back into the project.
+/// after the file is written. The asset's own file keeps the <c>.meta</c> beside it, and so the asset keeps its id:
+/// that is how a value which <c>set</c> changed goes back into the project.
 /// </remarks>
 internal sealed class ExportCommand(App app, Assets assets, IProgress<LoadProgress> progress)
 {
