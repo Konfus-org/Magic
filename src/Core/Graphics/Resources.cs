@@ -88,6 +88,12 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     // The count of the flushes, for the query.
     private int _flushes;
 
+    // Whether a step of the frame in record asked for a shader that is built for the first time.
+    private bool _asksBuildingShader;
+
+    // The same for the last frame that was presented, for the other threads.
+    private bool _isBuildingShaders;
+
     // Set by a flush that another thread asked for. The render thread flushes before the next frame records.
     private bool _isFlushAsked;
 
@@ -104,6 +110,12 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     /// <inheritdoc cref="IGraphicsApi.WindowTarget"/>
     public GpuTexture WindowTarget => api.WindowTarget;
+
+    /// <summary>
+    /// Whether a step of the last frame left its passes out because a shader of it was built for the first time. Such
+    /// a frame does not show the world as it is. Any thread.
+    /// </summary>
+    internal bool IsBuildingShaders => Volatile.Read(ref _isBuildingShaders);
 
     /// <summary>
     /// The count of the frames presented, which names the frame that records now.
@@ -209,6 +221,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
             else if (state == GpuState.Reloading && all == GpuState.Ready)
                 all = GpuState.Reloading;
         }
+
+        _asksBuildingShader |= all == GpuState.Loading;
 
         return all;
     }
@@ -658,6 +672,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         isLeftOut.Clear();
         api.Present(commands, isLeftOut);
         KeepWrites(commands, isLeftOut);
+        Volatile.Write(ref _isBuildingShaders, _asksBuildingShader);
+        _asksBuildingShader = false;
         _stagedBefore = _staged;
         _staged = default;
         Frame++;

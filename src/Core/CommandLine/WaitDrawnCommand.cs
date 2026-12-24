@@ -6,7 +6,8 @@ using Magic.Graphics.Graph;
 namespace Magic.CommandLine;
 
 /// <summary>
-/// <c>wait drawn</c>: waits until a frame of the world as it is now is drawn. It joins the <c>wait</c> of the CLI.
+/// <c>wait drawn</c>: waits until a frame of the world as it is now is drawn, with each shader that its steps run
+/// built. It joins the <c>wait</c> of the CLI.
 /// </summary>
 internal static class WaitDrawnCommand
 {
@@ -16,14 +17,19 @@ internal static class WaitDrawnCommand
         drawn.SetAction(
             async (_, cancel) =>
             {
-                if (graph.Gpu is null)
+                if (graph.Gpu is not { } gpu)
                 {
                     Log.Error("wait drawn cannot finish: this run has no GPU provider.");
 
                     return;
                 }
 
-                await frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
+                // A step leaves its passes out while a shader of it is built for the first time, so such a frame
+                // does not show the world as it is. A shader that fails is an error of the frame, and ends the wait.
+                do
+                {
+                    await frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
+                } while (gpu.IsBuildingShaders);
             }
         );
 
