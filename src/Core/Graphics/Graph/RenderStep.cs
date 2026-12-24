@@ -102,6 +102,58 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
         where TOutput : struct =>
         new RenderStep<TInput, TOutput>(part, gem, part.Render, take ?? (static inputs => inputs.Get<TInput>()));
 
+    // A step that takes and makes nothing.
+    public static RenderStep Of(object part, string gem, Renders render) =>
+        new RenderStep<None, None>(
+            part,
+            gem,
+            (in RenderFrame frame, RenderGraph graph, in None _) =>
+            {
+                render(frame, graph);
+
+                return null;
+            },
+            static _ => default
+        );
+
+    public static RenderStep Of<TInput>(
+        object part,
+        string gem,
+        RendersFrom<TInput> render,
+        Func<StepInputs, TInput>? take
+    )
+        where TInput : struct =>
+        new RenderStep<TInput, None>(
+            part,
+            gem,
+            (in RenderFrame frame, RenderGraph graph, in TInput input) =>
+            {
+                render(frame, graph, input);
+
+                return null;
+            },
+            take ?? (static inputs => inputs.Get<TInput>())
+        );
+
+    public static RenderStep Of<TOutput>(object part, string gem, RendersInto<TOutput> render)
+        where TOutput : struct =>
+        new RenderStep<None, TOutput>(
+            part,
+            gem,
+            (in RenderFrame frame, RenderGraph graph, in None _) => render(frame, graph),
+            static _ => default
+        );
+
+    public static RenderStep Of<TInput, TOutput>(
+        object part,
+        string gem,
+        Renders<TInput, TOutput> render,
+        Func<StepInputs, TInput>? take
+    )
+        where TInput : struct
+        where TOutput : struct =>
+        new RenderStep<TInput, TOutput>(part, gem, render, take ?? (static inputs => inputs.Get<TInput>()));
+
     public abstract void Run(in RenderFrame frame, RenderGraph graph);
 
     /// <summary>
@@ -156,7 +208,7 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
 internal sealed class RenderStep<TInput, TOutput>(
     object part,
     string gem,
-    RenderStep<TInput, TOutput>.Renders render,
+    Renders<TInput, TOutput> render,
     Func<StepInputs, TInput> take
 ) : RenderStep(part, gem, StepInputs.Learn(take)), IMakes<TOutput>
     where TInput : struct
@@ -174,6 +226,4 @@ internal sealed class RenderStep<TInput, TOutput>(
     }
 
     protected override void ForgetMade() => Made = null;
-
-    public delegate TOutput? Renders(in RenderFrame frame, RenderGraph graph, in TInput input);
 }

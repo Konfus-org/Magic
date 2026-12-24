@@ -203,6 +203,79 @@ public sealed class GemDescription
     }
 
     /// <summary>
+    /// Runs a render step of the part <typeparamref name="TPart"/>, which the gem provides, on the render thread.
+    /// The step takes nothing from the other steps and makes nothing for them.
+    /// </summary>
+    /// <param name="step">The method of the part that is the step, as <c>static part => part.DrawOverlay</c>.</param>
+    public GemDescription Render<TPart>(Func<TPart, Renders> step)
+        where TPart : class
+    {
+        AddStep<TPart>(part => RenderStep.Of(part, Name, step(part)));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Runs a render step of the part <typeparamref name="TPart"/> that takes a <typeparamref name="TInput"/>, after
+    /// the steps that make what it takes.
+    /// </summary>
+    /// <param name="step">The method of the part that is the step.</param>
+    /// <param name="inputs">
+    /// How the input is built from what the steps before it made, for an input that is a record of other steps'
+    /// outputs. Left out, the input is one output of another step.
+    /// </param>
+    public GemDescription Render<TPart, TInput>(
+        Func<TPart, RendersFrom<TInput>> step,
+        Func<StepInputs, TInput>? inputs = null
+    )
+        where TPart : class
+        where TInput : struct
+    {
+        AddStep<TPart>(part => RenderStep.Of(part, Name, step(part), inputs));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Runs a render step of the part <typeparamref name="TPart"/> that makes a <typeparamref name="TOutput"/> for
+    /// other steps.
+    /// </summary>
+    /// <param name="step">The method of the part that is the step.</param>
+    public GemDescription Render<TPart, TOutput>(Func<TPart, RendersInto<TOutput>> step)
+        where TPart : class
+        where TOutput : struct
+    {
+        AddStep<TPart>(part => RenderStep.Of(part, Name, step(part)));
+
+        return this;
+    }
+
+    /// <summary>
+    /// Runs a render step of the part <typeparamref name="TPart"/> that takes a <typeparamref name="TInput"/> and
+    /// makes a <typeparamref name="TOutput"/>.
+    /// </summary>
+    /// <param name="step">The method of the part that is the step.</param>
+    /// <param name="inputs">
+    /// How the input is built from what the steps before it made. Left out, the input is one output of another step.
+    /// </param>
+    /// <remarks>
+    /// A part with more than one render step has one call for each:
+    /// <c>gem.Render&lt;Renderer, GBuffer, Picture&gt;(static part => part.RenderLight)</c>.
+    /// </remarks>
+    public GemDescription Render<TPart, TInput, TOutput>(
+        Func<TPart, Renders<TInput, TOutput>> step,
+        Func<StepInputs, TInput>? inputs = null
+    )
+        where TPart : class
+        where TInput : struct
+        where TOutput : struct
+    {
+        AddStep<TPart>(part => RenderStep.Of(part, Name, step(part), inputs));
+
+        return this;
+    }
+
+    /// <summary>
     /// Adds the CLI command that <paramref name="make"/> builds, or a <see cref="CliQuery"/> under
     /// <c>query</c>, for the rest of the run.
     /// </summary>
@@ -330,6 +403,9 @@ public sealed class GemDescription
     }
 
     private static FrameHook IgnoreFrame(Action hook) => (in Frame _) => hook();
+
+    private void AddStep<TPart>(Func<TPart, RenderStep> make)
+        where TPart : class => Steps.Add(services => make(services.Get<TPart>()));
 
     // A generated contract knows the context that it is of.
     private void AddContext(JsonTypeInfo contract)
