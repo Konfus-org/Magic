@@ -531,21 +531,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         TaskCompletionSource settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Interlocked.Exchange(ref _settled, settled)?.TrySetResult();
         using CancellationTokenRegistration stop = cancel.Register(() => settled.TrySetCanceled(cancel));
-        try
-        {
-            await settled.Task.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // What the world still waited for, so that a load that hits the settle limit says why.
-            Log.Warn(
-                $"The renderer did not settle: {_meshes.PendingCount} models, {_textures.PendingCount} textures and "
-                    + $"{_materials.PendingCount} materials were not on the GPU, and {_settledFrames} of {SettleFrames} "
-                    + "frames in a row drew with all of them."
-            );
-
-            throw;
-        }
+        await settled.Task.ConfigureAwait(false);
     }
 
     // A buffer of rows, which holds at least one row.
@@ -557,6 +543,20 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     {
         if (Volatile.Read(ref _settled) is not { } settled)
             return;
+
+        // The world gave the wait up at its limit. What it still waited for goes to the log, so that the load says why
+        // it did not settle. This thread reads the rows, so the line comes with the frame after the limit.
+        if (settled.Task.IsCanceled)
+        {
+            Log.Warn(
+                $"The renderer did not settle: {_meshes.PendingCount} models, {_textures.PendingCount} textures and "
+                    + $"{_materials.PendingCount} materials were not on the GPU, and {_settledFrames} of {SettleFrames} "
+                    + $"frames in a row drew with all of them. Materials that load: {_materials.DescribePending()}."
+            );
+            Interlocked.CompareExchange(ref _settled, null, settled);
+
+            return;
+        }
 
         bool isPending = _meshes.PendingCount + _textures.PendingCount + _materials.PendingCount > 0;
         _settledFrames = isPending ? 0 : _settledFrames + 1;
