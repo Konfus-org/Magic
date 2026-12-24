@@ -91,7 +91,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     // Whether a step of the frame in record asked for a shader that is built for the first time.
     private bool _asksBuildingShader;
 
-    // The same for the last frame that was presented, for the other threads.
+    // Whether the last frame that was presented waited for a shader or a pipeline that is built for the first time,
+    // for the other threads.
     private bool _isBuildingShaders;
 
     // Set by a flush that another thread asked for. The render thread flushes before the next frame records.
@@ -112,8 +113,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     public GpuTexture WindowTarget => api.WindowTarget;
 
     /// <summary>
-    /// Whether a step of the last frame left its passes out because a shader of it was built for the first time. Such
-    /// a frame does not show the world as it is. Any thread.
+    /// Whether the last frame left passes out because a shader or a pipeline of them was built for the first time.
+    /// Such a frame does not show the world as it is. Any thread.
     /// </summary>
     internal bool IsBuildingShaders => Volatile.Read(ref _isBuildingShaders);
 
@@ -672,7 +673,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         isLeftOut.Clear();
         api.Present(commands, isLeftOut);
         KeepWrites(commands, isLeftOut);
-        Volatile.Write(ref _isBuildingShaders, _asksBuildingShader);
+        Volatile.Write(ref _isBuildingShaders, _asksBuildingShader || IsBuildingLeftOut(commands, isLeftOut));
         _asksBuildingShader = false;
         _stagedBefore = _staged;
         _staged = default;
@@ -758,6 +759,30 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         }
 
         return IsStale(fill);
+    }
+
+    // Whether the provider left a pass out for a shader or a pipeline that is still built. The provider starts the
+    // build of a pipeline when it first gets the pass, which is after the steps of the frame asked for the state.
+    private bool IsBuildingLeftOut(in GpuCommands commands, ReadOnlySpan<bool> isLeftOut)
+    {
+        ReadOnlySpan<GpuPass> passes = commands.Passes.Span;
+        for (int i = 0; i < passes.Length; i++)
+        {
+            if (!isLeftOut[i])
+                continue;
+
+            ref readonly GpuPass pass = ref passes[i];
+            if (pass.Shader is { } shader && api.GetState(shader) == GpuState.Loading)
+                return true;
+
+            if (
+                pass.DrawShaders is { } draw
+                && (api.GetState(draw.Vertex) == GpuState.Loading || api.GetState(draw.Pixel) == GpuState.Loading)
+            )
+                return true;
+        }
+
+        return false;
     }
 
     // Keeps this frame as the last write of each resource that outlives its frame and that a pass of the frame wrote,
