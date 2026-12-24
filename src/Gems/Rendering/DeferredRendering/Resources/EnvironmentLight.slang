@@ -260,7 +260,7 @@ public EnvironmentMapLight environment_map_light(EnvironmentMapRef environment, 
     // No real world material has specular values under 0.02, so we use this range as a
     // "pre-baked specular occlusion" that extinguishes the fresnel term, for artistic control.
     // See: https://google.github.io/filament/Filament.md.html#specularocclusion
-    float3 F0_surface = input.F0;
+    float3 F0_surface = lerp(F0_dielectric, F0_metallic, metallic);
     float specular_occlusion = saturate(dot(F0_surface, float3(50.0 * 0.33)));
 
     // Compute per-material (dielectric and metallic separately) then mix the results.

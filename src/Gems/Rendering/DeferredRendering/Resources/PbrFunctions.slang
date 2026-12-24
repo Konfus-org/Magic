@@ -160,7 +160,6 @@ public float3 indirect_diffuse_light(GpuView view, GpuLights lights, LightingFea
     lighting_input.metallic = 0.0;
     lighting_input.F0_dielectric = float3(0.0);
     lighting_input.F0_metallic = float3(0.0);
-    lighting_input.F0 = float3(0.0);
     lighting_input.F_ab = F_AB(1.0, NdotV);
 
     float3 light = float3(0.0);
@@ -218,7 +217,6 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     lighting_input.metallic = metallic;
     lighting_input.F0_dielectric = calculate_F0_dielectric(reflectance);
     lighting_input.F0_metallic = output_color.rgb;
-    lighting_input.F0 = F0;
     lighting_input.F_ab = F_ab;
 
     float view_z = view.position_world_to_view(in.world_position.xyz).z;
