@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -34,10 +33,7 @@ public sealed class QueryCommandTests
 
         cli.Enter("query Rendering.Output");
 
-        Assert.Contains(
-            "Rendering.Output.ColorBits",
-            cli.LastResult?["settings"]?.AsArray().Select(row => (string?)row?["key"]) ?? []
-        );
+        Assert.Contains("Rendering.Output.ColorBits", cli.GetColumn("settings", "key"));
     }
 
     [Fact]

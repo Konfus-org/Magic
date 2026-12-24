@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.CommandLine;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Magic.CommandLine;
 using Magic.Projects;
@@ -62,6 +63,17 @@ public sealed class CliRun : Disposable
         Terminal.Enter("done");
         Run.UpdateUntil(() => Volatile.Read(ref _isDone));
     }
+
+    /// <summary>
+    /// The text that each row of the array <paramref name="rows"/> of the last result has under
+    /// <paramref name="column"/>, in the order of the rows.
+    /// </summary>
+    /// <remarks>
+    /// A result with no such array gives no text, and a row with no text there gives the empty text. So a test of
+    /// what a query prints compares plain texts, and does not read the JSON itself.
+    /// </remarks>
+    public ImmutableArray<string> GetColumn(string rows, string column) =>
+        [.. (LastResult?[rows] as JsonArray ?? []).Select(row => (string?)row?[column] ?? string.Empty)];
 
     private Command CreateDone()
     {

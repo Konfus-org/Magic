@@ -18,10 +18,7 @@ public sealed class ComponentsQueryTests
 
         cli.Enter("query components");
 
-        Assert.Contains(
-            nameof(Transform),
-            (cli.LastResult?["components"] as JsonArray ?? []).Select(row => (string?)row?["type"])
-        );
+        Assert.Contains(nameof(Transform), cli.GetColumn("components", "type"));
     }
 
     [Fact]

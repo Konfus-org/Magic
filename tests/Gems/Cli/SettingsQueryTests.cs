@@ -1,5 +1,3 @@
-using System.Linq;
-using System.Text.Json.Nodes;
 using Magic.Testing;
 using Xunit;
 
@@ -17,7 +15,10 @@ public sealed class SettingsQueryTests
 
         cli.Enter("query settings");
 
-        Assert.Contains(GetKeys(cli), key => !key.StartsWith("Rendering.Output.", StringComparison.Ordinal));
+        Assert.Contains(
+            cli.GetColumn("settings", "key"),
+            key => !key.StartsWith("Rendering.Output.", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -27,7 +28,10 @@ public sealed class SettingsQueryTests
 
         cli.Enter("query settings Rendering.Output");
 
-        Assert.All(GetKeys(cli), key => Assert.StartsWith("Rendering.Output.", key, StringComparison.Ordinal));
+        Assert.All(
+            cli.GetColumn("settings", "key"),
+            key => Assert.StartsWith("Rendering.Output.", key, StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -37,7 +41,7 @@ public sealed class SettingsQueryTests
 
         cli.Enter("query settings Rendering.Output.ColorBits");
 
-        Assert.Equal(["Rendering.Output.ColorBits"], GetKeys(cli));
+        Assert.Equal(["Rendering.Output.ColorBits"], cli.GetColumn("settings", "key"));
     }
 
     [Fact]
@@ -49,7 +53,4 @@ public sealed class SettingsQueryTests
 
         Assert.Equal(8, (int?)cli.LastResult?["settings"]?[0]?["value"]);
     }
-
-    private static string[] GetKeys(CliRun cli) =>
-        [.. (cli.LastResult?["settings"] as JsonArray ?? []).Select(row => (string?)row?["key"] ?? string.Empty)];
 }

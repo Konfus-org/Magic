@@ -1,5 +1,4 @@
 using System.Linq;
-using System.Text.Json.Nodes;
 using Magic.Ecs.Components;
 using Magic.Testing;
 using Magic.Worlds;
@@ -19,7 +18,7 @@ public sealed class DomainQueryTests
 
         cli.Enter("query domain");
 
-        Assert.Equal(["Crown", "Trunk"], GetNames(cli).Order());
+        Assert.Equal(["Crown", "Trunk"], cli.GetColumn("entities", "name").Order());
     }
 
     [Fact]
@@ -30,7 +29,7 @@ public sealed class DomainQueryTests
 
         cli.Enter("query domain");
 
-        Assert.Contains(string.Empty, GetNames(cli));
+        Assert.Contains(string.Empty, cli.GetColumn("entities", "name"));
     }
 
     [Fact]
@@ -40,7 +39,7 @@ public sealed class DomainQueryTests
 
         cli.Enter("query domain --names Tru");
 
-        Assert.Equal(["Trunk"], GetNames(cli));
+        Assert.Equal(["Trunk"], cli.GetColumn("entities", "name"));
     }
 
     [Fact]
@@ -51,7 +50,7 @@ public sealed class DomainQueryTests
 
         cli.Enter("query domain --placed");
 
-        Assert.Equal(["Crown", "Trunk"], GetNames(cli).Order());
+        Assert.Equal(["Crown", "Trunk"], cli.GetColumn("entities", "name").Order());
     }
 
     [Fact]
@@ -72,7 +71,4 @@ public sealed class DomainQueryTests
 
         return cli;
     }
-
-    private static string[] GetNames(CliRun cli) =>
-        [.. (cli.LastResult?["entities"] as JsonArray ?? []).Select(row => (string?)row?["name"] ?? string.Empty)];
 }
