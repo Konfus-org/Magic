@@ -46,6 +46,26 @@ public sealed class ScreenshotCommandTests
     }
 
     [Fact]
+    public void TheSavedScreenshotIsAResultBeforeTheLineAfterItRuns()
+    {
+        List<string> saved = [];
+        using CliRun cli = new(gem =>
+            gem.Update(services =>
+            {
+                EventCoordinator events = services.Get<EventCoordinator>();
+
+                return (in frame) => Save(frame, events, saved);
+            })
+        );
+        cli.Terminal.Enter("screenshot");
+
+        cli.Enter("query stats");
+
+        Assert.Equal(Assert.Single(saved), cli.Terminal.Results[0]);
+        Assert.Equal(2, cli.Terminal.Results.Count);
+    }
+
+    [Fact]
     public void ARunWithNoGpuProviderSaysThatTheScreenshotFailed()
     {
         List<string> failed = [];
@@ -64,6 +84,17 @@ public sealed class ScreenshotCommandTests
         cli.Enter("screenshot");
 
         Assert.EndsWith(".png", Assert.Single(failed), StringComparison.Ordinal);
+    }
+
+    // Stands in for the renderer: it says that it saved each screenshot that the frame asks for. Core gives the
+    // failure of the same request in the same frame, and the command reads what was saved first.
+    private static void Save(in Frame frame, EventCoordinator events, List<string> saved)
+    {
+        foreach (ScreenshotRequested request in frame.Events.Get<ScreenshotRequested>())
+        {
+            saved.Add(request.Path);
+            events.Publish(new ScreenshotSaved(request.Path));
+        }
     }
 
     // Keeps the path of each screenshot that the frame asks for.

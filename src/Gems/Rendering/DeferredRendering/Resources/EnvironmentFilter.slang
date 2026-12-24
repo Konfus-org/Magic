@@ -13,8 +13,8 @@
 //   texture_2d_array with a linear sampler that clamps: in each of the two levels round the wanted level, it clamps
 //   the UV to the centres of the face's edge texels and samples bilinearly, then it blends the two levels.
 // - An output is six faces side by side, each with a border of one texel all round (EnvironmentLight.slang). Each
-// texel, the border's too, filters the light around its own direction, so the border holds the light just past the
-// face's edge and the shading samples across the edges with no seam.
+//   texel, the border's too, filters the light around its own direction, so the border holds the light just past the
+//   face's edge and the shading samples across the edges with no seam.
 // - Without the bluenoise_texture feature, Bevy's sample_noise draws its noise from rand_vec2f, as here. The blue noise
 //   path is not ported, nor the noise_size_bits and the mip_level that the shader does not read.
 // - The constants are rows of a buffer from the heap: the pass header holds the buffer in x and the row in y. A row

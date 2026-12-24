@@ -37,8 +37,8 @@ public static class Json
     private static volatile Dialect _dialect = new(_contexts);
 
     /// <summary>
-    /// The dialect, for .NET's serializer itself: <c>JsonSerializer.Deserialize(json,
-    /// Json.Options.GetTypeInfo(type))</c>.
+    /// The dialect, for .NET's serializer itself:
+    /// <c>JsonSerializer.Deserialize(json, Json.Options.GetTypeInfo(type))</c>.
     /// </summary>
     /// <remarks>
     /// It cannot be changed, and it is a new instance when a gem starts or ends, so get it for each use.

@@ -25,7 +25,7 @@
 // - Magic's materials have no clearcoat and no lightmaps, so environment_map_light_clearcoat, the LIGHTMAP branch and
 //   found_diffuse_indirect are not ported.
 // - The constants are those of the EnvironmentLight record, read from the heap, where Bevy reads its view bindings.
-// environment_map_light does not unpack the roughness and n·v, which it does not use.
+//   environment_map_light does not unpack the roughness and n·v, which it does not use.
 // - Bevy's sample_cube_dir is in the gem that makes the environment and filters it, which alone calls it.
 module "DeferredRendering/EnvironmentLight";
 import Magic.Core.Heap;

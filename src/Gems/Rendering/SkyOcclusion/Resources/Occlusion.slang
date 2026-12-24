@@ -23,9 +23,9 @@
 //   - It keeps the largest tangent, and takes one arc tangent for each direction, where the source takes one each step.
 //   - The arc of each direction is weighted by the surface's normal (below), where the source takes 1 - sin(horizon).
 // - The weight of an arc by the normal is the slice integral of XeGTAO_MainPass, Source/Rendering/Shaders/XeGTAO.hlsli,
-// Intel XeGTAO 1.30, commit a5b1686c7ea37788eeb3576b5be47f7c03db532c, MIT (THIRD-PARTY-NOTICES.md of the SkyOcclusion
-// gem), with the zenith in the place of its view vector. The sum is divided by the same sum with no occluder, so a wall
-// with nothing before it sees all of its sky.
+//   Intel XeGTAO 1.30, commit a5b1686c7ea37788eeb3576b5be47f7c03db532c, MIT (THIRD-PARTY-NOTICES.md of the SkyOcclusion
+//   gem), with the zenith in the place of its view vector. The sum is divided by the same sum with no occluder, so a
+//   wall with nothing before it sees all of its sky.
 // - The thin cover is Magic's own, with no source: a height map holds one height for each texel, so what covers a point
 //   reads as solid down to the ground. A point under a cover takes the cover as a sheet at its height: the sky shows
 //   between the far horizon and the edge of the sheet. A cover that does not end within the reach hides the sky.

@@ -268,7 +268,8 @@ Output resolve(TaaConstants bindings, float2 uv)
         // Uses 5-sample Catmull-Rom filtering (reduces blurriness)
         // Catmull-Rom filtering: https://gist.github.com/TheRealMJP/c83b8c0f46b63f3a88a5986f4fa982b1
         // Ignoring corners: https://www.activision.com/cdn/research/Dynamic_Temporal_Antialiasing_and_Upsampling_in_Call_of_Duty_v4.pdf#page=68
-        // Technically we should renormalize the weights since we're skipping the corners, but it's basically the same result
+        // Technically we should renormalize the weights since we're skipping the corners, but it's basically the same
+        // result
         let history_uv = uv - closest_motion;
         let sample_position = history_uv * texture_size;
         let texel_center = floor(sample_position - 0.5) + 0.5;

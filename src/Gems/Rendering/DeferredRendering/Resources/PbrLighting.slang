@@ -85,7 +85,8 @@ public float getRangeFalloff(float distanceSquare, float inverseRangeSquared)
 }
 
 // Normal distribution function (specular D). Based on
-// https://google.github.io/filament/Filament.md.html#citation-walter07 D_GGX(h,α) = α^2 / { π ((n⋅h)^2 (α2−1) + 1)^2 }
+// https://google.github.io/filament/Filament.md.html#citation-walter07
+// D_GGX(h,α) = α^2 / { π ((n⋅h)^2 (α2−1) + 1)^2 }
 public float D_GGX(float roughness, float NdotH)
 {
     float oneMinusNdotHSquared = 1.0 - NdotH * NdotH;
@@ -371,7 +372,8 @@ public float3 directional_light(GpuDirectionalLight light, LightingInput input, 
 //
 // Integrate one edge of the spherical polygon formed by the LTC-transformed quad.
 // Implements Eq. 11 using a polynomial approximation based on
-// https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf Using the equation as-is produces visible artifacts.
+// https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf
+// Using the equation as-is produces visible artifacts.
 public float ltc_integrate_edge(float3 v1, float3 v2)
 {
     float x = dot(v1, v2);
