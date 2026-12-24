@@ -33,9 +33,6 @@ namespace Magic.ShadowMaps;
 /// </para>
 /// </remarks>
 public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings limits, Assets assets)
-    : IRender<ShadowInputs, CasterViews>,
-        IRender<ShadowDrawInputs, DrawnShadowMaps>,
-        IRenderFrom<SurfaceShadowInputs>
 {
     private readonly CasterDepth _casterDepth = new(assets);
 
@@ -62,7 +59,7 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
     /// The views step: the views of the lights that cast shadows, as Bevy's <c>prepare_lights</c> makes them, after
     /// the views that another gem made, such as the sun's.
     /// </summary>
-    public CasterViews? Render(in RenderFrame frame, RenderGraph graph, in ShadowInputs input)
+    public CasterViews? RenderShadowViews(in RenderFrame frame, RenderGraph graph, in ShadowInputs input)
     {
         while (_views.Count <= frame.View)
         {
@@ -149,7 +146,7 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
     /// <summary>
     /// The draw step: each shadow view's casters into its map, and the constants that the surfaces step reads.
     /// </summary>
-    public DrawnShadowMaps? Render(in RenderFrame frame, RenderGraph graph, in ShadowDrawInputs input)
+    public DrawnShadowMaps? RenderShadowMaps(in RenderFrame frame, RenderGraph graph, in ShadowDrawInputs input)
     {
         ViewShadows shadows = _views[frame.View];
         ReadOnlySpan<GpuLight> lights = input.Lights.List.Span;
@@ -233,7 +230,7 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
     /// The surfaces step: the shadows of the maps, when they are drawn, at each surface of the view, into the image
     /// that the shading reads.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph, in SurfaceShadowInputs input) =>
+    public void RenderShadows(in RenderFrame frame, RenderGraph graph, in SurfaceShadowInputs input) =>
         _surfaceShadows.Draw(frame, graph, input);
 
     // casters with the views that shadows draws in this frame after its own.

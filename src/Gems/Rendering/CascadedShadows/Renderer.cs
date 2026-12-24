@@ -38,9 +38,6 @@ namespace Magic.CascadedShadows;
 /// </para>
 /// </remarks>
 public sealed class Renderer
-    : IRender<CascadeInputs, CasterViews>,
-        IRender<CascadeDrawInputs, DrawnCascades>,
-        IRenderFrom<SunShadowInputs>
 {
     /// <summary>
     /// The cascades of the sun's shadow, as many as Bevy's <c>MAX_CASCADES_PER_LIGHT</c>, which
@@ -167,7 +164,7 @@ public sealed class Renderer
     /// The views step: the cascades of the sun for the view, as the first views that cast shadows. With no sun, or
     /// before the passes that fit them are ready, there are none.
     /// </summary>
-    public CasterViews? Render(in RenderFrame frame, RenderGraph graph, in CascadeInputs input)
+    public CasterViews? RenderCascadeViews(in RenderFrame frame, RenderGraph graph, in CascadeInputs input)
     {
         while (_views.Count <= frame.View)
         {
@@ -203,7 +200,7 @@ public sealed class Renderer
     /// <summary>
     /// The draw step: each cascade's casters into its map, and the constants that the surfaces step reads.
     /// </summary>
-    public DrawnCascades? Render(in RenderFrame frame, RenderGraph graph, in CascadeDrawInputs input)
+    public DrawnCascades? RenderCascades(in RenderFrame frame, RenderGraph graph, in CascadeDrawInputs input)
     {
         ViewCascades cascades = _views[frame.View];
         int count = cascades.FittedCount;
@@ -248,7 +245,7 @@ public sealed class Renderer
     /// The surfaces step: the sun's shadow, when its maps are drawn, at each surface of the view, into the image that
     /// the shading reads.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph, in SunShadowInputs input) =>
+    public void RenderSunShadow(in RenderFrame frame, RenderGraph graph, in SunShadowInputs input) =>
         _sunShadows.Draw(frame, graph, input, _settings.ScreenSpace);
 
     // The resource of each cascade, named as prefix and the index of the cascade.

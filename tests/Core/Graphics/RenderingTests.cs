@@ -128,16 +128,53 @@ public sealed class RenderingTests
     private static ImmutableArray<RenderStep> Steps(object part) =>
         part switch
         {
-            World world => [RenderStep.Into(world, Gem)],
-            Trace trace => [RenderStep.Of(trace, Gem, static inputs => new TraceInput(inputs.Get<View>()))],
+            World world => [RenderStep.Of(world, Gem, (in RenderFrame _, RenderGraph _) => world.Render())],
+            Trace trace =>
+            [
+                RenderStep.Of(
+                    trace,
+                    Gem,
+                    (in RenderFrame _, RenderGraph _, in TraceInput input) => trace.Render(input),
+                    static inputs => new TraceInput(inputs.Get<View>())
+                ),
+            ],
             Shade shade =>
             [
-                RenderStep.From(shade, Gem, static inputs => new ShadeInput(inputs.Get<View>(), inputs.Find<Light>())),
+                RenderStep.Of(
+                    shade,
+                    Gem,
+                    (in RenderFrame _, RenderGraph _, in ShadeInput input) => shade.Render(input),
+                    static inputs => new ShadeInput(inputs.Get<View>(), inputs.Find<Light>())
+                ),
             ],
-            Lost lost => [RenderStep.From(lost, Gem, static inputs => new EggInput(inputs.Get<Light>()))],
-            Overlay overlay => [RenderStep.Of(overlay, Gem)],
-            Egg egg => [RenderStep.Of(egg, Gem, static inputs => new EggInput(inputs.Get<Light>()))],
-            Hen hen => [RenderStep.Of(hen, Gem, static inputs => new HenInput(inputs.Get<View>()))],
+            Lost lost =>
+            [
+                RenderStep.Of(
+                    lost,
+                    Gem,
+                    (in RenderFrame _, RenderGraph _, in EggInput _) => lost.Render(),
+                    static inputs => new EggInput(inputs.Get<Light>())
+                ),
+            ],
+            Overlay overlay => [RenderStep.Of(overlay, Gem, (in RenderFrame _, RenderGraph _) => overlay.Render())],
+            Egg egg =>
+            [
+                RenderStep.Of<EggInput, View>(
+                    egg,
+                    Gem,
+                    static (in RenderFrame _, RenderGraph _, in EggInput input) => new View(input.Light.Id),
+                    static inputs => new EggInput(inputs.Get<Light>())
+                ),
+            ],
+            Hen hen =>
+            [
+                RenderStep.Of<HenInput, Light>(
+                    hen,
+                    Gem,
+                    static (in RenderFrame _, RenderGraph _, in HenInput input) => new Light(input.View.Id),
+                    static inputs => new HenInput(inputs.Get<View>())
+                ),
+            ],
             _ => [],
         };
 
@@ -155,9 +192,9 @@ public sealed class RenderingTests
 
     private sealed class Plain;
 
-    private sealed class World(List<string> calls, View? made) : IRenderInto<View>
+    private sealed class World(List<string> calls, View? made)
     {
-        public View? Render(in RenderFrame frame, RenderGraph graph)
+        public View? Render()
         {
             calls.Add(nameof(World));
 
@@ -165,9 +202,9 @@ public sealed class RenderingTests
         }
     }
 
-    private sealed class Trace(List<string> calls) : IRender<TraceInput, Light>
+    private sealed class Trace(List<string> calls)
     {
-        public Light? Render(in RenderFrame frame, RenderGraph graph, in TraceInput input)
+        public Light? Render(in TraceInput input)
         {
             calls.Add(nameof(Trace));
 
@@ -175,34 +212,28 @@ public sealed class RenderingTests
         }
     }
 
-    private sealed class Shade(List<string> calls) : IRenderFrom<ShadeInput>
+    private sealed class Shade(List<string> calls)
     {
         public ShadeInput? Taken { get; private set; }
 
-        public void Render(in RenderFrame frame, RenderGraph graph, in ShadeInput input)
+        public void Render(in ShadeInput input)
         {
             calls.Add(nameof(Shade));
             Taken = input;
         }
     }
 
-    private sealed class Lost(List<string> calls) : IRenderFrom<EggInput>
+    private sealed class Lost(List<string> calls)
     {
-        public void Render(in RenderFrame frame, RenderGraph graph, in EggInput input) => calls.Add(nameof(Lost));
+        public void Render() => calls.Add(nameof(Lost));
     }
 
-    private sealed class Overlay(List<string> calls) : IRender
+    private sealed class Overlay(List<string> calls)
     {
-        public void Render(in RenderFrame frame, RenderGraph graph) => calls.Add(nameof(Overlay));
+        public void Render() => calls.Add(nameof(Overlay));
     }
 
-    private sealed class Egg : IRender<EggInput, View>
-    {
-        public View? Render(in RenderFrame frame, RenderGraph graph, in EggInput input) => new View(input.Light.Id);
-    }
+    private sealed class Egg;
 
-    private sealed class Hen : IRender<HenInput, Light>
-    {
-        public Light? Render(in RenderFrame frame, RenderGraph graph, in HenInput input) => new Light(input.View.Id);
-    }
+    private sealed class Hen;
 }

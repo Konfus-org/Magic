@@ -26,7 +26,7 @@ namespace Magic.AmbientOcclusion;
 /// in place of the bilateral upscale, and the generation reads the normals of the prepass, so no pass prepares them.
 /// The sample pattern is the same in each frame, so the result does not need a temporal gem.
 /// </remarks>
-public sealed class Renderer : Disposable, IRenderFrom<GBuffer>
+public sealed class Renderer : Disposable
 {
     // The levels of the depth that the generation reads.
     private const int DepthMipLevels = 4;
@@ -108,7 +108,7 @@ public sealed class Renderer : Disposable, IRenderFrom<GBuffer>
     /// Nothing is occluded while its shaders build, or when what it reads or writes is not made. A capture view gets no
     /// occlusion: its faces show only in reflections, where the occlusion is too small to see.
     /// </remarks>
-    public void Render(in RenderFrame frame, RenderGraph graph, in GBuffer gbuffer)
+    public void RenderOcclusion(in RenderFrame frame, RenderGraph graph, in GBuffer gbuffer)
     {
         if (
             gbuffer.View.CaptureOf is not null

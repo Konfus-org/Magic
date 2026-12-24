@@ -30,7 +30,7 @@ namespace Magic.DeferredRendering.Culling;
 /// the view (<see cref="CasterViews.Frustums"/>, <see cref="AuxiliaryViews.Frustums"/>). Render thread.
 /// </para>
 /// </remarks>
-public sealed class Renderer : IRender<CullInputs, DrawLists>
+public sealed class Renderer
 {
     // Threads in a group of the culling passes, as the shaders' numthreads.
     private const int CullGroupSize = 64;
@@ -98,7 +98,7 @@ public sealed class Renderer : IRender<CullInputs, DrawLists>
     /// <summary>
     /// Culls the instances of one view, and of each view of its lights, into the lists of draws.
     /// </summary>
-    public DrawLists? Render(in RenderFrame frame, RenderGraph graph, in CullInputs input)
+    public DrawLists? RenderDrawLists(in RenderFrame frame, RenderGraph graph, in CullInputs input)
     {
         if (
             !graph.IsReady(

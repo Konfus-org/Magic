@@ -133,11 +133,7 @@ internal static class Registration
             .Settings(Contracts.Default.OutputSettings, "Rendering.Output")
             .Settings(Contracts.Default.TextureSettings, "Rendering.Textures")
             .Settings(static services => services.Get<DebugViews>(), Contracts.Default.DebugViews, "DebugViews")
-            .Settings<IWorldSettings>(
-                static services => services.Get<World>(),
-                Contracts.Default.IWorldSettings,
-                "World"
-            );
+            .Settings(static services => services.Get<World>(), Contracts.Default.IWorldSettings, "World");
 
     private static void RegisterRendering(GemDescription gem) =>
         gem.Provides(static services =>
@@ -192,17 +188,20 @@ internal static class Registration
             ))
             // The world goes to the render thread after the late hooks of the gems, which are made before this one.
             .LateUpdate(static services => services.Get<Rendering>().Publish)
-            .Render<Rendering>()
-            .Render<Rendering, GpuWorld>()
-            .Render<Rendering, ViewsInputs, RenderViews>(static inputs =>
-                new(inputs.Get<GpuWorld>(), inputs.Find<CaptureViews>())
+            .Render<Rendering>(static part => part.RenderEnd)
+            .Render<Rendering, GpuWorld>(static part => part.RenderWorld)
+            .Render<Rendering, ViewsInputs, RenderViews>(
+                static part => part.RenderViewList,
+                static inputs => new(inputs.Get<GpuWorld>(), inputs.Find<CaptureViews>())
             )
-            .Render<Rendering, ViewInputs, RenderView>(static inputs =>
-                new(inputs.Get<RenderViews>(), inputs.Get<GpuWorld>(), inputs.Find<TemporalJitter>())
+            .Render<Rendering, ViewInputs, RenderView>(
+                static part => part.RenderViewDepth,
+                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<GpuWorld>(), inputs.Find<TemporalJitter>())
             )
-            .Render<Rendering, GpuWorld>(static inputs => inputs.Get<GpuWorld>())
-            .Render<Rendering, ShowInputs>(static inputs =>
-                new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
+            .Render<Rendering, GpuWorld>(static part => part.RenderStart)
+            .Render<Rendering, ShowInputs>(
+                static part => part.RenderShow,
+                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
             )
             .DebugView(static services => services.Get<Rendering>().DepthView)
             .Command(static services => services.Get<Resources>().Create());

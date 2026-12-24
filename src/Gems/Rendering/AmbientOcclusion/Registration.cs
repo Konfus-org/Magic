@@ -9,5 +9,5 @@ public static class Registration
 {
     public static void Register(GemDescription gem) =>
         gem.Provides(static services => new Renderer(services.Get<Assets>(), services.Get<DebugViews>()))
-            .Render<Renderer, GBuffer>();
+            .Render<Renderer, GBuffer>(static part => part.RenderOcclusion);
 }

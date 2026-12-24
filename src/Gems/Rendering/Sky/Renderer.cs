@@ -39,7 +39,7 @@ namespace Magic.Sky;
 /// has no disc, as the directional light gives that light.
 /// </para>
 /// </remarks>
-public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<SkyDrawInputs>
+public sealed class Renderer
 {
     // What a frame lacks when the sky's material does not load or is not a sky: the line of the failure banner.
     private const string NotDrawn = "The sky is not drawn";
@@ -105,13 +105,13 @@ public sealed class Renderer : IRender<GpuWorld, EnvironmentLight>, IRenderFrom<
     /// The sky's light, or none without a sky, while its material or a shader loads, or when what it writes is not
     /// made.
     /// </returns>
-    public EnvironmentLight? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world) =>
+    public EnvironmentLight? RenderSkyLight(in RenderFrame frame, RenderGraph graph, in GpuWorld world) =>
         TryCreateConstants(frame, world, out SkyConstants constants) ? _light.Render(frame, graph, constants) : null;
 
     /// <summary>
     /// The draw step: the sky over the view's lit picture, where the prepass found no surface.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph, in SkyDrawInputs input)
+    public void RenderSky(in RenderFrame frame, RenderGraph graph, in SkyDrawInputs input)
     {
         if (!graph.IsReady(frame, _shaders.Vertex, _shaders.Pixel))
             return;

@@ -22,7 +22,7 @@ namespace Magic.TemporalAntiAliasing;
 /// <see cref="MaxUpscaling"/> times on each axis, and the output upscales the rest. It writes the view's history, and
 /// reads the history that the frame before wrote, which the render graph keeps. Render thread.
 /// </remarks>
-public sealed class Renderer(Assets assets) : IRender<JitterInputs, TemporalJitter>, IRender<TaaInputs, Picture>
+public sealed class Renderer(Assets assets)
 {
     // Bevy's MipBias default, which a camera with temporal anti-aliasing requires.
     private const float MipBias = -1;
@@ -40,7 +40,7 @@ public sealed class Renderer(Assets assets) : IRender<JitterInputs, TemporalJitt
     /// <remarks>
     /// Bevy's offset moves the picture right and down for a positive offset, as Magic's views apply it.
     /// </remarks>
-    public TemporalJitter? Render(in RenderFrame frame, RenderGraph graph, in JitterInputs input)
+    public static TemporalJitter? RenderJitter(in RenderFrame frame, RenderGraph _, in JitterInputs input)
     {
         // Hard pixels: no jitter, and the resolve step leaves the picture.
         if (input.Views.Filter == UpscalingFilter.Nearest)
@@ -58,7 +58,7 @@ public sealed class Renderer(Assets assets) : IRender<JitterInputs, TemporalJitt
     /// The resolved picture, or none while the shader builds, when it failed, or when what the pass reads or writes is
     /// not made. Then the steps that take it use the lit picture.
     /// </returns>
-    public Picture? Render(in RenderFrame frame, RenderGraph graph, in TaaInputs input)
+    public Picture? RenderResolve(in RenderFrame frame, RenderGraph graph, in TaaInputs input)
     {
         // A capture view has no jitter, and the gem that asked for it keeps its picture as it is.
         if (

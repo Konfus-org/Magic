@@ -17,5 +17,8 @@ public static class Registration
     public static void Register(GemDescription gem) =>
         gem.Provides(static services => new Link(services.Get<App>(), services.Get<ITerminal>()).Start())
             .Provides(static services => new Frames(services.Get<App>()))
-            .Render<Frames, FrameInput>(static inputs => new(inputs.Get<RenderView>(), inputs.Get<Picture>()));
+            .Render<Frames, FrameInput>(
+                static part => part.SendFrame,
+                static inputs => new(inputs.Get<RenderView>(), inputs.Get<Picture>())
+            );
 }

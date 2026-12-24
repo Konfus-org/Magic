@@ -30,7 +30,7 @@ namespace Magic.SkyOcclusion;
 /// depths ran: a frame can leave one out, such as while its pipeline builds, and the map is then drawn again in the
 /// next frame. The talk gives no numbers, so they are Magic's, in <see cref="SkyOcclusionSettings"/>.
 /// </remarks>
-public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, IRenderFrom<SkyOcclusionInputs>
+public sealed class Renderer
 {
     // The strips of rows that a move of an instance bakes the horizons in, and how many of them each frame bakes. The
     // bake is the dearest pass of a redraw, so a move that redraws the map each frame spends 1/4 of it each frame.
@@ -98,7 +98,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     /// The views step: the view from above, centred on the camera at whole texels so that the map does not swim as the
     /// camera moves. With no view when the map keeps what it drew.
     /// </summary>
-    public AuxiliaryViews? Render(in RenderFrame frame, RenderGraph graph, in SkyOcclusionViewInputs input)
+    public AuxiliaryViews? RenderTopView(in RenderFrame frame, RenderGraph graph, in SkyOcclusionViewInputs input)
     {
         // A capture view stands at its camera and reads the camera's map (the draw step).
         if (input.View.CaptureOf is not null)
@@ -167,7 +167,7 @@ public sealed class Renderer : IRender<SkyOcclusionViewInputs, AuxiliaryViews>, 
     /// surface of the view sees, in the image that the shading reads. A capture view draws no map: it reads the map of
     /// its camera's view, which drew before it.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph, in SkyOcclusionInputs input)
+    public void RenderOcclusion(in RenderFrame frame, RenderGraph graph, in SkyOcclusionInputs input)
     {
         DrawShaders depthShaders = GetShaders(default);
         int? owner = input.GBuffer.View.CaptureOf;

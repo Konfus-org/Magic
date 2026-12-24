@@ -25,5 +25,5 @@ public static class Registration
             .Update(static services => services.Get<DebugUI>().BeginFrame)
             .LateUpdate(static services => services.Get<DebugUI>().EndFrame)
             .LateUpdate(static services => services.Get<Renderer>().Publish)
-            .Render<Renderer>();
+            .Render<Renderer>(static part => part.RenderUI);
 }

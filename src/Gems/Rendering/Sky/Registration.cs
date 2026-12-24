@@ -12,6 +12,9 @@ public static class Registration
         gem.Provides(static services => new SkyState(services.Get<IEcs>()))
             .Settings(static services => services.Get<SkyState>(), Contracts.Default.SkyState, "Sky")
             .Provides(static services => new Renderer(services.Get<Assets>()))
-            .Render<Renderer, GpuWorld, EnvironmentLight>()
-            .Render<Renderer, SkyDrawInputs>(static inputs => new(inputs.Get<GBuffer>(), inputs.Get<GpuWorld>()));
+            .Render<Renderer, GpuWorld, EnvironmentLight>(static part => part.RenderSkyLight)
+            .Render<Renderer, SkyDrawInputs>(
+                static part => part.RenderSky,
+                static inputs => new(inputs.Get<GBuffer>(), inputs.Get<GpuWorld>())
+            );
 }

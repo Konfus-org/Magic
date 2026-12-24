@@ -27,7 +27,7 @@ namespace Magic.Impostors;
 /// on screen for the texels of a view of the atlas. The bake uses the material of the mesh's first instance, so the
 /// impostor of a mesh that two materials draw shows that one material.
 /// </remarks>
-public sealed class Renderer(Assets assets) : IRender<GpuWorld, MeshProxies>, IRenderFrom<ImpostorDrawInputs>
+public sealed class Renderer(Assets assets)
 {
     // The views across the grid. impostor_baker.gd's default frames_root_number is 16. The camera reads one view, and
     // a light's map the view nearest the light, so 8 views give each view twice the texels in the same atlas.
@@ -118,7 +118,7 @@ public sealed class Renderer(Assets assets) : IRender<GpuWorld, MeshProxies>, IR
     /// <summary>
     /// Bakes the atlases of one mesh that needs them, and gives the table and the draw shaders. Runs once a frame.
     /// </summary>
-    public MeshProxies? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public MeshProxies? RenderAtlases(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         int meshCount = world.MeshList.Length;
 
@@ -235,7 +235,7 @@ public sealed class Renderer(Assets assets) : IRender<GpuWorld, MeshProxies>, IR
     /// The G-buffer step: draws the impostor quads of each view into its G-buffer, after the renderer's batches of the
     /// same list, early then late, so that the late culling sees the early ones.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph, in ImpostorDrawInputs input)
+    public void RenderImpostors(in RenderFrame frame, RenderGraph graph, in ImpostorDrawInputs input)
     {
         GBuffer gbuffer = input.GBuffer;
         GpuWorld world = input.World;

@@ -36,7 +36,7 @@ namespace Magic.LevelsOfDetail;
 /// The step runs on the render thread, once a frame.
 /// </para>
 /// </remarks>
-public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGeometry
+public sealed class Renderer : Disposable, IExtraGeometry
 {
     private const int MinRowBytes = 1 << 20;
 
@@ -81,7 +81,7 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
         });
     }
 
-    public MeshLods? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public MeshLods? RenderLods(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         TakeLoaded();
         ReadOnlySpan<WorldMesh> meshes = world.MeshList.Span;

@@ -21,15 +21,18 @@ public static class Registration
                 SurfaceDebugView.EnvironmentVisibility,
                 OutputMode.RawValue
             ))
-            .Render<Renderer, SkyOcclusionViewInputs, AuxiliaryViews>(static inputs =>
-                new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>())
+            .Render<Renderer, SkyOcclusionViewInputs, AuxiliaryViews>(
+                static part => part.RenderTopView,
+                static inputs => new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>())
             )
-            .Render<Renderer, SkyOcclusionInputs>(static inputs =>
-                new(
-                    inputs.Get<GBuffer>(),
-                    inputs.Get<GpuWorld>(),
-                    inputs.Get<AuxiliaryViews>(),
-                    inputs.Get<DrawLists>()
-                )
+            .Render<Renderer, SkyOcclusionInputs>(
+                static part => part.RenderOcclusion,
+                static inputs =>
+                    new(
+                        inputs.Get<GBuffer>(),
+                        inputs.Get<GpuWorld>(),
+                        inputs.Get<AuxiliaryViews>(),
+                        inputs.Get<DrawLists>()
+                    )
             );
 }

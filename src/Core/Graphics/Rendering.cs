@@ -32,15 +32,7 @@ namespace Magic.Graphics;
 /// <remarks>
 /// <c>Gems.Render</c> schedules these steps with the gems' steps on the render thread; they record into the shared graph.
 /// </remarks>
-internal sealed class Rendering
-    : Disposable,
-        IRenderInto<GpuWorld>,
-        IRender<ViewsInputs, RenderViews>,
-        IRender<ViewInputs, RenderView>,
-        IRenderFrom<GpuWorld>,
-        IRenderFrom<ShowInputs>,
-        IRender,
-        IHookIntoDomainLoading
+internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 {
     private const int SettleFrames = 30;
 
@@ -185,7 +177,7 @@ internal sealed class Rendering
     /// </summary>
     internal DebugView DepthView { get; } = new("Output", "Depth", "The distance to the nearest surface.");
 
-    public GpuWorld? Render(in RenderFrame frame, RenderGraph graph)
+    public GpuWorld? RenderWorld(in RenderFrame frame, RenderGraph graph)
     {
         if (_worldFrames.TakeNewest() is not { } worldFrame)
             return null;
@@ -239,7 +231,7 @@ internal sealed class Rendering
     /// <summary>
     /// The start of the frame: takes the screenshots and the cover, and fills the window with black.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public void RenderStart(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         _sun = world.Sun;
         while (_asked.Reader.TryRead(out string? path))
@@ -274,6 +266,156 @@ internal sealed class Rendering
         _worldFrames.Back.Fill(_world, _loadCover.Opacity);
         _worldFrames.Publish();
         _publisher.Publish(_world);
+    }
+
+    /// <summary>
+    /// The views of this frame, as the views step found them.
+    /// </summary>
+    internal RenderViews? RenderViewList(in RenderFrame frame, RenderGraph graph, in ViewsInputs input) =>
+        MakeViews(input);
+
+    /// <summary>
+    /// The view step: the depth and the row of one view.
+    /// </summary>
+    internal RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph graph, in ViewInputs input) =>
+        MakeView(frame, input);
+
+    /// <summary>
+    /// The show: what the view shows, into its render texture, or into its output texture and from there into its part
+    /// of the window. It shows the display picture when a gem made one, else the picture in HDR, clamped. The debug
+    /// view of the depth shows the view's depth.
+    /// </summary>
+    internal void RenderShow(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
+    {
+        RenderView view = input.View;
+        // The gem that asked for a capture view takes its picture: nothing shows it.
+        if (view.CaptureOf is not null)
+            return;
+
+        // The light of the picture before the post effects, which an HDR screenshot saves.
+        GpuTexture light = input.Picture.Hdr;
+        (GpuTexture picture, OutputMode mode) = input.Picture switch
+        {
+            _ when frame.DebugView == DepthView => (view.Depth, OutputMode.Depth),
+            { Display: { } display } => (display, input.Picture.Mode),
+            _ => (light, OutputMode.Clamped),
+        };
+        // The output lives in the frame: the window and the screenshots of this frame take it.
+        GpuTexture into = view.RenderTexture;
+        if (into.IsNone)
+        {
+            into = _gpu.GetTransientTexture(
+                frame,
+                new TextureDescription(
+                    Resources.Textures.Output,
+                    view.OutputSize.Width,
+                    view.OutputSize.Height,
+                    GpuFormat.R8G8B8A8Srgb,
+                    TextureUsages.ColorTarget | TextureUsages.Sampled | TextureUsages.CopySource
+                )
+            );
+        }
+
+        // A debug view shows its values as they are.
+        bool isStyled = mode is OutputMode.Display or OutputMode.Clamped && frame.DebugView is null;
+        OutputConstants row = new()
+        {
+            Source = picture.Id,
+            Sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp).Id,
+            Mode = (uint)mode,
+            Near = view.Matrices.Near,
+            ColorBits = isStyled ? (uint)_outputSettings.ColorBits : 8,
+            IsDithered = isStyled && _outputSettings.Dithering ? 1u : 0u,
+        };
+        if (isStyled)
+        {
+            ImmutableArray<Vector4> colors = _outputSettings.Encoded;
+            row.PaletteCount = (uint)colors.Length;
+            row.PaletteStep = _outputSettings.EncodedStep;
+            for (int i = 0; i < colors.Length; i++)
+            {
+                row.Palette[i] = colors[i];
+            }
+        }
+
+        GpuBuffer constants = _gpu.GetConstants(frame, Resources.Constants.OutputConstants, row);
+        if (frame.LacksResource)
+            return;
+
+        graph
+            .Draw(
+                "Output",
+                _output,
+                new GpuRenderTargets
+                {
+                    Color = new GpuTarget { Texture = into, Load = TargetLoad.Discard },
+                },
+                new GpuConstants(constants.Id),
+                RenderStage.Output
+            )
+            .Reads(picture, constants)
+            .DrawTriangle(new Rectangle(Point.Empty, view.OutputSize));
+        if (view.RenderTexture.IsNone)
+        {
+            _windowViews.Add((light, into, view.Section));
+            _windowSize = input.Views.Window;
+            _exposure = view.Exposure;
+            if (!_window.IsNone)
+            {
+                TextureDescription window = _gpu.GetDescription(_window);
+                graph.Blit(
+                    into,
+                    _window,
+                    FitInWindow(view.Section, _windowSize, new Size(window.Width, window.Height)),
+                    input.Views.Filter == UpscalingFilter.Nearest ? TextureFilter.Nearest : TextureFilter.Linear,
+                    RenderStage.Output
+                );
+            }
+        }
+    }
+
+    /// <summary>
+    /// The end of the frame: the screenshots, the cover of a load and the frame's failures, over the window.
+    /// </summary>
+    internal void RenderEnd(in RenderFrame frame, RenderGraph graph)
+    {
+        SaveScreenshots(frame, graph);
+
+        // The pictures of this frame may be transient textures, which no later frame can read, also when a later
+        // frame does not prepare.
+        _windowViews.Clear();
+        if (!_window.IsNone && _coverOpacity > 0)
+        {
+            // The cover is an off-white while the light that lights the world is a sun or a light alone above the
+            // horizon, and black under a moon or at night.
+            bool isDay =
+                _sun is not { } light || (light.Mode != DirectionalLightMode.Moon && light.Illuminance != Vector3.Zero);
+            Vector3 color = isDay ? new Vector3(0.93f, 0.92f, 0.9f) : Vector3.Zero;
+            GpuBuffer cover = _gpu.GetConstants(
+                frame,
+                Resources.Constants.Cover,
+                new Vector4(color * _coverOpacity, _coverOpacity)
+            );
+            TextureDescription window = _gpu.GetDescription(_window);
+            if (!frame.LacksResource)
+            {
+                graph
+                    .Draw(
+                        "Cover",
+                        _cover with
+                        {
+                            Blend = BlendMode.Alpha,
+                        },
+                        new GpuRenderTargets { Color = new GpuTarget { Texture = _window } },
+                        new GpuConstants(cover.Id),
+                        RenderStage.Cover
+                    )
+                    .Reads(cover)
+                    .DrawTriangle(new Rectangle(0, 0, window.Width, window.Height));
+            }
+        }
+
+        _banner.Record(graph, frame);
     }
 
     // The items of list in array, which grows to hold them, so a frame allocates
@@ -472,15 +614,6 @@ internal sealed class Rendering
         return true;
     }
 
-    /// <summary>
-    /// The views of this frame, as the views step found them.
-    /// </summary>
-    RenderViews? IRender<ViewsInputs, RenderViews>.Render(
-        in RenderFrame frame,
-        RenderGraph graph,
-        in ViewsInputs input
-    ) => MakeViews(input);
-
     private RenderViews? MakeViews(in ViewsInputs input)
     {
         (Size window, float renderScale) = GetPictureSize(_upscaling);
@@ -492,12 +625,6 @@ internal sealed class Rendering
 
         return new RenderViews(_views.Count, window, renderScale, _upscaling.Filter);
     }
-
-    /// <summary>
-    /// The view step: the depth and the row of one view.
-    /// </summary>
-    RenderView? IRender<ViewInputs, RenderView>.Render(in RenderFrame frame, RenderGraph graph, in ViewInputs input) =>
-        MakeView(frame, input);
 
     private RenderView? MakeView(in RenderFrame frame, in ViewInputs input)
     {
@@ -705,149 +832,6 @@ internal sealed class Rendering
             _histories[i] = default;
             _gpu.Flush(i);
         }
-    }
-
-    /// <summary>
-    /// The show: what the view shows, into its render texture, or into its output texture and from there into its part
-    /// of the window. It shows the display picture when a gem made one, else the picture in HDR, clamped. The debug
-    /// view of the depth shows the view's depth.
-    /// </summary>
-    void IRenderFrom<ShowInputs>.Render(in RenderFrame frame, RenderGraph graph, in ShowInputs input) =>
-        RenderShow(frame, graph, input);
-
-    private void RenderShow(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
-    {
-        RenderView view = input.View;
-        // The gem that asked for a capture view takes its picture: nothing shows it.
-        if (view.CaptureOf is not null)
-            return;
-
-        // The light of the picture before the post effects, which an HDR screenshot saves.
-        GpuTexture light = input.Picture.Hdr;
-        (GpuTexture picture, OutputMode mode) = input.Picture switch
-        {
-            _ when frame.DebugView == DepthView => (view.Depth, OutputMode.Depth),
-            { Display: { } display } => (display, input.Picture.Mode),
-            _ => (light, OutputMode.Clamped),
-        };
-        // The output lives in the frame: the window and the screenshots of this frame take it.
-        GpuTexture into = view.RenderTexture;
-        if (into.IsNone)
-        {
-            into = _gpu.GetTransientTexture(
-                frame,
-                new TextureDescription(
-                    Resources.Textures.Output,
-                    view.OutputSize.Width,
-                    view.OutputSize.Height,
-                    GpuFormat.R8G8B8A8Srgb,
-                    TextureUsages.ColorTarget | TextureUsages.Sampled | TextureUsages.CopySource
-                )
-            );
-        }
-
-        // A debug view shows its values as they are.
-        bool isStyled = mode is OutputMode.Display or OutputMode.Clamped && frame.DebugView is null;
-        OutputConstants row = new()
-        {
-            Source = picture.Id,
-            Sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp).Id,
-            Mode = (uint)mode,
-            Near = view.Matrices.Near,
-            ColorBits = isStyled ? (uint)_outputSettings.ColorBits : 8,
-            IsDithered = isStyled && _outputSettings.Dithering ? 1u : 0u,
-        };
-        if (isStyled)
-        {
-            ImmutableArray<Vector4> colors = _outputSettings.Encoded;
-            row.PaletteCount = (uint)colors.Length;
-            row.PaletteStep = _outputSettings.EncodedStep;
-            for (int i = 0; i < colors.Length; i++)
-            {
-                row.Palette[i] = colors[i];
-            }
-        }
-
-        GpuBuffer constants = _gpu.GetConstants(frame, Resources.Constants.OutputConstants, row);
-        if (frame.LacksResource)
-            return;
-
-        graph
-            .Draw(
-                "Output",
-                _output,
-                new GpuRenderTargets
-                {
-                    Color = new GpuTarget { Texture = into, Load = TargetLoad.Discard },
-                },
-                new GpuConstants(constants.Id),
-                RenderStage.Output
-            )
-            .Reads(picture, constants)
-            .DrawTriangle(new Rectangle(Point.Empty, view.OutputSize));
-        if (view.RenderTexture.IsNone)
-        {
-            _windowViews.Add((light, into, view.Section));
-            _windowSize = input.Views.Window;
-            _exposure = view.Exposure;
-            if (!_window.IsNone)
-            {
-                TextureDescription window = _gpu.GetDescription(_window);
-                graph.Blit(
-                    into,
-                    _window,
-                    FitInWindow(view.Section, _windowSize, new Size(window.Width, window.Height)),
-                    input.Views.Filter == UpscalingFilter.Nearest ? TextureFilter.Nearest : TextureFilter.Linear,
-                    RenderStage.Output
-                );
-            }
-        }
-    }
-
-    /// <summary>
-    /// The end of the frame: the screenshots, the cover of a load and the frame's failures, over the window.
-    /// </summary>
-    void IRender.Render(in RenderFrame frame, RenderGraph graph) => RenderEnd(frame, graph);
-
-    private void RenderEnd(in RenderFrame frame, RenderGraph graph)
-    {
-        SaveScreenshots(frame, graph);
-
-        // The pictures of this frame may be transient textures, which no later frame can read, also when a later
-        // frame does not prepare.
-        _windowViews.Clear();
-        if (!_window.IsNone && _coverOpacity > 0)
-        {
-            // The cover is an off-white while the light that lights the world is a sun or a light alone above the
-            // horizon, and black under a moon or at night.
-            bool isDay =
-                _sun is not { } light || (light.Mode != DirectionalLightMode.Moon && light.Illuminance != Vector3.Zero);
-            Vector3 color = isDay ? new Vector3(0.93f, 0.92f, 0.9f) : Vector3.Zero;
-            GpuBuffer cover = _gpu.GetConstants(
-                frame,
-                Resources.Constants.Cover,
-                new Vector4(color * _coverOpacity, _coverOpacity)
-            );
-            TextureDescription window = _gpu.GetDescription(_window);
-            if (!frame.LacksResource)
-            {
-                graph
-                    .Draw(
-                        "Cover",
-                        _cover with
-                        {
-                            Blend = BlendMode.Alpha,
-                        },
-                        new GpuRenderTargets { Color = new GpuTarget { Texture = _window } },
-                        new GpuConstants(cover.Id),
-                        RenderStage.Cover
-                    )
-                    .Reads(cover)
-                    .DrawTriangle(new Rectangle(0, 0, window.Width, window.Height));
-            }
-        }
-
-        _banner.Record(graph, frame);
     }
 
     // Copies the window for each screenshot asked for, and writes it once the GPU is done. An HDR screenshot, and one

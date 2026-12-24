@@ -20,11 +20,11 @@ namespace Magic.ImGuiDebugUI;
 /// Draws the debug UI over the window's image, in the overlay layer, so it shows over whatever drew the world.
 /// </summary>
 /// <remarks>
-/// <see cref="Publish"/> copies each frame that ImGui ended on the game thread. <see cref="Render"/> draws the newest
+/// <see cref="Publish"/> copies each frame that ImGui ended on the game thread. <see cref="RenderUI"/> draws the newest
 /// copy on the render thread, the same one again until a newer one comes. It asks the GPU provider for ImGui's
 /// textures every frame while the UI holds them.
 /// </remarks>
-public sealed class Renderer : IRender
+public sealed class Renderer
 {
     private const int MinBufferBytes = 16 * 1024;
 
@@ -60,7 +60,7 @@ public sealed class Renderer : IRender
     /// Takes in the texture changes up to the newest frame that ImGui ended, then draws that frame over the window's
     /// image, each draw clipped to its rectangle. Draws nothing while there is no window or nothing to draw.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph)
+    public void RenderUI(in RenderFrame frame, RenderGraph graph)
     {
         if (_frames.TakeNewest() is not { } ui)
             return;

@@ -39,9 +39,6 @@ namespace Magic.ProbeReflections;
 /// </para>
 /// </remarks>
 public sealed class Renderer(Assets assets, IEcs ecs)
-    : IRender<GpuWorld, CaptureViews>,
-        IRender<ProbeFaceInputs, Picture>,
-        IRender<RenderView, ReflectionProbes>
 {
     /// <summary>
     /// The debug view of the probes: the six faces of the cube of the nearest probe that the view sees.
@@ -130,7 +127,7 @@ public sealed class Renderer(Assets assets, IEcs ecs)
     /// The capture step: keeps the cube of each probe, and asks for the face that this frame draws.
     /// </summary>
     /// <returns>The capture view of the face, or none while no probe in view draws its cube.</returns>
-    public CaptureViews? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public CaptureViews? RenderCaptures(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         _frame++;
         _probes = _published.TakeNewest();
@@ -184,7 +181,7 @@ public sealed class Renderer(Assets assets, IEcs ecs)
     /// view.
     /// </summary>
     /// <returns>The debug view's picture while it shows on a camera's view; else none, and the picture stays.</returns>
-    public Picture? Render(in RenderFrame frame, RenderGraph graph, in ProbeFaceInputs input)
+    public Picture? RenderFace(in RenderFrame frame, RenderGraph graph, in ProbeFaceInputs input)
     {
         RenderView view = input.View;
         if (view.CaptureOf is null)
@@ -231,7 +228,7 @@ public sealed class Renderer(Assets assets, IEcs ecs)
     /// The light step: the probes that the view sees, with their light, and the filter of a probe whose cube is new.
     /// </summary>
     /// <returns>The probes, or none for a capture view and while the view sees no probe with light.</returns>
-    public ReflectionProbes? Render(in RenderFrame frame, RenderGraph graph, in RenderView view)
+    public ReflectionProbes? RenderProbes(in RenderFrame frame, RenderGraph graph, in RenderView view)
     {
         // A capture view takes the room light fill, so a probe does not reflect itself.
         if (view.CaptureOf is not null)

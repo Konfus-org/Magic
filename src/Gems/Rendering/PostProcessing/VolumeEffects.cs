@@ -45,9 +45,6 @@ namespace Magic.PostProcessing;
 /// </para>
 /// </remarks>
 public sealed class VolumeEffects
-    : IRenderFrom<GpuWorld>,
-        IRender<RenderView, CameraView>,
-        IRenderFrom<VolumesViewInputs>
 {
     // The most volumes of one point effect that apply in a view. Each pixel that reads the effect tests each of
     // them, so more cost each pixel. A view that sees more keeps those of the highest priority, which apply over the
@@ -100,7 +97,7 @@ public sealed class VolumeEffects
     /// The world step: takes the rows of the frame from Core's world on the GPU. An effect whose material still loads,
     /// or whose contracts the compiler has not told yet, has none yet.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public void RenderWorld(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         _cameraRows.Clear();
         _pointRows.Clear();
@@ -159,7 +156,7 @@ public sealed class VolumeEffects
     /// The view step: one of Core's views, with the pixel effects and the camera effects that hold at its camera, and
     /// the point effects that it sees.
     /// </summary>
-    public CameraView? Render(in RenderFrame frame, RenderGraph graph, in RenderView view)
+    public CameraView? RenderCameraView(in RenderFrame frame, RenderGraph graph, in RenderView view)
     {
         while (_cameraEffects.Count <= view.Index)
         {
@@ -283,7 +280,7 @@ public sealed class VolumeEffects
     /// <summary>
     /// The surfaces step: writes the images of each of the gem's point effects that the view sees.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph, in VolumesViewInputs input)
+    public void RenderVolumes(in RenderFrame frame, RenderGraph graph, in VolumesViewInputs input)
     {
         RenderView view = input.GBuffer.View;
         ViewPointEffects effects = input.Camera.PointEffects;

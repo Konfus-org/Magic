@@ -32,7 +32,7 @@ namespace Magic.PostProcessing;
 /// The exposure of each view lasts across frames, and starts again when the view resets. Render thread.
 /// </para>
 /// </remarks>
-public sealed class Renderer : Disposable, IRender<PostInputs, Picture>
+public sealed class Renderer : Disposable
 {
     private const string LutPath = "PostProcessing/Luts/AgX-default_contrast.ktx2";
 
@@ -119,7 +119,7 @@ public sealed class Renderer : Disposable, IRender<PostInputs, Picture>
         Track(_meter);
     }
 
-    public Picture? Render(in RenderFrame frame, RenderGraph graph, in PostInputs input)
+    public Picture? RenderEffects(in RenderFrame frame, RenderGraph graph, in PostInputs input)
     {
         // Until the LUT and the shaders are ready, Core's output shows the lit picture. A capture view keeps its light,
         // which the gem that asked for it reads.

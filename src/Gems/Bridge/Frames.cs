@@ -28,7 +28,7 @@ public readonly record struct FrameInput(RenderView View, Picture Picture);
 /// It sends the first view of the window in a frame. While a frame is on its way, it skips the frames after it, so
 /// the render loop never waits for the owner.
 /// </remarks>
-internal sealed class Frames(App app) : Disposable, IRenderFrom<FrameInput>
+internal sealed class Frames(App app) : Disposable
 {
     private const int HeaderBytes = 8;
 
@@ -39,7 +39,7 @@ internal sealed class Frames(App app) : Disposable, IRenderFrom<FrameInput>
     private uint? _lastFrame;
     private byte[] _message = [];
 
-    public void Render(in RenderFrame frame, RenderGraph graph, in FrameInput input)
+    public void SendFrame(in RenderFrame frame, RenderGraph graph, in FrameInput input)
     {
         // A capture view, such as a face of a probe, or a view into a render texture, is not the window.
         RenderView view = input.View;
