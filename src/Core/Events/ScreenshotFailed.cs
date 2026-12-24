@@ -5,8 +5,9 @@ namespace Magic.Events;
 /// <paramref name="Path"/>, and why.
 /// </summary>
 /// <remarks>
-/// Each request ends with this event or with a <see cref="ScreenshotSaved"/>, so a part that waits for the file can
-/// stop its wait.
+/// The causes are a run with no GPU provider, and a picture that could not be read back or written. A frame that has
+/// no picture of the window gives no failure: the renderer tries again in each later frame. So a part that waits
+/// for the file of a renderer that draws nothing waits until its own limit or the end of the run.
 /// </remarks>
 public record struct ScreenshotFailed(string Path, string Error) : IEvent
 {

@@ -854,22 +854,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         string path = _screenshots[0];
         _screenshots.RemoveAt(0);
         bool isHdr = path.EndsWith(".pfm", StringComparison.OrdinalIgnoreCase);
-        bool isComposed = isHdr || _window.IsNone;
-
-        // A frame with no picture of the window and a failure, such as a step that lacks an input or threw, has nothing
-        // to save, and the failure can last. With no failure, the picture is only late, as while its shaders are
-        // built, so a later frame tries again.
-        if (isComposed && _windowViews.Count == 0 && !frame.Failures.IsEmpty)
-        {
-            FailScreenshot(
-                path,
-                $"the frame has no picture of the window, because this failed: {frame.Failures[0].What}"
-            );
-
-            return;
-        }
-
-        GpuTexture shot = isComposed ? ComposeWindow(frame, graph, isHdr) : _window;
+        GpuTexture shot = isHdr || _window.IsNone ? ComposeWindow(frame, graph, isHdr) : _window;
         if (shot.IsNone)
         {
             _screenshots.Add(path);

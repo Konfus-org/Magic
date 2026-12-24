@@ -14,6 +14,7 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// The command ends when the renderer wrote the file or gave it up. So the line after it, such as <c>exit</c>, runs
 /// when the file is there.
+/// While the renderer draws no picture of the window, the command waits, because a later frame can draw one.
 /// </remarks>
 internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal terminal)
 {
