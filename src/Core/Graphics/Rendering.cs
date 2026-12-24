@@ -531,7 +531,21 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         TaskCompletionSource settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Interlocked.Exchange(ref _settled, settled)?.TrySetResult();
         using CancellationTokenRegistration stop = cancel.Register(() => settled.TrySetCanceled(cancel));
-        await settled.Task.ConfigureAwait(false);
+        try
+        {
+            await settled.Task.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // What the world still waited for, so that a load that hits the settle limit says why.
+            Log.Warn(
+                $"The renderer did not settle: {_meshes.PendingCount} models, {_textures.PendingCount} textures and "
+                    + $"{_materials.PendingCount} materials were not on the GPU, and {_settledFrames} of {SettleFrames} "
+                    + "frames in a row drew with all of them."
+            );
+
+            throw;
+        }
     }
 
     // A buffer of rows, which holds at least one row.
