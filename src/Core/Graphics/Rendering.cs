@@ -856,11 +856,15 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         bool isHdr = path.EndsWith(".pfm", StringComparison.OrdinalIgnoreCase);
         bool isComposed = isHdr || _window.IsNone;
 
-        // With no camera that draws into the window, the window has no picture, in this frame and in each later one. A
-        // view that is there but gave no picture, as while its shaders are built, gives one in a later frame.
-        if (isComposed && !HasWindowView())
+        // A frame with no picture of the window and a failure, such as a step that lacks an input or threw, has nothing
+        // to save, and the failure can last. With no failure, the picture is only late, as while its shaders are
+        // built, so a later frame tries again.
+        if (isComposed && _windowViews.Count == 0 && !frame.Failures.IsEmpty)
         {
-            FailScreenshot(path, "no camera draws into the window");
+            FailScreenshot(
+                path,
+                $"the frame has no picture of the window, because this failed: {frame.Failures[0].What}"
+            );
 
             return;
         }
@@ -978,18 +982,6 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         }
         else
             FailScreenshot(path, written.Error);
-    }
-
-    // Whether a camera of the frame draws into the window, and not only into a render texture or for a capture.
-    private bool HasWindowView()
-    {
-        foreach (ViewTarget view in _views)
-        {
-            if (view.RenderTexture.IsNone && view.CaptureOf is null)
-                return true;
-        }
-
-        return false;
     }
 
     // Says in the log and to the part that asked why the screenshot at path is not there. Any thread.
