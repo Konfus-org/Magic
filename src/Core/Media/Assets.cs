@@ -587,7 +587,7 @@ public sealed class Assets : Disposable
             Metrics.AssetIndexDurations.RecordSince(start);
             lock (_gate)
             {
-                Index = index with { Generated = Index.Generated };
+                Index = KeepGenerated(index);
             }
         }
 
@@ -954,6 +954,10 @@ public sealed class Assets : Disposable
         return paths.ToImmutable();
     }
 
+    // A new index with the generated assets of the index that it takes the place of. A generated asset is in no
+    // directory, so a read of the directories does not find it. Under _gate.
+    private AssetIndex KeepGenerated(AssetIndex index) => index with { Generated = Index.Generated };
+
     // Reads touched again in the asset directories, indexes them again, and makes the changed
     // assets again. Any thread.
     // touched holds asset paths. A held asset is read again when its file
@@ -976,7 +980,7 @@ public sealed class Assets : Disposable
             Metrics.AssetIndexDurations.RecordSince(start);
             lock (_gate)
             {
-                now = now with { Generated = Index.Generated };
+                now = KeepGenerated(now);
                 AssetLoads loads = RemoveGone(Loads, before, now, told, unloaded);
                 HashSet<ulong> changed = AssetIndex.Diff(before, now, touched);
                 changed.UnionWith(loads.GetListersOf(touched));

@@ -54,6 +54,10 @@ internal sealed record AssetDirectory(string Folder, string Root)
     /// </remarks>
     public AssetDirectory Refresh(IFileSystem files, IReadOnlySet<string> touched)
     {
+        // Most changes are in one directory: each other one stays as it is, with no sort.
+        if (!touched.Any(path => FindFile(path) is not null))
+            return this;
+
         List<IndexedFile> now = [];
         foreach (IndexedFile file in Files)
         {
