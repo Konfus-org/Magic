@@ -7,6 +7,7 @@ using Magic.Debugging;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.CommandLine.Commands;
@@ -21,6 +22,7 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal sealed class ImportCommand(
     App app,
+    Project project,
     IFileSystem files,
     Assets assets,
     ITerminal terminal,
@@ -122,9 +124,6 @@ internal sealed class ImportCommand(
     // folder does not share.
     private string? InProject(string file)
     {
-        if (app.Project is not { } project)
-            return null;
-
         string directory = IFileSystem.GetParent(project.Path);
         string under = Path.GetRelativePath(directory, file);
 
@@ -134,25 +133,18 @@ internal sealed class ImportCommand(
     }
 
     // The folder under the project that takes the copy.
-    private Result<string> Destination(string? folder)
+    private string Destination(string? folder)
     {
-        if (app.Project is not { } project)
-            return Result.Failure("no project is running to import a file into.");
-
         string directory = IFileSystem.GetParent(project.Path);
 
-        return Result.Success(folder is null ? directory : IFileSystem.Combine(directory, folder));
+        return folder is null ? directory : IFileSystem.Combine(directory, folder);
     }
 
     // Copies the file in as an asset of its own and writes its .meta. A copy that gets no .meta is deleted again,
     // so that no file without one stays in the project.
     private Result<IndexedFile> Add(string file, string? folder, JsonObject settings)
     {
-        Result<string> directory = Destination(folder);
-        if (!directory.Ok)
-            return Result.Failure(directory.Error);
-
-        string copy = IFileSystem.Combine(directory.Value, Path.GetFileName(file));
+        string copy = IFileSystem.Combine(Destination(folder), Path.GetFileName(file));
         if (files.FileExists(copy))
             return Result.Failure($"{copy} exists already, and --replace writes over it.");
 
@@ -171,11 +163,7 @@ internal sealed class ImportCommand(
     // file which names it holds, and CreateSidecar reads that .meta back.
     private Result<IndexedFile> Replace(string file, string? folder, JsonObject settings)
     {
-        Result<string> directory = Destination(folder);
-        if (!directory.Ok)
-            return Result.Failure(directory.Error);
-
-        string copy = IFileSystem.Combine(directory.Value, Path.GetFileName(file));
+        string copy = IFileSystem.Combine(Destination(folder), Path.GetFileName(file));
         if (!files.FileExists(copy + IndexedFile.Sidecar))
             return Result.Failure($"there is no asset at {copy} to replace, so import it without --replace.");
 

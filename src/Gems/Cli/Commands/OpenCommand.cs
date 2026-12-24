@@ -49,9 +49,7 @@ internal sealed class OpenCommand(
     // is logged as an error, and whatever runs goes on.
     private Task OpenAsync(string project)
     {
-        AssetHandle<Domain> domain = app.Project is null
-            ? AssetHandle<Domain>.None
-            : CommandLookups.FindAsset<Domain>(assets, project);
+        AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, project);
         if (domain != AssetHandle<Domain>.None)
             return OpenDomainAsync(project, domain);
 

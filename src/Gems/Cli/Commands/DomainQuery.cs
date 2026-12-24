@@ -27,7 +27,7 @@ namespace Magic.CommandLine.Commands;
 /// components of its prefab part at its place in the world, and only the entities that the files placed. A gem that
 /// changes an entity as it runs, as Terrain gives a terrain entity its section, then changes nothing that it prints.
 /// </remarks>
-internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, World world)
+internal sealed class DomainQuery(App app, Project project, IFileSystem files, Assets assets, World world)
 {
     /// <summary>
     /// The box of the vertices of <paramref name="model"/> in its own space; null for a model with no vertex.
@@ -177,25 +177,17 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
 
     private Task<JsonObject?> DescribeAsync(string[] names, string[] tags, bool placed, bool digest)
     {
-        if (app.Project is not { } project)
-        {
-            Log.Error("No project is running to print its domain.");
-
-            return Task.FromResult<JsonObject?>(null);
-        }
-
         // The ECS is read on this thread; the assets that name and resolve what it holds are loaded after.
         if (digest)
             return DescribeDigestAsync(ReadWorld(world));
 
-        return DescribeAsync(project, ReadWorld(world), names, tags, placed);
+        return DescribeAsync(ReadWorld(world), names, tags, placed);
     }
 
     private async Task<JsonObject?> DescribeDigestAsync(ImmutableArray<Spawned> spawned) =>
         await new DomainDigest(app, files, assets).DescribeAsync(spawned).ConfigureAwait(false);
 
     private async Task<JsonObject?> DescribeAsync(
-        Project project,
         ImmutableArray<Spawned> spawned,
         string[] named,
         string[] tagged,
@@ -211,7 +203,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
 
         return new JsonObject
         {
-            ["project"] = DescribeProject(project),
+            ["project"] = DescribeProject(),
             ["entities"] = entities,
             ["materials"] = DescribeMaterials(used),
             ["models"] = await DescribeModelsAsync(drawn).ConfigureAwait(false),
@@ -219,7 +211,7 @@ internal sealed class DomainQuery(App app, IFileSystem files, Assets assets, Wor
     }
 
     // The project: its name, its file, where its screenshots go, and the domains that the world holds.
-    private JsonObject DescribeProject(Project project) =>
+    private JsonObject DescribeProject() =>
         new()
         {
             ["name"] = project.Name,

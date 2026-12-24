@@ -1,6 +1,7 @@
 using System.CommandLine;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Projects;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -15,7 +16,7 @@ namespace Magic.SaveFiles;
 /// and a <c>load</c> reads its file after the last save is written, so <c>save a</c> then <c>load a</c> in two lines
 /// loads what the first saved.
 /// </remarks>
-internal sealed class SaveCommands(App app, World world, IFileSystem files, IProgress<LoadProgress> progress)
+internal sealed class SaveCommands(Project project, World world, IFileSystem files, IProgress<LoadProgress> progress)
 {
     // The write of the last save, which a load waits for. Game thread.
     private Task _lastWrite = Task.CompletedTask;
@@ -52,10 +53,7 @@ internal sealed class SaveCommands(App app, World world, IFileSystem files, IPro
 
     private async Task SaveAsync(string name)
     {
-        if (!TryGetPath(name, "save", out string path))
-            return;
-
-        Task<Result> writing = WriteAsync(path);
+        Task<Result> writing = WriteAsync(GetPath(name));
         _lastWrite = writing;
         Result saved = await writing.ConfigureAwait(false);
         if (saved.Ok)
@@ -66,10 +64,7 @@ internal sealed class SaveCommands(App app, World world, IFileSystem files, IPro
 
     private async Task LoadAsync(string name)
     {
-        if (!TryGetPath(name, "load", out string path))
-            return;
-
-        Result loaded = await ReadAsync(path, progress).ConfigureAwait(false);
+        Result loaded = await ReadAsync(GetPath(name), progress).ConfigureAwait(false);
         if (!loaded.Ok)
             Log.Error($"The save {name} was not loaded: {loaded.Error}");
     }
@@ -93,18 +88,5 @@ internal sealed class SaveCommands(App app, World world, IFileSystem files, IPro
             : Result.Failure(bytes.Error);
     }
 
-    private bool TryGetPath(string name, string verb, out string path)
-    {
-        path = string.Empty;
-        if (app.Project is not { } project)
-        {
-            Log.Error($"No project is running to {verb} {name} in.");
-
-            return false;
-        }
-
-        path = Folders.RelativeToUser(project.Name, "Saves", name + ".save");
-
-        return true;
-    }
+    private string GetPath(string name) => Folders.RelativeToUser(project.Name, "Saves", name + ".save");
 }

@@ -10,7 +10,8 @@ public static class Registration
     public static void Register(GemDescription gem) =>
         gem.Provides<ISaveSerializer>(static _ => new SaveSerializer())
             .Provides(static services => new SaveCommands(
-                services.Get<App>(),
+                services.Get<App>().Project
+                    ?? throw new InvalidOperationException("A game is saved only in the run of a project."),
                 services.Get<World>(),
                 services.Get<IFileSystem>(),
                 services.Get<ITerminal>().Progress

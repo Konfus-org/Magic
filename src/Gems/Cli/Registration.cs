@@ -50,6 +50,7 @@ public static class Registration
             .Command(static services =>
                 new ImportCommand(
                     services.Get<App>(),
+                    GetProject(services),
                     services.Get<IFileSystem>(),
                     services.Get<Assets>(),
                     services.Get<ITerminal>(),
@@ -87,6 +88,7 @@ public static class Registration
             .Command(static services =>
                 new DomainQuery(
                     services.Get<App>(),
+                    GetProject(services),
                     services.Get<IFileSystem>(),
                     services.Get<Assets>(),
                     services.Get<World>()
@@ -98,4 +100,9 @@ public static class Registration
             .Command(static services => new WorldQuery(services.Get<Assets>(), services.Get<World>()).Create());
 
     private static IProgress<LoadProgress> GetProgress(GemServices services) => services.Get<ITerminal>().Progress;
+
+    // The project of the run. A run starts only for a project, so the commands need no answer for a run without one.
+    private static Project GetProject(GemServices services) =>
+        services.Get<App>().Project
+        ?? throw new InvalidOperationException("The CLI runs only in the run of a project.");
 }
