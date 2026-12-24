@@ -10,8 +10,8 @@ public sealed class CascadedShadowsSettings
     /// Texels along an edge of the second cascade of the sun, as Bevy's <c>DirectionalLightShadowMap</c>. The first
     /// cascade has two times as many, and the later cascades have fewer (<see cref="Renderer"/>). Bevy's default is
     /// 2048: 768 draws the cascades in about a third of the time, and the 13-tap filter of the sun's shadow (Castano's,
-    /// Bevy's <c>ShadowFilteringMethod::Gaussian</c>) blurs the larger texels. The sun has no soft penumbra. At 512, the
-    /// edge of a sun patch on the cabin's floor showed the texels as steps.
+    /// Bevy's <c>ShadowFilteringMethod::Gaussian</c>) blurs the larger texels. The sun has no soft penumbra. At 512,
+    /// the edge of a sun patch on the cabin's floor showed the texels as steps.
     /// </summary>
     public int DirectionalMapSize { get; set; } = 768;
 

@@ -42,7 +42,8 @@ namespace Magic.Media;
 /// A gem's <see cref="IAssetGenerator{T, TMade}"/> makes assets from each asset whose <c>.meta</c> has its tag, such as
 /// <c>"tags": ["terrain"]</c>, or from each asset of its type when it has no tag. Such a generated asset is named by
 /// its source, the tag and a name (<see cref="GetGenerated{T, TMade}(AssetHandle{T}, string, string)"/>), is kept in
-/// <see cref="BuildCache"/>, and loads, reloads and is let go as any other. It has its source's tags, so it can be the source of another generated asset.
+/// <see cref="BuildCache"/>, and loads, reloads and is let go as any other. It has its source's tags, so it can be the
+/// source of another generated asset.
 /// </para>
 /// <para>
 /// Each change replaces the state whole under one lock, so two calls in one frame can see different assets, but each
@@ -166,8 +167,8 @@ public sealed class Assets : Disposable
     /// </summary>
     /// <remarks>
     /// It is the asset named Default, of any extension, in the folder named for the type:
-    /// <c>Magic/Materials/Default.mat</c>, or <c>Magic/Domains/Default/Default.domain</c> for an asset that is a folder.
-    /// When the default is missing, it returns none and logs an error on each call.
+    /// <c>Magic/Materials/Default.mat</c>, or <c>Magic/Domains/Default/Default.domain</c> for an asset that is a
+    /// folder. When the default is missing, it returns none and logs an error on each call.
     /// </remarks>
     public AssetHandle<T> GetDefault<T>()
         where T : IAsset<T>
@@ -274,12 +275,12 @@ public sealed class Assets : Disposable
     /// generator of the tag makes a <typeparamref name="TMade"/> from a <typeparamref name="T"/>. Any thread.
     /// </summary>
     /// <remarks>
-    /// It loads as any asset does, from <see cref="BuildCache"/> while its source and its generator are as they were when
-    /// it was cached, and else made again. Its id comes from the source's id, the tag and the name, so it is the same in
-    /// each run. A load of its id fails until something names it here, so a gem names each one that a save can hold as the
-    /// save's domain is read (<see cref="Worlds.IHookIntoDomainLoading.OnDomainReadAsync"/>). Its path is the source's
-    /// path, then <c>/</c>, the tag when there is one, <c>/</c> and the name. The source can be a generated asset too, which has the tags
-    /// of its own source.
+    /// It loads as any asset does, from <see cref="BuildCache"/> while its source and its generator are as they were
+    /// when it was cached, and else made again. Its id comes from the source's id, the tag and the name, so it is the
+    /// same in each run. A load of its id fails until something names it here, so a gem names each one that a save can
+    /// hold as the save's domain is read (<see cref="Worlds.IHookIntoDomainLoading.OnDomainReadAsync"/>). Its path is
+    /// the source's path, then <c>/</c>, the tag when there is one, <c>/</c> and the name. The source can be a
+    /// generated asset too, which has the tags of its own source.
     /// </remarks>
     public AssetHandle<TMade> GetGenerated<T, TMade>(AssetHandle<T> source, string tag, string name)
         where T : IAsset<T>

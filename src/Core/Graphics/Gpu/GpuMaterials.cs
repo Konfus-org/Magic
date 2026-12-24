@@ -149,8 +149,10 @@ public sealed class GpuMaterials
     /// the GPU.
     /// </summary>
     /// <param name="shader">The module of the shader.</param>
-    /// <param name="bytes">The row, packed as <see cref="TryGetParams"/> packs a row. It holds until the next <see cref="Update"/>.</param>
-    /// <returns><see cref="GpuState.Ready"/> when <paramref name="bytes"/> holds the row, <see cref="GpuState.Loading"/> while it is read, or <see cref="GpuState.Failed"/>.</returns>
+    /// <param name="bytes">The row, packed as <see cref="TryGetParams"/> packs a row. It holds until the next
+    /// <see cref="Update"/>.</param>
+    /// <returns><see cref="GpuState.Ready"/> when <paramref name="bytes"/> holds the row,
+    /// <see cref="GpuState.Loading"/> while it is read, or <see cref="GpuState.Failed"/>.</returns>
     public GpuState GetDefaultParams(AssetHandle<Shader> shader, out ReadOnlySpan<byte> bytes)
     {
         GpuResource<MaterialShader> info = _shaders.Get(shader.Id);

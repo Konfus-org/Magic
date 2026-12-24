@@ -15,8 +15,8 @@ internal static class SlangProgram
     private const int MaxOwned = 5;
 
     /// <summary>
-    /// Compiles one entry to SPIR-V in the worker's session at <paramref name="optimization"/>, and releases all but the
-    /// session and its modules after.
+    /// Compiles one entry to SPIR-V in the worker's session at <paramref name="optimization"/>, and releases all but
+    /// the session and its modules after.
     /// </summary>
     /// <remarks>
     /// It loads the modules into the session in dependency order, then finds, specialises and links the entry. It is

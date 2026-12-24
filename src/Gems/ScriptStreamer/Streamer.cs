@@ -17,8 +17,8 @@ using Magic.Worlds;
 namespace Magic.ScriptStreamer;
 
 /// <summary>
-/// Runs a copy of each script that an entity's <see cref="ScriptContainer"/> holds, from the frame after the handle comes until
-/// the handle or the entity goes.
+/// Runs a copy of each script that an entity's <see cref="ScriptContainer"/> holds, from the frame after the handle
+/// comes until the handle or the entity goes.
 /// </summary>
 /// <remarks>
 /// Each <see cref="Update"/> starts the scripts that have no copy, when the world is not loading, and gives each copy
@@ -315,8 +315,8 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
     /// </summary>
     /// <remarks>
     /// <see cref="IBehavior.FixedUpdate"/> runs at each step. <see cref="IBehavior.Update"/> and
-    /// <see cref="IBehavior.LateUpdate"/> run only in the frames that the behaviour is due, with the time since its last
-    /// update as the frame's deltas, so it moves as far as it would at each frame.
+    /// <see cref="IBehavior.LateUpdate"/> run only in the frames that the behaviour is due, with the time since its
+    /// last update as the frame's deltas, so it moves as far as it would at each frame.
     /// </remarks>
     [SuppressMessage(
         "Design",

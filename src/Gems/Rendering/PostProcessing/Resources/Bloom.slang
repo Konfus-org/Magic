@@ -7,7 +7,8 @@
 // (ending on the original texture).
 //
 // References:
-// - [COD] - Next Generation Post Processing in Call of Duty - http://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare
+// - [COD] - Next Generation Post Processing in Call of Duty -
+// http://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare
 // - [PBB] - Physically Based Bloom - https://learnopengl.com/Guest-Articles/2022/Phys.-Based-Bloom
 //
 // Changes from the source:

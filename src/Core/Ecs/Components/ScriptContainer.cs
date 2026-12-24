@@ -12,7 +12,8 @@ namespace Magic.Ecs.Components;
 /// <remarks>
 /// <para>
 /// It holds up to <see cref="Capacity"/> scripts, in no order, each one time. A free slot holds
-/// <see cref="AssetHandle{T}.None"/>. To give an entity a script, add its handle. To take the script off, remove the handle.
+/// <see cref="AssetHandle{T}.None"/>. To give an entity a script, add its handle. To take the script off, remove the
+/// handle.
 /// </para>
 /// <para>
 /// As JSON, it is an array of slots, each the handle of the script with the values of the script beside it:

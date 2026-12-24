@@ -13,9 +13,9 @@ using Magic.Utils;
 namespace Magic.Graphics;
 
 /// <summary>
-/// The resources of the GPU: each texture and buffer by its resource ID, made on the first ask and destroyed when no frame asks
-/// for it, each sampler by its description, made on the first ask and kept until the GPU provider shuts down, and each
-/// upload into them.
+/// The resources of the GPU: each texture and buffer by its resource ID, made on the first ask and destroyed when no
+/// frame asks for it, each sampler by its description, made on the first ask and kept until the GPU provider shuts
+/// down, and each upload into them.
 /// </summary>
 /// <remarks>
 /// Core's steps ask it for what they use, in each frame that uses it, and upload through it. The gems ask the
@@ -156,8 +156,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// view of the frame has its own buffer under the name (<see cref="RenderFrame.ForAllViews"/>).
     /// </para>
     /// <para>
-    /// When the buffer was not made, the ask gives no buffer and tells <paramref name="frame"/> that the gem of the step
-    /// lacks a resource. A later ask of the step still keeps what it asks for. So a step makes its asks, reads
+    /// When the buffer was not made, the ask gives no buffer and tells <paramref name="frame"/> that the gem of the
+    /// step lacks a resource. A later ask of the step still keeps what it asks for. So a step makes its asks, reads
     /// <see cref="RenderFrame.LacksResource"/> one time, and returns when it is true.
     /// </para>
     /// </remarks>

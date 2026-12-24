@@ -157,7 +157,8 @@ public sealed class Model : IAsset<Model>
 public sealed record ModelImport
 {
     /// <summary>
-    /// The point of the model, in the engine's frame and metres, that is moved to (0, 0, 0) (<see cref="Model.Origin"/>).
+    /// The point of the model, in the engine's frame and metres, that is moved to (0, 0, 0)
+    /// (<see cref="Model.Origin"/>).
     /// </summary>
     public Vector3 Origin { get; init; }
 }

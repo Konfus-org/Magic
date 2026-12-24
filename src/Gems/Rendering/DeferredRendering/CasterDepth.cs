@@ -57,8 +57,8 @@ public sealed class CasterDepth(Assets assets)
         new(id, size, size, GpuFormat.D32Sfloat, TextureUsages.DepthTarget | TextureUsages.Sampled);
 
     /// <summary>
-    /// Finds each batch of <paramref name="world"/> whose depth shader failed, and tells <paramref name="frame"/> that it
-    /// casts no shadow, and whether the depth shaders of the proxies of <paramref name="draws"/> failed.
+    /// Finds each batch of <paramref name="world"/> whose depth shader failed, and tells <paramref name="frame"/> that
+    /// it casts no shadow, and whether the depth shaders of the proxies of <paramref name="draws"/> failed.
     /// </summary>
     /// <remarks>
     /// A shader that failed does not build again. <see cref="Draw"/> records no pass for it, so that a map that

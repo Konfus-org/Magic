@@ -81,9 +81,9 @@ public sealed class App : Disposable
     /// The window that the run draws into, or null when the run is headless.
     /// </summary>
     /// <remarks>
-    /// The gem that provides the window owns it. The window is valid only while the run lasts. It is set as soon as that
-    /// gem is made, so a gem that reads it in its constructor takes an <see cref="IWindow"/>? too, which makes it after
-    /// the gem that provides the window.
+    /// The gem that provides the window owns it. The window is valid only while the run lasts. It is set as soon as
+    /// that gem is made, so a gem that reads it in its constructor takes an <see cref="IWindow"/>? too, which makes it
+    /// after the gem that provides the window.
     /// </remarks>
     public IWindow? Window { get; internal set; }
 

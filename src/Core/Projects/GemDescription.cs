@@ -238,8 +238,8 @@ public sealed class GemDescription
     /// assembly, for a gem whose files hold types that no other call names.
     /// </summary>
     /// <remarks>
-    /// A call that takes a contract, such as <see cref="Settings{TSettings}(JsonTypeInfo{TSettings}, string)"/>, adds the
-    /// context of that contract itself.
+    /// A call that takes a contract, such as <see cref="Settings{TSettings}(JsonTypeInfo{TSettings}, string)"/>, adds
+    /// the context of that contract itself.
     /// </remarks>
     public GemDescription Json(JsonSerializerContext context)
     {
@@ -252,7 +252,8 @@ public sealed class GemDescription
     /// Provides the gem's settings of type <typeparamref name="TSettings"/>, which the store makes with their defaults
     /// and the overrides, and which the CLI and <c>--configure</c> reach by their keys.
     /// </summary>
-    /// <param name="contract">The type's property of the gem's JSON context, as <c>Contracts.Default.GemSettings</c>.</param>
+    /// <param name="contract">The type's property of the gem's JSON context, as
+    /// <c>Contracts.Default.GemSettings</c>.</param>
     /// <param name="category">
     /// What comes before the name of each property in its key, as <c>Rendering.Shadows</c> in
     /// <c>Rendering.Shadows.MapSize</c>.
@@ -271,7 +272,8 @@ public sealed class GemDescription
     /// window, reachable by keys under <paramref name="category"/>. Its values are not saved.
     /// </summary>
     /// <param name="part">Gives the part.</param>
-    /// <param name="contract">The JSON contract of <typeparamref name="TSettings"/>, which lists its properties.</param>
+    /// <param name="contract">The JSON contract of <typeparamref name="TSettings"/>, which lists its
+    /// properties.</param>
     /// <param name="category">What comes before the name of each property in its key, as <c>Window</c>.</param>
     public GemDescription Settings<TSettings>(
         Func<Services, TSettings> part,

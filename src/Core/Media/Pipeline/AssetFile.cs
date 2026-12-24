@@ -15,7 +15,8 @@ public readonly record struct AssetFile(ulong Id, string Path, ReadOnlyMemory<by
     /// <summary>
     /// The import settings of the file, as its <c>.meta</c> sets them.
     /// </summary>
-    /// <exception cref="InvalidOperationException">If the asset type's import settings are not a <typeparamref name="TImport"/>.</exception>
+    /// <exception cref="InvalidOperationException">If the asset type's import settings are not a
+    /// <typeparamref name="TImport"/>.</exception>
     public TImport Import<TImport>()
         where TImport : class =>
         Settings as TImport

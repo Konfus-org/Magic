@@ -22,8 +22,8 @@ internal interface IGpuUpload<TSource, T>
     Task<Result<TSource>> LoadAsync(ulong id, CancellationToken cancel);
 
     /// <summary>
-    /// Puts <paramref name="source"/> on the GPU. <see cref="Api.GpuState.Loading"/> tells that there was no room in this
-    /// frame: the cache calls again in the next frame with the same source.
+    /// Puts <paramref name="source"/> on the GPU. <see cref="Api.GpuState.Loading"/> tells that there was no room in
+    /// this frame: the cache calls again in the next frame with the same source.
     /// </summary>
     GpuResource<T> Upload(ulong id, TSource source);
 

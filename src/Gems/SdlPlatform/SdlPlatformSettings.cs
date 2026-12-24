@@ -9,8 +9,8 @@ namespace Magic.SdlPlatform;
 public sealed class SdlPlatformSettings
 {
     /// <summary>
-    /// How the window shows: fullscreen fills the display without a border, maximized fills it as a window, and windowed
-    /// is a window of its last size.
+    /// How the window shows: fullscreen fills the display without a border, maximized fills it as a window, and
+    /// windowed is a window of its last size.
     /// </summary>
 #if DEBUG
     public WindowMode Mode { get; set; } = WindowMode.Maximized;
@@ -36,7 +36,8 @@ public sealed class SdlPlatformSettings
     public int Display { get; set; }
 
     /// <summary>
-    /// The most frames a second while the window has the focus; 0 for no cap. Vsync caps them at the display's rate too.
+    /// The most frames a second while the window has the focus; 0 for no cap. Vsync caps them at the display's rate
+    /// too.
     /// </summary>
     public int MaxFrameRate { get; set; }
 

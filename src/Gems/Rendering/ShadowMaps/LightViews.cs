@@ -8,8 +8,8 @@ namespace Magic.ShadowMaps;
 /// The views of the point and spot lights that cast shadows: a port of the shadow views of <c>prepare_lights</c> in
 /// Bevy's <c>crates/bevy_pbr/src/render/light.rs</c> (the cube faces of <c>create_point_shadow_maps</c> and
 /// <c>create_spot_shadow_map</c>), with <c>spot_light_world_from_view</c> and <c>spot_light_clip_from_view</c> of
-/// <c>crates/bevy_light/src/spot_light.rs</c> and <c>orthonormalize</c> of <c>crates/bevy_render/src/maths.wesl</c> (its
-/// Rust twin in bevy_math), Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
+/// <c>crates/bevy_light/src/spot_light.rs</c> and <c>orthonormalize</c> of <c>crates/bevy_render/src/maths.wesl</c>
+/// (its Rust twin in bevy_math), Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
 /// </summary>
 /// <remarks>
 /// Changes from the source:

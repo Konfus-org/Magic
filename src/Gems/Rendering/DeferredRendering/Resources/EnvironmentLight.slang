@@ -1,8 +1,8 @@
 // The light of the environment at a surface, through the constants of the gem that filters it. Without that gem, there
 // is none.
 //
-// A gem fills its constants (the EnvironmentLight record). The module is a port of compute_radiances (the path without MULTIPLE_LIGHT_PROBES_IN_ARRAY),
-// compute_multiscatter, environment_map_light and radiance_sample_direction of
+// A gem fills its constants (the EnvironmentLight record). The module is a port of compute_radiances (the path without
+// MULTIPLE_LIGHT_PROBES_IN_ARRAY), compute_multiscatter, environment_map_light and radiance_sample_direction of
 // crates/bevy_pbr/src/light_probe/environment_map.wesl, and of CubeUV and dir_to_cube_uv of
 // crates/bevy_pbr/src/render/utils.wesl, Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
 //
@@ -24,8 +24,8 @@
 //   With no constants (id 0), there is no light, as Bevy's view_cubemap_index < 0.
 // - Magic's materials have no clearcoat and no lightmaps, so environment_map_light_clearcoat, the LIGHTMAP branch and
 //   found_diffuse_indirect are not ported.
-// - The constants are those of the EnvironmentLight record, read from the heap, where Bevy reads its view bindings. environment_map_light
-//   does not unpack the roughness and n·v, which it does not use.
+// - The constants are those of the EnvironmentLight record, read from the heap, where Bevy reads its view bindings.
+// environment_map_light does not unpack the roughness and n·v, which it does not use.
 // - Bevy's sample_cube_dir is in the gem that makes the environment and filters it, which alone calls it.
 module "DeferredRendering/EnvironmentLight";
 import Magic.Core.Heap;
@@ -192,7 +192,8 @@ EnvironmentMapRadiances compute_radiances(EnvironmentLightConstants constants, L
 
     EnvironmentMapRadiances radiances;
 
-    // Split-sum approximation for image based lighting: https://cdn2.unrealengine.com/Resources/files/2013SiggraphPresentationsNotes-26915738.pdf
+    // Split-sum approximation for image based lighting:
+    // https://cdn2.unrealengine.com/Resources/files/2013SiggraphPresentationsNotes-26915738.pdf
     float radiance_level = perceptual_roughness * float(constants.smallest_specular_mip_level_for_view);
 
     float intensity = constants.intensity_for_view;

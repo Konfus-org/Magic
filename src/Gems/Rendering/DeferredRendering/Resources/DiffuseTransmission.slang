@@ -34,7 +34,8 @@ public float3 get_diffuse_transmitted_light(
 {
     float diffuse_transmission = material.diffuse_transmission;
 
-    // Diffuse transmissive strength is inversely related to metallicity and specular transmission, but directly related to diffuse transmission
+    // Diffuse transmissive strength is inversely related to metallicity and specular transmission, but directly related
+    // to diffuse transmission
     float3 diffuse_transmissive_color = material.base_color.rgb * (1.0 - material.metallic) * (1.0 - material.specular_transmission) * diffuse_transmission;
 
     float3 transmitted_light = float3(0.0);
@@ -52,7 +53,8 @@ public float3 get_diffuse_transmitted_light(
     // (CascadedShadows/SunShadows.slang).
     if (lights.n_directional_lights > 0u && diffuse_transmission > 0.0)
     {
-        // Calculate the world position of the second Lambertian lobe used for diffuse transmission, by subtracting material thickness
+        // Calculate the world position of the second Lambertian lobe used for diffuse transmission, by subtracting
+        // material thickness
         float4 diffuse_transmissive_lobe_world_position = world_position - float4(N, 0.0) * material.thickness;
 
         LightingInput transmissive_lighting_input;

@@ -84,8 +84,8 @@ public float getRangeFalloff(float distanceSquare, float inverseRangeSquared)
     return smoothFactor * smoothFactor;
 }
 
-// Normal distribution function (specular D). Based on https://google.github.io/filament/Filament.md.html#citation-walter07
-// D_GGX(h,α) = α^2 / { π ((n⋅h)^2 (α2−1) + 1)^2 }
+// Normal distribution function (specular D). Based on
+// https://google.github.io/filament/Filament.md.html#citation-walter07 D_GGX(h,α) = α^2 / { π ((n⋅h)^2 (α2−1) + 1)^2 }
 public float D_GGX(float roughness, float NdotH)
 {
     float oneMinusNdotHSquared = 1.0 - NdotH * NdotH;
@@ -320,7 +320,8 @@ public float3 point_light(GpuLight light, LightingInput input, bool enable_diffu
     // where
     // f(v,l) = (f_d(v,l) + f_r(v,l)) * light_color
     // Φ is luminous power in lumens
-    // our rangeAttenuation = 1 / d^2 multiplied with an attenuation factor for smoothing at the edge of the non-physical maximum light radius
+    // our rangeAttenuation = 1 / d^2 multiplied with an attenuation factor for smoothing at the edge of the
+    // non-physical maximum light radius
     float3 color_times_NdotL = diffuse * derived_input.NdotL + specular_light * specular_derived_input.NdotL;
 
     return color_times_NdotL * light.color_inverse_square_range.rgb * rangeAttenuation;
@@ -328,7 +329,8 @@ public float3 point_light(GpuLight light, LightingInput input, bool enable_diffu
 
 public float3 spot_light(GpuLight light, LightingInput input, bool enable_diffuse)
 {
-    // calculate attenuation based on filament formula https://google.github.io/filament/Filament.html#listing_glslpunctuallight
+    // calculate attenuation based on filament formula
+    // https://google.github.io/filament/Filament.html#listing_glslpunctuallight
     float3 light_to_frag = light.position_radius.xyz - input.P.xyz;
     float attenuation = light.get_spot_cone(light_to_frag);
     float spot_attenuation = attenuation * attenuation;
@@ -368,8 +370,8 @@ public float3 directional_light(GpuDirectionalLight light, LightingInput input, 
 // Based on: Heitz et al. 2016, "Real-Time Polygonal-Light Shading with Linearly Transformed Cosines"
 //
 // Integrate one edge of the spherical polygon formed by the LTC-transformed quad.
-// Implements Eq. 11 using a polynomial approximation based on https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf
-// Using the equation as-is produces visible artifacts.
+// Implements Eq. 11 using a polynomial approximation based on
+// https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf Using the equation as-is produces visible artifacts.
 public float ltc_integrate_edge(float3 v1, float3 v2)
 {
     float x = dot(v1, v2);
@@ -398,7 +400,8 @@ public float ltc_integrate_quad(float3 N, float3 V, float3 P, float3x3 Minv, flo
 
     // Clip against z >= 0 hemisphere (at most 5 verts output for a quad)
 
-    // TODO: clipping could be made cheaper with a spherical proxy, see https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf slides 87-102
+    // TODO: clipping could be made cheaper with a spherical proxy, see
+    // https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf slides 87-102
     float3 clipped[5];
     int n_clipped = 0;
 

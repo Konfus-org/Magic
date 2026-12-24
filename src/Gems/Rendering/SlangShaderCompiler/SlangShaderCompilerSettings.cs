@@ -8,10 +8,10 @@ namespace Magic.SlangShaderCompiler;
 public sealed class SlangShaderCompilerSettings
 {
     /// <summary>
-    /// How hard the compiler optimizes shaders, trading the time a load spends compiling against how fast they run on the
-    /// GPU: None compiles quickest, High and Maximal run quickest. Each level is cached apart, so a level not used before
-    /// compiles every shader once. The default is High in each configuration, so that a Debug run draws with the shaders
-    /// that a release draws with. Set None to compile quicker while you edit shaders.
+    /// How hard the compiler optimizes shaders, trading the time a load spends compiling against how fast they run on
+    /// the GPU: None compiles quickest, High and Maximal run quickest. Each level is cached apart, so a level not used
+    /// before compiles every shader once. The default is High in each configuration, so that a Debug run draws with the
+    /// shaders that a release draws with. Set None to compile quicker while you edit shaders.
     /// </summary>
     [Restart]
     public ShaderOptimization ShaderOptimization { get; set; } = ShaderOptimization.High;

@@ -11,8 +11,8 @@ using Magic.Utils;
 namespace Magic.ScriptStreamer;
 
 /// <summary>
-/// The values of a copy of a script as JSON by name, both ways: out of a copy for a save, and into a copy from a file or
-/// a save.
+/// The values of a copy of a script as JSON by name, both ways: out of a copy for a save, and into a copy from a file
+/// or a save.
 /// </summary>
 /// <remarks>
 /// A copy that is an <see cref="IScriptPropertyTable"/> reads and sets its own values. Of any other copy, it reads and

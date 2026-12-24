@@ -653,8 +653,8 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     // does, as a proxy's shadow on the mesh differs from the mesh's own. It cross-fades each switch, so a switch fades
     // in the shadow too. A map that is kept across frames outlasts the camera's place: its texels set its proxies too,
     // and it switches at once. A view of a point or spot light has the mode VIEW_MODE_FINEST, so it draws each caster
-    // at its finest level and never as a proxy: its map is kept across frames too. An auxiliary view has no proxies: each of its instances takes
-    // the camera's level, or a coarser one by its texels.
+    // at its finest level and never as a proxy: its map is kept across frames too. An auxiliary view has no proxies:
+    // each of its instances takes the camera's level, or a coarser one by its texels.
     GpuView view = LoadConstants<GpuView>(constants.view);
     float level_metres = (instance.flags & MESH_FLAGS_POROUS_BIT) != 0u ? texel * SHADOW_LOD_BIAS : texel;
     InstancePick pick;

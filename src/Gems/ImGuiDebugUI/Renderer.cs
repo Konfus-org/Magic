@@ -162,8 +162,8 @@ public sealed class Renderer
     }
 
     /// <summary>
-    /// Publishes a copy of the frame that ImGui just ended in <paramref name="frame"/> for the render thread, or an empty
-    /// frame while the UI is not enabled. Game thread.
+    /// Publishes a copy of the frame that ImGui just ended in <paramref name="frame"/> for the render thread, or an
+    /// empty frame while the UI is not enabled. Game thread.
     /// </summary>
     /// <remarks>
     /// The texture changes go also while the UI is hidden, because ImGui waits for them.

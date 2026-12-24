@@ -1,19 +1,20 @@
-// The specular and diffuse filters of the sky's light: a port of crates/bevy_pbr/src/light_probe/environment_filter.wesl,
-// with the helpers that it imports: hammersley_2d and sample_cosine_hemisphere of
-// crates/bevy_pbr/src/render/utils.wesl, and ggx_vndf_pdf of crates/bevy_pbr/src/render/pbr_lighting.wesl. Bevy
-// v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md). The cube helpers, D_GGX, G_Smith,
-// perceptualRoughnessToRoughness and sample_visible_ggx are the ports in DeferredRendering/EnvironmentLight.slang,
-// DeferredRendering/CubeFaces.slang and DeferredRendering/PbrLighting.slang, Bevy's orthonormalize with its copysign is
-// GetOrthonormalBasis of Core/Math.slang, and rand_f and rand_vec2f are those of Core/Noise.slang.
+// The specular and diffuse filters of the sky's light: a port of
+// crates/bevy_pbr/src/light_probe/environment_filter.wesl, with the helpers that it imports: hammersley_2d and
+// sample_cosine_hemisphere of crates/bevy_pbr/src/render/utils.wesl, and ggx_vndf_pdf of
+// crates/bevy_pbr/src/render/pbr_lighting.wesl. Bevy v0.20.1, MIT or Apache-2.0, used under MIT
+// (THIRD-PARTY-NOTICES.md). The cube helpers, D_GGX, G_Smith, perceptualRoughnessToRoughness and sample_visible_ggx are
+// the ports in DeferredRendering/EnvironmentLight.slang, DeferredRendering/CubeFaces.slang and
+// DeferredRendering/PbrLighting.slang, Bevy's orthonormalize with its copysign is GetOrthonormalBasis of
+// Core/Math.slang, and rand_f and rand_vec2f are those of Core/Noise.slang.
 //
 // Changes from the source:
 // - Magic has no cube textures and no texture arrays. The input is the environment's six faces side by side in a 2D
 //   texture with its mip chain, in the order and with the UVs of dir_to_cube_uv. sample_environment reads it as Bevy's
 //   texture_2d_array with a linear sampler that clamps: in each of the two levels round the wanted level, it clamps
 //   the UV to the centres of the face's edge texels and samples bilinearly, then it blends the two levels.
-// - An output is six faces side by side, each with a border of one texel all round (EnvironmentLight.slang). Each texel,
-//   the border's too, filters the light around its own direction, so the border holds the light just past the face's
-//   edge and the shading samples across the edges with no seam.
+// - An output is six faces side by side, each with a border of one texel all round (EnvironmentLight.slang). Each
+// texel, the border's too, filters the light around its own direction, so the border holds the light just past the
+// face's edge and the shading samples across the edges with no seam.
 // - Without the bluenoise_texture feature, Bevy's sample_noise draws its noise from rand_vec2f, as here. The blue noise
 //   path is not ported, nor the noise_size_bits and the mip_level that the shader does not read.
 // - The constants are rows of a buffer from the heap: the pass header holds the buffer in x and the row in y. A row

@@ -1,6 +1,6 @@
 // The vertex stage of the passes that draw the world's meshes: a port of the vertex of Bevy's
-// crates/bevy_pbr/src/prepass/prepass.wesl, with crates/bevy_pbr/src/render/mesh.wesl and forward_io.wesl, Bevy v0.20.1,
-// MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md).
+// crates/bevy_pbr/src/prepass/prepass.wesl, with crates/bevy_pbr/src/render/mesh.wesl and forward_io.wesl, Bevy
+// v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
 // - The vertex is read from the world's pool by its index, as Magic has no vertex input.

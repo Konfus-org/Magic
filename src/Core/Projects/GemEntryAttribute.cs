@@ -1,8 +1,8 @@
 namespace Magic.Projects;
 
 /// <summary>
-/// The entry of a gem's assembly, which the build writes: it calls the gem's <c>Registration.Register</c>, and names the folder
-/// of the gem's own assets and the gems that the gem needs.
+/// The entry of a gem's assembly, which the build writes: it calls the gem's <c>Registration.Register</c>, and names
+/// the folder of the gem's own assets and the gems that the gem needs.
 /// </summary>
 /// <remarks>
 /// The development host loads a gem's assembly by its path and reads this attribute. A published program calls each

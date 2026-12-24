@@ -4,8 +4,8 @@ using Magic.Media;
 namespace Magic.Worlds;
 
 /// <summary>
-/// A game save as the world takes it and puts it back, and as the save serializer writes and reads it: the open domains,
-/// and the changes to them.
+/// A game save as the world takes it and puts it back, and as the save serializer writes and reads it: the open
+/// domains, and the changes to them.
 /// </summary>
 /// <remarks>
 /// The changes are what the world differs by from the entities that the files of the domains make. The components in

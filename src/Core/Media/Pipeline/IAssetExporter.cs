@@ -22,8 +22,8 @@ public interface IAssetExporter
 /// </summary>
 /// <remarks>
 /// A gem gives one for its format as a part (<c>Provides</c> in its <c>Register</c>). Core gives it to
-/// <see cref="Assets"/> when the part is made, and removes it when the run ends. One exporter writes a type to an extension. It
-/// makes only the bytes: Core puts them on disk (<see cref="Assets.ExportAsync{T}"/>).
+/// <see cref="Assets"/> when the part is made, and removes it when the run ends. One exporter writes a type to an
+/// extension. It makes only the bytes: Core puts them on disk (<see cref="Assets.ExportAsync{T}"/>).
 /// </remarks>
 public interface IAssetExporter<T> : IAssetExporter
     where T : IAsset<T>

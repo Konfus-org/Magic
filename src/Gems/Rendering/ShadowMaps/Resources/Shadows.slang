@@ -74,8 +74,8 @@ public struct ShadowConstants
     public ArrayRef<GpuShadowLight> lights;
 }
 
-// Numbers that Bevy v0.20.1 took by trial and error, as its comment says (crates/bevy_pbr/src/render/shadow_sampling.wesl
-// and shadows.wesl; the notice of the gem lists the port).
+// Numbers that Bevy v0.20.1 took by trial and error, as its comment says
+// (crates/bevy_pbr/src/render/shadow_sampling.wesl and shadows.wesl; the notice of the gem lists the port).
 static const float SPOT_SHADOW_TEXEL_SIZE = 0.0134277345;
 static const float POINT_SHADOW_SCALE = 0.003;
 static const float POINT_SHADOW_TEMPORAL_OFFSET_SCALE = 0.5;

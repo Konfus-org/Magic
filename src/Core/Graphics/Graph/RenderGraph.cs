@@ -18,9 +18,9 @@ namespace Magic.Graphics.Graph;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Core holds one graph. <c>Gems.Render</c> schedules Core and gem render steps, which record passes into the graph. The
-/// result of <see cref="Finish"/> goes to <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears, blits and
-/// readbacks.
+/// Core holds one graph. <c>Gems.Render</c> schedules Core and gem render steps, which record passes into the graph.
+/// The result of <see cref="Finish"/> goes to <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears, blits
+/// and readbacks.
 /// </para>
 /// <para>
 /// A gem shares an image of each view with other gems through an <see cref="ImageKey"/>: <see cref="Write"/> and

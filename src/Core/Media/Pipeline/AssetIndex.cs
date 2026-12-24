@@ -171,9 +171,8 @@ internal sealed record AssetIndex
     }
 
     /// <summary>
-    /// The folder <paramref name="path"/> is in: <c>Magic/Materials</c> for <c>Magic/Materials/Default.mat</c>, empty at
-    /// the top.
-    /// Each place that needs the folder of a path gets it here, so the folders match.
+    /// The folder <paramref name="path"/> is in: <c>Magic/Materials</c> for <c>Magic/Materials/Default.mat</c>, empty
+    /// at the top. Each place that needs the folder of a path gets it here, so the folders match.
     /// </summary>
     public static string GetFolder(string path)
     {

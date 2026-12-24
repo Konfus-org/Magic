@@ -1,8 +1,8 @@
 // The mip levels of a mesh's impostor atlases, one level from the level above it. The atlases are grids of views whose
 // sides are powers of two, so a 2x2 box of a level is always inside one view: no level mixes two views, as NVIDIA's
-// "SDK White Paper: Improve Batching Using Texture Atlases" (WP-01387-001-v01, section on mipmapping; the paper names no
-// author) asks of an atlas, whose levels stop while a view
-// still has texels. The draw picks the level from the size of a view on the screen (Draw.slang).
+// "SDK White Paper: Improve Batching Using Texture Atlases" (WP-01387-001-v01, section on mipmapping; the paper names
+// no author) asks of an atlas, whose levels stop while a view still has texels. The draw picks the level from the size
+// of a view on the screen (Draw.slang).
 //
 // Each texel of each atlas holds its values times its coverage in the albedo's alpha: the bake writes a coverage of 1
 // and clears the empty texels to 0. So a level is the plain average of the four texels of the level above, and the

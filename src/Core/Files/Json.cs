@@ -37,7 +37,8 @@ public static class Json
     private static volatile Dialect _dialect = new(_contexts);
 
     /// <summary>
-    /// The dialect, for .NET's serializer itself: <c>JsonSerializer.Deserialize(json, Json.Options.GetTypeInfo(type))</c>.
+    /// The dialect, for .NET's serializer itself: <c>JsonSerializer.Deserialize(json,
+    /// Json.Options.GetTypeInfo(type))</c>.
     /// </summary>
     /// <remarks>
     /// It cannot be changed, and it is a new instance when a gem starts or ends, so get it for each use.
@@ -104,8 +105,8 @@ public static class Json
     /// <remarks>
     /// Without <paramref name="includesDefaults"/>, it is what a person writes in a file: at each depth, a member that
     /// holds what a new instance of its own type holds is left out, so <see cref="Read(JsonElement, Type)"/> makes the
-    /// same value from it. A type that cannot be made without values keeps every member, and a required member is always
-    /// written.
+    /// same value from it. A type that cannot be made without values keeps every member, and a required member is
+    /// always written.
     /// </remarks>
     public static Result<JsonElement> Write(object value, Type type, bool includesDefaults) =>
         Write(value, type, includesDefaults ? Options : WithoutDefaults);

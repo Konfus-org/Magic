@@ -12,9 +12,9 @@ namespace Magic.SaveFiles;
 /// </summary>
 /// <remarks>
 /// A save is <c>Magic/&lt;project&gt;/Saves/&lt;name&gt;.save</c> under the local application data of the user. Each
-/// command has <c>wait loaded</c> wait for its work on the world. The snapshot of a save is taken when its command runs,
-/// and a <c>load</c> reads its file after the last save is written, so <c>save a</c> then <c>load a</c> in two lines
-/// loads what the first saved.
+/// command has <c>wait loaded</c> wait for its work on the world. The snapshot of a save is taken when its command
+/// runs, and a <c>load</c> reads its file after the last save is written, so <c>save a</c> then <c>load a</c> in two
+/// lines loads what the first saved.
 /// </remarks>
 internal sealed class SaveCommands(Project project, World world, IFileSystem files, IProgress<LoadProgress> progress)
 {

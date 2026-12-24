@@ -23,9 +23,9 @@ internal sealed record ModelLevels(LevelRange[] Levels, uint[] Indices, ExtraVer
     private readonly int[] _meshStarts = CreateMeshStarts(Levels, VertexCounts.Length);
 
     /// <summary>
-    /// The extra geometry of each mesh of <paramref name="model"/>, by the mesh's index: its extra vertices, each a copy
-    /// of the vertex of the mesh that it names at its own position, and the indices of its levels. Or why they do not
-    /// fit the model.
+    /// The extra geometry of each mesh of <paramref name="model"/>, by the mesh's index: its extra vertices, each a
+    /// copy of the vertex of the mesh that it names at its own position, and the indices of its levels. Or why they do
+    /// not fit the model.
     /// </summary>
     public Result<ImmutableArray<ExtraGeometry>> CreateExtraGeometry(Model model)
     {
