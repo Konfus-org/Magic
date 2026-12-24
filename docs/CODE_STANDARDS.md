@@ -72,15 +72,15 @@ things:
   run on the render thread, each after the steps that make its inputs.
 - The platform thread is the first thread of the process. The part that implements `IPlatform` gets the events of
   the OS on it, and gives the game thread the input from them as data.
-- A gem's `Renderer` records its passes into the render graph of the frame ([Rendering](RENDERING.md#steps)). It uses
-  the form that fits it:
-  - `IRender` takes nothing from other gems and makes nothing for them.
-  - `IRenderFrom<TInput>` takes their output.
-  - `IRenderInto<TOutput>` makes its own output.
-  - `IRender<TInput, TOutput>` does both.
-- A `Renderer` with more than one step in the frame implements a form for each step. `Register` names each step with
-  one `Render` call. An input is one output of another gem, or a record of such outputs that the call builds from
-  `StepInputs`, so Core binds no step by reflection. An output is one type, made for the gems that take it.
+- A gem's `Renderer` records its passes into the render graph of the frame ([Rendering](RENDERING.md#steps)). Each
+  of its steps is a method with a name for what the step does. The method has the form that fits the step:
+  - `Renders` takes nothing from other gems and makes nothing for them.
+  - `RendersFrom<TInput>` takes their output.
+  - `RendersInto<TOutput>` makes its own output.
+  - `Renders<TInput, TOutput>` does both.
+- `Register` names each step with one `Render` call, which gives the method: `static part => part.RenderLight`. An
+  input is one output of another gem, or a record of such outputs that the call builds from `StepInputs`, so Core
+  binds no step by reflection. An output is one type, made for the gems that take it.
 - Gems pass what they draw to one another as the data of these steps. They never pass it through a gem in a
   constructor.
 - A step that runs one time for each view keeps what it holds for a view by the view of its frame.

@@ -56,52 +56,6 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
 
     protected StepInputs StepInputs { get; } = inputs;
 
-    // The plain form of IRender, which takes and makes nothing.
-    public static RenderStep Of(IRender part, string gem) =>
-        new RenderStep<None, None>(
-            part,
-            gem,
-            (in RenderFrame frame, RenderGraph graph, in None _) =>
-            {
-                part.Render(frame, graph);
-
-                return null;
-            },
-            static _ => default
-        );
-
-    public static RenderStep From<TInput>(IRenderFrom<TInput> part, string gem, Func<StepInputs, TInput>? take = null)
-        where TInput : struct =>
-        new RenderStep<TInput, None>(
-            part,
-            gem,
-            (in RenderFrame frame, RenderGraph graph, in TInput input) =>
-            {
-                part.Render(frame, graph, input);
-
-                return null;
-            },
-            take ?? (static inputs => inputs.Get<TInput>())
-        );
-
-    public static RenderStep Into<TOutput>(IRenderInto<TOutput> part, string gem)
-        where TOutput : struct =>
-        new RenderStep<None, TOutput>(
-            part,
-            gem,
-            (in RenderFrame frame, RenderGraph graph, in None _) => part.Render(frame, graph),
-            static _ => default
-        );
-
-    public static RenderStep Of<TInput, TOutput>(
-        IRender<TInput, TOutput> part,
-        string gem,
-        Func<StepInputs, TInput>? take
-    )
-        where TInput : struct
-        where TOutput : struct =>
-        new RenderStep<TInput, TOutput>(part, gem, part.Render, take ?? (static inputs => inputs.Get<TInput>()));
-
     // A step that takes and makes nothing.
     public static RenderStep Of(object part, string gem, Renders render) =>
         new RenderStep<None, None>(

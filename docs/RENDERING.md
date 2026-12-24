@@ -25,7 +25,7 @@ Each arrow is a reference. A second renderer brings its own records, and the gem
 
 ## Steps
 
-A render step is a method that takes records and gives a record. Start at `IRender` and `RenderGraph`.
+A render step is a method that takes records and gives a record. Start at `Renders` and `RenderGraph`.
 
 - A step runs after the steps that make its inputs. A step that takes the views, or the output of such a step, runs
   one time for each view.
