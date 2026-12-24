@@ -19,6 +19,11 @@ public static class Registration
     public static void Register(GemDescription gem) =>
         gem.Provides(static services => new Cli(services))
             .Update(static services => services.Get<Cli>().Update)
+            .Provides(static services => new ScreenshotCommand(
+                services.Get<EventCoordinator>(),
+                services.Get<ITerminal>()
+            ))
+            .Update(static services => services.Get<ScreenshotCommand>().Update)
             .Command(static services =>
                 new OpenCommand(
                     services.Get<App>(),
@@ -39,7 +44,7 @@ public static class Registration
                     GetProgress(services)
                 ).Create(),
             })
-            .Command(static services => new ScreenshotCommand(services.Get<EventCoordinator>()).Create())
+            .Command(static services => services.Get<ScreenshotCommand>().Create())
             .Command(static services => new Command("save", "Saves what the run holds")
             {
                 new SaveSettingsCommand(services.Get<Settings>()).Create(),

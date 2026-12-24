@@ -1,7 +1,6 @@
 using System.CommandLine;
 using Magic.CommandLine.Commands;
 using Magic.Debugging;
-using Magic.Events;
 using Magic.Files;
 using Magic.Projects;
 using Magic.Utils;
@@ -52,12 +51,6 @@ public sealed class Cli
     /// </summary>
     public void Update(in Frame frame)
     {
-        // The path of each screenshot that the renderer saved is a result.
-        foreach (ScreenshotSaved saved in frame.Events.Get<ScreenshotSaved>())
-        {
-            _terminal.WriteResult(saved.Path);
-        }
-
         if (_commands.IsRunning)
             return;
 

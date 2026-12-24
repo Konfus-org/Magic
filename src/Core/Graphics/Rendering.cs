@@ -943,6 +943,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         if (!pixels.Ok)
         {
             Log.Error($"The screenshot could not be read back: {pixels.Error}");
+            _events.Publish(new ScreenshotFailed(path, pixels.Error));
 
             return;
         }
@@ -965,7 +966,10 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             _events.Publish(new ScreenshotSaved(path));
         }
         else
+        {
             Log.Error($"The screenshot could not be written: {written.Error}");
+            _events.Publish(new ScreenshotFailed(path, written.Error));
+        }
     }
 
     // A view of the frame as the views step found it: its camera and the entity of that camera, the size it goes out

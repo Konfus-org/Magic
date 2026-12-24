@@ -6,7 +6,7 @@ namespace Magic.Events;
 /// </summary>
 /// <remarks>
 /// The path is in the <c>Screenshots/</c> folder beside Magic. When the file exists, the renderer publishes a
-/// <see cref="ScreenshotSaved"/>.
+/// <see cref="ScreenshotSaved"/>. When it cannot write the file, it publishes a <see cref="ScreenshotFailed"/>.
 /// </remarks>
 public record struct ScreenshotRequested(string Path) : IEvent
 {
