@@ -28,13 +28,9 @@ public struct Foliage : IMaterial
 
     public SurfaceOutputs Evaluate(SurfaceInputs inputs)
     {
-        float4 base = color;
-        if (colorMap.id != 0u)
-            base *= colorMap.SampleGrad(colorMapSampler, inputs.uv, inputs.uvDdx, inputs.uvDdy);
+        float4 base = color * inputs.SampleFactor(colorMap, colorMapSampler);
 
-        float2 occlusionRoughness = float2(1.0);
-        if (ormMap.id != 0u)
-            occlusionRoughness = ormMap.SampleGrad(ormMapSampler, inputs.uv, inputs.uvDdx, inputs.uvDdy).rg;
+        float2 occlusionRoughness = inputs.SampleFactor(ormMap, ormMapSampler).rg;
 
         SurfaceOutputs surface;
         surface.baseColor = base.rgb;

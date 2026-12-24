@@ -31,19 +31,10 @@ public struct Standard : IMaterial
 
     public SurfaceOutputs Evaluate(SurfaceInputs inputs)
     {
-        float4 base = color;
-        if (colorMap.id != 0u)
-            base *= colorMap.SampleGrad(colorMapSampler, inputs.uv, inputs.uvDdx, inputs.uvDdy);
-
+        float4 base = color * inputs.SampleFactor(colorMap, colorMapSampler);
         float3 normal = inputs.SampleNormal(normalMap, normalMapSampler);
-
-        float3 orm = float3(1.0);
-        if (ormMap.id != 0u)
-            orm = ormMap.SampleGrad(ormMapSampler, inputs.uv, inputs.uvDdx, inputs.uvDdy).rgb;
-
-        float3 glow = emissive;
-        if (emissiveMap.id != 0u)
-            glow *= emissiveMap.SampleGrad(emissiveMapSampler, inputs.uv, inputs.uvDdx, inputs.uvDdy).rgb;
+        float3 orm = inputs.SampleFactor(ormMap, ormMapSampler).rgb;
+        float3 glow = emissive * inputs.SampleFactor(emissiveMap, emissiveMapSampler).rgb;
 
         SurfaceOutputs surface;
         surface.baseColor = base.rgb;
