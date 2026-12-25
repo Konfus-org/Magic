@@ -29,6 +29,7 @@
 // - Bevy's sample_cube_dir is in the gem that makes the environment and filters it, which alone calls it.
 module "DeferredRendering/EnvironmentLight";
 import Magic.Core.Heap;
+import Magic.Core.Pass;
 import DeferredRendering.PbrLighting;
 
 // The most mip levels of the specular map: a face of 4096 texels.
@@ -243,8 +244,7 @@ public EnvironmentMapLight environment_map_light(EnvironmentMapRef environment, 
     if (environment.id == 0u)
         return out;
 
-    BufferRef buffer = { environment.id };
-    EnvironmentLightConstants constants = buffer.Load<EnvironmentLightConstants>(0u);
+    EnvironmentLightConstants constants = LoadConstants<EnvironmentLightConstants>(environment.id);
 
     // Unpack.
     float3 diffuse_color = input.diffuse_color;

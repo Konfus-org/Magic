@@ -222,11 +222,20 @@ float get_step_distance(SkyOcclusionConstants constants, uint index)
     return reach * part * part;
 }
 
-// The place on the map of the step at `distance` metres from uv along direction, or false past the map's edge.
-bool get_step_uv(SkyOcclusionConstants constants, float2 uv, float2 direction, float distance, out float2 at)
+// The place of a step of the march on the map.
+struct StepPlace
 {
-    at = uv + direction * distance * constants.inverse_extent;
-    return all(at >= 0.0) && all(at <= 1.0);
+    float2 uv;
+    bool is_on_map;
+}
+
+// The place on the map of the step at `distance` metres from uv along direction.
+StepPlace get_step_place(SkyOcclusionConstants constants, float2 uv, float2 direction, float distance)
+{
+    StepPlace place;
+    place.uv = uv + direction * distance * constants.inverse_extent;
+    place.is_on_map = all(place.uv >= 0.0) && all(place.uv <= 1.0);
+    return place;
 }
 
 // The horizon of a point at uv and height in the open, along the direction at index: the largest tangent of the
@@ -242,12 +251,12 @@ public float get_open_horizon(SkyOcclusionConstants constants, float2 uv, float 
     for (uint r = 1u; r <= HORIZON_STEPS; r++)
     {
         float distance = get_step_distance(constants, r);
-        float2 at;
-        if (!get_step_uv(constants, uv, direction, distance, at))
+        StepPlace place = get_step_place(constants, uv, direction, distance);
+        if (!place.is_on_map)
             break;
 
         if (distance >= least_distance)
-            horizon = max(horizon, (sample_height(constants, at) - height) / distance);
+            horizon = max(horizon, (sample_height(constants, place.uv) - height) / distance);
     }
 
     return horizon;
@@ -294,11 +303,11 @@ public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_posi
         for (uint r = 1u; uncovered < 1.0 && r <= HORIZON_STEPS; r++)
         {
             float distance = get_step_distance(constants, r);
-            float2 at;
-            if (!get_step_uv(constants, uv, direction, distance, at))
+            StepPlace place = get_step_place(constants, uv, direction, distance);
+            if (!place.is_on_map)
                 break;
 
-            float height = sample_height(constants, at);
+            float height = sample_height(constants, place.uv);
             float rise = height - world_position.y;
             if (is_under && height > cover_height)
             {
@@ -318,9 +327,8 @@ public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_posi
                 for (uint i = 0u; i < COVER_EDGE_STEPS; i++)
                 {
                     float middle = 0.5 * (inside + outside);
-                    float2 middle_at;
-                    get_step_uv(constants, uv, direction, middle, middle_at);
-                    if (sample_height(constants, middle_at) > cover_height)
+                    float2 middle_uv = get_step_place(constants, uv, direction, middle).uv;
+                    if (sample_height(constants, middle_uv) > cover_height)
                         inside = middle;
                     else
                         outside = middle;
@@ -362,9 +370,17 @@ static const float SCREEN_EDGE_DISTANCE = 0.05;
 // The least sum of the weights of the four texels with which the filter gives a value.
 static const float SCREEN_LEAST_WEIGHT = 1e-3;
 
+// The part of the sky that a surface sees, from the half-size map of the view.
+struct ScreenSkyVisibility
+{
+    float visibility;
+    // Whether the map has a texel of the surface. Without one, visibility is 1.
+    bool has_texel;
+}
+
 // The part of the sky that the surface at a pixel sees, from the half-size map of the view: the four texels around
-// the pixel, each weighed by its bilinear weight and by how near its depth is to the pixel's. False when there is no
-// texel of the pixel's surface, such as on glass, which the prepass does not draw.
+// the pixel, each weighed by its bilinear weight and by how near its depth is to the pixel's. The map has
+// no texel of a surface that the prepass does not draw, such as glass.
 //
 // It is the high-quality upsampling of evaluateSSAO in Google Filament, shaders/src/surface_ambient_occlusion.fs,
 // commit 9dd8684df84fe0b4d32a6029a3f0fd9397330395, Apache-2.0 (the SkyOcclusion gem's THIRD-PARTY-NOTICES.md).
@@ -377,9 +393,9 @@ static const float SCREEN_LEAST_WEIGHT = 1e-3;
 // - The weight by depth is not the renderer's GetHalfSizeWeight, in two points. A texel with no value has no weight.
 //   And the least weight of the source, which is 1e-6 in the renderer's port, is 0 here. So a pixel with no texel of
 //   its own surface is known, and the caller marches for it.
-bool get_screen_sky_visibility(SkyOcclusionConstants constants, float2 frag_coord, float view_z, out float visibility)
+ScreenSkyVisibility get_screen_sky_visibility(SkyOcclusionConstants constants, float2 frag_coord, float view_z)
 {
-    visibility = 1.0;
+    ScreenSkyVisibility result = { 1.0, false };
     HalfSizeTaps taps = GetHalfSizeTaps(int2(frag_coord), int2(constants.screen_visibility.GetSize(0u)));
     float edge_distance = 1.0 / (SCREEN_EDGE_DISTANCE * max(view_z, 1.0));
     float sum = 0.0;
@@ -395,10 +411,11 @@ bool get_screen_sky_visibility(SkyOcclusionConstants constants, float2 frag_coor
     }
 
     if (sum < SCREEN_LEAST_WEIGHT)
-        return false;
+        return result;
 
-    visibility = seen / sum;
-    return true;
+    result.visibility = seen / sum;
+    result.has_texel = true;
+    return result;
 }
 
 // The normal of a stand-in, a surface that is not solid in the depths (a proxy that a gem writes, such as an impostor):
@@ -420,9 +437,9 @@ public float get_sky_occlusion(SkyOcclusionConstants constants, float3 world_pos
 {
     if (!is_porous)
     {
-        float visibility;
-        if (get_screen_sky_visibility(constants, frag_coord, view_z, visibility))
-            return visibility;
+        ScreenSkyVisibility screen = get_screen_sky_visibility(constants, frag_coord, view_z);
+        if (screen.has_texel)
+            return screen.visibility;
 
         // The march starts at the point itself: the offsets along the normal are the talk's.
         float2 point_uv = (world_position.xz - constants.world_min) * constants.inverse_extent;

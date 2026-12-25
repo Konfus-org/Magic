@@ -103,10 +103,14 @@ static const uint PROXY_VERTEX_COUNT = 6u;
 // shadows it, so a solid caster takes no bias.
 static const float SHADOW_LOD_BIAS = 4.0;
 
-// The modes of a light view (CullViewMode in CasterViews.cs): the levels follow its texels, or each caster draws as its
-// finest mesh.
-static const uint VIEW_MODE_PICK = 0u;
-static const uint VIEW_MODE_FINEST = 1u;
+// The twin of CullViewMode in CasterViews.cs: how the casters of a light view pick what they draw.
+enum CullViewMode : uint
+{
+    // The levels follow the view's texels.
+    Pick = 0,
+    // Each caster draws as its finest mesh.
+    Finest = 1,
+}
 
 // The twin of GpuFrustum in Core's GpuFrustum.cs: the planes of the frustum of a view of a light.
 public struct GpuFrustum
@@ -149,7 +153,7 @@ public struct CullConstants
     // The metres across a texel of each light view's map, for an orthographic view of the sun; 0 for a view whose
     // instances take the camera's levels of detail.
     public ArrayRef<float> light_texels;
-    // How the casters of each light view pick what they draw: VIEW_MODE_PICK or VIEW_MODE_FINEST.
+    // How the casters of each light view pick what they draw: a CullViewMode.
     public ArrayRef<uint> light_modes;
     public uint instance_count;
     public uint draw_count;
@@ -256,14 +260,15 @@ bool view_frustum_intersects_obb(float4 frustum[6], float4x3 world_from_local, f
 // them against the depth pyramid, and the auxiliary views keep them.
 bool IsInPrepass(GpuBatch batch)
 {
-    return batch.phase == BATCH_PHASE_OPAQUE || batch.phase == BATCH_PHASE_MASKED;
+    BatchPhase phase = (BatchPhase)batch.phase;
+    return phase == BatchPhase.Opaque || phase == BatchPhase.Masked;
 }
 
 // The largest scale of the instance along its three axes.
 float GetMaxScale(GpuInstance instance)
 {
-    float4x3 m = instance.world_from_local;
-    return max(max(length(m[0]), length(m[1])), length(m[2]));
+    float4x3 world_from_local = instance.world_from_local;
+    return max(max(length(world_from_local[0]), length(world_from_local[1])), length(world_from_local[2]));
 }
 
 // Whether the instance can be seen in the frustum: Bevy's OBB-based frustum cull.
@@ -364,31 +369,31 @@ float GetPixelMetres(GpuView view, CullConstants constants, GpuInstance instance
 // What an instance draws into a view whose pixels are pixel_metres across where it is. With levels of detail, it is
 // the coarsest level whose error is under the pixel error of pixels at least level_metres across, as meshoptimizer's
 // README picks a level: the error in the world is the level's error times the instance's largest scale. With
-// allows_proxy, an instance whose bounding sphere covers fewer pixels than the texels of a view of its proxy's atlas
+// can_use_proxy, an instance whose bounding sphere covers fewer pixels than the texels of a view of its proxy's atlas
 // draws as its proxy: a texel of the atlas then covers no more than one pixel. A view of the atlas spans the bounding
 // sphere, as the bake of the proxy draws it. An instance with a proxy takes no level that only the count of its
 // triangles allows (GetMaxIndices): such a level of foliage has pruned its leaves, and the switch to it changed the
-// whole crown. Its proxy stands in for those levels. With fades, the instance crosses each switch over a band
+// whole crown. Its proxy stands in for those levels. With is_fading, the instance crosses each switch over a band
 // (InstancePick).
-InstancePick PickIndices(
+InstancePick GetInstancePick(
     CullConstants constants,
     GpuInstance instance,
     GpuMesh mesh,
     float pixel_metres,
     float level_metres,
-    bool allows_proxy,
-    bool fades)
+    bool can_use_proxy,
+    bool is_fading)
 {
     InstanceIndices finest = { 0u, false };
     InstancePick pick = { finest, finest, 0.0 };
     float scale = GetMaxScale(instance);
-    bool has_proxy = allows_proxy && HasProxy(constants, instance);
+    bool has_proxy = can_use_proxy && HasProxy(constants, instance);
     if (has_proxy)
     {
         // How far past the proxy switch the instance is: the proxy's texels over the pixels across the bounding sphere.
         float ratio = constants.proxy_texels[instance.mesh] * pixel_metres
             / max(2.0 * mesh.bounding_radius * scale, 1e-9);
-        float share = fades ? get_coarse_share(ratio) : (ratio > 1.0 ? 1.0 : 0.0);
+        float share = is_fading ? get_coarse_share(ratio) : (ratio > 1.0 ? 1.0 : 0.0);
         InstanceIndices proxy = { 0u, true };
         if (share >= 1.0)
         {
@@ -425,7 +430,7 @@ InstancePick PickIndices(
         pick.fine.level = level;
         // An instance that crosses its proxy switch does not cross a level too.
         float share = get_coarse_share(ratio);
-        if (fades && pick.coarse_share == 0.0 && share < 1.0)
+        if (is_fading && pick.coarse_share == 0.0 && share < 1.0)
         {
             pick.coarse = pick.fine;
             pick.fine.level = level - 1u;
@@ -438,18 +443,19 @@ InstancePick PickIndices(
     return pick;
 }
 
-// What an instance draws in a camera's view, at the levels of pixels at least level_metres across (PickIndices).
+// What an instance draws in a camera's view, at the levels of pixels at least level_metres across (GetInstancePick).
 InstancePick GetCameraPick(
     GpuView view,
     CullConstants constants,
     GpuInstance instance,
     GpuMesh mesh,
     float level_metres,
-    bool allows_proxy,
-    bool fades)
+    bool can_use_proxy,
+    bool is_fading)
 {
-    return PickIndices(
-        constants, instance, mesh, GetPixelMetres(view, constants, instance, mesh), level_metres, allows_proxy, fades);
+    return GetInstancePick(
+        constants, instance, mesh, GetPixelMetres(view, constants, instance, mesh), level_metres, can_use_proxy,
+        is_fading);
 }
 
 // Counts one draw of an instance into its key: a proxy's key is its batch's proxy key. Returns the key, and the place
@@ -562,8 +568,8 @@ public void CullInstancesLate(uint3 global_invocation_id : SV_DispatchThreadID)
         return;
 
     // A batch that blends or lets light through draws all its pixels, so only the prepass batches cross-fade.
-    bool fades = IsInPrepass(constants.batches[instance.batch]);
-    InstancePick pick = GetCameraPick(view, constants, instance, mesh, 0.0, true, fades);
+    bool is_fading = IsInPrepass(constants.batches[instance.batch]);
+    InstancePick pick = GetCameraPick(view, constants, instance, mesh, 0.0, true, is_fading);
     keep_instance(constants, LATE_LIST, instance_index, instance, pick);
 }
 
@@ -571,7 +577,7 @@ public void CullInstancesLate(uint3 global_invocation_id : SV_DispatchThreadID)
 // the instance's box covers a texel of the shadow view's receiver mask, so that its shadow can fall on a surface that
 // the camera sees. A box with a corner behind a perspective light view keeps the instance, as its rectangle is not
 // bounded.
-bool CastsOnVisibleReceiver(CullConstants constants, uint light_view, GpuInstance instance, GpuMesh mesh)
+bool HasVisibleReceiver(CullConstants constants, uint light_view, GpuInstance instance, GpuMesh mesh)
 {
     float4x4 clip_from_world = get_light_clip_from_world(constants.light_clip_from_world, constants.gpu_views, constants.gpu_view_count, light_view);
     float2 uv_min = float2(1e30);
@@ -641,7 +647,7 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
 
     // A shadow view keeps only the casters whose shadow can fall on a surface that the camera sees.
     bool is_masked = light_view < constants.masked_view_count && constants.receiver_masks.id != 0u;
-    if (is_masked && !CastsOnVisibleReceiver(constants, light_view, instance, mesh))
+    if (is_masked && !HasVisibleReceiver(constants, light_view, instance, mesh))
     {
         drop_instance(constants, list, instance_index);
         return;
@@ -652,20 +658,20 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     // the camera draws each caster never finer than the camera does, and switches it to its proxy where the camera
     // does, as a proxy's shadow on the mesh differs from the mesh's own. It cross-fades each switch, so a switch fades
     // in the shadow too. A map that is kept across frames outlasts the camera's place: its texels set its proxies too,
-    // and it switches at once. A view of a point or spot light has the mode VIEW_MODE_FINEST, so it draws each caster
-    // at its finest level and never as a proxy: its map is kept across frames too. An auxiliary view has no proxies:
-    // each of its instances takes the camera's level, or a coarser one by its texels.
+    // and it switches at once. A view of a point or spot light has the mode CullViewMode.Finest, so it draws each
+    // caster at its finest level and never as a proxy: its map is kept across frames too. An auxiliary view has no
+    // proxies: each of its instances takes the camera's level, or a coarser one by its texels.
     GpuView view = LoadConstants<GpuView>(constants.view);
     float level_metres = (instance.flags & MESH_FLAGS_POROUS_BIT) != 0u ? texel * SHADOW_LOD_BIAS : texel;
     InstancePick pick;
     if (light_view >= constants.shadow_view_count)
         pick = GetCameraPick(view, constants, instance, mesh, texel, false, false);
-    else if (constants.light_modes[light_view] == VIEW_MODE_FINEST)
-        pick = PickIndices(constants, instance, mesh, 0.0, 0.0, false, false);
+    else if ((CullViewMode)constants.light_modes[light_view] == CullViewMode.Finest)
+        pick = GetInstancePick(constants, instance, mesh, 0.0, 0.0, false, false);
     else if (light_view < constants.masked_view_count || texel == 0.0)
         pick = GetCameraPick(view, constants, instance, mesh, level_metres, true, true);
     else
-        pick = PickIndices(constants, instance, mesh, level_metres, level_metres, true, false);
+        pick = GetInstancePick(constants, instance, mesh, level_metres, level_metres, true, false);
 
     keep_instance(constants, list, instance_index, instance, pick);
 }

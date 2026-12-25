@@ -1,9 +1,13 @@
 // The sun's screen-space shadow: a port of WriteScreenSpaceShadow in bend_sss_gpu.h of Bend Studio's screen-space
-// shadows (THIRD-PARTY-NOTICES.md), which Days Gone shipped for its sun. Each wave of 64 threads marches one ray of the
-// screen towards the sun through the depth buffer, and each thread writes the shadow of one pixel of it. It finds the
-// shadows that are smaller than a texel of the sun's cascades, such as the shade of a row of needles on the row below
-// it. ScreenSpaceShadows.cs gives the dispatches. Bend's options that are off by default (IgnoreEdgePixels,
-// UsePrecisionOffset, BilinearSamplingOffsetMode, UseEarlyOut and the debug outputs) are left out.
+// shadows, the download of 2 August 2023, Apache-2.0 (THIRD-PARTY-NOTICES.md), which Days Gone shipped for its sun.
+// Each wave of 64 threads marches one ray of the screen towards the sun through the depth buffer, and each thread
+// writes the shadow of one pixel of it. It finds the shadows that are smaller than a texel of the sun's cascades, such
+// as the shade of a row of needles on the row below it. ScreenSpaceShadows.cs gives the dispatches.
+//
+// Changes from the source:
+// - The options that are off by default (IgnoreEdgePixels, UsePrecisionOffset, BilinearSamplingOffsetMode, UseEarlyOut
+//   and the debug outputs) are left out.
+// - The depth is read with a load, where the source samples it with a border.
 module "CascadedShadows/ScreenSpaceShadows";
 import Magic.Core.Heap;
 import Magic.Core.Pass;

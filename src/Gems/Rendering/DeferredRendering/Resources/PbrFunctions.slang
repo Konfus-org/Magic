@@ -144,7 +144,7 @@ public float3 get_environment_visibility(LightingFeatures features, PbrInput in)
 
 // What a white diffuse surface reflects at a fragment of the light that reaches it indirectly: the indirect diffuse
 // terms of apply_pbr_lighting with a diffuse colour of 1, which the IndirectDiffuse debug view shows.
-public float3 indirect_diffuse_light(GpuView view, GpuLights lights, LightingFeatures features, PbrInput in)
+public float3 get_indirect_diffuse_light(GpuView view, GpuLights lights, LightingFeatures features, PbrInput in)
 {
     float3 white = float3(1.0);
     float NdotV = max(dot(in.N, in.V), 0.0001);

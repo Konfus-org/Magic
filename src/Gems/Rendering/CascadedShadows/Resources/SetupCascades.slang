@@ -1,9 +1,9 @@
 // The cascades of the sun for a view, made on the GPU in the frame whose depth they fit: the static bounds of Bevy's
 // calculate_cascade_bounds, each cascade fitted to the light-space box of its samples as the tight partition bounds of
 // Sample Distribution Shadow Maps (Lauritzen, Salvi and Lefohn, I3D 2011) as MJP's Shadows sample makes them on the GPU
-// in Shadows/SetupShadows.hlsl (github.com/TheRealMJP/Shadows, MIT), and each cascade as Bevy's calculate_cascade,
-// build_directional_light_cascades and get_frustum_corners make it (crates/bevy_light/src/cascade.rs and
-// crates/bevy_camera/src/projection.rs, Bevy v0.20.1, MIT or Apache-2.0, used under MIT) (THIRD-PARTY-NOTICES.md).
+// in Shadows/SetupShadows.hlsl (github.com/TheRealMJP/Shadows, commit a83ce993, MIT), and each cascade as Bevy's
+// calculate_cascade, build_directional_light_cascades and get_frustum_corners make it (crates/bevy_light/src/cascade.rs
+// and crates/bevy_camera/src/projection.rs, Bevy v0.20.1, MIT or Apache-2.0, used under MIT) (THIRD-PARTY-NOTICES.md).
 // These are the only cascades of the sun: the CPU makes none.
 //
 // Changes from the sources:
@@ -132,7 +132,7 @@ float4x4 orthonormalize(float3 z_basis)
 }
 
 // The far bound of the cascade at index: Bevy's calculate_cascade_bounds.
-float far_bound(SetupCascadesConstants setup, uint index)
+float get_far_bound(SetupCascadesConstants setup, uint index)
 {
     if (setup.cascade_count == 1u)
         return setup.maximum_distance;
@@ -270,8 +270,10 @@ public void SetupCascades(uint3 id : SV_DispatchThreadID)
     if (index >= setup.cascade_count)
         return;
 
-    float far = far_bound(setup, index);
-    float near = index == 0u ? MINIMUM_DISTANCE : (1.0 - CASCADES_OVERLAP_PROPORTION) * far_bound(setup, index - 1u);
+    float far = get_far_bound(setup, index);
+    float near = index == 0u
+        ? MINIMUM_DISTANCE
+        : (1.0 - CASCADES_OVERLAP_PROPORTION) * get_far_bound(setup, index - 1u);
 
     // It is very important to the numerical and thus visual stability of shadows that world_from_light has
     // orthogonal upper-left 3x3 and zero translation. The transpose is the inverse for orthogonal matrices.
@@ -319,7 +321,8 @@ uint to_ordered(float value)
     return (bits & 0x80000000u) != 0u ? ~bits : bits | 0x80000000u;
 }
 
-float3 from_ordered(uint3 bits)
+// The floats of three order-keeping uints: to_ordered undone.
+float3 to_float(uint3 bits)
 {
     return asfloat(select((bits & 0x80000000u) != 0u, bits & 0x7FFFFFFFu, ~bits));
 }
@@ -398,8 +401,8 @@ public void TightenCascades(uint3 id : SV_DispatchThreadID)
     if (any(high_bits < low_bits))
         return;
 
-    float3 low = from_ordered(low_bits);
-    float3 high = from_ordered(high_bits);
+    float3 low = to_float(low_bits);
+    float3 high = to_float(high_bits);
 
     float texture_size = setup.texture_sizes[index];
     float side = max(high.x - low.x, high.y - low.y) * (texture_size + 9.0) / texture_size;
@@ -417,7 +420,7 @@ public void TightenCascades(uint3 id : SV_DispatchThreadID)
 // Whether the fit kept serves the fit wanted: its square and its depth range hold those of the fit wanted, and its
 // texels are at most kept_map_growth times coarser than those of a kept map of the fit wanted. A map of a far larger
 // fit has its texels, and the levels of detail and the least radius of its casters, for that fit.
-bool covers(SetupCascadesConstants setup, SunViewFit kept, SunViewFit wanted)
+bool can_reuse_fit(SetupCascadesConstants setup, SunViewFit kept, SunViewFit wanted)
 {
     float2 reach = abs(wanted.centre - kept.centre) + 0.5 * wanted.diameter;
     return all(reach <= 0.5 * kept.diameter) && wanted.near_z >= kept.near_z && wanted.far_z <= kept.far_z
@@ -440,10 +443,10 @@ SunViewFit create_kept_fit(SetupCascadesConstants setup, SunViewFit wanted, floa
 
 // The sun's maps that the camera's view keeps across frames: its far cascades. A kept map draws again in its turn,
 // every other frame, when it lacks what it was drawn with, when its fit does not serve the fit of this frame
-// (covers), and when the sun turned by more than a texel across its depth. Its fit is then the fit of this frame,
-// wider (create_kept_fit). The pass writes the culling's row of each kept map: its fit's row in a frame that draws
-// it, and else a row that the culling skips. It writes the rows that the surfaces step reads: the fitted row of each
-// first view, and the row of the fit that drew each kept map, with the far bound of this frame's cascade. And it
+// (can_reuse_fit), and when the sun turned by more than a texel across its depth. Its fit is then the fit of this
+// frame, wider (create_kept_fit). The pass writes the culling's row of each kept map: its fit's row in a frame that
+// draws it, and else a row that the culling skips. It writes the rows that the surfaces step reads: the fitted row of
+// each first view, and the row of the fit that drew each kept map, with the far bound of this frame's cascade. And it
 // writes the count of the draw that clears each kept map: 1 in a frame that draws it.
 [shader("compute")]
 [numthreads(4, 1, 1)]
@@ -473,7 +476,7 @@ public void KeepSunMaps(uint3 id : SV_DispatchThreadID)
     bool has_sun_turned = turn * (kept.fit.far_z - kept.fit.near_z) > kept_texel;
     bool is_drawn = ((setup.stale_kept_maps >> slot) & 1u) != 0u
         || setup.frame_count % KEPT_MAP_TURN == slot
-        || !covers(setup, kept.fit, wanted)
+        || !can_reuse_fit(setup, kept.fit, wanted)
         || has_sun_turned;
     if (is_drawn)
     {

@@ -1,5 +1,6 @@
 // Draws Dear ImGui's draw lists. A port of the vertex and fragment shaders of Dear ImGui's Vulkan backend
-// (backends/imgui_impl_vulkan.cpp, glsl_shader.vert and glsl_shader.frag; MIT, see THIRD-PARTY-NOTICES.md).
+// (backends/imgui_impl_vulkan.cpp, glsl_shader.vert and glsl_shader.frag; tag v1.92.9b-docking, commit b48d1afb, MIT,
+// see THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source: the vertices come from a heap buffer (Magic has no vertex input), the scale and translate
 // of the backend's push constants come from the inverse size of the window, with +Y up as the GPU provider's viewport

@@ -1,5 +1,5 @@
 // The octahedral grid of an impostor's views: a port of the GLSL functions of wojtekpil and K. S. Ernest (iFire) Lee's
-// Godot-Octahedral-Impostors, addons/octahedral_impostors/materials/shaders/ImpostorShader.shader, MIT
+// Godot-Octahedral-Impostors, addons/octahedral_impostors/materials/shaders/ImpostorShader.shader, commit 6e3bb2c6, MIT
 // (THIRD-PARTY-NOTICES.md): VecToSphereOct, OctaSphereEnc, FrameXYToRay and SpriteProjection, and the UVs of its
 // vertex() and blendedColor().
 //
@@ -15,11 +15,6 @@
 //   SpriteProjection's y points down.
 module "Impostors/Octahedral";
 import Magic.Core.Math;
-
-// The gamma that the albedo atlas holds its colours at, as the G-buffer keeps the albedo
-// (DeferredRendering/GBuffer.slang): an 8-bit channel then has about 4 times the steps for a dark colour. The source
-// stores the albedo linear.
-public static const float ALBEDO_GAMMA = 2.2;
 
 // Godot's VecToSphereOct: a unit direction to the octahedron over the whole sphere, in [-1, 1]^2. The lower half folds
 // out to the corners.
@@ -63,12 +58,10 @@ public float3 frame_xy_to_ray(float2 frame, float2 frame_count_minus_one)
 // Godot's SpriteProjection: the point of the quad of a view at uv in [0, 1]^2, from the pivot, for a quad of size.
 public float3 sprite_projection(float3 pivot_to_camera_ray_local, float2 size, float2 uv01)
 {
-    float3 x;
-    float3 y;
-    get_frame_basis(normalize(pivot_to_camera_ray_local), x, y);
+    FrameBasis basis = get_frame_basis(normalize(pivot_to_camera_ray_local));
 
     float2 uv = (uv01 - 0.5) * 2.0; //-1 to 1
 
     float2 vec_size = size * 0.5;
-    return x * uv.x * vec_size.x + y * uv.y * vec_size.y;
+    return basis.x * uv.x * vec_size.x + basis.y * uv.y * vec_size.y;
 }

@@ -123,7 +123,7 @@ uint2 GetLayerOffset(CacaoConstants constants, uint layer)
 }
 
 // A coordinate past an edge, mirrored at it: the source's g_PointMirrorSampler.
-int2 MirrorTexel(int2 texel, int2 size)
+int2 GetMirroredTexel(int2 texel, int2 size)
 {
     texel = select(texel < 0, -1 - texel, texel);
     texel = select(texel >= size, 2 * size - 1 - texel, texel);
@@ -138,7 +138,7 @@ public float LoadHalfSizeDepth(TextureRef deinterleavedDepth, uint2 layerStride,
 
 float LoadViewspaceDepth(CacaoConstants constants, int2 coord, uint layer)
 {
-    uint2 texel = uint2(MirrorTexel(coord, int2(constants.layerSize)));
+    uint2 texel = uint2(GetMirroredTexel(coord, int2(constants.layerSize)));
     return constants.deinterleavedDepth.Load(texel + GetLayerOffset(constants, layer), 0).x;
 }
 
@@ -237,27 +237,28 @@ public void PrepareDownsampledDepthsAndMips(uint2 tid : SV_DispatchThreadID, uin
     // Each thread goes on with one layer.
     uint depthArrayIndex = 2 * (gtid.y % 2) + (gtid.x % 2);
     uint2 depthArrayOffset = gtid % 2;
-    uint2 c = gtid - depthArrayOffset;
+    uint2 bufferCoord = gtid - depthArrayOffset;
 
     [unroll]
     for (uint level = 1; level < DEPTH_MIP_LEVELS; level++)
     {
         // The pixels between two values of the level before in the buffer.
-        uint s = 1u << (level - 1);
-        bool stillAlive = all(gtid % (s * 2) == depthArrayOffset);
+        uint spacing = 1u << (level - 1);
+        bool stillAlive = all(gtid % (spacing * 2) == depthArrayOffset);
         GroupMemoryBarrierWithGroupSync();
 
         if (stillAlive)
         {
-            float sample_00 = s_PrepareDepthsAndMipsBuffer[depthArrayIndex][c.x][c.y];
-            float sample_01 = s_PrepareDepthsAndMipsBuffer[depthArrayIndex][c.x][c.y + s];
-            float sample_10 = s_PrepareDepthsAndMipsBuffer[depthArrayIndex][c.x + s][c.y];
-            float sample_11 = s_PrepareDepthsAndMipsBuffer[depthArrayIndex][c.x + s][c.y + s];
+            float sample_00 = s_PrepareDepthsAndMipsBuffer[depthArrayIndex][bufferCoord.x][bufferCoord.y];
+            float sample_01 = s_PrepareDepthsAndMipsBuffer[depthArrayIndex][bufferCoord.x][bufferCoord.y + spacing];
+            float sample_10 = s_PrepareDepthsAndMipsBuffer[depthArrayIndex][bufferCoord.x + spacing][bufferCoord.y];
+            float sample_11 = s_PrepareDepthsAndMipsBuffer[depthArrayIndex][bufferCoord.x + spacing]
+                [bufferCoord.y + spacing];
 
             float avg = MipSmartAverage(float4(sample_00, sample_01, sample_10, sample_11));
             StorageRef depthMip = { constants.deinterleavedDepth.id, level };
             depthMip.Store((tid + GetLayerOffset(constants, depthArrayIndex)) >> level, float4(avg));
-            s_PrepareDepthsAndMipsBuffer[depthArrayIndex][c.x][c.y] = avg;
+            s_PrepareDepthsAndMipsBuffer[depthArrayIndex][bufferCoord.x][bufferCoord.y] = avg;
         }
     }
 }
@@ -477,40 +478,40 @@ float2 DecodeUnorm2x16(uint bits)
     return float2(float(bits & 0xffffu), float(bits >> 16)) / 65535.0;
 }
 
-// The two pixels of the word at c, of the front buffer or the back one.
-float2 LoadBlurred(bool isFront, uint2 c)
+// The two pixels of a word, of the front buffer or the back one.
+float2 LoadBlurred(bool isFront, uint2 word)
 {
-    return DecodeUnorm2x16(isFront ? s_BlurFront[c.x][c.y] : s_BlurBack[c.x][c.y]);
+    return DecodeUnorm2x16(isFront ? s_BlurFront[word.x][word.y] : s_BlurBack[word.x][word.y]);
 }
 
-// The four pixels of a row of a tile, whose first word is at c.
-float4 LoadBlurredRow(bool isFront, uint2 c)
+// The four pixels of a row of a tile, from its first word.
+float4 LoadBlurredRow(bool isFront, uint2 word)
 {
-    return float4(LoadBlurred(isFront, c), LoadBlurred(isFront, c + uint2(1, 0)));
+    return float4(LoadBlurred(isFront, word), LoadBlurred(isFront, word + uint2(1, 0)));
 }
 
-void StoreBlurredRow(bool isFront, uint2 c, float4 values)
+void StoreBlurredRow(bool isFront, uint2 word, float4 values)
 {
     if (isFront)
     {
-        s_BlurFront[c.x][c.y] = EncodeUnorm2x16(values.xy);
-        s_BlurFront[c.x + 1][c.y] = EncodeUnorm2x16(values.zw);
+        s_BlurFront[word.x][word.y] = EncodeUnorm2x16(values.xy);
+        s_BlurFront[word.x + 1][word.y] = EncodeUnorm2x16(values.zw);
     }
     else
     {
-        s_BlurBack[c.x][c.y] = EncodeUnorm2x16(values.xy);
-        s_BlurBack[c.x + 1][c.y] = EncodeUnorm2x16(values.zw);
+        s_BlurBack[word.x][word.y] = EncodeUnorm2x16(values.xy);
+        s_BlurBack[word.x + 1][word.y] = EncodeUnorm2x16(values.zw);
     }
 }
 
-// FFX_CACAO_CalcBlurredSampleF32_4 of the row at c, from one buffer to the other.
-void BlurRow(bool isFront, uint2 c, float4 packedEdges, float invSharpness)
+// FFX_CACAO_CalcBlurredSampleF32_4 of the row at a word, from one buffer to the other.
+void BlurRow(bool isFront, uint2 word, float4 packedEdges, float invSharpness)
 {
-    float4 centre = LoadBlurredRow(isFront, c);
-    float4 top = LoadBlurredRow(isFront, c - uint2(0, 1));
-    float4 bottom = LoadBlurredRow(isFront, c + uint2(0, 1));
-    float4 left = float4(LoadBlurred(isFront, c - uint2(1, 0)).y, centre.xyz);
-    float4 right = float4(centre.yzw, LoadBlurred(isFront, c + uint2(2, 0)).x);
+    float4 centre = LoadBlurredRow(isFront, word);
+    float4 top = LoadBlurredRow(isFront, word - uint2(0, 1));
+    float4 bottom = LoadBlurredRow(isFront, word + uint2(0, 1));
+    float4 left = float4(LoadBlurred(isFront, word - uint2(1, 0)).y, centre.xyz);
+    float4 right = float4(centre.yzw, LoadBlurred(isFront, word + uint2(2, 0)).x);
 
     uint4 packedVal = uint4(packedEdges * 255.5);
     float4 edgeLeft = saturate(float4((packedVal >> 6) & 0x03) / 3.0 + invSharpness);
@@ -520,7 +521,7 @@ void BlurRow(bool isFront, uint2 c, float4 packedEdges, float invSharpness)
 
     float4 sum = centre * 0.5 + left * edgeLeft + right * edgeRight + top * edgeTop + bottom * edgeBottom;
     float4 weight = 0.5 + edgeLeft + edgeRight + edgeTop + edgeBottom;
-    StoreBlurredRow(!isFront, c, sum / weight);
+    StoreBlurredRow(!isFront, word, sum / weight);
 }
 
 // FFX_CACAO_LDSEdgeSensitiveBlur: blurs a layer blurPasses times in one dispatch. A group writes (64 - 2 * blurPasses)
@@ -542,7 +543,7 @@ void BlurTile<let blurPasses : int>(uint2 tid, uint3 gid)
         [unroll]
         for (uint x = 0; x < TILE_WIDTH; ++x)
         {
-            uint2 texel = uint2(MirrorTexel(imageCoord + int2(uint2(x, y)), int2(constants.layerSize)));
+            uint2 texel = uint2(GetMirroredTexel(imageCoord + int2(uint2(x, y)), int2(constants.layerSize)));
             float2 inputVal = constants.ssaoBufferPing.Load(texel + layerOffset, 0).xy;
             ssaoVals[x] = inputVal.x;
             packedEdges[y][x] = inputVal.y;

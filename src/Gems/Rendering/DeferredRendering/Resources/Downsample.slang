@@ -250,12 +250,12 @@ void spd_downsample_mips_6_7(uint x, uint y, uint mips, uint slice)
     spd_store_intermediate(x, y, v);
 }
 
-// Texel `p` of face `slice` of `level`, clamped to the face.
-float4 load_face(uint2 p, uint level, uint slice)
+// Texel `coords` of face `slice` of `level`, clamped to the face.
+float4 load_face(uint2 coords, uint level, uint slice)
 {
     Constants constants = get_constants();
     uint size = constants.face_size >> level;
-    uint2 texel = min(p, uint2(size - 1u));
+    uint2 texel = min(coords, uint2(size - 1u));
     StorageRef source = { constants.texture, level };
     return source.Load(uint2(slice * size + texel.x, texel.y));
 }

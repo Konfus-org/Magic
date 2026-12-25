@@ -14,7 +14,7 @@ namespace Magic.Graphics.Graph;
 /// <param name="Table">The render graph's buffer that holds a row for each image of the frame.</param>
 /// <param name="Slot">The image's row in <paramref name="Table"/>.</param>
 /// <param name="Write">The number of the write in the view, from 1, or 0 for a read.</param>
-[StructLayout(LayoutKind.Sequential, Size = 16)]
+[StructLayout(LayoutKind.Sequential, Pack = 4, Size = 16)]
 public readonly record struct ImageRef(GpuBuffer Table, uint Slot, uint Write)
 {
     public static ImageRef None => default;

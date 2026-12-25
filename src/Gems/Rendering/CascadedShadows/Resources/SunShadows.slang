@@ -44,12 +44,12 @@ void store_sun_shadow(
 {
     float light = 1.0;
     GpuDirectionalLight sun = constants.sun;
-    bool faces_light = dot(N, sun.direction_to_light) > 0.0;
+    bool is_facing_light = dot(N, sun.direction_to_light) > 0.0;
     // Bevy's transmitted shadow: a porous face that points away from the light takes the shadow of its back, with its
     // normal turned over, for the light that goes through it (diffuse transmission,
     // DeferredRendering/PbrFunctions.slang). Bevy takes it for a mesh with TransmittedShadowReceiver; here a porous
     // mesh takes it.
-    if (faces_light || (mesh_flags & MESH_FLAGS_POROUS_BIT) != 0u)
+    if (is_facing_light || (mesh_flags & MESH_FLAGS_POROUS_BIT) != 0u)
     {
         float3 world_position = get_world_position(view, int2(pixel), depth);
         float view_z = view.position_world_to_view(world_position).z;
@@ -57,7 +57,7 @@ void store_sun_shadow(
         // which costs reads of the depth, so only a surface that reads the shadow works it out.
         float3 world_normal = layer == 0u ? get_depth_normal(view, constants.depth, int2(pixel), depth) : N;
         light = fetch_directional_shadow(constants.cascades, sun, float4(world_position, 1.0),
-            faces_light ? world_normal : -world_normal, view_z, float2(pixel) + 0.5, view.frame_count);
+            is_facing_light ? world_normal : -world_normal, view_z, float2(pixel) + 0.5, view.frame_count);
     }
 
     // The shadows that are smaller than a texel of the cascades, such as the shade of a row of needles on the row

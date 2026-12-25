@@ -160,7 +160,7 @@ public float4 EncodeOutputPixel(FullscreenVaryings in) : SV_Target0
 }
 
 // One colour over the window, premultiplied by its opacity, which Rendering writes as one Vector4.
-public struct CoverConstants
+public struct DrawCoverConstants
 {
     public float4 color;
 }
@@ -168,6 +168,6 @@ public struct CoverConstants
 [shader("pixel")]
 public float4 DrawCoverPixel(FullscreenVaryings in) : SV_Target0
 {
-    CoverConstants constants = LoadConstants<CoverConstants>();
+    DrawCoverConstants constants = LoadConstants<DrawCoverConstants>();
     return constants.color;
 }

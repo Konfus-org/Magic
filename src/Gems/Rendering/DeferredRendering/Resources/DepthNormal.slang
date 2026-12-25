@@ -61,19 +61,28 @@ float4 load_surface(GpuView view, TextureRef depth, int2 pixel)
     return float4(get_view_position(view, pixel, pixel_depth), view.depth_ndc_to_view_z(pixel_depth));
 }
 
+// The surfaces of the two pixels beside a pixel, as load_surface gives them.
+struct SurfacePair
+{
+    float4 before;
+    float4 after;
+}
+
 // The surfaces of the two pixels beside a pixel along step. One that is past the edge of the view carries the other
 // on in a line through center.
-void load_pair(GpuView view, TextureRef depth, int2 pixel, int2 step, float4 center, out float4 before, out float4 after)
+SurfacePair load_pair(GpuView view, TextureRef depth, int2 pixel, int2 step, float4 center)
 {
     int2 last = int2(view.viewport.zw) - 1;
     bool has_before = all(pixel - step >= int2(0));
     bool has_after = all(pixel + step <= last);
-    before = has_before ? load_surface(view, depth, pixel - step) : center;
-    after = has_after ? load_surface(view, depth, pixel + step) : center;
+    SurfacePair pair;
+    pair.before = has_before ? load_surface(view, depth, pixel - step) : center;
+    pair.after = has_after ? load_surface(view, depth, pixel + step) : center;
     if (!has_before && has_after)
-        before = 2.0 * center - after;
+        pair.before = 2.0 * center - pair.after;
     if (!has_after && has_before)
-        after = 2.0 * center - before;
+        pair.after = 2.0 * center - pair.before;
+    return pair;
 }
 
 // The normal of the surface at a pixel, in the world and towards the camera, from its depth and the depths of the
@@ -81,11 +90,11 @@ void load_pair(GpuView view, TextureRef depth, int2 pixel, int2 step, float4 cen
 public float3 get_depth_normal(GpuView view, TextureRef depth, int2 pixel, float center_depth)
 {
     float4 center = float4(get_view_position(view, pixel, center_depth), view.depth_ndc_to_view_z(center_depth));
-    float4 left, right, top, bottom;
-    load_pair(view, depth, pixel, int2(1, 0), center, left, right);
-    load_pair(view, depth, pixel, int2(0, 1), center, top, bottom);
-    float4 edges = calculate_edges(center.w, left.w, right.w, top.w, bottom.w);
-    float3 N = calculate_normal(edges, center.xyz, left.xyz, right.xyz, top.xyz, bottom.xyz);
+    SurfacePair across = load_pair(view, depth, pixel, int2(1, 0), center);
+    SurfacePair down = load_pair(view, depth, pixel, int2(0, 1), center);
+    float4 edges = calculate_edges(center.w, across.before.w, across.after.w, down.before.w, down.after.w);
+    float3 N = calculate_normal(
+        edges, center.xyz, across.before.xyz, across.after.xyz, down.before.xyz, down.after.xyz);
     // The camera is at the origin of the view.
     return view.direction_view_to_world(dot(N, center.xyz) > 0.0 ? -N : N);
 }

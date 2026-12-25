@@ -25,7 +25,7 @@ namespace Magic.Graphics.Gpu;
 /// in <c>THIRD-PARTY-NOTICES.md</c> of the shaders of Core.
 /// </para>
 /// </remarks>
-[StructLayout(LayoutKind.Sequential)]
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal struct GpuVertex
 {
     /// <summary>

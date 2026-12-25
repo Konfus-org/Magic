@@ -24,17 +24,17 @@ import DeferredRendering.GBuffer;
 [shader("pixel")]
 public PrepassTargets DrawPrepassPixel<TMaterial : IMaterial>(MeshVaryings in, bool is_front : SV_IsFrontFace)
 {
-    return Prepass<TMaterial>(in, is_front, false);
+    return CreatePrepass<TMaterial>(in, is_front, false);
 }
 
 // The prepass of a masked material: Bevy's prepass with MAY_DISCARD.
 [shader("pixel")]
 public PrepassTargets DrawMaskedPrepassPixel<TMaterial : IMaterial>(MeshVaryings in, bool is_front : SV_IsFrontFace)
 {
-    return Prepass<TMaterial>(in, is_front, true);
+    return CreatePrepass<TMaterial>(in, is_front, true);
 }
 
-PrepassTargets Prepass<TMaterial : IMaterial>(MeshVaryings in, bool is_front, bool may_discard)
+PrepassTargets CreatePrepass<TMaterial : IMaterial>(MeshVaryings in, bool is_front, bool may_discard)
 {
     ShadingConstants constants = LoadShadingConstants();
     GpuView view = LoadView(constants.draw);
@@ -49,5 +49,5 @@ PrepassTargets Prepass<TMaterial : IMaterial>(MeshVaryings in, bool is_front, bo
     if (may_discard && IsCutOut(surface))
         discard;
 
-    return WritePrepass(constants, view, world, instance, in, surface);
+    return CreatePrepassTargets(constants, view, world, instance, in, surface);
 }

@@ -1,7 +1,17 @@
 // The reflection probes of a view: the weight of each probe at a point, and the specular light that the probes give
 // there. Ports of Bevy's crates/bevy_pbr/src/light_probe.wesl and
 // crates/bevy_pbr/src/light_probe/environment_map.wesl, Bevy v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md). Each
-// function names its part of the source and its changes.
+// function names its part of the source and gives the reason of its changes.
+//
+// Changes from the source:
+// - A probe has its centre, its rotation and its half sizes in metres, where Bevy has a matrix that scales a cube of
+//   1 by 1 by 1 to the probe.
+// - A cube is drawn along the world's axes, not the probe's, so compute_cubemap_sample_dir turns the direction back
+//   into the world. Bevy's view_rotation and its negated z are left out.
+// - A probe gives specular light only. What the weights of the probes leave of 1 goes to the specular light that the
+//   caller passes, where Bevy reads the environment map of the view.
+// - get_probe_specular moves the corrected direction towards the reflection by the roughness (Listing F.2 of Lagarde
+//   and de Rousiers, "Moving Frostbite to Physically Based Rendering 3.0", 2014).
 module "DeferredRendering/ReflectionProbes";
 import Magic.Core.Heap;
 import Magic.Core.Math;

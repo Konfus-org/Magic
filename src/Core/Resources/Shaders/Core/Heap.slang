@@ -22,10 +22,10 @@ public static const uint LevelsPerTexture = 16u;
 [[vk::binding(8, 0)]] [[vk::image_format("unknown")]] RWTexture3D<float4> heapStorage3D[];
 [[vk::binding(10, 0)]] SamplerState heapSamplers[];
 
-uint ClampBufferId(uint id) { return min(id, HeapBuffers - 1u); }
-uint ClampTextureId(uint id) { return min(id, HeapTextures - 1u); }
-uint ClampSamplerId(uint id) { return min(id, HeapSamplers - 1u); }
-uint ClampStorageSlot(uint id, uint level) { return (ClampTextureId(id) * LevelsPerTexture) + min(level, LevelsPerTexture - 1u); }
+uint GetClampedBufferId(uint id) { return min(id, HeapBuffers - 1u); }
+uint GetClampedTextureId(uint id) { return min(id, HeapTextures - 1u); }
+uint GetClampedSamplerId(uint id) { return min(id, HeapSamplers - 1u); }
+uint GetStorageSlot(uint id, uint level) { return (GetClampedTextureId(id) * LevelsPerTexture) + min(level, LevelsPerTexture - 1u); }
 
 // A buffer of bytes, read and written at byte offsets: what holds words of more than one kind, as counts and the
 // arguments of indirect passes do.
@@ -35,19 +35,19 @@ public struct BufferRef
 
     public T Load<T>(uint offset)
     {
-        return heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].Load<T>(offset);
+        return heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].Load<T>(offset);
     }
 
     public void Store<T>(uint offset, T value)
     {
-        heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].Store<T>(offset, value);
+        heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].Store<T>(offset, value);
     }
 
     // Adds value to the word at offset, no other lane's add splitting it, and hands back the word as it was.
     public uint InterlockedAdd(uint offset, uint value)
     {
         uint before;
-        heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].InterlockedAdd(offset, value, before);
+        heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].InterlockedAdd(offset, value, before);
         return before;
     }
 
@@ -55,20 +55,20 @@ public struct BufferRef
     public uint InterlockedExchange(uint offset, uint value)
     {
         uint before;
-        heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].InterlockedExchange(offset, value, before);
+        heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].InterlockedExchange(offset, value, before);
         return before;
     }
 
     // Keeps the greater of value and the word at offset.
     public void InterlockedMax(uint offset, uint value)
     {
-        heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].InterlockedMax(offset, value);
+        heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].InterlockedMax(offset, value);
     }
 
     // Keeps the less of value and the word at offset.
     public void InterlockedMin(uint offset, uint value)
     {
-        heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].InterlockedMin(offset, value);
+        heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].InterlockedMin(offset, value);
     }
 
     // How many bytes the buffer holds.
@@ -77,7 +77,7 @@ public struct BufferRef
         get
         {
             uint bytes;
-            heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].GetDimensions(bytes);
+            heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].GetDimensions(bytes);
             return bytes;
         }
     }
@@ -90,8 +90,8 @@ public struct ArrayRef<T>
 
     public __subscript(uint index) -> T
     {
-        get { return heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].Load<T>(index * sizeof(T)); }
-        [nonmutating] set { heapBuffers[NonUniformResourceIndex(ClampBufferId(id))].Store<T>(index * sizeof(T), newValue); }
+        get { return heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].Load<T>(index * sizeof(T)); }
+        [nonmutating] set { heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].Store<T>(index * sizeof(T), newValue); }
     }
 }
 
@@ -99,7 +99,7 @@ public struct SamplerRef
 {
     public uint id;
 
-    public SamplerState Get() { return heapSamplers[NonUniformResourceIndex(ClampSamplerId(id))]; }
+    public SamplerState Get() { return heapSamplers[NonUniformResourceIndex(GetClampedSamplerId(id))]; }
 }
 
 // A 2D texture read through its mip chain, or one level at a time.
@@ -108,34 +108,34 @@ public struct TextureRef
     public uint id;
 
     // The texture itself, for a read that these methods do not give.
-    public Texture2D<float4> Get() { return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))]; }
+    public Texture2D<float4> Get() { return heapTextures2D[NonUniformResourceIndex(GetClampedTextureId(id))]; }
 
     // A sample at the level that the derivatives of uv across the pixel pick.
     public float4 Sample(SamplerRef sampler, float2 uv)
     {
-        return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].Sample(sampler.Get(), uv);
+        return heapTextures2D[NonUniformResourceIndex(GetClampedTextureId(id))].Sample(sampler.Get(), uv);
     }
 
     public float4 SampleLevel(SamplerRef sampler, float2 uv, float level)
     {
-        return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].SampleLevel(sampler.Get(), uv, level);
+        return heapTextures2D[NonUniformResourceIndex(GetClampedTextureId(id))].SampleLevel(sampler.Get(), uv, level);
     }
 
     public float4 SampleGrad(SamplerRef sampler, float2 uv, float2 ddx, float2 ddy)
     {
-        return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].SampleGrad(sampler.Get(), uv, ddx, ddy);
+        return heapTextures2D[NonUniformResourceIndex(GetClampedTextureId(id))].SampleGrad(sampler.Get(), uv, ddx, ddy);
     }
 
     public float4 Load(uint2 texel, uint level)
     {
-        return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].Load(int3(texel, level));
+        return heapTextures2D[NonUniformResourceIndex(GetClampedTextureId(id))].Load(int3(texel, level));
     }
 
     // The red channel of the four texels around uv at level 0, as a bilinear sample would weigh them: x the lower left,
     // y the lower right, z the upper right and w the upper left.
     public float4 GatherRed(SamplerRef sampler, float2 uv)
     {
-        return heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].GatherRed(sampler.Get(), uv);
+        return heapTextures2D[NonUniformResourceIndex(GetClampedTextureId(id))].GatherRed(sampler.Get(), uv);
     }
 
     // Texels across and down at a level.
@@ -144,7 +144,7 @@ public struct TextureRef
         uint width;
         uint height;
         uint levels;
-        heapTextures2D[NonUniformResourceIndex(ClampTextureId(id))].GetDimensions(level, width, height, levels);
+        heapTextures2D[NonUniformResourceIndex(GetClampedTextureId(id))].GetDimensions(level, width, height, levels);
         return uint2(width, height);
     }
 }
@@ -155,12 +155,12 @@ public struct VolumeRef
 
     public float4 SampleLevel(SamplerRef sampler, float3 uvw, float level)
     {
-        return heapTextures3D[NonUniformResourceIndex(ClampTextureId(id))].SampleLevel(sampler.Get(), uvw, level);
+        return heapTextures3D[NonUniformResourceIndex(GetClampedTextureId(id))].SampleLevel(sampler.Get(), uvw, level);
     }
 
     public float4 Load(int3 texel, int level)
     {
-        return heapTextures3D[NonUniformResourceIndex(ClampTextureId(id))].Load(int4(texel, level));
+        return heapTextures3D[NonUniformResourceIndex(GetClampedTextureId(id))].Load(int4(texel, level));
     }
 }
 
@@ -172,19 +172,19 @@ public struct StorageRef
 
     public float4 Load(uint2 texel)
     {
-        return heapStorage2D[NonUniformResourceIndex(ClampStorageSlot(id, level))][texel];
+        return heapStorage2D[NonUniformResourceIndex(GetStorageSlot(id, level))][texel];
     }
 
     public void Store(uint2 texel, float4 value)
     {
-        heapStorage2D[NonUniformResourceIndex(ClampStorageSlot(id, level))][texel] = value;
+        heapStorage2D[NonUniformResourceIndex(GetStorageSlot(id, level))][texel] = value;
     }
 
     public uint2 GetSize()
     {
         uint width;
         uint height;
-        heapStorage2D[NonUniformResourceIndex(ClampStorageSlot(id, level))].GetDimensions(width, height);
+        heapStorage2D[NonUniformResourceIndex(GetStorageSlot(id, level))].GetDimensions(width, height);
         return uint2(width, height);
     }
 }
@@ -218,7 +218,7 @@ public struct ImageRef
         if (row.texture == 0u)
             return row.defaultValue;
 
-        uint id = ClampTextureId(row.texture);
+        uint id = GetClampedTextureId(row.texture);
         if (row.layers > 1u)
             return heapTextures3D[id].Load(int4(int3(texel, layer), 0));
 
@@ -233,7 +233,7 @@ public struct ImageRef
         if (row.texture == 0u || write == 0u || write > 31u || (row.earlier & (1u << write)) == 0u)
             return row.defaultValue;
 
-        uint slot = ClampStorageSlot(row.texture, 0u);
+        uint slot = GetStorageSlot(row.texture, 0u);
         if (row.layers > 1u)
             return heapStorage3D[slot][uint3(texel, layer)];
 
@@ -249,7 +249,7 @@ public struct ImageRef
         if (!isFirst && all(value == float4(1.0)))
             return;
 
-        uint slot = ClampStorageSlot(row.texture, 0u);
+        uint slot = GetStorageSlot(row.texture, 0u);
         if (row.layers > 1u)
         {
             uint3 at = uint3(texel, layer);

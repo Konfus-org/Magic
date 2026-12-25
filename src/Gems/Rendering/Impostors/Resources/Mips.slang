@@ -10,8 +10,8 @@
 // it, at any level and in the filter between two texels.
 module "Impostors/Mips";
 import Magic.Core.Heap;
+import Magic.Core.Math;
 import Magic.Core.Pass;
-import Impostors.Octahedral;
 
 // The pass header: x, y and z the heap ids of the albedo, normal and depth, and ORM atlases; w the level to write.
 [shader("compute")]
@@ -46,11 +46,11 @@ public void DownsampleImpostorAtlases(uint3 id : SV_DispatchThreadID)
     for (uint i = 0u; i < 4u; i++)
     {
         float4 texel = albedo_above.Load(id.xy * 2u + uint2(i & 1u, i >> 1u));
-        light += pow(texel.rgb / max(texel.a, 1e-4), ALBEDO_GAMMA) * texel.a;
+        light += DecodeGamma(texel.rgb / max(texel.a, 1e-4)) * texel.a;
     }
 
     float3 mean = light * 0.25 / max(coverage, 1e-4);
-    albedo.Store(id.xy, float4(pow(mean, 1.0 / ALBEDO_GAMMA) * coverage, coverage));
+    albedo.Store(id.xy, float4(EncodeGamma(mean) * coverage, coverage));
     normal.Store(id.xy, normal_depth * 0.25);
     orm.Store(id.xy, surface * 0.25);
 }
