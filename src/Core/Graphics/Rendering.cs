@@ -509,7 +509,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             GpuBuffer cover = _gpu.GetConstants(
                 frame,
                 Resources.Constants.Cover,
-                new Vector4(color * _coverOpacity, _coverOpacity)
+                new DrawCoverConstants { Color = new Vector4(color * _coverOpacity, _coverOpacity) }
             );
             TextureDescription window = _gpu.GetDescription(_window);
             if (!frame.LacksResource)
