@@ -1,6 +1,7 @@
 using System.CommandLine;
 using Magic.Debugging;
 using Magic.Input;
+using Magic.Platform;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
