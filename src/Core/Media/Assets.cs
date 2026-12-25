@@ -246,7 +246,12 @@ public sealed class Assets : Disposable
     /// Where <paramref name="asset"/> is, as <see cref="Find{T}"/> takes it; null when no file has its id.
     /// </summary>
     public string? GetPath<T>(AssetHandle<T> asset)
-        where T : IAsset<T> => Index.FindFile(asset.Id)?.Path;
+        where T : IAsset<T> => GetPath(asset.Id);
+
+    /// <summary>
+    /// Where the asset with <paramref name="id"/> is, for code that has only the id; null when no file has it.
+    /// </summary>
+    public string? GetPath(ulong id) => Index.FindFile(id)?.Path;
 
     /// <summary>
     /// Loads the asset, or tells why it could not be loaded.
