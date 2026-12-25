@@ -19,7 +19,7 @@ namespace Magic.Terrain;
 /// picks each mesh's level from its distance. As a domain arrives, under the cover, the gem gives each entity its model
 /// and waits for the models to load.
 /// </remarks>
-public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
+internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 {
     private readonly Assets _assets;
 
@@ -51,7 +51,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         // The sections of the domains that left are dropped, and those that this read names stay. This happens before
         // the first await: the world runs its unload hooks more than once while this read still loads, so a set that
         // they fill and clear would drop the sections that this read makes.
-        HashSet<SectionKey> read = [];
+        List<SectionKey> read = [];
         foreach (ImmutableArray<IComponent> components in entities)
         {
             if (GetTerrain(components) is { } named)
@@ -60,18 +60,14 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
         lock (_sections)
         {
-            foreach (SectionKey key in _sections.Keys.Where(key => !read.Contains(key)).ToList())
+            foreach (SectionKey key in _sections.Keys.Except(read).ToList())
             {
                 _sections.Remove(key);
             }
         }
 
-        foreach (ImmutableArray<IComponent> components in entities)
+        foreach (SectionKey key in read)
         {
-            if (GetTerrain(components) is not { } found)
-                continue;
-
-            SectionKey key = new(found.Owner.Domain, found.Owner.Prefab, found.Terrain);
             lock (_sections)
             {
                 if (_sections.ContainsKey(key))

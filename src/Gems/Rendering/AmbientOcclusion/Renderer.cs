@@ -4,12 +4,10 @@ using Magic.DeferredRendering;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Media;
-using Magic.Utils;
 
 namespace Magic.AmbientOcclusion;
 
@@ -26,7 +24,7 @@ namespace Magic.AmbientOcclusion;
 /// in place of the bilateral upscale, and the generation reads the normals of the prepass, so no pass prepares them.
 /// The sample pattern is the same in each frame, so the result does not need a temporal gem.
 /// </remarks>
-public sealed class Renderer : Disposable
+internal sealed class Renderer(Assets assets)
 {
     // The levels of the depth that the generation reads.
     private const int DepthMipLevels = 4;
@@ -67,39 +65,23 @@ public sealed class Renderer : Disposable
     // blurPassCount: how many times the one dispatch of the blur blurs, as EdgeSensitiveBlur2.
     private const int BlurPassCount = 2;
 
-    private readonly ShaderEntry _prepareDepths;
+    private readonly ShaderEntry _prepareDepths = ShaderEntry.Create(
+        assets,
+        "AmbientOcclusion/CACAO",
+        "PrepareDownsampledDepthsAndMips"
+    );
 
-    private readonly ShaderEntry _generate;
+    private readonly ShaderEntry _generate = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "GenerateQ2");
 
-    private readonly ShaderEntry _blur;
+    private readonly ShaderEntry _blur = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "EdgeSensitiveBlur2");
 
-    private readonly ShaderEntry _apply;
+    private readonly ShaderEntry _apply = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "Apply");
 
-    private readonly ShaderEntry _surfaces;
-
-    /// <summary>
-    /// Makes the gem, and registers its debug view, <c>AmbientOcclusion.Raw</c>, which a renderer's shading draws from
-    /// the image that the gem writes.
-    /// </summary>
-    public Renderer(Assets assets, DebugViews debugViews)
-    {
-        Track(
-            debugViews.Register(
-                new SurfaceDebugView(
-                    "AmbientOcclusion",
-                    "Raw",
-                    "The visibility that CACAO gives each pixel, before the material.",
-                    SurfaceDebugView.SurfaceOcclusion,
-                    OutputMode.RawValue
-                )
-            )
-        );
-        _prepareDepths = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "PrepareDownsampledDepthsAndMips");
-        _generate = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "GenerateQ2");
-        _blur = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "EdgeSensitiveBlur2");
-        _apply = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "Apply");
-        _surfaces = ShaderEntry.Create(assets, "AmbientOcclusion/Surfaces", "WriteSurfaceOcclusion");
-    }
+    private readonly ShaderEntry _surfaces = ShaderEntry.Create(
+        assets,
+        "AmbientOcclusion/Surfaces",
+        "WriteSurfaceOcclusion"
+    );
 
     /// <summary>
     /// Records the view's ambient occlusion.

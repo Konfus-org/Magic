@@ -39,7 +39,7 @@ namespace Magic.Sky;
 /// has no disc, as the directional light gives that light.
 /// </para>
 /// </remarks>
-public sealed class Renderer
+internal sealed class Renderer
 {
     // What a frame lacks when the sky's material does not load or is not a sky: the line of the failure banner.
     private const string NotDrawn = "The sky is not drawn";
@@ -68,13 +68,6 @@ public sealed class Renderer
 
     // The load of _asked, or null before the first ask.
     private Task<Result<Material>>? _material;
-
-    // What the load of _asked gave, once it ended, with the text of a failure made one time.
-    private Result<Material>? _loaded;
-
-    // The constants that CreateConstants made last, and what it made them from: the material, the
-    // version of its params, the sky's brightness and the sun.
-    private (SkyConstants Constants, Material Material, long Params, float Brightness, Sun? Sun)? _made;
 
     internal Renderer(Assets assets)
     {
@@ -210,22 +203,17 @@ public sealed class Renderer
         {
             _asked = handle;
             _material = _assets.LoadAsync(handle, null, CancellationToken.None);
-            _loaded = null;
         }
 
-        if (_loaded is not { } loaded)
-        {
-            Task<Result<Material>> load = _material;
-            if (!load.IsCompleted)
-                return false;
+        Task<Result<Material>> load = _material;
+        if (!load.IsCompleted)
+            return false;
 
-            if (load.IsCompletedSuccessfully)
-                loaded = load.Result;
-            else
-                loaded = Result.Failure($"its load threw: {load.Exception?.GetBaseException().Message}");
-
-            _loaded = loaded;
-        }
+        Result<Material> loaded;
+        if (load.IsCompletedSuccessfully)
+            loaded = load.Result;
+        else
+            loaded = Result.Failure($"its load threw: {load.Exception?.GetBaseException().Message}");
 
         if (!loaded.Ok)
         {
@@ -241,22 +229,7 @@ public sealed class Renderer
             return false;
         }
 
-        // The constants change only with the material's params, the brightness or the sun, and two steps ask for them.
-        Material material = loaded.Value;
-        long version = material.Params.Version;
-        if (
-            _made is not { } made
-            || !ReferenceEquals(made.Material, material)
-            || made.Params != version
-            || made.Brightness != sky.Brightness
-            || made.Sun != world.Sun
-        )
-        {
-            made = (CreateConstants(material, sky.Brightness, world.Sun), material, version, sky.Brightness, world.Sun);
-            _made = made;
-        }
-
-        constants = made.Constants;
+        constants = CreateConstants(loaded.Value, sky.Brightness, world.Sun);
 
         return true;
     }
@@ -266,4 +239,4 @@ public sealed class Renderer
 /// What the sky behind a view takes: the G-buffer of the view, which the renderer drew, and the world for its sky and
 /// its sun.
 /// </summary>
-public readonly record struct SkyDrawInputs(GBuffer GBuffer, GpuWorld World);
+internal readonly record struct SkyDrawInputs(GBuffer GBuffer, GpuWorld World);

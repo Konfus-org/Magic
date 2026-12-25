@@ -6,4 +6,4 @@ namespace Magic.ShadowMaps;
 /// The shadow maps of the point, spot and rect lights of a view, which the draw step makes for the surfaces step: the
 /// constants that <c>ShadowMaps/Shadows.slang</c> reads. A pass that reads the constants reads the maps.
 /// </summary>
-public readonly record struct DrawnShadowMaps(GpuBuffer Constants);
+internal readonly record struct DrawnShadowMaps(GpuBuffer Constants);

@@ -5,7 +5,6 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
-using Magic.Media;
 
 namespace Magic.CascadedShadows;
 
@@ -14,22 +13,22 @@ namespace Magic.CascadedShadows;
 /// of <c>BuildDispatchList</c> in bend_sss_cpu.h of Bend Studio's screen-space shadows (THIRD-PARTY-NOTICES.md), which
 /// splits the view into up to eight dispatches around the sun's pixel. Render thread.
 /// </summary>
-internal sealed class ScreenSpaceShadows(Assets assets)
+internal static class ScreenSpaceShadows
 {
     // The threads of a wave, which march one ray: WAVE_SIZE of the shader.
     private const int WaveSize = 64;
 
-    // Bend's DispatchList, kept so that a frame makes no new list.
-    private readonly DispatchData[] _dispatches = new DispatchData[8];
-
-    public ShaderEntry Shader { get; } =
-        ShaderEntry.Create(assets, "CascadedShadows/ScreenSpaceShadows", "WriteScreenSpaceShadow");
-
     /// <summary>
-    /// Records the passes that write the sun's shadow at each pixel of <paramref name="gbuffer"/>'s view, from its
+    /// Records the passes of <paramref name="shader"/> that write the sun's shadow at each pixel of <paramref name="gbuffer"/>'s view, from its
     /// depth, and returns the texture that they write; none when the frame lacks it.
     /// </summary>
-    public GpuTexture Draw(in RenderFrame frame, RenderGraph graph, in GBuffer gbuffer, Vector3 directionToLight)
+    public static GpuTexture Draw(
+        in RenderFrame frame,
+        RenderGraph graph,
+        ShaderEntry shader,
+        in GBuffer gbuffer,
+        Vector3 directionToLight
+    )
     {
         RenderView view = gbuffer.View;
         GpuTexture output = graph.GetTexture(
@@ -42,7 +41,14 @@ internal sealed class ScreenSpaceShadows(Assets assets)
             )
         );
         Vector4 lightProjection = Vector4.Transform(new Vector4(directionToLight, 0), view.Matrices.ClipFromWorld);
-        int count = BuildDispatchList(lightProjection, view.Size.Width, view.Size.Height, out Vector4 coordinate);
+        Span<DispatchData> dispatches = stackalloc DispatchData[8];
+        int count = BuildDispatchList(
+            dispatches,
+            lightProjection,
+            view.Size.Width,
+            view.Size.Height,
+            out Vector4 coordinate
+        );
         ScreenSpaceShadowsConstants constants = new()
         {
             LightCoordinate = coordinate,
@@ -58,13 +64,13 @@ internal sealed class ScreenSpaceShadows(Assets assets)
         for (int i = 0; i < count; i++)
         {
             // The shader reads each offset back as a signed int (asint), so its bits go over as they are.
-            DispatchData dispatch = _dispatches[i];
+            DispatchData dispatch = dispatches[i];
             uint offsetX = unchecked((uint)dispatch.WaveOffsetX);
             uint offsetY = unchecked((uint)dispatch.WaveOffsetY);
             graph
                 .Compute(
                     "Screen-space shadow",
-                    Shader,
+                    shader,
                     new GpuConstants(buffer.Id, offsetX, offsetY),
                     DeferredStage.Lighting
                 )
@@ -76,10 +82,16 @@ internal sealed class ScreenSpaceShadows(Assets assets)
         return output;
     }
 
-    // Bend's BuildDispatchList for the whole view: writes the dispatches into _dispatches and
+    // Bend's BuildDispatchList for the whole view: writes the dispatches into dispatches and
     // returns how many there are. lightProjection is the sun's direction in clip space, and
     // lightCoordinate is what the shader takes of it.
-    private int BuildDispatchList(Vector4 lightProjection, int width, int height, out Vector4 lightCoordinate)
+    private static int BuildDispatchList(
+        Span<DispatchData> dispatches,
+        Vector4 lightProjection,
+        int width,
+        int height,
+        out Vector4 lightCoordinate
+    )
     {
         // Floating point division in the shader has a practical limit for precision when the light is *very* far off
         // screen (~1m pixels+). So when computing the light XY coordinate, use an adjusted w value to handle these
@@ -130,7 +142,7 @@ internal sealed class ScreenSpaceShadows(Assets assets)
             int biasX = q is 2 or 3 ? 1 : 0;
             int biasY = q is 1 or 3 ? 1 : 0;
 
-            ref DispatchData disp = ref _dispatches[count++];
+            ref DispatchData disp = ref dispatches[count++];
             disp = new DispatchData
             {
                 WaveCountY = bounds2 - bounds0,
@@ -153,7 +165,7 @@ internal sealed class ScreenSpaceShadows(Assets assets)
             if (axisDelta <= 0)
                 continue;
 
-            ref DispatchData disp2 = ref _dispatches[count++];
+            ref DispatchData disp2 = ref dispatches[count++];
 
             // Take copy of current volume
             disp2 = disp;
@@ -194,17 +206,17 @@ internal sealed class ScreenSpaceShadows(Assets assets)
 
             // Remove if too small
             if (disp2.WaveCountY <= 0 || disp2.WaveCountZ <= 0)
-                disp2 = _dispatches[--count];
+                disp2 = dispatches[--count];
 
             if (disp.WaveCountY <= 0 || disp.WaveCountZ <= 0)
-                disp = _dispatches[--count];
+                disp = dispatches[--count];
         }
 
         // Scale the shader values by the wave count, the shader expects this
         for (int i = 0; i < count; i++)
         {
-            _dispatches[i].WaveOffsetX *= WaveSize;
-            _dispatches[i].WaveOffsetY *= WaveSize;
+            dispatches[i].WaveOffsetX *= WaveSize;
+            dispatches[i].WaveOffsetY *= WaveSize;
         }
 
         return count;
