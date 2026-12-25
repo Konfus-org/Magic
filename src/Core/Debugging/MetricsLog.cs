@@ -23,12 +23,16 @@ namespace Magic.Debugging;
 /// its rise a second. Other instruments show their latest value, each as <see cref="Metrics.Format"/> writes it. It
 /// listens only while it measures.
 /// </para>
+/// <para>
+/// The run holds it, so its log at an interval ends with the run. It listens to the loads from its start, so the run
+/// makes it before anything loads. Game thread.
+/// </para>
 /// </remarks>
-internal static class MetricsLog
+internal sealed class MetricsLog : Disposable
 {
     public const string All = "all";
 
-    // Unlike other categories, it measures from the start of the process: a load ends before a command can ask.
+    // Unlike other categories, it measures from the start of the run: a load ends before a command can ask.
     public const string Load = "load";
 
     // The buckets of a histogram for each doubling. A 99th percentile is thus within 2.2 % of the true value.
@@ -36,25 +40,29 @@ internal static class MetricsLog
 
     private const int BucketOctaves = 48;
 
-    private static Sampler? _loads;
+    private readonly TimeProvider _time;
 
-    private static CancellationTokenSource? _stop;
+    private readonly Sampler _loads;
 
-    public static IDisposable RecordLoads()
+    // Stops the log that runs, null when none does.
+    private CancellationTokenSource? _stop;
+
+    internal MetricsLog(TimeProvider time)
     {
-        _loads = new Sampler(Load, TimeProvider.System);
-
-        return _loads;
+        _time = time;
+        _loads = Track(new Sampler(Load, time));
+        Track(Stop);
     }
 
     // Replaces the log that runs. An interval of 0 stops it.
-    public static void Start(TimeProvider time, string category, double everySec)
+    public void Start(string category, double everySec)
     {
-        _stop?.Cancel();
-        _stop?.Dispose();
-        _stop = everySec > 0 ? new CancellationTokenSource() : null;
-        if (_stop is { } stop)
-            LogAsync(time, category, TimeSpan.FromSeconds(everySec), stop.Token).FireAndForget();
+        Stop();
+        if (everySec <= 0)
+            return;
+
+        _stop = new CancellationTokenSource();
+        LogAsync(_time, category, TimeSpan.FromSeconds(everySec), _stop.Token).FireAndForget();
 
         // Each tick logs what came since the last one, until the log is cancelled.
         static async Task LogAsync(TimeProvider time, string category, TimeSpan every, CancellationToken cancel)
@@ -75,19 +83,14 @@ internal static class MetricsLog
     }
 
     // Gives one line for each instrument and set of tags, as a log prints it.
-    public static async Task<List<string>> SampleAsync(
-        TimeProvider time,
-        string category,
-        TimeSpan over,
-        CancellationToken cancel
-    )
+    public async Task<List<string>> SampleAsync(string category, TimeSpan over, CancellationToken cancel)
     {
         // What the loads of the run so far measured, which a print does not clear.
-        if (category == Load && _loads is { } loads)
-            return loads.Read(isCleared: false).Lines;
+        if (category == Load)
+            return _loads.Read(isCleared: false).Lines;
 
-        using Sampler sampler = new(category, time);
-        await Task.Delay(over, time, cancel).ConfigureAwait(false);
+        using Sampler sampler = new(category, _time);
+        await Task.Delay(over, _time, cancel).ConfigureAwait(false);
 
         return sampler.Read(isCleared: true).Lines;
     }
@@ -133,6 +136,13 @@ internal static class MetricsLog
         }
 
         return sum.Max;
+    }
+
+    private void Stop()
+    {
+        _stop?.Cancel();
+        _stop?.Dispose();
+        _stop = null;
     }
 
     // Buckets counts the values of a histogram in each bucket, and is null for other instruments.

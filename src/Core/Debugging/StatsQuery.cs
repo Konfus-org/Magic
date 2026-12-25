@@ -18,7 +18,7 @@ internal static class StatsQuery
     // How long one print measures for, so rates have something to be rates of.
     private static readonly TimeSpan _sampleTime = TimeSpan.FromSeconds(1);
 
-    public static async Task<JsonObject?> DescribeAsync(TimeProvider time, string category, double? everySec)
+    public static async Task<JsonObject?> DescribeAsync(MetricsLog log, string category, double? everySec)
     {
         if (everySec < 0)
         {
@@ -34,15 +34,13 @@ internal static class StatsQuery
 
         if (everySec is { } seconds)
         {
-            MetricsLog.Start(time, category, seconds);
+            log.Start(category, seconds);
 
             return null;
         }
 
         // The lines after it wait for the second that it measures, so an exit does not leave before it prints.
-        List<string> stats = await MetricsLog
-            .SampleAsync(time, category, _sampleTime, CancellationToken.None)
-            .ConfigureAwait(false);
+        List<string> stats = await log.SampleAsync(category, _sampleTime, CancellationToken.None).ConfigureAwait(false);
 
         return new JsonObject
         {
@@ -55,7 +53,7 @@ internal static class StatsQuery
     /// <summary>
     /// <c>query stats</c>, which prints what <see cref="DescribeAsync"/> gives.
     /// </summary>
-    internal static CliQuery Create(TimeProvider time)
+    internal static CliQuery Create(MetricsLog log)
     {
         Argument<string> category = new("category")
         {
@@ -71,7 +69,7 @@ internal static class StatsQuery
         return new CliQuery(
             "stats",
             "Prints what the meters measure over a second, or a category of it",
-            (parsed, _) => DescribeAsync(time, parsed.GetRequiredValue(category), parsed.GetValue(every))
+            (parsed, _) => DescribeAsync(log, parsed.GetRequiredValue(category), parsed.GetValue(every))
         )
         {
             category,
