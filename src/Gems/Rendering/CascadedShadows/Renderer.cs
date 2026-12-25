@@ -320,6 +320,68 @@ internal sealed class Renderer
     private static GpuBuffer GetViewRow(in RenderFrame frame, RenderGraph graph, int index) =>
         graph.GetBuffer(frame, new BufferDescription(_viewRows[index], Unsafe.SizeOf<GpuView>()));
 
+    // The texels along an edge of the map of the indexth cascade, where mapSize is DirectionalMapSize. A kept map is
+    // KeptMapGrowth times larger. The first cascade of a capture view has the setting's texels, without
+    // the first cascade's growth: that growth is for the floor near the camera, and the picture of a capture view is
+    // small.
+    private static int GetSunMapSize(int mapSize, int index, bool isCapture, bool isKept)
+    {
+        if (isCapture)
+            return GetCascadeSize(mapSize, Math.Max(index, 1));
+
+        return isKept ? (int)(GetCascadeSize(mapSize, index) * KeptMapGrowth) : GetCascadeSize(mapSize, index);
+    }
+
+    // The texels along an edge of the map of the indexth cascade.
+    private static int GetCascadeSize(int mapSize, int index) =>
+        index switch
+        {
+            0 => mapSize * FirstCascadeMapGrowth,
+            < FirstFarCascade => mapSize,
+            _ => FarCascadeShadowMapSize,
+        };
+
+    // The buffers and the maps of the camera's kept maps of the sun, into row. A map that lacks
+    // what it was drawn with, such as a new one, draws again in this frame, and so does each map when the fits that
+    // they were drawn with are lost. hasProxies tells whether the culling of this frame has the
+    // proxies of the meshes, which the maps draw with.
+    private static void AddKeptSunMaps(
+        in RenderFrame frame,
+        RenderGraph graph,
+        bool hasProxies,
+        int mapSize,
+        ref SetupCascadesConstants row
+    )
+    {
+        Kept<GpuBuffer> keptFits = graph.GetKept(
+            frame,
+            new BufferDescription(CascadedShadowsResources.KeptSunFits, KeptSunViewCount * KeptFitBytes)
+        );
+        row.KeptFits = keptFits.Resource;
+        row.ShadingRows = graph.GetBuffer(
+            frame,
+            new BufferDescription(CascadedShadowsResources.SunShadowViews, CascadeCount * Unsafe.SizeOf<GpuCullView>())
+        );
+        row.Clears = graph.GetBuffer(
+            frame,
+            new BufferDescription(
+                CascadedShadowsResources.KeptSunMapClears,
+                KeptClearBytes,
+                BufferUsages.Storage | BufferUsages.Indirect
+            )
+        );
+        row.FirstKeptView = FirstKeptSunView;
+
+        // A map drawn with the proxies, or without them, draws again in the first frame that changes it.
+        for (int slot = 0; slot < KeptSunViewCount; slot++)
+        {
+            int index = FirstKeptSunView + slot;
+            TextureDescription map = CasterDepth.CreateTarget(_maps[index], GetSunMapSize(mapSize, index, false, true));
+            if (keptFits.IsStale || graph.GetKept(frame, map, hasProxies).IsStale)
+                row.StaleKeptMaps |= 1u << slot;
+        }
+    }
+
     // The cascades of the sun for the view, which the GPU makes in CullStage.LightViewSetup: the static
     // split of Bevy's calculate_cascade_bounds, then each cascade fitted to the samples of this frame's whole
     // prepass that it holds, as the tight partition bounds of Sample Distribution Shadow Maps. The culling,
@@ -348,6 +410,7 @@ internal sealed class Renderer
         }
 
         bool isCapture = view.CaptureOf is not null;
+        int mapSize = _settings.DirectionalMapSize;
         GpuBuffer fitted = graph.GetBuffer(
             frame,
             new BufferDescription(CascadedShadowsResources.FittedCascades, CascadeCount * Unsafe.SizeOf<GpuCullView>())
@@ -389,11 +452,11 @@ internal sealed class Renderer
             GpuBuffer viewRow = GetViewRow(frame, graph, i);
             written[i + 2] = viewRow;
             row.ViewRows[i] = viewRow;
-            row.TextureSizes[i] = GetSunMapSize(i, isCapture, false);
+            row.TextureSizes[i] = GetSunMapSize(mapSize, i, isCapture, false);
         }
 
         if (!isCapture)
-            AddKeptSunMaps(frame, graph, hasProxies, ref row);
+            AddKeptSunMaps(frame, graph, hasProxies, mapSize, ref row);
 
         GpuBuffer setup = graph.GetConstants(frame, CascadedShadowsResources.CascadeSetup, row);
         if (frame.LacksResource)
@@ -418,7 +481,7 @@ internal sealed class Renderer
             .Writes(written)
             .Dispatch(1);
         if (isCapture)
-            return new FittedCascades(fitted, fitted, GpuBuffer.None, isCapture, hasProxies);
+            return new FittedCascades(fitted, fitted, GpuBuffer.None, isCapture, hasProxies, mapSize);
 
         // The rows that the culling reads of a kept map, its view row and its clear, after the fit of this frame.
         written[1] = row.ShadingRows;
@@ -429,69 +492,8 @@ internal sealed class Renderer
             .Writes(row.KeptFits, row.Clears)
             .Dispatch(1);
 
-        return new FittedCascades(fitted, row.ShadingRows, row.Clears, isCapture, hasProxies);
+        return new FittedCascades(fitted, row.ShadingRows, row.Clears, isCapture, hasProxies, mapSize);
     }
-
-    // The buffers and the maps of the camera's kept maps of the sun, into row. A map that lacks
-    // what it was drawn with, such as a new one, draws again in this frame, and so does each map when the fits that
-    // they were drawn with are lost. hasProxies tells whether the culling of this frame has the
-    // proxies of the meshes, which the maps draw with.
-    private void AddKeptSunMaps(
-        in RenderFrame frame,
-        RenderGraph graph,
-        bool hasProxies,
-        ref SetupCascadesConstants row
-    )
-    {
-        Kept<GpuBuffer> keptFits = graph.GetKept(
-            frame,
-            new BufferDescription(CascadedShadowsResources.KeptSunFits, KeptSunViewCount * KeptFitBytes)
-        );
-        row.KeptFits = keptFits.Resource;
-        row.ShadingRows = graph.GetBuffer(
-            frame,
-            new BufferDescription(CascadedShadowsResources.SunShadowViews, CascadeCount * Unsafe.SizeOf<GpuCullView>())
-        );
-        row.Clears = graph.GetBuffer(
-            frame,
-            new BufferDescription(
-                CascadedShadowsResources.KeptSunMapClears,
-                KeptClearBytes,
-                BufferUsages.Storage | BufferUsages.Indirect
-            )
-        );
-        row.FirstKeptView = FirstKeptSunView;
-
-        // A map drawn with the proxies, or without them, draws again in the first frame that changes it.
-        for (int slot = 0; slot < KeptSunViewCount; slot++)
-        {
-            int index = FirstKeptSunView + slot;
-            TextureDescription map = CasterDepth.CreateTarget(_maps[index], GetSunMapSize(index, false, true));
-            if (keptFits.IsStale || graph.GetKept(frame, map, hasProxies).IsStale)
-                row.StaleKeptMaps |= 1u << slot;
-        }
-    }
-
-    // The texels along an edge of the map of the indexth cascade. A kept map is
-    // KeptMapGrowth times larger. The first cascade of a capture view has the setting's texels, without
-    // the first cascade's growth: that growth is for the floor near the camera, and the picture of a capture view is
-    // small.
-    private int GetSunMapSize(int index, bool isCapture, bool isKept)
-    {
-        if (isCapture)
-            return GetCascadeSize(Math.Max(index, 1));
-
-        return isKept ? (int)(GetCascadeSize(index) * KeptMapGrowth) : GetCascadeSize(index);
-    }
-
-    // The texels along an edge of the map of the indexth cascade.
-    private int GetCascadeSize(int index) =>
-        index switch
-        {
-            0 => _settings.DirectionalMapSize * FirstCascadeMapGrowth,
-            < FirstFarCascade => _settings.DirectionalMapSize,
-            _ => FarCascadeShadowMapSize,
-        };
 
     // Draws the casters that the culling kept for the indexth cascade into its map, with
     // CasterDepth and the view row that the GPU wrote (FitCascades). A kept map carries
@@ -511,7 +513,7 @@ internal sealed class Renderer
         DrawLists draws = input.Draws;
         TextureDescription description = CasterDepth.CreateTarget(
             _maps[index],
-            GetSunMapSize(index, cascades.IsCapture, isKept)
+            GetSunMapSize(cascades.MapSize, index, cascades.IsCapture, isKept)
         );
         map = isKept
             ? graph.GetKept(frame, description, cascades.HasProxies).Resource
@@ -572,13 +574,15 @@ internal sealed class Renderer
     // views that the culling reads. ShadingRows are those that the surfaces step reads: the same ones, or in the
     // camera's view the rows that the kept maps were drawn with. KeptClears are the arguments and the counts of the
     // draws that clear the kept maps, none in a capture view, and HasProxies tells whether the kept maps draw with the
-    // proxies, which they are made from.
+    // proxies, which they are made from. MapSize is the DirectionalMapSize that the cascades are fitted for: the setting
+    // can change before the maps are drawn.
     private readonly record struct FittedCascades(
         GpuBuffer CullRows,
         GpuBuffer ShadingRows,
         GpuBuffer KeptClears,
         bool IsCapture,
-        bool HasProxies
+        bool HasProxies,
+        int MapSize
     );
 }
 
