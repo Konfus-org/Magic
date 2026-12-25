@@ -17,8 +17,8 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 - A gem gets a test project only when it has types with behaviour.
 - `tests/Testing` holds what the test files share, and no tests: the fakes of the edges that a test must not
   use, such as the disk and the GPU, and Core's objects for the test of a gem, which only Core can make.
-- A test project whose tests start a run of Magic runs its tests one at a time (`Serial.cs`). A run gives Core state
-  for the whole process, so two runs at one time see the state of each other.
+- A test project whose tests start a run of Magic runs its tests one at a time (`Serial.cs`). The log
+  is one for the whole process, so two runs at one time see the lines of each other.
 - A test project references the project that it tests with a plain `<ProjectReference>`.
 - The tests must pass on all supported operating systems ([Cross platform](CODE_STANDARDS.md#cross-platform)).
 

@@ -10,9 +10,9 @@ namespace Magic.Ecs;
 /// <remarks>
 /// The JSON is <c>{ "type": "Transform", "values": { "position": { "x": 0, "y": 1, "z": 0 } } }</c>. The read finds the
 /// type among the declared components, so the JSON outlives the code that wrote it. A type that no gem declares fails
-/// the read.
+/// the read. The type names a converter that refuses it, as which components there are depends on the run.
 /// </remarks>
-internal sealed class ComponentJsonConverter : JsonConverter<IComponent>
+internal sealed class ComponentJsonConverter(ComponentDefinitions definitions) : JsonConverter<IComponent>
 {
     public override IComponent Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -30,7 +30,7 @@ internal sealed class ComponentJsonConverter : JsonConverter<IComponent>
             );
         }
 
-        Result<ComponentDefinition> declared = ComponentDefinitions.Find(name);
+        Result<ComponentDefinition> declared = definitions.Find(name);
         if (!declared.Ok)
             throw new JsonException(declared.Error);
 

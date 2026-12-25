@@ -27,9 +27,7 @@ namespace Magic;
 /// and its settings.
 /// </summary>
 /// <remarks>
-/// Core's components are in their registry from the start, so that code with no run, such as a tool or a test, reads
-/// them. Core's parts and settings join the services of each run before those
-/// of the gems, and they end after them.
+/// Core's parts and settings join the services of each run before those of the gems, and they end after them.
 /// </remarks>
 internal static class Registration
 {
@@ -72,10 +70,12 @@ internal static class Registration
                 services.Get<EventCoordinator>(),
                 services.Get<App>()
             ))
+            .Provides(static _ => new ComponentDefinitions())
             .Provides(static _ => new MaterialSets())
             .Provides(static _ => new ScriptValueSets())
             .Provides(static services => new JsonDialect(
                 services.Get<JsonContexts>().All,
+                new ComponentJsonConverter(services.Get<ComponentDefinitions>()),
                 new MaterialSetJsonConverter(services.Get<MaterialSets>()),
                 new ScriptContainerJsonConverter(services.Get<ScriptValueSets>())
             ))

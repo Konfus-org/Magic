@@ -182,7 +182,8 @@ public sealed class JsonDialect
     /// which gems run.
     /// </summary>
     /// <remarks>
-    /// It refuses a component whose value a run holds. Code of a run takes the dialect that the services give.
+    /// It refuses a component by its name, and one whose value a run holds. Code of a run takes the dialect that the
+    /// services give.
     /// </remarks>
     internal static JsonDialect CreateCore() => new(Registration.Core.Given.Contexts);
 

@@ -21,6 +21,9 @@ A part that reads or writes JSON takes the `JsonDialect` of the run from the ser
 `services.Get<JsonDialect>()`. Magic makes it one time for each run, from the contexts of Core and of each gem that
 the run has, so a run does not know the types of a gem of another run. Do not keep it after the run ends.
 
+A part that finds a component type by its name, or by its struct, takes the `ComponentDefinitions` of the run the
+same way.
+
 A `Renderer` holds only the number of its materials, and a `ScriptContainer` the numbers of the values of its
 scripts. The run holds the materials and the values, in `world.MaterialSets` and `world.ScriptValueSets`. So only the
 dialect of the same run reads and writes such a component.

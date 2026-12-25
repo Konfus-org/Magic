@@ -70,6 +70,7 @@ internal sealed class Gems : Disposable
         _graph = services.Get<RenderGraph>();
         _debugViews = services.Get<DebugViews>();
         _renderSteps = new(services.Get<RenderState>());
+        ComponentDefinitions components = services.Get<ComponentDefinitions>();
         Scripts scripts = services.Get<Scripts>();
         CliCommands commands = services.Get<CliCommands>();
         commands.Add(CreateGemsQuery());
@@ -100,14 +101,14 @@ internal sealed class Gems : Disposable
             assets.AddDirectory(IFileSystem.GetParent(project.Path), project.Name);
 
         // A gem's asset directory, asset types and components register now, before any part of a gem is made, so a
-        // constructor finds them. Core's own are in their registries from the start.
+        // constructor finds them. Core's own are there from the start.
         foreach (LoadedGem gem in gems)
         {
             if (gem.Registered.Resources is { } resources)
                 assets.AddDirectory(resources, gem.Name);
 
             Track(assets.RegisterTypes(gem.Name, gem.Given.AssetTypes));
-            gem.Components = ComponentDefinitions.Register(gem.Name, gem.Given.Components);
+            gem.Components = components.Register(gem.Name, gem.Given.Components);
         }
 
         // A constructor may load an asset of a type that a part made after it reads.

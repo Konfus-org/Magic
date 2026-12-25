@@ -19,7 +19,8 @@ namespace Magic.PrefabImporter;
 /// it, which include a prefab that it places. A file is made from the prefabs that load as it is read, so it is read
 /// again when one of them changes.
 /// </remarks>
-internal sealed class Importer(Assets assets, JsonDialect json) : IAssetImporter<Prefab>
+internal sealed class Importer(Assets assets, JsonDialect json, ComponentDefinitions definitions)
+    : IAssetImporter<Prefab>
 {
     // A file with at least this many top entities reads them in parallel.
     private const int ParallelFrom = 64;
@@ -125,7 +126,7 @@ internal sealed class Importer(Assets assets, JsonDialect json) : IAssetImporter
         ImmutableArray<IComponent>.Builder components = ImmutableArray.CreateBuilder<IComponent>();
         foreach ((string component, JsonElement values) in entity.Components)
         {
-            Result<ComponentDefinition> type = ComponentDefinitions.Find(component);
+            Result<ComponentDefinition> type = definitions.Find(component);
             Result<object> read = type.Ok ? json.Read(values, type.Value.Type) : Result.Failure(type.Error);
             if (read is { Ok: true, Value: IComponent made })
                 components.Add(made);
