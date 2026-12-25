@@ -24,7 +24,8 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 
 ## What a test covers
 
-- **One unit:** A test checks one class. Do not write end-to-end tests.
+- **One unit:** A test checks one class. Where the unit has no behaviour without a run of Magic, such as a command
+  of the CLI, the test starts a run in memory as its arrange step, and still checks one behaviour.
 - **No I/O:** A test does not use the file system, the network, the clock or an unseeded `Random`. A test can load a
   native library only when the code that it tests calls that library.
 - **No fixture:** A test class has no fields, except constants. Each test makes the object and the data that it checks.
@@ -49,7 +50,7 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
   line between the parts.
 - **Fails first:** When a test is asked for with a fix, write it first. Make sure that it fails without the fix.
 - **A sentence as the name:** The name of a test is a sentence that says the behaviour, for example
-  `A_failure_says_why`.
+  `AFailureSaysWhy`.
 - **`[Theory]` for many inputs:** To check one behaviour with different inputs, use `[Theory]` with `[InlineData]`. Do
   not use a loop in one test.
 - **No start values:** Do not test the value that a property has at the start. Test the behaviour that changes the
