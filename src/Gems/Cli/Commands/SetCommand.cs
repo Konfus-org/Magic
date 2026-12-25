@@ -73,7 +73,7 @@ internal sealed class SetCommand(
         };
         Command command = new(
             "set",
-            "Sets a setting, as Rendering.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Materials/Carpet.mat.params.color then its JSON in single quotes"
+            "Sets a setting, as Rendering.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Samples/Materials/Carpet.mat.params.color then its JSON in single quotes"
         )
         {
             what,

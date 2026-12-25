@@ -86,9 +86,10 @@ internal static class CommandLookups
     /// parts after it name; null when no part of it names an asset.
     /// </summary>
     /// <remarks>
-    /// The asset is its path under its project, gem or Magic, or its id, as <c>query asset</c> names one. The longest
-    /// first parts that name an asset win, so that the dots of a path such as <c>Materials/Carpet.mat</c> stay with
-    /// it. At least one member follows the asset: <c>set</c> writes a value of an asset, never the whole asset.
+    /// The asset is its path from the name of its project, its gem or Magic, or its id, as <c>query asset</c> names
+    /// one. The longest first parts that name an asset win, so that the dots of a path such as
+    /// <c>Samples/Materials/Carpet.mat</c> stay with it. At least one member follows the asset: <c>set</c> writes a
+    /// value of an asset, never the whole asset.
     /// </remarks>
     public static (IndexedFile Asset, string[] Members)? FindAssetPath(Assets assets, string path)
     {

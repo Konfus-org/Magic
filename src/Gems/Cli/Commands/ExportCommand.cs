@@ -24,7 +24,8 @@ internal static class ExportCommand
     {
         Argument<string> asset = new("asset")
         {
-            Description = "The asset's path under its project, gem or Magic, as Materials/Carpet.mat, or its id",
+            Description =
+                "The asset's path from the name of its project, its gem or Magic, as Samples/Materials/Carpet.mat, or its id",
         };
         Argument<string?> file = new("file")
         {

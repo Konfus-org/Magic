@@ -24,7 +24,7 @@ internal static class BakeCommand
         Argument<string?> path = new("path")
         {
             Description =
-                "An asset's path under its project, gem or Magic, as Materials/Carpet.mat, or a folder of them, as Materials; every asset when left out",
+                "An asset's path from the name of its project, its gem or Magic, as Samples/Materials/Carpet.mat, or a folder of them, as Samples/Materials; every asset when left out",
             Arity = ArgumentArity.ZeroOrOne,
         };
         Command command = new(
