@@ -112,9 +112,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
         if (result is not (VkResult.Success or VkResult.SuboptimalKHR))
         {
-            string fault = $"The window gave no image to draw into: {result}.";
-            if (IsNew(fault))
-                _log.Warn(fault);
+            Report(Log.Level.Warn, $"The window gave no image to draw into: {result}.");
 
             return GpuTexture.None;
         }
@@ -153,9 +151,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             return;
         }
 
-        string fault = $"The window did not take its image: {result}.";
-        if (IsNew(fault))
-            _log.Warn(fault);
+        Report(Log.Level.Warn, $"The window did not take its image: {result}.");
     }
 
     /// <summary>
@@ -209,7 +205,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
     }
 
     // Makes the swapchain from old, with a texture and a semaphore for each image. The swapchain is null and has no
-    // images when the window has no size. A message is logged only when isNew says so.
+    // images when the window has no size.
     private static Result<(VkSwapchainKHR Swapchain, GpuTexture[] Targets, VkSemaphore[] Rendered)> Create(
         VulkanDevice device,
         VulkanTextures textures,
@@ -217,8 +213,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         int windowHeight,
         bool isVSyncOn,
         VkSwapchainKHR old,
-        Func<string, bool> isNew,
-        Log log
+        Action<Log.Level, string> report
     )
     {
         VkSurfaceKHR surface = device.Surface;
@@ -251,7 +246,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         if (width == 0 || height == 0)
             return Result.Success((VkSwapchainKHR.Null, Array.Empty<GpuTexture>(), Array.Empty<VkSemaphore>()));
 
-        VkSurfaceFormatKHR format = PickFormat(device, surface, isNew, log);
+        VkSurfaceFormatKHR format = PickFormat(device, surface, report);
         result = device.InstanceApi.vkGetPhysicalDeviceSurfacePresentModesKHR(
             device.PhysicalDevice,
             surface,
@@ -268,10 +263,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         // Without the list, the window has FIFO, which each surface has.
         if (result != VkResult.Success)
         {
-            string fault = $"The window's surface did not give its present modes: {result}.";
-            if (isNew(fault))
-                log.Warn(fault);
-
+            report(Log.Level.Warn, $"The window's surface did not give its present modes: {result}.");
             modes = [];
         }
 
@@ -324,10 +316,10 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             return Result.Failure($"The window did not give its images: {result}.");
         }
 
-        string summary =
-            $"Window images: {imageCount} of {width}x{height}, {presentMode} of {string.Join(", ", modes)}.";
-        if (isNew(summary))
-            log.Info(summary);
+        report(
+            Log.Level.Info,
+            $"Window images: {imageCount} of {width}x{height}, {presentMode} of {string.Join(", ", modes)}."
+        );
 
         GpuTexture[] targets = new GpuTexture[imageCount];
         VkSemaphore[] rendered = new VkSemaphore[imageCount];
@@ -366,8 +358,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
     private static VkSurfaceFormatKHR PickFormat(
         VulkanDevice device,
         VkSurfaceKHR surface,
-        Func<string, bool> isNew,
-        Log log
+        Action<Log.Level, string> report
     )
     {
         VkResult result = device.InstanceApi.vkGetPhysicalDeviceSurfaceFormatsKHR(
@@ -382,10 +373,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         // Without the list, the window gets the last format below, which most surfaces have.
         if (result != VkResult.Success)
         {
-            string fault = $"The window's surface did not give its formats: {result}.";
-            if (isNew(fault))
-                log.Warn(fault);
-
+            report(Log.Level.Warn, $"The window's surface did not give its formats: {result}.");
             formats = [];
         }
 
@@ -424,8 +412,19 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         return VkPresentModeKHR.Fifo;
     }
 
-    // Keeps message, and returns whether the log does not have it yet.
-    private bool IsNew(string message) => _messages.Add(message) && !_messagesBefore.Contains(message);
+    // Logs message, unless the log has it already.
+    private void Report(Log.Level level, string message)
+    {
+        if (!_messages.Add(message) || _messagesBefore.Contains(message))
+            return;
+
+        if (level == Log.Level.Error)
+            _log.Error(message);
+        else if (level == Log.Level.Warn)
+            _log.Warn(message);
+        else
+            _log.Info(message);
+    }
 
     // Makes the images again, from the swapchain before them, which is destroyed after, whether they are made or not.
     // The window then goes from the old images to the new ones with no gap, and the driver can use the memory of the
@@ -446,13 +445,12 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             _height,
             isVSyncOn,
             old,
-            IsNew,
-            _log
+            Report
         );
         if (made.Ok)
             (_swapchain, _targets, _rendered) = made.Value;
-        else if (IsNew(made.Error))
-            _log.Error(made.Error);
+        else
+            Report(Log.Level.Error, made.Error);
 
         if (old.IsNotNull)
             _device.Api.vkDestroySwapchainKHR(old);
