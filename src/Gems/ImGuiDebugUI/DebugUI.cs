@@ -155,19 +155,19 @@ internal sealed class DebugUI : Disposable, IDebugUI
 
     public bool IsEnabled { get; set; } = true;
 
-    public void Text(Vector3 position, string text, Color? color = null, string? tooltip = null)
+    public void DrawText(Vector3 position, string text, Color? color = null, string? tooltip = null)
     {
         if (IsEnabled)
             _screenText.Add(position, text, color ?? ScreenText.White, tooltip);
     }
 
-    public void Text(string text, Color? color = null)
+    public void DrawText(string text, Color? color = null)
     {
         if (IsEnabled)
             _screenText.Add(text, color ?? ScreenText.White);
     }
 
-    public unsafe void Notice(string text)
+    public unsafe void DrawNotice(string text)
     {
         ThrowIfOutsideFrame();
         if (_isWindowOpen)
@@ -270,7 +270,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         ImGui_End();
     }
 
-    public unsafe void Label(string text)
+    public unsafe void DrawLabel(string text)
     {
         ThrowIfOutsideFrame();
         ImGui_TextUnformatted(_text.Add(text));
@@ -450,7 +450,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         ImGui_TableHeadersRow();
     }
 
-    public unsafe void Row(ReadOnlySpan<string> cells)
+    public unsafe void DrawRow(ReadOnlySpan<string> cells)
     {
         ThrowIfOutsideFrame();
         if (!_isTableShown)
@@ -484,7 +484,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         _isTableShown = false;
     }
 
-    public unsafe void Tooltip(string text)
+    public unsafe void DrawTooltip(string text)
     {
         ThrowIfOutsideFrame();
         if (ImGui_BeginItemTooltip())

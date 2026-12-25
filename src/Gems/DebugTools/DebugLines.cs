@@ -78,7 +78,7 @@ internal sealed class DebugLines(
             return;
 
         if (_counterLine.Length > 0)
-            ui.Text(_counterLine);
+            ui.DrawText(_counterLine);
 
         string debugView = debugViews.Shown;
         if (debugView != DebugViews.Final)
@@ -89,7 +89,7 @@ internal sealed class DebugLines(
                 _debugViewLine = $"View: {debugView}";
             }
 
-            ui.Text(_debugViewLine);
+            ui.DrawText(_debugViewLine);
         }
 
         if (world.Loading is not { } loading)
@@ -101,8 +101,8 @@ internal sealed class DebugLines(
             _loadingStepLine = $"    {loading.Step}";
         }
 
-        ui.Text(loading.What);
-        ui.Text(_loadingStepLine);
+        ui.DrawText(loading.What);
+        ui.DrawText(_loadingStepLine);
     }
 
     protected override void OnDispose() => _meter?.Dispose();

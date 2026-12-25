@@ -93,7 +93,7 @@ internal sealed class ReportWindow(
 
         if (_capture is { IsCompleted: false })
         {
-            ui?.Notice(WaitNotice);
+            ui?.DrawNotice(WaitNotice);
 
             return;
         }
