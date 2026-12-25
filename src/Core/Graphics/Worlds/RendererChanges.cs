@@ -45,8 +45,11 @@ internal sealed class RendererPublisher
     public ChannelReader<RendererChanges> Reader => _changes.Reader;
 
     /// <summary>
-    /// Gives a batch that the render thread applied back to be filled again. Render thread.
+    /// Gives a batch that the render thread applied back to be filled again.
     /// </summary>
+    /// <remarks>
+    /// Render thread.
+    /// </remarks>
     public void Return(RendererChanges changes) => _returned.Enqueue(changes);
 
     public void Publish(IEcs ecs)
@@ -73,20 +76,7 @@ internal sealed class RendererPublisher
 
         _version = query.Version;
         if (_sent.Count > count)
-        {
-            _gone.Clear();
-            foreach (Entity entity in _sent)
-            {
-                if (!ecs.IsAlive(entity) || !ecs.Has<Transform>(entity) || !ecs.Has<RendererComponent>(entity))
-                    _gone.Add(entity);
-            }
-
-            foreach (Entity entity in _gone)
-            {
-                _sent.Remove(entity);
-                changes.Removed.Add(entity);
-            }
-        }
+            RemoveGone(ecs, changes);
 
         if (changes.Changed.Count == 0 && changes.Removed.Count == 0)
         {
@@ -96,5 +86,22 @@ internal sealed class RendererPublisher
         }
 
         _changes.Writer.TryWrite(changes);
+    }
+
+    // Finds each renderer that was sent and is not there now, and tells the render thread that it went.
+    private void RemoveGone(IEcs ecs, RendererChanges changes)
+    {
+        _gone.Clear();
+        foreach (Entity entity in _sent)
+        {
+            if (!ecs.IsAlive(entity) || !ecs.Has<Transform>(entity) || !ecs.Has<RendererComponent>(entity))
+                _gone.Add(entity);
+        }
+
+        foreach (Entity entity in _gone)
+        {
+            _sent.Remove(entity);
+            changes.Removed.Add(entity);
+        }
     }
 }

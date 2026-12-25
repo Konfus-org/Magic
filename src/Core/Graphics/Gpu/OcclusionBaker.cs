@@ -12,17 +12,23 @@ namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// Bakes the occlusion of each vertex (<see cref="Vertex.Occlusion"/>) of each porous mesh, such as a tree's crown, on
-/// the GPU: the ambient occlusion bake of BNAO (Felix Westin, MIT), with the material of the mesh's first instance
-/// (<c>Shading/Occlusion.slang</c>).
+/// the GPU, with the material of the mesh's first instance (<c>Shading/Occlusion.slang</c>).
 /// </summary>
 /// <remarks>
+/// <para>
+/// Source: the ambient occlusion bake of BNAO (Felix Westin, https://github.com/Fewes/BNAO), commit
+/// bb5dc55fd7fe456dbbb87e82af08938eedb429ce, MIT. The notice is in <c>THIRD-PARTY-NOTICES.md</c> of the shaders of
+/// Core.
+/// </para>
+/// <para>
 /// Without it, a leaf deep in a crown is as bright as a leaf on its outside. The holes of a masked material let the
 /// sky through, so the gaps between the needles of a fir let light into the crown. A mesh is baked when it comes into
 /// the pool, one mesh a frame, and the vertex keeps the value: each draw of the mesh reads the same vertices, and a
 /// gem that bakes something of the mesh from its vertices waits for it (<see cref="GpuWorld.IsOcclusionPending"/>).
 /// Other meshes get none: the screen's ambient occlusion darkens them.
+/// </para>
 /// </remarks>
-internal sealed class OcclusionBaker(Assets assets)
+internal sealed class OcclusionBaker
 {
     // The views along each side of the depth atlas. BNAO's default is 1024 directions; a vertex sees half of them, so
     // 256 give each vertex 128, 4 times the rays of a vertex of the bake that came before this one.
@@ -33,32 +39,13 @@ internal sealed class OcclusionBaker(Assets assets)
 
     private const int AtlasTexels = Sides * ViewTexels;
 
-    private readonly ShaderEntry _vertex = ShaderEntry.Create(
-        assets,
-        "Magic/Shading/Occlusion",
-        "BakeOcclusionVertex",
-        ShaderStage.Vertex
-    );
+    private readonly ShaderEntry _vertex;
 
-    private readonly ShaderEntry _pixel = ShaderEntry.Create(
-        assets,
-        "Magic/Shading/Occlusion",
-        "BakeOcclusionPixel",
-        ShaderStage.Pixel
-    );
+    private readonly ShaderEntry _pixel;
 
-    private readonly ShaderEntry _maskedPixel = ShaderEntry.Create(
-        assets,
-        "Magic/Shading/Occlusion",
-        "BakeOcclusionMaskedPixel",
-        ShaderStage.Pixel
-    );
+    private readonly ShaderEntry _maskedPixel;
 
-    private readonly ShaderEntry _compute = ShaderEntry.Create(
-        assets,
-        "Magic/Shading/Occlusion",
-        "BakeVertexOcclusion"
-    );
+    private readonly ShaderEntry _compute;
 
     // The version of the load of each mesh whose occlusion is baked, by the index of the mesh. A mesh that loads
     // into the index gets another version, and so is baked again.
@@ -68,13 +55,26 @@ internal sealed class OcclusionBaker(Assets assets)
     private bool[] _pending = [];
 
     // How many meshes of _pending the last scan gave, and how many of them wait.
-    private int _count;
+    private int _scannedCount;
 
     private int _pendingCount;
 
     // The versions of the meshes and of the instances at the last scan: the list changes only with them, or with a
     // bake.
     private (int Meshes, uint Instances)? _scannedAt;
+
+    internal OcclusionBaker(Assets assets)
+    {
+        _vertex = ShaderEntry.Create(assets, "Magic/Shading/Occlusion", "BakeOcclusionVertex", ShaderStage.Vertex);
+        _pixel = ShaderEntry.Create(assets, "Magic/Shading/Occlusion", "BakeOcclusionPixel", ShaderStage.Pixel);
+        _maskedPixel = ShaderEntry.Create(
+            assets,
+            "Magic/Shading/Occlusion",
+            "BakeOcclusionMaskedPixel",
+            ShaderStage.Pixel
+        );
+        _compute = ShaderEntry.Create(assets, "Magic/Shading/Occlusion", "BakeVertexOcclusion");
+    }
 
     /// <summary>
     /// Bakes the first mesh of <paramref name="world"/> whose occlusion is pending, in
@@ -88,17 +88,17 @@ internal sealed class OcclusionBaker(Assets assets)
     {
         (int, uint) versions = (world.MeshesVersion, world.InstancesVersion);
         if (_pendingCount == 0 && _scannedAt == versions)
-            return _pending.AsMemory(0, _count);
+            return _pending.AsMemory(0, _scannedCount);
 
         if (graph.IsReady(frame, _vertex, _pixel, _compute))
             BakeNext(frame, graph, world);
 
-        _count = Math.Min(world.MeshUses.Length, world.MeshList.Length);
-        if (_pending.Length < _count)
-            _pending = new bool[(int)BitOperations.RoundUpToPowerOf2((uint)_count)];
+        _scannedCount = Math.Min(world.MeshUses.Length, world.MeshList.Length);
+        if (_pending.Length < _scannedCount)
+            _pending = new bool[(int)BitOperations.RoundUpToPowerOf2((uint)_scannedCount)];
 
         _pendingCount = 0;
-        for (int mesh = 0; mesh < _count; mesh++)
+        for (int mesh = 0; mesh < _scannedCount; mesh++)
         {
             _pending[mesh] = IsPending(world, mesh);
             if (_pending[mesh])
@@ -107,7 +107,7 @@ internal sealed class OcclusionBaker(Assets assets)
 
         _scannedAt = versions;
 
-        return _pending.AsMemory(0, _count);
+        return _pending.AsMemory(0, _scannedCount);
     }
 
     // Whether mesh gets occlusion and does not have it yet.

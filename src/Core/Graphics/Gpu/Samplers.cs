@@ -4,8 +4,11 @@ using Magic.Media;
 namespace Magic.Graphics.Gpu;
 
 /// <summary>
-/// The samplers that the passes of the rendering gems share. Each reads past a texture's edge as the edge.
+/// The samplers that the passes of the rendering gems share.
 /// </summary>
+/// <remarks>
+/// Each reads past a texture's edge as the edge.
+/// </remarks>
 public static class Samplers
 {
     /// <summary>

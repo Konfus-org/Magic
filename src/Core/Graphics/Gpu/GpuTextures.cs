@@ -65,9 +65,12 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     }
 
     /// <summary>
-    /// Takes in what loaded, unloads each texture that nothing asked for since <paramref name="keepSinceSec"/>, copies
-    /// the textures that wait. The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
+    /// Takes in what loaded, unloads each texture that nothing asked for since <paramref name="keepSinceSec"/>, and
+    /// copies the textures that wait.
     /// </summary>
+    /// <remarks>
+    /// The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
+    /// </remarks>
     public void Update(in RenderFrame frame, double keepSinceSec)
     {
         _textures.Update(frame, keepSinceSec);

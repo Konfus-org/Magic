@@ -69,16 +69,19 @@ public sealed class DebugViews
     }
 
     /// <summary>
-    /// The view that shows, for the frame that starts; null for the finished picture. Render thread.
+    /// The view that shows, for the frame that starts; null for the finished picture.
     /// </summary>
+    /// <remarks>
+    /// Render thread.
+    /// </remarks>
     internal DebugView? ShownView => _shown;
 
     /// <summary>
-    /// Adds <paramref name="view"/> to the views until the subscription ends. Call it as the gem is made.
+    /// Adds <paramref name="view"/> to the views until the subscription ends.
     /// </summary>
     /// <remarks>
-    /// It throws when a view with the same key is registered. When the view ends while it shows, the finished picture
-    /// shows again.
+    /// Call it as the gem is made. It throws when a view with the same key is registered. When the view ends while it
+    /// shows, the finished picture shows again.
     /// </remarks>
     public Subscription Register(DebugView view)
     {

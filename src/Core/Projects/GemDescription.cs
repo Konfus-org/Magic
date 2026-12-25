@@ -148,7 +148,7 @@ public sealed class GemDescription
     public GemDescription Render<TPart>(Func<TPart, Renders> step)
         where TPart : class
     {
-        AddStep<TPart>(part => RenderStep.Of(part, Name, step(part)));
+        AddStep<TPart>(part => RenderStep.Create(part, Name, step(part)));
 
         return this;
     }
@@ -169,7 +169,7 @@ public sealed class GemDescription
         where TPart : class
         where TInput : struct
     {
-        AddStep<TPart>(part => RenderStep.Of(part, Name, step(part), inputs));
+        AddStep<TPart>(part => RenderStep.Create(part, Name, step(part), inputs));
 
         return this;
     }
@@ -183,7 +183,7 @@ public sealed class GemDescription
         where TPart : class
         where TOutput : struct
     {
-        AddStep<TPart>(part => RenderStep.Of(part, Name, step(part)));
+        AddStep<TPart>(part => RenderStep.Create(part, Name, step(part)));
 
         return this;
     }
@@ -208,7 +208,7 @@ public sealed class GemDescription
         where TInput : struct
         where TOutput : struct
     {
-        AddStep<TPart>(part => RenderStep.Of(part, Name, step(part), inputs));
+        AddStep<TPart>(part => RenderStep.Create(part, Name, step(part), inputs));
 
         return this;
     }

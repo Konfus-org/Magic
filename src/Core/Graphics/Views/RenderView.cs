@@ -28,8 +28,11 @@ public readonly record struct RenderView
     public required GpuBuffer Row { get; init; }
 
     /// <summary>
-    /// The depth, reversed: 1 at the near plane and 0 at infinity. The renderer's prepass draws it.
+    /// The depth, reversed: 1 at the near plane and 0 at infinity.
     /// </summary>
+    /// <remarks>
+    /// The renderer's prepass draws it.
+    /// </remarks>
     public required GpuTexture Depth { get; init; }
 
     public required ViewMatrices Matrices { get; init; }
@@ -37,6 +40,9 @@ public readonly record struct RenderView
     /// <summary>
     /// The camera's exposure: what the light is multiplied by, as Bevy's <c>Exposure::exposure</c>.
     /// </summary>
+    /// <remarks>
+    /// Source: Bevy v0.20.1 (https://github.com/bevyengine/bevy).
+    /// </remarks>
     public required float Exposure { get; init; }
 
     public required uint FrameCount { get; init; }
@@ -53,12 +59,12 @@ public readonly record struct RenderView
 
     /// <summary>
     /// For a <see cref="CaptureView"/>, the index of the camera's view whose light, and whose shadow maps of the point,
-    /// spot and rect lights, it uses; it fits its own cascade of the sun. Null for the view of a camera.
+    /// spot and rect lights, it uses; it fits its own cascade of the sun.
     /// </summary>
     /// <remarks>
-    /// A step that makes sense only for a picture that someone sees, such as a resolve, a post effect or a reflection
-    /// of the screen, does nothing for a capture view, and a step that keeps a map around the camera gives it the map
-    /// of that view.
+    /// It is null for the view of a camera. A step that makes sense only for a picture that someone sees, such as a
+    /// resolve, a post effect or a reflection of the screen, does nothing for a capture view, and a step that keeps a
+    /// map around the camera gives it the map of that view.
     /// </remarks>
     public int? CaptureOf { get; init; }
 }

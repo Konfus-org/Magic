@@ -19,9 +19,12 @@ namespace Magic.Graphics.Steps;
 public delegate void Renders(in RenderFrame frame, RenderGraph graph);
 
 /// <summary>
-/// A render step, as <see cref="Renders"/>, that draws from what other gems made. Core calls it after each step
-/// whose output it takes, and not in a frame that lacks an input that it takes with <see cref="StepInputs.Get{T}"/>.
+/// A render step, as <see cref="Renders"/>, that draws from what other gems made.
 /// </summary>
+/// <remarks>
+/// Core calls it after each step whose output it takes, and not in a frame that lacks an input that it takes with
+/// <see cref="StepInputs.Get{T}"/>.
+/// </remarks>
 /// <typeparam name="TInput">
 /// One output of another step, or a record of other steps' outputs that the gem's registration builds from
 /// <see cref="StepInputs"/>.
@@ -30,9 +33,11 @@ public delegate void RendersFrom<TInput>(in RenderFrame frame, RenderGraph graph
     where TInput : struct;
 
 /// <summary>
-/// A render step, as <see cref="Renders"/>, that makes what other gems take. It returns what it made this frame, or
-/// null when it made nothing. Then no step that needs it renders this frame.
+/// A render step, as <see cref="Renders"/>, that makes what other gems take.
 /// </summary>
+/// <remarks>
+/// It returns what it made this frame, or null when it made nothing. Then no step that needs it renders this frame.
+/// </remarks>
 /// <typeparam name="TOutput">What it makes: one type, given to the steps that take it.</typeparam>
 public delegate TOutput? RendersInto<TOutput>(in RenderFrame frame, RenderGraph graph)
     where TOutput : struct;

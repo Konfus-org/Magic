@@ -57,7 +57,7 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
     protected StepInputs StepInputs { get; } = inputs;
 
     // A step that takes and makes nothing.
-    public static RenderStep Of(object part, string gem, Renders render) =>
+    public static RenderStep Create(object part, string gem, Renders render) =>
         new RenderStep<None, None>(
             part,
             gem,
@@ -70,7 +70,7 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
             static _ => default
         );
 
-    public static RenderStep Of<TInput>(
+    public static RenderStep Create<TInput>(
         object part,
         string gem,
         RendersFrom<TInput> render,
@@ -89,7 +89,7 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
             take ?? (static inputs => inputs.Get<TInput>())
         );
 
-    public static RenderStep Of<TOutput>(object part, string gem, RendersInto<TOutput> render)
+    public static RenderStep Create<TOutput>(object part, string gem, RendersInto<TOutput> render)
         where TOutput : struct =>
         new RenderStep<None, TOutput>(
             part,
@@ -98,7 +98,7 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
             static _ => default
         );
 
-    public static RenderStep Of<TInput, TOutput>(
+    public static RenderStep Create<TInput, TOutput>(
         object part,
         string gem,
         Renders<TInput, TOutput> render,

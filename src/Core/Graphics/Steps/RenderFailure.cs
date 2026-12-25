@@ -1,8 +1,11 @@
 namespace Magic.Graphics.Steps;
 
 /// <summary>
-/// What failed in a frame, as told to <see cref="RenderFrame.Fail"/>. The frame goes on without it.
+/// What failed in a frame, as told to <see cref="RenderFrame.Fail"/>.
 /// </summary>
+/// <remarks>
+/// The frame goes on without it.
+/// </remarks>
 public enum RenderFailure : byte
 {
     /// <summary>

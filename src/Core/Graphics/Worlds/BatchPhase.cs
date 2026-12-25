@@ -1,9 +1,12 @@
 namespace Magic.Graphics.Worlds;
 
 /// <summary>
-/// Where in the frame a batch draws: Bevy's <c>RenderPhaseType</c>, from its material's alpha mode and transmission.
-/// The <c>BATCH_PHASE_*</c> of <c>World/World.slang</c> are its twins.
+/// Where in the frame a batch draws, from the alpha mode and the transmission of its material.
 /// </summary>
+/// <remarks>
+/// Source: <c>RenderPhaseType</c>, Bevy v0.20.1 (https://github.com/bevyengine/bevy). The <c>BATCH_PHASE_*</c> of
+/// <c>World/World.slang</c> are its twins.
+/// </remarks>
 public enum BatchPhase : byte
 {
     Opaque,

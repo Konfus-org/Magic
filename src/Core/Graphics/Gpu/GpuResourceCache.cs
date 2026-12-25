@@ -71,9 +71,11 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
     public string? GetError(ulong id) => _entries.TryGetValue(id, out Entry entry) ? entry.Error : null;
 
     /// <summary>
-    /// Loads the asset with <paramref name="id"/> again, as its file changed, when it is here. What is on the GPU stays
-    /// in use until the new one is uploaded, and when the new one fails.
+    /// Loads the asset with <paramref name="id"/> again, as its file changed, when it is here.
     /// </summary>
+    /// <remarks>
+    /// What is on the GPU stays in use until the new one is uploaded, and when the new one fails.
+    /// </remarks>
     public void Reload(ulong id)
     {
         ref Entry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, id);
@@ -94,8 +96,11 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
 
     /// <summary>
     /// Takes in what loaded, unloads each asset that nothing asked for since <paramref name="keepSinceSec"/>, uploads
-    /// what waits, and keeps what is on the GPU. The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
+    /// what waits, and keeps what is on the GPU.
     /// </summary>
+    /// <remarks>
+    /// The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
+    /// </remarks>
     public void Update(in RenderFrame frame, double keepSinceSec)
     {
         _nowSec = frame.AppSec;
@@ -107,6 +112,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
             {
                 loading = loading with { IsStale = false };
                 LoadAsync(done.Id).FireAndForget();
+
                 continue;
             }
 
@@ -114,12 +120,14 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
             if (done.Loaded.Ok)
             {
                 loading = loading with { Source = done.Loaded.Value };
+
                 continue;
             }
 
             if (loading.State == GpuState.Ready)
             {
                 Log.Error($"{done.Loaded.Error} What is on the GPU stays in use.");
+
                 continue;
             }
 
@@ -145,8 +153,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
         {
             if (entry.Source is not { } source)
             {
-                if (entry.State == GpuState.Loading)
-                    pending++;
+                pending += entry.State == GpuState.Loading ? 1 : 0;
 
                 continue;
             }
@@ -156,6 +163,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
             if (made.State == GpuState.Loading)
             {
                 pending++;
+
                 continue;
             }
 
@@ -165,6 +173,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
             if (entry.State == GpuState.Ready && made.State == GpuState.Failed)
             {
                 Log.Error($"The asset {id} did not go on the GPU again. What is on the GPU stays in use.");
+
                 continue;
             }
 

@@ -7,9 +7,10 @@ namespace Magic.Graphics.Views;
 /// </summary>
 /// <remarks>
 /// The faces turn as Bevy's <c>CUBE_MAP_FACES</c> of <c>crates/bevy_camera/src/primitives.rs</c> with
-/// <c>Transform::looking_at</c>, Bevy v0.20.1, MIT or Apache-2.0, used under MIT. Magic is left-handed with +Z forward,
-/// so the targets and the ups have z turned around, which makes Bevy's "+z (with left-handed conventions)" face
-/// Magic's +Z.
+/// <c>Transform::looking_at</c>, Bevy v0.20.1
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_camera/src/primitives.rs), MIT or Apache-2.0,
+/// used under MIT. Magic is left-handed with +Z forward, so the targets and the ups have z turned around, which makes
+/// Bevy's "+z (with left-handed conventions)" face Magic's +Z.
 /// </remarks>
 public static class CubeFaces
 {

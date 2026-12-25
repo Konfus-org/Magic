@@ -79,9 +79,12 @@ public sealed class StepInputs
     }
 
     /// <summary>
-    /// Builds the input of the step with <paramref name="build"/>. False when a <see cref="Get{T}"/> had no value, and
-    /// then the step does not run.
+    /// Builds the input of the step with <paramref name="build"/>, or gives false when a <see cref="Get{T}"/> had no
+    /// value.
     /// </summary>
+    /// <remarks>
+    /// When it gives false, the step does not run.
+    /// </remarks>
     internal bool TryBuild<TInput>(Func<StepInputs, TInput> build, out TInput input)
     {
         _isLacking = false;

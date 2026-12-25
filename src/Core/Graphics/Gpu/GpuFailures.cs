@@ -1,15 +1,19 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
+using Magic.Media;
 
 namespace Magic.Graphics.Gpu;
 
 /// <summary>
-/// What failed of an asset that a mesh draws, as <c>FailureKind</c> in <c>World/Failures.slang</c>. A param
-/// or a texture draws in stripes over the real surface, and the other kinds draw solid.
+/// What failed of an asset that a mesh draws, as <c>FailureKind</c> in <c>World/Failures.slang</c>.
 /// </summary>
+/// <remarks>
+/// A param or a texture draws in stripes over the real surface, and the other kinds draw solid.
+/// </remarks>
 internal enum FailureKind : byte
 {
     Model,
@@ -21,10 +25,11 @@ internal enum FailureKind : byte
 
 /// <summary>
 /// The failure table: a row for each failure that a mesh shows, with its kind and its text, as "Model failed:
-/// Trees/Oak.fbx". An instance names its row, and row 0 is no failure.
+/// Trees/Oak.fbx".
 /// </summary>
 /// <remarks>
-/// A row is made the first time that its failure is asked for, and the log gets one error for it then. Render thread.
+/// An instance names its row, and row 0 is no failure. A row is made the first time that its failure is asked for, and
+/// the log gets one error for it then. Render thread.
 /// </remarks>
 internal sealed class GpuFailures(Resources gpu)
 {
@@ -47,6 +52,12 @@ internal sealed class GpuFailures(Resources gpu)
     /// The buffer of the rows, after <see cref="Update"/>.
     /// </summary>
     public GpuBuffer Table { get; private set; }
+
+    /// <summary>
+    /// The path of the asset with <paramref name="id"/>, or its id where it has no file: what a failure names.
+    /// </summary>
+    public static string GetName(Assets assets, ulong id) =>
+        assets.GetPath(new AssetHandle<Material>(id)) ?? id.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The row of a failure of <paramref name="kind"/> of <paramref name="what"/>, which the first ask makes and logs.

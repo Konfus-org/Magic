@@ -30,17 +30,20 @@ internal sealed class FrameHandoff : Disposable
     }
 
     /// <summary>
-    /// Tells that the hooks before Render of <paramref name="frame"/> ran. Game thread.
+    /// Tells that the hooks before Render of <paramref name="frame"/> ran.
     /// </summary>
+    /// <remarks>
+    /// Game thread.
+    /// </remarks>
     public void Publish(uint frame) => Volatile.Write(ref _publishedFrame, frame);
 
     /// <summary>
-    /// Waits until a render frame starts with <paramref name="frame"/>. Game thread.
+    /// Waits until a render frame starts with <paramref name="frame"/>.
     /// </summary>
     /// <remarks>
-    /// The wait ends when a render frame starts with the frame, not when one ends: the game thread then has the whole
-    /// render frame for its next frame. A wait for the end of a render frame publishes the next frame after the render
-    /// thread took the old one again, so each frame draws two times.
+    /// Game thread. The wait ends when a render frame starts with the frame, not when one ends: the game thread then
+    /// has the whole render frame for its next frame. A wait for the end of a render frame publishes the next frame
+    /// after the render thread took the old one again, so each frame draws two times.
     /// </remarks>
     public void WaitUntilTaken(uint frame)
     {
@@ -51,8 +54,11 @@ internal sealed class FrameHandoff : Disposable
     }
 
     /// <summary>
-    /// Takes the newest published frame for the render frame that starts. Render thread.
+    /// Takes the newest published frame for the render frame that starts.
     /// </summary>
+    /// <remarks>
+    /// Render thread.
+    /// </remarks>
     public void Take()
     {
         Volatile.Write(ref _takenFrame, Volatile.Read(ref _publishedFrame));
@@ -60,14 +66,20 @@ internal sealed class FrameHandoff : Disposable
     }
 
     /// <summary>
-    /// Tells that the frame that was taken is drawn. Render thread.
+    /// Tells that the frame that was taken is drawn.
     /// </summary>
+    /// <remarks>
+    /// Render thread.
+    /// </remarks>
     public void MarkDrawn() => Volatile.Write(ref _drawnFrame, Volatile.Read(ref _takenFrame));
 
     /// <summary>
-    /// Waits until a frame that the game thread publishes from now on is drawn, so the picture shows the world as it
-    /// is now. It continues on the game thread. Any thread.
+    /// Waits until a frame that the game thread publishes from now on is drawn, so the picture shows the world as it is
+    /// now.
     /// </summary>
+    /// <remarks>
+    /// It continues on the game thread. Any thread.
+    /// </remarks>
     public async Task WaitUntilDrawnAsync(CancellationToken cancel)
     {
         uint next = Volatile.Read(ref _publishedFrame) + 1;

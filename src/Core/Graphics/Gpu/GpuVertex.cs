@@ -5,10 +5,12 @@ using Magic.Media;
 namespace Magic.Graphics.Gpu;
 
 /// <summary>
-/// A vertex as the vertex pool holds it, 24 bytes where <see cref="Vertex"/> has 52. The twin of <c>GpuVertex</c> in
-/// <c>World/World.slang</c>, which unpacks it.
+/// A vertex as the vertex pool holds it, 24 bytes where <see cref="Vertex"/> has 52.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The twin of <c>GpuVertex</c> in <c>World/World.slang</c>, which unpacks it.
+/// </para>
 /// <para>
 /// The position is 3 values of 16 bits on the grid of the mesh (<see cref="PositionGrid"/>): each is the count of steps
 /// from the centre of its <c>GpuMesh</c> row, plus 32768. The normal and the tangent are octahedral, 2 snorm values of
@@ -82,8 +84,10 @@ internal struct GpuVertex
 
         float x = vector.X / length;
         float y = vector.Y / length;
-        float u = vector.Z >= 0 ? x : (1 - MathF.Abs(y)) * (x >= 0 ? 1f : -1f);
-        float v = vector.Z >= 0 ? y : (1 - MathF.Abs(x)) * (y >= 0 ? 1f : -1f);
+        float signX = x >= 0 ? 1f : -1f;
+        float signY = y >= 0 ? 1f : -1f;
+        float u = vector.Z >= 0 ? x : (1 - MathF.Abs(y)) * signX;
+        float v = vector.Z >= 0 ? y : (1 - MathF.Abs(x)) * signY;
 
         return (uint)(QuantizeSnorm(u, 16) & 0xFFFF) | ((uint)(QuantizeSnorm(v, 16) & 0xFFFF) << 16);
     }

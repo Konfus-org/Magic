@@ -139,25 +139,11 @@ public sealed class WorldFrame
         AddPlaced(world, _directionalLights);
         AddInVolumes(world, _postProcessings);
 
-        // The ambiance with no volume is the world's. Each other one holds in its volume, over it.
         foreach (EcsChunk<Ambiance> chunk in world.Query<Ambiance>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
-                Entity entity = chunk.Entities[i];
-                if (!world.Has<Volume>(entity))
-                {
-                    Ambiance = chunk.First[i];
-                    continue;
-                }
-
-                _ambiances.Add(
-                    (
-                        chunk.First[i],
-                        world.Get<Volume>(entity),
-                        world.Has<Transform>(entity) ? world.Get<Transform>(entity) : null
-                    )
-                );
+                AddAmbiance(world, chunk.Entities[i], chunk.First[i]);
             }
         }
 
@@ -166,5 +152,20 @@ public sealed class WorldFrame
             if (chunk.First.Length > 0)
                 Sky = chunk.First[0];
         }
+    }
+
+    // The ambiance with no volume is the world's. Each other one holds in its volume, over it.
+    private void AddAmbiance(World world, Entity entity, in Ambiance ambiance)
+    {
+        if (!world.Has<Volume>(entity))
+        {
+            Ambiance = ambiance;
+
+            return;
+        }
+
+        _ambiances.Add(
+            (ambiance, world.Get<Volume>(entity), world.Has<Transform>(entity) ? world.Get<Transform>(entity) : null)
+        );
     }
 }

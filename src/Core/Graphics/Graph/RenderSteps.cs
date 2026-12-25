@@ -151,9 +151,12 @@ internal sealed class RenderSteps(RenderState state)
         steps =
         [
             .. steps.OrderBy(step =>
-                step.Inputs.IsEmpty && step.Output is null ? 2
-                : viewSteps.Contains(step) ? 1
-                : 0
+                step switch
+                {
+                    { Inputs.IsEmpty: true, Output: null } => 2,
+                    _ when viewSteps.Contains(step) => 1,
+                    _ => 0,
+                }
             ),
         ];
         List<RenderStep> ordered = [with(steps.Count)];
@@ -165,6 +168,7 @@ internal sealed class RenderSteps(RenderState state)
             if (next < 0)
             {
                 string gems = string.Join(", ", steps.Select(static step => step.Gem));
+
                 throw new InvalidOperationException($"Gems {gems} each take what another of them makes.");
             }
 

@@ -15,9 +15,11 @@ public sealed class TextureSettings
     public TextureFilterChoice Filter { get; set; }
 
     /// <summary>
-    /// The most samples along a surface seen at a slant, for a texture sampled smooth, 1 to 16. At 1, a texture is
-    /// soft at a slant. A value out of the range becomes the nearest value in it, with a warning.
+    /// The most samples along a surface seen at a slant, for a texture sampled smooth, 1 to 16.
     /// </summary>
+    /// <remarks>
+    /// At 1, a texture is soft at a slant. A value out of the range becomes the nearest value in it, with a warning.
+    /// </remarks>
     [Restart]
     public int Anisotropy
     {

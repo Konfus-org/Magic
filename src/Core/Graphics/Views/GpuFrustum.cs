@@ -7,7 +7,9 @@ namespace Magic.Graphics.Views;
 /// Six planes of a frustum, each as its normal into the frustum and its distance.
 /// </summary>
 /// <remarks>
-/// A shader reads them as six <c>float4</c> in this order, as <c>GpuFrustum</c> in <c>Culling/Cull.slang</c>.
+/// A shader reads them as six <c>float4</c> in this order, as <c>GpuFrustum</c> in <c>Culling/Cull.slang</c>. Source of
+/// the methods named for Bevy: <c>Frustum</c> and <c>HalfSpace</c>, Bevy v0.20.1
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_camera/src/primitives.rs).
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public record struct GpuFrustum
@@ -26,9 +28,12 @@ public record struct GpuFrustum
 
     /// <summary>
     /// Bevy's <c>Frustum::from_clip_from_world</c>: the six half-spaces of <paramref name="clipFromWorld"/>, each
-    /// facing in, with reversed depth. An orthographic view has a far plane. A perspective view with no far plane has
-    /// one that holds every point, (0, 0, 0, 1).
+    /// facing in, with reversed depth.
     /// </summary>
+    /// <remarks>
+    /// An orthographic view has a far plane. A perspective view with no far plane has one that holds every point, (0,
+    /// 0, 0, 1).
+    /// </remarks>
     public static GpuFrustum FromClipFromWorld(in Matrix4x4 clipFromWorld)
     {
         // Gribb and Hartmann: with row vectors, the clip coordinates are the dot products with the columns.
@@ -57,8 +62,11 @@ public record struct GpuFrustum
 
     /// <summary>
     /// Bevy's <c>Frustum::intersects_sphere</c> with the far plane: whether the sphere at <paramref name="center"/>
-    /// meets this frustum. It is out when it is wholly behind one plane.
+    /// meets this frustum.
     /// </summary>
+    /// <remarks>
+    /// It is out when it is wholly behind one plane.
+    /// </remarks>
     public readonly bool IntersectsSphere(Vector3 center, float radius)
     {
         foreach (Vector4 plane in AsSpan())
