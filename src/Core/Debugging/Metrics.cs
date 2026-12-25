@@ -1,16 +1,19 @@
 using System.Diagnostics.Metrics;
 using System.Globalization;
+using Magic.Utils;
 
 namespace Magic.Debugging;
 
 /// <summary>
-/// Core's meter, <c>Magic.Core</c>, its instruments and the names of its instruments and tag keys, and how a value
-/// of an instrument reads as text.
+/// The meters of a run: Core's own, <c>Magic.Core</c>, with its instruments and the names of their tag keys, and those
+/// that the gems make with <see cref="CreateMeter"/>.
 /// </summary>
 /// <remarks>
-/// Instruments are named <c>magic.core.*</c>, and their time is in seconds.
+/// .NET gives each instrument of the process to each listener. Each meter thus carries its run as its scope, so that
+/// what listens for a run hears that run alone (<see cref="Has"/>). Instruments are named <c>magic.core.*</c>, and
+/// their time is in seconds.
 /// </remarks>
-public static class Metrics
+public sealed class Metrics : Disposable
 {
     public const string RenderFrameDuration = "magic.core.render.frame.duration";
 
@@ -41,39 +44,69 @@ public static class Metrics
 
     private static readonly string[] _hookNames = Enum.GetNames<Hook>();
 
-    internal static Meter Meter { get; } = new("Magic.Core");
-
-    internal static Histogram<double> FrameDurations { get; } =
-        Meter.CreateHistogram<double>("magic.core.frame.duration", "s", "From one frame to the next.");
-
-    internal static Histogram<double> FrameWorkDurations { get; } =
-        Meter.CreateHistogram<double>("magic.core.frame.work.duration", "s", "The game thread's work on a frame.");
-
-    internal static Histogram<double> RenderFrameDurations { get; } =
-        Meter.CreateHistogram<double>(
+    internal Metrics()
+    {
+        Meter meter = Track(CreateMeter("Magic.Core"));
+        FrameDurations = meter.CreateHistogram<double>("magic.core.frame.duration", "s", "From one frame to the next.");
+        FrameWorkDurations = meter.CreateHistogram<double>(
+            "magic.core.frame.work.duration",
+            "s",
+            "The game thread's work on a frame."
+        );
+        RenderFrameDurations = meter.CreateHistogram<double>(
             RenderFrameDuration,
             "s",
             "From one frame the render thread draws to the next, the waits for the GPU and the display among it."
         );
-
-    internal static Histogram<double> StepDurations { get; } =
-        Meter.CreateHistogram<double>("magic.core.step.duration", "s", "One step of Core's own in the run's loop.");
-
-    internal static Histogram<double> HookDurations { get; } =
-        Meter.CreateHistogram<double>("magic.core.gem.hook.duration", "s", "One gem's hook.");
-
-    internal static Histogram<double> AssetLoadDurations { get; } =
-        Meter.CreateHistogram<double>("magic.core.assets.load.duration", "s", "One phase of an asset's load.");
-
-    internal static Histogram<double> AssetIndexDurations { get; } =
-        Meter.CreateHistogram<double>("magic.core.assets.index.duration", "s", "One build of the asset index.");
-
-    internal static Histogram<double> WorldLoadDurations { get; } =
-        Meter.CreateHistogram<double>(
+        StepDurations = meter.CreateHistogram<double>(
+            "magic.core.step.duration",
+            "s",
+            "One step of Core's own in the run's loop."
+        );
+        HookDurations = meter.CreateHistogram<double>("magic.core.gem.hook.duration", "s", "One gem's hook.");
+        AssetLoadDurations = meter.CreateHistogram<double>(
+            "magic.core.assets.load.duration",
+            "s",
+            "One phase of an asset's load."
+        );
+        AssetIndexDurations = meter.CreateHistogram<double>(
+            "magic.core.assets.index.duration",
+            "s",
+            "One build of the asset index."
+        );
+        WorldLoadDurations = meter.CreateHistogram<double>(
             "magic.core.world.load.duration",
             "s",
             "One phase of a world's load, save or restore."
         );
+    }
+
+    internal Histogram<double> FrameDurations { get; }
+
+    internal Histogram<double> FrameWorkDurations { get; }
+
+    internal Histogram<double> RenderFrameDurations { get; }
+
+    internal Histogram<double> StepDurations { get; }
+
+    internal Histogram<double> HookDurations { get; }
+
+    internal Histogram<double> AssetLoadDurations { get; }
+
+    internal Histogram<double> AssetIndexDurations { get; }
+
+    internal Histogram<double> WorldLoadDurations { get; }
+
+    /// <summary>
+    /// Creates a meter of the run, named <c>Magic.Gems.&lt;gem&gt;</c>, which the caller disposes.
+    /// </summary>
+    public Meter CreateMeter(string name, IEnumerable<KeyValuePair<string, object?>>? tags = null) =>
+        new(new MeterOptions(name) { Tags = tags, Scope = this });
+
+    /// <summary>
+    /// Whether <paramref name="instrument"/> is of a meter of this run.
+    /// </summary>
+    public bool Has(Instrument instrument) => instrument.Meter.Scope == this;
 
     /// <summary>
     /// Writes <paramref name="value"/> in <paramref name="unit"/> as text: seconds as milliseconds and bytes as

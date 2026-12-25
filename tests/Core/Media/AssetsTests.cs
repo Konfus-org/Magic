@@ -10,6 +10,7 @@ using Magic.Projects;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
+using Metrics = Magic.Debugging.Metrics;
 
 namespace Magic.Tests.Media;
 
@@ -519,6 +520,7 @@ public sealed class AssetsTests
                 },
             };
             Track(_app);
+            Track(Metrics);
 
             // A new project ends the run that was. The next run starts here, as the host starts it.
             _app.Start();
@@ -529,6 +531,7 @@ public sealed class AssetsTests
                 Handles,
                 new BuildCache(files, _app),
                 Events,
+                Metrics,
                 _app
             );
             Track(Assets);
@@ -547,6 +550,8 @@ public sealed class AssetsTests
         }
 
         public EventCoordinator Events { get; } = new();
+
+        public Metrics Metrics { get; } = new();
 
         public HandleRecords Handles { get; } = new();
 

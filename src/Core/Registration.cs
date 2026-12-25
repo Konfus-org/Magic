@@ -60,8 +60,10 @@ internal static class Registration
         );
 
     public static void Register(GemDescription gem) =>
-        // The metrics log is the first part that Core gives, so that it listens before an importer or the world loads.
-        gem.Provides(static services => new MetricsLog(services.Get<TimeProvider>()))
+        // The metrics and their log are the first parts that Core gives, so that the log listens before an importer or
+        // the world loads.
+        gem.Provides(static _ => new Metrics())
+            .Provides(static services => new MetricsLog(services.Get<Metrics>(), services.Get<TimeProvider>()))
             .Provides(static _ => new EventCoordinator())
             .Provides(static _ => new Threads())
             .Provides(static services => new BuildCache(services.Get<IFileSystem>(), services.Get<App>()))
@@ -71,6 +73,7 @@ internal static class Registration
                 services.Get<HandleRecords>(),
                 services.Get<BuildCache>(),
                 services.Get<EventCoordinator>(),
+                services.Get<Metrics>(),
                 services.Get<App>()
             ))
             .Provides(static _ => new HandleRecords())
@@ -91,6 +94,7 @@ internal static class Registration
                 services.Get<EventCoordinator>(),
                 services.Get<Threads>(),
                 services.Get<App>(),
+                services.Get<Metrics>(),
                 services.Get<MaterialSets>(),
                 services.Get<ScriptValueSets>(),
                 services.Find<IEcs>(),

@@ -7,8 +7,8 @@ using Magic.Utils;
 namespace Magic.DebugTools;
 
 /// <summary>
-/// Reads from the meters what the line of the frame rate shows: the frames that the render thread drew, and the memory
-/// of the process and of the GPU.
+/// Reads from the meters of the run what the line of the frame rate shows: the frames that the render thread drew, and
+/// the memory of the process and of the GPU.
 /// </summary>
 /// <remarks>
 /// It listens from when it is made until it is disposed. A measurement comes on the thread that made it.
@@ -42,15 +42,18 @@ internal sealed class FrameMeter : Disposable
 
     private long _gpuBytes;
 
-    public FrameMeter()
+    public FrameMeter(Metrics metrics)
     {
-        _listener.InstrumentPublished = static (instrument, listener) =>
+        _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (
-                instrument.Name is Metrics.RenderFrameDuration or WorkingSet
-                || instrument.Name.EndsWith(ProcessMemory, StringComparison.Ordinal)
-                || instrument.Name.EndsWith(GpuMemory, StringComparison.Ordinal)
-            )
+            bool isOfRun =
+                metrics.Has(instrument)
+                && (
+                    instrument.Name == Metrics.RenderFrameDuration
+                    || instrument.Name.EndsWith(ProcessMemory, StringComparison.Ordinal)
+                    || instrument.Name.EndsWith(GpuMemory, StringComparison.Ordinal)
+                );
+            if (isOfRun || instrument.Name == WorkingSet)
             {
                 listener.EnableMeasurementEvents(instrument);
             }

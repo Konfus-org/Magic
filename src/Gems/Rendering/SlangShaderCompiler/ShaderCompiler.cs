@@ -30,13 +30,19 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
 
     private readonly SlangWorkers _workers;
 
-    internal ShaderCompiler(App app, Assets assets, BuildCache buildCache, SlangShaderCompilerSettings settings)
+    internal ShaderCompiler(
+        App app,
+        Assets assets,
+        BuildCache buildCache,
+        Metrics metrics,
+        SlangShaderCompilerSettings settings
+    )
     {
         _assets = assets;
         _buildCache = buildCache;
         _settings = settings;
         _modules = new ShaderModules(assets);
-        _workers = new SlangWorkers(settings.MaxCompilers, app.Lifetime);
+        _workers = new SlangWorkers(settings.MaxCompilers, metrics, app.Lifetime);
         Track(_workers);
     }
 

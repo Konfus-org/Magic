@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.Files;
 using Magic.Graphics.Shaders;
 using Magic.Media;
@@ -13,6 +14,7 @@ public static class Registration
                 services.Get<App>(),
                 services.Get<Assets>(),
                 services.Get<BuildCache>(),
+                services.Get<Metrics>(),
                 services.Get<SlangShaderCompilerSettings>()
             ));
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Magic.Debugging;
 using Magic.Files;
 using Magic.Platform;
 using Magic.SdlBindings;
@@ -25,13 +26,13 @@ internal sealed class Platform : Disposable, IPlatform
 
     private readonly Meter _meter;
 
-    internal Platform(SdlWindow sdl, IFileSystem files)
+    internal Platform(SdlWindow sdl, IFileSystem files, Metrics metrics)
     {
         _sdl = sdl;
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads. The OS is asked only when the
         // meter is read, as the number is the process's rather than a frame's.
-        _meter = new Meter("Magic.Gems.SdlPlatform");
+        _meter = metrics.CreateMeter("Magic.Gems.SdlPlatform");
         Track(_meter);
         _meter.CreateObservableGauge<long>(
             "magic.gems.sdl_platform.process.memory.usage",

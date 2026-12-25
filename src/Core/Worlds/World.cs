@@ -53,6 +53,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private readonly App _app;
 
+    private readonly Metrics _metrics;
+
     // Held while work on the world runs, so that the work runs in turn.
     private readonly SemaphoreSlim _turn;
 
@@ -79,6 +81,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         EventCoordinator events,
         Threads threads,
         App app,
+        Metrics metrics,
         MaterialSets materialSets,
         ScriptValueSets scriptValueSets,
         IEcs? ecs,
@@ -89,6 +92,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         _events = events;
         _threads = threads;
         _app = app;
+        _metrics = metrics;
         MaterialSets = materialSets;
         ScriptValueSets = scriptValueSets;
         _ecs = ecs;
@@ -241,7 +245,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// </remarks>
     public async Task<Result<byte[]>> SaveAsync(CancellationToken cancel)
     {
-        long saveStart = Metrics.WorldLoadDurations.Start();
+        long saveStart = _metrics.WorldLoadDurations.Start();
         Task<Result<byte[]>> saving;
         using (await EnterTurnAsync(cancel).ConfigureAwait(false))
         {
@@ -268,7 +272,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (_serializer is not { } serializer)
             return Result.Failure(NoSaveSerializer);
 
-        long restoreStart = Metrics.WorldLoadDurations.Start();
+        long restoreStart = _metrics.WorldLoadDurations.Start();
 
         // The read makes the script values of the save, which no entity holds until the world is in. It is in the
         // turn, so that no save and no flush frees them before that.
@@ -406,7 +410,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (_ecs is null)
             return Result.Failure($"The domain does not open: {NoEcs}");
 
-        long openStart = Metrics.WorldLoadDurations.Start();
+        long openStart = _metrics.WorldLoadDurations.Start();
         ShowLoading($"Loading {GetName(domain)}...", "Reading...", progress);
 
         // The loading screen and the player are read at the same time as the domain.
@@ -595,16 +599,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         FreeKeptScriptState();
     }
 
-    private static void RecordLoad(long start, string phase) =>
-        Metrics.WorldLoadDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.PhaseTag, phase));
-
-    // Records the time since start as phase, and starts the next phase.
-    private static void MarkLoad(ref long start, string phase)
-    {
-        RecordLoad(start, phase);
-        start = Metrics.WorldLoadDurations.Start();
-    }
-
     // The entities that the files of the domains place, by their keys.
     private static Dictionary<string, IReadOnlyDictionary<string, IComponent>> GetPlacedByKey(
         ImmutableArray<DomainRead> domains
@@ -695,6 +689,16 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 yield return (new Owner(domain.Handle, prefab.Handle, index), part);
             }
         }
+    }
+
+    private void RecordLoad(long start, string phase) =>
+        _metrics.WorldLoadDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.PhaseTag, phase));
+
+    // Records the time since start as phase, and starts the next phase.
+    private void MarkLoad(ref long start, string phase)
+    {
+        RecordLoad(start, phase);
+        start = _metrics.WorldLoadDurations.Start();
     }
 
     private async Task StartAsync(
@@ -823,7 +827,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     )
     {
         IsLoading = true;
-        long replaceStart = Metrics.WorldLoadDurations.Start();
+        long replaceStart = _metrics.WorldLoadDurations.Start();
         long phaseStart = replaceStart;
         try
         {
@@ -1132,7 +1136,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         CancellationToken cancel
     )
     {
-        long start = Metrics.WorldLoadDurations.Start();
+        long start = _metrics.WorldLoadDurations.Start();
         try
         {
             Result<Domain> domain = await _assets.LoadAsync(handle, progress, cancel).ConfigureAwait(false);

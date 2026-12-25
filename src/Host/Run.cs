@@ -118,14 +118,15 @@ internal static class Run
         Threads threads = services.Get<Threads>();
         FrameHandoff frames = services.Get<FrameHandoff>();
         EventCoordinator events = services.Get<EventCoordinator>();
+        Metrics metrics = services.Get<Metrics>();
         using Subscription renderThread = threads.Start(
             EngineThread.Render,
-            () => PumpRendering(threads, frames, gems)
+            () => PumpRendering(threads, frames, gems, metrics)
         );
         world.Start(worldRestorePoint?.WaitAsync(app.Lifetime), terminal.Progress, app.Lifetime);
         using Subscription gameThread = threads.Start(
             EngineThread.Game,
-            () => PumpGame(app, threads, world, events, gems, frames)
+            () => PumpGame(app, threads, world, events, gems, frames, metrics)
         );
 
         // Each turn of the platform thread: what was posted to it, then the OS's events through the platform gem,
@@ -148,7 +149,8 @@ internal static class Run
         World world,
         EventCoordinator events,
         Gems gems,
-        FrameHandoff frames
+        FrameHandoff frames,
+        Metrics metrics
     )
     {
         // The thread's real time, from its first frame: time begins with the first frame of the run, not with what was
@@ -172,9 +174,9 @@ internal static class Run
             if (app.Lifetime.IsCancellationRequested)
                 continue;
 
-            long start = Metrics.StepDurations.Start();
+            long start = metrics.StepDurations.Start();
             world.Pump();
-            Metrics.StepDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.StepTag, "World"));
+            metrics.StepDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.StepTag, "World"));
 
             // The frame, with the time of the world as the world gives it.
             clock.Start();
@@ -187,7 +189,7 @@ internal static class Run
 
             // The first frame's time is the load's before it, not a frame's.
             if (workStart != 0)
-                Metrics.FrameDurations.Record(frame.AppDeltaSec);
+                metrics.FrameDurations.Record(frame.AppDeltaSec);
 
             // The fixed steps catch the simulation up with the frame. A fixed step sees its own time and no messages.
             long hooksStart = Stopwatch.GetTimestamp();
@@ -218,7 +220,7 @@ internal static class Run
             // in a frame, so the game thread never runs more than a frame ahead of it; the render thread never waits
             // for this one.
             frames.Publish(frame.Index);
-            Metrics.FrameWorkDurations.RecordSince(workStart == 0 ? hooksStart : workStart);
+            metrics.FrameWorkDurations.RecordSince(workStart == 0 ? hooksStart : workStart);
             frames.WaitUntilTaken(frame.Index);
             workStart = Stopwatch.GetTimestamp();
         }
@@ -227,7 +229,7 @@ internal static class Run
     // The frames of the render thread, each after what was posted to the thread, as fast as the GPU and the display
     // let it, never waiting for the game thread. A frame takes the newest published frame, schedules the gems' render
     // steps and presents the commands.
-    private static void PumpRendering(Threads threads, FrameHandoff frames, Gems gems)
+    private static void PumpRendering(Threads threads, FrameHandoff frames, Gems gems, Metrics metrics)
     {
         // The thread's own real time, from the first frame it draws.
         Stopwatch clock = new();
@@ -240,7 +242,7 @@ internal static class Run
             Frame frame = FrameClock.Next(last, clock.Elapsed.TotalSeconds, timeScale: 1);
             last = frame;
             if (frame.Index > 0)
-                Metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
+                metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
 
             gems.Render(frame);
             frames.MarkDrawn();

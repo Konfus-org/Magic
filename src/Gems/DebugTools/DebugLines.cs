@@ -20,6 +20,7 @@ internal sealed class DebugLines(
     IDebugUI ui,
     World world,
     DebugViews debugViews,
+    Metrics metrics,
     IInput? input
 ) : Disposable
 {
@@ -64,7 +65,7 @@ internal sealed class DebugLines(
         }
         else if (_meter is null)
         {
-            _meter = new FrameMeter();
+            _meter = new FrameMeter(metrics);
             _collectedTimestamp = Stopwatch.GetTimestamp();
         }
         else if (Stopwatch.GetElapsedTime(_collectedTimestamp).TotalSeconds >= CollectSec)

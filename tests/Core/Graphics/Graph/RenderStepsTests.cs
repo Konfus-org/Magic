@@ -3,6 +3,7 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Projects;
 using Xunit;
+using Metrics = Magic.Debugging.Metrics;
 
 namespace Magic.Tests.Graphics.Graph;
 
@@ -50,7 +51,8 @@ public sealed class RenderStepsTests
     [Fact]
     public void RegisterThrowsWhenTwoGemsMakeOneType()
     {
-        RenderSteps steps = new(new RenderState());
+        using Metrics metrics = new();
+        RenderSteps steps = new(new RenderState(), metrics);
         steps.Register(CreateSteps(new World([], new View(1))));
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
@@ -63,7 +65,8 @@ public sealed class RenderStepsTests
     [Fact]
     public void RegisterThrowsWhenInputsFormACycle()
     {
-        RenderSteps steps = new(new RenderState());
+        using Metrics metrics = new();
+        RenderSteps steps = new(new RenderState(), metrics);
         steps.Register(CreateSteps(new Egg()));
 
         Assert.Throws<InvalidOperationException>(() => steps.Register(CreateSteps(new Hen())));
@@ -113,7 +116,8 @@ public sealed class RenderStepsTests
     {
         RenderState state = new();
         RenderGraph graph = new(state);
-        RenderSteps steps = new(state);
+        using Metrics metrics = new();
+        RenderSteps steps = new(state, metrics);
         Frame frame = new()
         {
             Index = 0,
