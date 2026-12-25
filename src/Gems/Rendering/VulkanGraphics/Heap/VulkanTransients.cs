@@ -559,7 +559,10 @@ internal sealed class VulkanTransients(
         Result<VulkanTexture> placed = textures.CreateAliasing(block, offset, transient.Description);
         if (!placed.Ok)
         {
-            Log.Error($"The {transient.Description.Name} is not placed: {placed.Error}");
+            if (!transient.HasLoggedNoPlace)
+                Log.Error($"The {transient.Description.Name} is not placed: {placed.Error}");
+
+            transient.HasLoggedNoPlace = true;
 
             return false;
         }
@@ -568,6 +571,7 @@ internal sealed class VulkanTransients(
         textures.Replace(id, placed.Value);
         heap.WriteTexture(id, transient.Description, placed.Value.View, placed.Value.LevelViews);
         place = offset;
+        transient.HasLoggedNoPlace = false;
 
         return true;
     }
@@ -636,5 +640,8 @@ internal sealed class VulkanTransients(
         public int HeldLast { get; set; } = -1;
 
         public (VkPipelineStageFlags2 Stages, VkAccessFlags2 Access) LastUse { get; set; }
+
+        // Whether the log has the failure to place the texture, until it is placed.
+        public bool HasLoggedNoPlace { get; set; }
     }
 }

@@ -32,6 +32,12 @@ internal sealed unsafe class VulkanFrames : Disposable
 
     private ulong _completedSerial;
 
+    // Whether the log has the failure of the wait for a frame, until a wait works.
+    private bool _hasLoggedFailedWait;
+
+    // Whether the log has the refusal of a frame, until the GPU takes one.
+    private bool _hasLoggedRefusal;
+
     public VulkanFrames(VulkanDevice device, VulkanResources resources, VulkanReadbacks readbacks, Meter meter)
     {
         _device = device;
@@ -69,8 +75,10 @@ internal sealed unsafe class VulkanFrames : Disposable
         if (frame.Serial > 0)
         {
             VkResult waited = _device.Api.vkWaitForFences(frame.Fence, true, ulong.MaxValue);
-            if (waited != VkResult.Success)
+            if (waited != VkResult.Success && !_hasLoggedFailedWait)
                 Log.Error($"Waiting for frame {frame.Serial} failed: {waited}.");
+
+            _hasLoggedFailedWait = waited != VkResult.Success;
 
             if (waited == VkResult.ErrorDeviceLost)
                 _device.ReportLoss($"while it drew frame {frame.Serial}");
@@ -130,10 +138,14 @@ internal sealed unsafe class VulkanFrames : Disposable
             pSignalSemaphoreInfos = &signal,
         };
         VkResult result = _device.Api.vkQueueSubmit2(_device.Queue, 1, &submit, frame.Fence);
+        bool hasLoggedRefusal = _hasLoggedRefusal;
+        _hasLoggedRefusal = result != VkResult.Success;
         if (result == VkResult.Success)
             return true;
 
-        Log.Error($"The GPU refused frame {frame.Serial}, so it draws nothing: {result}.");
+        if (!hasLoggedRefusal)
+            Log.Error($"The GPU refused frame {frame.Serial}, so it draws nothing: {result}.");
+
         if (result == VkResult.ErrorDeviceLost)
             _device.ReportLoss($"before it took frame {frame.Serial}");
 
