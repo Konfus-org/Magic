@@ -2,9 +2,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics;
-using System.Text.Json.Nodes;
-using Magic.Debugging;
-using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Utils;
@@ -12,59 +9,11 @@ using Magic.Utils;
 namespace Magic.CommandLine.Commands;
 
 /// <summary>
-/// What several commands do the same way: look up an asset by its path, its id or its file's name, read a position typed
-/// as x y z, and print an answer.
+/// What several commands look up the same way: an asset by its path, its id or its file's name, and a position typed as
+/// x y z.
 /// </summary>
 internal static class CommandLookups
 {
-    /// <summary>
-    /// Writes <paramref name="answer"/> to <paramref name="file"/>, or to standard output when no file is named.
-    /// </summary>
-    /// <remarks>
-    /// A file gets the JSON indented, for a person to read, and <paramref name="what"/> says in the log what is in it.
-    /// </remarks>
-    public static void Print(
-        ITerminal terminal,
-        IFileSystem files,
-        JsonDialect json,
-        string? file,
-        JsonObject answer,
-        string what,
-        Log log
-    )
-    {
-        string text = answer.ToJsonString(json.Indented);
-        if (file is null)
-        {
-            terminal.WriteResult(text);
-
-            return;
-        }
-
-        Result written = files.Write(file, text);
-        if (written.Ok)
-            log.Info($"{what} {file}.");
-        else
-            log.Error($"{file} was not written: {written.Error}");
-    }
-
-    /// <summary>
-    /// Prints <paramref name="asset"/> to standard output, as each command that makes or imports one does.
-    /// </summary>
-    public static void PrintAsset(ITerminal terminal, JsonDialect json, IndexedFile asset) =>
-        terminal.WriteResult(DescribeAsset(asset).ToJsonString(json.Options));
-
-    /// <summary>
-    /// The id, the path and the type of <paramref name="asset"/>, as each command that names an asset prints them.
-    /// </summary>
-    public static JsonObject DescribeAsset(IndexedFile asset) =>
-        new()
-        {
-            ["id"] = asset.Id,
-            ["path"] = asset.Path,
-            ["type"] = asset.Type,
-        };
-
     /// <summary>
     /// The asset at the path <paramref name="asked"/>, or the one with that id, or else the first whose file has that
     /// name, as every command that names an asset takes one; or why there is none.

@@ -147,7 +147,7 @@ internal static class ImportCommand
         if (!loaded.Ok)
             log.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
 
-        CommandLookups.PrintAsset(terminal, json, made.Value);
+        AssetQuery.PrintAsset(terminal, json, made.Value);
     }
 
     // Copies the file in as an asset of its own and writes its .meta. A copy that gets no .meta is deleted again,

@@ -36,7 +36,7 @@ internal static class WorldQuery
                 .. world
                     .Domains.Select(domain => assets.FindFile(domain.Id))
                     .OfType<IndexedFile>()
-                    .Select(CommandLookups.DescribeAsset),
+                    .Select(AssetQuery.DescribeAsset),
             ]),
             ["entities"] = entities,
         };
