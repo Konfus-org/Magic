@@ -189,8 +189,8 @@ public struct StorageRef
     }
 }
 
-// The row of an image in the render graph's image table: C#'s ImageRow.
-struct ImageRow
+// The row of an image in the render graph's image table: C#'s GpuImage.
+struct GpuImage
 {
     float4 defaultValue;
     uint texture;
@@ -214,7 +214,7 @@ public struct ImageRef
     // The texel at layer, or the key's default when no pass writes the image. Use it in a pass that reads the image.
     public float4 Load(uint2 texel, uint layer)
     {
-        ImageRow row = GetRow();
+        GpuImage row = GetRow();
         if (row.texture == 0u)
             return row.defaultValue;
 
@@ -229,7 +229,7 @@ public struct ImageRef
     // in a pass that writes the image, or that reads its earlier writes (RenderGraph.ReadEarlier).
     public float4 LoadEarlier(uint2 texel, uint layer)
     {
-        ImageRow row = GetRow();
+        GpuImage row = GetRow();
         if (row.texture == 0u || write == 0u || write > 31u || (row.earlier & (1u << write)) == 0u)
             return row.defaultValue;
 
@@ -244,7 +244,7 @@ public struct ImageRef
     // that writes the image. A later write of 1 leaves the texel as it is, so it stores nothing.
     public void Store(uint2 texel, uint layer, float4 value)
     {
-        ImageRow row = GetRow();
+        GpuImage row = GetRow();
         bool isFirst = row.firstWrite == write;
         if (!isFirst && all(value == float4(1.0)))
             return;
@@ -260,9 +260,9 @@ public struct ImageRef
         heapStorage2D[slot][texel] = isFirst ? value : value * heapStorage2D[slot][texel];
     }
 
-    ImageRow GetRow()
+    GpuImage GetRow()
     {
         BufferRef rows = { table };
-        return rows.Load<ImageRow>(slot * 32u);
+        return rows.Load<GpuImage>(slot * 32u);
     }
 }
