@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Magic.Media;
 using Magic.Utils;
@@ -23,7 +22,7 @@ namespace Magic.Ecs.Components;
 /// </para>
 /// </remarks>
 [InlineArray(Capacity)]
-[JsonConverter(typeof(ScriptContainerJsonConverter))]
+[JsonConverter(typeof(RunOnlyJsonConverter<ScriptContainer>))]
 public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
 {
     public const int Capacity = 8;
@@ -69,17 +68,17 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     /// the script is not there.
     /// </summary>
     /// <remarks>
-    /// The set it makes of <paramref name="state"/> belongs to this slot, so a later save frees it once no slot holds
-    /// it.
+    /// <see cref="ScriptValueSets.AddState"/> makes the state, which belongs to this slot alone: a later save frees it
+    /// once no slot holds it.
     /// </remarks>
-    public bool Keep(AssetHandle<Script> script, ReadOnlySpan<KeyValuePair<string, JsonElement>> state)
+    public bool Keep(AssetHandle<Script> script, ScriptValues state)
     {
         Span<ScriptSlot> held = this;
         int slot = FindSlot(script);
         if (script == AssetHandle<Script>.None || slot < 0)
             return false;
 
-        held[slot] = new ScriptSlot(script, ScriptValues.OfSave(state), Started: true);
+        held[slot] = new ScriptSlot(script, state, Started: true);
 
         return true;
     }

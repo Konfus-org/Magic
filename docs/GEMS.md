@@ -19,7 +19,8 @@ settings, components or assets, or that reads its own files as JSON, has one `Js
 
 `Json` reads and writes what needs no run, such as a settings file. A part that reads or writes components takes the
 `JsonDialect` of the run from the services in place of it. A `Renderer` holds only the number of its materials, and
-the run holds the materials, so `Json` refuses such a component.
+a `ScriptContainer` the numbers of the values of its scripts. The run holds the materials and the values, in
+`world.MaterialSets` and `world.ScriptValueSets`, so `Json` refuses such a component.
 
 ## Gems that use other gems
 

@@ -238,11 +238,11 @@ public sealed class WorldTests
     public void AFlushFreesTheStateOfASaveThatNoEntityHolds()
     {
         using TestRun run = CreateSceneRun();
-        ScriptValues state = ScriptValues.OfSave([CreateValue("health", "3")]);
+        ScriptValues state = run.Get<World>().ScriptValueSets.AddState([CreateValue("health", "3")]);
 
         Flush(run);
 
-        Assert.Empty(state.All);
+        Assert.Empty(run.Get<World>().ScriptValueSets.Get(state));
     }
 
     [Fact]
@@ -252,13 +252,13 @@ public sealed class WorldTests
         AssetHandle<Script> script = new(ScriptId);
         ScriptContainer scripts = default;
         scripts.Add(script);
-        scripts.Keep(script, [CreateValue("health", "4")]);
+        scripts.Keep(script, run.Get<World>().ScriptValueSets.AddState([CreateValue("health", "4")]));
         ScriptValues state = scripts[0].Values;
         run.Get<World>().Create([scripts]);
 
         Flush(run);
 
-        Assert.Single(state.All);
+        Assert.Single(run.Get<World>().ScriptValueSets.Get(state));
     }
 
     [Fact]
@@ -286,12 +286,12 @@ public sealed class WorldTests
         run.UpdateUntil(() => open.IsCompleted);
         Task<Result<byte[]>> saving = world.SaveAsync(CancellationToken.None);
         run.UpdateUntil(() => serializer.IsWriting);
-        ScriptValues state = ScriptValues.OfSave([CreateValue("health", "5")]);
+        ScriptValues state = run.Get<World>().ScriptValueSets.AddState([CreateValue("health", "5")]);
 
         Flush(run);
 
         // The write ends before the check, so that a check that fails leaves no thread that waits.
-        bool isKept = !state.All.IsEmpty;
+        bool isKept = !world.ScriptValueSets.Get(state).IsEmpty;
         serializer.Release();
         run.Wait(saving);
         Assert.True(isKept);

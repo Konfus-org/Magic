@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Magic.Ecs.Components;
 
 namespace Magic.Scripting;
 
@@ -19,5 +18,5 @@ public interface IScriptPropertyTable
     /// <summary>
     /// Sets each of <paramref name="values"/>, which a file or a save gives, on the copy.
     /// </summary>
-    void Write(ScriptValues values);
+    void Write(IReadOnlyList<KeyValuePair<string, JsonElement>> values);
 }

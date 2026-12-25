@@ -10,6 +10,8 @@ namespace Magic.Tests.Ecs.Components;
 /// </summary>
 public sealed class ScriptContainerTests
 {
+    private readonly ScriptValueSets _sets = new();
+
     [Fact]
     public void AddKeepsTheScript()
     {
@@ -82,7 +84,10 @@ public sealed class ScriptContainerTests
         ScriptContainer scripts = default;
         scripts.Add(new AssetHandle<Script>(3));
 
-        scripts.Keep(new AssetHandle<Script>(3), [KeyValuePair.Create("health", JsonElement.Parse("2"))]);
+        scripts.Keep(
+            new AssetHandle<Script>(3),
+            _sets.AddState([KeyValuePair.Create("health", JsonElement.Parse("2"))])
+        );
 
         Assert.True(scripts[0].Started);
     }
@@ -93,9 +98,12 @@ public sealed class ScriptContainerTests
         ScriptContainer scripts = default;
         scripts.Add(new AssetHandle<Script>(3));
 
-        scripts.Keep(new AssetHandle<Script>(3), [KeyValuePair.Create("health", JsonElement.Parse("2"))]);
+        scripts.Keep(
+            new AssetHandle<Script>(3),
+            _sets.AddState([KeyValuePair.Create("health", JsonElement.Parse("2"))])
+        );
 
-        Assert.Equal("health", Assert.Single(scripts[0].Values.All).Key);
+        Assert.Equal("health", Assert.Single(_sets.Get(scripts[0].Values)).Key);
     }
 
     [Fact]
@@ -103,7 +111,7 @@ public sealed class ScriptContainerTests
     {
         ScriptContainer scripts = default;
 
-        bool kept = scripts.Keep(new AssetHandle<Script>(3), []);
+        bool kept = scripts.Keep(new AssetHandle<Script>(3), ScriptValues.None);
 
         Assert.False(kept);
     }

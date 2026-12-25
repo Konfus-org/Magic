@@ -7,6 +7,7 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
+using Magic.Files;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Scripting;
@@ -29,12 +30,12 @@ namespace Magic.ScriptStreamer;
 /// error is logged and the handle is taken off the entity. A behaviour far from the cameras updates less often
 /// (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
-internal sealed class Streamer(World world, Assets assets, Services services, PacingSettings pacing)
+internal sealed class Streamer(World world, Assets assets, Services services, JsonDialect json, PacingSettings pacing)
     : Disposable,
         IHookIntoWorldSave
 {
     // The state of a copy as JSON, which a save keeps and a copy from a save takes up.
-    private readonly ScriptState _state = new();
+    private readonly ScriptState _state = new(json);
 
     // The copies that run, by their entity and script, in the order that they started.
     private readonly OrderedDictionary<(Entity Entity, AssetHandle<Script> Script), Copy> _attached = [];
@@ -63,7 +64,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
 
             List<KeyValuePair<string, JsonElement>> state = _state.Read(copy.Script);
             ref ScriptContainer container = ref world.Mutate<ScriptContainer>(entity);
-            container.Keep(script, CollectionsMarshal.AsSpan(state));
+            container.Keep(script, world.ScriptValueSets.AddState(CollectionsMarshal.AsSpan(state)));
 
             // The copy holds what the save just read out of it, so the set that the slot now has is no new values.
             copy.Values = GetValues(in container, script);
@@ -200,7 +201,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
     {
         try
         {
-            _state.Set(slot.Values, copy.Script, entity);
+            _state.Set(world.ScriptValueSets.Get(slot.Values), copy.Script, entity);
         }
         catch (Exception ex)
         {
@@ -275,7 +276,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
             if (!made.Ok)
                 return made;
 
-            _state.Set(slot.Values, made.Value, entity);
+            _state.Set(world.ScriptValueSets.Get(slot.Values), made.Value, entity);
             made.Value.Start(entity, world, services);
 
             return made;

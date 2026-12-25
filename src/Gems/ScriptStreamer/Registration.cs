@@ -1,3 +1,4 @@
+using Magic.Files;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Worlds;
@@ -20,6 +21,7 @@ public static class Registration
                 services.Get<World>(),
                 services.Get<Assets>(),
                 services,
+                services.Get<JsonDialect>(),
                 services.Get<PacingSettings>()
             ))
             .Update(static services => services.Get<Streamer>().Update)
