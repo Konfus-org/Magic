@@ -13,7 +13,7 @@ namespace Magic.RenderDoc;
 /// <remarks>
 /// RenderDoc starts and ends a capture at the presents of the window, so a run with no window captures nothing.
 /// </remarks>
-public sealed class Captures
+internal sealed class Captures
 {
     private readonly RenderDocApi? _api = RenderDocApi.Find();
 

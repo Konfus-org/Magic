@@ -64,7 +64,7 @@ internal static class SlangProgram
             parts[1] = entryPoint;
             foreach (SlangModule source in modules)
             {
-                if (source.Path != entryPath && IsTypeArgumentOf(typeArguments, source.Path))
+                if (source.Path != entryPath && typeArguments.Exists(argument => argument.Path == source.Path))
                     parts[partCount++] = (void*)loadedModules[source.Path].Module;
             }
 
@@ -160,17 +160,5 @@ internal static class SlangProgram
                 Slang.Release(owned[i]);
             }
         }
-    }
-
-    // Whether the module at path declares one of typeArguments.
-    private static bool IsTypeArgumentOf(List<(string Path, string Type)> typeArguments, string path)
-    {
-        foreach ((string argumentPath, _) in typeArguments)
-        {
-            if (argumentPath == path)
-                return true;
-        }
-
-        return false;
     }
 }

@@ -17,7 +17,7 @@ internal class Slots<T>(uint capacity)
     /// <summary>
     /// Every resource held.
     /// </summary>
-    public IEnumerable<T> Items => _items.OfType<T>();
+    protected IEnumerable<T> Items => _items.OfType<T>();
 
     public T? this[uint id] => id < _items.Count ? _items[(int)id] : default;
 
@@ -52,12 +52,12 @@ internal class Slots<T>(uint capacity)
     }
 
     /// <summary>
-    /// Lets a removed resource's id be taken again.
-    /// </summary>
-    public void Release(uint id) => _free.Push(id);
-
-    /// <summary>
     /// Puts <paramref name="item"/> under the taken <paramref name="id"/>, in place of the resource there.
     /// </summary>
     public void Replace(uint id, T item) => _items[(int)id] = item;
+
+    /// <summary>
+    /// Lets a removed resource's id be taken again.
+    /// </summary>
+    protected void Release(uint id) => _free.Push(id);
 }

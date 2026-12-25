@@ -12,7 +12,7 @@ namespace Magic.RenderDoc;
 /// (https://github.com/baldurk/renderdoc/blob/v1.x/renderdoc/api/app/renderdoc_app.h), written by hand because no
 /// generator makes it: each call is a slot of the struct <c>RENDERDOC_API_1_1_2</c>, an array of function pointers.
 /// </remarks>
-internal sealed unsafe partial class RenderDocApi
+internal sealed unsafe partial class RenderDocApi(void** api)
 {
     // eRENDERDOC_API_Version_1_1_2, the oldest version that has every call used here.
     private const int ApiVersion = 10102;
@@ -25,14 +25,10 @@ internal sealed unsafe partial class RenderDocApi
 
     private const int TriggerMultiFrameCaptureSlot = 22;
 
-    private readonly void** _api;
-
-    private RenderDocApi(void** api) => _api = api;
-
     /// <summary>
     /// How many capture files RenderDoc has written in this run.
     /// </summary>
-    public int CaptureCount => (int)((delegate* unmanaged[Cdecl]<uint>)_api[GetNumCapturesSlot])();
+    public int CaptureCount => (int)((delegate* unmanaged[Cdecl]<uint>)api[GetNumCapturesSlot])();
 
     /// <summary>
     /// The API of the RenderDoc that started Magic, or null when none did.
@@ -49,10 +45,10 @@ internal sealed unsafe partial class RenderDocApi
         if (library == 0 || !NativeLibrary.TryGetExport(library, "RENDERDOC_GetAPI", out nint getApi))
             return null;
 
-        void** api = null;
-        int found = ((delegate* unmanaged[Cdecl]<int, void***, int>)getApi)(ApiVersion, &api);
+        void** table = null;
+        int found = ((delegate* unmanaged[Cdecl]<int, void***, int>)getApi)(ApiVersion, &table);
 
-        return found == 1 ? new RenderDocApi(api) : null;
+        return found == 1 ? new RenderDocApi(table) : null;
     }
 
     /// <summary>
@@ -66,8 +62,8 @@ internal sealed unsafe partial class RenderDocApi
     {
         // RenderDoc copies the template, so the bytes need to last only for the call.
         fixed (byte* template = CString.ToBytes(pathTemplate))
-            ((delegate* unmanaged[Cdecl]<byte*, void>)_api[SetCaptureFilePathTemplateSlot])(template);
-        ((delegate* unmanaged[Cdecl]<uint, void>)_api[TriggerMultiFrameCaptureSlot])((uint)frames);
+            ((delegate* unmanaged[Cdecl]<byte*, void>)api[SetCaptureFilePathTemplateSlot])(template);
+        ((delegate* unmanaged[Cdecl]<uint, void>)api[TriggerMultiFrameCaptureSlot])((uint)frames);
     }
 
     /// <summary>
@@ -76,7 +72,7 @@ internal sealed unsafe partial class RenderDocApi
     public Result<string> GetCapture(int index)
     {
         // A first call gets the length of the path, a second the path itself.
-        var getCapture = (delegate* unmanaged[Cdecl]<uint, byte*, uint*, ulong*, uint>)_api[GetCaptureSlot];
+        var getCapture = (delegate* unmanaged[Cdecl]<uint, byte*, uint*, ulong*, uint>)api[GetCaptureSlot];
         uint length = 0;
         if (getCapture((uint)index, null, &length, null) == 0)
             return Result.Failure($"RenderDoc reports no capture file {index}.");

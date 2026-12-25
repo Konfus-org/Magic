@@ -26,7 +26,10 @@ internal sealed unsafe class VulkanStaging
 
     private readonly int _frame;
 
-    private Ring _ring;
+    private (uint Id, VulkanBuffer Buffer) _ring;
+
+    // Where in the ring the next upload starts.
+    private long _offset;
 
     // When the frame last needed more than Bytes, in Stopwatch ticks.
     private long _neededTimestamp;
@@ -40,7 +43,7 @@ internal sealed unsafe class VulkanStaging
         _buffers = buffers;
         _alignment = alignment;
         _frame = frame;
-        Result<Ring> ring = CreateRing(Bytes);
+        Result<(uint Id, VulkanBuffer Buffer)> ring = CreateRing(Bytes);
         if (!ring.Ok)
             throw new InvalidOperationException($"Frame {frame} has no staging ring: {ring.Error}");
 
@@ -53,14 +56,14 @@ internal sealed unsafe class VulkanStaging
     /// </summary>
     public void Begin()
     {
-        _ring.Offset = 0;
+        _offset = 0;
         bool isGrown = _ring.Buffer.Description.Bytes > Bytes;
         if (!isGrown || Stopwatch.GetElapsedTime(_neededTimestamp).TotalSeconds <= KeptSec)
             return;
 
         // The GPU is done with the ring, so a grown one that the frame has not needed for a while is freed at once.
         // When the smaller ring is not made, the frame keeps the grown one.
-        Result<Ring> smaller = CreateRing(Bytes);
+        Result<(uint Id, VulkanBuffer Buffer)> smaller = CreateRing(Bytes);
         if (!smaller.Ok)
             return;
 
@@ -77,13 +80,15 @@ internal sealed unsafe class VulkanStaging
     /// </remarks>
     public GpuUpload Upload(int bytes, List<Trash> trash)
     {
-        long offset = (_ring.Offset + _alignment - 1) / _alignment * _alignment;
+        long offset = (_offset + _alignment - 1) / _alignment * _alignment;
         if (offset + bytes > Bytes)
             _neededTimestamp = Stopwatch.GetTimestamp();
 
         if (offset + bytes > _ring.Buffer.Description.Bytes)
         {
-            Result<Ring> grown = CreateRing(Math.Max(_ring.Buffer.Description.Bytes * 2, offset + bytes));
+            Result<(uint Id, VulkanBuffer Buffer)> grown = CreateRing(
+                Math.Max(_ring.Buffer.Description.Bytes * 2, offset + bytes)
+            );
             if (!grown.Ok)
                 return default;
 
@@ -94,7 +99,7 @@ internal sealed unsafe class VulkanStaging
             offset = 0;
         }
 
-        _ring.Offset = offset + bytes;
+        _offset = offset + bytes;
 
         return new GpuUpload(
             new GpuBuffer(_ring.Id),
@@ -104,7 +109,7 @@ internal sealed unsafe class VulkanStaging
     }
 
     // A new ring of the frame in the heap. The caller frees the ring before, if any.
-    private Result<Ring> CreateRing(long bytes)
+    private Result<(uint Id, VulkanBuffer Buffer)> CreateRing(long bytes)
     {
         Result<GpuBuffer> made = _buffers.Create(
             new BufferDescription(new ResourceHandle<GpuBuffer>($"Staging {_frame}"), bytes, BufferUsages.Upload)
@@ -115,16 +120,6 @@ internal sealed unsafe class VulkanStaging
         uint id = made.Value.Id;
         VulkanBuffer buffer = _buffers[id] ?? throw new InvalidOperationException("The staging ring left the heap.");
 
-        return Result.Success(new Ring(id, buffer));
-    }
-
-    // A ring: its buffer, the buffer's id, and where the next upload starts.
-    private sealed class Ring(uint id, VulkanBuffer buffer)
-    {
-        public uint Id { get; } = id;
-
-        public VulkanBuffer Buffer { get; } = buffer;
-
-        public long Offset { get; set; }
+        return Result.Success((id, buffer));
     }
 }
