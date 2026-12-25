@@ -7,6 +7,7 @@ using System.Text.Json.Serialization.Metadata;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.CommandLine;
@@ -108,6 +109,13 @@ internal static class EntityPaths
         if (members.IsEmpty)
             return Result.Success((owner, type));
 
+        if (FindEntries(json, type) is not null)
+        {
+            return FindEntry(owner, members[0]) is { } entry
+                ? ReadMembers(json, entry, entry.GetType(), members[1..])
+                : Result.Failure($"the {type.Name} has no entry {members[0]}.");
+        }
+
         if (FindMember(json, type, members[0]) is not { } member)
             return Result.Failure($"{type.Name} has no {members[0]}.");
 
@@ -133,14 +141,8 @@ internal static class EntityPaths
         ReadOnlySpan<string> values
     )
     {
-        // The entries of a dictionary of values by text keys: a path names them by their keys.
-        if (
-            json.FindContract(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } entries }
-            && entries.KeyType == typeof(string)
-        )
-        {
+        if (FindEntries(json, type) is { } entries)
             return WriteEntry(json, owner, entries, members, values);
-        }
 
         if (FindMember(json, type, members[0]) is not { } member)
             return Result.Failure($"{type.Name} has no {members[0]}.");
@@ -213,6 +215,22 @@ internal static class EntityPaths
         return index < 0 ? null : members[index];
     }
 
+    // The contract of type when it is a dictionary of values by text keys, whose entries a path names by their keys.
+    private static JsonTypeInfo? FindEntries(JsonDialect json, Type type) =>
+        json.FindContract(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } entries }
+        && entries.KeyType == typeof(string)
+            ? entries
+            : null;
+
+    // The entry of a dictionary that WriteEntry writes, or null when it has none with the key.
+    private static object? FindEntry(object owner, string key) =>
+        owner switch
+        {
+            MaterialParamDictionary held => held.TryGetValue(key, out MaterialParam? param) ? param : null,
+            IDictionary dictionary => dictionary.Contains(key) ? dictionary[key] : null,
+            _ => null,
+        };
+
     // The key is as the asset's file writes it, letter for letter, and a key that the dictionary does not have is
     // added. An entry is written whole, because nothing changes a value such as a param of a material in its place.
     private static Result WriteEntry(
@@ -230,9 +248,6 @@ internal static class EntityPaths
             );
         }
 
-        if (owner is not IDictionary dictionary || dictionary.IsReadOnly)
-            return Result.Failure($"a {entries.Type.Name} cannot take an entry by a key.");
-
         if (entries.ElementType is not { } element)
             return Result.Failure($"a {entries.Type.Name} names no type of its entries.");
 
@@ -240,9 +255,20 @@ internal static class EntityPaths
         if (!parsed.Ok)
             return Result.Failure($"{parsed.Error} Put the value's JSON in single quotes.");
 
-        dictionary[members[0]] = parsed.Value;
+        // The params of a material take only a MaterialParam, so they are no IDictionary, which takes any object.
+        switch (owner)
+        {
+            case MaterialParamDictionary held:
+                held[members[0]] = (MaterialParam)parsed.Value;
 
-        return Result.Success();
+                return Result.Success();
+            case IDictionary { IsReadOnly: false } dictionary:
+                dictionary[members[0]] = parsed.Value;
+
+                return Result.Success();
+            default:
+                return Result.Failure($"a {entries.Type.Name} cannot take an entry by a key.");
+        }
     }
 
     // The entity numbered selector, or every entity tagged it.
