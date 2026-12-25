@@ -4,7 +4,7 @@ using Samples.ProjectName.Scripts;
 namespace Samples.ProjectName;
 
 /// <summary>
-/// The JSON contracts of the project's own types, which .NET generates: here, the values of its scripts.
+/// The project's own types that Magic holds as JSON, with the code that .NET generates for them: here, its scripts.
 /// </summary>
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(Turn))]

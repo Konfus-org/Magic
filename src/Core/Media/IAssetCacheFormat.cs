@@ -15,8 +15,7 @@ namespace Magic.Media;
 public interface IAssetCacheFormat<T>
 {
     /// <summary>
-    /// Raised whenever what it writes, or how the thing is made, changes, so that what an older one wrote is
-    /// dirty.
+    /// Raised whenever what it writes, or how the thing is made, changes, so that what an older one wrote is dirty.
     /// </summary>
     int Version { get; }
 

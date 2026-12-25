@@ -103,7 +103,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// <inheritdoc cref="IGraphicsApi.WindowTarget"/>
     public GpuTexture WindowTarget => api.WindowTarget;
 
-    /// <inheritdoc cref="RenderGraph.IsBuildingShaders"/>
+    // What RenderGraph.IsBuildingShaders gives, which is null only in a run with no GPU provider. Any thread.
     internal bool IsBuildingShaders => Volatile.Read(ref _isBuildingShaders);
 
     /// <summary>
@@ -521,7 +521,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// </remarks>
     internal bool TakeUnloadAsk() => Interlocked.Exchange(ref _isUnloadAsked, false);
 
-    /// <inheritdoc cref="RenderGraph.DescribeResourcesAsync"/>
+    // What RenderGraph.DescribeResourcesAsync gives, which is null only in a run with no GPU provider. Any thread.
     internal async Task<JsonObject> DescribeAsync()
     {
         await threads.Enter(EngineThread.Render);

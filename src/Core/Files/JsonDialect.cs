@@ -205,8 +205,8 @@ public sealed class JsonDialect
     internal static JsonDialect CreateCore() => new(Registration.Core.Given.Contexts, new HandleRecords());
 
     // The generator lists the properties of a type from a compiled library by name, not in the order that the type
-    // declares them, so a size has its height first. The CLI reads and writes the parts of a value in the
-    // order of its JSON type, as "2560 1440" for a width and a height.
+    // declares them, so a size has its height first. The CLI reads and writes the parts of a value in the order
+    // of its JSON type, as "2560 1440" for a width and a height.
     private static void OrderAsDeclared(JsonTypeInfo jsonType)
     {
         if (jsonType.Type != typeof(Size) && jsonType.Type != typeof(SizeF))
