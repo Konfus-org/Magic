@@ -1,4 +1,5 @@
 using Magic.CommandLine;
+using Magic.Files;
 using Magic.Projects;
 using Magic.Testing;
 using Magic.Utils;
@@ -83,5 +84,5 @@ public sealed class ConfigTests
     }
 
     private static Result Read(TestRun run, params string[] commandLine) =>
-        Config.Read(commandLine, run.Get<App>(), run.Get<Settings>(), run.Files);
+        Config.Read(commandLine, run.Get<App>(), run.Get<Settings>(), run.Files, run.Get<JsonDialect>());
 }

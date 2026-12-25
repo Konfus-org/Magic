@@ -44,6 +44,10 @@ public sealed class Settings
 
     private readonly IFileSystem _files;
 
+    // Core's dialect: the store outlives a run, and its file holds only text and JSON. A value of a gem is read and
+    // written with the dialect of the run that made the gem.
+    private readonly JsonDialect _json;
+
     private readonly List<Registered> _registered = [];
 
     private readonly List<SettingProperty> _all = [];
@@ -57,10 +61,11 @@ public sealed class Settings
     // The keys that are not saved: the table keeps them, but the file does not.
     private readonly HashSet<string> _notSaved = [with(StringComparer.OrdinalIgnoreCase)];
 
-    internal Settings(App app, IFileSystem files)
+    internal Settings(App app, IFileSystem files, JsonDialect json)
     {
         _app = app;
         _files = files;
+        _json = json;
     }
 
     /// <summary>
@@ -102,7 +107,7 @@ public sealed class Settings
         if (saved.Count > 0)
         {
             written = await _files
-                .WriteAsync(file, JsonSerializer.SerializeToUtf8Bytes(saved, Json.Indented), cancel)
+                .WriteAsync(file, JsonSerializer.SerializeToUtf8Bytes(saved, _json.Indented), cancel)
                 .ConfigureAwait(false);
         }
         else
@@ -136,8 +141,9 @@ public sealed class Settings
     }
 
     // Settings that the store makes: the defaults, then the overrides, then the values given at launch. The
-    // subscription ends them: their values go back into the table.
+    // subscription ends them: their values go back into the table. json is the dialect of the run.
     internal (TSettings Settings, Subscription Registered) Register<TSettings>(
+        JsonDialect json,
         JsonTypeInfo<TSettings> contract,
         string category
     )
@@ -145,13 +151,18 @@ public sealed class Settings
     {
         TSettings settings = new();
 
-        return (settings, Register(settings, new TSettings(), contract, category));
+        return (settings, Register(json, settings, new TSettings(), contract, category));
     }
 
     // A part that its gem makes, such as the window: it gets the values that the last run left, and none is saved. The
     // properties are those of the contract of TSettings, which may be an interface of the part.
-    internal Subscription Register<TSettings>(TSettings part, JsonTypeInfo<TSettings> contract, string category)
-        where TSettings : class => Register(part, defaults: null, contract, category);
+    internal Subscription Register<TSettings>(
+        JsonDialect json,
+        TSettings part,
+        JsonTypeInfo<TSettings> contract,
+        string category
+    )
+        where TSettings : class => Register(json, part, defaults: null, contract, category);
 
     private static bool IsKey(SettingProperty property, string key) =>
         property.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
@@ -164,7 +175,7 @@ public sealed class Settings
             if (property.IsReadOnly)
                 continue;
 
-            Result<JsonElement> value = Json.Write(property.Value, property.Type);
+            Result<JsonElement> value = registered.Json.Write(property.Value, property.Type);
             if (!value.Ok)
             {
                 Log.Warn($"{property.Key} is not kept: {value.Error}");
@@ -174,7 +185,7 @@ public sealed class Settings
 
             if (
                 property.HasDefault
-                && Json.Write(property.Default, property.Type) is { Ok: true } fallback
+                && registered.Json.Write(property.Default, property.Type) is { Ok: true } fallback
                 && JsonElement.DeepEquals(value.Value, fallback.Value)
             )
             {
@@ -188,14 +199,20 @@ public sealed class Settings
     private static string GetFile(Project project) => Folders.RelativeToUser(project.Name, "Settings.json");
 
     // Lists the members of the contract that can be read, each under its key, and gives them their values.
-    private Subscription Register(object part, object? defaults, JsonTypeInfo contract, string category)
+    private Subscription Register(
+        JsonDialect json,
+        object part,
+        object? defaults,
+        JsonTypeInfo contract,
+        string category
+    )
     {
         Type type = part.GetType();
         List<SettingProperty> properties =
         [
             .. contract
                 .Properties.Where(member => member.Get is not null)
-                .Select(member => new SettingProperty(_app, part, defaults, member, category)),
+                .Select(member => new SettingProperty(_app, json, part, defaults, member, category)),
         ];
         foreach (Registered other in _registered)
         {
@@ -213,10 +230,10 @@ public sealed class Settings
         Dictionary<string, JsonElement> overrides = GetOverrides();
         foreach (SettingProperty property in properties)
         {
-            GiveValue(property, overrides);
+            GiveValue(json, property, overrides);
         }
 
-        Registered registered = new(type, properties, overrides);
+        Registered registered = new(type, json, properties, overrides);
         _registered.Add(registered);
         _all.AddRange(properties);
         _notSaved.UnionWith(properties.Where(property => !property.IsSaved).Select(property => property.Key));
@@ -231,19 +248,19 @@ public sealed class Settings
 
     // Gives the property its override and the value given at launch, which wins. An override that cannot be read is left
     // out, with a warning, and goes from the table.
-    private void GiveValue(SettingProperty property, Dictionary<string, JsonElement> overrides)
+    private void GiveValue(JsonDialect json, SettingProperty property, Dictionary<string, JsonElement> overrides)
     {
         if (property.IsReadOnly)
             return;
 
-        if (overrides.TryGetValue(property.Key, out JsonElement json))
+        if (overrides.TryGetValue(property.Key, out JsonElement kept))
         {
-            Result<object> read = Json.Read(json, property.Type);
+            Result<object> read = json.Read(kept, property.Type);
             if (read.Ok)
                 property.Load(read.Value);
-            else if (json.ValueKind == JsonValueKind.Null && property.CanBeNull)
+            else if (kept.ValueKind == JsonValueKind.Null && property.CanBeNull)
             {
-                // Json.Read takes JSON's null as no value, but it is the value of a property that was set to null.
+                // The dialect takes JSON's null as no value, but it is the value of a property that was set to null.
                 property.Load(null);
             }
             else
@@ -255,7 +272,7 @@ public sealed class Settings
 
         if (_givenAtLaunch.Remove(property.Key, out string? text))
         {
-            Result<object> given = ValueText.Parse(Json.Dialect, property.Type, ValueText.Split(text));
+            Result<object> given = ValueText.Parse(json, property.Type, ValueText.Split(text));
             if (given.Ok)
                 property.Load(given.Value);
             else
@@ -281,7 +298,7 @@ public sealed class Settings
 
         Result<byte[]> bytes = _files.ReadBytes(file);
         Result<Dictionary<string, JsonElement>> read = bytes.Ok
-            ? Json.Read<Dictionary<string, JsonElement>>(bytes.Value)
+            ? _json.Read<Dictionary<string, JsonElement>>(bytes.Value)
             : Result.Failure(bytes.Error);
         if (!read.Ok)
         {
@@ -300,6 +317,7 @@ public sealed class Settings
 
     private sealed record Registered(
         Type Part,
+        JsonDialect Json,
         List<SettingProperty> Properties,
         Dictionary<string, JsonElement> Overrides
     );

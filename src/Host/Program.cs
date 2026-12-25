@@ -22,8 +22,11 @@ internal static class Program
         using Terminal terminal = new(app);
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         FileSystem files = new();
-        Settings settings = new(app, files);
-        Result read = Config.Read(commandLine, app, settings, files);
+
+        // With no run, no gem gives its types yet: Core's are enough for the project file and the file of the settings.
+        JsonDialect json = JsonDialect.CreateCore();
+        Settings settings = new(app, files, json);
+        Result read = Config.Read(commandLine, app, settings, files, json);
         if (!read.Ok)
         {
             Log.Critical($"Couldn't run the command line: {read.Error}");

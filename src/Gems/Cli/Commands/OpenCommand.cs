@@ -23,6 +23,7 @@ internal static class OpenCommand
     public static Command Create(
         App app,
         IFileSystem files,
+        JsonDialect json,
         Assets assets,
         World world,
         IProgress<LoadProgress> progress
@@ -40,7 +41,7 @@ internal static class OpenCommand
             project,
         };
         command.SetAction(
-            (parsed, cancel) => OpenAsync(app, files, assets, world, progress, parsed.GetRequiredValue(project))
+            (parsed, cancel) => OpenAsync(app, files, json, assets, world, progress, parsed.GetRequiredValue(project))
         );
 
         return command;
@@ -51,6 +52,7 @@ internal static class OpenCommand
     private static async Task OpenAsync(
         App app,
         IFileSystem files,
+        JsonDialect json,
         Assets assets,
         World world,
         IProgress<LoadProgress> progress,
@@ -74,7 +76,7 @@ internal static class OpenCommand
             return;
         }
 
-        Result<Project> read = Project.Read(files, project);
+        Result<Project> read = Project.Read(files, json, project);
         if (!read.Ok)
         {
             Log.Error($"The project {project} did not open: {read.Error}");

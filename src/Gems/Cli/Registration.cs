@@ -46,6 +46,7 @@ public static class Registration
                 OpenCommand.Create(
                     services.Get<App>(),
                     services.Get<IFileSystem>(),
+                    services.Get<JsonDialect>(),
                     services.Get<Assets>(),
                     services.Get<World>(),
                     GetProgress(services)

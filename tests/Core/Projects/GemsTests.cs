@@ -395,7 +395,7 @@ public sealed partial class GemsTests
         MemoryFileSystem files = new();
         Services services = new();
         services.Add(app);
-        services.Add(new Settings(app, files));
+        services.Add(new Settings(app, files, JsonDialect.CreateCore()));
         services.Add<IFileSystem>(files);
         services.Add<TimeProvider>(new FakeTime());
 
