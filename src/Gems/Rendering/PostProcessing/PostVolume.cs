@@ -19,13 +19,13 @@ internal readonly record struct PostVolume(
 )
 {
     /// <summary>
-    /// Makes the place of an entity from its <paramref name="shape"/> and its <paramref name="transform"/>.
+    /// Creates the place of an entity from its <paramref name="shape"/> and its <paramref name="transform"/>.
     /// </summary>
     /// <remarks>
     /// An entity with no volume is everywhere, under every volume. A volume with no place or no size holds nowhere, as
     /// <see cref="Volume.GetWeight"/> says: it has no value.
     /// </remarks>
-    public static PostVolume? From(Volume? shape, Transform? transform)
+    public static PostVolume? Create(Volume? shape, Transform? transform)
     {
         if (shape is not { } volume)
         {

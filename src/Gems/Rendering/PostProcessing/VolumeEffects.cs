@@ -121,7 +121,7 @@ internal sealed class VolumeEffects
             (Ecs.Components.PostProcessing effects, Volume? shape, Transform? transform) in world.Frame.PostProcessings
         )
         {
-            if (PostVolume.From(shape, transform) is not { } volume)
+            if (PostVolume.Create(shape, transform) is not { } volume)
                 continue;
 
             foreach (MaterialInstance effect in effects.Effects)
@@ -132,7 +132,7 @@ internal sealed class VolumeEffects
 
         foreach ((Ambiance ambiance, Volume shape, Transform? transform) in world.Frame.Ambiances)
         {
-            if (PostVolume.From(shape, transform) is { } volume)
+            if (PostVolume.Create(shape, transform) is { } volume)
             {
                 _pointRows.Add(
                     new Row(
