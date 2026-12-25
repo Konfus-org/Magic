@@ -245,7 +245,7 @@ internal sealed class Cli : Disposable
             {
                 JsonObject? answer = await query.Answer(parsed, cancel).ConfigureAwait(false);
                 if (answer is not null)
-                    CommandLookups.Print(_terminal, _files, _json, parsed.GetValue(_output), answer, what, _log);
+                    QueryCommand.PrintAnswer(_terminal, _files, _json, parsed.GetValue(_output), answer, what, _log);
             }
         );
         Place(_query, query);

@@ -109,7 +109,7 @@ internal static class AssetCommand
 
         Result<IndexedFile> made = assets.CreateSidecar(file, []);
         if (made.Ok)
-            CommandLookups.PrintAsset(terminal, json, made.Value);
+            AssetQuery.PrintAsset(terminal, json, made.Value);
         else
             log.Error($"{file} was written, and it is no asset: {made.Error}");
     }

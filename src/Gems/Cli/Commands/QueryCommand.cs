@@ -84,7 +84,7 @@ internal static class QueryCommand
             JsonObject rows = SettingsQuery.Describe(settings, json, what);
             if (rows["settings"] is JsonArray { Count: > 0 })
             {
-                CommandLookups.Print(terminal, files, json, file, rows, "The settings are in", log);
+                PrintAnswer(terminal, files, json, file, rows, "The settings are in", log);
 
                 return;
             }
@@ -108,7 +108,7 @@ internal static class QueryCommand
             }
 
             JsonObject values = new() { ["path"] = what, ["values"] = read.Value };
-            CommandLookups.Print(terminal, files, json, file, values, "The values are in", log);
+            PrintAnswer(terminal, files, json, file, values, "The values are in", log);
         }
 
         void PrintValue(string what, Result<JsonNode?> value, string? file)
@@ -121,7 +121,7 @@ internal static class QueryCommand
             }
 
             JsonObject answer = new() { ["path"] = what, ["value"] = value.Value };
-            CommandLookups.Print(terminal, files, json, file, answer, "The value is in", log);
+            PrintAnswer(terminal, files, json, file, answer, "The value is in", log);
         }
 
         // Reads on the game thread, where set changes an asset.
@@ -143,5 +143,36 @@ internal static class QueryCommand
 
             return member.Ok ? json.WriteNode(member.Value.Value, member.Value.Type) : Result.Failure(member.Error);
         }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="answer"/> to <paramref name="file"/>, or to standard output when no file is named.
+    /// </summary>
+    /// <remarks>
+    /// A file gets the JSON indented, for a person to read, and <paramref name="what"/> says in the log what is in it.
+    /// </remarks>
+    public static void PrintAnswer(
+        ITerminal terminal,
+        IFileSystem files,
+        JsonDialect json,
+        string? file,
+        JsonObject answer,
+        string what,
+        Log log
+    )
+    {
+        string text = answer.ToJsonString(json.Indented);
+        if (file is null)
+        {
+            terminal.WriteResult(text);
+
+            return;
+        }
+
+        Result written = files.Write(file, text);
+        if (written.Ok)
+            log.Info($"{what} {file}.");
+        else
+            log.Error($"{file} was not written: {written.Error}");
     }
 }
