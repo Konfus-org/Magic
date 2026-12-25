@@ -54,7 +54,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     private readonly Dictionary<uint, Uploads> _textureUploads = [];
 
-    // The histories by the handle of their resource: each texture that a step writes in one frame and reads in the next.
+    // The histories by the handle of their resource: each texture that a step writes in one frame and reads in the
+    // next.
     private readonly Dictionary<ResourceHandle<GpuTexture>, History> _histories = [];
 
     // What each texture that outlives its frame holds, by the id of its handle: the textures of the histories, and

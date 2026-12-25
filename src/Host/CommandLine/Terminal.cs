@@ -10,9 +10,8 @@ namespace Magic.CommandLine;
 /// The terminal Magic runs in.
 /// </summary>
 /// <remarks>
-/// Any thread.
-/// Standard output holds only what a command gives back, such as the values of <c>query</c> or a screenshot's path. The
-/// log, the status line and the prompt go to standard error, so a pipe never mixes the two.
+/// Use it from any thread. Standard output holds only what a command gives back, such as the values of <c>query</c> or
+/// a screenshot's path. The log, the status line and the prompt go to standard error, so a pipe never mixes the two.
 /// </remarks>
 [SuppressMessage(
     "ApiDesign",

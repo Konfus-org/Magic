@@ -28,7 +28,9 @@ public interface IScript
     /// </summary>
     /// <param name="owner">The entity that has the script.</param>
     /// <param name="world">The world of the entity.</param>
-    /// <param name="services">What Core and the gems provide, such as <see cref="Assets"/>, the log or an input part.</param>
+    /// <param name="services">
+    /// What Core and the gems provide, such as <see cref="Assets"/>, the log or an input part.
+    /// </param>
     /// <remarks>
     /// Call it on the game thread. A copy from a save starts too, with the values that the save kept. A script whose
     /// first work must not run again then checks those values.
