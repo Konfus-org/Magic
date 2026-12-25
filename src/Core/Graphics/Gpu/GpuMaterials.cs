@@ -446,9 +446,11 @@ public sealed class GpuMaterials
             flags,
             failed
         );
-        // The version also changes when the last texture of the row arrives, so that its instances are made then.
+        // The version also changes when the last texture of the row arrives, so that its instances are made then, and
+        // when the cutoff changes, so that the kept shadow maps and probes draw the new holes.
         bool isWaiting = packed.State == GpuState.Loading;
-        if (gpuMaterial != row.Material || isWaiting != row.IsWaiting)
+        bool isCutChanged = row.Values.Properties.AlphaCutoff != properties.AlphaCutoff;
+        if (gpuMaterial != row.Material || isWaiting != row.IsWaiting || isCutChanged)
             Version++;
 
         CollectionsMarshal.GetValueRefOrNullRef(_rows, instance) = new RowEntry(
