@@ -17,13 +17,8 @@ public sealed class DebugToolsSettings
     /// Whether the line of the frame rate, the frame time and the memory shows.
     /// </summary>
     /// <remarks>
-    /// It shows from the start in a Debug build. It is state of the run.
+    /// It is state of the run.
     /// </remarks>
-#if DEBUG
-    [NotSaved]
-    public bool IsCounterShown { get; set; } = true;
-#else
     [NotSaved]
     public bool IsCounterShown { get; set; }
-#endif
 }
