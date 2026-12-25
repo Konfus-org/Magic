@@ -64,8 +64,8 @@ things:
   parts that it asks for, and disposes the parts in the reverse order at the end of the run. A gem that keeps
   nothing gives a static method to a hook, and has no part.
 - Name a part for its interface: `Renderer`, `Ecs`, `Window`, `Input`, `Clipboard`, `Platform`, `GraphicsApi`,
-  `ShaderCompiler`, `DebugUI`, `Importer`, `Exporter`. Its constructor is `internal`, and it takes everything that
-  the part depends on: Core's services and other parts. Provide a part as its class, and also as an interface when
+  `ShaderCompiler`, `DebugUI`, `Importer`, `Exporter`. A part is `internal`: only its gem makes it. Its constructor
+  takes everything that the part depends on: Core's services and other parts. Provide a part as its class, and also as an interface when
   Core or another gem uses it through one. Parts that share native state take one shared part from the services.
 - The hooks `Update`, `FixedUpdate` and `LateUpdate` run in that order on the game thread. The hooks of one kind run
   over the gems in the order that the project lists them, and in a gem in the order of its calls. The render steps
