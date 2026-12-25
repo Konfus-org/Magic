@@ -79,9 +79,11 @@ internal sealed class VolumeEffects
     private readonly HashSet<ulong> _tooLarge = [];
 
     // The questions to the compiler for each effect shader: whether it implements IPointEffect, and whether
-    // it implements IPixelEffect.
-    private readonly Dictionary<ShaderTypeArgument, (Task<Result<bool>> Point, Task<Result<bool>> Pixel)> _contracts =
-    [];
+    // it implements IPixelEffect. The failure is what the frame is told when the compiler gives no answer.
+    private readonly Dictionary<
+        ShaderTypeArgument,
+        (Task<Result<bool>> Point, Task<Result<bool>> Pixel, string Failure)
+    > _contracts = [];
 
     private readonly GpuMaterials _materials;
 
@@ -107,7 +109,7 @@ internal sealed class VolumeEffects
     /// An effect whose material still loads, or whose contracts the compiler has not told yet, has none yet.
     /// </remarks>
     /// <returns>The effects, whose lists the next frame writes again.</returns>
-    public WorldEffects? RenderWorld(in RenderFrame _, RenderGraph _1, in GpuWorld world)
+    public WorldEffects? RenderWorld(in RenderFrame frame, RenderGraph _, in GpuWorld world)
     {
         _cameraRows.Clear();
         _pointRows.Clear();
@@ -121,7 +123,7 @@ internal sealed class VolumeEffects
 
             foreach (MaterialInstance effect in effects.Effects)
             {
-                AddEffect(effect, volume, ref order);
+                AddEffect(frame, effect, volume, ref order);
             }
         }
 
@@ -337,14 +339,23 @@ internal sealed class VolumeEffects
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
 
+    // The answer of a question that ended, also when it threw or was cancelled.
+    private static Result<bool> GetAnswer(Task<Result<bool>> question)
+    {
+        if (question.IsCompletedSuccessfully)
+            return question.Result;
+
+        return Result.Failure(question.Exception?.InnerException?.Message ?? "the question was cancelled.");
+    }
+
     // Adds the row of one effect material of volume, and counts it in order. It adds none while the material loads or
     // the compiler has not told the contracts of its shader.
-    private void AddEffect(MaterialInstance effect, in PostVolume volume, ref int order)
+    private void AddEffect(in RenderFrame frame, MaterialInstance effect, in PostVolume volume, ref int order)
     {
         if (
             effect.Handle == AssetHandle<Material>.None
             || !_materials.TryGetParams(effect, out ShaderTypeArgument shader, out ReadOnlySpan<byte> packed)
-            || !TryGetContracts(shader, out bool isPoint, out bool isPixel)
+            || !TryGetContracts(frame, shader, out bool isPoint, out bool isPixel)
         )
         {
             return;
@@ -365,29 +376,39 @@ internal sealed class VolumeEffects
     }
 
     // Gets whether shader implements the point effect contract and the pixel effect contract.
-    // False until the compiler tells both. The first ask starts the questions.
-    private bool TryGetContracts(ShaderTypeArgument shader, out bool isPoint, out bool isPixel)
+    // False until the compiler tells both. The first ask starts the questions. A question that failed reads as no, and
+    // the frame is told: the params of a camera effect still apply, but a point effect or a pixel effect does not.
+    private bool TryGetContracts(in RenderFrame frame, ShaderTypeArgument shader, out bool isPoint, out bool isPixel)
     {
-        if (!_contracts.TryGetValue(shader, out (Task<Result<bool>> Point, Task<Result<bool>> Pixel) asked))
+        if (
+            !_contracts.TryGetValue(
+                shader,
+                out (Task<Result<bool>> Point, Task<Result<bool>> Pixel, string Failure) asked
+            )
+        )
         {
             asked = (
                 _compiler.ReflectConformsAsync(shader, "IPointEffect", CancellationToken.None),
-                _compiler.ReflectConformsAsync(shader, "IPixelEffect", CancellationToken.None)
+                _compiler.ReflectConformsAsync(shader, "IPixelEffect", CancellationToken.None),
+                $"The contracts of the effect {shader.Type} are not known"
             );
             _contracts[shader] = asked;
         }
 
-        Task<Result<bool>> point = asked.Point;
-        Task<Result<bool>> pixel = asked.Pixel;
         isPoint = false;
         isPixel = false;
-        if (point.IsCompletedSuccessfully)
-            isPoint = point.Result is { Ok: true, Value: true };
+        if (!asked.Point.IsCompleted || !asked.Pixel.IsCompleted)
+            return false;
 
-        if (pixel.IsCompletedSuccessfully)
-            isPixel = pixel.Result is { Ok: true, Value: true };
+        Result<bool> point = GetAnswer(asked.Point);
+        Result<bool> pixel = GetAnswer(asked.Pixel);
+        if (!point.Ok || !pixel.Ok)
+            frame.Fail(RenderFailure.Shader, asked.Failure, point.Ok ? pixel.Error : point.Error);
 
-        return point.IsCompleted && pixel.IsCompleted;
+        isPoint = point is { Ok: true, Value: true };
+        isPixel = pixel is { Ok: true, Value: true };
+
+        return true;
     }
 
     // Adds the row of row's volume to the rows of the view, and returns its bytes after the
