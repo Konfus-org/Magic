@@ -13,13 +13,19 @@ namespace Magic.Samples.Code.Scripts;
 public sealed class Spin : IBehavior
 {
     /// <summary>
-    /// Degrees a second. A positive value turns as a left-handed rotation about <see cref="Axis"/> does.
+    /// How fast the entity turns, in degrees a second.
     /// </summary>
+    /// <remarks>
+    /// A positive value turns as a left-handed rotation about <see cref="Axis"/> does.
+    /// </remarks>
     public float DegreesPerSec { get; set; } = 6;
 
     /// <summary>
-    /// What it turns about, in the space of its transform. It does not need unit length.
+    /// What the entity turns about, in the space of its transform.
     /// </summary>
+    /// <remarks>
+    /// It does not need unit length.
+    /// </remarks>
     public Vector3 Axis { get; set; } = Vector3.UnitY;
 
     public void Update(in Frame frame, Entity owner, World world)

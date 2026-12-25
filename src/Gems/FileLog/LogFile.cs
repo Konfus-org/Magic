@@ -58,10 +58,12 @@ public sealed class LogFile : Disposable, ILogSink
     )]
     internal static LogFile Open(IFileSystem files)
     {
-        string path = IFileSystem.Combine(_folder, NameFile());
+        using Process self = Process.GetCurrentProcess();
+        string started = self.StartTime.ToString("yyyy-MM-dd_HH-mm-ss.fff", CultureInfo.InvariantCulture);
+        string path = IFileSystem.Combine(_folder, $"{started}_{Environment.ProcessId}.log");
         Result made = files.CreateDirectory(_folder);
         if (!made.Ok)
-            return Without(path, made.Error);
+            return CreateWithoutFile(path, made.Error);
 
         if (!files.FileExists(path))
             DeleteOldest(files);
@@ -75,7 +77,7 @@ public sealed class LogFile : Disposable, ILogSink
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Without(path, ex.Message);
+            return CreateWithoutFile(path, ex.Message);
         }
     }
 
@@ -92,19 +94,10 @@ public sealed class LogFile : Disposable, ILogSink
         }
     }
 
-    private static LogFile Without(string path, string why)
+    private static LogFile CreateWithoutFile(string path, string why)
     {
         Log.Warn($"The log file {path} could not be made, so this run has none: {why}");
 
         return new LogFile(null, null);
-    }
-
-    private static string NameFile()
-    {
-        using Process self = Process.GetCurrentProcess();
-
-        string started = self.StartTime.ToString("yyyy-MM-dd_HH-mm-ss.fff", CultureInfo.InvariantCulture);
-
-        return $"{started}_{Environment.ProcessId}.log";
     }
 }

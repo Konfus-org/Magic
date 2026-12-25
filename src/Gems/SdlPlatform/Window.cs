@@ -144,10 +144,8 @@ internal sealed class Window : IWindow
         }
     }
 
-    // Loads icon and its image on workers, then gives the image's first level to the window on the
-    // platform thread.
-    // SDL copies the image. It does nothing if the run ended or another icon was set meanwhile. If the icon does not
-    // load or is compressed, it logs a warning, and the window keeps its icon.
+    // It does nothing if the run ended or another icon was set meanwhile. If the icon does not load or is compressed,
+    // it logs a warning, and the window keeps its icon.
     private async Task ShowIconAsync(AssetHandle<Icon> icon)
     {
         if (icon == AssetHandle<Icon>.None)
@@ -225,9 +223,8 @@ internal sealed class Window : IWindow
         }
     }
 
-    // Sets the window's mode.
-    // Fullscreen fills the display without a border. Maximized and windowed leave fullscreen first, because a
-    // fullscreen window neither maximizes nor restores. Windowed returns the window to its last size.
+    // Maximized and windowed leave fullscreen first, because a fullscreen window neither maximizes nor restores.
+    // Windowed returns the window to its last size.
     private unsafe void SetMode(WindowMode mode)
     {
         SDL_SetWindowFullscreen(_sdl.Pointer, mode == WindowMode.Fullscreen);
@@ -256,11 +253,13 @@ internal sealed class Window : IWindow
         // Linux runs on either, whichever SDL found.
         nint wayland = GetPointer(properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER);
         if (wayland != 0)
+        {
             return new WindowHandle(
                 WindowSystem.Wayland,
                 wayland,
                 GetPointer(properties, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER)
             );
+        }
 
         fixed (byte* window = SDL_PROP_WINDOW_X11_WINDOW_NUMBER)
         {

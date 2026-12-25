@@ -15,14 +15,19 @@ namespace Magic.Samples.Code.Scripts;
 public sealed class Glide : IBehavior
 {
     /// <summary>
-    /// Metres a second. A positive value moves the entity to its own right.
+    /// How fast the entity moves along its own right axis, in metres a second.
     /// </summary>
+    /// <remarks>
+    /// A negative value moves it to its left.
+    /// </remarks>
     public float MetresPerSec { get; set; } = 1;
 
     /// <summary>
-    /// Metres a second along the way the entity faces, its own +Z axis, as a camera looks. A positive value moves
-    /// it forward.
+    /// How fast the entity moves along the way it faces, its own +Z axis, in metres a second.
     /// </summary>
+    /// <remarks>
+    /// A camera looks along the same axis. A negative value moves the entity back.
+    /// </remarks>
     public float ForwardMetresPerSec { get; set; }
 
     /// <summary>
@@ -31,9 +36,7 @@ public sealed class Glide : IBehavior
     /// </summary>
     public float Seconds { get; set; }
 
-    /// <summary>
-    /// Seconds of the world's time that it has moved for.
-    /// </summary>
+    // Seconds of the world's time that it has moved for.
     [JsonInclude]
     private double MovedSec { get; set; }
 

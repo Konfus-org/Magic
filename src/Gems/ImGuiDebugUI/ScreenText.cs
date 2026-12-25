@@ -45,29 +45,40 @@ internal sealed class ScreenText : ILogSink
     }
 
     /// <summary>
-    /// Shows <paramref name="text"/> in the next frame that is drawn. Any thread.
+    /// Shows <paramref name="text"/> in the next frame that is drawn.
     /// </summary>
+    /// <remarks>
+    /// Any thread.
+    /// </remarks>
     internal void Add(string text, Color color) => _thisFrame.Enqueue(new TextLine(text, color));
 
     /// <summary>
-    /// Shows <paramref name="text"/> at <paramref name="position"/> in the world in the next frame that is drawn. Any
-    /// thread.
+    /// Shows <paramref name="text"/> at <paramref name="position"/> in the world in the next frame that is drawn.
     /// </summary>
+    /// <remarks>
+    /// Any thread.
+    /// </remarks>
     internal void Add(Vector3 position, string text, Color color, string? tooltip) =>
         _inWorldThisFrame.Enqueue(new WorldText(position, text, color, tooltip));
 
     /// <summary>
     /// Adds the text that shows at <paramref name="nowSec"/>: this frame's text in the world to
-    /// <paramref name="inWorld"/>, and to <paramref name="lines"/> this frame's lines, then the logged ones. A logged
-    /// line whose time is up goes. Game thread.
+    /// <paramref name="inWorld"/>, and to <paramref name="lines"/> this frame's lines, then the logged ones.
     /// </summary>
+    /// <remarks>
+    /// A logged line whose time is up goes. Game thread.
+    /// </remarks>
     internal void Take(double nowSec, List<WorldText> inWorld, List<TextLine> lines)
     {
         while (_inWorldThisFrame.TryDequeue(out WorldText text))
+        {
             inWorld.Add(text);
+        }
 
         while (_thisFrame.TryDequeue(out TextLine line))
+        {
             lines.Add(line);
+        }
 
         // A line that comes again counts, and its text is made again only then.
         while (_logged.TryDequeue(out Log.Entry line))
@@ -90,7 +101,9 @@ internal sealed class ScreenText : ILogSink
         }
 
         foreach (LoggedLine shown in _shown)
+        {
             lines.Add(shown.Line);
+        }
     }
 
     // A logged line as it shows: a warning or an error between !!!s in its colour, and information with how

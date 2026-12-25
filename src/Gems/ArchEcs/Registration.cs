@@ -7,5 +7,6 @@ namespace Magic.ArchEcs;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides<IEcs>(static services => new Ecs(services.Get<Threads>()));
+        gem.Provides(static services => new Ecs(services.Get<Threads>()))
+            .Provides<IEcs>(static services => services.Get<Ecs>());
 }

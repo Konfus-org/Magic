@@ -160,9 +160,8 @@ internal sealed class Input : Disposable, IInput
     /// </remarks>
     internal unsafe void Update(in Frame frame)
     {
-        // What happened last frame is over: pressed and released clear, and a mouse's wheel goes back to 0. Its motion
-        // eases: it keeps what the frame's share of new motion leaves of last frame's, all of it gone with no
-        // smoothing. The share grows with the frame's length, so the ease is the same at any frame rate.
+        // The mouse's motion eases: it keeps what the frame's share of new motion leaves of last frame's. The share
+        // grows with the frame's length, so the ease is the same at any frame rate.
         float smoothingSec = _settings.MouseSmoothingSec;
         float motionShare = smoothingSec > 0 ? 1 - MathF.Exp(-(float)frame.AppDeltaSec / smoothingSec) : 1;
         for (int i = 0; i < _devices.Count; i++)
@@ -191,9 +190,8 @@ internal sealed class Input : Disposable, IInput
         Text = string.Empty;
         ApplyEvents(motionShare);
 
-        // Sticks and triggers as they stand now, rather than added up from events. SDL's -32768 to 32767 becomes -1 to
-        // 1: 0 inside the dead zone, and past it growing from 0 to 1 at full deflection along the stick's curve, so the
-        // zone's edge is no step. Triggers only reach the positive half.
+        // Sticks and triggers as they stand now, not added up from events. Past the dead zone, the value grows from 0
+        // to 1 along the stick's curve, so that the edge of the zone is no step.
         float deadZone = _settings.StickDeadZone;
         foreach ((uint id, nint gamepad) in _gamepads)
         {
@@ -228,12 +226,8 @@ internal sealed class Input : Disposable, IInput
     private bool IsHidden(Control control) =>
         IsBlocked || (IsKeyboardTaken && control.DeviceKind == DeviceKind.Keyboard);
 
-    /// <summary>
-    /// Applies the SDL events that the platform thread handed over since the last frame to the devices, in order.
-    /// </summary>
-    /// <remarks>
-    /// The mouse's new motion is taken at <paramref name="motionShare"/>.
-    /// </remarks>
+    // Applies the SDL events that the platform thread handed over since the last frame to the devices, in order. The
+    // mouse's new motion is taken at motionShare.
     [SuppressMessage(
         "Style",
         "IDE0010:Add missing cases",
@@ -249,6 +243,7 @@ internal sealed class Input : Disposable, IInput
                 case SDL_EVENT_QUIT:
                     Log.Info("Exiting: the window was closed or the system asked Magic to quit.");
                     _app.Exit();
+
                     break;
                 case SDL_EVENT_WINDOW_FOCUS_GAINED:
                 case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -269,30 +264,38 @@ internal sealed class Input : Disposable, IInput
                     break;
                 case SDL_EVENT_KEYBOARD_ADDED:
                     GetOrAddDevice(DeviceKind.Keyboard, sdlEvent.kdevice.which, pumped.Text);
+
                     break;
                 case SDL_EVENT_KEYBOARD_REMOVED:
                     RemoveDevice(DeviceKind.Keyboard, sdlEvent.kdevice.which);
+
                     break;
                 case SDL_EVENT_MOUSE_ADDED:
                     GetOrAddDevice(DeviceKind.Mouse, sdlEvent.mdevice.which, pumped.Text);
+
                     break;
                 case SDL_EVENT_MOUSE_REMOVED:
                     RemoveDevice(DeviceKind.Mouse, sdlEvent.mdevice.which);
+
                     break;
                 case SDL_EVENT_GAMEPAD_ADDED:
                     OpenGamepad(sdlEvent.gdevice.which);
+
                     break;
                 case SDL_EVENT_GAMEPAD_REMOVED:
                     CloseGamepad(sdlEvent.gdevice.which);
+
                     break;
                 case SDL_EVENT_KEY_DOWN:
                 case SDL_EVENT_KEY_UP:
                     if (!sdlEvent.key.repeat && sdlEvent.key.scancode.Control is { } key)
+                    {
                         SetState(
                             GetOrAddDevice(DeviceKind.Keyboard, sdlEvent.key.which, string.Empty),
                             key,
                             sdlEvent.key.down ? 1 : 0
                         );
+                    }
 
                     break;
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -352,6 +355,7 @@ internal sealed class Input : Disposable, IInput
 
                 case SDL_EVENT_TEXT_INPUT:
                     Text += pumped.Text;
+
                     break;
                 case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
                 case SDL_EVENT_GAMEPAD_BUTTON_UP:

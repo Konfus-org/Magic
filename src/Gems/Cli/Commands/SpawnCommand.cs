@@ -59,8 +59,12 @@ internal static class SpawnCommand
             return;
         }
 
-        Result<Vector3> position =
-            where.Length == 0 ? Result.Success(GetAheadOfPlayer(world)) : CommandLookups.ParsePosition(where);
+        // With no place given, it goes in front of the player, the way it faces, or to the origin with no player.
+        Vector3 ahead = Vector3.Zero;
+        if (where.Length == 0 && world.FindPlayer() is { } player)
+            ahead = player.Position + (Vector3.Transform(Vector3.UnitZ, player.Rotation) * SpawnAheadMetres);
+
+        Result<Vector3> position = where.Length == 0 ? Result.Success(ahead) : CommandLookups.ParsePosition(where);
         if (!position.Ok)
         {
             Log.Error($"spawn {name}: {position.Error}");
@@ -85,10 +89,4 @@ internal static class SpawnCommand
         };
         terminal.WriteResult(made.ToJsonString(Json.Options));
     }
-
-    // SpawnAheadMetres in front of the player, the way it faces; the origin when there is no player.
-    private static Vector3 GetAheadOfPlayer(World world) =>
-        world.FindPlayer() is { } player
-            ? player.Position + (Vector3.Transform(Vector3.UnitZ, player.Rotation) * SpawnAheadMetres)
-            : Vector3.Zero;
 }

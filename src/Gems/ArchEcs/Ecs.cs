@@ -99,33 +99,13 @@ internal sealed class Ecs : Disposable, IEcs
                 key = unchecked((key * 31) + Column.Get(_columns, component.GetType()).Type.Id + 1);
             }
 
-            Group? found = null;
-            if (groups.TryGetValue(key, out List<Group>? candidates))
-            {
-                foreach (Group candidate in candidates)
-                {
-                    if (candidate.Matches(components))
-                    {
-                        found = candidate;
-                        break;
-                    }
-                }
-            }
+            if (!groups.TryGetValue(key, out List<Group>? candidates))
+                groups[key] = candidates = [];
 
+            Group? found = FindGroup(candidates, components);
             if (found is null)
             {
-                ComponentType[] types = new ComponentType[components.Length];
-                Type[] clrTypes = new Type[components.Length];
-                for (int c = 0; c < types.Length; c++)
-                {
-                    clrTypes[c] = components[c].GetType();
-                    types[c] = Column.Get(_columns, clrTypes[c]).Type;
-                }
-
-                found = new Group(types, clrTypes);
-                if (candidates is null)
-                    groups[key] = candidates = [];
-
+                found = CreateGroup(components);
                 candidates.Add(found);
                 order.Add(found);
             }
@@ -135,29 +115,7 @@ internal sealed class Ecs : Disposable, IEcs
 
         foreach (Group group in order)
         {
-            Archetype? archetype = null;
-            int lastChunk = -1;
-            foreach (int member in group.Members)
-            {
-                ArchEntity entity = _world.Create(group.Types);
-                EntityData data = _world.GetEntityData(entity);
-                archetype ??= data.Archetype;
-                if (data.Slot.ChunkIndex != lastChunk)
-                {
-                    lastChunk = data.Slot.ChunkIndex;
-                    Stamp(archetype, lastChunk);
-                }
-
-                Chunk chunk = archetype.GetChunk(data.Slot.ChunkIndex);
-                ImmutableArray<IComponent> components = entities[member];
-                for (int c = 0; c < components.Length; c++)
-                {
-                    Array column = chunk.GetArray(group.Types[c]);
-                    Column.Get(_columns, group.ClrTypes[c]).Write(column, data.Slot.Index, components[c]);
-                }
-
-                created[member] = Unsafe.BitCast<ArchEntity, Entity>(entity);
-            }
+            CreateEntities(group, entities, created);
         }
     }
 
@@ -176,12 +134,7 @@ internal sealed class Ecs : Disposable, IEcs
 
             Archetype archetype = _world.GetEntityData(arch).Archetype;
             if (stamped.Add(archetype))
-            {
-                for (int index = 0; index < archetype.ChunkCount; index++)
-                {
-                    Stamp(archetype, index);
-                }
-            }
+                Stamp(archetype);
 
             _world.Destroy(arch);
         }
@@ -240,6 +193,7 @@ internal sealed class Ecs : Disposable, IEcs
             {
                 // Not structural, so it is fine inside a loop.
                 _world.SetRange(alive, value);
+
                 continue;
             }
 
@@ -341,6 +295,58 @@ internal sealed class Ecs : Disposable, IEcs
 
     private static Span<T> GetColumn<T>(Chunk chunk) => chunk.GetArray<T>().AsSpan(0, chunk.Count);
 
+    private static Group? FindGroup(List<Group> candidates, ImmutableArray<IComponent> components)
+    {
+        foreach (Group candidate in candidates)
+        {
+            if (candidate.Matches(components))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    private Group CreateGroup(ImmutableArray<IComponent> components)
+    {
+        ComponentType[] types = new ComponentType[components.Length];
+        Type[] clrTypes = new Type[components.Length];
+        for (int i = 0; i < types.Length; i++)
+        {
+            clrTypes[i] = components[i].GetType();
+            types[i] = Column.Get(_columns, clrTypes[i]).Type;
+        }
+
+        return new Group(types, clrTypes);
+    }
+
+    // Creates the entities of the group, each in its slot of created.
+    private void CreateEntities(Group group, ReadOnlySpan<ImmutableArray<IComponent>> entities, Span<Entity> created)
+    {
+        Archetype? archetype = null;
+        int lastChunk = -1;
+        foreach (int member in group.Members)
+        {
+            ArchEntity entity = _world.Create(group.Types);
+            EntityData data = _world.GetEntityData(entity);
+            archetype ??= data.Archetype;
+            if (data.Slot.ChunkIndex != lastChunk)
+            {
+                lastChunk = data.Slot.ChunkIndex;
+                Stamp(archetype, lastChunk);
+            }
+
+            Chunk chunk = archetype.GetChunk(data.Slot.ChunkIndex);
+            ImmutableArray<IComponent> components = entities[member];
+            for (int i = 0; i < components.Length; i++)
+            {
+                Array column = chunk.GetArray(group.Types[i]);
+                Column.Get(_columns, group.ClrTypes[i]).Write(column, data.Slot.Index, components[i]);
+            }
+
+            created[member] = Unsafe.BitCast<ArchEntity, Entity>(entity);
+        }
+    }
+
     private IEnumerable<TChunk> GetWalk<TChunk>(in QueryDescription description, Func<Chunk, long, TChunk> cut)
         where TChunk : allows ref struct
     {
@@ -351,9 +357,7 @@ internal sealed class Ecs : Disposable, IEcs
         return (Walk<TChunk>)walk;
     }
 
-    // Runs run over the chunks that description matches, each on a thread of
-    // the thread pool, and returns once every chunk is done.
-    // The chunks are gathered first, because a worker thread may not walk the world. They stay current: a structural
+    // The chunks are gathered first, because a worker thread cannot walk the world. They stay current: a structural
     // change throws while the run is open, as it does during a loop.
     private void RunParallel<TState, TChunk>(
         in QueryDescription description,
@@ -410,10 +414,16 @@ internal sealed class Ecs : Disposable, IEcs
     {
         foreach (Archetype archetype in _world.Query(in description).GetArchetypeIterator())
         {
-            for (int index = 0; index < archetype.ChunkCount; index++)
-            {
-                Stamp(archetype, index);
-            }
+            Stamp(archetype);
+        }
+    }
+
+    // Marks every chunk of archetype as written now.
+    private void Stamp(Archetype archetype)
+    {
+        for (int index = 0; index < archetype.ChunkCount; index++)
+        {
+            Stamp(archetype, index);
         }
     }
 
@@ -494,9 +504,8 @@ internal sealed class Ecs : Disposable, IEcs
             new(GetEntities(chunk), GetColumn<T1>(chunk), GetColumn<T2>(chunk));
     }
 
-    // A query's walk over its chunks, gathered as a loop starts.
-    // The chunks stay current, because nothing can move an entity until the loop ends. Each query has one walk that is
-    // used again, so a loop allocates nothing. A loop over the same query inside one gets a walk of its own.
+    // The chunks are gathered as a loop starts and stay current, because nothing can move an entity until it ends. Each
+    // query uses its one walk again, so a loop allocates nothing, but a loop inside a loop over it gets its own walk.
     private sealed class Walk<TChunk>(Ecs ecs, QueryDescription description, Func<Chunk, long, TChunk> cut)
         : IEnumerable<TChunk>,
             IEnumerator<TChunk>
@@ -559,9 +568,7 @@ internal sealed class Ecs : Disposable, IEcs
 
         public Type[] ClrTypes { get; } = clrTypes;
 
-        /// <summary>
-        /// The indexes of the entities in the call's input.
-        /// </summary>
+        // The indexes of the entities in the call's input.
         public List<int> Members { get; } = [];
 
         public bool Matches(ImmutableArray<IComponent> components)
@@ -579,10 +586,8 @@ internal sealed class Ecs : Disposable, IEcs
         }
     }
 
-    // The typed work on a component that the ECS holds only as IComponent: its ECS type, and a write
-    // into a column of its type.
-    // The type argument comes from the component's declaration, as a published game cannot make a generic type at run
-    // time. Thus the struct is also measured the same way as the typed calls measure it.
+    // The typed work on a component that the ECS holds only as IComponent. The type argument comes from the component's
+    // declaration, because a published game cannot make a generic type at run time.
     private abstract class Column(ComponentType type)
     {
         public ComponentType Type { get; } = type;

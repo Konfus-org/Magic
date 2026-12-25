@@ -24,33 +24,34 @@ namespace Magic.Bridge;
     "RS0030:Do not use banned APIs",
     Justification = "The owner's protocol is the process's own standard output."
 )]
-internal sealed class Link(App app, ITerminal terminal) : Disposable, ILogSink
+internal sealed class Link : Disposable, ILogSink
 {
     // Lines logged before the owner is ready for them, which it gets then. The oldest go first past the limit.
     private const int EarlyLimit = 1000;
 
+    private readonly App _app;
+    private readonly ITerminal _terminal;
     private readonly Lock _writing = new();
     private readonly Queue<Log.Entry> _early = [];
     private readonly CancellationTokenSource _ending = new();
-    private Stream? _output;
+    private readonly Stream? _output;
 
-    /// <summary>
-    /// Starts to read the owner's messages, when an owner holds the input and the output.
-    /// </summary>
-    public Link Start()
+    internal Link(App app, ITerminal terminal)
     {
+        _app = app;
+        _terminal = terminal;
+
+        // It reads and writes only when an owner holds the input and the output.
         if (app.Owner is not { } owner)
-            return this;
+            return;
 
         _output = Console.OpenStandardOutput();
         ReadAsync(owner, _ending.Token).FireAndForget();
-
-        return this;
     }
 
     public void Write(in Log.Entry line)
     {
-        if (app.Owner is not { } owner)
+        if (_app.Owner is not { } owner)
             return;
 
         // One lock for the test and the send, so that a line never passes the early lines.
@@ -93,7 +94,7 @@ internal sealed class Link(App app, ITerminal terminal) : Disposable, ILogSink
     {
         try
         {
-            await foreach (string line in terminal.OwnerMessages.ReadAllAsync(ending).ConfigureAwait(false))
+            await foreach (string line in _terminal.OwnerMessages.ReadAllAsync(ending).ConfigureAwait(false))
             {
                 if (line.Length > 0)
                     Answer(owner, line);
@@ -106,7 +107,7 @@ internal sealed class Link(App app, ITerminal terminal) : Disposable, ILogSink
         }
 
         // The owner stopped or closed the input: the protocol asks the engine to exit.
-        app.Exit();
+        _app.Exit();
     }
 
     private void Answer(AppOwner owner, string line)
@@ -127,26 +128,50 @@ internal sealed class Link(App app, ITerminal terminal) : Disposable, ILogSink
         {
             case "initialize":
                 Initialize(owner, message);
+
                 break;
             case "initialized":
-                Ready(owner);
+                // The owner read the handshake: the lines logged meanwhile go to it, and the frames can start.
+                lock (_writing)
+                {
+                    owner.IsReady = true;
+                    while (_early.TryDequeue(out Log.Entry early))
+                    {
+                        SendLog(owner, early);
+                    }
+                }
+
                 break;
             case "shutdown":
                 owner.IsStopping = true;
                 Send(new Reply<Done>(message.Id, new()), Contracts.Default.ReplyDone);
+
                 break;
             case "console/run":
-                RunLine(message);
+                if (ReadParams(message, Contracts.Default.RunParams)?.Line is not { } typed)
+                {
+                    Fail(message.Id, -32602, "console/run takes a line, as {\"line\":\"query gems\"}.");
+
+                    break;
+                }
+
+                // The line runs as a typed line does. Its results come as log lines, as the terminal writes them.
+                _terminal.Enter(typed);
+                if (message.Id is not null)
+                    Send(new Reply<Done>(message.Id, new()), Contracts.Default.ReplyDone);
+
                 break;
             case "exit":
                 // The owner stops an engine that takes more than 3 s, and the end of a run can wait longer for work
                 // that cannot stop, such as a shader compile. A run's end saves nothing, so the process ends now.
                 App.ExitNow(owner.Name);
+
                 break;
             default:
                 // An unknown notification is ignored, so a newer owner works with this engine.
                 if (message?.Id is not null)
                     Fail(message.Id, -32601, $"The method {message.Method} is not known.");
+
                 break;
         }
     }
@@ -169,34 +194,6 @@ internal sealed class Link(App app, ITerminal terminal) : Disposable, ILogSink
             new Capabilities(takesPixels ? new FrameCapability("pixels") : null)
         );
         Send(new Reply<InitializeResult>(message.Id, result), Contracts.Default.ReplyInitializeResult);
-    }
-
-    // Gives a line to the CLI, as a typed line comes. Its results come as log lines, as the terminal writes them.
-    private void RunLine(Request message)
-    {
-        if (ReadParams(message, Contracts.Default.RunParams)?.Line is not { } line)
-        {
-            Fail(message.Id, -32602, "console/run takes a line, as {\"line\":\"query gems\"}.");
-
-            return;
-        }
-
-        terminal.Enter(line);
-        if (message.Id is not null)
-            Send(new Reply<Done>(message.Id, new()), Contracts.Default.ReplyDone);
-    }
-
-    // The owner read the handshake: the lines logged meanwhile go to it, and the frames can start.
-    private void Ready(AppOwner owner)
-    {
-        lock (_writing)
-        {
-            owner.IsReady = true;
-            while (_early.TryDequeue(out Log.Entry line))
-            {
-                SendLog(owner, line);
-            }
-        }
     }
 
     private void SendLog(AppOwner owner, in Log.Entry line)

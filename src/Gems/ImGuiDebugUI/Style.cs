@@ -6,9 +6,11 @@ using static Magic.ImGuiDebugUI.ImGuiCol_;
 namespace Magic.ImGuiDebugUI;
 
 /// <summary>
-/// The engine's look: violet glass, lilac edges, pink where something is held, white text, everything rounded. Colours
-/// are as ImGui takes them, already encoded, as what it draws goes into the target as it is.
+/// The engine's look: violet glass, lilac edges, pink where something is held, white text, everything rounded.
 /// </summary>
+/// <remarks>
+/// Colours are as ImGui takes them, already encoded, as what it draws goes into the target as it is.
+/// </remarks>
 internal static unsafe class Style
 {
     internal static void Apply(ImGuiStyle_t* style)

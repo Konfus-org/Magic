@@ -113,16 +113,14 @@ internal sealed class ScriptState
 
         Dictionary<string, Member> members = [with(StringComparer.OrdinalIgnoreCase)];
         Result<JsonTypeInfo> contract = Json.FindContract(type);
-        if (contract.Ok)
+        foreach (JsonPropertyInfo member in contract.Ok ? contract.Value.Properties : [])
         {
-            foreach (JsonPropertyInfo member in contract.Value.Properties)
-            {
-                string name = JsonNamingPolicy.CamelCase.ConvertName(member.Name);
-                if (member is { Get: { } get, Set: { } set })
-                    members.TryAdd(name, new Member(name, member.PropertyType, get, set));
-            }
+            string name = JsonNamingPolicy.CamelCase.ConvertName(member.Name);
+            if (member is { Get: { } get, Set: { } set })
+                members.TryAdd(name, new Member(name, member.PropertyType, get, set));
         }
-        else
+
+        if (!contract.Ok)
         {
             Log.Error(
                 $"Script {type.Name} has no JSON contract, so a save keeps none of its values and a file sets none of "

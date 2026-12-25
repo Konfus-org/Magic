@@ -28,8 +28,11 @@ internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal termi
 
     /// <summary>
     /// Writes the path of each screenshot that the renderer saved as a result, also one that another part asked for,
-    /// and ends the wait of the line that asked for it. Game thread.
+    /// and ends the wait of the line that asked for it.
     /// </summary>
+    /// <remarks>
+    /// Game thread.
+    /// </remarks>
     public void Update(in Frame frame)
     {
         foreach (ScreenshotSaved saved in frame.Events.Get<ScreenshotSaved>())

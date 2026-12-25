@@ -11,11 +11,11 @@ using Magic.Worlds;
 namespace Magic.Samples.Code.Scripts;
 
 /// <summary>
-/// Moves its camera with the keyboard and turns it with the mouse. At the first input, it takes the
-/// <see cref="Spin"/> off its entity.
+/// Moves its camera with the keyboard and turns it with the mouse.
 /// </summary>
 /// <remarks>
 /// W, A, S and D move the camera, and Left Shift moves it faster. Mouse motion with the right button down turns it.
+/// At the first input, it takes the <see cref="Spin"/> off its entity.
 /// </remarks>
 public sealed class CameraController : IBehavior
 {
@@ -36,9 +36,7 @@ public sealed class CameraController : IBehavior
     /// </summary>
     public float DegreesPerPixel { get; set; } = 0.15f;
 
-    /// <summary>
-    /// The <see cref="Scripts.Spin"/> that the first input takes off the entity.
-    /// </summary>
+    // The spin that the first input takes off the entity.
     [JsonInclude]
     private AssetHandle<Script> Spin { get; set; }
 

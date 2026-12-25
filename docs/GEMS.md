@@ -252,6 +252,8 @@ Gives the window, the clipboard and the input, through [SDL3](https://github.com
 - Keys are physical keys, the same on each keyboard layout. Typed text follows the layout.
 - Use the members of the window and the clipboard only on the game thread. On other threads, a set throws.
 - Without a window, the gem needs no display, and only gamepads give input.
+- The bindings to the system libraries `kernel32` and `libproc` are written by hand. .NET and SDL do not give the memory
+  that only this process holds, or the real place of a file for Explorer.
 
 ### SdlTextureImporter
 

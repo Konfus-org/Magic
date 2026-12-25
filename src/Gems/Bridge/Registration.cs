@@ -15,7 +15,7 @@ namespace Magic.Bridge;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides(static services => new Link(services.Get<App>(), services.Get<ITerminal>()).Start())
+        gem.Provides(static services => new Link(services.Get<App>(), services.Get<ITerminal>()))
             .Provides(static services => new Frames(services.Get<App>()))
             .Render<Frames, FrameInput>(
                 static part => part.SendFrame,

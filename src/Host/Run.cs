@@ -61,7 +61,7 @@ internal static class Run
 
         // The project's code is a gem, made after the gems that the project lists. The code of the run outlives the
         // gems and the project's code that use it, so it unloads last.
-        (List<RegisteredGem> registered, Dictionary<string, CodeLoadContext> code) = GemRegistry.Register(
+        (List<RegisteredGem> registered, Dictionary<string, CodeLoadContext> code) = GemRegistry.Load(
             files,
             project.Gems,
             project.FindCodePath(files)
@@ -101,11 +101,8 @@ internal static class Run
         }
     }
 
-    // Runs the engine's threads until the run ends.
-    // The render thread draws the newest frame that the game thread published, until the run ends, before the gems
-    // do. The world starts on this thread while this thread is still the game thread. Then the game thread runs the
-    // frames, and this thread, the platform thread, pumps the OS's events until the run ends. Then the game thread's
-    // last frame finishes, and this thread is the game thread for what ends.
+    // This thread is the game thread while the world starts, then the platform thread, which pumps the OS's events. It
+    // is the game thread again for what ends, after the last frame of the game thread.
     private static void PumpThreads(
         App app,
         Services services,
@@ -140,11 +137,8 @@ internal static class Run
         }
     }
 
-    // The frames of the game thread. Each frame, after what was posted to the thread: the world, then every gem's
-    // hooks but Render with the fixed steps that the simulation owes, then the frame is published. It waits until the
-    // render thread has taken the frame, so the next frame is worked out while this one draws, and the frames run at
-    // the render thread's pace. Core's own steps are timed for whatever listens, and the gems' hooks are timed one by
-    // one. Under --fail-on-error, the first error logged ends the run, and the exit code says so.
+    // Each frame waits until the render thread has taken it, so the next frame is worked out while this one draws, at
+    // the render thread's pace. Under --fail-on-error, the first error logged ends the run.
     private static void PumpGame(
         App app,
         Threads threads,
@@ -192,8 +186,7 @@ internal static class Run
             if (workStart != 0)
                 Metrics.FrameDurations.Record(frame.AppDeltaSec);
 
-            // The gems' hooks before Render. The fixed steps catch the simulation up with the frame. A fixed step sees
-            // its own time and no messages.
+            // The fixed steps catch the simulation up with the frame. A fixed step sees its own time and no messages.
             long hooksStart = Stopwatch.GetTimestamp();
             gems.Update(frame);
             owedSec += frame.SimDeltaSec;

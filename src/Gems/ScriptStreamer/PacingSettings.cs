@@ -6,9 +6,11 @@ namespace Magic.ScriptStreamer;
 public sealed class PacingSettings
 {
     /// <summary>
-    /// The distance from the nearest camera within which a behaviour updates each frame. At n times this distance, it
-    /// updates each n frames.
+    /// The distance from the nearest camera within which a behaviour updates each frame.
     /// </summary>
+    /// <remarks>
+    /// At n times this distance, it updates each n frames.
+    /// </remarks>
     public float FullRateMetres
     {
         get;

@@ -21,9 +21,7 @@ namespace Magic.Samples.Code.Scripts;
 /// </remarks>
 public sealed class DayCycle : IBehavior
 {
-    /// <summary>
-    /// What the sun turns in an hour: one turn in a day of 24 hours.
-    /// </summary>
+    // What the sun turns in an hour: one turn in a day of 24 hours.
     private const float RadiansPerHour = MathF.Tau / 24;
 
     private Day? _day;
@@ -34,32 +32,31 @@ public sealed class DayCycle : IBehavior
     public float Hour { get; set; } = 12;
 
     /// <summary>
-    /// How many hours of the day pass in a minute of real time. 0 holds the sun where it is.
+    /// How many hours of the day pass in a minute of real time.
     /// </summary>
+    /// <remarks>
+    /// 0 holds the sun where it is.
+    /// </remarks>
     public float HoursPerMinute { get; set; } = 1;
 
     /// <summary>
-    /// How far north of the equator the place is, in degrees. The sun stands 90 minus this above the horizon at
-    /// noon: 0 puts it straight overhead, and a negative value puts it toward the north.
+    /// How far north of the equator the place is, in degrees.
     /// </summary>
+    /// <remarks>
+    /// The sun stands 90 minus this above the horizon at noon: 0 puts it straight overhead, and a negative value puts
+    /// it toward the north.
+    /// </remarks>
     public float Latitude { get; set; } = 35;
 
-    /// <summary>
-    /// The rotation that the entity has at noon, which the rotation of the prefab gives.
-    /// </summary>
+    // The rotation that the entity has at noon, which the rotation of the prefab gives.
     [JsonInclude]
     private Quaternion Noon { get; set; }
 
-    /// <summary>
-    /// The line that the sun turns about at the equator: the one through north and south, level with the ground.
-    /// </summary>
+    // The line that the sun turns about at the equator: the one through north and south, level with the ground.
     [JsonInclude]
     private Vector3 Axis { get; set; }
 
-    /// <summary>
-    /// The line through east and west, level with the ground, that <see cref="Latitude"/> tilts the path of the
-    /// sun about.
-    /// </summary>
+    // The line through east and west, level with the ground, that Latitude tilts the path of the sun about.
     [JsonInclude]
     private Vector3 West { get; set; }
 
@@ -89,8 +86,9 @@ public sealed class DayCycle : IBehavior
     {
         // The moon goes the path of the sun 12 hours from it, so the hour that the console holds is the sun's.
         bool isMoon = world.Get<DirectionalLight>(owner).Mode == DirectionalLightMode.Moon;
+        float hoursFromSun = isMoon ? 12 : 0;
         float gone = _day?.Hour is { } held
-            ? held + (isMoon ? 12 : 0)
+            ? held + hoursFromSun
             : Hour + (HoursPerMinute * (float)frame.SimDeltaSec / 60);
         Hour = ((gone % 24) + 24) % 24;
 
@@ -104,9 +102,7 @@ public sealed class DayCycle : IBehavior
             world.Mutate<Transform>(owner).Rotation = turned;
     }
 
-    /// <summary>
-    /// <paramref name="rotation"/> turned <paramref name="radians"/> about <see cref="Axis"/> in the world.
-    /// </summary>
+    // The rotation, turned about Axis in the world.
     private Quaternion Turn(Quaternion rotation, float radians) =>
         Quaternion.Normalize(Quaternion.Concatenate(rotation, Quaternion.CreateFromAxisAngle(Axis, radians)));
 }

@@ -20,10 +20,9 @@ namespace Magic.Development;
 /// </remarks>
 internal static class GemRegistry
 {
-    // Returns the gems in the order to make them: the listed gems, then the project's code, which is a gem too. A gem
-    // comes after the listed gems that its code references. It also returns the code of the run by its name: the
-    // caller unloads each one after the gems end, and a build of the code changes nothing until the next run.
-    public static (List<RegisteredGem> Gems, Dictionary<string, CodeLoadContext> Code) Register(
+    // The project's code is a gem too, and each gem comes after the listed gems that its code references. The caller
+    // unloads each code after the gems end, and a build of the code changes nothing until the next run.
+    public static (List<RegisteredGem> Gems, Dictionary<string, CodeLoadContext> Code) Load(
         IFileSystem files,
         ImmutableArray<string> listed,
         string? projectCode
@@ -46,6 +45,7 @@ internal static class GemRegistry
             if (!names.Add(name))
             {
                 Log.Error($"Gem {name} is listed twice; it is made once.");
+
                 continue;
             }
 
@@ -53,6 +53,7 @@ internal static class GemRegistry
             if (!files.FileExists(path))
             {
                 Log.Error($"Gem {name} was not found: there is no {path}.");
+
                 continue;
             }
 
@@ -70,9 +71,7 @@ internal static class GemRegistry
                 named.Add((name, string.Empty, projectCode));
             }
             else
-            {
                 Log.Error($"The project's code is named {name}, as a gem that the project lists; it is not loaded.");
-            }
         }
 
         // A gem that a gem needs and the project does not list joins the end of the list, and the sort puts it before
@@ -85,30 +84,32 @@ internal static class GemRegistry
             if (!found.Ok)
             {
                 Log.Error(found.Error);
+
                 continue;
             }
 
             RegisteredGem gem = found.Value;
             foreach (string need in gem.References)
             {
-                if (names.Add(need))
-                {
-                    Log.Info($"Loading {need}, which {gem.Name} needs.");
-                    named.Add((need, string.Empty, GetPath(need)));
-                }
+                if (!names.Add(need))
+                    continue;
+
+                Log.Info($"Loading {need}, which {gem.Name} needs.");
+                named.Add((need, string.Empty, GetPath(need)));
             }
 
             if (wanted.Length > 0 && !IsVersion(gem.Version, wanted))
             {
                 Log.Error($"Gem {name} is {gem.Version.ToString(3)}, but the project asks for {wanted}.");
+
                 continue;
             }
 
             registered.Add(gem);
         }
 
-        // Sort each gem after the gems its code references. A gem in a cycle, or one that needs it, is logged and left
-        // out. The gems whose parts a gem takes are made before it when it is made, in any order.
+        // Each gem goes after the gems that its code references, and a gem in a cycle, or one that needs it, is left
+        // out. The gems whose parts a gem takes need no order here, because they are made before it when it is made.
         Dictionary<string, RegisteredGem> byName = registered.ToDictionary(
             gem => gem.Name,
             StringComparer.OrdinalIgnoreCase
@@ -144,12 +145,14 @@ internal static class GemRegistry
                 Log.Error($"Gem {gem.Name} was not made: it needs {name}, {why}.");
                 visiting.Remove(gem);
                 refused.Add(gem);
+
                 return false;
             }
 
             visiting.Remove(gem);
             placed.Add(gem);
             sorted.Add(gem);
+
             return true;
         }
     }
@@ -181,9 +184,8 @@ internal static class GemRegistry
         if (!loaded.Ok)
             return Result.Failure($"{what} could not be loaded from {path}: {loaded.Error}");
 
-        // A referenced assembly named like a listed gem is that gem. One named like a gem beside Magic, and not in this
-        // gem's folder, is a gem that this one needs, which loads with it. So are the gems that its entry names, which
-        // its code may not reference.
+        // A referenced assembly is a gem when it is named like a listed gem, or like a gem beside Magic and is not in
+        // this gem's folder. The gems that its entry names join after, because its code may not reference them.
         Assembly assembly = loaded.Value;
         string folder = IFileSystem.GetParent(path);
         List<string> references = [];

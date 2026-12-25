@@ -46,10 +46,9 @@ internal static class OpenCommand
         return command;
     }
 
-    // Opens the domain that the running project has at the path or by the name, and returns the open, which
-    // wait loaded waits for. Else it reads the project at the path and has the app run it; one that won't read
-    // is logged as an error, and whatever runs goes on.
-    private static Task OpenAsync(
+    // The task ends when a domain is open, which wait loaded waits for. A project that won't read is logged as an
+    // error, and whatever runs goes on.
+    private static async Task OpenAsync(
         App app,
         IFileSystem files,
         Assets assets,
@@ -60,36 +59,29 @@ internal static class OpenCommand
     {
         AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, project);
         if (domain != AssetHandle<Domain>.None)
-            return OpenDomainAsync(world, progress, project, domain);
+        {
+            Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
+            if (!opened.Ok)
+                Log.Error($"{project} did not open: {opened.Error}");
+
+            return;
+        }
 
         if (project.EndsWith(".domain", StringComparison.OrdinalIgnoreCase))
         {
             Log.Error($"There is no domain at {project}.");
 
-            return Task.CompletedTask;
+            return;
         }
 
         Result<Project> read = Project.Read(files, project);
         if (!read.Ok)
         {
             Log.Error($"The project {project} did not open: {read.Error}");
-            return Task.CompletedTask;
+
+            return;
         }
 
         app.Project = read.Value;
-
-        return Task.CompletedTask;
-    }
-
-    private static async Task OpenDomainAsync(
-        World world,
-        IProgress<LoadProgress> progress,
-        string path,
-        AssetHandle<Domain> domain
-    )
-    {
-        Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
-        if (!opened.Ok)
-            Log.Error($"{path} did not open: {opened.Error}");
     }
 }

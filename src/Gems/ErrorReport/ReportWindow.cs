@@ -9,10 +9,10 @@ namespace Magic.ErrorReport;
 
 /// <summary>
 /// The steps of a report: the report window asks what is wrong, then the capture runs with the world paused and all
-/// input blocked, under a notice in the middle of the screen. The zip is then written in the background, and the world
-/// runs again as before.
+/// input blocked, under a notice in the middle of the screen.
 /// </summary>
 /// <remarks>
+/// The zip is then written in the background, and the world runs again as before.
 /// The key opens the window while the debug UI shows. Without a debug UI, or with a summary already given, the capture
 /// starts at once. Magic does not close from the start of the capture until the zip is written. Game thread.
 /// </remarks>
@@ -49,9 +49,11 @@ internal sealed class ReportWindow(
 
     /// <summary>
     /// Starts a report: it asks for a summary and a description when <paramref name="summary"/> is null and the debug
-    /// UI shows, else it captures at once with that summary. Completes when the zip is written, or when the window
-    /// closes with no report.
+    /// UI shows, else it captures at once with that summary.
     /// </summary>
+    /// <remarks>
+    /// The task ends when the zip is written, or when the window closes with no report.
+    /// </remarks>
     public Task OpenAsync(string? summary)
     {
         if (_step != Step.Closed)

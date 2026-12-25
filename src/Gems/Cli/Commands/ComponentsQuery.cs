@@ -69,10 +69,8 @@ internal static class ComponentsQuery
         return described;
     }
 
-    // Each field of contract that a file sets: the name that the JSON uses, the type, the default
-    // from defaults, and the values of a field that is one of a set.
-    // It reads the fields as the query command and the prefab reader do: the members of the contract. A member that
-    // follows from others is left out, because a file cannot set it.
+    // It reads the members of the contract, as the query command and the prefab reader do. A member that follows from
+    // others is left out, because a file cannot set it.
     private static JsonArray DescribeFields(JsonTypeInfo contract, JsonObject defaults)
     {
         JsonArray described = [];

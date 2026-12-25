@@ -59,13 +59,13 @@ internal sealed class Watcher : Disposable
                 IncludeSubdirectories = true,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
             };
-            watch.Created += (_, e) => Touch(e.FullPath);
-            watch.Changed += (_, e) => Touch(e.FullPath);
-            watch.Deleted += (_, e) => Touch(e.FullPath);
-            watch.Renamed += (_, e) =>
+            watch.Created += (_, change) => Touch(change.FullPath);
+            watch.Changed += (_, change) => Touch(change.FullPath);
+            watch.Deleted += (_, change) => Touch(change.FullPath);
+            watch.Renamed += (_, change) =>
             {
-                Touch(e.OldFullPath);
-                Touch(e.FullPath);
+                Touch(change.OldFullPath);
+                Touch(change.FullPath);
             };
             watch.EnableRaisingEvents = true;
             _watches.Add(watch);
@@ -116,6 +116,7 @@ internal sealed class Watcher : Disposable
             if (left > TimeSpan.Zero)
             {
                 await Task.Delay(left).ConfigureAwait(false);
+
                 continue;
             }
 

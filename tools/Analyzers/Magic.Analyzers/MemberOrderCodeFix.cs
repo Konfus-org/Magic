@@ -49,7 +49,7 @@ public sealed class MemberOrderCodeFix : CodeFixProvider
         [
             .. type
                 .Members.Select((member, index) => (Member: member, Index: index))
-                .OrderBy(entry => MemberOrderAnalyzer.RankOf(entry.Member, inInterface))
+                .OrderBy(entry => MemberOrderAnalyzer.GetRank(entry.Member, inInterface))
                 .ThenBy(entry => entry.Index)
                 .Select((entry, position) => WithSpacing(entry.Member, position == 0, newLine)),
         ];
@@ -64,7 +64,10 @@ public sealed class MemberOrderCodeFix : CodeFixProvider
         SyntaxTriviaList leading = member.GetLeadingTrivia();
         int kept = 0;
         while (kept < leading.Count && leading[kept].IsKind(SyntaxKind.EndOfLineTrivia))
+        {
             kept++;
+        }
+
         SyntaxTriviaList trimmed = SyntaxFactory.TriviaList(leading.Skip(kept));
 
         return member.WithLeadingTrivia(first ? trimmed : trimmed.Insert(0, newLine));

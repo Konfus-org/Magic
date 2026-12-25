@@ -7,9 +7,10 @@ using Magic.Utils;
 namespace Magic.CommandLine;
 
 /// <summary>
-/// The terminal Magic runs in. Any thread.
+/// The terminal Magic runs in.
 /// </summary>
 /// <remarks>
+/// Any thread.
 /// Standard output holds only what a command gives back, such as the values of <c>query</c> or a screenshot's path. The
 /// log, the status line and the prompt go to standard error, so a pipe never mixes the two.
 /// </remarks>
@@ -18,7 +19,7 @@ namespace Magic.CommandLine;
     "RS0030:Do not use banned APIs",
     Justification = "The one place that writes to the console and reads from it."
 )]
-internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink, IDisposable
+internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>, ILogSink
 {
     private const string Prompt = "(∩^o^)⊃━☆ ";
 
@@ -44,8 +45,6 @@ internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink, I
 
     private readonly App _app;
 
-    private readonly Subscription _log;
-
     private int _isReading;
 
     /// <summary>
@@ -57,7 +56,7 @@ internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink, I
 
         // UTF-8 shows the stars, not question marks.
         Console.OutputEncoding = Encoding.UTF8;
-        _log = Log.Register(this);
+        Track(Log.Register(this));
     }
 
     /// <summary>
@@ -67,8 +66,11 @@ internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink, I
 
     /// <summary>
     /// The lines for the CLI: those that a person typed or that were piped in, and those that <see cref="Enter"/>
-    /// gave. The first use starts the reader and greets a person.
+    /// gave.
     /// </summary>
+    /// <remarks>
+    /// The first use starts the reader and greets a person.
+    /// </remarks>
     public ChannelReader<string> Lines
     {
         get
@@ -80,8 +82,11 @@ internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink, I
     }
 
     /// <summary>
-    /// The lines of the input while an owner holds it. The first use starts the reader.
+    /// The lines of the input while an owner holds it.
     /// </summary>
+    /// <remarks>
+    /// The first use starts the reader.
+    /// </remarks>
     public ChannelReader<string> OwnerMessages
     {
         get
@@ -91,8 +96,6 @@ internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink, I
             return _ownerMessages.Reader;
         }
     }
-
-    public void Dispose() => _log.Dispose();
 
     /// <summary>
     /// Writes <paramref name="line"/>, a command's result, to standard output, over any bar or prompt.
@@ -165,7 +168,10 @@ internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink, I
         {
             // Text piped in can start with a byte order mark.
             while (Console.ReadLine() is { } line)
+            {
                 lines.TryWrite(line.TrimStart('\uFEFF'));
+            }
+
             lines.Complete();
 
             return;

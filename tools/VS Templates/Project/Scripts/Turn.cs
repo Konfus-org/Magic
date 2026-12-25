@@ -8,9 +8,11 @@ using Magic.Worlds;
 namespace Samples.ProjectName.Scripts;
 
 /// <summary>
-/// A script: an entity that has <c>Scripts/Turn.cs</c> turns about its up axis. A prefab sets its values beside the
-/// handle of the script, and the console sets them while the game runs.
+/// A script: an entity that has <c>Scripts/Turn.cs</c> turns about its up axis.
 /// </summary>
+/// <remarks>
+/// A prefab sets its values beside the handle of the script, and the console sets them while the game runs.
+/// </remarks>
 public sealed class Turn : IBehavior
 {
     /// <summary>

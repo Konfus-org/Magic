@@ -48,6 +48,7 @@ internal static class GoToCommand
             if (!position.Ok)
             {
                 Log.Error($"go-to: {position.Error}");
+
                 return;
             }
 

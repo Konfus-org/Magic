@@ -21,9 +21,7 @@ namespace Magic.AssimpModelImporter;
 internal sealed unsafe class Importer : IAssetImporter<Model>
 {
     // The steps that bring a file into the engine's frame: left-handed, clockwise triangles, metres, node transforms
-    // applied.
-    // Thus a model is its triangles and nothing else. The import relies on these steps: triangulating and sorting by
-    // type leave only triangles in a triangle mesh, and generating normals gives every mesh normals.
+    // applied. The import relies on them for a mesh of only triangles, each with normals.
     private const uint Steps = (uint)(
         aiProcess_Triangulate
         | aiProcess_GenSmoothNormals
@@ -93,9 +91,11 @@ internal sealed unsafe class Importer : IAssetImporter<Model>
             }
 
             if (slots.Count > MaterialSlots.Capacity)
+            {
                 return Result.Failure(
                     $"it uses more than {MaterialSlots.Capacity} materials; a renderer has that many slots."
                 );
+            }
 
             if (slots.Count == 0)
                 return Result.Failure("it holds no triangles.");
@@ -142,9 +142,9 @@ internal sealed unsafe class Importer : IAssetImporter<Model>
 
             if (hasTangents)
             {
-                Vector3 t = ToVector(mesh->mTangents[v]);
-                Vector3 b = ToVector(mesh->mBitangents[v]);
-                tangent = new Vector4(t, Vector3.Dot(Vector3.Cross(normal, t), b) < 0 ? -1 : 1);
+                Vector3 along = ToVector(mesh->mTangents[v]);
+                Vector3 bitangent = ToVector(mesh->mBitangents[v]);
+                tangent = new Vector4(along, Vector3.Dot(Vector3.Cross(normal, along), bitangent) < 0 ? -1 : 1);
             }
 
             vertices.Add(
@@ -167,5 +167,5 @@ internal sealed unsafe class Importer : IAssetImporter<Model>
         }
     }
 
-    private static Vector3 ToVector(aiVector3D v) => new(v.x, v.y, v.z);
+    private static Vector3 ToVector(aiVector3D vector) => new(vector.x, vector.y, vector.z);
 }

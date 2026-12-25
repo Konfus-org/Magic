@@ -68,7 +68,7 @@ internal sealed class Cli
         // First the commands that the gems added, this one's too, so that the line can name them.
         while (_added.TryTake(out Command? command))
         {
-            Register(command);
+            AddCommand(command);
         }
 
         if (!_terminal.Lines.TryRead(out string? line))
@@ -126,11 +126,9 @@ internal sealed class Cli
         }
     }
 
-    // command in its words: a space ends a word, and a pair of quotes holds one together and goes
-    // with it, as a shell does.
-    // A word in single quotes keeps its double quotes, so a value in JSON comes through whole:
-    // set sun.scriptcontainer '[{"id":100421}]'. A pair of quotes alone is an empty word, and a doubled quote
-    // inside a quoted word is one quote of the word: set player.name 'it''s'.
+    // Quotes hold a word together as in a shell, and single quotes keep double ones, so that a value in JSON comes
+    // through whole: set sun.scriptcontainer '[{"id":100421}]'. A doubled quote inside a quoted word is one quote of
+    // the word: set player.name 'it''s'.
     private static string[] SplitWords(string command)
     {
         List<string> words = [];
@@ -139,6 +137,10 @@ internal sealed class Cli
         for (int i = 0; i < command.Length; i++)
         {
             char letter = command[i];
+            bool endsWord = quote == default && char.IsWhiteSpace(letter);
+            if (endsWord && word is null)
+                continue;
+
             if (letter == quote && i + 1 < command.Length && command[i + 1] == quote)
             {
                 // The second quote of the pair is the letter, so the word goes on past it.
@@ -153,11 +155,9 @@ internal sealed class Cli
                 quote = letter;
                 word ??= new();
             }
-            else if (quote == default && char.IsWhiteSpace(letter))
+            else if (endsWord && word is not null)
             {
-                if (word is not null)
-                    words.Add(word.ToString());
-
+                words.Add(word.ToString());
                 word = null;
             }
             else
@@ -185,7 +185,7 @@ internal sealed class Cli
 
     // Puts command in the CLI: a CliQuery under query, and each other command at the top. A query prints its answer,
     // or writes it to the file that --out names.
-    private void Register(Command command)
+    private void AddCommand(Command command)
     {
         if (command is not CliQuery query)
         {

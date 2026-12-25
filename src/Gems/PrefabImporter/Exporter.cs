@@ -48,6 +48,18 @@ internal sealed class Exporter(Assets assets) : IAssetExporter<Prefab>
         return Result.Success<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(file.ToString()));
     }
 
+    private static JsonArray WriteTags(Tags tags)
+    {
+        JsonArray names = [];
+        foreach (Tag tag in tags)
+        {
+            if (tag.GetName() is { } name)
+                names.Add(name);
+        }
+
+        return names;
+    }
+
     // The entity of a file that part is read from: its name, the prefab that it places, its tags,
     // its components and the entities under it.
     private async Task<Result<JsonObject>> WritePartAsync(
@@ -77,14 +89,7 @@ internal sealed class Exporter(Assets assets) : IAssetExporter<Prefab>
         {
             if (component is Tags tags)
             {
-                JsonArray names = [];
-                foreach (Tag tag in tags)
-                {
-                    if (tag.GetName() is { } name)
-                        names.Add(name);
-                }
-
-                entity["tags"] = names;
+                entity["tags"] = WriteTags(tags);
 
                 continue;
             }

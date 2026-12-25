@@ -116,10 +116,7 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         );
     }
 
-    // Imports the image in file as a texture, with its mip levels in one array when its
-    // .meta asks.
-    // Each level is half the one above. It calls SDL itself first, so SDL_image binds to the SDL that every gem
-    // shares.
+    // It calls SDL itself first, so that SDL_image binds to the SDL that every gem shares.
     private static Result<Texture> Import(in AssetFile file)
     {
         TextureImport import = file.Import<TextureImport>();
@@ -180,9 +177,8 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         float alphaCutoff = import.AlphaCutoff;
         float coverage = alphaCutoff > 0 && count > 1 ? AlphaTestCoverage(surface, alphaCutoff) : 0;
 
-        // Each level is scaled from the one above. An uncompressed level is copied at once. The surfaces of a
-        // compressed chain stay until all its blocks are encoded, so that one loop can encode them all. A surface SDL
-        // made by converting or scaling needs no lock to be read.
+        // The surfaces of a compressed chain stay until all its blocks are encoded, so that one loop can encode them
+        // all. A surface that SDL made by a conversion or a scale needs no lock to be read.
         ImmutableArray<TextureLevel> levels = table.MoveToImmutable();
         byte[] pixels = GC.AllocateUninitializedArray<byte>(total);
         SDL_Surface*[] surfaces = new SDL_Surface*[count];
@@ -196,12 +192,13 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                 if (surfaces[i] == null)
                 {
                     DestroyAll(surfaces);
+
                     return Result.Failure($"{file.Path} did not scale to mip {i}: {Sdl.Error}");
                 }
-
-                if (alphaCutoff > 0)
-                    ScaleAlphaToCoverage(surfaces[i], coverage, alphaCutoff);
             }
+
+            if (i > 0 && alphaCutoff > 0)
+                ScaleAlphaToCoverage(surfaces[i], coverage, alphaCutoff);
 
             if (isCompressed)
                 continue;
@@ -253,7 +250,9 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         // The rows of block of each level, counted from the first level's.
         int[] firstRows = new int[levels.Length + 1];
         for (int i = 0; i < levels.Length; i++)
+        {
             firstRows[i + 1] = firstRows[i] + GetBlocks(levels[i].Height);
+        }
 
         fixed (byte* output = pixels)
         {
@@ -265,7 +264,9 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                 {
                     int i = 0;
                     while (index >= firstRows[i + 1])
+                    {
                         i++;
+                    }
 
                     TextureLevel level = levels[i];
                     byte* source = (byte*)surfaces[i]->pixels;
@@ -300,9 +301,9 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
     }
 
-    // The part of an RGBA8 level whose alpha, times alphaScale, is over
-    // alphaRef, from 4 x 4 points between each 2 x 2 texels, which the GPU blends: NVIDIA Texture
-    // Tools' FloatImage::alphaTestCoverage.
+    // The part of an RGBA8 level whose alpha, times alphaScale, is over alphaRef, from 4 x 4 points between each 2 x 2
+    // texels, which the GPU blends: FloatImage::alphaTestCoverage of NVIDIA Texture Tools
+    // (https://github.com/castano/nvidia-texture-tools, commit adce1a00da096570f0c396fc038809979ec281d5).
     // A level one texel wide or high has no texels to blend, so its texels are counted, as the source's other branch
     // does.
     private static float AlphaTestCoverage(SDL_Surface* surface, float alphaRef, float alphaScale = 1)
@@ -361,8 +362,8 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
     }
 
     // Scales the alpha of an RGBA8 level so that AlphaTestCoverage is as near as it gets to
-    // desiredCoverage, by a binary search of 10 steps over a scale from 0 to 4: NVIDIA Texture
-    // Tools' FloatImage::scaleAlphaToCoverage.
+    // desiredCoverage, by a binary search of 10 steps over a scale from 0 to 4: FloatImage::scaleAlphaToCoverage of
+    // NVIDIA Texture Tools, at the same commit as AlphaTestCoverage.
     private static void ScaleAlphaToCoverage(SDL_Surface* surface, float desiredCoverage, float alphaRef)
     {
         float minAlphaScale = 0.0f;

@@ -93,7 +93,9 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
     private static IOperation? Unwrap(IOperation? operation)
     {
         while (operation is IConversionOperation conversion)
+        {
             operation = conversion.Operand;
+        }
 
         return operation;
     }
@@ -155,7 +157,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
 
         public void OnAssignment(IAssignmentOperation assignment)
         {
-            if (OwnField(Unwrap(assignment.Target)) is ISymbol field)
+            if (FindOwnField(Unwrap(assignment.Target)) is ISymbol field)
                 OnValue(field, assignment.Value);
         }
 
@@ -163,7 +165,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
         {
             foreach (ISymbol field in initializer.InitializedFields)
             {
-                if (OwnMember(field) is ISymbol own)
+                if (FindOwnMember(field) is ISymbol own)
                     OnValue(own, initializer.Value);
             }
         }
@@ -172,7 +174,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
         {
             foreach (ISymbol property in initializer.InitializedProperties)
             {
-                if (OwnMember(property) is ISymbol own)
+                if (FindOwnMember(property) is ISymbol own)
                     OnValue(own, initializer.Value);
             }
         }
@@ -189,10 +191,11 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
                 if (argument is IDelegateCreationOperation { Target: IMethodReferenceOperation reference })
                 {
                     OnTrackedMethod(reference);
+
                     return;
                 }
 
-                if (OwnField(argument) is ISymbol trackedField)
+                if (FindOwnField(argument) is ISymbol trackedField)
                 {
                     lock (_gate)
                         _tracked.Add(trackedField);
@@ -201,8 +204,11 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
-            bool inTrackCallback = InTrackCallback(invocation);
-            if (method.Name is "Dispose" or "DisposeAsync" && OwnField(DisposedValue(invocation)) is ISymbol field)
+            bool inTrackCallback = IsInTrackCallback(invocation);
+            if (
+                method.Name is "Dispose" or "DisposeAsync"
+                && FindOwnField(FindDisposedValue(invocation)) is ISymbol field
+            )
             {
                 lock (_gate)
                 {
@@ -246,8 +252,10 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
 
                     foreach (ISymbol callee in callees)
                     {
-                        if (reached.Add(callee))
-                            pending.Push(callee);
+                        if (!reached.Add(callee))
+                            continue;
+
+                        pending.Push(callee);
                     }
                 }
 
@@ -268,7 +276,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
                             Rule,
                             owned.Locations.FirstOrDefault(),
                             owned.Name,
-                            MemberType(owned).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                            GetMemberType(owned).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
                             _isMagicDisposable ? TrackHint : DisposeHint
                         )
                     );
@@ -276,7 +284,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             }
         }
 
-        private static ITypeSymbol MemberType(ISymbol member) =>
+        private static ITypeSymbol GetMemberType(ISymbol member) =>
             member is IPropertySymbol property ? property.Type : ((IFieldSymbol)member).Type;
 
         private static bool IsDisposeMethod(IMethodSymbol method) =>
@@ -327,22 +335,25 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             IMethodSymbol method = reference.Method;
             lock (_gate)
             {
-                if (method.Name is "Dispose" or "DisposeAsync" && OwnField(Unwrap(reference.Instance)) is ISymbol field)
+                if (
+                    method.Name is "Dispose" or "DisposeAsync"
+                    && FindOwnField(Unwrap(reference.Instance)) is ISymbol field
+                )
                     _tracked.Add(field);
                 else if (SymbolEqualityComparer.Default.Equals(method.ContainingType?.OriginalDefinition, type))
                     _trackCallbackCalls.Add(method.OriginalDefinition);
             }
         }
 
-        private ISymbol? OwnField(IOperation? operation) =>
+        private ISymbol? FindOwnField(IOperation? operation) =>
             operation switch
             {
-                IFieldReferenceOperation reference => OwnMember(reference.Field),
-                IPropertyReferenceOperation reference => OwnMember(reference.Property),
+                IFieldReferenceOperation reference => FindOwnMember(reference.Field),
+                IPropertyReferenceOperation reference => FindOwnMember(reference.Property),
                 _ => null,
             };
 
-        private ISymbol? OwnMember(ISymbol member)
+        private ISymbol? FindOwnMember(ISymbol member)
         {
             ITypeSymbol? memberType = member switch
             {
@@ -365,7 +376,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             && types.MagicDisposable is not null
             && SymbolEqualityComparer.Default.Equals(method.ContainingType?.OriginalDefinition, types.MagicDisposable);
 
-        private bool InTrackCallback(IOperation operation)
+        private bool IsInTrackCallback(IOperation operation)
         {
             for (IOperation? current = operation.Parent; current is not null; current = current.Parent)
             {
@@ -374,13 +385,17 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
 
                 IOperation? outer = current.Parent;
                 while (outer is IDelegateCreationOperation or IConversionOperation)
+                {
                     outer = outer.Parent;
+                }
 
                 if (
                     outer is IArgumentOperation { Parent: IInvocationOperation invocation }
                     && IsTrack(invocation.TargetMethod)
                 )
+                {
                     return true;
+                }
             }
 
             return false;
@@ -388,14 +403,16 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
 
         // Gets the value that a Dispose call disposes: the instance, through ?. and
         // Interlocked.Exchange(ref field, ...).
-        private IOperation? DisposedValue(IInvocationOperation invocation)
+        private IOperation? FindDisposedValue(IInvocationOperation invocation)
         {
             IOperation? instance = Unwrap(invocation.Instance);
             if (instance is IConditionalAccessInstanceOperation)
             {
                 IOperation? current = instance.Parent;
                 while (current is not null and not IConditionalAccessOperation)
+                {
                     current = current.Parent;
+                }
 
                 instance = Unwrap((current as IConditionalAccessOperation)?.Operation);
             }

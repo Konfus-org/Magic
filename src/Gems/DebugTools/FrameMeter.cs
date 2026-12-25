@@ -51,7 +51,9 @@ internal sealed class FrameMeter : Disposable
                 || instrument.Name.EndsWith(ProcessMemory, StringComparison.Ordinal)
                 || instrument.Name.EndsWith(GpuMemory, StringComparison.Ordinal)
             )
+            {
                 listener.EnableMeasurementEvents(instrument);
+            }
         };
         _listener.SetMeasurementEventCallback<double>(
             (instrument, seconds, _, _) =>

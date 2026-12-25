@@ -11,7 +11,8 @@ internal static class Program
     private static int Main(string[] commandLine)
     {
         // An exception nothing caught, on any thread, crashes, leaving a crash file.
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Assert.Now($"Unhandled exception: {e.ExceptionObject}");
+        AppDomain.CurrentDomain.UnhandledException += (_, crash) =>
+            Assert.Now($"Unhandled exception: {crash.ExceptionObject}");
 
         using IDisposable loadRecording = MetricsLog.RecordLoads();
 
@@ -42,9 +43,8 @@ internal static class Program
         }
     }
 
-    // The exit code of the process, or null while the app has a project to run.
-    // It is 2 at the first error under --fail-on-error. With no project, a job such as new is done, or the project
-    // did not open: 1 if an error was logged, else 0. After an exit, it is 0.
+    // The exit code of the process, or null while the app has a project to run. With no project, a job such as new is
+    // done, or the project did not open.
     private static int? GetExitCode(App app)
     {
         if (Log.HasFatalError)

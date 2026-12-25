@@ -69,9 +69,11 @@ internal static class Config
             return Result.Failure(string.Join("; ", parsed.Errors.Select(error => error.Message)));
 
         if (parsed.Action == root.Action)
+        {
             return Result.Failure(
                 "it has no command; open a project with 'Magic open <project>', or see 'Magic --help'."
             );
+        }
 
         _ = parsed.Invoke();
 

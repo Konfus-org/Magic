@@ -127,8 +127,14 @@ internal static class EntityPaths
         ReadOnlySpan<string> values
     )
     {
-        if (FindEntries(type) is { } entries)
+        // The entries of a dictionary of values by text keys: a path names them by their keys.
+        if (
+            Json.FindContract(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } entries }
+            && entries.KeyType == typeof(string)
+        )
+        {
             return WriteEntry(owner, entries, members, values);
+        }
 
         if (FindMember(type, members[0]) is not { } member)
             return Result.Failure($"{type.Name} has no {members[0]}.");
@@ -173,19 +179,8 @@ internal static class EntityPaths
         return index < 0 ? null : members[index];
     }
 
-    // The contract of the dictionary of values by text keys that type is, whose entries a path
-    // names by their keys; null when it is none.
-    private static JsonTypeInfo? FindEntries(Type type) =>
-        Json.FindContract(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } contract }
-        && contract.KeyType == typeof(string)
-            ? contract
-            : null;
-
-    // Writes values at the entry of owner, a dictionary of
-    // entries, that the first of members names by its key.
-    // The key is as the asset's file writes it, letter for letter, and a key the dictionary has not is added. An
-    // entry is written whole, as a param of a material is a value that nothing changes in its place, so a path that
-    // names members under an entry is an error.
+    // The key is as the asset's file writes it, letter for letter, and a key that the dictionary does not have is
+    // added. An entry is written whole, because nothing changes a value such as a param of a material in its place.
     private static Result WriteEntry(
         object owner,
         JsonTypeInfo entries,
@@ -252,8 +247,10 @@ internal static class EntityPaths
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
-                if (chunk.First[i].Has(tag))
-                    found.Add(chunk.Entities[i]);
+                if (!chunk.First[i].Has(tag))
+                    continue;
+
+                found.Add(chunk.Entities[i]);
             }
         }
 
@@ -267,8 +264,10 @@ internal static class EntityPaths
         {
             foreach (Entity entity in chunk.Entities)
             {
-                if (entity.Id == id)
-                    return [entity];
+                if (entity.Id != id)
+                    continue;
+
+                return [entity];
             }
         }
 
