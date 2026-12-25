@@ -24,6 +24,6 @@ public static class TestGpu
             },
             null,
             null,
-            new RenderState(ProcessLog.One)
+            new RenderState(new Log())
         );
 }

@@ -1,7 +1,7 @@
 using Magic.Threading;
 using Magic.Utils;
 using Xunit;
-using ProcessLog = Magic.Debugging.ProcessLog;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Threading;
 
@@ -16,7 +16,7 @@ public sealed class ThreadsTests
     [Fact]
     public void EnterOfTheCurrentThreadDoesNotWait()
     {
-        Threads threads = new(ProcessLog.One);
+        Threads threads = new(new Log());
 
         ThreadEntry entry = threads.Enter(EngineThread.Game);
 
@@ -26,7 +26,7 @@ public sealed class ThreadsTests
     [Fact]
     public void EnterNextWaitsAlsoOnTheCurrentThread()
     {
-        Threads threads = new(ProcessLog.One);
+        Threads threads = new(new Log());
 
         ThreadEntry entry = threads.EnterNext(EngineThread.Game);
 
@@ -36,7 +36,7 @@ public sealed class ThreadsTests
     [Fact]
     public void WhatIsPostedRunsWhenTheThreadPumps()
     {
-        Threads threads = new(ProcessLog.One);
+        Threads threads = new(new Log());
         int ran = 0;
         threads.Post(EngineThread.Game, () => ran++);
 
@@ -48,7 +48,7 @@ public sealed class ThreadsTests
     [Fact]
     public void WhatIsPostedToAThreadDoesNotRunInThePumpOfAnother()
     {
-        Threads threads = new(ProcessLog.One);
+        Threads threads = new(new Log());
         int ran = 0;
         threads.Post(EngineThread.Render, () => ran++);
 
@@ -60,7 +60,7 @@ public sealed class ThreadsTests
     [Fact]
     public void WorkThatThrowsDoesNotStopTheWorkAfterIt()
     {
-        Threads threads = new(ProcessLog.One);
+        Threads threads = new(new Log());
         int ran = 0;
         threads.Post(EngineThread.Game, () => throw new InvalidOperationException("The work fails."));
         threads.Post(EngineThread.Game, () => ran++);
@@ -73,7 +73,7 @@ public sealed class ThreadsTests
     [Fact]
     public void WhatAPumpPostsForTheNextPumpDoesNotRunInThatPump()
     {
-        Threads threads = new(ProcessLog.One);
+        Threads threads = new(new Log());
         int ran = 0;
         threads.PostNext(EngineThread.Game, () => threads.PostNext(EngineThread.Game, () => ran++));
 
@@ -85,7 +85,7 @@ public sealed class ThreadsTests
     [Fact]
     public void AStartedThreadIsNotTheThreadThatStartedIt()
     {
-        Threads threads = new(ProcessLog.One);
+        Threads threads = new(new Log());
 
         using Subscription started = threads.Start(
             EngineThread.Game,
@@ -104,7 +104,7 @@ public sealed class ThreadsTests
     [Fact]
     public void TheThreadThatEndsAStartedThreadTakesItsPlace()
     {
-        Threads threads = new(ProcessLog.One);
+        Threads threads = new(new Log());
         Subscription started = threads.Start(
             EngineThread.Game,
             () =>

@@ -13,7 +13,7 @@ using Magic.Media;
 using Magic.Testing;
 using Magic.Threading;
 using Xunit;
-using ProcessLog = Magic.Debugging.ProcessLog;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Graphics.Gpu;
 
@@ -199,8 +199,9 @@ public sealed class GpuMaterialsTests
     // The materials of the assets of the run, over the GPU in memory and a compiler that reflects one struct.
     private static GpuMaterials Create(TestRun run, FakeGraphicsApi api)
     {
-        RenderGraph graph = new(new RenderState(ProcessLog.One), ProcessLog.One);
-        Resources resources = new(api, run.Get<Threads>(), graph, ProcessLog.One);
+        Log log = run.Get<Log>();
+        RenderGraph graph = new(new RenderState(log), log);
+        Resources resources = new(api, run.Get<Threads>(), graph, log);
         Assets assets = run.Get<Assets>();
 
         return new GpuMaterials(
@@ -208,9 +209,9 @@ public sealed class GpuMaterialsTests
             resources,
             graph,
             new FakeShaderCompiler(),
-            new GpuTextures(assets, resources, new TextureSettings(ProcessLog.One), ProcessLog.One),
-            new GpuFailures(resources, ProcessLog.One),
-            ProcessLog.One
+            new GpuTextures(assets, resources, new TextureSettings(log), log),
+            new GpuFailures(resources, log),
+            log
         );
     }
 

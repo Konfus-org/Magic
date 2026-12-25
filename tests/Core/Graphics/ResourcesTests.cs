@@ -6,7 +6,7 @@ using Magic.Testing;
 using Magic.Threading;
 using Magic.Utils;
 using Xunit;
-using ProcessLog = Magic.Debugging.ProcessLog;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Graphics;
 
@@ -217,13 +217,12 @@ public sealed class ResourcesTests
     }
 
     // The resources of a run whose one thread is each engine thread, as in the tests of a gem.
-    private static Resources Create(FakeGraphicsApi api) =>
-        new(
-            api,
-            new Threads(ProcessLog.One),
-            new RenderGraph(new RenderState(ProcessLog.One), ProcessLog.One),
-            ProcessLog.One
-        );
+    private static Resources Create(FakeGraphicsApi api)
+    {
+        Log log = new();
+
+        return new(api, new Threads(log), new RenderGraph(new RenderState(log), log), log);
+    }
 
     // The commands of a frame with one pass, which writes the texture.
     private static GpuCommands Write(GpuTexture texture)

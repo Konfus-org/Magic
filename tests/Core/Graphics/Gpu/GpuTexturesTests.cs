@@ -7,7 +7,7 @@ using Magic.Media;
 using Magic.Testing;
 using Magic.Threading;
 using Xunit;
-using ProcessLog = Magic.Debugging.ProcessLog;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Graphics.Gpu;
 
@@ -125,18 +125,17 @@ public sealed class GpuTexturesTests
         );
 
     // The textures of the assets of the run, over the GPU in memory.
-    private static GpuTextures Create(TestRun run, FakeGraphicsApi api) =>
-        new(
+    private static GpuTextures Create(TestRun run, FakeGraphicsApi api)
+    {
+        Log log = run.Get<Log>();
+
+        return new(
             run.Get<Assets>(),
-            new Resources(
-                api,
-                run.Get<Threads>(),
-                new RenderGraph(new RenderState(ProcessLog.One), ProcessLog.One),
-                ProcessLog.One
-            ),
-            new TextureSettings(ProcessLog.One),
-            ProcessLog.One
+            new Resources(api, run.Get<Threads>(), new RenderGraph(new RenderState(log), log), log),
+            new TextureSettings(log),
+            log
         );
+    }
 
     private static MaterialParam CreateParam(ulong texture) => new() { Texture = new AssetHandle<Texture>(texture) };
 

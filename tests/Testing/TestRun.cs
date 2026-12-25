@@ -60,7 +60,8 @@ public sealed class TestRun : Disposable
             Write(asset.Name, asset.Id, asset.Type, string.Empty);
         }
 
-        _app = new App(ProcessLog.One)
+        Log log = new();
+        _app = new App(log)
         {
             Project = new Project
             {
@@ -73,9 +74,9 @@ public sealed class TestRun : Disposable
 
         // A new project ends the run that was. The next run starts here, as the host starts it.
         _app.Start();
-        Services.Add(ProcessLog.One);
+        Services.Add(log);
         Services.Add(_app);
-        Services.Add(new Settings(_app, Files, JsonDialect.CreateCore(), ProcessLog.One));
+        Services.Add(new Settings(_app, Files, JsonDialect.CreateCore(), log));
         Services.Add<IFileSystem>(Files);
         Services.Add<TimeProvider>(Time);
         List<RegisteredGem> registered = [];

@@ -1,6 +1,6 @@
 using Magic.Projects;
 using Xunit;
-using ProcessLog = Magic.Debugging.ProcessLog;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests;
 
@@ -15,7 +15,7 @@ public sealed class AppTests
     [Fact]
     public void ExitEndsTheRun()
     {
-        using App app = new(ProcessLog.One);
+        using App app = new(new Log());
 
         app.Exit();
 
@@ -25,7 +25,7 @@ public sealed class AppTests
     [Fact]
     public void RestartEndsTheRun()
     {
-        using App app = new(ProcessLog.One);
+        using App app = new(new Log());
 
         app.Restart();
 
@@ -35,7 +35,7 @@ public sealed class AppTests
     [Fact]
     public void RestartDoesNotEndTheProcess()
     {
-        using App app = new(ProcessLog.One);
+        using App app = new(new Log());
 
         app.Restart();
 
@@ -45,7 +45,7 @@ public sealed class AppTests
     [Fact]
     public void TheRunAfterARestartHasANewLifetime()
     {
-        using App app = new(ProcessLog.One);
+        using App app = new(new Log());
         app.Restart();
 
         app.Start();
@@ -56,7 +56,7 @@ public sealed class AppTests
     [Fact]
     public void TheRunAfterAnExitIsEnded()
     {
-        using App app = new(ProcessLog.One);
+        using App app = new(new Log());
         app.Exit();
 
         app.Start();
@@ -67,7 +67,7 @@ public sealed class AppTests
     [Fact]
     public void ANewProjectEndsTheRun()
     {
-        using App app = new(ProcessLog.One);
+        using App app = new(new Log());
 
         app.Project = CreateProject("First.magic");
 
@@ -77,7 +77,7 @@ public sealed class AppTests
     [Fact]
     public void TheSameProjectFileDoesNotEndTheRun()
     {
-        using App app = new(ProcessLog.One) { Project = CreateProject("First.magic") };
+        using App app = new(new Log()) { Project = CreateProject("First.magic") };
         app.Start();
 
         app.Project = CreateProject("First.magic");
@@ -88,7 +88,7 @@ public sealed class AppTests
     [Fact]
     public void ANewModeEndsTheRun()
     {
-        using App app = new(ProcessLog.One);
+        using App app = new(new Log());
 
         app.IsHeadless = true;
 
@@ -98,7 +98,7 @@ public sealed class AppTests
     [Fact]
     public void TheNameIsTheNameOfTheProjectWhenNoneIsGiven()
     {
-        using App app = new(ProcessLog.One);
+        using App app = new(new Log());
 
         app.Project = CreateProject("First.magic");
 
@@ -108,7 +108,7 @@ public sealed class AppTests
     [Fact]
     public void AGivenNameTakesThePlaceOfTheNameOfTheProject()
     {
-        using App app = new(ProcessLog.One) { Project = CreateProject("First.magic") };
+        using App app = new(new Log()) { Project = CreateProject("First.magic") };
 
         app.Name = "my run";
 
@@ -118,7 +118,7 @@ public sealed class AppTests
     [Fact]
     public void ExitWaitsForWorkThatMustFinish()
     {
-        using App app = new(ProcessLog.One);
+        using App app = new(new Log());
         using MustFinish save = new(app, "the save", TimeSpan.FromHours(1));
 
         app.Exit();
@@ -129,7 +129,7 @@ public sealed class AppTests
     [Fact]
     public void ExitGoesOnWhenTheWorkThatMustFinishEnds()
     {
-        using App app = new(ProcessLog.One);
+        using App app = new(new Log());
         MustFinish save = new(app, "the save", TimeSpan.FromHours(1));
         app.Exit();
 
