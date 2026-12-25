@@ -151,7 +151,7 @@ internal sealed class Renderer
         // are Magic's own.
         if (_capturing is null && FindOldCube(sun, instances) is { } old)
         {
-            old.CaptureCentre = old.Position;
+            old.CaptureCenter = old.Position;
             old.CaptureSun = sun;
             old.CaptureInstances = instances;
             old.NextFace = 0;
@@ -165,7 +165,7 @@ internal sealed class Renderer
 
         // A face's texels lie in the directions of sample_cube_dir in DeferredRendering/CubeFaces.slang.
         _capture[0] = new CaptureView(
-            capturing.CaptureCentre,
+            capturing.CaptureCenter,
             Quaternion.CreateFromRotationMatrix(CubeFaces.GetRotation(capturing.NextFace)),
             FaceFieldOfView,
             new Size(pictureSize, pictureSize),
@@ -279,7 +279,7 @@ internal sealed class Renderer
                 continue;
 
             if (isFiltered)
-                cube.ShadedCentre = cube.CaptureCentre;
+                cube.ShadedCenter = cube.CaptureCenter;
 
             cube.IsNew = false;
             cube.IsLit = true;
@@ -288,7 +288,7 @@ internal sealed class Renderer
 
             rows[count] = new GpuReflectionProbe
             {
-                Center = cube.ShadedCentre,
+                Center = cube.ShadedCenter,
                 Environment = filtered.Constants.Id,
                 Rotation = probe.Rotation,
                 HalfSize = probe.Probe.Size / 2,
@@ -328,7 +328,7 @@ internal sealed class Renderer
     private static bool IsOld(ProbeCube cube, Sun? sun, (int Count, uint Version) instances)
     {
         // The places are copies of the same value, so a probe that did not move has its capture centre exactly.
-        if (!cube.HasCube || cube.Position != cube.CaptureCentre)
+        if (!cube.HasCube || cube.Position != cube.CaptureCenter)
             return true;
 
         // A cube that was drawn while the world loaded shows a world without its instances.
@@ -494,13 +494,13 @@ internal sealed class Renderer
         public EnvironmentFilter Filter { get; } = filter;
 
         // The centre of the cube whose light the shading reads.
-        public Vector3 ShadedCentre { get; set; }
+        public Vector3 ShadedCenter { get; set; }
 
         // Where the probe is.
         public Vector3 Position { get; set; }
 
         // Where the probe was when its cube started to be drawn: the point that all its faces are drawn from.
-        public Vector3 CaptureCentre { get; set; }
+        public Vector3 CaptureCenter { get; set; }
 
         // The sun when the cube started to be drawn, or none.
         public Sun? CaptureSun { get; set; }
