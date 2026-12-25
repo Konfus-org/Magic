@@ -119,8 +119,7 @@ public void ApplyFailure(GpuView view, WorldConstants world, GpuInstance instanc
     uint columns = period;
     if (clip.w > near)
     {
-        float2 ndc = clip.xy / clip.w;
-        anchor = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * view.viewport.zw;
+        anchor = ndc_to_uv(clip.xy / clip.w) * view.viewport.zw;
         float3 center = mul(float4(mesh.aabb_center, 1.0), instance.world_from_local);
         float scale = max(length(instance.world_from_local[0]), max(length(instance.world_from_local[1]), length(instance.world_from_local[2])));
         float distance = max(length(center - view.world_position), near);

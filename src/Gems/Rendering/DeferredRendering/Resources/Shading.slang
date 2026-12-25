@@ -7,6 +7,7 @@
 // - The roughness of a surface grows by the geometric specular anti-aliasing of Filament (SpecularAntiAliasing.slang).
 module "DeferredRendering/Shading";
 import Magic.Core.Heap;
+import Magic.Core.Math;
 import Magic.Core.Pass;
 import Magic.Material.IMaterial;
 import Magic.Surface.MaterialSurface;
@@ -50,7 +51,7 @@ public MaterialSurface EvaluateMaterial<TMaterial : IMaterial>(GpuView view, Wor
     // Filament's getRoughnessPixelParams with GEOMETRIC_SPECULAR_AA: the roughness grows where the geometric normal
     // turns fast across the pixel.
     surface.material.perceptual_roughness = normal_filtering(
-        compute_kernel_roughness(normalize(in.world_normal), float2(view.render_scale)),
+        compute_kernel_roughness(NormalizeSafe(in.world_normal, float3(0.0, 1.0, 0.0)), float2(view.render_scale)),
         surface.material.perceptual_roughness);
     return surface;
 }

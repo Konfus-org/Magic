@@ -91,8 +91,7 @@ public BakeVaryings BakeImpostorVertex(uint vertex_index : SV_VulkanVertexID)
 
     BakeVaryings out;
     // Magic's clip space has y up, and the atlas's rows go down.
-    out.position =
-        float4(atlas_uv.x * 2.0 - 1.0, 1.0 - atlas_uv.y * 2.0, 0.5 + dot(from_pivot, z) / (2.0 * radius), 1.0);
+    out.position = float4(uv_to_ndc(atlas_uv), 0.5 + dot(from_pivot, z) / (2.0 * radius), 1.0);
     out.local_position = vertex.position;
     out.local_normal = vertex.normal;
     out.occlusion = vertex.occlusion;

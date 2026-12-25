@@ -237,8 +237,13 @@ float get_coarse_share(float ratio)
 // light's view ends at its range.
 bool view_frustum_intersects_obb(float4 frustum[6], float4x3 world_from_local, float4 aabb_center, float3 aabb_half_extents, int plane_count)
 {
-    for (int i = 0; i < plane_count; i += 1)
+    // Unrolled, so each index into the planes, which the shader holds by value, is a constant.
+    [unroll]
+    for (int i = 0; i < 6; i += 1)
     {
+        if (i >= plane_count)
+            break;
+
         // Calculate relative radius of the sphere associated with this plane.
         float4 plane_normal = frustum[i];
         float relative_radius = dot(
