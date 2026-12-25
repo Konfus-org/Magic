@@ -37,38 +37,13 @@ internal sealed class Renderer
     // The layers that hold each a pixel of each 2 by 2 pixels.
     private const int LayerCount = 4;
 
-    // The settings are FFX_CACAO_DEFAULT_SETTINGS of sdk/include/FidelityFX/host/ffx_cacao.h, at the commit of the
-    // port. ffxCacaoUpdateConstants turns them into the constants.
-
-    // The metres of the sphere around a point in which a surface occludes its ambient light.
-    private const float Radius = 1.2f;
-
-    // The strength of the occlusion, as the host multiplies it: shadowMultiplier, 1, times 4.3.
-    private const float ShadowStrength = 1 * 4.3f;
-
-    // The power that the visibility is raised to before the blur.
-    private const float ShadowPower = 1.5f;
-
-    // The most occlusion, before ShadowPower.
-    private const float ShadowClamp = 0.98f;
-
-    // Limits the occlusion of a surface by itself.
-    private const float HorizonAngleThreshold = 0.06f;
-
-    // The metres from the camera at which the occlusion starts to fade out.
-    private const float FadeOutFrom = 50;
-
-    // The metres from the camera at which no occlusion is left.
-    private const float FadeOutTo = 300;
-
-    // How well the blur keeps to the edges, from 0 to 1.
-    private const float Sharpness = 0.98f;
-
-    // The strength of the occlusion by the pixels side by side.
-    private const float DetailShadowStrength = 0.5f;
+    // What the host multiplies shadowMultiplier by in ffxCacaoUpdateConstants.
+    private const float StrengthScale = 4.3f;
 
     // blurPassCount: how many times the one dispatch of the blur blurs, as EdgeSensitiveBlur2.
     private const int BlurPassCount = 2;
+
+    private readonly AmbientOcclusionSettings _settings;
 
     private readonly ShaderEntry _prepareDepths;
 
@@ -80,8 +55,9 @@ internal sealed class Renderer
 
     private readonly ShaderEntry _surfaces;
 
-    internal Renderer(Assets assets)
+    internal Renderer(AmbientOcclusionSettings settings, Assets assets)
     {
+        _settings = settings;
         _prepareDepths = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "PrepareDownsampledDepthsAndMips");
         _generate = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "GenerateQ2");
         _blur = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "EdgeSensitiveBlur2");
@@ -151,7 +127,7 @@ internal sealed class Renderer
                 GpuFormat.R8Unorm
             )
         );
-        CacaoConstants row = CreateConstants(view.Matrices.ClipFromView) with
+        CacaoConstants row = CreateConstants(_settings, view.Matrices.ClipFromView) with
         {
             ViewWidth = (uint)view.Size.Width,
             ViewHeight = (uint)view.Size.Height,
@@ -241,35 +217,39 @@ internal sealed class Renderer
     // ffxCacaoUpdateConstants in ffx_cacao.cpp, without the sizes and the resources.
     // Magic's projection is reversed with no far plane, so the depth unpacks to near / depth: the first
     // constant is -near and the second 0. Its view space is CACAO's, so the rest applies as it is.
-    private static CacaoConstants CreateConstants(in Matrix4x4 proj)
+    private static CacaoConstants CreateConstants(AmbientOcclusionSettings settings, in Matrix4x4 proj)
     {
+        // Read one time each, as a setting can change during the frame.
+        float radius = settings.Radius;
+        float fadeOutFrom = settings.FadeOutFrom;
+        float fadeOutTo = settings.FadeOutTo;
         float tanHalfFovY = 1 / proj.M22;
         float tanHalfFovX = 1 / proj.M11;
 
         // 1.2 seems to be around the best trade off - 1.0 means on-screen radius will stop/slow growing when the
         // camera is at 1.0 distance, so, depending on FOV, basically filling up most of the screen
-        float effectSamplingRadiusNearLimit = Radius * 1.2f / tanHalfFovY; // to keep the effect same regardless of FOV
+        float effectSamplingRadiusNearLimit = radius * 1.2f / tanHalfFovY; // to keep the effect same regardless of FOV
 
         return new CacaoConstants
         {
             DepthUnpackConsts = new Vector2(-proj.M43, proj.M33),
             NdcToViewMul = new Vector2(tanHalfFovX * 2, tanHalfFovY * -2),
             NdcToViewAdd = new Vector2(tanHalfFovX * -1, tanHalfFovY * 1),
-            EffectRadius = Radius,
-            EffectShadowStrength = ShadowStrength,
-            EffectShadowPow = ShadowPower,
-            EffectShadowClamp = ShadowClamp,
-            EffectFadeOutMul = -1 / (FadeOutTo - FadeOutFrom),
-            EffectFadeOutAdd = (FadeOutFrom / (FadeOutTo - FadeOutFrom)) + 1,
-            EffectHorizonAngleThreshold = HorizonAngleThreshold,
+            EffectRadius = radius,
+            EffectShadowStrength = settings.Strength * StrengthScale,
+            EffectShadowPow = settings.Power,
+            EffectShadowClamp = settings.MaxOcclusion,
+            EffectFadeOutMul = -1 / (fadeOutTo - fadeOutFrom),
+            EffectFadeOutAdd = (fadeOutFrom / (fadeOutTo - fadeOutFrom)) + 1,
+            EffectHorizonAngleThreshold = settings.HorizonAngleThreshold,
             EffectSamplingRadiusNearLimitRec = 1 / effectSamplingRadiusNearLimit,
 
             // if the depth precision is switched to 32bit float, this can be set to something closer to 1
             // (0.9999 is fine)
             DepthPrecisionOffsetMod = 0.9999f,
-            NegRecEffectRadius = -1 / Radius,
-            InvSharpness = 1 - Sharpness,
-            DetailAOStrength = DetailShadowStrength,
+            NegRecEffectRadius = -1 / radius,
+            InvSharpness = 1 - settings.Sharpness,
+            DetailAOStrength = settings.DetailStrength,
         };
     }
 }
