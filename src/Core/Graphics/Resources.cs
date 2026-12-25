@@ -647,7 +647,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         Add(uploads, _textureUploads);
         foreach (History history in _histories.Values)
         {
-            // The frame that records now may have swapped the two already, so the last frame's is either of them.
+            // The last frame wrote one of the two, and which one depends on where the swap is.
             bool isWritten = IsWrittenInFrameBefore(history.Current) || IsWrittenInFrameBefore(history.Previous);
             histories[history.Description.Name] = new JsonObject { ["hasPrevious"] = isWritten };
         }
