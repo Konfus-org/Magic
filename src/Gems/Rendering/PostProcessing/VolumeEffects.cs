@@ -75,7 +75,7 @@ internal sealed class VolumeEffects
     // The point effect shaders that a view saw too many volumes of, each warned of one time.
     private readonly HashSet<ulong> _warned = [];
 
-    // The point effect shaders whose params are larger than PointParamsBytes, each warned of one time.
+    // The point effect shaders whose params are larger than PointParamsBytes, each logged one time.
     private readonly HashSet<ulong> _tooLarge = [];
 
     // The questions to the compiler for each effect shader: whether it implements IPointEffect, and whether
@@ -132,6 +132,7 @@ internal sealed class VolumeEffects
                 _pointRows.Add(
                     new Row(
                         ViewPointEffects.AmbianceRows,
+                        nameof(Ambiance),
                         order++,
                         volume,
                         default,
@@ -258,7 +259,7 @@ internal sealed class VolumeEffects
             if (dropped > 0 && _warned.Add(row.Shader))
             {
                 Log.Warn(
-                    $"A view sees more than {MaxPointVolumes} volumes of one point effect; "
+                    $"A view sees more than {MaxPointVolumes} volumes of the point effect {row.Name}; "
                         + $"only the {MaxPointVolumes} of the highest priority apply."
                 );
             }
@@ -349,16 +350,16 @@ internal sealed class VolumeEffects
             return;
         }
 
-        Row row = new(shader.Module.Id, order++, volume, effect, isPixel, default);
+        Row row = new(shader.Module.Id, shader.Type, order++, volume, effect, isPixel, default);
         if (!isPoint)
             _cameraRows.Add(row);
         else if (packed.Length <= PointParamsBytes)
             _pointRows.Add(row);
         else if (_tooLarge.Add(row.Shader))
         {
-            Log.Warn(
-                $"A point effect has params of {packed.Length} bytes, more than the {PointParamsBytes} that "
-                    + "the contract allows; it does not apply."
+            Log.Error(
+                $"The point effect {row.Name} has params of {packed.Length} bytes, more than the {PointParamsBytes} "
+                    + "that the contract allows; it does not apply."
             );
         }
     }
@@ -405,10 +406,11 @@ internal sealed class VolumeEffects
     }
 
     // One effect material of one volume, or one Ecs.Components.Ambiance: its shader, or
-    // ViewPointEffects.AmbianceRows for an ambiance, its place in the world's order, its volume, the
-    // material, whether it is a pixel effect, and the values of an ambiance.
+    // ViewPointEffects.AmbianceRows for an ambiance, its name for the log, its place in the world's order, its volume,
+    // the material, whether it is a pixel effect, and the values of an ambiance.
     internal readonly record struct Row(
         ulong Shader,
+        string Name,
         int Order,
         PostVolume Volume,
         MaterialInstance Effect,

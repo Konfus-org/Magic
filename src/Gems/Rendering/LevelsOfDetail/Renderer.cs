@@ -224,7 +224,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
             if (!next.Levels.Ok)
             {
                 string name = _assets.GetPath(next.Model) ?? $"model {next.Model.Id}";
-                Log.Error(
+                Log.Warn(
                     $"The levels of detail of {name} were not made, so it draws at full detail: {next.Levels.Error}"
                 );
 

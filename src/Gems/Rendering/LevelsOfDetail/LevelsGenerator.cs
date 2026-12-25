@@ -316,7 +316,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 
                 if (isJoined && !GetEdges(next.AsSpan(0, made), positionIds, isBorderOnly: false).IsSupersetOf(border))
                 {
-                    Log.Error(
+                    Log.Warn(
                         $"Level {level} of mesh {index} lost an edge of the border that it shares with another mesh, so its chain stops at level {level - 1}."
                     );
 
