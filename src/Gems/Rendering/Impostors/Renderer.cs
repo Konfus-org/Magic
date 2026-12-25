@@ -407,7 +407,7 @@ internal sealed class Renderer
         {
             MeshUse use = uses[mesh];
             if (
-                use.InstanceCount < _settings.MinInstances
+                use.InstanceCount < Math.Max(_settings.MinInstances, 1)
                 || _atlases.ContainsKey(mesh)
                 || world.IsOcclusionPending(mesh)
             )
