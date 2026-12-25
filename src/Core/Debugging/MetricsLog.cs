@@ -27,12 +27,15 @@ namespace Magic.Debugging;
 /// makes it before anything loads. Game thread.
 /// </para>
 /// </remarks>
-internal sealed class MetricsLog : Disposable
+public sealed class MetricsLog : Disposable
 {
+    /// <summary>
+    /// The category that has each instrument.
+    /// </summary>
     public const string All = "all";
 
     // Unlike other categories, it measures from the start of the run: a load ends before a command can ask.
-    public const string Load = "load";
+    internal const string Load = "load";
 
     // The buckets of a histogram for each doubling. A 99th percentile is thus within 2.2 % of the true value.
     private const int BucketsPerOctave = 32;
@@ -59,7 +62,10 @@ internal sealed class MetricsLog : Disposable
         Track(Stop);
     }
 
-    // Replaces the log that runs. An interval of 0 stops it.
+    /// <summary>
+    /// Logs what comes in <paramref name="category"/> each <paramref name="everySec"/> seconds, in place of the log
+    /// that runs. An interval of 0 stops it.
+    /// </summary>
     public void Start(string category, double everySec)
     {
         Stop();
@@ -94,7 +100,10 @@ internal sealed class MetricsLog : Disposable
         }
     }
 
-    // Gives one line for each instrument and set of tags, as a log prints it.
+    /// <summary>
+    /// Measures <paramref name="category"/> for the time <paramref name="over"/>, and gives one line for each
+    /// instrument and set of tags, as a log prints it.
+    /// </summary>
     public async Task<List<string>> SampleAsync(string category, TimeSpan over, CancellationToken cancel)
     {
         // What the loads of the run so far measured, which a print does not clear.

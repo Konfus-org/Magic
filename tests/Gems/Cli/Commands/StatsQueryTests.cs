@@ -1,12 +1,11 @@
 using Magic.Testing;
 using Xunit;
 
-namespace Magic.Tests.Debugging;
+namespace Magic.Cli.Tests.Commands;
 
 /// <summary>
 /// <c>query stats</c> prints what the meters measure over the next second.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class StatsQueryTests
 {
     [Fact]

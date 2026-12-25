@@ -1,4 +1,3 @@
-using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
@@ -116,13 +115,6 @@ internal static class Registration
             .Provides(static services => new FrameHandoff(services.Get<Threads>()))
             .Provides(static services => new DebugViews(services.Get<Log>()))
             .Provides(static _ => new Scripts())
-            .Command(static services => StatsQuery.Create(services.Get<MetricsLog>(), services.Get<Log>()))
-            .Command(static services =>
-                FlushCommand.Create(services.Get<RenderGraph>(), services.Get<World>(), services.Get<FrameHandoff>())
-            )
-            .Command(static services =>
-                WaitDrawnCommand.Create(services.Get<RenderGraph>(), services.Get<FrameHandoff>(), services.Get<Log>())
-            )
             .Component(Contracts.Default.Ambiance)
             .Component(Contracts.Default.Camera)
             .Component(Contracts.Default.Contacts)
@@ -192,7 +184,7 @@ internal static class Registration
         gem.Provides(static services =>
             {
                 RenderGraph graph = services.Get<RenderGraph>();
-                Resources gpu = new(services.Get<IGraphicsApi>(), services.Get<Threads>(), graph, services.Get<Log>());
+                Resources gpu = new(services.Get<IGraphicsApi>(), services.Get<Threads>(), graph);
                 graph.Gpu = gpu;
 
                 return gpu;
@@ -260,6 +252,5 @@ internal static class Registration
                 static part => part.RenderShow,
                 static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
             )
-            .DebugView(static services => services.Get<Rendering>().DepthView)
-            .Command(static services => services.Get<Resources>().CreateQuery(services.Get<App>().Lifetime));
+            .DebugView(static services => services.Get<Rendering>().DepthView);
 }

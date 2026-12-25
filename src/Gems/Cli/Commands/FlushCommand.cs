@@ -3,14 +3,14 @@ using Magic.Graphics;
 using Magic.Graphics.Graph;
 using Magic.Worlds;
 
-namespace Magic.CommandLine;
+namespace Magic.CommandLine.Commands;
 
 /// <summary>
 /// <c>flush</c>: frees what the run keeps and does not need, so that a measure of memory starts from what the run uses.
 /// </summary>
 internal static class FlushCommand
 {
-    internal static Command Create(RenderGraph graph, World world, FrameHandoff frames)
+    public static Command Create(RenderGraph graph, World world, FrameHandoff frames)
     {
         Command command = new(
             "flush",
@@ -19,7 +19,7 @@ internal static class FlushCommand
         command.SetAction(
             async (_, cancel) =>
             {
-                graph.Gpu?.Unload();
+                graph.Unload();
                 await world.FlushAsync(cancel).ConfigureAwait(false);
 
                 // The collection waits for the next frame that the render thread draws, which unloads what the flush

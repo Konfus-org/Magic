@@ -221,7 +221,7 @@ public sealed class ResourcesTests
     {
         Log log = new();
 
-        return new(api, new Threads(log), new RenderGraph(new RenderState(log), log), log);
+        return new(api, new Threads(log), new RenderGraph(new RenderState(log), log));
     }
 
     // The commands of a frame with one pass, which writes the texture.

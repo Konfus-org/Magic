@@ -1,6 +1,8 @@
 using System.CommandLine;
 using System.Globalization;
 using Magic.Debugging;
+using Magic.Graphics;
+using Magic.Graphics.Graph;
 using Magic.Threading;
 using Magic.Worlds;
 
@@ -10,15 +12,22 @@ namespace Magic.CommandLine.Commands;
 /// <c>wait</c>: waits for a number of frames, seconds ending in <c>s</c> or a loaded world.
 /// </summary>
 /// <remarks>
-/// With <c>loaded</c>, it waits until the world has content and does not load. Core adds <c>wait drawn</c>, which
-/// waits until the first frame is drawn.
+/// With <c>loaded</c>, it waits until the world has content and does not load. <c>wait drawn</c> is a command under it
+/// (<see cref="WaitDrawnCommand"/>).
 /// </remarks>
 internal static class WaitCommand
 {
     /// <summary>
     /// <c>wait</c>, which runs <see cref="WaitAsync"/>.
     /// </summary>
-    public static Command Create(World world, Threads threads, TimeProvider time, Log log)
+    public static Command Create(
+        World world,
+        Threads threads,
+        TimeProvider time,
+        RenderGraph graph,
+        FrameHandoff frames,
+        Log log
+    )
     {
         Argument<string> until = new("until")
         {
@@ -30,6 +39,7 @@ internal static class WaitCommand
         )
         {
             until,
+            WaitDrawnCommand.Create(graph, frames, log),
         };
         command.SetAction((parsed, cancel) => WaitAsync(world, threads, time, parsed.GetRequiredValue(until), log));
 

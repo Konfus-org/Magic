@@ -51,7 +51,7 @@ public sealed class GpuFailuresTests
         Log log = new();
 
         return new(
-            new Resources(new FakeGraphicsApi(), new Threads(log), new RenderGraph(new RenderState(log), log), log),
+            new Resources(new FakeGraphicsApi(), new Threads(log), new RenderGraph(new RenderState(log), log)),
             log
         );
     }
