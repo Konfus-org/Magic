@@ -1,7 +1,10 @@
 using System.Numerics;
+using System.Text;
+using System.Text.Json.Nodes;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Output;
+using Magic.Media;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
@@ -56,5 +59,70 @@ public sealed class SetCommandTests
         cli.Enter($"set {named.Id}.Transform.Position 1 2 3");
 
         Assert.Equal(Vector3.Zero, world.Get<Transform>(other).Position);
+    }
+
+    [Fact]
+    public void SetWritesAParamOfAMaterial()
+    {
+        using CliRun cli = new();
+        Material carpet = LoadCarpet(cli.Run);
+
+        cli.Enter("""set Tests/Carpet.mat.params.color '{"r":0.5}'""");
+
+        Assert.Equal(0.5f, carpet.Params["color"].R);
+    }
+
+    [Theory]
+    [InlineData("red")]
+    [InlineData("0.5")]
+    [InlineData("null")]
+    [InlineData("""'{"red":0.5}'""")]
+    public void SetLeavesAParamWhenItsValueIsNotAParam(string value)
+    {
+        using CliRun cli = new();
+        Material carpet = LoadCarpet(cli.Run);
+
+        cli.Enter($"set Tests/Carpet.mat.params.color {value}");
+
+        Assert.Equal(1, carpet.Params["color"].R);
+    }
+
+    [Fact]
+    public void AnExportAfterASetOfAParamWritesItToTheFileOfTheMaterial()
+    {
+        using CliRun cli = new();
+        LoadCarpet(cli.Run);
+        cli.Enter("""set Tests/Carpet.mat.params.color '{"r":0.5}'""");
+
+        cli.Enter("export Tests/Carpet.mat");
+
+        JsonNode? file = JsonNode.Parse(
+            Encoding.UTF8.GetString(cli.Run.Files.ReadBytes("Tests/Carpet.mat").Value ?? [])
+        );
+        Assert.Equal(0.5f, (float?)file?["params"]?["color"]?["r"]);
+    }
+
+    [Fact]
+    public void SetReplacesAllParamsOfAMaterial()
+    {
+        using CliRun cli = new();
+        Material carpet = LoadCarpet(cli.Run);
+
+        cli.Enter("""set Tests/Carpet.mat.params '{"size":{"x":2}}'""");
+
+        Assert.Equal(["size"], carpet.Params.Keys);
+    }
+
+    // The material of a file that sets the color of its shader. No file holds the shader.
+    private static Material LoadCarpet(TestRun run)
+    {
+        AssetHandle<Material> carpet = run.WriteAsset<Material>(
+            "Carpet.mat",
+            7,
+            """{"shader":{"id":9},"params":{"color":{"r":1}}}"""
+        );
+
+        return run.Wait(run.Get<Assets>().LoadAsync(carpet, null, CancellationToken.None)).Value
+            ?? throw new InvalidOperationException("The carpet did not load.");
     }
 }

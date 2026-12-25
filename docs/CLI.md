@@ -20,6 +20,9 @@ the command line, such as `--headless`, apply to the process: a run does not tak
   `set player.camera '{"fieldOfView":70}'`. Put the JSON in single quotes, which keep its double quotes.
 - The path of an asset starts with its path under its project, or with its id, as in
   `set Materials/Carpet.mat.transparency masked`. `export <asset>` then writes the change into the file of the asset.
+- A param of a material is an entry of its `params`, as in
+  `set Materials/Carpet.mat.params.color '{"r":1,"a":1}'`. The name is case
+  sensitive. The value of a param is set whole.
 - `import` gives a file its `.meta`, with the next free id in the folder that it goes in. Thus the ids of a project,
   of a gem and of Magic stay apart. A file that has a `.meta` keeps its id.
 - `flush` forgets what the renderers keep from the frames before, and frees the memory that the run does not use.
