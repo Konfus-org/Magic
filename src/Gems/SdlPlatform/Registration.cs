@@ -20,14 +20,20 @@ public static class Registration
             {
                 App app = services.Get<App>();
 
-                return new SdlWindow(services.Get<SdlPlatformSettings>(), app.Name, app.IsHeadless);
+                return new SdlWindow(
+                    services.Get<SdlPlatformSettings>(),
+                    app.Name,
+                    app.IsHeadless,
+                    services.Get<Log>()
+                );
             })
             .Provides(static services => new Window(
                 services.Get<SdlWindow>(),
                 services.Get<SdlPlatformSettings>(),
                 services.Get<App>(),
                 services.Get<Threads>(),
-                services.Get<Assets>()
+                services.Get<Assets>(),
+                services.Get<Log>()
             ))
             .Provides<IWindow>(static services => services.Get<Window>())
             .Settings(static services => services.Get<IWindow>(), Contracts.Default.IWindow, "Window")
@@ -38,13 +44,15 @@ public static class Registration
                 services.Get<SdlPlatformSettings>(),
                 services.Get<InputSettings>(),
                 services.Get<App>(),
-                services.Get<World>()
+                services.Get<World>(),
+                services.Get<Log>()
             ))
             .Provides<IInput>(static services => services.Get<Input>())
             .Provides(static services => new Platform(
                 services.Get<SdlWindow>(),
                 services.Get<IFileSystem>(),
-                services.Get<Metrics>()
+                services.Get<Metrics>(),
+                services.Get<Log>()
             ))
             .Provides<IPlatform>(static services => services.Get<Platform>())
             .Update(static services => services.Get<Window>().Update)

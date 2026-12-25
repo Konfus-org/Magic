@@ -43,7 +43,8 @@ internal sealed class ErrorReportWriter(
     EventCoordinator events,
     DebugViews debugViews,
     IPlatform? platform,
-    LogFile logFile
+    LogFile logFile,
+    Log log
 )
 {
     // How long a capture waits for the renderer to write its screenshots.
@@ -161,7 +162,7 @@ internal sealed class ErrorReportWriter(
                     continue;
                 }
 
-                ProcessLog.One.Warn(
+                log.Warn(
                     $"The error report {name} has no {screenshot.Entry}: it was not shown and written in "
                         + $"{_screenshotTimeout.TotalSeconds} s."
                 );
@@ -208,12 +209,12 @@ internal sealed class ErrorReportWriter(
 
         if (!written.Ok)
         {
-            ProcessLog.One.Error($"The error report {contents.Name} was not written: {written.Error}", onScreen: true);
+            log.Error($"The error report {contents.Name} was not written: {written.Error}", onScreen: true);
 
             return;
         }
 
-        ProcessLog.One.Info($"Wrote the error report {path}.", onScreen: true);
+        log.Info($"Wrote the error report {path}.", onScreen: true);
         if (settings.IsFolderOpened)
             platform?.RevealFile(path);
     }
@@ -260,9 +261,7 @@ internal sealed class ErrorReportWriter(
     {
         Result deleted = files.Delete(contents.WorkFolder, recursive: true);
         if (!deleted.Ok)
-            ProcessLog.One.Warn(
-                $"The folder {contents.WorkFolder} of the error report {contents.Name} stays: {deleted.Error}"
-            );
+            log.Warn($"The folder {contents.WorkFolder} of the error report {contents.Name} stays: {deleted.Error}");
     }
 
     // The zip of the report: report.json, note.txt, the screenshots and the log of this run.

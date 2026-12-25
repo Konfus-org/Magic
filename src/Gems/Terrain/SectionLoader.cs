@@ -27,17 +27,20 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
     private readonly Threads _threads;
 
+    private readonly Log _log;
+
     // The section of each terrain entity's place, from the read of its domain. Game thread.
     private readonly Dictionary<SectionKey, AssetHandle<Model>> _sections = [];
 
     // Stops the loads when the gem goes.
     private readonly CancellationTokenSource _stop = new();
 
-    internal SectionLoader(Assets assets, World world, Threads threads)
+    internal SectionLoader(Assets assets, World world, Threads threads, Log log)
     {
         _assets = assets;
         _world = world;
         _threads = threads;
+        _log = log;
         Track(() =>
         {
             _stop.Cancel();
@@ -87,7 +90,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
             if (!domain.Chunks.TryGetValue(key.Prefab, out Chunk chunk))
             {
-                ProcessLog.One.Error(
+                _log.Error(
                     $"A terrain entity of {_assets.GetPath(key.Prefab)} is in no chunk of its domain, so it draws "
                         + "no terrain."
                 );
@@ -98,7 +101,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
             int span = key.Terrain.Chunks;
             if (span < 1 || chunk.X % span != 0 || chunk.Y != 0 || chunk.Z % span != 0)
             {
-                ProcessLog.One.Error(
+                _log.Error(
                     $"A terrain entity of {_assets.GetPath(key.Prefab)} spans {span} chunks: that must be 1 or more, "
                         + "and the entity must be in a chunk at height 0 whose x and z are multiples of it. It draws "
                         + "no terrain."
@@ -112,7 +115,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
             AssetHandle<Model> full = _assets.GetGenerated<Model, Model>(key.Terrain.Source, Sections.TerrainTag, name);
             if (full == AssetHandle<Model>.None)
             {
-                ProcessLog.One.Error(
+                _log.Error(
                     $"The source of a terrain entity of {_assets.GetPath(key.Prefab)}, "
                         + $"{_assets.GetPath(key.Terrain.Source)}, has no tag {Sections.TerrainTag} in its .meta, so it "
                         + "draws no terrain."
@@ -137,7 +140,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         foreach (Result<Model> loaded in loads)
         {
             if (!loaded.Ok && !stop.IsCancellationRequested)
-                ProcessLog.One.Error($"A terrain model did not load: {loaded.Error}");
+                _log.Error($"A terrain model did not load: {loaded.Error}");
         }
     }
 

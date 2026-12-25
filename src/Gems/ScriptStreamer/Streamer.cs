@@ -30,12 +30,17 @@ namespace Magic.ScriptStreamer;
 /// error is logged and the handle is taken off the entity. A behaviour far from the cameras updates less often
 /// (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
-internal sealed class Streamer(World world, Assets assets, Services services, JsonDialect json, PacingSettings pacing)
-    : Disposable,
-        IHookIntoWorldSave
+internal sealed class Streamer(
+    World world,
+    Assets assets,
+    Services services,
+    JsonDialect json,
+    PacingSettings pacing,
+    Log log
+) : Disposable, IHookIntoWorldSave
 {
     // The state of a copy as JSON, which a save keeps and a copy from a save takes up.
-    private readonly ScriptState _state = new(json);
+    private readonly ScriptState _state = new(json, log);
 
     // The copies that run, by their entity and script, in the order that they started.
     private readonly OrderedDictionary<(Entity Entity, AssetHandle<Script> Script), Copy> _attached = [];
@@ -109,23 +114,6 @@ internal sealed class Streamer(World world, Assets assets, Services services, Js
         _attached.Clear();
     }
 
-    [SuppressMessage(
-        "Design",
-        "CA1031:Do not catch general exception types",
-        Justification = "Whatever a script throws as it ends, it is logged, and the others end."
-    )]
-    private static void End(Entity entity, IScript script)
-    {
-        try
-        {
-            script.Stop();
-        }
-        catch (Exception ex)
-        {
-            ProcessLog.One.Error($"Script {script.GetType().Name} on {entity} threw as it ended: {ex}");
-        }
-    }
-
     // The values that the slot of script holds in container, or none when no
     // slot holds it.
     private static ScriptValues GetValues(in ScriptContainer container, AssetHandle<Script> script)
@@ -137,6 +125,23 @@ internal sealed class Streamer(World world, Assets assets, Services services, Js
         }
 
         return ScriptValues.None;
+    }
+
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Whatever a script throws as it ends, it is logged, and the others end."
+    )]
+    private void End(Entity entity, IScript script)
+    {
+        try
+        {
+            script.Stop();
+        }
+        catch (Exception ex)
+        {
+            log.Error($"Script {script.GetType().Name} on {entity} threw as it ended: {ex}");
+        }
     }
 
     // Makes the copies match the slots of the entities: a copy of each script that an entity names and has none of,
@@ -222,7 +227,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Js
     // is not tried again.
     private void TakeOff(Entity entity, AssetHandle<Script> script, string why)
     {
-        ProcessLog.One.Error($"Script {assets.GetPath(script) ?? script.ToString()} on {entity} {why}");
+        log.Error($"Script {assets.GetPath(script) ?? script.ToString()} on {entity} {why}");
         if (IsNamed(entity, script))
             world.Mutate<ScriptContainer>(entity).Remove(script);
     }
@@ -247,7 +252,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Js
     {
         Result<Script> loaded = await assets.LoadAsync(script, null, CancellationToken.None).ConfigureAwait(false);
         if (!loaded.Ok)
-            ProcessLog.One.Error($"Script {assets.GetPath(script) ?? script.ToString()} runs nowhere: {loaded.Error}");
+            log.Error($"Script {assets.GetPath(script) ?? script.ToString()} runs nowhere: {loaded.Error}");
 
         _loaded[script] = loaded;
     }
@@ -264,7 +269,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Js
         if (!_loaded.TryGetValue(slot.Script, out Result<Script>? loaded))
         {
             _loaded[slot.Script] = null;
-            LoadAsync(slot.Script).FireAndForget(ProcessLog.One);
+            LoadAsync(slot.Script).FireAndForget(log);
         }
 
         if (loaded is not { Ok: true, Value: { } script })

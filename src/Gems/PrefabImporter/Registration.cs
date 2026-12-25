@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
@@ -14,7 +15,8 @@ public static class Registration
                 services.Get<Assets>(),
                 services.Get<JsonDialect>(),
                 services.Get<ComponentDefinitions>(),
-                services.Get<TagNames>()
+                services.Get<TagNames>(),
+                services.Get<Log>()
             ))
             .Provides(static services => new Exporter(
                 services.Get<Assets>(),

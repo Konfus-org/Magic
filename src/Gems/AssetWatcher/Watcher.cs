@@ -23,6 +23,8 @@ internal sealed class Watcher : Disposable
 
     private readonly Assets _assets;
 
+    private readonly Log _log;
+
     // Only the constructor and the end of the watcher use it.
     private readonly List<FileSystemWatcher> _watches = [];
 
@@ -33,15 +35,16 @@ internal sealed class Watcher : Disposable
 
     private readonly CancellationTokenSource _ending = new();
 
-    internal Watcher(Assets assets)
+    internal Watcher(Assets assets, Log log)
     {
         _assets = assets;
+        _log = log;
         foreach (string folder in assets.DirectoryFolders)
         {
             Watch(folder);
         }
 
-        ReadOnceSettledAsync(_ending.Token).FireAndForget(ProcessLog.One);
+        ReadOnceSettledAsync(_ending.Token).FireAndForget(_log);
     }
 
     protected override void OnDispose()
@@ -77,9 +80,7 @@ internal sealed class Watcher : Disposable
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            ProcessLog.One.Warn(
-                $"The assets under {folder} are not watched, so a change there is not taken in: {ex.Message}"
-            );
+            _log.Warn($"The assets under {folder} are not watched, so a change there is not taken in: {ex.Message}");
         }
     }
 
@@ -108,7 +109,7 @@ internal sealed class Watcher : Disposable
 
             // A task of its own, so that a reload that throws is logged and the next changes are still read.
             Task reload = Task.Run(() => _assets.Reload(touched), ending);
-            reload.FireAndForget(ProcessLog.One);
+            reload.FireAndForget(_log);
             await reload.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }

@@ -35,6 +35,8 @@ internal sealed class Window : IWindow
 
     private readonly Assets _assets;
 
+    private readonly Log _log;
+
     // The window is made with the app's name, which it shows until another title is set.
     private string _title;
 
@@ -44,7 +46,14 @@ internal sealed class Window : IWindow
     // When the last frame the frame cap held back was let go, 0 before the first.
     private long _pacedTimestamp;
 
-    internal unsafe Window(SdlWindow sdl, SdlPlatformSettings settings, App app, Threads threads, Assets assets)
+    internal unsafe Window(
+        SdlWindow sdl,
+        SdlPlatformSettings settings,
+        App app,
+        Threads threads,
+        Assets assets,
+        Log log
+    )
     {
         _sdl = sdl;
         _settings = settings;
@@ -52,6 +61,7 @@ internal sealed class Window : IWindow
         _title = app.Name;
         _threads = threads;
         _assets = assets;
+        _log = log;
         _shown = new Placement(settings.Mode, settings.Display, settings.IsResizable);
         if (sdl.Pointer == null)
             return;
@@ -86,7 +96,7 @@ internal sealed class Window : IWindow
             SdlWindow.ThrowIfNotOnGame(_threads);
             field = value;
             if (_sdl.Pointer != null)
-                ShowIconAsync(value).FireAndForget(ProcessLog.One);
+                ShowIconAsync(value).FireAndForget(_log);
         }
     }
 
@@ -117,7 +127,7 @@ internal sealed class Window : IWindow
     {
         Placement settings = new(_settings.Mode, _settings.Display, _settings.IsResizable);
         if (settings != _shown && _app.Window is not null)
-            ShowWindowAsync(_shown, settings).FireAndForget(ProcessLog.One);
+            ShowWindowAsync(_shown, settings).FireAndForget(_log);
 
         _shown = settings;
 
@@ -158,7 +168,7 @@ internal sealed class Window : IWindow
             : Result.Failure(loaded.Error);
         if (!image.Ok)
         {
-            ProcessLog.One.Warn($"The window's icon is not shown: {image.Error}");
+            _log.Warn($"The window's icon is not shown: {image.Error}");
 
             return;
         }
@@ -170,7 +180,7 @@ internal sealed class Window : IWindow
         Texture texture = image.Value;
         if (texture.Format is not (TextureFormat.Rgba8Srgb or TextureFormat.Rgba8Unorm))
         {
-            ProcessLog.One.Warn($"The window's icon is not shown: its image is {texture.Format}, not uncompressed.");
+            _log.Warn($"The window's icon is not shown: its image is {texture.Format}, not uncompressed.");
 
             return;
         }
@@ -187,7 +197,7 @@ internal sealed class Window : IWindow
                 top.Width * 4
             );
             if (surface == null || !SDL_SetWindowIcon(_sdl.Pointer, surface))
-                ProcessLog.One.Warn($"The window's icon is not shown: {Sdl.Error}");
+                _log.Warn($"The window's icon is not shown: {Sdl.Error}");
 
             SDL_DestroySurface(surface);
         }
@@ -211,7 +221,7 @@ internal sealed class Window : IWindow
             {
                 SetMode(WindowMode.Windowed);
                 SDL_SyncWindow(_sdl.Pointer);
-                int centered = (int)(SDL_WINDOWPOS_CENTERED_MASK | SdlWindow.FindDisplay(settings.Display));
+                int centered = (int)(SDL_WINDOWPOS_CENTERED_MASK | SdlWindow.FindDisplay(settings.Display, _log));
                 SDL_SetWindowPosition(_sdl.Pointer, centered, centered);
             }
 

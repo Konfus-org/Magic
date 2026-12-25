@@ -19,7 +19,7 @@ namespace Magic.ScriptStreamer;
 /// its camelCase name. A member that JSON cannot hold, that the class no longer has, or whose getter throws, goes to
 /// the log one time. Game thread.
 /// </remarks>
-internal sealed class ScriptState(JsonDialect json)
+internal sealed class ScriptState(JsonDialect json, Log log)
 {
     // The members that did not go into a save or come back out of one, as Class.member, each logged one time.
     private readonly HashSet<string> _logged = [with(StringComparer.Ordinal)];
@@ -55,7 +55,7 @@ internal sealed class ScriptState(JsonDialect json)
             {
                 if (IsFirst(type, member.Name))
                 {
-                    ProcessLog.One.Warn(
+                    log.Warn(
                         $"Script {type.Name}'s {member.Name} threw when the save read it, so it is left out: "
                             + exception.Message
                     );
@@ -121,7 +121,7 @@ internal sealed class ScriptState(JsonDialect json)
 
         if (!contract.Ok)
         {
-            ProcessLog.One.Error(
+            log.Error(
                 $"Script {type.Name} has no JSON contract, so a save keeps none of its values and a file sets none of "
                     + $"them. List {type.Name} in the [JsonSerializable] list of its assembly: "
                     + contract.Error
@@ -184,7 +184,7 @@ internal sealed class ScriptState(JsonDialect json)
     private void LogOnce(Type type, string name, string message)
     {
         if (IsFirst(type, name))
-            ProcessLog.One.Error(message);
+            log.Error(message);
     }
 
     // Whether the member name of type is told of for the first time.

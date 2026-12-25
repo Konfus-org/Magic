@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.Files;
 using Magic.Media;
 using Magic.Projects;
@@ -22,7 +23,8 @@ public static class Registration
                 services.Get<Assets>(),
                 services,
                 services.Get<JsonDialect>(),
-                services.Get<PacingSettings>()
+                services.Get<PacingSettings>(),
+                services.Get<Log>()
             ))
             .Update(static services => services.Get<Streamer>().Update)
             .FixedUpdate(static services => services.Get<Streamer>().FixedUpdate)

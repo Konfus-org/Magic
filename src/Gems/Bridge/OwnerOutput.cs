@@ -44,13 +44,13 @@ internal sealed class OwnerOutput : Disposable
     /// The first failure to write goes to <paramref name="errors"/>. It cannot go to the log, which would send it here
     /// again.
     /// </remarks>
-    internal OwnerOutput(AppOwner owner, Stream output, TextWriter errors)
+    internal OwnerOutput(AppOwner owner, Stream output, TextWriter errors, Log log)
     {
         _owner = owner;
         _output = output;
         _errors = errors;
         AppDomain.CurrentDomain.ProcessExit += FlushAtExit;
-        WriteAsync().FireAndForget(ProcessLog.One);
+        WriteAsync().FireAndForget(log);
     }
 
     /// <summary>

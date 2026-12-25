@@ -27,6 +27,7 @@ internal sealed class Link : Disposable, ILogSink
 {
     private readonly App _app;
     private readonly ITerminal _terminal;
+    private readonly Log _log;
     private readonly CancellationTokenSource _ending = new();
 
     // Set when the owner's messages are no longer read, and the last one that was read has its answer.
@@ -35,17 +36,18 @@ internal sealed class Link : Disposable, ILogSink
     // It reads and writes only when an owner holds the input and the output.
     private readonly OwnerOutput? _output;
 
-    internal Link(App app, ITerminal terminal)
+    internal Link(App app, ITerminal terminal, Log log)
     {
         _app = app;
         _terminal = terminal;
+        _log = log;
 
         if (app.Owner is not { } owner)
             return;
 
-        _output = new OwnerOutput(owner, Console.OpenStandardOutput(), Console.Error);
+        _output = new OwnerOutput(owner, Console.OpenStandardOutput(), Console.Error, log);
         _answered.Reset();
-        ReadAsync(owner, _output, _ending.Token).FireAndForget(ProcessLog.One);
+        ReadAsync(owner, _output, _ending.Token).FireAndForget(_log);
     }
 
     public void Write(in Log.Entry line) => _output?.Write(line);
@@ -61,8 +63,11 @@ internal sealed class Link : Disposable, ILogSink
         _ending.Dispose();
     }
 
+    private static void Fail(OwnerOutput output, JsonElement? id, int code, string text) =>
+        output.Send(new Failure(id, new RpcError(code, text)), Contracts.Default.Failure);
+
     // The params of a message as a T, or null when it has none or they are no T.
-    private static T? ReadParams<T>(Request message, JsonTypeInfo<T> contract)
+    private T? ReadParams<T>(Request message, JsonTypeInfo<T> contract)
         where T : class
     {
         try
@@ -71,13 +76,13 @@ internal sealed class Link : Disposable, ILogSink
         }
         catch (JsonException ex)
         {
-            ProcessLog.One.Warn($"The params of the owner's message {message.Method} were not read: {ex.Message}");
+            _log.Warn($"The params of the owner's message {message.Method} were not read: {ex.Message}");
 
             return null;
         }
     }
 
-    private static void Initialize(AppOwner owner, OwnerOutput output, Request message)
+    private void Initialize(AppOwner owner, OwnerOutput output, Request message)
     {
         // The owner offers frames on a pipe when it wants them.
         InitializeParams? given = ReadParams(message, Contracts.Default.InitializeParams);
@@ -95,9 +100,6 @@ internal sealed class Link : Disposable, ILogSink
         );
         output.Send(new Reply<InitializeResult>(message.Id, result), Contracts.Default.ReplyInitializeResult);
     }
-
-    private static void Fail(OwnerOutput output, JsonElement? id, int code, string text) =>
-        output.Send(new Failure(id, new RpcError(code, text)), Contracts.Default.Failure);
 
     private async Task ReadAsync(AppOwner owner, OwnerOutput output, CancellationToken ending)
     {

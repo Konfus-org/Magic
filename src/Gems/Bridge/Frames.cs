@@ -28,7 +28,7 @@ internal readonly record struct FrameInput(RenderView View, Picture Picture);
 /// It sends the first view of the window in a frame. While a frame is on its way, it skips the frames after it, so
 /// the render loop never waits for the owner.
 /// </remarks>
-internal sealed class Frames(App app) : Disposable
+internal sealed class Frames(App app, Log log) : Disposable
 {
     private const int HeaderBytes = 8;
 
@@ -79,7 +79,7 @@ internal sealed class Frames(App app) : Disposable
         graph.Blit(picture, copy, new Rectangle(Point.Empty, size), TextureFilter.Linear, RenderStage.Cover);
         graph.ReadBack(copy, readback, RenderStage.Cover);
         owner.FrameSent = SendAsync(graph, owner, name, readback, size);
-        owner.FrameSent.FireAndForget(ProcessLog.One);
+        owner.FrameSent.FireAndForget(log);
     }
 
     protected override void OnDispose()
@@ -101,7 +101,7 @@ internal sealed class Frames(App app) : Disposable
                 .ConfigureAwait(false);
             if (!pixels.Ok)
             {
-                ProcessLog.One.Warn($"A frame for the owner could not be read back: {pixels.Error}");
+                log.Warn($"A frame for the owner could not be read back: {pixels.Error}");
 
                 return;
             }
@@ -126,7 +126,7 @@ internal sealed class Frames(App app) : Disposable
         catch (IOException ex)
         {
             // The owner closed the pipe. The next frame connects again.
-            ProcessLog.One.Verbose($"A frame did not reach {owner.Name} on the pipe {name}: {ex.Message}");
+            log.Verbose($"A frame did not reach {owner.Name} on the pipe {name}: {ex.Message}");
             if (owner.Frames is { } closed)
                 await closed.DisposeAsync().ConfigureAwait(false);
             owner.Frames = null;
