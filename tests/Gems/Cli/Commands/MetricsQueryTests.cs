@@ -4,17 +4,17 @@ using Xunit;
 namespace Magic.Cli.Tests.Commands;
 
 /// <summary>
-/// <c>query stats</c> prints what the meters measure over the next second.
+/// <c>query metrics</c> prints what the meters measure over the next second.
 /// </summary>
-public sealed class StatsQueryTests
+public sealed class MetricsQueryTests
 {
     [Fact]
-    public void QueryStatsPrintsTheCategoryThatItMeasured()
+    public void QueryMetricsPrintsTheCategoryThatItMeasured()
     {
         using CliRun cli = new();
 
         // The clock moves on one second a frame, so the second that the query measures passes.
-        cli.Terminal.Enter("query stats gpu");
+        cli.Terminal.Enter("query metrics gpu");
         cli.Run.UpdateUntil(() =>
         {
             cli.Run.Time.Advance(TimeSpan.FromSeconds(1));

@@ -59,10 +59,10 @@ internal static class Registration
         );
 
     public static void Register(GemDescription gem) =>
-        // The metrics and their log are the first parts that Core gives, so that the log listens before an importer or
-        // the world loads.
+        // The metrics and their sampler are the first parts that Core gives, so that the sampler listens before an
+        // importer or the world loads.
         gem.Provides(static _ => new Metrics())
-            .Provides(static services => new MetricsLog(
+            .Provides(static services => new MetricsSampler(
                 services.Get<Metrics>(),
                 services.Get<TimeProvider>(),
                 services.Get<Log>()

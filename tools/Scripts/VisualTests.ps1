@@ -259,15 +259,15 @@ function Complete-Measure([object] $started) {
     }
 
     # The two measures that Magic makes itself: the warnings and errors that `query log` counted during the job, and
-    # the GPU time that `query stats gpu` wrote.
+    # the GPU time that `query metrics gpu` wrote.
     $rows.Add([pscustomobject]@{ job = $job.Name; run = $job.Run; name = 'warnings and errors in the log'
         limit = 'logWarnings'; value = [double] $job.Warnings; note = '' })
     if ($job.Warnings -gt 0) { Write-Output "    see $(Join-Path $job.Paths.Out 'magic.log')" }
 
     # The GPU time of a frame, the mean of one second at the view before the first screenshot. A load that went at
     # the same time as another load of the run shared the GPU with it, so it has no such row.
-    $stats = (Get-Content -Raw (Join-Path $job.Work 'stats.json') | ConvertFrom-Json).stats
-    $frame = @($stats | Where-Object { $_ -like '*gpu.frame.duration: *' })
+    $gpuMetrics = (Get-Content -Raw (Join-Path $job.Work 'gpu-metrics.json') | ConvertFrom-Json).metrics
+    $frame = @($gpuMetrics | Where-Object { $_ -like '*gpu.frame.duration: *' })
     if ($frame.Count -gt 0 -and $job.Alone) {
         $rows.Add([pscustomobject]@{ job = $job.Name; run = $job.Run; name = 'GPU time of a frame in ms'
             limit = 'gpuFrameMs'; value = [double] (($frame[0] -split ': ')[1] -split ' ')[0]; note = '' })
@@ -477,7 +477,7 @@ try {
                         "wait $(Format-Number $settings.waitSeconds.light)s")
                 }
                 $capture = Get-RunCommands $each $poses[$each.name] $settings $Tier $lights `
-                    (Join-Path $work 'stats.json') $changed
+                    (Join-Path $work 'gpu-metrics.json') $changed
                 # `open` returns before the domain is in, so the job's commands wait for it to load and to draw. A job
                 # whose domain the load holds opens nothing.
                 $domain = Get-ViewDomain $each

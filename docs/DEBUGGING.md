@@ -201,12 +201,12 @@ point that falls outside the picture ends the run before Magic starts.
 ## Measuring
 
 Core and each gem publish their measurements on their own `System.Diagnostics.Metrics` meter. A part of a gem takes
-the run's `Metrics` and makes its meter with `metrics.CreateMeter("Magic.Gems.<Gem>")`, so that `query stats` finds it:
-it measures only its own run. Time is in seconds, and memory is in bytes.
+the run's `Metrics` and makes its meter with `metrics.CreateMeter("Magic.Gems.<Gem>")`, so that `query metrics` finds
+it: it measures only its own run. Time is in seconds, and memory is in bytes.
 
 - For a value of each frame, record a gauge each frame. Do not make an observable gauge.
 - To time work, use a histogram of seconds. It does nothing while nothing listens.
 - For a number that the OS keeps for the whole process, use an observable gauge.
 - Core times the hooks of each gem and its own steps. A gem needs nothing more to show its CPU time.
 
-`query stats [category] --every <seconds>` logs the instruments as text, until the run ends.
+`query metrics [category] --every <seconds>` logs the instruments as text, until the run ends.

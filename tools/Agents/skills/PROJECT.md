@@ -198,18 +198,18 @@ The check run. The first two commands remove the caps on the frame rate. Keep `R
 
 ```powershell
 tools/Scripts/Run.ps1 -Configuration Optimize -Project <project> -Seconds 150 -Commands `
-  'set Window.UnfocusedMaxFrameRate 0', 'set Window.MaxFrameRate 0', 'wait loaded', 'wait 10s', 'query stats all --every 20', 'wait 61s', 'exit'
+  'set Window.UnfocusedMaxFrameRate 0', 'set Window.MaxFrameRate 0', 'wait loaded', 'wait 10s', 'query metrics all --every 20', 'wait 61s', 'exit'
 ```
 
 Magic measures itself on its `Magic.*` meters and the `System.Runtime` meter of .NET
-([Debugging](../../../docs/DEBUGGING.md#measuring)). The CLI command `query stats <category> --every <seconds>`
+([Debugging](../../../docs/DEBUGGING.md#measuring)). The CLI command `query metrics <category> --every <seconds>`
 logs them. Read `magic.core.*`, `magic.gems.<gem>.*` and `dotnet.*`.
 
 | Area | Instruments | Commands |
 | --- | --- | --- |
 | Frame | `frame.duration`, `frame.work.duration`, `render.frame.duration` | |
 | CPU | `step.duration`, `gem.hook.duration` | |
-| GPU | `gpu.frame.duration`, `gpu.pass.duration` | `query stats gpu` lists the passes |
+| GPU | `gpu.frame.duration`, `gpu.pass.duration` | `query metrics gpu` lists the passes |
 | VRAM | `gpu.memory.usage`, `gpu.memory.host`, `gpu.memory.driver_usage`, `gpu.memory.driver_budget`, `gpu.memory.blocks`, `gpu.memory.limit` | `query vram` lists the resources that hold the most |
 | RAM | `process.memory.usage`, `gc.last_collection.memory.committed_size`, `gc.last_collection.heap.size` | |
 | Allocations | `gc.heap.total_allocated`, `gc.collections`, `gc.pause.time` | |

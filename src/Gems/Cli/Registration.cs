@@ -166,7 +166,7 @@ public static class Registration
             .Command(static services => AssetQuery.Create(services.Get<Assets>(), services.Get<Log>()))
             .Command(static services => SettingsQuery.Create(services.Get<Settings>(), services.Get<JsonDialect>()))
             .Command(static services => WorldQuery.Create(services.Get<Assets>(), services.Get<World>()))
-            .Command(static services => StatsQuery.Create(services.Get<MetricsLog>(), services.Get<Log>()))
+            .Command(static services => MetricsQuery.Create(services.Get<MetricsSampler>(), services.Get<Log>()))
             .Command(static services =>
                 ResourcesQuery.Create(services.Get<RenderGraph>(), services.Get<Log>(), services.Get<App>().Lifetime)
             );
