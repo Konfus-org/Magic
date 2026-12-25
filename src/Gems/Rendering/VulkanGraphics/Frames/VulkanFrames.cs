@@ -32,11 +32,11 @@ internal sealed unsafe class VulkanFrames : Disposable
 
     private ulong _completedSerial;
 
-    // Whether the log has the failure of the wait for a frame, until a wait works.
-    private bool _hasLoggedFailedWait;
+    // The result of the last wait for a frame: a failure is logged when it differs from the one before.
+    private VkResult _lastWait = VkResult.Success;
 
-    // Whether the log has the refusal of a frame, until the GPU takes one.
-    private bool _hasLoggedRefusal;
+    // The result of the last submit of a frame: a refusal is logged when it differs from the one before.
+    private VkResult _lastSubmit = VkResult.Success;
 
     public VulkanFrames(VulkanDevice device, VulkanResources resources, VulkanReadbacks readbacks, Meter meter)
     {
@@ -75,10 +75,10 @@ internal sealed unsafe class VulkanFrames : Disposable
         if (frame.Serial > 0)
         {
             VkResult waited = _device.Api.vkWaitForFences(frame.Fence, true, ulong.MaxValue);
-            if (waited != VkResult.Success && !_hasLoggedFailedWait)
+            if (waited != VkResult.Success && waited != _lastWait)
                 Log.Error($"Waiting for frame {frame.Serial} failed: {waited}.");
 
-            _hasLoggedFailedWait = waited != VkResult.Success;
+            _lastWait = waited;
 
             if (waited == VkResult.ErrorDeviceLost)
                 _device.ReportLoss($"while it drew frame {frame.Serial}");
@@ -138,12 +138,12 @@ internal sealed unsafe class VulkanFrames : Disposable
             pSignalSemaphoreInfos = &signal,
         };
         VkResult result = _device.Api.vkQueueSubmit2(_device.Queue, 1, &submit, frame.Fence);
-        bool hasLoggedRefusal = _hasLoggedRefusal;
-        _hasLoggedRefusal = result != VkResult.Success;
+        VkResult lastSubmit = _lastSubmit;
+        _lastSubmit = result;
         if (result == VkResult.Success)
             return true;
 
-        if (!hasLoggedRefusal)
+        if (result != lastSubmit)
             Log.Error($"The GPU refused frame {frame.Serial}, so it draws nothing: {result}.");
 
         if (result == VkResult.ErrorDeviceLost)
