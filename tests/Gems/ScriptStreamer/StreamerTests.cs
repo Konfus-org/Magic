@@ -23,6 +23,7 @@ namespace Magic.ScriptStreamer.Tests;
 /// Each test has a run with the ECS gem, this gem and a test gem that reads a script asset as the script that the
 /// test gives.
 /// </remarks>
+[Collection<ArchWorlds>]
 public sealed partial class StreamerTests
 {
     [Fact]

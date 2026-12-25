@@ -11,6 +11,7 @@ namespace Magic.CSharpScripting.Tests;
 /// <summary>
 /// A system over the entities that have its components.
 /// </summary>
+[Collection<ArchWorlds>]
 public sealed class ISystemTests
 {
     [Fact]

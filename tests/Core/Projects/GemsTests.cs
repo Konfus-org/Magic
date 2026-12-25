@@ -17,6 +17,7 @@ namespace Magic.Tests.Projects;
 /// Each test makes a run over Core's own registration and the gems that it describes, with a file system in memory
 /// and no GPU.
 /// </remarks>
+[Collection<ArchWorlds>]
 public sealed partial class GemsTests
 {
     private const string Marker = "A line that the test logs.";
