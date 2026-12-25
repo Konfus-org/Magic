@@ -29,7 +29,8 @@ public sealed record StartedGem(string Name, Version Version, string Author, Imm
 /// </summary>
 /// <remarks>
 /// A gem that cannot be made is logged, and the others go on without it. A gem that throws in a hook leaves the frame.
-/// Core is made as the first gem, and the run does not start without it.
+/// Core is made as the first gem, and the run does not start without it. The host disposes it at the end of the run. A
+/// gem only reads it.
 /// </remarks>
 public sealed class Gems : Disposable
 {
@@ -335,7 +336,8 @@ public sealed class Gems : Disposable
     /// Each gem that the run started, in the order that the gems were made.
     /// </summary>
     /// <remarks>
-    /// The list is whole when each gem is made, so read it in a hook and not in a constructor.
+    /// The list is whole when each gem is made, so read it in a hook and not in a constructor. It does not change after
+    /// that, so any thread can read it.
     /// </remarks>
     public ImmutableArray<StartedGem> All { get; private set; } = [];
 
@@ -343,8 +345,8 @@ public sealed class Gems : Disposable
     /// The CLI commands that the gems gave, in the order that the gems were made.
     /// </summary>
     /// <remarks>
-    /// The list is whole when each gem is made, so read it in a hook and not in a constructor. A run with no Cli gem
-    /// keeps them and runs none.
+    /// The list is whole when each gem is made, so read it in a hook and not in a constructor. Only the game thread
+    /// uses the commands. A run with no Cli gem keeps them and runs none.
     /// </remarks>
     public IReadOnlyList<Command> Commands => _commands;
 
