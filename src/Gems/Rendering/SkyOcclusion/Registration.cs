@@ -27,6 +27,12 @@ public static class Registration
             )
             .Render<Renderer, SkyOcclusionInputs>(
                 static part => part.RenderOcclusion,
-                static inputs => new(inputs.Get<GBuffer>(), inputs.Get<GpuWorld>(), inputs.Get<DrawLists>())
+                static inputs =>
+                    new(
+                        inputs.Get<GBuffer>(),
+                        inputs.Get<GpuWorld>(),
+                        inputs.Get<AuxiliaryViews>(),
+                        inputs.Get<DrawLists>()
+                    )
             );
 }
