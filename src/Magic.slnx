@@ -74,7 +74,8 @@
     <File Path="../samples/Samples.magic" />
     <Project Path="../samples/Samples.csproj" />
   </Folder>
-  <Folder Name="/Tools/"></Folder>
+  <Folder Name="/Tools/">
+  </Folder>
   <Folder Name="/Tools/Analyzers/">
     <Project Path="../tools/Analyzers/Magic.Analyzers/Magic.Analyzers.csproj" />
   </Folder>
