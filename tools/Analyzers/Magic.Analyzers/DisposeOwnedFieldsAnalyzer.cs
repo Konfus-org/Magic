@@ -18,8 +18,7 @@ namespace Magic.Analyzers;
 /// The field is disposed when the class passes it to <c>Track</c>, or calls <c>Dispose</c> or <c>DisposeAsync</c> on
 /// it in a <c>Track</c> callback, in a <c>Dispose</c> or <c>DisposeAsync</c> method of the class, or in a method of
 /// the class that one of these calls. <c>Track(_field.Dispose)</c>, <c>Track(Close)</c>, <c>_field?.Dispose()</c>
-/// and <c>Interlocked.Exchange(ref _field, null)?.Dispose()</c> count. <see cref="DisposeOwnedFieldsCodeFix"/> wraps
-/// the <c>new</c> in <c>Track</c>.
+/// and <c>Interlocked.Exchange(ref _field, null)?.Dispose()</c> count.
 /// </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -137,20 +136,12 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             || type.AllInterfaces.Any(candidate => SymbolEqualityComparer.Default.Equals(candidate, @interface));
     }
 
-    // Where a class makes the object of a field, and whether it is in the field's initializer.
-    private sealed class Creation(Location location, bool inInitializer)
-    {
-        public Location Location { get; } = location;
-
-        public bool InInitializer { get; } = inInitializer;
-    }
-
     // What one class makes, disposes and calls, gathered from its operations, then reported at its end.
     private sealed class TypeState(INamedTypeSymbol type, KnownTypes types)
     {
         private readonly object _gate = new();
 
-        private readonly Dictionary<ISymbol, Creation> _owned = [with(SymbolEqualityComparer.Default)];
+        private readonly HashSet<ISymbol> _owned = [with(SymbolEqualityComparer.Default)];
 
         private readonly HashSet<ISymbol> _tracked = [with(SymbolEqualityComparer.Default)];
 
@@ -165,7 +156,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
         public void OnAssignment(IAssignmentOperation assignment)
         {
             if (OwnField(Unwrap(assignment.Target)) is ISymbol field)
-                OnValue(field, assignment.Value, inInitializer: false);
+                OnValue(field, assignment.Value);
         }
 
         public void OnFieldInitializer(IFieldInitializerOperation initializer)
@@ -173,7 +164,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             foreach (ISymbol field in initializer.InitializedFields)
             {
                 if (OwnMember(field) is ISymbol own)
-                    OnValue(own, initializer.Value, inInitializer: true);
+                    OnValue(own, initializer.Value);
             }
         }
 
@@ -182,7 +173,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             foreach (ISymbol property in initializer.InitializedProperties)
             {
                 if (OwnMember(property) is ISymbol own)
-                    OnValue(own, initializer.Value, inInitializer: true);
+                    OnValue(own, initializer.Value);
             }
         }
 
@@ -267,20 +258,17 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
                         disposed.UnionWith(fields);
                 }
 
-                foreach (KeyValuePair<ISymbol, Creation> owned in _owned)
+                foreach (ISymbol owned in _owned)
                 {
-                    if (disposed.Contains(owned.Key))
+                    if (disposed.Contains(owned))
                         continue;
 
-                    ImmutableArray<Location> creation =
-                        _isMagicDisposable && !owned.Value.InInitializer ? [owned.Value.Location] : [];
                     context.ReportDiagnostic(
                         Diagnostic.Create(
                             Rule,
-                            owned.Key.Locations.FirstOrDefault(),
-                            creation,
-                            owned.Key.Name,
-                            MemberType(owned.Key).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                            owned.Locations.FirstOrDefault(),
+                            owned.Name,
+                            MemberType(owned).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
                             _isMagicDisposable ? TrackHint : DisposeHint
                         )
                     );
@@ -311,7 +299,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
 
         // Records that field is the class's own when value makes a new object,
         // and that it is tracked when the value is Track(new ...).
-        private void OnValue(ISymbol field, IOperation value, bool inInitializer)
+        private void OnValue(ISymbol field, IOperation value)
         {
             value = Unwrap(value) ?? value;
             bool tracked = false;
@@ -326,9 +314,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
 
             lock (_gate)
             {
-                if (!_owned.ContainsKey(field))
-                    _owned[field] = new Creation(value.Syntax.GetLocation(), inInitializer);
-
+                _owned.Add(field);
                 if (tracked)
                     _tracked.Add(field);
             }

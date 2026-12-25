@@ -27,7 +27,7 @@ namespace Magic.SdlPlatform;
 /// pause.
 /// </para>
 /// </remarks>
-public sealed class Input : Disposable, IInput
+internal sealed class Input : Disposable, IInput
 {
     // How far a control moves before it counts as pressed, as a part of its full travel: a stick or trigger part of
     // the way, a key or button all of it.

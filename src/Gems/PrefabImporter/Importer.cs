@@ -19,16 +19,12 @@ namespace Magic.PrefabImporter;
 /// it, which include a prefab that it places. A file is made from the prefabs that load as it is read, so it is read
 /// again when one of them changes.
 /// </remarks>
-public sealed class Importer : IAssetImporter<Prefab>
+internal sealed class Importer(Assets assets) : IAssetImporter<Prefab>
 {
     // A file with at least this many top entities reads them in parallel.
     private const int ParallelFrom = 64;
 
     private const int ProgressSteps = 20;
-
-    private readonly Assets _assets;
-
-    internal Importer(Assets assets) => _assets = assets;
 
     public ImmutableArray<string> Extensions { get; } = [".prefab", ".chunk", ".global"];
 
@@ -44,12 +40,10 @@ public sealed class Importer : IAssetImporter<Prefab>
         if (!read.Ok)
             return Result.Failure(read.Error);
 
-        // Each prefab placed is loaded once, however many entities place it, and all of them load together.
-        Dictionary<ulong, Prefab> placed = [];
-        Result loadedAll = await LoadPlacedAsync(read.Value.Entities, file, placed, progress, cancel)
+        Result<Dictionary<ulong, Prefab>> placed = await LoadPlacedAsync(read.Value.Entities, file, progress, cancel)
             .ConfigureAwait(false);
-        if (!loadedAll.Ok)
-            return Result.Failure(loadedAll.Error);
+        if (!placed.Ok)
+            return Result.Failure(placed.Error);
 
         // Telling how far the file's own top entities are, in coarse steps; a prefab one places tells its own.
         string work = $"Reading {file.Path}";
@@ -61,7 +55,7 @@ public sealed class Importer : IAssetImporter<Prefab>
         int done = 0;
         void ReadAt(int index)
         {
-            Result<PrefabPart> part = ReadPart(entities[index], file, placed);
+            Result<PrefabPart> part = ReadPart(entities[index], file, placed.Value);
             if (part.Ok)
                 parts[index] = part.Value;
             else
@@ -186,21 +180,23 @@ public sealed class Importer : IAssetImporter<Prefab>
         );
     }
 
-    private async Task<Result> LoadPlacedAsync(
+    // Loads each prefab that the entities place, by its id: each one once, however many entities place it, and all of
+    // them together.
+    private async Task<Result<Dictionary<ulong, Prefab>>> LoadPlacedAsync(
         ImmutableArray<PrefabFileEntity> entities,
         AssetFile file,
-        Dictionary<ulong, Prefab> placed,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
     {
         Dictionary<ulong, AssetHandle<Prefab>> handles = [];
         CollectPlaced(entities, handles);
+        Dictionary<ulong, Prefab> placed = [];
         if (handles.Count == 0)
-            return Result.Success();
+            return Result.Success(placed);
 
         Result<Prefab>[] loaded = await Task.WhenAll(
-                handles.Values.Select(handle => _assets.LoadAsync(handle, file.Id, progress, cancel))
+                handles.Values.Select(handle => assets.LoadAsync(handle, file.Id, progress, cancel))
             )
             .ConfigureAwait(false);
 
@@ -215,6 +211,6 @@ public sealed class Importer : IAssetImporter<Prefab>
             placed.Add(id, result.Value);
         }
 
-        return Result.Success();
+        return Result.Success(placed);
     }
 }

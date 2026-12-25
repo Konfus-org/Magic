@@ -14,15 +14,15 @@ namespace Magic.CommandLine.Commands;
 /// The CLI path <c>World</c> gives what a path can give, as <c>query World.IsPaused</c>, and <c>wait loaded</c>
 /// holds a line until the world is there.
 /// </remarks>
-internal sealed class WorldQuery(Assets assets, World world)
+internal static class WorldQuery
 {
     /// <summary>
     /// <c>query world</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal CliQuery Create() =>
-        new("world", "Prints the world's domains and how many entities it holds", _ => Describe());
+    public static CliQuery Create(Assets assets, World world) =>
+        new("world", "Prints the world's domains and how many entities it holds", _ => Describe(assets, world));
 
-    private JsonObject Describe()
+    private static JsonObject Describe(Assets assets, World world)
     {
         int entities = 0;
         foreach (EcsChunk chunk in world.Query())

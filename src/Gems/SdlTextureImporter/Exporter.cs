@@ -12,7 +12,7 @@ namespace Magic.SdlTextureImporter;
 /// <summary>
 /// Writes a plain texture as a PNG, through SDL.
 /// </summary>
-public sealed unsafe class Exporter : IAssetExporter<Texture>
+internal sealed unsafe class Exporter : IAssetExporter<Texture>
 {
     internal Exporter() { }
 

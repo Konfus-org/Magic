@@ -13,12 +13,12 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// A tool that holds an id or a path reads the other from here, so that no tool reads a <c>.meta</c> itself.
 /// </remarks>
-internal sealed class AssetQuery(Assets assets)
+internal static class AssetQuery
 {
     /// <summary>
     /// <c>query asset</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal CliQuery Create()
+    public static CliQuery Create(Assets assets)
     {
         Argument<string?> path = new("path")
         {
@@ -30,7 +30,7 @@ internal sealed class AssetQuery(Assets assets)
         return new CliQuery(
             "asset",
             "Prints the id, the path and the type of an asset, by its path or its id",
-            parsed => Describe(parsed.GetValue(path), parsed.GetValue(id))
+            parsed => Describe(assets, parsed.GetValue(path), parsed.GetValue(id))
         )
         {
             path,
@@ -38,7 +38,7 @@ internal sealed class AssetQuery(Assets assets)
         };
     }
 
-    private JsonObject? Describe(string? path, string? id)
+    private static JsonObject? Describe(Assets assets, string? path, string? id)
     {
         if ((id ?? path) is not { } asked)
         {

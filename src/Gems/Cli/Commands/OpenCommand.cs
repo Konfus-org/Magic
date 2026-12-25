@@ -15,18 +15,18 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// For a domain, it holds <c>wait loaded</c> while the domain comes.
 /// </remarks>
-internal sealed class OpenCommand(
-    App app,
-    IFileSystem files,
-    Assets assets,
-    World world,
-    IProgress<LoadProgress> progress
-)
+internal static class OpenCommand
 {
     /// <summary>
     /// <c>open</c>, which runs <see cref="OpenAsync"/>.
     /// </summary>
-    internal Command Create()
+    public static Command Create(
+        App app,
+        IFileSystem files,
+        Assets assets,
+        World world,
+        IProgress<LoadProgress> progress
+    )
     {
         Argument<string> project = new("project")
         {
@@ -39,7 +39,9 @@ internal sealed class OpenCommand(
         {
             project,
         };
-        command.SetAction((parsed, cancel) => OpenAsync(parsed.GetRequiredValue(project)));
+        command.SetAction(
+            (parsed, cancel) => OpenAsync(app, files, assets, world, progress, parsed.GetRequiredValue(project))
+        );
 
         return command;
     }
@@ -47,11 +49,18 @@ internal sealed class OpenCommand(
     // Opens the domain that the running project has at the path or by the name, and returns the open, which
     // wait loaded waits for. Else it reads the project at the path and has the app run it; one that won't read
     // is logged as an error, and whatever runs goes on.
-    private Task OpenAsync(string project)
+    private static Task OpenAsync(
+        App app,
+        IFileSystem files,
+        Assets assets,
+        World world,
+        IProgress<LoadProgress> progress,
+        string project
+    )
     {
         AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, project);
         if (domain != AssetHandle<Domain>.None)
-            return OpenDomainAsync(project, domain);
+            return OpenDomainAsync(world, progress, project, domain);
 
         if (project.EndsWith(".domain", StringComparison.OrdinalIgnoreCase))
         {
@@ -72,7 +81,12 @@ internal sealed class OpenCommand(
         return Task.CompletedTask;
     }
 
-    private async Task OpenDomainAsync(string path, AssetHandle<Domain> domain)
+    private static async Task OpenDomainAsync(
+        World world,
+        IProgress<LoadProgress> progress,
+        string path,
+        AssetHandle<Domain> domain
+    )
     {
         Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
         if (!opened.Ok)

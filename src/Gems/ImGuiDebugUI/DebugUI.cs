@@ -35,7 +35,7 @@ namespace Magic.ImGuiDebugUI;
 /// one make in their Update go into it. <see cref="EndFrame"/> draws the text over the game and ends the frame, which
 /// <see cref="Renderer"/> then publishes. Text comes from any thread (<see cref="ScreenText"/>).
 /// </remarks>
-public sealed class DebugUI : Disposable, IDebugUI
+internal sealed class DebugUI : Disposable, IDebugUI
 {
     private const int InputBytes = 256;
 

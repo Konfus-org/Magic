@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Magic.Ecs;
@@ -42,11 +41,11 @@ internal static class EntityPaths
             if (!value.Ok)
                 return Result.Failure(value.Error);
 
-            Result<JsonElement> json = Json.Write(value.Value.Value, value.Value.Type);
+            Result<JsonNode?> json = Json.WriteNode(value.Value.Value, value.Value.Type);
             if (!json.Ok)
                 return Result.Failure(json.Error);
 
-            values.Add(new JsonObject { ["entity"] = entity.Id, ["value"] = JsonNode.Parse(json.Value.GetRawText()) });
+            values.Add(new JsonObject { ["entity"] = entity.Id, ["value"] = json.Value });
         }
 
         return Result.Success(values);
@@ -91,21 +90,6 @@ internal static class EntityPaths
         }
 
         return Result.Success(found.Value.Length);
-    }
-
-    /// <summary>
-    /// The member of the JSON contract of <paramref name="type"/> that <paramref name="name"/> names and that can be
-    /// read: a public field, or a property with a public getter.
-    /// </summary>
-    public static JsonPropertyInfo? FindMember(Type type, string name)
-    {
-        if (Json.FindContract(type) is not { Ok: true, Value.Kind: JsonTypeInfoKind.Object } contract)
-            return null;
-
-        JsonPropertyInfo[] members = [.. contract.Value.Properties.Where(static member => member.Get is not null)];
-        int index = FindName([.. members.Select(member => member.Name)], name);
-
-        return index < 0 ? null : members[index];
     }
 
     /// <summary>
@@ -174,6 +158,19 @@ internal static class EntityPaths
         write(owner, child);
 
         return Result.Success();
+    }
+
+    // The member of the JSON contract of type that name names and that can be read: a public field, or a property
+    // with a public getter.
+    private static JsonPropertyInfo? FindMember(Type type, string name)
+    {
+        if (Json.FindContract(type) is not { Ok: true, Value.Kind: JsonTypeInfoKind.Object } contract)
+            return null;
+
+        JsonPropertyInfo[] members = [.. contract.Value.Properties.Where(static member => member.Get is not null)];
+        int index = FindName([.. members.Select(member => member.Name)], name);
+
+        return index < 0 ? null : members[index];
     }
 
     // The contract of the dictionary of values by text keys that type is, whose entries a path

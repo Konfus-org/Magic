@@ -14,9 +14,30 @@ namespace Magic.CommandLine.Commands;
 /// With <c>loaded</c>, it waits until the world has content and does not load. Core adds <c>wait drawn</c>, which
 /// waits until the first frame is drawn.
 /// </remarks>
-internal sealed class WaitCommand(World world, Threads threads)
+internal static class WaitCommand
 {
-    public async Task WaitAsync(string until)
+    /// <summary>
+    /// <c>wait</c>, which runs <see cref="WaitAsync"/>.
+    /// </summary>
+    public static Command Create(World world, Threads threads)
+    {
+        Argument<string> until = new("until")
+        {
+            Description = "How many frames pass first, or seconds as 10s, or loaded",
+        };
+        Command command = new(
+            "wait",
+            "Waits for a number of frames, seconds ending in s, a loaded world or the first drawn frame"
+        )
+        {
+            until,
+        };
+        command.SetAction((parsed, cancel) => WaitAsync(world, threads, parsed.GetRequiredValue(until)));
+
+        return command;
+    }
+
+    private static async Task WaitAsync(World world, Threads threads, string until)
     {
         if (until == "loaded")
         {
@@ -55,26 +76,5 @@ internal sealed class WaitCommand(World world, Threads threads)
                 await threads.EnterNext(EngineThread.Game);
             }
         }
-    }
-
-    /// <summary>
-    /// <c>wait</c>, which runs <see cref="WaitAsync"/>.
-    /// </summary>
-    internal Command Create()
-    {
-        Argument<string> until = new("until")
-        {
-            Description = "How many frames pass first, or seconds as 10s, or loaded",
-        };
-        Command command = new(
-            "wait",
-            "Waits for a number of frames, seconds ending in s, a loaded world or the first drawn frame"
-        )
-        {
-            until,
-        };
-        command.SetAction((parsed, cancel) => WaitAsync(parsed.GetRequiredValue(until)));
-
-        return command;
     }
 }

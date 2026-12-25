@@ -17,7 +17,7 @@ namespace Magic.Bridge;
 /// <summary>
 /// What the frames take for each view: the view, and its newest picture.
 /// </summary>
-public readonly record struct FrameInput(RenderView View, Picture Picture);
+internal readonly record struct FrameInput(RenderView View, Picture Picture);
 
 /// <summary>
 /// Sends the picture of the window to the owner on the pipe that it named, as protocol v1's <c>pixels</c> transport:

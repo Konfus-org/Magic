@@ -27,7 +27,7 @@ namespace Magic.SdlTextureImporter;
 /// <see cref="ICache{T}"/>, it makes an image once for each change. SDL_image needs no SDL started, so files load on
 /// any worker, several at once.
 /// </remarks>
-public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
+internal sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
 {
     /// <summary>
     /// The bytes of one RGBA8 texel.

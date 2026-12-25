@@ -19,8 +19,6 @@ namespace Magic.Samples.Code.Scripts;
 /// </remarks>
 public sealed class CameraController : IBehavior
 {
-    private Entity _owner;
-    private World? _world;
     private IInput? _input;
 
     /// <summary>
@@ -46,18 +44,12 @@ public sealed class CameraController : IBehavior
 
     public void Start(Entity owner, World world, Services services)
     {
-        _owner = owner;
-        _world = world;
         _input = services.Find<IInput>();
         Spin = services.Get<Assets>().Find<Script>("Samples/Code/Scripts/Spin.cs");
     }
 
-    public void Update(in Frame frame)
+    public void Update(in Frame frame, Entity owner, World world)
     {
-        // Start gives the world before the first update.
-        if (_world is null)
-            return;
-
         // A run with no input gem has nothing to steer the camera with.
         if (_input is null)
             return;
@@ -70,11 +62,11 @@ public sealed class CameraController : IBehavior
         if (move == Vector3.Zero && look == Vector2.Zero)
             return;
 
-        if (_world.Get<ScriptContainer>(_owner).Has(Spin))
-            _world.Mutate<ScriptContainer>(_owner).Remove(Spin);
+        if (world.Get<ScriptContainer>(owner).Has(Spin))
+            world.Mutate<ScriptContainer>(owner).Remove(Spin);
 
         // Yaw turns about the world's up, and pitch about the camera's own right, so the camera never rolls.
-        ref Transform transform = ref _world.Mutate<Transform>(_owner);
+        ref Transform transform = ref world.Mutate<Transform>(owner);
         float radiansPerPixel = DegreesPerPixel * MathF.PI / 180;
         Quaternion yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, look.X * radiansPerPixel);
         Quaternion pitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, look.Y * radiansPerPixel);

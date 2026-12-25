@@ -13,9 +13,29 @@ namespace Magic.CommandLine.Commands;
 /// change restarts the run, whether only its gem changes it, and whether it is saved. <c>query</c> of a key or a
 /// category prints the same.
 /// </remarks>
-internal sealed class SettingsQuery(Settings settings)
+internal static class SettingsQuery
 {
-    public JsonObject Describe(string? named)
+    /// <summary>
+    /// <c>query settings</c>, which prints what <see cref="Describe"/> gives.
+    /// </summary>
+    public static CliQuery Create(Settings settings)
+    {
+        Argument<string?> named = new("category-or-key")
+        {
+            Description = "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
+            Arity = ArgumentArity.ZeroOrOne,
+        };
+        return new CliQuery(
+            "settings",
+            "Prints the settings, a category's or one, each with its value",
+            parsed => Describe(settings, parsed.GetValue(named))
+        )
+        {
+            named,
+        };
+    }
+
+    public static JsonObject Describe(Settings settings, string? named)
     {
         JsonArray rows = [];
         foreach (SettingProperty property in settings.All)
@@ -42,25 +62,5 @@ internal sealed class SettingsQuery(Settings settings)
         }
 
         return new() { ["settings"] = rows };
-    }
-
-    /// <summary>
-    /// <c>query settings</c>, which prints what <see cref="Describe"/> gives.
-    /// </summary>
-    internal CliQuery Create()
-    {
-        Argument<string?> named = new("category-or-key")
-        {
-            Description = "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
-            Arity = ArgumentArity.ZeroOrOne,
-        };
-        return new CliQuery(
-            "settings",
-            "Prints the settings, a category's or one, each with its value",
-            parsed => Describe(parsed.GetValue(named))
-        )
-        {
-            named,
-        };
     }
 }

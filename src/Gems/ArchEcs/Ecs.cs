@@ -21,7 +21,7 @@ namespace Magic.ArchEcs;
 /// allocates nothing. Arch trusts its caller. Thus this part throws for what Arch would let go wrong silently: a dead
 /// entity, a structural change during a loop, or a call from another thread.
 /// </remarks>
-public sealed class Ecs : Disposable, IEcs
+internal sealed class Ecs : Disposable, IEcs
 {
     private readonly ArchWorld _world;
 
@@ -30,6 +30,9 @@ public sealed class Ecs : Disposable, IEcs
 
     // One walk per query, by the type of chunk it hands out, made the first time the query is asked for and reused.
     private readonly Dictionary<Type, object> _queryWalks = [];
+
+    // The column of each component type that the world was given. Game thread.
+    private readonly Dictionary<Type, Column> _columns = [];
 
     // When each chunk was last written, by archetype then by the chunk's index in it: the version written then, none
     // for a chunk never written.
@@ -66,7 +69,7 @@ public sealed class Ecs : Disposable, IEcs
         object[] values = new object[components.Length];
         for (int i = 0; i < components.Length; i++)
         {
-            types[i] = Column.Get(components[i].GetType()).Type;
+            types[i] = Column.Get(_columns, components[i].GetType()).Type;
             values[i] = components[i];
         }
 
@@ -93,7 +96,7 @@ public sealed class Ecs : Disposable, IEcs
             long key = 17;
             foreach (IComponent component in components)
             {
-                key = unchecked((key * 31) + Column.Get(component.GetType()).Type.Id + 1);
+                key = unchecked((key * 31) + Column.Get(_columns, component.GetType()).Type.Id + 1);
             }
 
             Group? found = null;
@@ -116,7 +119,7 @@ public sealed class Ecs : Disposable, IEcs
                 for (int c = 0; c < types.Length; c++)
                 {
                     clrTypes[c] = components[c].GetType();
-                    types[c] = Column.Get(clrTypes[c]).Type;
+                    types[c] = Column.Get(_columns, clrTypes[c]).Type;
                 }
 
                 found = new Group(types, clrTypes);
@@ -150,7 +153,7 @@ public sealed class Ecs : Disposable, IEcs
                 for (int c = 0; c < components.Length; c++)
                 {
                     Array column = chunk.GetArray(group.Types[c]);
-                    Column.Get(group.ClrTypes[c]).Write(column, data.Slot.Index, components[c]);
+                    Column.Get(_columns, group.ClrTypes[c]).Write(column, data.Slot.Index, components[c]);
                 }
 
                 created[member] = Unsafe.BitCast<ArchEntity, Entity>(entity);
@@ -233,7 +236,7 @@ public sealed class Ecs : Disposable, IEcs
         foreach (IComponent component in components)
         {
             object[] value = [component];
-            if (_world.Has(alive, Column.Get(component.GetType()).Type))
+            if (_world.Has(alive, Column.Get(_columns, component.GetType()).Type))
             {
                 // Not structural, so it is fine inside a loop.
                 _world.SetRange(alive, value);
@@ -582,13 +585,11 @@ public sealed class Ecs : Disposable, IEcs
     // time. Thus the struct is also measured the same way as the typed calls measure it.
     private abstract class Column(ComponentType type)
     {
-        private static readonly Dictionary<Type, Column> _columns = [];
-
         public ComponentType Type { get; } = type;
 
-        public static Column Get(Type type)
+        public static Column Get(Dictionary<Type, Column> columns, Type type)
         {
-            if (_columns.TryGetValue(type, out Column? column))
+            if (columns.TryGetValue(type, out Column? column))
                 return column;
 
             ComponentDefinition declared =
@@ -597,7 +598,7 @@ public sealed class Ecs : Disposable, IEcs
                     $"{type.Name} is not a declared component: declare it in its gem with Component<{type.Name}>()."
                 );
             column = declared.Visit(new Maker());
-            _columns[type] = column;
+            columns[type] = column;
 
             return column;
         }

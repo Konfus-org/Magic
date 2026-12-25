@@ -24,9 +24,14 @@ namespace Magic.ImGuiDebugUI;
 /// copy on the render thread, the same one again until a newer one comes. It asks the GPU provider for ImGui's
 /// textures every frame while the UI holds them.
 /// </remarks>
-public sealed class Renderer
+internal sealed class Renderer
 {
     private const int MinBufferBytes = 16 * 1024;
+
+    // The buffers that the gem makes.
+    private static readonly ResourceHandle<GpuBuffer> _constants = new("Debug UI constants");
+    private static readonly ResourceHandle<GpuBuffer> _indices = new("Debug UI indices");
+    private static readonly ResourceHandle<GpuBuffer> _vertices = new("Debug UI vertices");
 
     private readonly DrawShaders _shaders;
     private readonly DebugUI _ui;
@@ -87,7 +92,7 @@ public sealed class Renderer
         GpuBuffer vertices = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
-                ImGuiDebugUIResources.DebugUIVertices,
+                _vertices,
                 MemoryMarshal.AsBytes(vertexRows).Length,
                 minBytes: MinBufferBytes
             )
@@ -95,7 +100,7 @@ public sealed class Renderer
         GpuBuffer indices = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
-                ImGuiDebugUIResources.DebugUIIndices,
+                _indices,
                 indexRows.Length * sizeof(uint),
                 BufferUsages.Index,
                 MinBufferBytes
@@ -104,7 +109,7 @@ public sealed class Renderer
         TextureDescription size = graph.GetDescription(target);
         GpuBuffer constants = graph.GetConstants(
             frame,
-            ImGuiDebugUIResources.DebugUIConstants,
+            _constants,
             new DrawDebugUIConstants
             {
                 InverseSize = new Vector2(1f / size.Width, 1f / size.Height),

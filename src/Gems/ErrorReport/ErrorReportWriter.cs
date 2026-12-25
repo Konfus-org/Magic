@@ -33,7 +33,18 @@ namespace Magic.ErrorReport;
 /// (<c>Day.Hour</c> and <c>Window.Title</c> among them) and the OS. The log in the zip names the GPU, its driver and
 /// the API.
 /// </remarks>
-public sealed class ErrorReportWriter
+internal sealed class ErrorReportWriter(
+    ErrorReportSettings settings,
+    App app,
+    World world,
+    Assets assets,
+    Settings allSettings,
+    IFileSystem files,
+    EventCoordinator events,
+    DebugViews debugViews,
+    IPlatform? platform,
+    LogFile logFile
+)
 {
     // How long a capture waits for the renderer to write its screenshots.
     private static readonly TimeSpan _screenshotTimeout = TimeSpan.FromSeconds(15);
@@ -41,53 +52,8 @@ public sealed class ErrorReportWriter
     // How report.json is written: indented, for a person to read.
     private static readonly JsonSerializerOptions _indented = new() { WriteIndented = true };
 
-    private readonly ErrorReportSettings _settings;
-
-    private readonly App _app;
-
-    private readonly World _world;
-
-    private readonly Assets _assets;
-
-    private readonly Settings _allSettings;
-
-    private readonly IFileSystem _files;
-
-    private readonly EventCoordinator _events;
-
-    private readonly DebugViews _debugViews;
-
-    private readonly IPlatform? _platform;
-
-    private readonly LogFile _log;
-
     // How many times the gem updated: a capture reads it to wait for frames of the game.
     private int _updateCount;
-
-    internal ErrorReportWriter(
-        ErrorReportSettings settings,
-        App app,
-        World world,
-        Assets assets,
-        Settings allSettings,
-        IFileSystem files,
-        EventCoordinator events,
-        DebugViews debugViews,
-        IPlatform? platform,
-        LogFile log
-    )
-    {
-        _settings = settings;
-        _app = app;
-        _world = world;
-        _assets = assets;
-        _allSettings = allSettings;
-        _files = files;
-        _events = events;
-        _debugViews = debugViews;
-        _platform = platform;
-        _log = log;
-    }
 
     /// <summary>
     /// Takes the state of the run, makes the report's work folder and asks for the screenshots into it, one after the
@@ -103,13 +69,13 @@ public sealed class ErrorReportWriter
     /// </remarks>
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
-        string folder = _settings.Folder.Length > 0 ? _settings.Folder : Folders.RelativeToUser("Bug Reports");
+        string folder = settings.Folder.Length > 0 ? settings.Folder : Folders.RelativeToUser("Bug Reports");
         (Vector3 Position, Quaternion Rotation)? player = FindPlayer();
         Vector3 position = player?.Position ?? Vector3.Zero;
         string[] domains =
         [
-            .. _world.Domains.Select(domain =>
-                _assets.GetPath(domain) is { } path
+            .. world.Domains.Select(domain =>
+                assets.GetPath(domain) is { } path
                     ? Path.GetFileNameWithoutExtension(path)
                     : domain.Id.ToString(CultureInfo.InvariantCulture)
             ),
@@ -126,7 +92,7 @@ public sealed class ErrorReportWriter
         JsonObject details = new()
         {
             ["time"] = DateTime.Now.ToString("O", CultureInfo.InvariantCulture),
-            ["project"] = _app.Project?.Name,
+            ["project"] = app.Project?.Name,
             ["domains"] = ToJson(domains),
             ["player"] = player is var (at, facing)
                 ? new JsonObject
@@ -135,7 +101,7 @@ public sealed class ErrorReportWriter
                     ["rotation"] = new JsonArray(facing.X, facing.Y, facing.Z, facing.W),
                 }
                 : null,
-            ["gems"] = ToJson(_app.Project?.Gems ?? []),
+            ["gems"] = ToJson(app.Project?.Gems ?? []),
             ["lights"] = ReadDirectionalLights(),
             ["settings"] = ReadSettings(),
             ["system"] = new JsonObject
@@ -150,23 +116,23 @@ public sealed class ErrorReportWriter
         // The report's own folder, which holds its screenshots until the zip holds them.
         ReportContents contents = new(name, folder, [], details);
         string work = contents.WorkFolder;
-        Result created = _files.CreateDirectory(work);
+        Result created = files.CreateDirectory(work);
         if (!created.Ok)
             return Result.Failure($"the folder {work} could not be made: {created.Error}");
 
         // The frame as it shows comes first, then each other view, the finished picture among them.
-        string shown = _debugViews.Shown;
+        string shown = debugViews.Shown;
         details["shownView"] = shown;
         List<(string View, Screenshot Screenshot)> asked =
         [
             (shown, new Screenshot(IFileSystem.Combine(work, "screenshot.png"), "screenshot.png")),
         ];
-        if (_settings.IsHdrScreenshotIncluded)
+        if (settings.IsHdrScreenshotIncluded)
             asked.Add((shown, new Screenshot(IFileSystem.Combine(work, "screenshot.pfm"), "screenshot.pfm")));
 
-        if (_settings.IsEachDebugViewIncluded)
+        if (settings.IsEachDebugViewIncluded)
         {
-            foreach (string view in _debugViews.All.Select(view => view.Key).Prepend(DebugViews.Final))
+            foreach (string view in debugViews.All.Select(view => view.Key).Prepend(DebugViews.Final))
             {
                 if (view != shown)
                     asked.Add((view, new Screenshot(IFileSystem.Combine(work, $"{view}.png"), $"views/{view}.png")));
@@ -182,7 +148,7 @@ public sealed class ErrorReportWriter
             {
                 bool isShown = await ShowAsync(view, cancel).ConfigureAwait(false);
                 if (isShown)
-                    _events.Publish(new ScreenshotRequested(screenshot.Path));
+                    events.Publish(new ScreenshotRequested(screenshot.Path));
 
                 if (isShown && await WaitForFileAsync(screenshot.Path, cancel).ConfigureAwait(false))
                 {
@@ -202,7 +168,7 @@ public sealed class ErrorReportWriter
         finally
         {
             // The view that showed comes back, or the finished picture when its gem is gone.
-            _debugViews.Shown = _debugViews.All.Any(view => view.Key == shown) ? shown : DebugViews.Final;
+            debugViews.Shown = debugViews.All.Any(view => view.Key == shown) ? shown : DebugViews.Final;
 
             // A capture that failed or was cancelled leaves nothing behind.
             if (!isCaptured)
@@ -228,7 +194,7 @@ public sealed class ErrorReportWriter
         {
             Result<byte[]> zip = await MakeZipAsync(contents, note, cancel).ConfigureAwait(false);
             written = zip.Ok
-                ? await _files.WriteAsync(path, zip.Value, cancel).ConfigureAwait(false)
+                ? await files.WriteAsync(path, zip.Value, cancel).ConfigureAwait(false)
                 : Result.Failure(zip.Error);
         }
         finally
@@ -244,8 +210,8 @@ public sealed class ErrorReportWriter
         }
 
         Log.Info($"Wrote the error report {path}.", onScreen: true);
-        if (_settings.IsFolderOpened)
-            _platform?.RevealFile(path);
+        if (settings.IsFolderOpened)
+            platform?.RevealFile(path);
     }
 
     /// <summary>
@@ -285,7 +251,7 @@ public sealed class ErrorReportWriter
     // Deletes the work folder of contents and its screenshots.
     private void DeleteWorkFolder(ReportContents contents)
     {
-        Result deleted = _files.Delete(contents.WorkFolder, recursive: true);
+        Result deleted = files.Delete(contents.WorkFolder, recursive: true);
         if (!deleted.Ok)
             Log.Warn($"The folder {contents.WorkFolder} of the error report {contents.Name} stays: {deleted.Error}");
     }
@@ -293,14 +259,14 @@ public sealed class ErrorReportWriter
     // The zip of the report: report.json, note.txt, the screenshots and the log of this run.
     private async Task<Result<byte[]>> MakeZipAsync(ReportContents contents, string note, CancellationToken cancel)
     {
-        byte[]? log = null;
-        if (_log.Path is { } logPath)
+        byte[]? text = null;
+        if (logFile.Path is { } logPath)
         {
-            Result<byte[]> read = await _files.ReadBytesAsync(logPath, cancel).ConfigureAwait(false);
+            Result<byte[]> read = await files.ReadBytesAsync(logPath, cancel).ConfigureAwait(false);
             if (!read.Ok)
                 return Result.Failure($"the log {logPath} could not be read: {read.Error}");
 
-            log = read.Value;
+            text = read.Value;
         }
 
         using MemoryStream bytes = new();
@@ -309,12 +275,12 @@ public sealed class ErrorReportWriter
             byte[] details = Encoding.UTF8.GetBytes(contents.Details.ToJsonString(_indented));
             await AddAsync(archive, "report.json", details, cancel).ConfigureAwait(false);
             await AddAsync(archive, "note.txt", Encoding.UTF8.GetBytes(note), cancel).ConfigureAwait(false);
-            if (log is not null && _log.Path is { } logFile)
-                await AddAsync(archive, Path.GetFileName(logFile), log, cancel).ConfigureAwait(false);
+            if (text is not null && logFile.Path is { } named)
+                await AddAsync(archive, Path.GetFileName(named), text, cancel).ConfigureAwait(false);
 
             foreach (Screenshot screenshot in contents.Screenshots)
             {
-                Result<byte[]> shot = await _files.ReadBytesAsync(screenshot.Path, cancel).ConfigureAwait(false);
+                Result<byte[]> shot = await files.ReadBytesAsync(screenshot.Path, cancel).ConfigureAwait(false);
                 if (!shot.Ok)
                     return Result.Failure($"the screenshot {screenshot.Path} could not be read: {shot.Error}");
 
@@ -332,10 +298,10 @@ public sealed class ErrorReportWriter
     // only when a frame that began after the change is drawn.
     private async Task<bool> ShowAsync(string view, CancellationToken cancel)
     {
-        if (_debugViews.Shown == view)
+        if (debugViews.Shown == view)
             return true;
 
-        _debugViews.Shown = view;
+        debugViews.Shown = view;
         int updateCount = Volatile.Read(ref _updateCount);
         long started = Stopwatch.GetTimestamp();
         while (Volatile.Read(ref _updateCount) - updateCount < 2)
@@ -346,7 +312,7 @@ public sealed class ErrorReportWriter
             await Task.Delay(1, cancel).ConfigureAwait(false);
         }
 
-        return _debugViews.Shown == view;
+        return debugViews.Shown == view;
     }
 
     // Whether path is there within _screenshotTimeout. The renderer writes it whole
@@ -354,7 +320,7 @@ public sealed class ErrorReportWriter
     private async Task<bool> WaitForFileAsync(string path, CancellationToken cancel)
     {
         long started = Stopwatch.GetTimestamp();
-        while (!_files.FileExists(path))
+        while (!files.FileExists(path))
         {
             if (Stopwatch.GetElapsedTime(started) > _screenshotTimeout)
                 return false;
@@ -368,7 +334,7 @@ public sealed class ErrorReportWriter
     // The transform of the first entity tagged player; null when none has one.
     private (Vector3 Position, Quaternion Rotation)? FindPlayer()
     {
-        foreach (EcsChunk<Tags, Transform> chunk in _world.Query<Tags, Transform>())
+        foreach (EcsChunk<Tags, Transform> chunk in world.Query<Tags, Transform>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
@@ -385,7 +351,7 @@ public sealed class ErrorReportWriter
     private JsonArray ReadDirectionalLights()
     {
         JsonArray lights = [];
-        foreach (EcsChunk<DirectionalLight, Transform> chunk in _world.Query<DirectionalLight, Transform>())
+        foreach (EcsChunk<DirectionalLight, Transform> chunk in world.Query<DirectionalLight, Transform>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
@@ -410,7 +376,7 @@ public sealed class ErrorReportWriter
     private JsonObject ReadSettings()
     {
         JsonObject all = [];
-        foreach (SettingProperty property in _allSettings.All)
+        foreach (SettingProperty property in allSettings.All)
             all[property.Key] = Json.WriteNode(property.Value, property.Type) is { Ok: true } json ? json.Value : null;
 
         return all;

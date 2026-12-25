@@ -15,7 +15,7 @@ namespace Magic.SdlPlatform;
 /// <remarks>
 /// It also measures the RAM that the process holds.
 /// </remarks>
-public sealed class Platform : Disposable, IPlatform
+internal sealed class Platform : Disposable, IPlatform
 {
     // The longest a pump waits for the OS's next event, so what was handed to the platform thread is never kept
     // longer.
@@ -25,12 +25,9 @@ public sealed class Platform : Disposable, IPlatform
 
     private readonly Meter _meter;
 
-    private readonly IFileSystem _files;
-
     internal Platform(SdlWindow sdl, IFileSystem files)
     {
         _sdl = sdl;
-        _files = files;
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads. The OS is asked only when the
         // meter is read, as the number is the process's rather than a frame's.

@@ -83,7 +83,7 @@ internal static class QueryCommand
             }
 
             // Else each setting of a category.
-            JsonObject rows = new SettingsQuery(settings).Describe(what);
+            JsonObject rows = SettingsQuery.Describe(settings, what);
             if (rows["settings"] is JsonArray { Count: > 0 })
             {
                 CommandLookups.Print(terminal, files, file, rows, "The settings are in");
