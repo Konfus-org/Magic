@@ -1,4 +1,5 @@
 using Magic.Ecs;
+using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
 using Magic.Projects;
@@ -12,7 +13,12 @@ public static class Registration
             .Provides(static services => new Importer(
                 services.Get<Assets>(),
                 services.Get<JsonDialect>(),
-                services.Get<ComponentDefinitions>()
+                services.Get<ComponentDefinitions>(),
+                services.Get<TagNames>()
             ))
-            .Provides(static services => new Exporter(services.Get<Assets>(), services.Get<JsonDialect>()));
+            .Provides(static services => new Exporter(
+                services.Get<Assets>(),
+                services.Get<JsonDialect>(),
+                services.Get<TagNames>()
+            ));
 }

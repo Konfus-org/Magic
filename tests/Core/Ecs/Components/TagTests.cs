@@ -29,16 +29,6 @@ public sealed class TagTests
     }
 
     [Fact]
-    public void GetNameGivesTheNameThatMadeTheTag()
-    {
-        Tag door = Tag.From("door");
-
-        string? name = door.GetName();
-
-        Assert.Equal("door", name);
-    }
-
-    [Fact]
     public void FromThrowsForAnEmptyName() => Assert.Throws<ArgumentException>(() => Tag.From(string.Empty));
 
     [Fact]

@@ -1,23 +1,14 @@
-using System.Collections.Concurrent;
-
 namespace Magic.Ecs.Components;
 
 /// <summary>
 /// A label with no data: a hash of its name, so a compare costs nothing and a file can name a tag no code declares.
 /// </summary>
 /// <remarks>
-/// <see cref="From"/> makes one from a name, the same on each run and machine. An entity holds its tags in a
-/// <see cref="Tags"/>.
+/// <see cref="From"/> makes one from a name, the same on each run and machine. <see cref="TagNames"/> has the names of
+/// the run. An entity holds its tags in a <see cref="Tags"/>.
 /// </remarks>
 public readonly record struct Tag(int Id)
 {
-    // The name of each tag that From made in this run, by its id. The tag itself stays a hash, so an
-    // entity's tags keep their size.
-    // Every tag of a prefab and of a command goes through From, so the names of the world are here. A
-    // tag that only a saved world holds has no name. It holds ids and text alone, so the code of a gem unloads with
-    // its names still here.
-    private static readonly ConcurrentDictionary<int, string> _names = [];
-
     public static Tag None => default;
 
     /// <summary>
@@ -63,14 +54,7 @@ public readonly record struct Tag(int Id)
         }
 
         int id = unchecked((int)hash);
-        id = id == 0 ? 1 : id;
-        _names[id] = name;
 
-        return new Tag(id);
+        return new Tag(id == 0 ? 1 : id);
     }
-
-    /// <summary>
-    /// The name that this tag was made from, or null when no name of this run hashes to it.
-    /// </summary>
-    public string? GetName() => _names.GetValueOrDefault(Id);
 }
