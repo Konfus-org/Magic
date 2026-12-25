@@ -247,8 +247,8 @@ public sealed class AssetsTests
     {
         using Library library = new();
         AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
-        await LoadAndLetGoAsync(library.Assets, note);
-        await CollectAsync();
+        WeakReference held = await LoadAndLetGoAsync(library.Assets, note);
+        await CollectAsync(held);
 
         Result<Note> loaded = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
 
@@ -261,8 +261,8 @@ public sealed class AssetsTests
     {
         using Library library = new();
         AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
-        await LoadAndLetGoAsync(library.Assets, note);
-        await CollectAsync();
+        WeakReference held = await LoadAndLetGoAsync(library.Assets, note);
+        await CollectAsync(held);
 
         library.Write<Note>("First.note", 1, "after");
 
@@ -274,8 +274,8 @@ public sealed class AssetsTests
     {
         using Library library = new();
         AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
-        await LoadAndLetGoAsync(library.Assets, note);
-        await CollectAsync();
+        WeakReference held = await LoadAndLetGoAsync(library.Assets, note);
+        await CollectAsync(held);
 
         library.Write<Note>("First.note", 1, "after");
 
@@ -466,17 +466,30 @@ public sealed class AssetsTests
     // Loads the asset and keeps nothing of it. It is a method of its own, so that the caller holds no reference to
     // the asset when it returns.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task LoadAndLetGoAsync(Assets assets, AssetHandle<Note> note) =>
-        _ = await assets.LoadAsync(note, null, TestContext.Current.CancellationToken).ConfigureAwait(false);
-
-    // Collects each object that nothing holds. It continues on a new stack first: the stack that completed a load
-    // can still hold what the load made.
-    private static async Task CollectAsync()
+    // Loads a note and holds it only weakly, so that the caller can see when it is collected.
+    private static async Task<WeakReference> LoadAndLetGoAsync(Assets assets, AssetHandle<Note> note)
     {
-        await Task.Yield();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
+        Result<Note> loaded = await assets
+            .LoadAsync(note, null, TestContext.Current.CancellationToken)
+            .ConfigureAwait(false);
+
+        return new WeakReference(loaded.Value);
+    }
+
+    // Collects until the object is gone. It continues on a new stack each time: the stack that completed a load can
+    // still hold what the load made, and one collection does not always free it.
+    private static async Task CollectAsync(WeakReference held)
+    {
+        for (int attempt = 0; attempt < 100 && held.IsAlive; attempt++)
+        {
+            await Task.Yield();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
+        if (held.IsAlive)
+            throw new InvalidOperationException("The asset was not collected.");
     }
 
     // The assets over one folder of a file system in memory, with the note, page and length types and the importer
