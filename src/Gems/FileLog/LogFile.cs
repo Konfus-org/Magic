@@ -43,7 +43,8 @@ public sealed class LogFile : Disposable, ILogSink
     /// </remarks>
     public string? Path { get; }
 
-    public void Write(in Log.Entry line) => _writer?.WriteLine(line.ToString());
+    // A stack trace in a message has the line ends of the OS, and the file has one kind.
+    public void Write(in Log.Entry line) => _writer?.WriteLine(line.ToString().ReplaceLineEndings("\n"));
 
     // Without a file that it can write, it logs a warning, and the run goes on with no log file.
     [SuppressMessage(
