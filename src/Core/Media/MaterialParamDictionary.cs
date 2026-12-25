@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 
 namespace Magic.Media;
 
@@ -13,25 +14,26 @@ namespace Magic.Media;
 /// change replaces the whole snapshot of values, so a reader on another thread never sees a half-made change. Each
 /// change also adds one to <see cref="Version"/>, which a reader compares with the count it last read. Setting a param
 /// to the value it has counts nothing. As JSON, it is an object of params by name, <c>{ "roughness": { "x": 0.8 }
-/// }</c>.
+/// }</c>. The params keep the order in which they were added, so a material that is read and written again has them in
+/// the order of its file. A param that is set again keeps its place.
 /// </remarks>
 public sealed class MaterialParamDictionary
     : IDictionary<string, MaterialParam>,
         IReadOnlyDictionary<string, MaterialParam>
 {
-    private ImmutableDictionary<string, MaterialParam> _values = ImmutableDictionary.Create<string, MaterialParam>(
-        StringComparer.Ordinal
-    );
+    // A list, not an ImmutableDictionary, whose order comes from the hashes of the names, which differ in each process.
+    // A material has few params, so a search of the list is short.
+    private ImmutableArray<KeyValuePair<string, MaterialParam>> _values = [];
 
     private long _version;
 
-    public int Count => _values.Count;
+    public int Count => _values.Length;
 
     public bool IsReadOnly => false;
 
-    public ICollection<string> Keys => ((IDictionary<string, MaterialParam>)_values).Keys;
+    public ICollection<string> Keys => [.. _values.Select(static param => param.Key)];
 
-    public ICollection<MaterialParam> Values => ((IDictionary<string, MaterialParam>)_values).Values;
+    public ICollection<MaterialParam> Values => [.. _values.Select(static param => param.Value)];
 
     /// <summary>
     /// How many times it has changed.
@@ -42,28 +44,48 @@ public sealed class MaterialParamDictionary
     /// </remarks>
     public long Version => Volatile.Read(ref _version);
 
-    IEnumerable<string> IReadOnlyDictionary<string, MaterialParam>.Keys => _values.Keys;
+    IEnumerable<string> IReadOnlyDictionary<string, MaterialParam>.Keys => Keys;
 
-    IEnumerable<MaterialParam> IReadOnlyDictionary<string, MaterialParam>.Values => _values.Values;
+    IEnumerable<MaterialParam> IReadOnlyDictionary<string, MaterialParam>.Values => Values;
 
     public MaterialParam this[string key]
     {
-        get => _values[key];
-        set => Change(_values.SetItem(key, value));
+        get =>
+            TryGetValue(key, out MaterialParam? value)
+                ? value
+                : throw new KeyNotFoundException($"The material sets no param named {key}.");
+        set
+        {
+            int index = FindIndex(_values, key);
+            if (index < 0)
+                Change(_values.Add(KeyValuePair.Create(key, value)));
+            else if (_values[index].Value != value)
+                Change(_values.SetItem(index, KeyValuePair.Create(key, value)));
+        }
     }
 
     public void Add(KeyValuePair<string, MaterialParam> item) => Add(item.Key, item.Value);
 
-    public void Add(string key, MaterialParam value) => Change(_values.Add(key, value));
+    public void Add(string key, MaterialParam value)
+    {
+        if (ContainsKey(key))
+            throw new ArgumentException($"The material already sets a param named {key}.", nameof(key));
 
-    public void Clear() => Change(_values.Clear());
+        this[key] = value;
+    }
+
+    public void Clear()
+    {
+        if (!_values.IsEmpty)
+            Change([]);
+    }
 
     public bool Contains(KeyValuePair<string, MaterialParam> item) => _values.Contains(item);
 
-    public bool ContainsKey(string key) => _values.ContainsKey(key);
+    public bool ContainsKey(string key) => FindIndex(_values, key) >= 0;
 
     public void CopyTo(KeyValuePair<string, MaterialParam>[] array, int arrayIndex) =>
-        ((ICollection<KeyValuePair<string, MaterialParam>>)_values).CopyTo(array, arrayIndex);
+        _values.CopyTo(array, arrayIndex);
 
     /// <summary>
     /// Its params as they are now, a snapshot nothing changes as it is walked.
@@ -75,24 +97,44 @@ public sealed class MaterialParamDictionary
 
     public bool Remove(string key)
     {
-        int count = _values.Count;
-        Change(_values.Remove(key));
+        int index = FindIndex(_values, key);
+        if (index < 0)
+            return false;
 
-        return _values.Count < count;
+        Change(_values.RemoveAt(index));
+
+        return true;
     }
 
-    public bool TryGetValue(string key, [MaybeNullWhen(false)] out MaterialParam value) =>
-        _values.TryGetValue(key, out value);
+    public bool TryGetValue(string key, [MaybeNullWhen(false)] out MaterialParam value)
+    {
+        // One snapshot for the search and the read: the game thread can change the params between them.
+        ImmutableArray<KeyValuePair<string, MaterialParam>> values = _values;
+        int index = FindIndex(values, key);
+        value = index < 0 ? null : values[index].Value;
+
+        return index >= 0;
+    }
+
+    // The place of the param named key in values, or -1.
+    private static int FindIndex(ImmutableArray<KeyValuePair<string, MaterialParam>> values, string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (string.Equals(values[i].Key, key, StringComparison.Ordinal))
+                return i;
+        }
+
+        return -1;
+    }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    // Takes values in place of the snapshot, then counts the change, unless nothing changed.
+    // Takes values in place of the snapshot, then counts the change.
     // Only the game thread calls it, so it is enough to write the count after the values.
-    private void Change(ImmutableDictionary<string, MaterialParam> values)
+    private void Change(ImmutableArray<KeyValuePair<string, MaterialParam>> values)
     {
-        if (ReferenceEquals(values, _values))
-            return;
-
         _values = values;
         Volatile.Write(ref _version, _version + 1);
     }
