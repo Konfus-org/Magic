@@ -75,6 +75,7 @@ public sealed class TestRun : Disposable
         // A new project ends the run that was. The next run starts here, as the host starts it.
         _app.Start();
         Services.Add(log);
+        Services.Add(new Assert(log));
         Services.Add(_app);
         Services.Add(new Settings(_app, Files, JsonDialect.CreateCore(), log));
         Services.Add<IFileSystem>(Files);
