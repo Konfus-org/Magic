@@ -9,6 +9,10 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The version that the handshake gives the owner. -->
+    <MagicBuildInfo Include="Version" Value="$(Version)" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its log and its frames. -->
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
   </ItemGroup>
