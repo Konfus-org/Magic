@@ -5,7 +5,8 @@
 // point with GetPointEffect, and mixes them into its own value by the weight.
 //
 // The design is Unity HDRP's local Volume, its blend distance and its priority, applied at each point as Unreal's
-// lighting volumes are, not at the camera. Neither source's code is used: the blend below is written from HDRP's docs.
+// lighting volumes are, not at the camera. Neither source's code is used: the blend below is written from HDRP's docs
+// (the link is in Core's Volume.cs).
 module "PostProcessing/Effect/IPointEffect";
 
 import Magic.Core.Heap;

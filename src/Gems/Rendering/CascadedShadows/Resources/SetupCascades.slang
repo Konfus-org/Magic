@@ -177,7 +177,7 @@ ViewRows create_view_rows(SetupCascadesConstants setup, float texture_size, floa
         float4(0.0, 0.0, -1.0 / depth_scale, 0.0),
         float4(0.0, 0.0, 1.0 / depth_scale, 1.0));
 
-    // Bevy's Frustum::from_clip_from_world (GpuFrustum.FromClipFromWorld), without the near plane, as Bevy tests the
+    // Bevy's ViewFrustum::from_clip_from_world (GpuFrustum.FromClipFromWorld), without the near plane, as Bevy tests the
     // casters of a cascade: a caster between the light and the near plane casts.
     float4 x = float4(clip_from_world[0][0], clip_from_world[1][0], clip_from_world[2][0], clip_from_world[3][0]);
     float4 y = float4(clip_from_world[0][1], clip_from_world[1][1], clip_from_world[2][1], clip_from_world[3][1]);

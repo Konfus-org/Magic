@@ -4,7 +4,7 @@
 // and Atmospheric Effects", Ubisoft, 2014, slides 41 to 43; first shown in St-Amour, "Rendering Assassin's Creed III",
 // GDC 2013): the height of the world seen from above, blurred, gives the height of the occluders over a point, sampled
 // at an offset along the XY of its normal. The occlusion scales the sky's light alone, as the slides apply it to the
-// sky's ambient light only.
+// sky's ambient light only. The links of both talks are in SkyOcclusion/Renderer.cs.
 //
 // A porous surface, such as foliage, takes Far Cry 4's height fade instead (McAuley, "Rendering the World of Far Cry
 // 4", GDC 2015, slide 29: "Fade to visible depending on height above terrain"): the sky is hidden at the height of the
