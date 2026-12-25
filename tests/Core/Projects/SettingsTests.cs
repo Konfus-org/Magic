@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Magic.Files;
+using Magic.Media.Pipeline;
 using Magic.Projects;
 using Magic.Testing;
 using Magic.Utils;
@@ -235,7 +236,8 @@ public sealed partial class SettingsTests
     }
 
     // The dialect of the run whose gem has the settings: the store writes their values with it.
-    private static JsonDialect CreateDialect() => new([.. Registration.Core.Given.Contexts, SettingsTestsJson.Default]);
+    private static JsonDialect CreateDialect() =>
+        new([.. Registration.Core.Given.Contexts, SettingsTestsJson.Default], new HandleRecords());
 
     // A project, which the saved settings need: they are kept for one project.
     private static Project CreateProject() =>

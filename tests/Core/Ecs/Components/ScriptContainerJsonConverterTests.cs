@@ -2,6 +2,7 @@ using System.Text.Json;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 using Xunit;
 
@@ -118,6 +119,13 @@ public sealed class ScriptContainerJsonConverterTests
     {
         ScriptValueSets sets = new();
 
-        return (sets, new JsonDialect(Registration.Core.Given.Contexts, new ScriptContainerJsonConverter(sets)));
+        return (
+            sets,
+            new JsonDialect(
+                Registration.Core.Given.Contexts,
+                new HandleRecords(),
+                new ScriptContainerJsonConverter(sets)
+            )
+        );
     }
 }

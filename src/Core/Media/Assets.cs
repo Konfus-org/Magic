@@ -74,6 +74,9 @@ public sealed class Assets : Disposable
 
     private readonly JsonDialect _json;
 
+    // The same records that _json adds to.
+    private readonly HandleRecords _handles;
+
     private readonly BuildCache _buildCache;
 
     // Held for a whole read of the asset directories and the swap of Index that follows, so that two reads do not
@@ -97,10 +100,18 @@ public sealed class Assets : Disposable
     /// <remarks>
     /// Core's importers come as Core's parts, as a gem's do.
     /// </remarks>
-    internal Assets(IFileSystem files, JsonDialect json, BuildCache buildCache, EventCoordinator events, App app)
+    internal Assets(
+        IFileSystem files,
+        JsonDialect json,
+        HandleRecords handles,
+        BuildCache buildCache,
+        EventCoordinator events,
+        App app
+    )
     {
         _files = files;
         _json = json;
+        _handles = handles;
         _buildCache = buildCache;
         _events = events;
         _app = app;
@@ -165,7 +176,7 @@ public sealed class Assets : Disposable
         // An import that finds an asset depends on it.
         if (Index.ByPath.TryGetValue(path, out IndexedFile? found) && found.Type == typeof(T).Name)
         {
-            HandleRecord.Add(found.Id);
+            _handles.Add(found.Id);
 
             return new AssetHandle<T>(found.Id);
         }
@@ -891,7 +902,7 @@ public sealed class Assets : Disposable
         int importerVersion = reader.Version;
 
         // The handles that the import reads and the assets that it finds: what the asset depends on.
-        HandleRecord handles = HandleRecord.Start();
+        HandleRecord handles = _handles.Start();
 
         // The version of a file that did not change is known without reading it.
         long start = Metrics.AssetLoadDurations.Start();
