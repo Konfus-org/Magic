@@ -163,8 +163,7 @@ Bridge does for `console/run`. The host reads the command line that Magic starts
 outlasts the runs ([Command Line](CLI.md)).
 
 - It holds the typed lines until the world has started.
-- It uses only the public API of Core, as each gem does. Core adds one query of its own, `query gems`, because only
-  Core knows the gems of the run.
+- It uses only the public API of Core, as each gem does. Core adds no command of its own.
 
 ### CSharpScripting
 
