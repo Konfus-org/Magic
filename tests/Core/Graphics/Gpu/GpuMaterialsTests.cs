@@ -1,16 +1,13 @@
-using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Magic.Ecs.Components;
 using Magic.Graphics;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Threading;
-using Magic.Utils;
 using Xunit;
 
 namespace Magic.Tests.Graphics.Gpu;
@@ -153,7 +150,7 @@ public sealed class GpuMaterialsTests
             assets,
             resources,
             graph,
-            new Compiler(),
+            new FakeShaderCompiler(),
             new GpuTextures(assets, resources, new TextureSettings()),
             new GpuFailures(resources)
         );
@@ -175,30 +172,5 @@ public sealed class GpuMaterialsTests
         });
 
         return material;
-    }
-
-    // Reflects each material shader as a struct with one field: a colour named Tint. The failures draw with a
-    // colour too, so the struct has room for it.
-    private sealed class Compiler : IShaderCompiler
-    {
-        public Task<Result<CompiledShader>> CompileAsync(ShaderEntry entry, CancellationToken cancel) =>
-            Task.FromResult<Result<CompiledShader>>(Result.Failure("The test compiles no shader."));
-
-        public Task<Result<ImmutableArray<ShaderField>>> ReflectAsync(
-            ShaderTypeArgument type,
-            CancellationToken cancel
-        ) => Task.FromResult(Result.Success<ImmutableArray<ShaderField>>([new ShaderField("Tint", 0, 16, "float4")]));
-
-        public Task<Result<long>> ReflectConstantAsync(
-            ShaderTypeArgument type,
-            string name,
-            CancellationToken cancel
-        ) => Task.FromResult<Result<long>>(Result.Failure("The struct has no such constant."));
-
-        public Task<Result<bool>> ReflectConformsAsync(
-            ShaderTypeArgument type,
-            string contract,
-            CancellationToken cancel
-        ) => Task.FromResult(Result.Success(false));
     }
 }

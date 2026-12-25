@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.IO;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -608,12 +607,7 @@ public sealed class GpuMaterials
     {
         AssetHandle<Shader> module = new(id);
         ShaderTypeArgument type =
-            module == _failureModule
-                ? _failure
-                : new ShaderTypeArgument(
-                    module,
-                    Path.GetFileNameWithoutExtension(_assets.GetPath(module) ?? string.Empty)
-                );
+            module == _failureModule ? _failure : ShaderTypeArgument.CreateForMaterial(_assets, module);
         Result<ImmutableArray<ShaderField>> fields = await _compiler.ReflectAsync(type, cancel).ConfigureAwait(false);
         if (!fields.Ok)
             return Result.Failure(fields.Error);
