@@ -49,21 +49,6 @@ internal sealed class Renderer
         "The six faces of the cube of the nearest probe that the view sees, +X, -X and +Y on top, -Y, +Z and -Z below."
     );
 
-    // Texels along an edge of a face of a cube. 128 is the lower-end value of Godot's setting
-    // rendering/reflections/reflection_atlas/reflection_size (https://github.com/godotengine/godot, commit
-    // 1c20993ef3873430525f437aba20de7a7996c312, servers/rendering/rendering_server.cpp: 256 on desktop, 128 on
-    // mobile; MIT). Magic takes the lower value because the cost is six capture views of Supersampling
-    // times this size, one a frame, and the filter's mip chain of the cube. The probes are for the rough reflection
-    // of the sky and the nearby scene, so a face of 128 texels (about 0.7 degrees a texel) is enough.
-    private const int CubeFaceSize = 128;
-
-    // How many times larger than a face a capture view draws along each edge. The copy averages each block of texels
-    // into one, which smooths the steps of the edges: a capture view has no temporal anti-aliasing. 2 is the least
-    // that averages. It is Magic's own value, and no engine's default holds it: the copy is a box filter, so 2 gives
-    // four samples for each texel at four times the cost of a capture view, and a larger value costs more for a
-    // small gain on a cube that the filter blurs.
-    private const int Supersampling = 2;
-
     // The field of view of a face, in degrees: a quarter turn, so the six faces meet.
     private const float FaceFieldOfView = 90;
 
@@ -72,6 +57,8 @@ internal sealed class Renderer
     private const uint SeenRuns = 1;
 
     private readonly Mailbox<List<WorldProbe>> _published = new();
+
+    private readonly ProbeReflectionsSettings _settings;
 
     private readonly Assets _assets;
 
@@ -110,8 +97,9 @@ internal sealed class Renderer
     // its cube at once after them.
     private uint _captureRuns;
 
-    internal Renderer(Assets assets, IEcs ecs)
+    internal Renderer(ProbeReflectionsSettings settings, Assets assets, IEcs ecs)
     {
+        _settings = settings;
         _assets = assets;
         _ecs = ecs;
         _copy = ShaderEntry.Create(assets, "ProbeReflections/ProbeFace", "CopyProbeFace");
@@ -173,12 +161,14 @@ internal sealed class Renderer
         if (_capturing is not { } capturing)
             return null;
 
+        int pictureSize = capturing.FaceSize * Math.Max(_settings.Supersampling, 1);
+
         // A face's texels lie in the directions of sample_cube_dir in DeferredRendering/CubeFaces.slang.
         _capture[0] = new CaptureView(
             capturing.CaptureCentre,
             Quaternion.CreateFromRotationMatrix(CubeFaces.GetRotation(capturing.NextFace)),
             FaceFieldOfView,
-            new Size(CubeFaceSize * Supersampling, CubeFaceSize * Supersampling),
+            new Size(pictureSize, pictureSize),
             capturing.View
         );
 
@@ -221,7 +211,7 @@ internal sealed class Renderer
             .Compute("Probe face", _copy, new GpuConstants(constants.Id), DeferredStage.Resolve)
             .Reads(constants, picture)
             .Writes(environment, 0)
-            .DispatchOver(CubeFaceSize, CubeFaceSize);
+            .DispatchOver(cube.FaceSize, cube.FaceSize);
         cube.NextFace++;
         if (cube.NextFace == CubeFaces.Count)
         {
@@ -251,6 +241,7 @@ internal sealed class Renderer
         }
 
         FindProbesInView(view, probes);
+        int faceSize = GetFaceSize();
         GpuReflectionProbes rows = default;
         int count = 0;
         foreach ((_, int index) in _inView)
@@ -262,8 +253,8 @@ internal sealed class Renderer
             // The cube of the probe for this view, made when it is new, at the probe's place.
             if (!_cubes.TryGetValue((view.Index, probe.Entity), out ProbeCube? cube))
             {
-                EnvironmentFilter filter = new(_assets, $"Probe {_cubeNames++}", CubeFaceSize, hasDiffuse: false);
-                cube = new ProbeCube(view.Index, filter);
+                EnvironmentFilter filter = new(_assets, $"Probe {_cubeNames++}", faceSize, hasDiffuse: false);
+                cube = new ProbeCube(view.Index, faceSize, filter);
                 _cubes.Add((view.Index, probe.Entity), cube);
             }
 
@@ -351,6 +342,10 @@ internal sealed class Renderer
             || Vector3.Dot(now.DirectionToLight, drawn.DirectionToLight) < cube.Filter.TexelAngleCosine;
     }
 
+    // The setting of the size of a face, as a size that EnvironmentFilter takes.
+    private int GetFaceSize() =>
+        (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(_settings.CubeFaceSize, 2, 4096));
+
     // Finds the first cube of a probe in view that must be drawn again, or none. A whole cube that the filter has not
     // yet taken is not drawn over.
     private ProbeCube? FindOldCube(Sun? sun, (int Count, uint Version) instances)
@@ -422,7 +417,8 @@ internal sealed class Renderer
     }
 
     // Asks the graph for each cube and its light, so it keeps them while no view sees the probe, and draws a cube
-    // again when the graph lost it. A probe that the world no longer holds loses its cube.
+    // again when the graph lost it. A probe that the world no longer holds loses its cube, and so does each probe when
+    // the setting of the size changed: the light step makes a cube of the new size for a probe in view.
     private void KeepCubes(in RenderFrame frame, RenderGraph graph)
     {
         _alive.Clear();
@@ -431,10 +427,11 @@ internal sealed class Renderer
             _alive.Add(probe.Entity);
         }
 
+        int faceSize = GetFaceSize();
         _gone.Clear();
         foreach (((int view, Entity entity) key, ProbeCube cube) in _cubes)
         {
-            if (!_alive.Contains(key.entity))
+            if (!_alive.Contains(key.entity) || cube.FaceSize != faceSize)
             {
                 _gone.Add(key);
 
@@ -486,10 +483,13 @@ internal sealed class Renderer
     private readonly record struct WorldProbe(Entity Entity, Vector3 Position, Quaternion Rotation, Reflection Probe);
 
     // The cube of one probe for one camera's view: where it was drawn from, and its light.
-    private sealed class ProbeCube(int view, EnvironmentFilter filter)
+    private sealed class ProbeCube(int view, int faceSize, EnvironmentFilter filter)
     {
         // The camera's view whose shadows and light the capture views use, and whose graph keeps the cube.
         public int View { get; } = view;
+
+        // The texels along an edge of a face of the cube.
+        public int FaceSize { get; } = faceSize;
 
         public EnvironmentFilter Filter { get; } = filter;
 
