@@ -99,7 +99,7 @@ $way = @(
 # The world is loaded and settled, the spin is held at no turn so the camera keeps the heading each stop gives it, and
 # the camera's own script is kept, because the whole component is written. Day.Hour holds the sun at the hour and the
 # moon opposite it.
-$lines = @('wait loaded', 'wait drawn', 'wait 20s', "set player.scriptcontainer '[{""id"":100411,""degreesPerSec"":0},{""id"":100412}]'", 'wait 30')
+$lines = @('wait loaded', 'wait drawn', 'wait 20s', "set player.scriptcontainer '[{""id"":100411,""degreesPerSec"":0},{""id"":100412,""spin"":{""id"":100411}}]'", 'wait 30')
 foreach ($hour in $Hours) {
     $text = $hour.ToString([cultureinfo]::InvariantCulture)
     $lines += @(

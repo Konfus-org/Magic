@@ -78,7 +78,7 @@ function Get-MoveCommand([object] $Scene, [double] $DegreesPerSecond, [double] $
         [double] $ForwardMetresPerSecond = 0, [double] $Seconds = 0) {
     return [string]::Format($script:Invariant,
         'set player.scriptcontainer ''[{{"id":{0},"degreesPerSec":{1}}},' +
-        '{{"id":{2},"metresPerSec":{3},"forwardMetresPerSec":{4},"seconds":{5}}},{{"id":{6}}}]''', $Scene.spinScript,
+        '{{"id":{2},"metresPerSec":{3},"forwardMetresPerSec":{4},"seconds":{5}}},{{"id":{6},"spin":{{"id":{0}}}}}]''', $Scene.spinScript,
         $DegreesPerSecond, $Scene.glideScript, $MetresPerSecond, $ForwardMetresPerSecond, $Seconds,
         $Scene.controllerScript)
 }

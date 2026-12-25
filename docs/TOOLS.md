@@ -78,7 +78,7 @@ To stop the camera of a sample and face the spawn direction, send these lines wi
 the whole component, so it also names the camera's own script:
 
 ```powershell
-tools/Scripts/Screenshot.ps1 -Commands 'set player.scriptcontainer ''[{"id":100411,"degreesPerSec":0},{"id":100412}]''', 'set player.transform.rotation 0.2164 0 0 0.9763'
+tools/Scripts/Screenshot.ps1 -Commands 'set player.scriptcontainer ''[{"id":100411,"degreesPerSec":0},{"id":100412,"spin":{"id":100411}}]''', 'set player.transform.rotation 0.2164 0 0 0.9763'
 ```
 
 ### VisualTests.ps1
