@@ -29,8 +29,6 @@ internal sealed class SlangWorkers : Disposable
     // allows.
     private readonly ConcurrentStack<SlangWorker> _free = new();
 
-    private readonly Meter _meter;
-
     // The seconds of each phase of a shader's load, tagged with the phase: compile, reflect or lock_wait.
     private readonly Histogram<double> _loadDuration;
 
@@ -47,10 +45,10 @@ internal sealed class SlangWorkers : Disposable
         _workerCount = Math.Clamp(Environment.ProcessorCount / 2, 1, Math.Max(maxWorkers, 1));
         _slots = new SemaphoreSlim(_workerCount, _workerCount);
         // Tracked in creation order, so on disposal the stop below runs first, then the slots, then the meter.
-        _meter = Track(metrics.CreateMeter("Magic.Gems.SlangShaderCompiler"));
+        Meter meter = Track(metrics.CreateMeter("Magic.Gems.SlangShaderCompiler"));
         Track(_slots);
         _lifetime = lifetime;
-        _loadDuration = _meter.CreateHistogram<double>(
+        _loadDuration = meter.CreateHistogram<double>(
             "magic.gems.slang_shader_compiler.load.duration",
             "s",
             "One phase of a shader's load."
