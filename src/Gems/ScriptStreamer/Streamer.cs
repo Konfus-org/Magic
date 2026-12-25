@@ -236,14 +236,15 @@ internal sealed class Streamer(
     private void Forget(AssetHandle<Script> script)
     {
         _loaded.TryRemove(script, out _);
-        for (int i = 0; i < _attached.Count; i++)
+        // From the last copy to the first: the copies stop in the reverse of the order that they started in.
+        for (int i = _attached.Count - 1; i >= 0; i--)
         {
             ((Entity entity, AssetHandle<Script> attached), Copy copy) = _attached.GetAt(i);
             if (attached != script)
                 continue;
 
             End(entity, copy.Script);
-            _attached.RemoveAt(i--);
+            _attached.RemoveAt(i);
         }
     }
 
