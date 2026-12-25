@@ -115,11 +115,11 @@ public sealed class RenderGraph
     internal RenderState State { get; }
 
     /// <summary>
-    /// Begins a compute pass that runs <paramref name="shader"/> with <paramref name="constants"/>. A dispatch ends it.
+    /// Begins a compute pass that runs <paramref name="shader"/> with <paramref name="constants"/>.
     /// </summary>
     /// <remarks>
-    /// Declare what it reads and writes on the returned pass, then dispatch. The frame leaves the pass out while the
-    /// shader is not built.
+    /// A dispatch ends it. Declare what it reads and writes on the returned pass, then dispatch. The frame leaves the
+    /// pass out while the shader is not built.
     /// </remarks>
     public ComputePass Compute(string name, in ShaderEntry shader, in GpuConstants constants, RenderStage stage)
     {
@@ -137,11 +137,11 @@ public sealed class RenderGraph
     }
 
     /// <summary>
-    /// Begins a draw pass with <paramref name="shaders"/> into <paramref name="targets"/>. A draw ends it.
+    /// Begins a draw pass with <paramref name="shaders"/> into <paramref name="targets"/>.
     /// </summary>
     /// <remarks>
-    /// Declare what it reads on the returned pass, then draw. The frame leaves the pass out while the shaders are not
-    /// built. It still clears each target that the pass loads with <see cref="TargetLoad.Clear"/>.
+    /// A draw ends it. Declare what it reads on the returned pass, then draw. The frame leaves the pass out while the
+    /// shaders are not built. It still clears each target that the pass loads with <see cref="TargetLoad.Clear"/>.
     /// </remarks>
     public DrawPass Draw(
         string name,
@@ -197,9 +197,12 @@ public sealed class RenderGraph
 
     /// <summary>
     /// Gets what the passes of the frame before wrote into the texture that <see cref="GetTexture"/> gave under the
-    /// description's name, for the frame's view. It gives none when the frame before wrote nothing there.
+    /// description's name, for the frame's view.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// It gives none when the frame before wrote nothing there.
+    /// </para>
     /// <para>
     /// It gives none for a new name and after a changed description, such as a new size. It also gives none after a
     /// frame that did not ask, and after a frame that left out a pass that writes the texture, or that makes what such
@@ -259,18 +262,21 @@ public sealed class RenderGraph
     }
 
     /// <summary>
-    /// Gets a kept texture that is made from nothing that changes while its description stays the same. See
-    /// <see cref="GetKept{TFrom}(in RenderFrame, in TextureDescription, in TFrom)"/>.
+    /// Gets a kept texture that is made from nothing that changes while its description stays the same.
     /// </summary>
+    /// <remarks>
+    /// See <see cref="GetKept{TFrom}(in RenderFrame, in TextureDescription, in TFrom)"/>.
+    /// </remarks>
     public Kept<GpuTexture> GetKept(in RenderFrame frame, in TextureDescription description) =>
         GetKept(frame, description, 0);
 
     /// <summary>
     /// Gets the buffer under the description's name that stays from frame to frame, for the frame's view, and whether
-    /// the step must fill it. See <see cref="GetKept{TFrom}(in RenderFrame, in TextureDescription, in TFrom)"/>.
+    /// the step must fill it.
     /// </summary>
     /// <remarks>
-    /// An upload fills the buffer as a pass does. A buffer that only changed its size keeps its contents.
+    /// See <see cref="GetKept{TFrom}(in RenderFrame, in TextureDescription, in TFrom)"/>. An upload fills the buffer as
+    /// a pass does. A buffer that only changed its size keeps its contents.
     /// </remarks>
     /// <returns>
     /// No buffer, as stale, when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
@@ -290,9 +296,11 @@ public sealed class RenderGraph
     }
 
     /// <summary>
-    /// Gets a kept buffer that is made from nothing that changes while its description stays the same. See
-    /// <see cref="GetKept{TFrom}(in RenderFrame, in BufferDescription, in TFrom)"/>.
+    /// Gets a kept buffer that is made from nothing that changes while its description stays the same.
     /// </summary>
+    /// <remarks>
+    /// See <see cref="GetKept{TFrom}(in RenderFrame, in BufferDescription, in TFrom)"/>.
+    /// </remarks>
     public Kept<GpuBuffer> GetKept(in RenderFrame frame, in BufferDescription description) =>
         GetKept(frame, description, 0);
 
@@ -313,8 +321,11 @@ public sealed class RenderGraph
 
     /// <summary>
     /// Gets the sampler for <paramref name="description"/>: the same one for each ask with the same description, in
-    /// each view. It lives until the GPU provider shuts down.
+    /// each view.
     /// </summary>
+    /// <remarks>
+    /// It lives until the GPU provider shuts down.
+    /// </remarks>
     /// <returns>
     /// No sampler when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
@@ -332,9 +343,11 @@ public sealed class RenderGraph
         where T : unmanaged => TryGetGpu(frame, out Resources? gpu) ? gpu.GetConstants(frame, id, constants) : default;
 
     /// <summary>
-    /// Gets the buffer <paramref name="id"/> of the frame's view with <paramref name="rows"/> in it. The buffer
-    /// grows to hold them. No rows give no buffer.
+    /// Gets the buffer <paramref name="id"/> of the frame's view with <paramref name="rows"/> in it.
     /// </summary>
+    /// <remarks>
+    /// The buffer grows to hold them. No rows give no buffer.
+    /// </remarks>
     /// <returns>
     /// No buffer on a failure, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
@@ -343,21 +356,20 @@ public sealed class RenderGraph
 
     /// <summary>
     /// Gets the state of all <paramref name="shaders"/>: failed if any failed, else loading while any loads, else
-    /// reloading while any is built again, else ready. Without a GPU provider, they are failed.
+    /// reloading while any is built again, else ready.
     /// </summary>
     /// <remarks>
-    /// Each is asked, so the first ask starts all of their builds.
+    /// Without a GPU provider, they are failed. Each is asked, so the first ask starts all of their builds.
     /// </remarks>
     public GpuState GetState(params ReadOnlySpan<ShaderEntry> shaders) => Gpu?.GetState(shaders) ?? GpuState.Failed;
 
     /// <summary>
-    /// Whether each of <paramref name="shaders"/> is built, so that a step can record the passes that run them. When
-    /// one of them failed, it tells <paramref name="frame"/> that the gem lacks a shader.
+    /// Whether each of <paramref name="shaders"/> is built, so that a step can record the passes that run them.
     /// </summary>
     /// <remarks>
-    /// A step asks it first, and returns for this frame when the answer is false. The first ask starts the builds.
-    /// While a shader builds, it tells nothing. A step that must tell a shader that builds from one that failed asks
-    /// <see cref="GetState"/>.
+    /// When one of them failed, it tells <paramref name="frame"/> that the gem lacks a shader. A step asks it first,
+    /// and returns for this frame when the answer is false. The first ask starts the builds. While a shader builds, it
+    /// tells nothing. A step that must tell a shader that builds from one that failed asks <see cref="GetState"/>.
     /// </remarks>
     public bool IsReady(in RenderFrame frame, params ReadOnlySpan<ShaderEntry> shaders) =>
         TryGetGpu(frame, out Resources? gpu) && gpu.IsReady(frame, shaders);
@@ -415,13 +427,14 @@ public sealed class RenderGraph
     public TextureDescription GetDescription(GpuTexture texture) => Gpu?.GetDescription(texture) ?? default;
 
     /// <summary>
-    /// Gets the image of <paramref name="key"/> in this view for a pass to read. Declare it on the pass with
-    /// <see cref="ComputePass.Reads(in ImageRef)"/> or <see cref="DrawPass.Reads(in ImageRef)"/>.
+    /// Gets the image of <paramref name="key"/> in this view for a pass to read.
     /// </summary>
     /// <remarks>
-    /// It makes nothing. While no pass of the view writes the image, a shader's read of it gives the key's default. The
-    /// passes that write the image record before the passes that read it: in an earlier stage, or first in the same
-    /// stage. A read that records before the write is a failure of the frame.
+    /// Declare it on the pass with <see cref="ComputePass.Reads(in ImageRef)"/> or
+    /// <see cref="DrawPass.Reads(in ImageRef)"/>. The call makes nothing. While no pass of the view writes the image, a
+    /// shader's read of it gives the key's default. The passes that write the image record before the passes that read
+    /// it: in an earlier stage, or first in the same stage. A read that records before the write is a failure of the
+    /// frame.
     /// </remarks>
     /// <returns>None when the frame has no room for the image, which it tells <see cref="RenderFrame.Fail"/>.</returns>
     /// <exception cref="InvalidOperationException">
@@ -429,20 +442,20 @@ public sealed class RenderGraph
     /// </exception>
     public ImageRef Read(in ImageKey key)
     {
-        int image = FindImage(key);
+        if (!TryAddImage(key, out int image))
+            return ImageRef.None;
 
-        return image < 0 ? ImageRef.None : new(_table, (uint)(_viewRow + image), 0);
+        return new(_table, (uint)(_viewRow + image), 0);
     }
 
     /// <summary>
     /// Gets the image of <paramref name="key"/> in this view for a pass to write, at the key's size of
-    /// <paramref name="view"/>, the view's size in pixels. Declare it on the pass with
-    /// <see cref="ComputePass.Writes(in ImageRef)"/>.
+    /// <paramref name="view"/>, the view's size in pixels.
     /// </summary>
     /// <remarks>
-    /// The first write makes the image as a transient texture. The write that runs first in the view overwrites it, and
-    /// each later write multiplies into it. Two writes run in the order of their stages, and in the order recorded in
-    /// one stage.
+    /// Declare it on the pass with <see cref="ComputePass.Writes(in ImageRef)"/>. The first write makes the image as a
+    /// transient texture. The write that runs first in the view overwrites it, and each later write multiplies into it.
+    /// Two writes run in the order of their stages, and in the order recorded in one stage.
     /// </remarks>
     /// <returns>
     /// None when the image cannot be made or the frame has no room for it, which it tells
@@ -455,14 +468,14 @@ public sealed class RenderGraph
 
     /// <summary>
     /// Gets the image of <paramref name="key"/> in this view for a pass that reads what the writes before it left, at
-    /// the key's size of <paramref name="view"/>. Its shader reads them with <c>LoadEarlier</c> and stores nothing.
-    /// Declare it on the pass with <see cref="ComputePass.Writes(in ImageRef)"/>.
+    /// the key's size of <paramref name="view"/>.
     /// </summary>
     /// <remarks>
-    /// The pass runs among the writes of the image, in the order of its stage and of its recording, as a write does:
-    /// after the writes of earlier stages, and before the passes that read the image. It is never the write that
-    /// overwrites the image, so the next write multiplies into what the earlier writes left. Where no write ran
-    /// before it, <c>LoadEarlier</c> gives the key's default.
+    /// Its shader reads them with <c>LoadEarlier</c> and stores nothing. Declare it on the pass with
+    /// <see cref="ComputePass.Writes(in ImageRef)"/>. The pass runs among the writes of the image, in the order of its
+    /// stage and of its recording, as a write does: after the writes of earlier stages, and before the passes that read
+    /// the image. It is never the write that overwrites the image, so the next write multiplies into what the earlier
+    /// writes left. Where no write ran before it, <c>LoadEarlier</c> gives the key's default.
     /// </remarks>
     /// <returns>
     /// None when the image cannot be made or the frame has no room for it, which it tells
@@ -607,7 +620,13 @@ public sealed class RenderGraph
 
             _viewRow = view.Row;
             int passStart = view.PassStart + insertedPasses;
-            SortPasses(view.PassStart, passStart, view.PassCount);
+
+            // The view's passes go in stage order, and in the order recorded inside a stage.
+            CollectionsMarshal
+                .AsSpan(_passKeys)
+                .Slice(view.PassStart, view.PassCount)
+                .Sort(CollectionsMarshal.AsSpan(_passes).Slice(passStart, view.PassCount));
+
             int passCount = _passes.Count;
             if (_images.Count > 0)
                 ResolveImages(passStart, view.PassCount);
@@ -725,10 +744,12 @@ public sealed class RenderGraph
             throw new ArgumentException("The image is not one of this view's.", nameof(image));
 
         if ((image.Write > 0) != isWrite)
+        {
             throw new ArgumentException(
                 isWrite ? "The image was given to read, not to write." : "The image was given to write, not to read.",
                 nameof(image)
             );
+        }
 
         Use(_table, GpuAccess.ShaderRead);
         if (isWrite)
@@ -801,8 +822,7 @@ public sealed class RenderGraph
 
     private ImageRef AddWrite(in ImageKey key, Size view, bool isStoring)
     {
-        int index = FindImage(key);
-        if (index < 0 || Gpu is not { } gpu)
+        if (!TryAddImage(key, out int index) || Gpu is not { } gpu)
             return ImageRef.None;
 
         ref Image image = ref CollectionsMarshal.AsSpan(_images)[index];
@@ -817,6 +837,7 @@ public sealed class RenderGraph
             if (!texture.Ok)
             {
                 State.Fail(RenderFailure.Resource, "Images are not made", texture.Error);
+
                 return ImageRef.None;
             }
 
@@ -844,17 +865,20 @@ public sealed class RenderGraph
         return new(_table, (uint)(_viewRow + index), write);
     }
 
-    // The index of the key's image in this view, added on its first use. -1 when the frame has no image table or no
-    // room in it.
-    private int FindImage(in ImageKey key)
+    // Gives the index of the key's image in this view, which its first use adds. False when the frame has no image
+    // table or no room in it.
+    private bool TryAddImage(in ImageKey key, out int index)
     {
+        index = -1;
         if (_imageIndices.TryGetValue(key.Handle, out int found))
         {
             ImageKey held = _images[found].Key;
             if (held != key)
                 throw new InvalidOperationException($"The image {key.Handle.Name} is used as {held} and as {key}.");
 
-            return found;
+            index = found;
+
+            return true;
         }
 
         // The frame's first use of an image gets the frame's image table.
@@ -868,7 +892,8 @@ public sealed class RenderGraph
             if (!table.Ok)
             {
                 State.Fail(RenderFailure.Resource, "Images are not made", table.Error);
-                return -1;
+
+                return false;
             }
 
             _table = table.Value;
@@ -881,13 +906,15 @@ public sealed class RenderGraph
                 "Images are not made",
                 $"the frame uses more than {TableRows} images, which the image table holds."
             );
-            return -1;
+
+            return false;
         }
 
-        _imageIndices.Add(key.Handle, _images.Count);
+        index = _images.Count;
+        _imageIndices.Add(key.Handle, index);
         _images.Add(new(key));
 
-        return _images.Count - 1;
+        return true;
     }
 
     // Gives each read of an image the texture that a pass writes, and uploads the view's rows of the image table.
@@ -906,41 +933,28 @@ public sealed class RenderGraph
                 if (use.Write == 0 || isLeftOut)
                     continue;
 
-                if (image.FirstWrite > 0)
-                    image = image with { Earlier = image.Earlier | (1u << (int)use.Write) };
-                else if ((image.NotStoring & (1u << (int)use.Write)) == 0)
-                    image = image with { FirstWrite = use.Write, FirstWritePass = i };
+                // A write that stores nothing is never the first.
+                uint write = 1u << (int)use.Write;
+                if (image.FirstWrite == 0 && (image.NotStoring & write) != 0)
+                    continue;
+
+                image =
+                    image.FirstWrite > 0
+                        ? image with
+                        {
+                            Earlier = image.Earlier | write,
+                        }
+                        : image with
+                        {
+                            FirstWrite = use.Write,
+                            FirstWritePass = i,
+                        };
             }
         }
 
-        // A read of an image that no pass writes uses no texture, and its shader reads the default.
         for (int i = passStart; i < passStart + passCount; i++)
         {
-            GpuPass pass = _passes[i];
-            int start = _uses.Count;
-            foreach (ImageUse use in pass.Images.Span)
-            {
-                Image image = _images[use.Image];
-                if (use.Write > 0 || image.FirstWrite == 0)
-                    continue;
-
-                if (i < image.FirstWritePass)
-                    State.Fail(
-                        RenderFailure.Pass,
-                        "An image is read before a pass writes it",
-                        $"{pass.Name} reads {image.Key.Handle.Name}, which a later pass writes."
-                    );
-
-                if (_uses.Count == start)
-                    pass.Uses.Span.CopyTo(_uses.Append(pass.Uses.Length));
-
-                GpuUse read = GetUse(image.Texture, GpuAccess.ShaderRead);
-                if (!_uses.GetFrom(start).Span.Contains(read))
-                    _uses.Add(read);
-            }
-
-            if (_uses.Count > start)
-                _passes[i] = pass with { Uses = _uses.GetFrom(start) };
+            AddImageReads(i);
         }
 
         _openUses = _uses.Count;
@@ -976,6 +990,39 @@ public sealed class RenderGraph
         InsertPass(passStart);
     }
 
+    // Adds the texture of each image that the pass at the index reads to the uses of the pass. A read of an image that
+    // no pass writes uses no texture, and its shader reads the default.
+    private void AddImageReads(int index)
+    {
+        GpuPass pass = _passes[index];
+        int start = _uses.Count;
+        foreach (ImageUse use in pass.Images.Span)
+        {
+            Image image = _images[use.Image];
+            if (use.Write > 0 || image.FirstWrite == 0)
+                continue;
+
+            if (index < image.FirstWritePass)
+            {
+                State.Fail(
+                    RenderFailure.Pass,
+                    "An image is read before a pass writes it",
+                    $"{pass.Name} reads {image.Key.Handle.Name}, which a later pass writes."
+                );
+            }
+
+            if (_uses.Count == start)
+                pass.Uses.Span.CopyTo(_uses.Append(pass.Uses.Length));
+
+            GpuUse read = GetUse(image.Texture, GpuAccess.ShaderRead);
+            if (!_uses.GetFrom(start).Span.Contains(read))
+                _uses.Add(read);
+        }
+
+        if (_uses.Count > start)
+            _passes[index] = pass with { Uses = _uses.GetFrom(start) };
+    }
+
     private void Begin(in GpuPass pass)
     {
         EndOpenPass();
@@ -992,21 +1039,13 @@ public sealed class RenderGraph
         if (_pass.Kind == GpuPassKind.Transfer)
         {
             EndPass();
+
             return;
         }
 
         // The gem forgot to end the pass: the other gems' passes still draw.
         Log.Error($"The pass {_pass.Name} was never ended, so it is left out of the frame.");
         LeaveOutOpenPass();
-    }
-
-    // Puts one view's passes in stage order, and in the order recorded inside a stage.
-    private void SortPasses(int keyStart, int passStart, int count)
-    {
-        CollectionsMarshal
-            .AsSpan(_passKeys)
-            .Slice(keyStart, count)
-            .Sort(CollectionsMarshal.AsSpan(_passes).Slice(passStart, count));
     }
 
     // Inserts the open pass, with its uses and commands, at index at of this view's passes.

@@ -29,9 +29,11 @@ public readonly ref struct DrawPass
     public DrawPass Writes(params ReadOnlySpan<Resource> resources) => Use(resources, GpuAccess.ShaderWrite);
 
     /// <summary>
-    /// Declares that the pass reads <paramref name="image"/>, from <see cref="RenderGraph.Read"/>. None declares
-    /// nothing.
+    /// Declares that the pass reads <paramref name="image"/>, from <see cref="RenderGraph.Read"/>.
     /// </summary>
+    /// <remarks>
+    /// None declares nothing.
+    /// </remarks>
     public DrawPass Reads(in ImageRef image)
     {
         _graph.Use(image, isWrite: false);
@@ -68,9 +70,11 @@ public readonly ref struct DrawPass
 
     /// <summary>
     /// Draws three vertices with no buffers, clipped to <paramref name="scissor"/>, with the pass's constants: the
-    /// triangle of <see cref="DrawShaders.CreateFullscreen"/>. A scissor with no pixels draws nothing, and the pass
-    /// still loads its targets.
+    /// triangle of <see cref="DrawShaders.CreateFullscreen"/>.
     /// </summary>
+    /// <remarks>
+    /// A scissor with no pixels draws nothing, and the pass still loads its targets.
+    /// </remarks>
     public void DrawTriangle(Rectangle scissor)
     {
         if (SetScissor(scissor))

@@ -12,8 +12,11 @@ public enum BufferUsages : byte
     None = 0,
 
     /// <summary>
-    /// Read and written by shaders through the heap. Device memory.
+    /// Read and written by shaders through the heap.
     /// </summary>
+    /// <remarks>
+    /// Device memory.
+    /// </remarks>
     Storage = 1 << 0,
 
     /// <summary>
@@ -56,13 +59,14 @@ public readonly record struct BufferDescription(
 
     /// <summary>
     /// Creates the description of a buffer whose rows come and go: its size is the power of two at or above
-    /// <paramref name="bytes"/> and <paramref name="minBytes"/>, so that the buffer seldom grows. Above
-    /// <see cref="FineGrowthBytes"/>, it is the first multiple of an eighth of that power of two at or above them.
+    /// <paramref name="bytes"/> and <paramref name="minBytes"/>, so that the buffer seldom grows.
     /// </summary>
     /// <remarks>
-    /// When it grows or shrinks, Core copies the old contents into the new buffer. A power of two wastes up to half of
-    /// a large pool, such as the vertices of the world's meshes; an eighth wastes less than a quarter. A small buffer
-    /// whose rows change each frame, such as the lights, keeps the power of two, so that it is seldom made again.
+    /// Above <see cref="FineGrowthBytes"/>, it is the first multiple of an eighth of that power of two at or above
+    /// them. When it grows or shrinks, Core copies the old contents into the new buffer. A power of two wastes up to
+    /// half of a large pool, such as the vertices of the world's meshes; an eighth wastes less than a quarter. A small
+    /// buffer whose rows change each frame, such as the lights, keeps the power of two, so that it is seldom made
+    /// again.
     /// </remarks>
     public static BufferDescription CreateGrowing(
         ResourceHandle<GpuBuffer> id,

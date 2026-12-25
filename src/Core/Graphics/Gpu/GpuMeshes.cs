@@ -90,8 +90,11 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     public int PendingCount => _models.PendingCount;
 
     /// <summary>
-    /// Each mesh in the pools, by its index. An index that holds no mesh has the version 0.
+    /// Each mesh in the pools, by its index.
     /// </summary>
+    /// <remarks>
+    /// An index that holds no mesh has the version 0.
+    /// </remarks>
     public ReadOnlyMemory<WorldMesh> MeshList
     {
         get
@@ -224,6 +227,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         int indices =
             loaded.Value.Meshes.Sum(static mesh => mesh.Indices.Length)
             + (extra.IsDefault ? 0 : extra.Sum(static mesh => mesh.Indices.Length));
+
         return Result.Success(new LoadedModel(loaded.Value, extra, bounds, vertices, indices));
     }
 
@@ -412,13 +416,17 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             && extra.Value.Length == loaded.Meshes.Length
             && extra.Value.All(static mesh => mesh.Levels is >= 0 and < GpuWorld.MaxLevels)
         )
+        {
             return extra.Value;
+        }
 
-        string why =
-            !extra.Ok ? extra.Error
-            : extra.Value.Length != loaded.Meshes.Length
-                ? $"it is for {extra.Value.Length} meshes, not its {loaded.Meshes.Length}."
-            : $"a mesh has more than {GpuWorld.MaxLevels - 1} levels of detail after its own.";
+        string why = extra switch
+        {
+            _ when !extra.Ok => extra.Error,
+            _ when extra.Value.Length != loaded.Meshes.Length =>
+                $"it is for {extra.Value.Length} meshes, not its {loaded.Meshes.Length}.",
+            _ => $"a mesh has more than {GpuWorld.MaxLevels - 1} levels of detail after its own.",
+        };
         Log.Error($"The extra geometry of {_assets.GetPath(model) ?? $"model {model.Id}"} did not load: {why}");
 
         return default;

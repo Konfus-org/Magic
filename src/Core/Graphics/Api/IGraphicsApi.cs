@@ -27,24 +27,35 @@ public interface IGraphicsApi
     TextureDescription GetDescription(GpuTexture texture);
 
     /// <summary>
-    /// Makes a texture. Its heap id is known at once, to write into constants.
+    /// Makes a texture.
     /// </summary>
+    /// <remarks>
+    /// Its heap id is known at once, to write into constants.
+    /// </remarks>
     Result<GpuTexture> CreateTexture(in TextureDescription description);
 
     /// <summary>
-    /// Makes a buffer. Its heap id is known at once, to write into constants.
+    /// Makes a buffer.
     /// </summary>
+    /// <remarks>
+    /// Its heap id is known at once, to write into constants.
+    /// </remarks>
     Result<GpuBuffer> CreateBuffer(in BufferDescription description);
 
     /// <summary>
-    /// Makes a sampler. It lives until the provider shuts down: a sampler is small, and a material row holds its id.
+    /// Makes a sampler.
     /// </summary>
+    /// <remarks>
+    /// It lives until the provider shuts down: a sampler is small, and a material row holds its id.
+    /// </remarks>
     Result<GpuSampler> CreateSampler(in SamplerDescription description);
 
     /// <summary>
-    /// Destroys <paramref name="texture"/> after the frame that records now finishes on the GPU. Its handle is gone at
-    /// once.
+    /// Destroys <paramref name="texture"/> after the frame that records now finishes on the GPU.
     /// </summary>
+    /// <remarks>
+    /// Its handle is gone at once.
+    /// </remarks>
     void Destroy(GpuTexture texture);
 
     /// <inheritdoc cref="Destroy(GpuTexture)"/>
@@ -67,27 +78,31 @@ public interface IGraphicsApi
     Result<GpuTexture> GetTransientTexture(in TextureDescription description);
 
     /// <summary>
-    /// Whether <paramref name="shader"/> is built for this GPU. The first ask starts to compile it.
+    /// Whether <paramref name="shader"/> is built for this GPU.
     /// </summary>
     /// <remarks>
-    /// A compute entry is built into its pipeline; a vertex or pixel entry is compiled. While a shader is built again
-    /// after <see cref="Reload"/>, it is <see cref="GpuState.Reloading"/>.
+    /// The first ask starts to compile it. A compute entry is built into its pipeline; a vertex or pixel entry is
+    /// compiled. While a shader is built again after <see cref="Reload"/>, it is <see cref="GpuState.Reloading"/>.
     /// </remarks>
     GpuState GetState(in ShaderEntry shader);
 
     /// <summary>
     /// Builds again what was built from the asset with the id <paramref name="asset"/>, as its file changed: each
-    /// shader whose module or type argument it is. What was built before stays in use until the new one is ready, and
-    /// when the new one fails. An asset that nothing was built from changes nothing.
+    /// shader whose module or type argument it is.
     /// </summary>
+    /// <remarks>
+    /// What was built before stays in use until the new one is ready, and when the new one fails. An asset that nothing
+    /// was built from changes nothing.
+    /// </remarks>
     void Reload(ulong asset);
 
     /// <summary>
     /// Whether <see cref="Present"/> leaves <paramref name="pass"/> out because its shaders or its pipeline are not
-    /// built, so that Core can tell it before it makes the image table. It starts the builds that the pass needs.
+    /// built, so that Core can tell it before it makes the image table.
     /// </summary>
     /// <remarks>
-    /// A draw pass that only clears its targets is not left out: its targets hold the clear.
+    /// It starts the builds that the pass needs. A draw pass that only clears its targets is not left out: its targets
+    /// hold the clear.
     /// </remarks>
     bool IsLeftOut(in GpuPass pass);
 
@@ -102,8 +117,11 @@ public interface IGraphicsApi
 
     /// <summary>
     /// Reads the bytes of a <see cref="BufferUsages.Readback"/> buffer after the frame recorded at the call finishes on
-    /// the GPU. Any thread.
+    /// the GPU.
     /// </summary>
+    /// <remarks>
+    /// Any thread.
+    /// </remarks>
     Task<Result<ReadOnlyMemory<byte>>> ReadBackAsync(
         GpuBuffer buffer,
         long offset,
@@ -112,10 +130,10 @@ public interface IGraphicsApi
     );
 
     /// <summary>
-    /// Submits the frame's passes, shows the window's image and begins the next frame. Only Core calls it.
+    /// Submits the frame's passes, shows the window's image and begins the next frame.
     /// </summary>
     /// <remarks>
-    /// The next frame waits for the frame two before it.
+    /// Only Core calls it. The next frame waits for the frame two before it.
     /// </remarks>
     /// <param name="commands">The frame's passes.</param>
     /// <param name="isLeftOut">

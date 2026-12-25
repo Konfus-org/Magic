@@ -66,7 +66,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     // Held while a resource is made or destroyed, which adds or removes its uploads, and while the query reads the
     // uploads, which can be on a different thread. The render thread changes the counts of a resource without it,
     // because each upload changes them. So the query can read a count of one frame beside a count of the next.
-    private readonly Lock _made = new();
+    private readonly Lock _lock = new();
 
     // Whether the GPU provider left out each pass of the frame that is presented, by the index of the pass. It grows
     // to the most passes of a frame.
@@ -110,8 +110,10 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     /// <summary>
     /// Whether the last frame left passes out because a shader or a pipeline of them was built for the first time.
-    /// Such a frame does not show the world as it is. Any thread.
     /// </summary>
+    /// <remarks>
+    /// Such a frame does not show the world as it is. Any thread.
+    /// </remarks>
     internal bool IsBuildingShaders => Volatile.Read(ref _isBuildingShaders);
 
     /// <summary>
@@ -123,9 +125,12 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     /// <summary>
     /// Gets the transient texture of the frame's view under the description's name: a texture that lives inside the
-    /// frame. A failure is told as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/> tells it.
+    /// frame.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// A failure is told as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/> tells it.
+    /// </para>
     /// <para>
     /// Its contents do not carry from frame to frame, so each frame's first pass that uses it writes it, or draws into
     /// it with <see cref="TargetLoad.Clear"/> or <see cref="TargetLoad.Discard"/>. Its memory is shared with other
@@ -162,9 +167,12 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     /// <summary>
     /// Gets the sampler for <paramref name="description"/>: the same one for each ask with the same description, in
-    /// each view. It lives until the GPU provider shuts down. A failure is told, as
-    /// <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/> tells it.
+    /// each view.
     /// </summary>
+    /// <remarks>
+    /// It lives until the GPU provider shuts down. A failure is told, as
+    /// <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/> tells it.
+    /// </remarks>
     public GpuSampler GetSampler(in RenderFrame frame, in SamplerDescription description) =>
         Take(frame, GetSampler(description));
 
@@ -182,9 +190,11 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     /// <summary>
-    /// Gets the buffer <paramref name="id"/> of the frame's view with <paramref name="rows"/> in it. The buffer
-    /// grows to hold them. No rows give no buffer.
+    /// Gets the buffer <paramref name="id"/> of the frame's view with <paramref name="rows"/> in it.
     /// </summary>
+    /// <remarks>
+    /// The buffer grows to hold them. No rows give no buffer.
+    /// </remarks>
     /// <returns>No buffer on a failure, as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/>.</returns>
     public GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, ReadOnlySpan<T> rows)
         where T : unmanaged
@@ -225,12 +235,12 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     /// <summary>
-    /// Whether each of <paramref name="shaders"/> is built, so that a step can record the passes that run them. When
-    /// one of them failed, it tells <paramref name="frame"/> that the gem lacks a shader.
+    /// Whether each of <paramref name="shaders"/> is built, so that a step can record the passes that run them.
     /// </summary>
     /// <remarks>
-    /// A step asks it first, and returns for this frame when the answer is false. The first ask starts the builds.
-    /// While a shader builds, it tells nothing. A step that must tell a shader that builds from one that failed asks
+    /// When one of them failed, it tells <paramref name="frame"/> that the gem lacks a shader. A step asks it first,
+    /// and returns for this frame when the answer is false. The first ask starts the builds. While a shader builds, it
+    /// tells nothing. A step that must tell a shader that builds from one that failed asks
     /// <see cref="GetState(ReadOnlySpan{ShaderEntry})"/>.
     /// </remarks>
     public bool IsReady(in RenderFrame frame, params ReadOnlySpan<ShaderEntry> shaders)
@@ -294,21 +304,23 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     public bool Upload(GpuTexture to, ReadOnlySpan<byte> pixels, int level = 0) => Upload(to, pixels, level, false);
 
     /// <summary>
-    /// Whether an upload went into <paramref name="buffer"/> since it was made. A buffer that was made again, after
-    /// frames that did not ask for it, has none, so its owner uploads its contents again.
+    /// Whether an upload went into <paramref name="buffer"/> since it was made.
     /// </summary>
     /// <remarks>
-    /// A buffer that only changed its size keeps its contents and its uploads
+    /// A buffer that was made again, after frames that did not ask for it, has none, so its owner uploads its contents
+    /// again. A buffer that only changed its size keeps its contents and its uploads
     /// (<see cref="GetBuffer(in RenderFrame, in BufferDescription)"/>).
     /// </remarks>
     public bool IsUploaded(GpuBuffer buffer) =>
         _bufferUploads.TryGetValue(buffer.Id, out Uploads uploads) && uploads.Bytes > 0;
 
     /// <summary>
-    /// Tells how many bytes of <paramref name="pool"/> hold content, for <c>query resources</c>. A pool, such as the
-    /// vertices of the meshes, keeps its buffer while a part of it is in use, so the size of the buffer does not show
-    /// what unloaded.
+    /// Tells how many bytes of <paramref name="pool"/> hold content, for <c>query resources</c>.
     /// </summary>
+    /// <remarks>
+    /// A pool, such as the vertices of the meshes, keeps its buffer while a part of it is in use, so the size of the
+    /// buffer does not show what unloaded.
+    /// </remarks>
     public void ReportUse(GpuBuffer pool, long usedBytes)
     {
         ref Uploads into = ref CollectionsMarshal.GetValueRefOrNullRef(_bufferUploads, pool.Id);
@@ -333,7 +345,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// <summary>
     /// <c>query resources</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal CliQuery Create() =>
+    internal CliQuery CreateQuery() =>
         new(
             "resources",
             "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history",
@@ -341,9 +353,11 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         );
 
     /// <summary>
-    /// Builds again each shader that is built from the asset with <paramref name="id"/>, as its file changed. What is
-    /// on the GPU stays in use until the new one is ready.
+    /// Builds again each shader that is built from the asset with <paramref name="id"/>, as its file changed.
     /// </summary>
+    /// <remarks>
+    /// What is on the GPU stays in use until the new one is ready.
+    /// </remarks>
     internal void Reload(ulong id) => api.Reload(id);
 
     /// <summary>
@@ -355,7 +369,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         Result<GpuTexture> created = api.CreateTexture(description);
         if (created.Ok)
         {
-            lock (_made)
+            lock (_lock)
             {
                 _textureUploads[created.Value.Id] = new Uploads(description.Name);
             }
@@ -370,7 +384,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     internal void Destroy(GpuTexture texture)
     {
         api.Destroy(texture);
-        lock (_made)
+        lock (_lock)
         {
             _textureUploads.Remove(texture.Id);
             _fills.Remove(texture.Id);
@@ -484,9 +498,9 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         return created;
     }
 
-    // Gets room in the frame's upload ring for bytes that go into the buffer. The caller records the copy.
     internal bool IsLeftOut(in GpuPass pass) => api.IsLeftOut(pass);
 
+    // Gets room in the frame's upload ring for bytes that go into the buffer. The caller records the copy.
     internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_bufferUploads, to.Id, bytes, false);
 
     // The uploads, with the choice that a stream of the world makes: with isAlone, a dropped upload is told and does
@@ -523,9 +537,11 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     /// <summary>
-    /// Flushes, and asks the next frame of the world to unload each asset that the last frame did not ask for. Any
-    /// thread.
+    /// Flushes, and asks the next frame of the world to unload each asset that the last frame did not ask for.
     /// </summary>
+    /// <remarks>
+    /// Any thread.
+    /// </remarks>
     internal void Unload()
     {
         Flush();
@@ -533,17 +549,20 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     /// <summary>
-    /// Whether an unload was asked for since the last call. Render thread.
+    /// Whether an unload was asked for since the last call.
     /// </summary>
+    /// <remarks>
+    /// Render thread.
+    /// </remarks>
     internal bool TakeUnloadAsk() => Interlocked.Exchange(ref _isUnloadAsked, false);
 
     /// <summary>
     /// Forgets what the passes of the frames before drew, so that each step starts again: each ask for a previous
-    /// texture gives none until a frame writes it again. Any thread.
+    /// texture gives none until a frame writes it again.
     /// </summary>
     /// <remarks>
-    /// On the render thread it holds for the asks that come after it in the frame that records. From another thread
-    /// it holds from the next frame that records.
+    /// Any thread. On the render thread it holds for the asks that come after it in the frame that records. From
+    /// another thread it holds from the next frame that records.
     /// </remarks>
     internal void Flush()
     {
@@ -560,8 +579,11 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     /// <summary>
     /// Forgets what the passes of the frames before drew for the view <paramref name="view"/>, as <see cref="Flush()"/>
-    /// does for all of them, because its index is another camera's from this frame on. What the views share stays.
+    /// does for all of them, because its index is another camera's from this frame on.
     /// </summary>
+    /// <remarks>
+    /// What the views share stays.
+    /// </remarks>
     internal void Flush(int view)
     {
         ThrowIfNotOnRender();
@@ -614,18 +636,16 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     // Whether what a step kept in the frame goes on in this frame: the frame is the one before, with no flush since.
     internal bool IsFrameBefore(ulong frame) => frame + 1 == Frame && frame >= _flushFrame;
 
-    /// <summary>
-    /// What Core keeps on the GPU, as <c>query resources</c> prints it: the count of the named textures, buffers and
-    /// samplers, the uploads of the last frame, for each resource that got an upload, the bytes of all of them, the
-    /// bytes in the last frame, and for a pool the bytes of it that are in use, and for each history, whether the
-    /// last frame wrote it, so that the next frame can read it.
-    /// </summary>
+    // What Core keeps on the GPU, as query resources prints it: the count of the named textures, buffers and samplers,
+    // the uploads of the last frame, for each resource that got an upload, the bytes of all of them, the bytes in the
+    // last frame, and for a pool the bytes of it that are in use, and for each history, whether the last frame wrote
+    // it, so that the next frame can read it.
     private JsonObject Describe()
     {
         JsonObject uploads = [];
         JsonObject histories = [];
         JsonObject kept = [];
-        lock (_made)
+        lock (_lock)
         {
             Add(uploads, _bufferUploads);
             Add(uploads, _textureUploads);
@@ -721,7 +741,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     {
         if (!fills.ContainsKey(id))
         {
-            lock (_made)
+            lock (_lock)
             {
                 fills[id] = new Fill(name, view);
             }
@@ -730,11 +750,13 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         // The holder is made one time for each resource, so a frame that changes madeFrom allocates nothing.
         ref Fill fill = ref CollectionsMarshal.GetValueRefOrNullRef(fills, id);
         if (fill.From is not MadeFrom<TFrom> from)
+        {
             fill = fill with
             {
                 From = new MadeFrom<TFrom> { Value = madeFrom },
                 Written = null,
             };
+        }
         else if (!from.Value.Equals(madeFrom))
         {
             from.Value = madeFrom;
@@ -762,7 +784,9 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
                 pass.DrawShaders is { } draw
                 && (api.GetState(draw.Vertex) == GpuState.Loading || api.GetState(draw.Pixel) == GpuState.Loading)
             )
+            {
                 return true;
+            }
         }
 
         return false;
@@ -789,8 +813,10 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
                     continue;
 
                 KeepWrite(use.IsTexture ? _fills : _bufferFills, use.Id, isIncomplete);
-                if (isIncomplete)
-                    _incomplete.Add((use.IsTexture, use.Id));
+                if (!isIncomplete)
+                    continue;
+
+                _incomplete.Add((use.IsTexture, use.Id));
             }
         }
     }
@@ -857,7 +883,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         }
 
         History made = new(description, first.Value, second.Value, Frame, _askFrame);
-        lock (_made)
+        lock (_lock)
         {
             _histories[id] = made;
             _fills[first.Value.Id] = new Fill(name, view);
@@ -872,7 +898,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     {
         Destroy(history.Current);
         Destroy(history.Previous);
-        lock (_made)
+        lock (_lock)
         {
             _histories.Remove(id);
         }
@@ -891,7 +917,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         _bufferUploads[created.Value.Id] = _bufferUploads[named.Made.Id];
         if (_bufferFills.TryGetValue(named.Made.Id, out Fill fill))
         {
-            lock (_made)
+            lock (_lock)
             {
                 _bufferFills[created.Value.Id] = fill;
             }
@@ -958,7 +984,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         Result<GpuBuffer> created = api.CreateBuffer(description);
         if (created.Ok)
         {
-            lock (_made)
+            lock (_lock)
             {
                 _bufferUploads[created.Value.Id] = new Uploads(description.Name);
             }
@@ -970,7 +996,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     private void Destroy(GpuBuffer buffer)
     {
         api.Destroy(buffer);
-        lock (_made)
+        lock (_lock)
         {
             _bufferUploads.Remove(buffer.Id);
             _bufferFills.Remove(buffer.Id);

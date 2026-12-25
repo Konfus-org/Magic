@@ -23,8 +23,10 @@ namespace Magic.Graphics.Graph;
 public readonly record struct ImageKey(ResourceHandle<GpuTexture> Handle, GpuFormat Format, Vector4 Default)
 {
     /// <summary>
-    /// How many layers the image holds at each texel. An image of more than one layer is a
-    /// <see cref="TextureKind.Texture3D"/> with a slice for each layer.
+    /// How many layers the image holds at each texel.
     /// </summary>
+    /// <remarks>
+    /// An image of more than one layer is a <see cref="TextureKind.Texture3D"/> with a slice for each layer.
+    /// </remarks>
     public int Layers { get; init; } = 1;
 }

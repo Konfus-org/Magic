@@ -60,19 +60,26 @@ public enum GpuAccess : byte
 
 public static class GpuAccessExtensions
 {
-    /// <summary>
-    /// Whether two uses of a resource as <paramref name="access"/> need no barrier between them: a read that leaves
-    /// the resource and its layout as they are.
-    /// </summary>
-    /// <remarks>
-    /// A write after a write still needs a barrier, so that the second sees the first.
-    /// </remarks>
-    public static bool IsSharedRead(this GpuAccess access) =>
-        access is GpuAccess.ShaderRead or GpuAccess.Indirect or GpuAccess.Index or GpuAccess.CopySource;
+    extension(GpuAccess access)
+    {
+        /// <summary>
+        /// Whether two uses of a resource as <paramref name="access"/> need no barrier between them: a read that leaves
+        /// the resource and its layout as they are.
+        /// </summary>
+        /// <remarks>
+        /// A write after a write still needs a barrier, so that the second sees the first.
+        /// </remarks>
+        public bool IsSharedRead() =>
+            access is GpuAccess.ShaderRead or GpuAccess.Indirect or GpuAccess.Index or GpuAccess.CopySource;
 
-    /// <summary>
-    /// Whether a use of a resource as <paramref name="access"/> can change its contents.
-    /// </summary>
-    public static bool IsWrite(this GpuAccess access) =>
-        access is GpuAccess.ShaderWrite or GpuAccess.ColorTarget or GpuAccess.DepthTarget or GpuAccess.CopyDestination;
+        /// <summary>
+        /// Whether a use of a resource as <paramref name="access"/> can change its contents.
+        /// </summary>
+        public bool IsWrite() =>
+            access
+                is GpuAccess.ShaderWrite
+                    or GpuAccess.ColorTarget
+                    or GpuAccess.DepthTarget
+                    or GpuAccess.CopyDestination;
+    }
 }

@@ -35,9 +35,9 @@ namespace Magic.Graphics;
 /// </remarks>
 internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 {
+    // The frames that a new world draws with all it needs before it counts as settled.
     private const int SettleFrames = 30;
 
-    // The frames that a new world draws with all it needs before it counts as settled.
     private readonly Mailbox<WorldFrame> _worldFrames = new();
 
     private readonly Resources _gpu;
@@ -253,8 +253,11 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     }
 
     /// <summary>
-    /// Publishes the world as it is after the late hooks of the gems, for the render thread to draw. Game thread.
+    /// Publishes the world as it is after the late hooks of the gems, for the render thread to draw.
     /// </summary>
+    /// <remarks>
+    /// Game thread.
+    /// </remarks>
     internal void Publish(in Frame frame)
     {
         foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
@@ -342,7 +345,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             _gpu.Frame
         );
         ViewHistory previous = isReset ? current : history;
-        // Bevy's Exposure::exposure: what the light is multiplied by at the EV100.
+        // What the light is multiplied by at the EV100. Source: Exposure::exposure, Bevy v0.20.1
+        // (https://github.com/bevyengine/bevy).
         float exposure = MathF.Pow(2, -_settings.Exposure) / 1.2f;
         GpuView row = new()
         {
@@ -390,9 +394,12 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
     /// <summary>
     /// The show: what the view shows, into its render texture, or into its output texture and from there into its part
-    /// of the window. It shows the display picture when a gem made one, else the picture in HDR, clamped. The debug
-    /// view of the depth shows the view's depth.
+    /// of the window.
     /// </summary>
+    /// <remarks>
+    /// It shows the display picture when a gem made one, else the picture in HDR, clamped. The debug view of the depth
+    /// shows the view's depth.
+    /// </remarks>
     internal void RenderShow(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
     {
         RenderView view = input.View;
@@ -549,13 +556,13 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         Span<float> floats = MemoryMarshal.Cast<byte, float>(file.AsSpan(header.Length));
         for (int y = 0; y < height; y++)
         {
-            int row = (height - 1 - y) * width;
+            ReadOnlySpan<Half> from = halves.Slice((height - 1 - y) * width * 4, width * 4);
+            Span<float> into = floats.Slice(y * width * 3, width * 3);
             for (int x = 0; x < width; x++)
             {
-                for (int c = 0; c < 3; c++)
-                {
-                    floats[(((y * width) + x) * 3) + c] = (float)halves[((row + x) * 4) + c] / exposure;
-                }
+                into[x * 3] = (float)from[x * 4] / exposure;
+                into[(x * 3) + 1] = (float)from[(x * 4) + 1] / exposure;
+                into[(x * 3) + 2] = (float)from[(x * 4) + 2] / exposure;
             }
         }
 
@@ -616,8 +623,10 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         {
             foreach (IComponent component in components)
             {
-                if (component is RendererComponent renderer && renderer.Model != AssetHandle<Model>.None)
-                    drawn.Add(renderer.Model);
+                if (component is not RendererComponent renderer || renderer.Model == AssetHandle<Model>.None)
+                    continue;
+
+                drawn.Add(renderer.Model);
             }
         }
 
@@ -761,6 +770,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
             (GpuTexture texture, TextureDescription description) = _textures.GetRenderTarget(camera.Target.Texture);
             if (!texture.IsNone)
+            {
                 _views.Add(
                     new ViewTarget(
                         entity,
@@ -771,6 +781,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
                         default
                     )
                 );
+            }
         }
 
         int windowViews = 0;
@@ -965,9 +976,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
                 .ConfigureAwait(false);
         }
         if (written.Ok)
-        {
             _events.Publish(new ScreenshotSaved(path));
-        }
         else
             FailScreenshot(path, written.Error);
     }

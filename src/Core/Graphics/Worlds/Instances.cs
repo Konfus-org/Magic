@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -73,10 +72,12 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
     public List<DrawBatch> Batches { get; } = [];
 
     /// <summary>
-    /// The mesh and the level of detail of each draw. The instances of one batch and one mesh are a draw group, which
-    /// draws at a draw for each level of detail of the mesh (<see cref="WorldMesh.LevelCount"/>), from its first draw
-    /// on. A batch's groups are in a row.
+    /// The mesh and the level of detail of each draw.
     /// </summary>
+    /// <remarks>
+    /// The instances of one batch and one mesh are a draw group, which draws at a draw for each level of detail of the
+    /// mesh (<see cref="WorldMesh.LevelCount"/>), from its first draw on. A batch's groups are in a row.
+    /// </remarks>
     public List<GpuDraw> Draws { get; } = [];
 
     public List<GpuBatch> BatchRows { get; } = [];
@@ -174,7 +175,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
 
         // What moved stays in its lists, so that the rows made again keep its motion and its catch-up of the next
         // frame.
-        Make();
+        CreateRows();
         _madeAt = versions;
         _isAllDirty = false;
         _isUnsent = true;
@@ -253,7 +254,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
 
     // Makes a row for each mesh of each renderer whose model and material are on the GPU, and the batches that draw
     // them, each batch's draws after the batches before it.
-    private void Make()
+    private void CreateRows()
     {
         Rows.Clear();
         Batches.Clear();
@@ -266,112 +267,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         foreach (Entity entity in _tracked.Keys)
         {
             ref Tracked tracked = ref CollectionsMarshal.GetValueRefOrNullRef(_tracked, entity);
-            // A renderer that drew last frame keeps the transform that it drew there as its previous one. One that did
-            // not draw has no motion.
-            if (tracked.RowCount == 0)
-                tracked.Previous = tracked.Item.WorldFromLocal;
-
-            tracked.FirstRow = Rows.Count;
-            tracked.RowCount = 0;
-            Renderer renderer = tracked.Item.Renderer;
-            if (renderer.Model == AssetHandle<Model>.None)
-                continue;
-
-            GpuResource<GpuModel> model = meshes.Get(renderer.Model);
-            _usedModels.Add(renderer.Model);
-            AssetHandle<Model> drawn = renderer.Model;
-            bool isFailed = model.State == GpuState.Failed;
-            string? modelError = meshes.GetError(renderer.Model);
-            if (isFailed)
-            {
-                model = meshes.Get(_defaultModel);
-                _usedModels.Add(_defaultModel);
-            }
-            else if (!model.State.IsUsable && tracked.Drawn != AssetHandle<Model>.None)
-            {
-                // While its new model loads, a renderer draws the model that it drew before, so a swap shows no hole.
-                GpuResource<GpuModel> before = meshes.Get(tracked.Drawn);
-                if (before.State.IsUsable)
-                {
-                    model = before;
-                    drawn = tracked.Drawn;
-                    _usedModels.Add(drawn);
-                }
-            }
-
-            if (!model.State.IsUsable)
-                continue;
-
-            if (!isFailed)
-                tracked.Drawn = drawn;
-
-            // A model that did not load is a cube of one metre, with its path.
-            GpuMaterial failed = default;
-            bool hasFailed = isFailed && materials.TryGetFailure(FailureKind.Model, out failed);
-            if (hasFailed)
-            {
-                string path =
-                    assets.GetPath(renderer.Model) ?? renderer.Model.Id.ToString(CultureInfo.InvariantCulture);
-                failed = failed with
-                {
-                    Failure = failures.Get(FailureKind.Model, path, modelError ?? "it did not load."),
-                };
-            }
-
-            MaterialSet set = renderer.Materials;
-            _draws.Clear();
-            for (int mesh = 0; mesh < model.Value.MaterialSlots.Length; mesh++)
-            {
-                if (isFailed)
-                {
-                    if (hasFailed)
-                        _draws.Add((mesh, failed));
-
-                    continue;
-                }
-
-                MaterialInstance instance =
-                    set.Count == 0
-                        ? new MaterialInstance { Handle = _defaultMaterial }
-                        : set[model.Value.MaterialSlots[mesh]];
-
-                // A mesh whose slot is empty, when the renderer has materials, does not draw.
-                if (instance.Handle == AssetHandle<Material>.None)
-                    continue;
-
-                _usedMaterials.Add(instance);
-                if (materials.TryGet(instance, out GpuMaterial material))
-                    _draws.Add((mesh, material));
-            }
-
-            // A renderer with a porous material, such as a tree with its leaves, is porous whole: its bark too, so that
-            // light goes through the trunk and the branches as through the leaves.
-            InstanceBits porous = _draws.Exists(static d => (d.Material.Flags & InstanceBits.Porous) != 0)
-                ? InstanceBits.Porous
-                : InstanceBits.None;
-            foreach ((int mesh, GpuMaterial material) in _draws)
-            {
-                bool castsShadows = !renderer.IsShadowless && material.CastsShadows;
-                InstanceBits flags = material.Flags | porous;
-                if (castsShadows)
-                    flags |= InstanceBits.ShadowCaster;
-
-                int batch = GetBatch(material, castsShadows);
-                Rows.Add(
-                    new GpuInstance
-                    {
-                        Flags = (uint)flags,
-                        Mesh = (uint)(model.Value.FirstMesh + mesh),
-                        Material = material.Row,
-                        Batch = (uint)batch,
-                        Failure = material.Failure,
-                        FirstDraw = GetGroup(batch, (uint)(model.Value.FirstMesh + mesh)),
-                    }
-                );
-                tracked.RowCount++;
-            }
-
-            Write(tracked);
+            AddRows(ref tracked);
         }
 
         _dirty.Clear();
@@ -406,6 +302,111 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         }
     }
 
+    // Adds a row for each mesh of the renderer whose material is on the GPU, once its model is.
+    private void AddRows(ref Tracked tracked)
+    {
+        // A renderer that drew last frame keeps the transform that it drew there as its previous one. One that did
+        // not draw has no motion.
+        if (tracked.RowCount == 0)
+            tracked.Previous = tracked.Item.WorldFromLocal;
+
+        tracked.FirstRow = Rows.Count;
+        tracked.RowCount = 0;
+        Renderer renderer = tracked.Item.Renderer;
+        if (renderer.Model == AssetHandle<Model>.None)
+            return;
+
+        GpuResource<GpuModel> model = meshes.Get(renderer.Model);
+        _usedModels.Add(renderer.Model);
+        AssetHandle<Model> drawn = renderer.Model;
+        bool isFailed = model.State == GpuState.Failed;
+        string? modelError = meshes.GetError(renderer.Model);
+        if (isFailed)
+        {
+            model = meshes.Get(_defaultModel);
+            _usedModels.Add(_defaultModel);
+        }
+        else if (!model.State.IsUsable && tracked.Drawn != AssetHandle<Model>.None)
+        {
+            // While its new model loads, a renderer draws the model that it drew before, so a swap shows no hole.
+            GpuResource<GpuModel> before = meshes.Get(tracked.Drawn);
+            if (before.State.IsUsable)
+            {
+                model = before;
+                drawn = tracked.Drawn;
+                _usedModels.Add(drawn);
+            }
+        }
+
+        if (!model.State.IsUsable)
+            return;
+
+        if (!isFailed)
+            tracked.Drawn = drawn;
+
+        // A model that did not load is a cube of one metre, with its path.
+        GpuMaterial failed = default;
+        bool hasFailed = isFailed && materials.TryGetFailure(FailureKind.Model, out failed);
+        if (hasFailed)
+        {
+            string path = GpuFailures.GetName(assets, renderer.Model.Id);
+            failed = failed with { Failure = failures.Get(FailureKind.Model, path, modelError ?? "it did not load.") };
+        }
+
+        MaterialSet set = renderer.Materials;
+        _draws.Clear();
+        for (int mesh = 0; mesh < model.Value.MaterialSlots.Length; mesh++)
+        {
+            if (hasFailed)
+                _draws.Add((mesh, failed));
+
+            if (isFailed)
+                continue;
+
+            MaterialInstance instance =
+                set.Count == 0
+                    ? new MaterialInstance { Handle = _defaultMaterial }
+                    : set[model.Value.MaterialSlots[mesh]];
+
+            // A mesh whose slot is empty, when the renderer has materials, does not draw.
+            if (instance.Handle == AssetHandle<Material>.None)
+                continue;
+
+            _usedMaterials.Add(instance);
+            if (materials.TryGet(instance, out GpuMaterial material))
+                _draws.Add((mesh, material));
+        }
+
+        // A renderer with a porous material, such as a tree with its leaves, is porous whole: its bark too, so that
+        // light goes through the trunk and the branches as through the leaves.
+        InstanceBits porous = _draws.Exists(static draw => (draw.Material.Flags & InstanceBits.Porous) != 0)
+            ? InstanceBits.Porous
+            : InstanceBits.None;
+        foreach ((int mesh, GpuMaterial material) in _draws)
+        {
+            bool castsShadows = !renderer.IsShadowless && material.CastsShadows;
+            InstanceBits flags = material.Flags | porous;
+            if (castsShadows)
+                flags |= InstanceBits.ShadowCaster;
+
+            int batch = GetBatch(material, castsShadows);
+            Rows.Add(
+                new GpuInstance
+                {
+                    Flags = (uint)flags,
+                    Mesh = (uint)(model.Value.FirstMesh + mesh),
+                    Material = material.Row,
+                    Batch = (uint)batch,
+                    Failure = material.Failure,
+                    FirstDraw = GetGroup(batch, (uint)(model.Value.FirstMesh + mesh)),
+                }
+            );
+            tracked.RowCount++;
+        }
+
+        Write(tracked);
+    }
+
     // Writes the transforms of the rows of tracked, and marks them to be uploaded.
     private void Write(in Tracked tracked)
     {
@@ -418,8 +419,8 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
         Span<GpuInstance> rows = CollectionsMarshal.AsSpan(Rows).Slice(tracked.FirstRow, tracked.RowCount);
         foreach (ref GpuInstance row in rows)
         {
-            row.WorldFromLocal = GpuAffine.From(world);
-            row.PreviousWorldFromLocal = GpuAffine.From(tracked.Previous);
+            row.WorldFromLocal = GpuAffine.Create(world);
+            row.PreviousWorldFromLocal = GpuAffine.Create(tracked.Previous);
             // The inverse transpose of the 3x3: the rows of the transpose are the inverse's columns.
             row.LocalFromWorldTransposeX = new Vector3(inverse.M11, inverse.M21, inverse.M31);
             row.LocalFromWorldTransposeY = new Vector3(inverse.M12, inverse.M22, inverse.M32);

@@ -3,28 +3,38 @@ using System.Drawing;
 namespace Magic.Graphics.Views;
 
 /// <summary>
-/// How the picture gets larger than the size that the world draws at (<see cref="ViewSettings.Resolution"/>), which
-/// the renderer reads. Game thread.
+/// How the picture gets larger than the size that the world draws at (<see cref="ViewSettings.Resolution"/>), which the
+/// renderer reads.
 /// </summary>
+/// <remarks>
+/// Game thread.
+/// </remarks>
 public sealed class UpscalingSettings
 {
     /// <summary>
-    /// Whether the picture is larger than the size that the world draws at. Off, the picture has that size. The window
-    /// shows a picture of another size as large as fits with its shape.
+    /// Whether the picture is larger than the size that the world draws at.
     /// </summary>
+    /// <remarks>
+    /// Off, the picture has that size. The window shows a picture of another size as large as fits with its shape.
+    /// </remarks>
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    /// The size of the picture in pixels, with the upscaling on. At 0 0, it is the size of the window, or 1280 by 720
-    /// without a window.
+    /// The size of the picture in pixels, with the upscaling on.
     /// </summary>
+    /// <remarks>
+    /// At 0 0, it is the size of the window, or 1280 by 720 without a window.
+    /// </remarks>
     public Size To { get; set; }
 
     /// <summary>
-    /// How the picture gets larger. Temporal makes a picture of the size of the upscaling from the frames before.
-    /// Linear and Nearest keep the picture at the size that the world draws at, and the window makes it larger: soft
-    /// with Linear, in hard pixels with Nearest.
+    /// How the picture gets larger.
     /// </summary>
+    /// <remarks>
+    /// Temporal makes a picture of the size of the upscaling from the frames before. Linear and Nearest keep the
+    /// picture at the size that the world draws at, and the window makes it larger: soft with Linear, in hard pixels
+    /// with Nearest.
+    /// </remarks>
     public UpscalingFilter Filter { get; set; }
 
     /// <summary>

@@ -19,9 +19,11 @@ internal sealed class Cover(World world, FrameHandoff frames, Threads threads, A
     private float _opacity;
 
     /// <summary>
-    /// How much the cover hides the window: 0 shows the window, 1 hides it. It is 0 outside a load, also after a load
-    /// that ended half way. Any thread.
+    /// How much the cover hides the window: 0 shows the window, 1 hides it.
     /// </summary>
+    /// <remarks>
+    /// It is 0 outside a load, also after a load that ended half way. Any thread.
+    /// </remarks>
     public float Opacity => world.IsLoading ? Volatile.Read(ref _opacity) : 0;
 
     // A load starts with no cover, also after a load that ended behind the cover.

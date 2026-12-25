@@ -40,10 +40,16 @@ public readonly record struct GpuPass
     /// <summary>
     /// What the pass does, from the shaders it binds: none for a transfer pass.
     /// </summary>
-    public GpuPassKind Kind =>
-        DrawShaders is not null ? GpuPassKind.Draw
-        : Shader is not null ? GpuPassKind.Compute
-        : GpuPassKind.Transfer;
+    public GpuPassKind Kind
+    {
+        get
+        {
+            if (DrawShaders is not null)
+                return GpuPassKind.Draw;
+
+            return Shader is not null ? GpuPassKind.Compute : GpuPassKind.Transfer;
+        }
+    }
 
     public ReadOnlyMemory<GpuUse> Uses { get; init; }
 
@@ -55,14 +61,20 @@ public readonly record struct GpuPass
     public GpuRenderTargets Targets { get; init; }
 
     /// <summary>
-    /// The compute shader bound before the commands. The frame leaves the pass out while the shader is not built.
+    /// The compute shader bound before the commands.
     /// </summary>
+    /// <remarks>
+    /// The frame leaves the pass out while the shader is not built.
+    /// </remarks>
     public ShaderEntry? Shader { get; init; }
 
     /// <summary>
-    /// The shaders of a draw pass, bound before the commands. The frame leaves the pass out while they are not built,
-    /// and still clears each target that the pass loads with <see cref="TargetLoad.Clear"/>.
+    /// The shaders of a draw pass, bound before the commands.
     /// </summary>
+    /// <remarks>
+    /// The frame leaves the pass out while they are not built, and still clears each target that the pass loads with
+    /// <see cref="TargetLoad.Clear"/>.
+    /// </remarks>
     public DrawShaders? DrawShaders { get; init; }
 
     internal RenderStage Stage { get; init; }

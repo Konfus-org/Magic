@@ -3,9 +3,11 @@ using System.Numerics;
 namespace Magic.Graphics.Views;
 
 /// <summary>
-/// The matrices of a view, with row vectors as System.Numerics has them. The projection is reversed and has no far
-/// plane.
+/// The matrices of a view, with row vectors as System.Numerics has them.
 /// </summary>
+/// <remarks>
+/// The projection is reversed and has no far plane.
+/// </remarks>
 /// <param name="ViewFromWorld">The world to the camera, which looks along its +Z.</param>
 /// <param name="WorldFromView">The camera to the world.</param>
 /// <param name="ClipFromView">The projection, without the jitter.</param>
@@ -29,6 +31,9 @@ public readonly record struct ViewMatrices(
     /// Bevy's <c>perspective_infinite_reverse_rh</c> in Magic's left-handed space, with row vectors: depth is 1 at the
     /// near plane and 0 at infinity.
     /// </summary>
+    /// <remarks>
+    /// Source: Bevy v0.20.1 (https://github.com/bevyengine/bevy).
+    /// </remarks>
     /// <param name="fovYRadians">The vertical field of view, in radians.</param>
     /// <param name="aspectRatio">The width divided by the height.</param>
     /// <param name="zNear">Metres from the eye to the near plane.</param>

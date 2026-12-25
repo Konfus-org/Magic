@@ -145,9 +145,11 @@ public sealed class GpuMaterials
 
     /// <summary>
     /// The default row of the material shader <paramref name="shader"/>: the params of its struct as its initializers
-    /// give them, which a material that leaves a param out takes. The first ask loads the shader and reads the row on
-    /// the GPU.
+    /// give them, which a material that leaves a param out takes.
     /// </summary>
+    /// <remarks>
+    /// The first ask loads the shader and reads the row on the GPU.
+    /// </remarks>
     /// <param name="shader">The module of the shader.</param>
     /// <param name="bytes">The row, packed as <see cref="TryGetParams"/> packs a row. It holds until the next
     /// <see cref="Update"/>.</param>
@@ -172,9 +174,11 @@ public sealed class GpuMaterials
 
     /// <summary>
     /// Takes in what loaded, unloads each row that nothing asked for since <paramref name="keepSinceSec"/>, reads the
-    /// default rows of new material shaders, packs the rows that changed, and asks for the materials buffer. The
-    /// frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
+    /// default rows of new material shaders, packs the rows that changed, and asks for the materials buffer.
     /// </summary>
+    /// <remarks>
+    /// The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
+    /// </remarks>
     internal void Update(in RenderFrame frame, double keepSinceSec)
     {
         _nowSec = frame.AppSec;
@@ -198,14 +202,14 @@ public sealed class GpuMaterials
         _gpu.ReportUse(Rows, _poolRanges.UsedCount);
         foreach ((MaterialInstance instance, RowEntry row) in _rows)
         {
-            if (!row.IsSent && row.Offset != uint.MaxValue)
-            {
-                // The properties of the material asset are before the row of its struct.
-                int start = (int)row.Offset - PropertiesBytes;
-                ReadOnlySpan<byte> bytes = CollectionsMarshal.AsSpan(_pool).Slice(start, row.Size + PropertiesBytes);
-                if (_gpu.Upload(Rows, bytes, (ulong)start))
-                    CollectionsMarshal.GetValueRefOrNullRef(_rows, instance) = row with { IsSent = true };
-            }
+            if (row.IsSent || row.Offset == uint.MaxValue)
+                continue;
+
+            // The properties of the material asset are before the row of its struct.
+            int start = (int)row.Offset - PropertiesBytes;
+            ReadOnlySpan<byte> bytes = CollectionsMarshal.AsSpan(_pool).Slice(start, row.Size + PropertiesBytes);
+            if (_gpu.Upload(Rows, bytes, (ulong)start))
+                CollectionsMarshal.GetValueRefOrNullRef(_rows, instance) = row with { IsSent = true };
         }
 
         PendingCount = pending;
@@ -288,9 +292,9 @@ public sealed class GpuMaterials
         };
     }
 
-    // Bevy's render phase of a material (MaterialProperties::render_phase_type in
-    // crates/bevy_pbr/src/material.rs): a material that light goes through is transmissive, whatever its
-    // alpha mode; else a blend of any kind is transparent.
+    // The render phase of a material: a material that light goes through is transmissive, whatever its alpha mode; else
+    // a blend of any kind is transparent. Source: MaterialProperties::render_phase_type, Bevy v0.20.1
+    // (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_pbr/src/material.rs).
     private static BatchPhase GetPhase(AlphaMode alphaMode, bool isTransmissive) =>
         isTransmissive
             ? BatchPhase.Transmissive
@@ -302,6 +306,42 @@ public sealed class GpuMaterials
                 AlphaMode.Opaque => BatchPhase.Opaque,
                 _ => BatchPhase.Opaque,
             };
+
+    // Packs a param into the words of its field: one that sets a colour from its RGBA, and one that sets no colour from
+    // its XYZW.
+    private static void PackNumbers(MaterialParam param, bool isColor, Span<uint> into)
+    {
+        ReadOnlySpan<float> values = isColor
+            ? [param.R, param.G, param.B, param.A]
+            : [param.X, param.Y, param.Z, param.W];
+        for (int i = 0; i < into.Length && i < values.Length; i++)
+        {
+            into[i] = BitConverter.SingleToUInt32Bits(values[i]);
+        }
+    }
+
+    // Packs a texture's heap id into its field, and its sampler's into the SamplerRef field named for it.
+    private static void PackTexture(
+        ImmutableArray<ShaderField> fields,
+        string texture,
+        uint id,
+        uint sampler,
+        Span<uint> words
+    )
+    {
+        foreach (ShaderField field in fields)
+        {
+            if (field.Name == texture)
+                words[(int)field.Offset / 4] = id;
+            else if (field.Struct == "SamplerRef" && IsSamplerOf(field.Name, texture))
+                words[(int)field.Offset / 4] = sampler;
+        }
+
+        static bool IsSamplerOf(string field, string texture) =>
+            field.Length == texture.Length + "Sampler".Length
+            && field.StartsWith(texture, StringComparison.Ordinal)
+            && field.EndsWith("Sampler", StringComparison.Ordinal);
+    }
 
     // Packs the row of instance when its material and shader are known and it changed.
     // Returns: False while it loads.
@@ -317,7 +357,7 @@ public sealed class GpuMaterials
 
             // The material failed: it draws as the failure of a material, whose row is its own.
             if (loaded.Value is null)
-                return Point(instance, row, FailureKind.Material, instance.Handle.Id);
+                return PointAtFailure(instance, row, FailureKind.Material, instance.Handle.Id);
 
             material = loaded.Value;
         }
@@ -330,7 +370,7 @@ public sealed class GpuMaterials
         if (found.Value is not { } info)
         {
             // A failure's own shader that failed leaves nothing to wait for: its meshes draw nothing.
-            return failure >= 0 || Point(instance, row, FailureKind.MaterialShader, shader.Id);
+            return failure >= 0 || PointAtFailure(instance, row, FailureKind.MaterialShader, shader.Id);
         }
 
         // A material or a shader that loaded again, or a texture that changed on the GPU, packs the row again.
@@ -377,7 +417,13 @@ public sealed class GpuMaterials
         if (packed.Misfit is { } misfit)
             failed = _failures.Get(FailureKind.Param, misfit, $"the param does not fit {info.Type.Type}.");
         else if (packed.FailedTexture != 0)
-            failed = _failures.Get(FailureKind.Texture, GetName(packed.FailedTexture), "the texture did not load.");
+        {
+            failed = _failures.Get(
+                FailureKind.Texture,
+                GpuFailures.GetName(_assets, packed.FailedTexture),
+                "the texture did not load."
+            );
+        }
 
         bool castsShadows = material?.CastsShadows ?? phase is BatchPhase.Opaque or BatchPhase.Masked;
         GpuMaterial gpuMaterial = new(
@@ -414,7 +460,7 @@ public sealed class GpuMaterials
     }
 
     // Points the row of instance at the row of a failure, once that row is packed.
-    private bool Point(MaterialInstance instance, RowEntry row, FailureKind kind, ulong failed)
+    private bool PointAtFailure(MaterialInstance instance, RowEntry row, FailureKind kind, ulong failed)
     {
         if (!TryGetFailure(kind, out GpuMaterial material))
             return false;
@@ -422,7 +468,7 @@ public sealed class GpuMaterials
         string why =
             (kind == FailureKind.Material ? _materials.GetError(failed) : _shaders.GetError(failed))
             ?? "it did not load.";
-        material = material with { Failure = _failures.Get(kind, GetName(failed), why) };
+        material = material with { Failure = _failures.Get(kind, GpuFailures.GetName(_assets, failed), why) };
         if (row.Material != material)
         {
             Free(row);
@@ -439,11 +485,6 @@ public sealed class GpuMaterials
 
         return true;
     }
-
-    // The path of the asset with id, or its id where it has no file.
-    private string GetName(ulong id) =>
-        _assets.GetPath(new AssetHandle<Material>(id))
-        ?? id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     // Gets a range of the pool for a row. Its bytes are what a row before it left, so the caller writes all of them.
     private int Allocate(int size)
@@ -505,7 +546,9 @@ public sealed class GpuMaterials
                 !overrides.TryGet(field.Name, out MaterialParam? param)
                 && !material.Params.TryGetValue(field.Name, out param)
             )
+            {
                 continue;
+            }
 
             bool isTexture = field.Struct == "TextureRef";
             bool isColor = param.R != 0 || param.G != 0 || param.B != 0 || param.A != 0;
@@ -519,47 +562,26 @@ public sealed class GpuMaterials
                 continue;
             }
 
-            if (isTexture)
+            if (!isTexture)
             {
-                if (texture == 0)
-                    continue;
-
-                // The texture's heap id goes into its field, and its sampler's into the SamplerRef field named for it.
-                _packedTextures.Add(param);
-                GpuState got = _textures.Get(param, out uint id, out uint sampler);
-                foreach (ShaderField other in fields)
-                {
-                    if (other.Name == field.Name)
-                        words[(int)other.Offset / 4] = id;
-                    else if (other.Struct == "SamplerRef" && IsSamplerOf(other.Name, field.Name))
-                        words[(int)other.Offset / 4] = sampler;
-                }
-
-                if (got == GpuState.Failed && failedTexture == 0)
-                    failedTexture = texture;
-                else if (got == GpuState.Loading)
-                    state = GpuState.Loading;
+                PackNumbers(param, isColor, words.Slice((int)field.Offset / 4, (int)field.Size / 4));
 
                 continue;
             }
 
-            // A param that sets a colour fills the field from its RGBA, and one that sets no colour from its XYZW.
-            Span<uint> into = words.Slice((int)field.Offset / 4, (int)field.Size / 4);
-            ReadOnlySpan<float> values = isColor
-                ? [param.R, param.G, param.B, param.A]
-                : [param.X, param.Y, param.Z, param.W];
-            for (int i = 0; i < into.Length && i < values.Length; i++)
-            {
-                into[i] = BitConverter.SingleToUInt32Bits(values[i]);
-            }
+            if (texture == 0)
+                continue;
+
+            _packedTextures.Add(param);
+            GpuState got = _textures.Get(param, out uint id, out uint sampler);
+            PackTexture(fields, field.Name, id, sampler, words);
+            if (got == GpuState.Failed && failedTexture == 0)
+                failedTexture = texture;
+            else if (got == GpuState.Loading)
+                state = GpuState.Loading;
         }
 
         return (state, failedTexture, misfit);
-
-        static bool IsSamplerOf(string field, string texture) =>
-            field.Length == texture.Length + "Sampler".Length
-            && field.StartsWith(texture, StringComparison.Ordinal)
-            && field.EndsWith("Sampler", StringComparison.Ordinal);
     }
 
     Task<Result<Material>> IGpuUpload<Material, Material>.LoadAsync(ulong id, CancellationToken cancel) =>
@@ -616,6 +638,7 @@ public sealed class GpuMaterials
                 type,
                 fields.Value,
                 size,
+                new ResourceHandle<GpuBuffer>($"Material defaults {id}"),
                 translucent.Ok && translucent.Value != 0,
                 porous.Ok && porous.Value != 0
             )
@@ -631,7 +654,7 @@ public sealed class GpuMaterials
         // Asked in each frame until the row is read, so that the buffer stays.
         Result<GpuBuffer> row = _gpu.GetBuffer(
             new BufferDescription(
-                new ResourceHandle<GpuBuffer>($"Material defaults {id}"),
+                source.DefaultsBuffer,
                 Align(source.Size),
                 BufferUsages.Storage | BufferUsages.Readback
             )
@@ -714,13 +737,14 @@ public sealed class GpuMaterials
     }
 
     /// <summary>
-    /// A material shader: its struct, its fields, the bytes of its struct, and whether it declares itself translucent
-    /// or porous.
+    /// A material shader: its struct, its fields, the bytes of its struct, the buffer that its default row is read back
+    /// from, and whether it declares itself translucent or porous.
     /// </summary>
     internal sealed record MaterialShader(
         ShaderTypeArgument Type,
         ImmutableArray<ShaderField> Fields,
         int Size,
+        ResourceHandle<GpuBuffer> DefaultsBuffer,
         bool IsTranslucent,
         bool IsPorous
     )

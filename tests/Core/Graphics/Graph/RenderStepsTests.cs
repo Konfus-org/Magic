@@ -135,10 +135,10 @@ public sealed class RenderStepsTests
     private static ImmutableArray<RenderStep> CreateSteps(object part) =>
         part switch
         {
-            World world => [RenderStep.Of(world, Gem, (in RenderFrame _, RenderGraph _) => world.Render())],
+            World world => [RenderStep.Create(world, Gem, (in RenderFrame _, RenderGraph _) => world.Render())],
             Trace trace =>
             [
-                RenderStep.Of(
+                RenderStep.Create(
                     trace,
                     Gem,
                     (in RenderFrame _, RenderGraph _, in TraceInput input) => trace.Render(input),
@@ -147,7 +147,7 @@ public sealed class RenderStepsTests
             ],
             Shade shade =>
             [
-                RenderStep.Of(
+                RenderStep.Create(
                     shade,
                     Gem,
                     (in RenderFrame _, RenderGraph _, in ShadeInput input) => shade.Render(input),
@@ -156,17 +156,17 @@ public sealed class RenderStepsTests
             ],
             Lost lost =>
             [
-                RenderStep.Of(
+                RenderStep.Create(
                     lost,
                     Gem,
                     (in RenderFrame _, RenderGraph _, in EggInput _) => lost.Render(),
                     static inputs => new EggInput(inputs.Get<Light>())
                 ),
             ],
-            Overlay overlay => [RenderStep.Of(overlay, Gem, (in RenderFrame _, RenderGraph _) => overlay.Render())],
+            Overlay overlay => [RenderStep.Create(overlay, Gem, (in RenderFrame _, RenderGraph _) => overlay.Render())],
             Egg egg =>
             [
-                RenderStep.Of<EggInput, View>(
+                RenderStep.Create<EggInput, View>(
                     egg,
                     Gem,
                     static (in RenderFrame _, RenderGraph _, in EggInput input) => new View(input.Light.Id),
@@ -175,7 +175,7 @@ public sealed class RenderStepsTests
             ],
             Hen hen =>
             [
-                RenderStep.Of<HenInput, Light>(
+                RenderStep.Create<HenInput, Light>(
                     hen,
                     Gem,
                     static (in RenderFrame _, RenderGraph _, in HenInput input) => new Light(input.View.Id),

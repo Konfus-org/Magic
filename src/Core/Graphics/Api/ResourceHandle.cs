@@ -4,12 +4,12 @@ using Magic.Utils;
 namespace Magic.Graphics.Api;
 
 /// <summary>
-/// Names a texture or a buffer that Core makes and keeps, as <typeparamref name="T"/> says. A gem declares each one
-/// once, as a <c>static readonly</c> field of its resources class, and asks for the resource with it.
+/// Names a texture or a buffer that Core makes and keeps, as <typeparamref name="T"/> says.
 /// </summary>
 /// <remarks>
-/// It holds only an ID. The same name gives the same ID, so two gems that declare one name ask for one resource. The
-/// name is the label that a GPU debugger and <c>query resources</c> show.
+/// A gem declares each one once, as a <c>static readonly</c> field of its resources class, and asks for the resource
+/// with it. It holds only an ID. The same name gives the same ID, so two gems that declare one name ask for one
+/// resource. The name is the label that a GPU debugger and <c>query resources</c> show.
 /// </remarks>
 public readonly record struct ResourceHandle<T>
     where T : struct

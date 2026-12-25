@@ -31,8 +31,11 @@ internal record struct GpuInstance
 
     /// <summary>
     /// The first draw of its draw group, its batch and its mesh, whose instances draw together: its index in
-    /// <c>GpuWorld.Draws</c>. The group has a draw for each level of detail of the mesh, from it on.
+    /// <c>GpuWorld.Draws</c>.
     /// </summary>
+    /// <remarks>
+    /// The group has a draw for each level of detail of the mesh, from it on.
+    /// </remarks>
     public uint FirstDraw;
 }
 
@@ -47,8 +50,11 @@ public enum InstanceBits : uint
 
     /// <summary>
     /// Its material shader declares Porous = 1: light goes through the gaps of its surface, so a gem that finds what
-    /// covers a point can treat it as part open, not as a solid. Magic's own bit, which Bevy's mesh flags do not use.
+    /// covers a point can treat it as part open, not as a solid.
     /// </summary>
+    /// <remarks>
+    /// Magic's own bit, which Bevy's mesh flags do not use.
+    /// </remarks>
     Porous = 1u << 27,
 
     SignDeterminantModel3x3 = 1u << 31,
@@ -60,6 +66,11 @@ public enum InstanceBits : uint
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct GpuAffine(Vector3 X, Vector3 Y, Vector3 Z, Vector3 W)
 {
-    public static GpuAffine From(in Matrix4x4 m) =>
-        new(new(m.M11, m.M12, m.M13), new(m.M21, m.M22, m.M23), new(m.M31, m.M32, m.M33), new(m.M41, m.M42, m.M43));
+    public static GpuAffine Create(in Matrix4x4 matrix) =>
+        new(
+            new(matrix.M11, matrix.M12, matrix.M13),
+            new(matrix.M21, matrix.M22, matrix.M23),
+            new(matrix.M31, matrix.M32, matrix.M33),
+            new(matrix.M41, matrix.M42, matrix.M43)
+        );
 }

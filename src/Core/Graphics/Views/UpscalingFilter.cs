@@ -6,9 +6,11 @@ namespace Magic.Graphics.Views;
 public enum UpscalingFilter
 {
     /// <summary>
-    /// A gem that resolves makes the larger picture from the frames before, which also smooths the edges. With no
-    /// such gem, it is <see cref="Linear"/>.
+    /// A gem that resolves makes the larger picture from the frames before, which also smooths the edges.
     /// </summary>
+    /// <remarks>
+    /// With no such gem, it is <see cref="Linear"/>.
+    /// </remarks>
     Temporal,
 
     /// <summary>

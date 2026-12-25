@@ -226,5 +226,5 @@ internal static class Registration
                 static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
             )
             .DebugView(static services => services.Get<Rendering>().DepthView)
-            .Command(static services => services.Get<Resources>().Create());
+            .Command(static services => services.Get<Resources>().CreateQuery());
 }

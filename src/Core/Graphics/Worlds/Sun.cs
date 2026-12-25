@@ -17,7 +17,8 @@ public readonly record struct Sun(
     DirectionalLightMode Mode
 )
 {
-    // The sun's angular size as seen from the Earth, in radians, as Bevy's SUN_ANGULAR_SIZE.
+    // The sun's angular size as seen from the Earth, in radians. Source: SUN_ANGULAR_SIZE,
+    // Bevy v0.20.1 (https://github.com/bevyengine/bevy).
     private const float SunAngularSize = 0.00930842f;
 
     /// <summary>
@@ -68,9 +69,12 @@ public readonly record struct Sun(
     public static float GetLuminance(Vector3 color) => Vector3.Dot(color, new Vector3(0.2126f, 0.7152f, 0.0722f));
 
     /// <summary>
-    /// The light that the brightest directional light gives the ground, in lux: its luminance on a level surface, 0
-    /// for a light under the horizon. By day it is the sun's, and once the sun's falls under the moon's, the moon's.
+    /// The light that the brightest directional light gives the ground, in lux: its luminance on a level surface, 0 for
+    /// a light under the horizon.
     /// </summary>
+    /// <remarks>
+    /// By day it is the sun's, and once the sun's falls under the moon's, the moon's.
+    /// </remarks>
     internal static float GetGroundIlluminance(ReadOnlySpan<(Transform Transform, DirectionalLight Light)> lights)
     {
         float brightest = 0;

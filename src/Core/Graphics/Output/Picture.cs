@@ -5,9 +5,12 @@ using Magic.Graphics.Views;
 namespace Magic.Graphics.Output;
 
 /// <summary>
-/// The picture of a view, which the output shows. The gem that lights the view makes it. A gem that changes the
-/// picture takes it and makes it again, in the order of the project's gems: a resolve, then the post effects.
+/// The picture of a view, which the output shows.
 /// </summary>
+/// <remarks>
+/// The gem that lights the view makes it. A gem that changes the picture takes it and makes it again, in the order of
+/// the project's gems: a resolve, then the post effects.
+/// </remarks>
 /// <param name="Hdr">The picture in HDR, with the camera's exposure.</param>
 /// <param name="Size">
 /// The size of <paramref name="Hdr"/>: the view's <see cref="RenderView.Size"/>, or its

@@ -70,9 +70,11 @@ internal readonly record struct PositionGrid(Vector3 Center, Vector3 HalfExtents
 
     /// <summary>
     /// The step along an axis of the grid of a mesh that reaches <paramref name="half"/> from its centre and whose
-    /// farthest coordinate is <paramref name="reach"/> from the origin. A mesh with a smaller half extent and a
-    /// smaller reach never has a coarser step.
+    /// farthest coordinate is <paramref name="reach"/> from the origin.
     /// </summary>
+    /// <remarks>
+    /// A mesh with a smaller half extent and a smaller reach never has a coarser step.
+    /// </remarks>
     public static float GetStep(float half, float reach) => MathF.ScaleB(1, GetExponent(half, reach));
 
     private static (float Center, float Half, float Step, uint Exponent) FitAxis(float center, float half)

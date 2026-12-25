@@ -10,14 +10,19 @@ public readonly record struct GpuRenderTargets
     public GpuRenderTargets() { }
 
     /// <summary>
-    /// The colour targets, when there is more than one. A pass that draws into one target sets <see cref="Color"/>
-    /// instead: it makes no array.
+    /// The colour targets, when there is more than one.
     /// </summary>
+    /// <remarks>
+    /// A pass that draws into one target sets <see cref="Color"/> instead: it makes no array.
+    /// </remarks>
     public ImmutableArray<GpuTarget> Colors { get; init; } = [];
 
     /// <summary>
-    /// The only colour target of the pass, or none. A pass sets this or <see cref="Colors"/>, not both.
+    /// The only colour target of the pass, or none.
     /// </summary>
+    /// <remarks>
+    /// A pass sets this or <see cref="Colors"/>, not both.
+    /// </remarks>
     public GpuTarget? Color { get; init; }
 
     /// <summary>

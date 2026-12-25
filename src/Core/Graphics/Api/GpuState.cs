@@ -21,8 +21,11 @@ public enum GpuState : byte
     Failed,
 
     /// <summary>
-    /// Its source changed. What was made before stays in use until the new one is made, and also if the new one fails.
+    /// Its source changed, so it is made again.
     /// </summary>
+    /// <remarks>
+    /// What was made before stays in use until the new one is made, and also if the new one fails.
+    /// </remarks>
     Reloading,
 }
 
