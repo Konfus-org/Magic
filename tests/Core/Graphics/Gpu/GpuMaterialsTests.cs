@@ -1,10 +1,14 @@
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.Json.Serialization.Metadata;
 using Magic.Ecs.Components;
+using Magic.Files;
 using Magic.Graphics;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
+using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Threading;
@@ -124,6 +128,58 @@ public sealed class GpuMaterialsTests
         Assert.True(materials.TryGet(CreateInstance(PaintId), out _));
     }
 
+    [Fact]
+    public void AChangeOfTheTransparencyOfADrawnMaterialShowsInTheNextFrame()
+    {
+        using TestRun run = CreateRun();
+        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        Settle(run, materials, CreateInstance(PaintId));
+
+        LoadPaint(run).Transparency = Transparency.Masked;
+
+        materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+        materials.TryGet(CreateInstance(PaintId), out GpuMaterial paint);
+        Assert.Equal(AlphaMode.Mask, paint.AlphaMode);
+    }
+
+    [Fact]
+    public void AMemberOfTheTransmissionThatTheCliSetsShowsInTheNextFrame()
+    {
+        using TestRun run = CreateRun();
+        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        Material material = LoadPaint(run);
+        material.Transmission = new MaterialTransmission();
+        Settle(run, materials, CreateInstance(PaintId));
+
+        // The set command of the CLI writes a member of the object that the material holds.
+        run.Get<JsonDialect>()
+            .FindContract(typeof(MaterialTransmission))
+            .Value?.Properties.Single(static member => member.Name == nameof(MaterialTransmission.Specular))
+            .Set?.Invoke(material.Transmission, 0.5f);
+
+        materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+        materials.TryGet(CreateInstance(PaintId), out GpuMaterial paint);
+        Assert.Equal(BatchPhase.Transmissive, paint.Phase);
+    }
+
+    [Fact]
+    public void AMaterialWhoseParamsAreReplacedShowsTheNewParamsInTheNextFrame()
+    {
+        using TestRun run = CreateRun();
+        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        Settle(run, materials, CreateInstance(PaintId));
+
+        // The set command of the CLI replaces them through the contract, as they are init only in C#.
+        JsonPropertyInfo? replaced = run.Get<JsonDialect>()
+            .FindContract(typeof(Material))
+            .Value?.Properties.Single(static member => member.Name == nameof(Material.Params));
+        replaced?.Set?.Invoke(LoadPaint(run), new MaterialParamDictionary { ["Tint"] = new Color(0.75f, 0.5f, 0.25f) });
+
+        materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+        materials.TryGetParams(CreateInstance(PaintId), out _, out ReadOnlySpan<byte> row);
+        Assert.Equal([0.75f, 0.5f, 0.25f, 1], MemoryMarshal.Cast<byte, float>(row).ToArray());
+    }
+
     // A run whose project holds the file of the paint: a material that sets the tint of its shader.
     private static TestRun CreateRun() =>
         new(
@@ -158,6 +214,11 @@ public sealed class GpuMaterialsTests
 
     private static MaterialInstance CreateInstance(ulong material) =>
         new() { Handle = new AssetHandle<Material>(material) };
+
+    // The paint that the assets of the run hold, which the materials draw.
+    private static Material LoadPaint(TestRun run) =>
+        run.Wait(run.Get<Assets>().LoadAsync(new AssetHandle<Material>(PaintId), null, CancellationToken.None)).Value
+        ?? throw new InvalidOperationException("The paint did not load.");
 
     // Asks for the material in each frame until it is there, and gives it then. Workers load the file and reflect
     // the shader, so the material has no frame in which it must arrive.
