@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Magic.CommandLine;
+using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
@@ -342,19 +343,25 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// </summary>
     /// <remarks>
     /// It reads the resources on the render thread, which alone changes them, and continues on the game thread, as the
-    /// CLI expects.
+    /// CLI expects. When the run ends, these threads stop and do not run what waits for them, so the query ends with
+    /// an error at the end of <paramref name="lifetime"/>, the token of the run.
     /// </remarks>
-    internal CliQuery CreateQuery() =>
+    internal CliQuery CreateQuery(CancellationToken lifetime) =>
         new(
             "resources",
             "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history",
             async (_, _) =>
             {
-                await threads.Enter(EngineThread.Render);
-                JsonObject answer = Describe();
-                await threads.Enter(EngineThread.Game);
+                try
+                {
+                    return await DescribeAsync().WaitAsync(lifetime).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+                {
+                    Log.Error("query resources has no answer: the run ended first.");
 
-                return answer;
+                    return null;
+                }
             }
         );
 
@@ -633,6 +640,16 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     // Whether what a step kept in the frame goes on in this frame: the frame is the one before, with no flush since.
     internal bool IsFrameBefore(ulong frame) => frame + 1 == Frame && frame >= _flushFrame;
+
+    // Runs Describe on the render thread, and ends on the game thread.
+    private async Task<JsonObject?> DescribeAsync()
+    {
+        await threads.Enter(EngineThread.Render);
+        JsonObject answer = Describe();
+        await threads.Enter(EngineThread.Game);
+
+        return answer;
+    }
 
     // What Core keeps on the GPU, as query resources prints it: the count of the named textures, buffers and samplers,
     // the uploads of the last frame, for each resource that got an upload, the bytes of all of them, the bytes in the
