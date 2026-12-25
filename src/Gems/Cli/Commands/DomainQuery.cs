@@ -83,7 +83,7 @@ internal static class DomainQuery
     /// <summary>
     /// <c>query domain</c>, which prints what <see cref="DescribeAsync"/> gives.
     /// </summary>
-    internal static CliQuery Create(
+    internal static CliQuery CreateCommand(
         App app,
         Project project,
         IFileSystem files,

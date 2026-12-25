@@ -53,7 +53,7 @@ internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal termi
     /// <summary>
     /// <c>screenshot</c>, which runs <see cref="TakeScreenshotAsync"/>.
     /// </summary>
-    internal Command Create()
+    internal Command CreateCommand()
     {
         Option<bool> hdr = new("--hdr")
         {

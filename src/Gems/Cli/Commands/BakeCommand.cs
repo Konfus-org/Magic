@@ -19,7 +19,7 @@ internal static class BakeCommand
     /// <summary>
     /// <c>bake</c>, which runs <see cref="BakeAsync"/>.
     /// </summary>
-    public static Command Create(App app, Assets assets, IProgress<LoadProgress> progress, Log log)
+    public static Command CreateCommand(App app, Assets assets, IProgress<LoadProgress> progress, Log log)
     {
         Argument<string?> path = new("path")
         {

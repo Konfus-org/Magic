@@ -20,7 +20,7 @@ internal static class WaitCommand
     /// <summary>
     /// <c>wait</c>, which runs <see cref="WaitAsync"/>.
     /// </summary>
-    public static Command Create(
+    public static Command CreateCommand(
         World world,
         Threads threads,
         TimeProvider time,
@@ -39,7 +39,7 @@ internal static class WaitCommand
         )
         {
             until,
-            WaitDrawnCommand.Create(graph, frames, log),
+            WaitDrawnCommand.CreateCommand(graph, frames, log),
         };
         command.SetAction((parsed, cancel) => WaitAsync(world, threads, time, parsed.GetRequiredValue(until), log));
 

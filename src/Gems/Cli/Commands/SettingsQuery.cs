@@ -18,7 +18,7 @@ internal static class SettingsQuery
     /// <summary>
     /// <c>query settings</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    public static CliQuery Create(Settings settings, JsonDialect json)
+    public static CliQuery CreateCommand(Settings settings, JsonDialect json)
     {
         Argument<string?> named = new("category-or-key")
         {

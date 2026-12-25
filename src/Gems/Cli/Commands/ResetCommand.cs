@@ -20,7 +20,7 @@ internal static class ResetCommand
     /// <summary>
     /// <c>reset</c>, which runs <see cref="Reset"/>.
     /// </summary>
-    public static Command Create(Settings settings, JsonDialect json, Log log)
+    public static Command CreateCommand(Settings settings, JsonDialect json, Log log)
     {
         Argument<string> named = new("category-or-key")
         {

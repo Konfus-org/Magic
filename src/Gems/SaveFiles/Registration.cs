@@ -13,7 +13,7 @@ public static class Registration
         gem.Provides(static services => new SaveSerializer(services.Get<JsonDialect>()))
             .Provides<ISaveSerializer>(static services => services.Get<SaveSerializer>())
             .Command(static services =>
-                SaveCommands.CreateSave(
+                SaveCommands.CreateSaveCommand(
                     GetProject(services),
                     services.Get<World>(),
                     services.Get<IFileSystem>(),
@@ -21,7 +21,7 @@ public static class Registration
                 )
             )
             .Command(static services =>
-                SaveCommands.CreateLoad(
+                SaveCommands.CreateLoadCommand(
                     GetProject(services),
                     services.Get<World>(),
                     services.Get<IFileSystem>(),

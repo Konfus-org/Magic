@@ -28,7 +28,7 @@ internal static class SpawnCommand
     /// <summary>
     /// <c>spawn</c>, which runs <see cref="SpawnAsync"/>.
     /// </summary>
-    public static Command Create(World world, Assets assets, JsonDialect json, ITerminal terminal, Log log)
+    public static Command CreateCommand(World world, Assets assets, JsonDialect json, ITerminal terminal, Log log)
     {
         Argument<string> name = new("prefab") { Description = "The prefab's path or name" };
         Argument<string[]> where = new("at")

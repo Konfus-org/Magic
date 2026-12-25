@@ -20,7 +20,7 @@ internal static class OpenCommand
     /// <summary>
     /// <c>open</c>, which runs <see cref="OpenAsync"/>.
     /// </summary>
-    public static Command Create(
+    public static Command CreateCommand(
         App app,
         IFileSystem files,
         JsonDialect json,

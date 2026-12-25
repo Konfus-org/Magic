@@ -18,7 +18,13 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 internal static class GoToCommand
 {
-    public static Command Create(Assets assets, World world, Threads threads, IProgress<LoadProgress> progress, Log log)
+    public static Command CreateCommand(
+        Assets assets,
+        World world,
+        Threads threads,
+        IProgress<LoadProgress> progress,
+        Log log
+    )
     {
         Argument<string[]> place = new("place")
         {

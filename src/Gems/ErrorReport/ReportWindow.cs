@@ -106,7 +106,7 @@ internal sealed class ReportWindow(
     /// <summary>
     /// <c>report</c>, which starts a report with the summary that the line gives.
     /// </summary>
-    internal Command Create()
+    internal Command CreateCommand()
     {
         Argument<string[]> summary = new("summary")
         {

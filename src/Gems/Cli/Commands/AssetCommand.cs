@@ -21,7 +21,7 @@ internal static class AssetCommand
     /// <summary>
     /// <c>new asset</c>, which runs <see cref="CreateAssetAsync"/>.
     /// </summary>
-    public static Command Create(
+    public static Command CreateCommand(
         App app,
         IFileSystem files,
         JsonDialect json,

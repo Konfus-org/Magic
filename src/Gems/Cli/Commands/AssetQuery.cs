@@ -18,7 +18,7 @@ internal static class AssetQuery
     /// <summary>
     /// <c>query asset</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    public static CliQuery Create(Assets assets, Log log)
+    public static CliQuery CreateCommand(Assets assets, Log log)
     {
         Argument<string?> path = new("path")
         {

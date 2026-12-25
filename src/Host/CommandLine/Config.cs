@@ -37,7 +37,7 @@ internal static class Config
 
         RootCommand root = new("Magic CLI.\nAllows interaction with the Magic game engine from the command line.")
         {
-            Subcommands = { open, NewCommand.Create(log) },
+            Subcommands = { open, NewCommand.CreateCommand(log) },
             Options =
             {
                 Create<bool>("--headless", "Run without a GUI (headless mode)", value => app.IsHeadless = value),
