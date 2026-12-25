@@ -7,7 +7,7 @@ using Magic.Utils;
 namespace Magic.Media;
 
 /// <summary>
-/// Writes a <see cref="Model"/> as bytes and reads it back, for a cache entry (<see cref="Files.ICache{T}"/>) of a
+/// Writes a <see cref="Model"/> as bytes and reads it back, for a cache entry (<see cref="IAssetCacheFormat{T}"/>) of a
 /// model that a gem makes.
 /// </summary>
 public static class ModelSerializer

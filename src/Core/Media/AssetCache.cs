@@ -4,10 +4,11 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using Magic.Debugging;
+using Magic.Files;
 using Magic.Projects;
 using Magic.Utils;
 
-namespace Magic.Files;
+namespace Magic.Media;
 
 /// <summary>
 /// Keeps what is slow to make, such as an asset's import or a compiled shader, so a later run reads it and does not
@@ -24,8 +25,8 @@ namespace Magic.Files;
 /// Entries are files in one folder per machine, <c>Magic/Cache/&lt;project&gt;/&lt;Type&gt;/&lt;key&gt;</c> under the
 /// user's local application data. Every checkout and copy of Magic that runs the project shares it, so each reads what
 /// another made. Each project has its own folder, because the assets of two projects can share an id. An entry holds
-/// the version it was made from and the <see cref="ICache{T}.Version"/> of its type, then the bytes that its
-/// <see cref="ICache{T}"/> wrote. Nothing is kept in memory: the reader of an entry keeps what it needs.
+/// the version it was made from and the <see cref="IAssetCacheFormat{T}.Version"/> of its type, then the bytes that its
+/// <see cref="IAssetCacheFormat{T}"/> wrote. Nothing is kept in memory: the reader of an entry keeps what it needs.
 /// </para>
 /// <para>
 /// A project can bring its entries with it: <c>Cache/&lt;Type&gt;/&lt;key&gt;</c> in the project's folder. They are
@@ -33,9 +34,9 @@ namespace Magic.Files;
 /// there that was made from another version is dirty too, and the machine's entry is read, or made, in its place.
 /// </para>
 /// </remarks>
-public sealed class BuildCache
+public sealed class AssetCache
 {
-    // The version that the entry was made from, then the Version of the type's cache.
+    // The version that the entry was made from, then the Version of the type's format.
     private const int HeaderSize = sizeof(ulong) + sizeof(int);
 
     private static readonly TimeSpan _keptUnused = TimeSpan.FromDays(30);
@@ -54,7 +55,7 @@ public sealed class BuildCache
 
     private Project? _project;
 
-    internal BuildCache(IFileSystem files, App app, Log log)
+    internal AssetCache(IFileSystem files, App app, Log log)
     {
         _files = files;
         _app = app;
@@ -77,11 +78,16 @@ public sealed class BuildCache
     /// </summary>
     /// <remarks>
     /// It fails when neither holds it, or when what they hold was made from another version or by another
-    /// <see cref="ICache{T}.Version"/>.
+    /// <see cref="IAssetCacheFormat{T}.Version"/>.
     /// </remarks>
-    public async Task<Result<T>> ReadAsync<T>(ulong key, ulong version, ICache<T> cache, CancellationToken cancel)
+    public async Task<Result<T>> ReadAsync<T>(
+        ulong key,
+        ulong version,
+        IAssetCacheFormat<T> format,
+        CancellationToken cancel
+    )
     {
-        Result<T> fromProject = await ReadEntryAsync(GetEntryFile<T>(ProjectCacheFolder, key), version, cache, cancel)
+        Result<T> fromProject = await ReadEntryAsync(GetEntryFile<T>(ProjectCacheFolder, key), version, format, cancel)
             .ConfigureAwait(false);
 
         if (fromProject.Ok)
@@ -90,7 +96,7 @@ public sealed class BuildCache
         // A hit marks the entry as used, so the sweep keeps it. When the mark fails, the entry is only made again
         // sooner.
         string file = GetEntryFile<T>(UserCacheFolder, key);
-        Result<T> fromUser = await ReadEntryAsync(file, version, cache, cancel).ConfigureAwait(false);
+        Result<T> fromUser = await ReadEntryAsync(file, version, format, cancel).ConfigureAwait(false);
         if (fromUser.Ok)
             _ = _files.Touch(file);
 
@@ -105,15 +111,21 @@ public sealed class BuildCache
     /// A reader, or the next run after a crash, never finds half an entry. When it cannot keep the entry, it logs a
     /// warning, and the entry is made again next time.
     /// </remarks>
-    public async Task WriteAsync<T>(ulong key, ulong version, T value, ICache<T> cache, CancellationToken cancel)
+    public async Task WriteAsync<T>(
+        ulong key,
+        ulong version,
+        T value,
+        IAssetCacheFormat<T> format,
+        CancellationToken cancel
+    )
     {
-        // The versions, then what the type's cache writes.
+        // The versions, then what the type's format writes.
         ArrayBufferWriter<byte> entry = new();
         Span<byte> header = entry.GetSpan(HeaderSize);
         BinaryPrimitives.WriteUInt64LittleEndian(header, version);
-        BinaryPrimitives.WriteInt32LittleEndian(header[sizeof(ulong)..], cache.Version);
+        BinaryPrimitives.WriteInt32LittleEndian(header[sizeof(ulong)..], format.Version);
         entry.Advance(HeaderSize);
-        cache.Write(value, entry);
+        format.Write(value, entry);
 
         string file = GetEntryFile<T>(UserCacheFolder, key);
         Result written = await WriteFileAsync(file, entry.WrittenMemory, cancel).ConfigureAwait(false);
@@ -163,14 +175,14 @@ public sealed class BuildCache
     /// <remarks>
     /// It reads only the start of the entry, so it is also true for an entry whose bytes the read refuses.
     /// </remarks>
-    internal bool Has<T>(ulong key, ulong version, ICache<T> cache)
+    internal bool Has<T>(ulong key, ulong version, IAssetCacheFormat<T> format)
     {
-        if (IsEntryOf(GetEntryFile<T>(ProjectCacheFolder, key), version, cache))
+        if (IsEntryOf(GetEntryFile<T>(ProjectCacheFolder, key), version, format))
             return true;
 
         // A hit marks the entry as used, as a read does.
         string file = GetEntryFile<T>(UserCacheFolder, key);
-        if (!IsEntryOf(file, version, cache))
+        if (!IsEntryOf(file, version, format))
             return false;
 
         _ = _files.Touch(file);
@@ -219,11 +231,11 @@ public sealed class BuildCache
     private static string GetEntryFile<T>(string folder, ulong key) =>
         IFileSystem.Combine(folder, typeof(T).Name, key.ToString(CultureInfo.InvariantCulture));
 
-    // Whether entry starts with the header of an entry made from version by cache.
-    private static bool IsMadeFrom<T>(ReadOnlySpan<byte> entry, ulong version, ICache<T> cache) =>
+    // Whether entry starts with the header of an entry made from version in format.
+    private static bool IsMadeFrom<T>(ReadOnlySpan<byte> entry, ulong version, IAssetCacheFormat<T> format) =>
         entry.Length >= HeaderSize
         && BinaryPrimitives.ReadUInt64LittleEndian(entry) == version
-        && BinaryPrimitives.ReadInt32LittleEndian(entry[sizeof(ulong)..]) == cache.Version;
+        && BinaryPrimitives.ReadInt32LittleEndian(entry[sizeof(ulong)..]) == format.Version;
 
     // Windows refuses two replaces of one file at the same time. A file hashes to one of a fixed set of lanes, and each
     // write of a lane waits for the end of the write before it: a queue that holds nothing to dispose.
@@ -243,21 +255,21 @@ public sealed class BuildCache
         }
     }
 
-    // Whether file is an entry made from version by cache, by its header alone.
-    private bool IsEntryOf<T>(string file, ulong version, ICache<T> cache) =>
+    // Whether file is an entry made from version in format, by its header alone.
+    private bool IsEntryOf<T>(string file, ulong version, IAssetCacheFormat<T> format) =>
         _files.FileExists(file)
         && _files.ReadBytes(file, HeaderSize) is { Ok: true, Value: { } header }
-        && IsMadeFrom(header, version, cache);
+        && IsMadeFrom(header, version, format);
 
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
-        Justification = "Bytes a type's cache cannot read, whatever it throws, are dirty: they are made again."
+        Justification = "Bytes a type's format cannot read, whatever it throws, are dirty: they are made again."
     )]
     private async Task<Result<T>> ReadEntryAsync<T>(
         string file,
         ulong version,
-        ICache<T> cache,
+        IAssetCacheFormat<T> format,
         CancellationToken cancel
     )
     {
@@ -269,17 +281,17 @@ public sealed class BuildCache
         if (!read.Ok)
             return Result.Failure($"{file} could not be read: {read.Error}");
 
-        // The header: the version it was made from, and its type's cache's. A dirty entry is left for the write that
+        // The header: the version it was made from, and its type's format's. A dirty entry is left for the write that
         // follows to replace: deleting it here would collide with another reader of the same entry, and it is never
         // read as valid anyway.
         byte[] entry = read.Value;
-        if (!IsMadeFrom(entry, version, cache))
+        if (!IsMadeFrom(entry, version, format))
             return Result.Failure($"{file} is dirty: it was made from something else.");
 
-        // Then the bytes the type's cache wrote.
+        // Then the bytes the type's format wrote.
         try
         {
-            return cache.Read(entry.AsSpan(HeaderSize));
+            return format.Read(entry.AsSpan(HeaderSize));
         }
         catch (Exception ex)
         {

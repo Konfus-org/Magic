@@ -46,7 +46,7 @@ namespace Magic.Media;
 /// A gem's <see cref="IAssetGenerator{T, TMade}"/> makes assets from each asset whose <c>.meta</c> has its tag, such as
 /// <c>"tags": ["terrain"]</c>, or from each asset of its type when it has no tag. Such a generated asset is named by
 /// its source, the tag and a name (<see cref="GetGenerated{T, TMade}(AssetHandle{T}, string, string)"/>), is kept in
-/// <see cref="BuildCache"/>, and loads, reloads and is let go as any other. It has its source's tags, so it can be the
+/// <see cref="AssetCache"/>, and loads, reloads and is let go as any other. It has its source's tags, so it can be the
 /// source of another generated asset.
 /// </para>
 /// <para>
@@ -79,7 +79,7 @@ public sealed class Assets : Disposable
     // The same records that _json adds to.
     private readonly HandleRecords _handles;
 
-    private readonly BuildCache _buildCache;
+    private readonly AssetCache _assetCache;
 
     // Held for a whole read of the asset directories and the swap of Index that follows, so that two reads do not
     // lose what the other found. Take it before _gate.
@@ -108,7 +108,7 @@ public sealed class Assets : Disposable
         IFileSystem files,
         JsonDialect json,
         HandleRecords handles,
-        BuildCache buildCache,
+        AssetCache assetCache,
         EventCoordinator events,
         Metrics metrics,
         App app,
@@ -118,12 +118,12 @@ public sealed class Assets : Disposable
         _files = files;
         _json = json;
         _handles = handles;
-        _buildCache = buildCache;
+        _assetCache = assetCache;
         _events = events;
         _metrics = metrics;
         _app = app;
         _log = log;
-        _versions = Track(new SourceVersions(files, buildCache, log));
+        _versions = Track(new SourceVersions(files, assetCache, log));
         AddDirectory(Folders.Resources, BuiltInRoot);
         Track(RegisterTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
     }
@@ -308,7 +308,7 @@ public sealed class Assets : Disposable
     /// generator of the tag makes a <typeparamref name="TMade"/> from a <typeparamref name="T"/>.
     /// </summary>
     /// <remarks>
-    /// Call it from any thread. It loads as any asset does, from <see cref="BuildCache"/> while its source and its
+    /// Call it from any thread. It loads as any asset does, from <see cref="AssetCache"/> while its source and its
     /// generator are as they were when it was cached, and else made again. Its id comes from the source's id, the tag
     /// and the name, so it is the same in each run. A load of its id fails until something names it here, so a gem
     /// names each one that a save can hold as the save's domain is read
@@ -934,11 +934,11 @@ public sealed class Assets : Disposable
         if (!import.Ok)
             return Fail(notAsset + import.Error);
 
-        // What was made of the file before, by its id and version, when its importer is also a cache.
+        // What was made of the file before, by its id and version, when its importer has a format for the cache.
         Result<T> imported = await ReadCachedOrMakeAsync(
                 id,
                 version,
-                reader as ICache<T>,
+                reader as IAssetCacheFormat<T>,
                 typeName,
                 ImportAsync,
                 cancel
@@ -1221,29 +1221,29 @@ public sealed class Assets : Disposable
             .ContinueWith(static _ => { }, TaskScheduler.Default)
             .Wait(TimeSpan.FromSeconds(5));
 
-    // What cache holds of asset id at version; else what make gives, which goes to the cache as the caller goes on.
-    // With no cache, it is what make gives.
+    // What the cache holds of asset id at version in format; else what make gives, which goes to the cache as the
+    // caller goes on. With no format, it is what make gives.
     private async Task<Result<T>> ReadCachedOrMakeAsync<T>(
         ulong id,
         ulong version,
-        ICache<T>? cache,
+        IAssetCacheFormat<T>? format,
         string type,
         Func<Task<Result<T>>> make,
         CancellationToken cancel
     )
     {
-        if (cache is null)
+        if (format is null)
             return await make().ConfigureAwait(false);
 
         long start = _metrics.AssetLoadDurations.Start();
-        Result<T> cached = await _buildCache.ReadAsync(id, version, cache, cancel).ConfigureAwait(false);
+        Result<T> cached = await _assetCache.ReadAsync(id, version, format, cancel).ConfigureAwait(false);
         RecordPhase(start, type, "cache_read");
         if (cached.Ok)
             return cached;
 
         Result<T> made = await make().ConfigureAwait(false);
         if (made.Ok)
-            KeepWriting(_buildCache.WriteAsync(id, version, made.Value, cache, CancellationToken.None));
+            KeepWriting(_assetCache.WriteAsync(id, version, made.Value, format, CancellationToken.None));
 
         return made;
     }
@@ -1329,12 +1329,12 @@ public sealed class Assets : Disposable
         string name = typeof(TMade).Name;
         ulong id = GetGeneratedId(source, GetGeneratedName(generator.Tag, name));
         ulong version = GetGeneratedVersion(sourceVersion, generator.Version);
-        if (_buildCache.Has(id, version, generator))
+        if (_assetCache.Has(id, version, generator))
             return;
 
         Result<TMade> made = generator.Generate(asset, Index.GetName(source), name);
         if (made.Ok)
-            await _buildCache.WriteAsync(id, version, made.Value, generator, cancel).ConfigureAwait(false);
+            await _assetCache.WriteAsync(id, version, made.Value, generator, cancel).ConfigureAwait(false);
     }
 
     // The bytes of the file of an asset that loads as a type, or why they could not be read.
