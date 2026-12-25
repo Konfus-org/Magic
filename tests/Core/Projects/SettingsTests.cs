@@ -10,27 +10,26 @@ using Xunit;
 namespace Magic.Tests.Projects;
 
 /// <summary>
-/// A gem's settings set by key: the gem runs by them, changed in place, and the gem made again, as after a rebuild,
-/// starts with them. Text that is no value, a read-only property and a runtime-only property are kept out.
+/// The settings of a gem, which are set by key and saved for the project.
 /// </summary>
+/// <remarks>
+/// The gem runs by its settings, which are changed in place. The gem that is made again, as after a rebuild, starts
+/// with them. Text that is no value, a read-only property and a runtime-only property are kept out.
+/// </remarks>
 public sealed partial class SettingsTests
 {
-    // The store writes the values of the test's settings through the JSON dialect.
-    static SettingsTests() => Json.Register([SettingsTestsJson.Default]);
-
     private static JsonTypeInfo<DrawSettings> Draw => SettingsTestsJson.Default.DrawSettings;
 
     [Fact]
     public void SetByKeyHoldsAcrossARegistration()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
-        (DrawSettings first, Subscription registered) = settings.Register(Draw, "Rendering");
-
-        Assert.True(Set(settings, "Rendering.Resolution", "2560", "1440").Ok);
-        Assert.Equal(new Size(2560, 1440), first.Resolution);
-
+        Subscription registered = settings.Register(Draw, "Rendering").Registered;
+        Change(settings, "Rendering.Resolution", "2560", "1440");
         registered.Dispose();
+
         (DrawSettings second, Subscription registeredAgain) = settings.Register(Draw, "Rendering");
         registeredAgain.Dispose();
 
@@ -40,12 +39,13 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetByKeyChangesTheSettingsInPlace()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(Draw, "Rendering");
         using Subscription _ = registered;
 
-        Assert.True(Set(settings, "Rendering.Resolution", "1280", "720").Ok);
+        Change(settings, "Rendering.Resolution", "1280", "720");
 
         Assert.Equal(new Size(1280, 720), made.Resolution);
     }
@@ -53,6 +53,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void ConfigureBeforeAProjectOpensReachesTheGemMadeLater()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
 
@@ -60,12 +61,14 @@ public sealed partial class SettingsTests
 
         (DrawSettings made, Subscription registered) = settings.Register(Draw, "Rendering");
         using Subscription _ = registered;
+
         Assert.Equal(new Size(1280, 720), made.Resolution);
     }
 
     [Fact]
     public void SetRefusesTextThatIsNotTheValueOfTheProperty()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(Draw, "Rendering");
@@ -80,6 +83,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetRefusesAReadOnlyProperty()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
         using Subscription registered = settings.Register(new Clock(3), SettingsTestsJson.Default.Clock, "Clock");
@@ -92,11 +96,12 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetOfAPropertyThatRequiresARestartRestartsTheRun()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
         using Subscription registered = settings.Register(Draw, "Rendering").Registered;
 
-        Assert.True(Set(settings, "Rendering.Samples", "8").Ok);
+        Change(settings, "Rendering.Samples", "8");
 
         Assert.True(app.Lifetime.IsCancellationRequested);
     }
@@ -105,16 +110,17 @@ public sealed partial class SettingsTests
     public async Task SavedSettingsOpenWithTheProject()
     {
         MemoryFileSystem files = new();
+        using Subscription json = RegisterJson();
         using App app = new() { Project = CreateProject() };
         Settings saving = new(app, files);
         using Subscription registered = saving.Register(Draw, "Rendering").Registered;
-        Assert.True(Set(saving, "Rendering.Resolution", "1280", "720").Ok);
-        Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
-
+        Change(saving, "Rendering.Resolution", "1280", "720");
+        await SaveAsync(saving);
         Settings opening = new(app, files);
 
         (DrawSettings opened, Subscription registeredAgain) = opening.Register(Draw, "Rendering");
         using Subscription _ = registeredAgain;
+
         Assert.Equal(new Size(1280, 720), opened.Resolution);
     }
 
@@ -122,16 +128,17 @@ public sealed partial class SettingsTests
     public async Task ARuntimeOnlyPropertyIsNotSaved()
     {
         MemoryFileSystem files = new();
+        using Subscription json = RegisterJson();
         using App app = new() { Project = CreateProject() };
         Settings saving = new(app, files);
         using Subscription registered = saving.Register(Draw, "Rendering").Registered;
-        Assert.True(Set(saving, "Rendering.IsWireframe", "true").Ok);
-        Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
-
+        Change(saving, "Rendering.IsWireframe", "true");
+        await SaveAsync(saving);
         Settings opening = new(app, files);
 
         (DrawSettings opened, Subscription registeredAgain) = opening.Register(Draw, "Rendering");
         using Subscription _ = registeredAgain;
+
         Assert.False(opened.IsWireframe);
     }
 
@@ -139,24 +146,26 @@ public sealed partial class SettingsTests
     public async Task AValueSetBackToItsDefaultIsNoLongerSaved()
     {
         MemoryFileSystem files = new();
+        using Subscription json = RegisterJson();
         using App app = new() { Project = CreateProject() };
         Settings saving = new(app, files);
         using Subscription registered = saving.Register(Draw, "Rendering").Registered;
-        Assert.True(Set(saving, "Rendering.Resolution", "1280", "720").Ok);
-        Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
-        Assert.True(saving.Find("Rendering.Resolution")?.Reset().Ok);
-        Assert.True((await saving.SaveAsync(TestContext.Current.CancellationToken)).Ok);
-
+        Change(saving, "Rendering.Resolution", "1280", "720");
+        await SaveAsync(saving);
+        ThrowIfFailed(Reset(saving, "Rendering.Resolution"));
+        await SaveAsync(saving);
         Settings opening = new(app, files);
 
         (DrawSettings opened, Subscription registeredAgain) = opening.Register(Draw, "Rendering");
         using Subscription _ = registeredAgain;
+
         Assert.Equal(new Size(1920, 1080), opened.Resolution);
     }
 
     [Fact]
     public async Task SaveFailsWithNoProject()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
 
@@ -168,13 +177,14 @@ public sealed partial class SettingsTests
     [Fact]
     public void ResetGivesAPropertyItsDefault()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(Draw, "Rendering");
         using Subscription _ = registered;
-        Assert.True(Set(settings, "Rendering.Resolution", "1280", "720").Ok);
+        Change(settings, "Rendering.Resolution", "1280", "720");
 
-        Result reset = settings.Find("Rendering.Resolution")?.Reset() ?? Result.Failure("no such setting.");
+        Result reset = Reset(settings, "Rendering.Resolution");
 
         Assert.True(reset.Ok);
         Assert.Equal(new Size(1920, 1080), made.Resolution);
@@ -183,6 +193,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void FindTakesAKeyInAnyCase()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
         using Subscription registered = settings.Register(Draw, "Rendering").Registered;
@@ -195,6 +206,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void TheSettingsOfAGemThatEndedAreNotFound()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
         Subscription registered = settings.Register(Draw, "Rendering").Registered;
@@ -207,6 +219,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void ASettingThatAnotherPartHasIsNotRegisteredAgain()
     {
+        using Subscription json = RegisterJson();
         using App app = new();
         Settings settings = new(app, new MemoryFileSystem());
         using Subscription first = settings.Register(Draw, "Rendering").Registered;
@@ -216,10 +229,13 @@ public sealed partial class SettingsTests
         );
         using Subscription _ = registered;
 
-        Assert.True(Set(settings, "Rendering.Resolution", "1280", "720").Ok);
+        Change(settings, "Rendering.Resolution", "1280", "720");
 
         Assert.Equal(new Size(640, 480), second.Resolution);
     }
+
+    // The store writes the values of the settings through the JSON dialect.
+    private static Subscription RegisterJson() => Json.Register([SettingsTestsJson.Default]);
 
     // A project, which the saved settings need: they are kept for one project.
     private static Project CreateProject() =>
@@ -233,6 +249,22 @@ public sealed partial class SettingsTests
     // Sets the setting of the key from its words, as the console does.
     private static Result Set(Settings settings, string key, params string[] words) =>
         settings.Find(key) is { } property ? property.Set(words) : Result.Failure($"no gem has the setting {key}.");
+
+    // Sets the setting of the key, and throws when it refuses the words, so that no test goes on with the old value.
+    private static void Change(Settings settings, string key, params string[] words) =>
+        ThrowIfFailed(Set(settings, key, words));
+
+    private static Result Reset(Settings settings, string key) =>
+        settings.Find(key)?.Reset() ?? Result.Failure($"no gem has the setting {key}.");
+
+    private static async Task SaveAsync(Settings settings) =>
+        ThrowIfFailed(await settings.SaveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
+
+    private static void ThrowIfFailed(Result result)
+    {
+        if (!result.Ok)
+            throw new InvalidOperationException($"The settings refused what the test did: {result.Error}");
+    }
 
     private sealed class DrawSettings
     {

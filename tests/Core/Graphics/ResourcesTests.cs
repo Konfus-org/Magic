@@ -10,9 +10,12 @@ using Xunit;
 namespace Magic.Tests.Graphics;
 
 /// <summary>
-/// The resources of the GPU by name: one for each name, made again when its description changes, and destroyed when
-/// no frame asks for it. A kept resource lacks what its step makes until a pass writes it, and again after a flush.
+/// The resources of the GPU, one for each name.
 /// </summary>
+/// <remarks>
+/// A resource is made again when its description changes, and destroyed when no frame asks for it. A kept resource
+/// lacks what its step makes until a pass writes it, and again after a flush.
+/// </remarks>
 public sealed class ResourcesTests
 {
     private const int ManyFrames = 10;

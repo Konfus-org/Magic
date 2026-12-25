@@ -54,7 +54,6 @@ public sealed class ComponentDefinitionsTests
         Assert.Equal(typeof(Transform), visited);
     }
 
-    // Gives the type argument that it is called with.
     private sealed class TypeOf : IComponentVisitor<Type>
     {
         public Type Visit<T>()

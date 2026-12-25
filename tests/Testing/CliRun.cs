@@ -9,8 +9,11 @@ using Magic.Utils;
 namespace Magic.Testing;
 
 /// <summary>
-/// A run with the Cli gem, the ECS and a terminal in memory. A test enters a line and reads what the command did.
+/// A run with the Cli gem, the ECS and a terminal in memory.
 /// </summary>
+/// <remarks>
+/// A test enters a line and reads what the command did.
+/// </remarks>
 public sealed class CliRun : Disposable
 {
     private bool _isDone;

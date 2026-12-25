@@ -13,9 +13,12 @@ using Xunit;
 namespace Magic.Tests.Graphics.Gpu;
 
 /// <summary>
-/// The models on the GPU: a model loads at its first ask, its meshes go into the pools in an update after it loaded,
-/// and they leave the pools when no frame asks for the model.
+/// The models on the GPU, from their first ask until no frame asks for them.
 /// </summary>
+/// <remarks>
+/// A model loads at its first ask. Its meshes go into the pools in an update after it loaded, and they leave the pools
+/// when no frame asks for the model.
+/// </remarks>
 public sealed class GpuMeshesTests
 {
     private const ulong CrateId = 7;

@@ -7,9 +7,12 @@ using Xunit;
 namespace Magic.Host.Tests.CommandLine;
 
 /// <summary>
-/// The command line of the process: <c>open</c> sets the project, each option applies before its command, and a
-/// line with no command or with an unknown option does not apply.
+/// The command line of the process, as it sets the app and the settings.
 /// </summary>
+/// <remarks>
+/// <c>open</c> sets the project, and each option applies before its command. A line with no command or with an unknown
+/// option does not apply.
+/// </remarks>
 public sealed class ConfigTests
 {
     private const string ProjectPath = "Game/Game.magic";

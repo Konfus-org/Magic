@@ -5,9 +5,12 @@ using Xunit;
 namespace Magic.Tests.Graphics.Gpu;
 
 /// <summary>
-/// The grid that the positions of a mesh snap to: it holds the box of the mesh, its centre is on the grid, and each
-/// position in the box has a count of steps that fits in 16 bits.
+/// The grid that the positions of a mesh snap to.
 /// </summary>
+/// <remarks>
+/// The grid holds the box of the mesh, and its centre is on the grid. Each position in the box has a count of steps
+/// that fits in 16 bits.
+/// </remarks>
 public sealed class PositionGridTests
 {
     [Fact]

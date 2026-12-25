@@ -79,12 +79,7 @@ public sealed class ProjectTests
         files.Write("Games/Game/Sources.csproj", string.Empty);
         string built = IFileSystem.Combine(Folders.Projects, "Sources", "Sources.dll");
         files.Write(built, string.Empty);
-        Project project = new()
-        {
-            Name = "Game",
-            Gems = [],
-            Path = ProjectPath,
-        };
+        Project project = CreateProject();
 
         string? code = project.FindCodePath(files);
 
@@ -96,12 +91,7 @@ public sealed class ProjectTests
     {
         MemoryFileSystem files = new();
         files.Write(ProjectPath, string.Empty);
-        Project project = new()
-        {
-            Name = "Game",
-            Gems = [],
-            Path = ProjectPath,
-        };
+        Project project = CreateProject();
 
         string? code = project.FindCodePath(files);
 
@@ -115,12 +105,7 @@ public sealed class ProjectTests
         files.Write("Games/Game/Sources.csproj", string.Empty);
         files.Write("Games/Game/Tools.csproj", string.Empty);
         files.Write(IFileSystem.Combine(Folders.Projects, "Sources", "Sources.dll"), string.Empty);
-        Project project = new()
-        {
-            Name = "Game",
-            Gems = [],
-            Path = ProjectPath,
-        };
+        Project project = CreateProject();
 
         string? code = project.FindCodePath(files);
 
@@ -132,15 +117,18 @@ public sealed class ProjectTests
     {
         MemoryFileSystem files = new();
         files.Write("Games/Game/Sources.csproj", string.Empty);
-        Project project = new()
-        {
-            Name = "Game",
-            Gems = [],
-            Path = ProjectPath,
-        };
+        Project project = CreateProject();
 
         string? code = project.FindCodePath(files);
 
         Assert.Null(code);
     }
+
+    private static Project CreateProject() =>
+        new()
+        {
+            Name = "Game",
+            Gems = [],
+            Path = ProjectPath,
+        };
 }

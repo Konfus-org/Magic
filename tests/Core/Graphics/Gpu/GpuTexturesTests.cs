@@ -11,10 +11,12 @@ using Xunit;
 namespace Magic.Tests.Graphics.Gpu;
 
 /// <summary>
-/// The textures that materials sample, on the GPU: a texture loads at its first ask, is made and copied in an update
-/// after it loaded, and is destroyed when no frame asks for it. A render texture gets a texture also when its file
-/// did not load.
+/// The textures that materials sample, on the GPU, from their first ask until no frame asks for them.
 /// </summary>
+/// <remarks>
+/// A texture loads at its first ask, is made and copied in an update after it loaded, and is destroyed when no frame
+/// asks for it. A render texture gets a texture also when its file did not load.
+/// </remarks>
 public sealed class GpuTexturesTests
 {
     private const ulong WallId = 7;
@@ -28,7 +30,7 @@ public sealed class GpuTexturesTests
         using TestRun run = CreateRun();
         GpuTextures textures = Create(run, new FakeGraphicsApi());
 
-        GpuState asked = textures.Get(Sample(WallId), out _, out _);
+        GpuState asked = textures.Get(CreateParam(WallId), out _, out _);
 
         Assert.Equal(GpuState.Loading, asked);
     }
@@ -38,7 +40,7 @@ public sealed class GpuTexturesTests
     {
         using TestRun run = CreateRun();
         GpuTextures textures = Create(run, new FakeGraphicsApi { IsUploadFull = true });
-        textures.Get(Sample(WallId), out _, out _);
+        textures.Get(CreateParam(WallId), out _, out _);
 
         textures.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
@@ -51,7 +53,7 @@ public sealed class GpuTexturesTests
         using TestRun run = CreateRun();
         GpuTextures textures = Create(run, new FakeGraphicsApi());
 
-        GpuState state = Settle(run, textures, Sample(WallId));
+        GpuState state = Settle(run, textures, CreateParam(WallId));
 
         Assert.Equal(GpuState.Ready, state);
     }
@@ -62,7 +64,7 @@ public sealed class GpuTexturesTests
         using TestRun run = CreateRun();
         GpuTextures textures = Create(run, new FakeGraphicsApi());
 
-        GpuState state = Settle(run, textures, Sample(MissingId));
+        GpuState state = Settle(run, textures, CreateParam(MissingId));
 
         Assert.Equal(GpuState.Failed, state);
     }
@@ -73,7 +75,7 @@ public sealed class GpuTexturesTests
         using TestRun run = CreateRun();
         GpuTextures textures = Create(run, new FakeGraphicsApi { IsFull = true });
 
-        GpuState state = Settle(run, textures, Sample(WallId));
+        GpuState state = Settle(run, textures, CreateParam(WallId));
 
         Assert.Equal(GpuState.Failed, state);
     }
@@ -84,7 +86,7 @@ public sealed class GpuTexturesTests
         FakeGraphicsApi api = new();
         using TestRun run = CreateRun();
         GpuTextures textures = Create(run, api);
-        Settle(run, textures, Sample(WallId));
+        Settle(run, textures, CreateParam(WallId));
 
         textures.Update(TestGpu.CreateFrame(20), keepSinceSec: 10);
 
@@ -129,7 +131,7 @@ public sealed class GpuTexturesTests
             new TextureSettings()
         );
 
-    private static MaterialParam Sample(ulong texture) => new() { Texture = new AssetHandle<Texture>(texture) };
+    private static MaterialParam CreateParam(ulong texture) => new() { Texture = new AssetHandle<Texture>(texture) };
 
     // Asks for the texture in each frame until it loads no more, and gives its state then. A worker loads the file,
     // so the load has no frame in which it must arrive.

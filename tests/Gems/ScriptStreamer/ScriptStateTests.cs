@@ -78,7 +78,7 @@ public sealed partial class ScriptStateTests
         ScriptState state = new();
         Turret turret = new();
 
-        state.Set(Values("""{ "range": 4 }"""), turret, default);
+        state.Set(ParseValues("""{ "range": 4 }"""), turret, default);
 
         Assert.Equal(4, turret.Range);
     }
@@ -90,7 +90,7 @@ public sealed partial class ScriptStateTests
         ScriptState state = new();
         Turret turret = new();
 
-        state.Set(Values("""{ "RANGE": 4 }"""), turret, default);
+        state.Set(ParseValues("""{ "RANGE": 4 }"""), turret, default);
 
         Assert.Equal(4, turret.Range);
     }
@@ -102,7 +102,7 @@ public sealed partial class ScriptStateTests
         ScriptState state = new();
         Turret turret = new();
 
-        state.Set(Values("""{ "armour": 2, "range": 4 }"""), turret, default);
+        state.Set(ParseValues("""{ "armour": 2, "range": 4 }"""), turret, default);
 
         Assert.Equal(4, turret.Range);
     }
@@ -114,7 +114,7 @@ public sealed partial class ScriptStateTests
         ScriptState state = new();
         Turret turret = new() { Range = 4 };
 
-        state.Set(Values("""{ "range": "far" }"""), turret, default);
+        state.Set(ParseValues("""{ "range": "far" }"""), turret, default);
 
         Assert.Equal(4, turret.Range);
     }
@@ -126,7 +126,7 @@ public sealed partial class ScriptStateTests
         ScriptState state = new();
         Turret turret = new() { Label = "north" };
 
-        state.Set(Values("""{ "label": null }"""), turret, default);
+        state.Set(ParseValues("""{ "label": null }"""), turret, default);
 
         Assert.Null(turret.Label);
     }
@@ -138,7 +138,7 @@ public sealed partial class ScriptStateTests
         ScriptState state = new();
         Table table = new();
 
-        state.Set(Values("""{ "level": 6 }"""), table, default);
+        state.Set(ParseValues("""{ "level": 6 }"""), table, default);
 
         Assert.Equal(6, table.Level);
     }
@@ -158,7 +158,7 @@ public sealed partial class ScriptStateTests
 
     private static TestRun CreateRun() => new(gem => gem.Json(ScriptStateTestsJson.Default));
 
-    private static ScriptValues Values(string json)
+    private static ScriptValues ParseValues(string json)
     {
         using JsonDocument document = JsonDocument.Parse(json);
 

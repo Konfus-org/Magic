@@ -4,9 +4,11 @@ using Xunit;
 namespace Magic.Tests;
 
 /// <summary>
-/// The run of an app ends on an exit, a restart, a new project and a new mode. The next run gets a new lifetime,
-/// unless the process exits. An exit waits for the work that must finish.
+/// The run of an app ends on an exit, a restart, a new project and a new mode.
 /// </summary>
+/// <remarks>
+/// The next run gets a new lifetime, unless the process exits. An exit waits for the work that must finish.
+/// </remarks>
 public sealed class AppTests
 {
     [Fact]

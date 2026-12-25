@@ -52,8 +52,8 @@ public sealed class EcsTests
 
         ecs.CreateMany(
             [
-                [At(1)],
-                [At(2)],
+                [CreateTransform(1)],
+                [CreateTransform(2)],
             ],
             created
         );
@@ -104,7 +104,7 @@ public sealed class EcsTests
         using TestRun run = new(Registration.Register);
         IEcs ecs = run.Get<IEcs>();
 
-        Entity entity = ecs.Create([At(3)]);
+        Entity entity = ecs.Create([CreateTransform(3)]);
 
         Assert.Equal(3, ecs.Get<Transform>(entity).Position.X);
     }
@@ -116,7 +116,7 @@ public sealed class EcsTests
         IEcs ecs = run.Get<IEcs>();
         Entity entity = ecs.Create([new Tags()]);
 
-        ecs.Set(entity, At(4));
+        ecs.Set(entity, CreateTransform(4));
 
         Assert.True(ecs.Has<Transform>(entity));
     }
@@ -126,23 +126,35 @@ public sealed class EcsTests
     {
         using TestRun run = new(Registration.Register);
         IEcs ecs = run.Get<IEcs>();
-        Entity entity = ecs.Create([At(1)]);
+        Entity entity = ecs.Create([CreateTransform(1)]);
 
-        ecs.Set(entity, At(5));
+        ecs.Set(entity, CreateTransform(5));
 
         Assert.Equal(5, ecs.Get<Transform>(entity).Position.X);
     }
 
     [Fact]
-    public void SetOfManyAddsAndReplaces()
+    public void SetOfManyAddsAComponentThatTheEntityDoesNotHave()
     {
         using TestRun run = new(Registration.Register);
         IEcs ecs = run.Get<IEcs>();
-        Entity entity = ecs.Create([At(1)]);
+        Entity entity = ecs.Create([CreateTransform(1)]);
 
-        ecs.Set(entity, [At(6), new Tags()]);
+        ecs.Set(entity, [CreateTransform(6), new Tags()]);
 
-        Assert.True(ecs.Has<Tags>(entity) && ecs.Get<Transform>(entity).Position.X == 6);
+        Assert.True(ecs.Has<Tags>(entity));
+    }
+
+    [Fact]
+    public void SetOfManyReplacesAComponentThatTheEntityHas()
+    {
+        using TestRun run = new(Registration.Register);
+        IEcs ecs = run.Get<IEcs>();
+        Entity entity = ecs.Create([CreateTransform(1)]);
+
+        ecs.Set(entity, [CreateTransform(6), new Tags()]);
+
+        Assert.Equal(6, ecs.Get<Transform>(entity).Position.X);
     }
 
     [Fact]
@@ -150,7 +162,7 @@ public sealed class EcsTests
     {
         using TestRun run = new(Registration.Register);
         IEcs ecs = run.Get<IEcs>();
-        Entity entity = ecs.Create([At(1)]);
+        Entity entity = ecs.Create([CreateTransform(1)]);
 
         ecs.Mutate<Transform>(entity).Position = new Vector3(7, 0, 0);
 
@@ -174,7 +186,7 @@ public sealed class EcsTests
     {
         using TestRun run = new(Registration.Register);
         IEcs ecs = run.Get<IEcs>();
-        Entity entity = ecs.Create([At(8), new Tags()]);
+        Entity entity = ecs.Create([CreateTransform(8), new Tags()]);
 
         ecs.Remove<Tags>(entity);
 
@@ -252,9 +264,9 @@ public sealed class EcsTests
         Entity[] created = new Entity[3];
         ecs.CreateMany(
             [
-                [At(1)],
-                [At(2)],
-                [At(3)],
+                [CreateTransform(1)],
+                [CreateTransform(2)],
+                [CreateTransform(3)],
             ],
             created
         );
@@ -276,7 +288,7 @@ public sealed class EcsTests
     {
         using TestRun run = new(Registration.Register);
         IEcs ecs = run.Get<IEcs>();
-        Entity entity = ecs.Create([At(1)]);
+        Entity entity = ecs.Create([CreateTransform(1)]);
 
         foreach (EcsMutableChunk<Transform> chunk in ecs.Mutate<Transform>())
         {
@@ -291,10 +303,10 @@ public sealed class EcsTests
     {
         using TestRun run = new(Registration.Register);
         IEcs ecs = run.Get<IEcs>();
-        Entity entity = ecs.Create([At(1)]);
+        Entity entity = ecs.Create([CreateTransform(1)]);
         long seen = ecs.Query<Transform>().Version;
 
-        ecs.Set(entity, At(2));
+        ecs.Set(entity, CreateTransform(2));
 
         Assert.True(GetWritten(ecs) > seen);
     }
@@ -304,7 +316,7 @@ public sealed class EcsTests
     {
         using TestRun run = new(Registration.Register);
         IEcs ecs = run.Get<IEcs>();
-        ecs.Create([At(1)]);
+        ecs.Create([CreateTransform(1)]);
 
         long seen = ecs.Query<Transform>().Version;
 
@@ -316,7 +328,7 @@ public sealed class EcsTests
     {
         using TestRun run = new(Registration.Register);
         IEcs ecs = run.Get<IEcs>();
-        ecs.Create([At(1)]);
+        ecs.Create([CreateTransform(1)]);
         long seen = ecs.Query<Transform>().Version;
 
         foreach (EcsMutableChunk<Transform> _ in ecs.Mutate<Transform>()) { }
@@ -330,7 +342,10 @@ public sealed class EcsTests
         using TestRun run = new(Registration.Register);
         IEcs ecs = run.Get<IEcs>();
         Entity[] created = new Entity[64];
-        ImmutableArray<IComponent>[] entities = [.. Enumerable.Repeat<ImmutableArray<IComponent>>([At(1)], 64)];
+        ImmutableArray<IComponent>[] entities =
+        [
+            .. Enumerable.Repeat<ImmutableArray<IComponent>>([CreateTransform(1)], 64),
+        ];
         ecs.CreateMany(entities, created);
 
         ecs.MutateParallel<float, Transform>(
@@ -347,7 +362,7 @@ public sealed class EcsTests
         Assert.All(created, entity => Assert.Equal(10, ecs.Get<Transform>(entity).Position.X));
     }
 
-    private static Transform At(float x) => new() { Position = new Vector3(x, 0, 0) };
+    private static Transform CreateTransform(float x) => new() { Position = new Vector3(x, 0, 0) };
 
     // The version at which the one chunk of transforms was last written.
     private static long GetWritten(IEcs ecs)

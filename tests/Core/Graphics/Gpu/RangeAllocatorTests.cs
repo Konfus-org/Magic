@@ -4,9 +4,12 @@ using Xunit;
 namespace Magic.Tests.Graphics.Gpu;
 
 /// <summary>
-/// The ranges of a pool: each allocation follows the one before, a freed range is used again, freed ranges that touch
-/// join, and a freed range at the end moves the end back.
+/// The ranges of a pool, as they are allocated and freed.
 /// </summary>
+/// <remarks>
+/// Each allocation follows the one before, and a freed range is used again. Freed ranges that touch join, and a freed
+/// range at the end moves the end back.
+/// </remarks>
 public sealed class RangeAllocatorTests
 {
     [Fact]

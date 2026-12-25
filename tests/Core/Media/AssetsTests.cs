@@ -14,12 +14,12 @@ using Xunit;
 namespace Magic.Tests.Media;
 
 /// <summary>
-/// The assets of a run: how a file loads, how a change on disk makes an asset again, what a change does to the
-/// assets that depend on it, and what ends with the run.
+/// The assets of a run, from the load of a file to the end of the run.
 /// </summary>
 /// <remarks>
-/// Each test has its own asset types, a note and a page, with importers that count their imports. The files are in a
-/// file system in memory.
+/// The tests check how a file loads, how a change on disk makes an asset again, what a change does to the assets that
+/// depend on it, and what ends with the run. Each test has its own asset types, a note and a page, with importers that
+/// count their imports. The files are in a file system in memory.
 /// </remarks>
 public sealed class AssetsTests
 {
@@ -266,8 +266,20 @@ public sealed class AssetsTests
 
         library.Write<Note>("First.note", 1, "after");
 
-        Assert.False(library.Assets.HasLoadsInFlight);
         Assert.Equal(1, library.Notes.Count);
+    }
+
+    [Fact]
+    public async Task AChangedFileStartsNoLoadOfAnAssetThatNothingHolds()
+    {
+        using Library library = new();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
+        await LoadAndLetGoAsync(library.Assets, note);
+        await CollectAsync();
+
+        library.Write<Note>("First.note", 1, "after");
+
+        Assert.False(library.Assets.HasLoadsInFlight);
     }
 
     [Fact]
@@ -285,16 +297,26 @@ public sealed class AssetsTests
     }
 
     [Fact]
+    public async Task ALoadOfAnIdThatNoFileHasFails()
+    {
+        using Library library = new();
+        AssetHandle<Note> missing = new(7);
+
+        Result<Note> loaded = await library.Assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
+
+        Assert.False(loaded.Ok);
+    }
+
+    [Fact]
     public async Task AnIdNoFileHadIsReloadedOnceAFileWithItIsAdded()
     {
         using Library library = new();
         AssetHandle<Note> missing = new(7);
-        Result<Note> failed = await library.Assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
+        _ = await library.Assets.LoadAsync(missing, null, TestContext.Current.CancellationToken);
         _ = TakeChanged(library.Events);
 
         library.Write<Note>("Added.note", missing.Id, "added");
 
-        Assert.False(failed.Ok);
         Assert.Contains(TakeChanged(library.Events), changed => changed.Id == missing.Id);
     }
 
@@ -371,7 +393,32 @@ public sealed class AssetsTests
     }
 
     [Fact]
-    public async Task AGeneratedAssetComesFromTheCacheInTheNextRun()
+    public async Task AGeneratedAssetIsTheSameInTheNextRun()
+    {
+        MemoryFileSystem files = new();
+        Library first = new(files);
+        using Subscription registered = first.Assets.RegisterGenerator(new Lengths());
+        AssetHandle<Note> note = first.Write<Note>("First.note", 1, "ink");
+        _ = await first.Assets.LoadAsync(
+            first.Assets.GetGenerated<Note, Length>(note),
+            null,
+            TestContext.Current.CancellationToken
+        );
+        first.Dispose();
+        using Library second = new(files);
+        using Subscription registeredAgain = second.Assets.RegisterGenerator(new Lengths());
+
+        Result<Length> loaded = await second.Assets.LoadAsync(
+            second.Assets.GetGenerated<Note, Length>(note),
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(3, loaded.Value?.Count);
+    }
+
+    [Fact]
+    public async Task AGeneratedAssetIsNotGeneratedAgainInTheNextRun()
     {
         MemoryFileSystem files = new();
         Library first = new(files);
@@ -393,8 +440,8 @@ public sealed class AssetsTests
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(3, loaded.Value?.Count);
         Assert.Equal(0, lengths.Count);
+        GC.KeepAlive(loaded);
     }
 
     [Fact]
@@ -485,9 +532,7 @@ public sealed class AssetsTests
 
         public Assets Assets { get; }
 
-        /// <summary>
-        /// Writes the file and its sidecar, and tells the assets that the file changed.
-        /// </summary>
+        // Writes the file and its sidecar, and tells the assets that the file changed.
         public AssetHandle<T> Write<T>(string name, ulong id, string text)
             where T : IAsset<T>
         {
@@ -499,9 +544,7 @@ public sealed class AssetsTests
             return new AssetHandle<T>(id);
         }
 
-        /// <summary>
-        /// Deletes the file and its sidecar, and tells the assets that the file changed.
-        /// </summary>
+        // Deletes the file and its sidecar, and tells the assets that the file changed.
         public void Delete(string name)
         {
             string file = IFileSystem.Combine(Folder, name);
@@ -540,9 +583,7 @@ public sealed class AssetsTests
 
         public bool Throws { get; set; }
 
-        /// <summary>
-        /// When set, each import waits until it completes.
-        /// </summary>
+        // When set, each import waits until it completes.
         public TaskCompletionSource? Held { get; set; }
 
         public int Version => 1;

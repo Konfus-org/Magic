@@ -5,9 +5,11 @@ using Xunit;
 namespace Magic.Tests.Threading;
 
 /// <summary>
-/// The engine's threads as places to step onto: what is posted to a thread runs when it pumps, and a thread that
-/// was started is no longer the thread that made it.
+/// The engine's threads as places to step onto.
 /// </summary>
+/// <remarks>
+/// What is posted to a thread runs when it pumps. A thread that was started is no longer the thread that made it.
+/// </remarks>
 public sealed class ThreadsTests
 {
     [Fact]
@@ -68,7 +70,7 @@ public sealed class ThreadsTests
     }
 
     [Fact]
-    public void WhatAPumpMakesWaitForTheNextPumpRunsInThePumpAfter()
+    public void WhatAPumpPostsForTheNextPumpDoesNotRunInThatPump()
     {
         Threads threads = new();
         int ran = 0;
@@ -89,7 +91,9 @@ public sealed class ThreadsTests
             () =>
             {
                 while (threads.IsRunning(EngineThread.Game))
+                {
                     Thread.Yield();
+                }
             }
         );
 
@@ -105,7 +109,9 @@ public sealed class ThreadsTests
             () =>
             {
                 while (threads.IsRunning(EngineThread.Game))
+                {
                     Thread.Yield();
+                }
             }
         );
 
