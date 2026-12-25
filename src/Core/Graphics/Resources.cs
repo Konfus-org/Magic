@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Magic.CommandLine;
 using Magic.Graphics.Api;
-using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
@@ -45,9 +44,6 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     private readonly Dictionary<int, Named<TextureDescription, GpuTexture>> _textures = [];
 
     private readonly Dictionary<int, Named<BufferDescription, GpuBuffer>> _buffers = [];
-
-    // The caches of the assets on the GPU, which Reload reaches.
-    private readonly List<IGpuCache> _caches = [];
 
     // The samplers by description. A sampler lives until the provider shuts down.
     private readonly Dictionary<SamplerDescription, GpuSampler> _samplers = [];
@@ -345,90 +341,10 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         );
 
     /// <summary>
-    /// What Core keeps on the GPU, as <c>query resources</c> prints it: the count of the named textures, buffers and
-    /// samplers, the uploads of the last frame, for each resource that got an upload, the bytes of all of them, the
-    /// bytes in the last frame, and for a pool the bytes of it that are in use, and for each history, whether the
-    /// last frame wrote it, so that the next frame can read it.
+    /// Builds again each shader that is built from the asset with <paramref name="id"/>, as its file changed. What is
+    /// on the GPU stays in use until the new one is ready.
     /// </summary>
-    internal JsonObject Describe()
-    {
-        JsonObject uploads = [];
-        JsonObject histories = [];
-        JsonObject kept = [];
-        lock (_made)
-        {
-            Add(uploads, _bufferUploads);
-            Add(uploads, _textureUploads);
-            foreach (History history in _histories.Values)
-            {
-                // The frame that records now may have swapped the two already, so the last frame's is either of them.
-                bool isWritten = IsWrittenInFrameBefore(history.Current) || IsWrittenInFrameBefore(history.Previous);
-                histories[history.Description.Name] = new JsonObject { ["hasPrevious"] = isWritten };
-            }
-
-            foreach (Fill fill in _fills.Values)
-            {
-                if (fill.From is not null)
-                    kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
-            }
-
-            foreach (Fill fill in _bufferFills.Values)
-            {
-                kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
-            }
-
-            return new JsonObject
-            {
-                ["textures"] = _textureUploads.Count,
-                ["buffers"] = _bufferUploads.Count,
-                ["samplers"] = _samplers.Count,
-                ["frameUploads"] = _stagedBefore.Count,
-                ["frameUploadBytes"] = _stagedBefore.Bytes,
-                ["uploads"] = uploads,
-                ["histories"] = histories,
-                ["kept"] = kept,
-                ["flushes"] = _flushes,
-            };
-        }
-
-        void Add(JsonObject into, Dictionary<uint, Uploads> from)
-        {
-            foreach (Uploads got in from.Values)
-            {
-                if (got.Bytes == 0)
-                    continue;
-
-                JsonObject resource = new()
-                {
-                    ["bytes"] = got.Bytes,
-                    ["frameBytes"] = got.Frame + 1 == Frame ? got.FrameBytes : 0,
-                };
-                if (got.UsedBytes >= 0)
-                    resource["usedBytes"] = got.UsedBytes;
-
-                into[got.Name] = resource;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Adds a cache that <see cref="Reload"/> reaches. A cache lives as long as these resources.
-    /// </summary>
-    internal void Add(IGpuCache cache) => _caches.Add(cache);
-
-    /// <summary>
-    /// Loads again what is on the GPU from the asset with <paramref name="id"/>, as its file changed: the asset in each
-    /// cache that holds it, and each shader that is built from it. What is on the GPU stays in use until the new one
-    /// is ready.
-    /// </summary>
-    internal void Reload(ulong id)
-    {
-        api.Reload(id);
-        foreach (IGpuCache cache in _caches)
-        {
-            cache.Reload(id);
-        }
-    }
+    internal void Reload(ulong id) => api.Reload(id);
 
     /// <summary>
     /// Makes a texture that the caller owns: no ask keeps it, and it stays until the caller gives it to
@@ -697,6 +613,73 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     // Whether what a step kept in the frame goes on in this frame: the frame is the one before, with no flush since.
     internal bool IsFrameBefore(ulong frame) => frame + 1 == Frame && frame >= _flushFrame;
+
+    /// <summary>
+    /// What Core keeps on the GPU, as <c>query resources</c> prints it: the count of the named textures, buffers and
+    /// samplers, the uploads of the last frame, for each resource that got an upload, the bytes of all of them, the
+    /// bytes in the last frame, and for a pool the bytes of it that are in use, and for each history, whether the
+    /// last frame wrote it, so that the next frame can read it.
+    /// </summary>
+    private JsonObject Describe()
+    {
+        JsonObject uploads = [];
+        JsonObject histories = [];
+        JsonObject kept = [];
+        lock (_made)
+        {
+            Add(uploads, _bufferUploads);
+            Add(uploads, _textureUploads);
+            foreach (History history in _histories.Values)
+            {
+                // The frame that records now may have swapped the two already, so the last frame's is either of them.
+                bool isWritten = IsWrittenInFrameBefore(history.Current) || IsWrittenInFrameBefore(history.Previous);
+                histories[history.Description.Name] = new JsonObject { ["hasPrevious"] = isWritten };
+            }
+
+            foreach (Fill fill in _fills.Values)
+            {
+                if (fill.From is not null)
+                    kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
+            }
+
+            foreach (Fill fill in _bufferFills.Values)
+            {
+                kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
+            }
+
+            return new JsonObject
+            {
+                ["textures"] = _textureUploads.Count,
+                ["buffers"] = _bufferUploads.Count,
+                ["samplers"] = _samplers.Count,
+                ["frameUploads"] = _stagedBefore.Count,
+                ["frameUploadBytes"] = _stagedBefore.Bytes,
+                ["uploads"] = uploads,
+                ["histories"] = histories,
+                ["kept"] = kept,
+                ["flushes"] = _flushes,
+            };
+        }
+
+        void Add(JsonObject into, Dictionary<uint, Uploads> from)
+        {
+            foreach (Uploads got in from.Values)
+            {
+                if (got.Bytes == 0)
+                    continue;
+
+                JsonObject resource = new()
+                {
+                    ["bytes"] = got.Bytes,
+                    ["frameBytes"] = got.Frame + 1 == Frame ? got.FrameBytes : 0,
+                };
+                if (got.UsedBytes >= 0)
+                    resource["usedBytes"] = got.UsedBytes;
+
+                into[got.Name] = resource;
+            }
+        }
+    }
 
     // Whether a pass that ran wrote the texture of a history in the frame before, with no flush after it.
     private bool IsWrittenInFrameBefore(GpuTexture texture)

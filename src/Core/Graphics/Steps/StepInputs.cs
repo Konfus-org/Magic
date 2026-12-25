@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Linq;
 using Magic.Graphics.Graph;
 
 namespace Magic.Graphics.Steps;
@@ -20,13 +19,6 @@ public sealed class StepInputs
 
     // The steps that make each type, in the order that they run, which this step reads from.
     private ImmutableDictionary<Type, ImmutableArray<RenderStep>> _makers = [];
-
-    // The makers of each type in Asked, in its order: the function asks in the same order each frame, so a read is the
-    // next slot and not a lookup.
-    private ImmutableArray<ImmutableArray<RenderStep>> _slots = [];
-
-    // The slot of the next read of the build that runs now.
-    private int _next;
 
     // Whether a Get of the build that runs now had no value.
     private bool _isLacking;
@@ -93,7 +85,6 @@ public sealed class StepInputs
     internal bool TryBuild<TInput>(Func<StepInputs, TInput> build, out TInput input)
     {
         _isLacking = false;
-        _next = 0;
         input = build(this);
 
         return !_isLacking;
@@ -102,11 +93,7 @@ public sealed class StepInputs
     /// <summary>
     /// Reads from <paramref name="makers"/> from the next frame.
     /// </summary>
-    internal void Bind(ImmutableDictionary<Type, ImmutableArray<RenderStep>> makers)
-    {
-        _makers = makers;
-        _slots = [.. Asked.Select(asked => makers.GetValueOrDefault(asked.Type, []))];
-    }
+    internal void Bind(ImmutableDictionary<Type, ImmutableArray<RenderStep>> makers) => _makers = makers;
 
     private T? Read<T>(bool isTaken)
         where T : struct
@@ -118,11 +105,6 @@ public sealed class StepInputs
             return null;
         }
 
-        // A function that branches can ask in another order: that read looks its type up.
-        int slot = _next++;
-
-        return slot < _slots.Length && Asked[slot].Type == typeof(T)
-            ? ReadLast<T>(_slots[slot])
-            : ReadLast<T>(_makers.GetValueOrDefault(typeof(T), []));
+        return ReadLast<T>(_makers.GetValueOrDefault(typeof(T), []));
     }
 }

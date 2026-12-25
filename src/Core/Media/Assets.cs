@@ -55,7 +55,7 @@ public sealed class Assets : Disposable
     /// <summary>
     /// The root of the asset paths in Magic's built-in <c>Resources/</c>.
     /// </summary>
-    internal const string BuiltInRoot = "Magic";
+    private const string BuiltInRoot = "Magic";
 
     // The .meta settings of a file that has none.
     private static readonly JsonElement _noSettings = JsonElement.Parse("{}");
@@ -121,20 +121,20 @@ public sealed class Assets : Disposable
     /// <summary>
     /// What was asked for and made now. Any thread reads it, and only a holder of <see cref="_gate"/> writes it.
     /// </summary>
-    internal AssetLoads Loads
+    private AssetLoads Loads
     {
         get => Volatile.Read(ref field);
-        private set => Volatile.Write(ref field, value);
+        set => Volatile.Write(ref field, value);
     } = AssetLoads.Empty;
 
     /// <summary>
     /// The asset types and what reads, writes and generates from each now. Any thread reads it, and only a holder of
     /// <see cref="_gate"/> writes it.
     /// </summary>
-    internal AssetTypes Types
+    private AssetTypes Types
     {
         get => Volatile.Read(ref field);
-        private set => Volatile.Write(ref field, value);
+        set => Volatile.Write(ref field, value);
     } = AssetTypes.Empty;
 
     // What assets there are now. Any thread reads it, and only a holder of _gate writes it.
@@ -706,112 +706,6 @@ public sealed class Assets : Disposable
         where T : IAsset<T> => Types.Parts.Any(static part => part.Type == typeof(T) && !part.Writes);
 
     /// <summary>
-    /// Asset <paramref name="id"/> as <paramref name="type"/>, at once when it has loaded, else once it has been
-    /// imported; asked for by asset <paramref name="dependent"/>'s importer when that is not 0.
-    /// </summary>
-    internal async Task<Made> RequestAsync(
-        ulong id,
-        ulong dependent,
-        Type type,
-        AssetImportRun import,
-        IProgress<LoadProgress>? progress,
-        CancellationToken cancel
-    )
-    {
-        string work = $"Loading {Index.GetName(id)}";
-        progress?.Report(new LoadProgress(work, 0, 1));
-
-        Task<Made> answer;
-        lock (_gate)
-        {
-            (Loads, answer) = Request(Index, Loads, id, dependent, type, import, progress);
-        }
-
-        Made made = await answer.WaitAsync(cancel).ConfigureAwait(false);
-        progress?.Report(new LoadProgress(work, 1, 1));
-
-        return made;
-    }
-
-    /// <summary>
-    /// Imports asset <paramref name="id"/> as a <typeparamref name="T"/> on a worker, through the cache, and says what
-    /// it made.
-    /// </summary>
-    internal async Task<Made> RunImportAsync<T>(
-        ulong id,
-        IndexedFile file,
-        object? importer,
-        IProgress<LoadProgress>? progress,
-        CancellationToken cancel
-    )
-        where T : IAsset<T>
-    {
-        string notAsset = $"{file.Path} is not a {typeof(T).Name}: ";
-        if (importer is not IAssetImporter<T> reader)
-            return Fail(notAsset + Types.WhyNoPart(typeof(T), file.Path, false));
-
-        string typeName = typeof(T).Name;
-        int importerVersion = reader.Version;
-
-        // The handles that the import reads and the assets that it finds: what the asset depends on.
-        HandleRecord handles = HandleRecord.Start();
-
-        // The version of a file that did not change is known without reading it.
-        long start = Metrics.AssetLoadDurations.Start();
-        SourceVersions.Lookup lookup = _versions.Find(file.File, file.Settings, importerVersion);
-        RecordPhase(start, typeName, "version_lookup");
-        byte[]? bytes = null;
-        if (lookup.Version is not { } version)
-        {
-            Result<byte[]> read = await ReadSourceAsync(file, typeName, cancel).ConfigureAwait(false);
-            if (!read.Ok)
-                return Fail(read.Error);
-
-            bytes = read.Value;
-            start = Metrics.AssetLoadDurations.Start();
-            version = AssetIndex.ComputeVersion(bytes, file.Settings, importerVersion);
-            _versions.Remember(lookup, version);
-            RecordPhase(start, typeName, "hash");
-        }
-
-        Result<object?> import = ReadImport<T>(file.Settings);
-        if (!import.Ok)
-            return Fail(notAsset + import.Error);
-
-        // What was made of the file before, by its id and version, when its importer is also a cache.
-        Result<T> imported = await CachedAsync(id, version, reader as ICache<T>, typeName, ImportAsync, cancel)
-            .ConfigureAwait(false);
-        if (!imported.Ok)
-            return Fail(imported.Error);
-
-        start = Metrics.AssetLoadDurations.Start();
-        await RunGeneratorsAsync(id, version, imported.Value, cancel).ConfigureAwait(false);
-        RecordPhase(start, typeName, "generate");
-
-        return new Made(Result.Success<object>(imported.Value), version, handles.Ids);
-
-        async Task<Result<T>> ImportAsync()
-        {
-            if (bytes is null)
-            {
-                Result<byte[]> read = await ReadSourceAsync(file, typeName, cancel).ConfigureAwait(false);
-                if (!read.Ok)
-                    return Result.Failure(read.Error);
-
-                bytes = read.Value;
-            }
-
-            long began = Metrics.AssetLoadDurations.Start();
-            Result<T> result = await reader
-                .ImportAsync(new AssetFile(id, file.Path, bytes, import.Value), progress, cancel)
-                .ConfigureAwait(false);
-            RecordPhase(began, typeName, "import");
-
-            return result.Ok ? result : Result.Failure(notAsset + result.Error);
-        }
-    }
-
-    /// <summary>
     /// Cancels each load that is still awaited or asked for later.
     /// </summary>
     /// <remarks>
@@ -953,6 +847,112 @@ public sealed class Assets : Disposable
         }
 
         return paths.ToImmutable();
+    }
+
+    /// <summary>
+    /// Asset <paramref name="id"/> as <paramref name="type"/>, at once when it has loaded, else once it has been
+    /// imported; asked for by asset <paramref name="dependent"/>'s importer when that is not 0.
+    /// </summary>
+    private async Task<Made> RequestAsync(
+        ulong id,
+        ulong dependent,
+        Type type,
+        AssetImportRun import,
+        IProgress<LoadProgress>? progress,
+        CancellationToken cancel
+    )
+    {
+        string work = $"Loading {Index.GetName(id)}";
+        progress?.Report(new LoadProgress(work, 0, 1));
+
+        Task<Made> answer;
+        lock (_gate)
+        {
+            (Loads, answer) = Request(Index, Loads, id, dependent, type, import, progress);
+        }
+
+        Made made = await answer.WaitAsync(cancel).ConfigureAwait(false);
+        progress?.Report(new LoadProgress(work, 1, 1));
+
+        return made;
+    }
+
+    /// <summary>
+    /// Imports asset <paramref name="id"/> as a <typeparamref name="T"/> on a worker, through the cache, and says what
+    /// it made.
+    /// </summary>
+    private async Task<Made> RunImportAsync<T>(
+        ulong id,
+        IndexedFile file,
+        object? importer,
+        IProgress<LoadProgress>? progress,
+        CancellationToken cancel
+    )
+        where T : IAsset<T>
+    {
+        string notAsset = $"{file.Path} is not a {typeof(T).Name}: ";
+        if (importer is not IAssetImporter<T> reader)
+            return Fail(notAsset + Types.WhyNoPart(typeof(T), file.Path, false));
+
+        string typeName = typeof(T).Name;
+        int importerVersion = reader.Version;
+
+        // The handles that the import reads and the assets that it finds: what the asset depends on.
+        HandleRecord handles = HandleRecord.Start();
+
+        // The version of a file that did not change is known without reading it.
+        long start = Metrics.AssetLoadDurations.Start();
+        SourceVersions.Lookup lookup = _versions.Find(file.File, file.Settings, importerVersion);
+        RecordPhase(start, typeName, "version_lookup");
+        byte[]? bytes = null;
+        if (lookup.Version is not { } version)
+        {
+            Result<byte[]> read = await ReadSourceAsync(file, typeName, cancel).ConfigureAwait(false);
+            if (!read.Ok)
+                return Fail(read.Error);
+
+            bytes = read.Value;
+            start = Metrics.AssetLoadDurations.Start();
+            version = AssetIndex.ComputeVersion(bytes, file.Settings, importerVersion);
+            _versions.Remember(lookup, version);
+            RecordPhase(start, typeName, "hash");
+        }
+
+        Result<object?> import = ReadImport<T>(file.Settings);
+        if (!import.Ok)
+            return Fail(notAsset + import.Error);
+
+        // What was made of the file before, by its id and version, when its importer is also a cache.
+        Result<T> imported = await CachedAsync(id, version, reader as ICache<T>, typeName, ImportAsync, cancel)
+            .ConfigureAwait(false);
+        if (!imported.Ok)
+            return Fail(imported.Error);
+
+        start = Metrics.AssetLoadDurations.Start();
+        await RunGeneratorsAsync(id, version, imported.Value, cancel).ConfigureAwait(false);
+        RecordPhase(start, typeName, "generate");
+
+        return new Made(Result.Success<object>(imported.Value), version, handles.Ids);
+
+        async Task<Result<T>> ImportAsync()
+        {
+            if (bytes is null)
+            {
+                Result<byte[]> read = await ReadSourceAsync(file, typeName, cancel).ConfigureAwait(false);
+                if (!read.Ok)
+                    return Result.Failure(read.Error);
+
+                bytes = read.Value;
+            }
+
+            long began = Metrics.AssetLoadDurations.Start();
+            Result<T> result = await reader
+                .ImportAsync(new AssetFile(id, file.Path, bytes, import.Value), progress, cancel)
+                .ConfigureAwait(false);
+            RecordPhase(began, typeName, "import");
+
+            return result.Ok ? result : Result.Failure(notAsset + result.Error);
+        }
     }
 
     // A new index with the generated assets of the index that it takes the place of. A generated asset is in no

@@ -8,7 +8,7 @@ namespace Magic.Graphics.Gpu;
 /// range that is given back joins the free ranges beside it, and the pool ends earlier when its last range is free.
 /// Nothing moves a range that is in use, so what holds an offset into the pool keeps it. Not thread-safe.
 /// </remarks>
-public sealed class RangeAllocator
+internal sealed class RangeAllocator
 {
     // The free ranges below the end, by their start. No two touch.
     private readonly List<(int First, int Count)> _free = [];

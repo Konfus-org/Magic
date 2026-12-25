@@ -18,7 +18,8 @@ internal sealed class RenderSteps(RenderState state)
 
     private Range _viewSteps;
 
-    private Func<RenderViews?> _getViews = static () => null;
+    // The steps that make the views of the frame, in the order that they run.
+    private ImmutableArray<RenderStep> _viewsMakers = [];
 
     /// <summary>
     /// Runs <paramref name="steps"/> each frame, each after the steps that make what it takes, until the subscription
@@ -48,19 +49,18 @@ internal sealed class RenderSteps(RenderState state)
             Run(_steps[i], once, graph);
         }
 
-        int views = _getViews()?.Count ?? 1;
-        Frame viewsFrame = frame;
-        graph.View(
-            views,
-            view =>
+        int views = StepInputs.ReadLast<RenderViews>(_viewsMakers)?.Count ?? 1;
+        for (int view = 0; view < views; view++)
+        {
+            if (view > 0)
+                graph.EndView();
+
+            RenderFrame ofView = new(frame, view, debugView, state);
+            for (int i = first; i < first + count; i++)
             {
-                RenderFrame ofView = new(viewsFrame, view, debugView, state);
-                for (int i = first; i < first + count; i++)
-                {
-                    Run(_steps[i], ofView, graph);
-                }
+                Run(_steps[i], ofView, graph);
             }
-        );
+        }
 
         for (int i = first + count; i < _steps.Count; i++)
         {
@@ -137,9 +137,6 @@ internal sealed class RenderSteps(RenderState state)
         }
 
         HashSet<RenderStep> viewSteps = [.. steps.Where(static step => step.Inputs.Contains(typeof(RenderViews)))];
-        Func<RenderViews?> getViews = makers.TryGetValue(typeof(RenderViews), out ImmutableArray<RenderStep> views)
-            ? () => StepInputs.ReadLast<RenderViews>(views)
-            : static () => null;
         while (
             steps.Find(step =>
                 !viewSteps.Contains(step)
@@ -183,7 +180,7 @@ internal sealed class RenderSteps(RenderState state)
 
         int firstViewStep = ordered.FindIndex(viewSteps.Contains);
         _viewSteps = firstViewStep < 0 ? ^0.. : firstViewStep..(firstViewStep + viewSteps.Count);
-        _getViews = getViews;
+        _viewsMakers = makers.GetValueOrDefault(typeof(RenderViews), []);
         _steps.Clear();
         _steps.AddRange(ordered);
     }
