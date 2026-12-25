@@ -15,10 +15,10 @@ public sealed class Scripts
     private readonly Named<Func<IScript>> _classes = new("script class");
 
     /// <summary>
-    /// Makes a copy of the script class named <paramref name="name"/>, which is the name of its file, or says why
+    /// Creates a copy of the script class named <paramref name="name"/>, which is the name of its file, or says why
     /// there is not one class of that name.
     /// </summary>
-    public Result<IScript> Make(string name)
+    public Result<IScript> Create(string name)
     {
         Result<Func<IScript>> make = _classes.Find(name);
 

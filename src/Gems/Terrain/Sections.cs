@@ -95,9 +95,9 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         return Result.Success(new Model { Meshes = [.. meshes], Origin = source.Origin + corner });
     }
 
-    public void Write(Model value, IBufferWriter<byte> bytes) => value.Write(bytes);
+    public void Write(Model value, IBufferWriter<byte> bytes) => ModelSerializer.Write(value, bytes);
 
-    public Result<Model> Read(ReadOnlySpan<byte> bytes) => Model.Read(bytes);
+    public Result<Model> Read(ReadOnlySpan<byte> bytes) => ModelSerializer.Read(bytes);
 
     // The triangles of cells, by the nodes of the quadtree under the node of side tiles at x, z: one node when they are
     // few enough or the node is one tile, else those of its four quarters. The root, the whole section, always splits.

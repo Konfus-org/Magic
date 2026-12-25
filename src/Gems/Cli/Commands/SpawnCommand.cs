@@ -88,7 +88,7 @@ internal static class SpawnCommand
 
     // SpawnAheadMetres in front of the player, the way it faces; the origin when there is no player.
     private static Vector3 GetAheadOfPlayer(World world) =>
-        CommandLookups.FindPlayer(world) is { } player
+        world.FindPlayer() is { } player
             ? player.Position + (Vector3.Transform(Vector3.UnitZ, player.Rotation) * SpawnAheadMetres)
             : Vector3.Zero;
 }

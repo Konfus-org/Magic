@@ -20,7 +20,7 @@ internal sealed class FileSystem : IFileSystem
     public bool DirectoryExists(string path) => Directory.Exists(path);
 
     // System.IO gives 1601 for a missing file, not an error.
-    public Result<(long Length, long Ticks)> GetStamp(string path) =>
+    public Result<(long Length, long Ticks)> ReadStamp(string path) =>
         Run(() =>
         {
             FileInfo info = new(path);

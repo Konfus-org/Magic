@@ -4,8 +4,6 @@ using System.Linq;
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Magic.Debugging;
-using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
@@ -14,8 +12,8 @@ using Magic.Utils;
 namespace Magic.CommandLine.Commands;
 
 /// <summary>
-/// What several commands look up the same way: an asset by its path, its id or its file's name, the player, and a
-/// position typed as x y z.
+/// What several commands look up the same way: an asset by its path, its id or its file's name, and a position
+/// typed as x y z.
 /// </summary>
 internal static class CommandLookups
 {
@@ -119,23 +117,6 @@ internal static class CommandLookups
         }
 
         return AssetHandle<T>.None;
-    }
-
-    /// <summary>
-    /// The transform of the first entity tagged player that has one; null when none has.
-    /// </summary>
-    public static Transform? FindPlayer(IEcs ecs)
-    {
-        foreach (EcsChunk<Tags, Transform> chunk in ecs.Query<Tags, Transform>())
-        {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                if (chunk.First[i].Has(Tag.Player))
-                    return chunk.Second[i];
-            }
-        }
-
-        return null;
     }
 
     /// <summary>

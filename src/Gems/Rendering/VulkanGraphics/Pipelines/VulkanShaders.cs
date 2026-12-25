@@ -99,7 +99,7 @@ internal sealed class VulkanShaders : Disposable
         ulong colors = 0;
         for (int i = 0; i < targets.ColorCount; i++)
         {
-            colors |= (ulong)GetFormat(targets.ColorAt(i)) << (8 * i);
+            colors |= (ulong)GetFormat(targets.GetColorTarget(i)) << (8 * i);
         }
 
         GpuFormat depth = targets.Depth is { } target ? GetFormat(target) : GpuFormat.Unknown;
@@ -240,7 +240,7 @@ internal sealed class VulkanShaders : Disposable
         GpuFormat[] formats = new GpuFormat[targets.ColorCount];
         for (int i = 0; i < formats.Length; i++)
         {
-            formats[i] = GetFormat(targets.ColorAt(i));
+            formats[i] = GetFormat(targets.GetColorTarget(i));
         }
 
         return formats;

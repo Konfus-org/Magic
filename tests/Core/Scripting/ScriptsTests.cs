@@ -15,7 +15,7 @@ public sealed class ScriptsTests
         Scripts scripts = new();
         using Subscription registered = scripts.Register("Tests", [new ScriptClass("Spinner", () => new Spinner())]);
 
-        Result<IScript> made = scripts.Make("Spinner");
+        Result<IScript> made = scripts.Create("Spinner");
 
         Assert.IsType<Spinner>(made.Value);
     }
@@ -26,8 +26,8 @@ public sealed class ScriptsTests
         Scripts scripts = new();
         using Subscription registered = scripts.Register("Tests", [new ScriptClass("Spinner", () => new Spinner())]);
 
-        Result<IScript> first = scripts.Make("Spinner");
-        Result<IScript> second = scripts.Make("Spinner");
+        Result<IScript> first = scripts.Create("Spinner");
+        Result<IScript> second = scripts.Create("Spinner");
 
         Assert.NotSame(first.Value, second.Value);
     }
@@ -37,7 +37,7 @@ public sealed class ScriptsTests
     {
         Scripts scripts = new();
 
-        Result<IScript> made = scripts.Make("Spinner");
+        Result<IScript> made = scripts.Create("Spinner");
 
         Assert.False(made.Ok);
     }
@@ -50,7 +50,7 @@ public sealed class ScriptsTests
 
         registered.Dispose();
 
-        Assert.False(scripts.Make("Spinner").Ok);
+        Assert.False(scripts.Create("Spinner").Ok);
     }
 
     // A script that does nothing.

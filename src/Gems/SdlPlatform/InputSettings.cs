@@ -13,7 +13,7 @@ public sealed class InputSettings
     /// <summary>
     /// Seconds over which the mouse's motion eases in, which steadies a jittery mouse and makes it lag; 0 is raw.
     /// </summary>
-    public float MouseSmoothing { get; set; }
+    public float MouseSmoothingSec { get; set; }
 
     /// <summary>
     /// How far a gamepad's stick moves from its centre before it counts, as a part of its full deflection.

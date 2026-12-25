@@ -24,7 +24,7 @@ public record struct GpuReflectionProbe
     /// <summary>
     /// The point in the world that the cube was drawn from.
     /// </summary>
-    public Vector3 Centre;
+    public Vector3 Center;
 
     /// <summary>
     /// The constants of the probe's filtered light (<see cref="EnvironmentLight"/>).
@@ -37,7 +37,7 @@ public record struct GpuReflectionProbe
     public Quaternion Rotation;
 
     /// <summary>
-    /// Half the metres of the box round <see cref="Centre"/> that the probe lights, along each of its axes.
+    /// Half the metres of the box round <see cref="Center"/> that the probe lights, along each of its axes.
     /// </summary>
     public Vector3 HalfSize;
 
@@ -48,7 +48,7 @@ public record struct GpuReflectionProbe
     public Vector3 Falloff;
 
     /// <summary>
-    /// Half the metres of the box round <see cref="Centre"/> that a reflection shows the cube on, along each of its
+    /// Half the metres of the box round <see cref="Center"/> that a reflection shows the cube on, along each of its
     /// axes (Bevy's <c>parallax_correction_bounds</c>).
     /// </summary>
     public Vector3 ReflectedHalfSize;

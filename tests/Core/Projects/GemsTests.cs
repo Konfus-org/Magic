@@ -234,7 +234,7 @@ public sealed partial class GemsTests
 
         using Gems gems = new([Describe("Scripted", gem => gem.Script<Greeter>())], services);
 
-        Assert.IsType<Greeter>(services.Get<Scripts>().Make(nameof(Greeter)).Value);
+        Assert.IsType<Greeter>(services.Get<Scripts>().Create(nameof(Greeter)).Value);
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public sealed partial class GemsTests
 
         gems.Dispose();
 
-        Assert.False(services.Get<Scripts>().Make(nameof(Greeter)).Ok);
+        Assert.False(services.Get<Scripts>().Create(nameof(Greeter)).Ok);
     }
 
     [Fact]

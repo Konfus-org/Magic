@@ -185,7 +185,7 @@ public sealed class BuildCache
         DateTime usedSince = DateTime.UtcNow - _keptUnused;
         foreach (string entry in entries.Value)
         {
-            if (_files.GetStamp(entry) is { Ok: true, Value: { } stamp } && stamp.Ticks < usedSince.Ticks)
+            if (_files.ReadStamp(entry) is { Ok: true, Value: { } stamp } && stamp.Ticks < usedSince.Ticks)
                 _ = _files.Delete(entry);
         }
 

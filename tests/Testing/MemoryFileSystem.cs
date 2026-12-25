@@ -48,7 +48,7 @@ public sealed class MemoryFileSystem : IFileSystem
     }
 
     /// <inheritdoc/>
-    public Result<(long Length, long Ticks)> GetStamp(string path) =>
+    public Result<(long Length, long Ticks)> ReadStamp(string path) =>
         Find(path) is { } entry ? Result.Success(((long)entry.Bytes.Length, entry.Ticks)) : Missing(path);
 
     /// <inheritdoc/>

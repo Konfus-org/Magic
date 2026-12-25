@@ -26,7 +26,7 @@ public interface IFileSystem
     /// The size in bytes and the last write time, in UTC ticks, of the file at <paramref name="path"/>: what changes
     /// when its contents do.
     /// </summary>
-    Result<(long Length, long Ticks)> GetStamp(string path);
+    Result<(long Length, long Ticks)> ReadStamp(string path);
 
     Result Touch(string path);
 

@@ -40,7 +40,7 @@ public sealed class GpuTexturesTests
         GpuTextures textures = Create(run, new FakeGraphicsApi { IsUploadFull = true });
         textures.Get(Sample(WallId), out _, out _);
 
-        textures.Update(TestGpu.At(0), keepSinceSec: 0);
+        textures.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal(1, textures.PendingCount);
     }
@@ -86,7 +86,7 @@ public sealed class GpuTexturesTests
         GpuTextures textures = Create(run, api);
         Settle(run, textures, Sample(WallId));
 
-        textures.Update(TestGpu.At(20), keepSinceSec: 10);
+        textures.Update(TestGpu.CreateFrame(20), keepSinceSec: 10);
 
         Assert.Empty(api.Textures);
     }
@@ -138,7 +138,7 @@ public sealed class GpuTexturesTests
         GpuState state = GpuState.Loading;
         run.UpdateUntil(() =>
         {
-            textures.Update(TestGpu.At(0), keepSinceSec: 0);
+            textures.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
             state = textures.Get(param, out _, out _);
 
             return state != GpuState.Loading;

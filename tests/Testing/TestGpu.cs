@@ -11,7 +11,7 @@ public static class TestGpu
     /// <summary>
     /// The frame of the render thread at the time <paramref name="sec"/>.
     /// </summary>
-    public static RenderFrame At(double sec) =>
+    public static RenderFrame CreateFrame(double sec) =>
         new(
             new Frame
             {

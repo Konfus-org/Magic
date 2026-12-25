@@ -85,7 +85,7 @@ public sealed class OutputSettings
     // The sRGB colour of a linear colour, as EncodeSrgb in Core/Output.slang: the output compares the colours as the
     // screen shows them.
     private static Vector4 Encode(Color color) =>
-        new(EncodeChannel(color.R), EncodeChannel(color.G), EncodeChannel(color.B), 1);
+        new(Color.EncodeSrgb(color.R), Color.EncodeSrgb(color.G), Color.EncodeSrgb(color.B), 1);
 
     private static float GetStep(ImmutableArray<Vector4> colors)
     {
@@ -106,12 +106,5 @@ public sealed class OutputSettings
         }
 
         return total / colors.Length;
-    }
-
-    private static float EncodeChannel(float linear)
-    {
-        float value = Math.Clamp(linear, 0, 1);
-
-        return value <= 0.0031308f ? value * 12.92f : (1.055f * MathF.Pow(value, 1 / 2.4f)) - 0.055f;
     }
 }

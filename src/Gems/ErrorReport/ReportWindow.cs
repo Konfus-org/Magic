@@ -150,9 +150,9 @@ internal sealed class ReportWindow(
         // A window that the user sizes, in the middle of the screen, with the description as high as the window lets it
         // be.
         shown.BeginWindow("Error Report", ref isOpen, scrollable: true, WindowPosition.Center);
-        shown.Input("Summary", ref _summary, "What is wrong, in one line", focus: true);
-        shown.TextArea("Description", ref _description, lines: 0);
-        bool isCreated = shown.Button("Create");
+        shown.DrawInput("Summary", ref _summary, "What is wrong, in one line", focus: true);
+        shown.DrawTextArea("Description", ref _description, lines: 0);
+        bool isCreated = shown.DrawButton("Create");
         shown.EndWindow();
 
         if (isCreated)

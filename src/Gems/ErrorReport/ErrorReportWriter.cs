@@ -70,7 +70,7 @@ internal sealed class ErrorReportWriter(
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
         string folder = settings.Folder.Length > 0 ? settings.Folder : Folders.RelativeToUser("Bug Reports");
-        (Vector3 Position, Quaternion Rotation)? player = FindPlayer();
+        Transform? player = world.FindPlayer();
         Vector3 position = player?.Position ?? Vector3.Zero;
         string[] domains =
         [
@@ -94,7 +94,7 @@ internal sealed class ErrorReportWriter(
             ["time"] = DateTime.Now.ToString("O", CultureInfo.InvariantCulture),
             ["project"] = app.Project?.Name,
             ["domains"] = ToJson(domains),
-            ["player"] = player is var (at, facing)
+            ["player"] = player is { Position: var at, Rotation: var facing }
                 ? new JsonObject
                 {
                     ["position"] = new JsonArray(at.X, at.Y, at.Z),
@@ -329,21 +329,6 @@ internal sealed class ErrorReportWriter(
         }
 
         return true;
-    }
-
-    // The transform of the first entity tagged player; null when none has one.
-    private (Vector3 Position, Quaternion Rotation)? FindPlayer()
-    {
-        foreach (EcsChunk<Tags, Transform> chunk in world.Query<Tags, Transform>())
-        {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                if (chunk.First[i].Has(Tag.Player))
-                    return (chunk.Second[i].Position, chunk.Second[i].Rotation);
-            }
-        }
-
-        return null;
     }
 
     // Each directional light, the sun and the moon: its mode, where its light goes, its height over the horizon in

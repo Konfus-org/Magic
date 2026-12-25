@@ -189,7 +189,7 @@ internal sealed unsafe class VulkanRecorder(
     {
         for (int i = 0; i < targets.ColorCount; i++)
         {
-            if (targets.ColorAt(i).Load == TargetLoad.Clear)
+            if (targets.GetColorTarget(i).Load == TargetLoad.Clear)
                 return true;
         }
 
@@ -461,7 +461,7 @@ internal sealed unsafe class VulkanRecorder(
         string name = pass.Name;
         for (int i = 0; i < targets.ColorCount; i++)
         {
-            if (!TryAttach(targets.ColorAt(i), VkImageLayout.ColorAttachmentOptimal, out colors[i]))
+            if (!TryAttach(targets.GetColorTarget(i), VkImageLayout.ColorAttachmentOptimal, out colors[i]))
                 return false;
         }
 

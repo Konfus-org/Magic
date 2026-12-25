@@ -30,7 +30,7 @@ public sealed class GpuResourceCacheTests
         GpuResourceCache<string, int> cache = new(new Uploader());
         cache.Get(Asset);
 
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal(GpuState.Ready, cache.Get(Asset).State);
     }
@@ -41,7 +41,7 @@ public sealed class GpuResourceCacheTests
         GpuResourceCache<string, int> cache = new(new Uploader { Fails = true });
         cache.Get(Asset);
 
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal(GpuState.Failed, cache.Get(Asset).State);
         Assert.NotNull(cache.GetError(Asset));
@@ -53,7 +53,7 @@ public sealed class GpuResourceCacheTests
         GpuResourceCache<string, int> cache = new(new Uploader { IsFull = true });
         cache.Get(Asset);
 
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal(1, cache.PendingCount);
     }
@@ -64,7 +64,7 @@ public sealed class GpuResourceCacheTests
         Uploader uploader = new();
         GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
         int old = cache.Get(Asset).Value;
 
         cache.Reload(Asset);
@@ -78,11 +78,11 @@ public sealed class GpuResourceCacheTests
         Uploader uploader = new();
         GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
         int old = cache.Get(Asset).Value;
         cache.Reload(Asset);
 
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal([old], uploader.Freed);
         Assert.NotEqual(old, cache.Get(Asset).Value);
@@ -94,12 +94,12 @@ public sealed class GpuResourceCacheTests
         Uploader uploader = new();
         GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
         GpuResource<int> before = cache.Get(Asset);
         uploader.Fails = true;
         cache.Reload(Asset);
 
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal(before, cache.Get(Asset));
     }
@@ -110,11 +110,11 @@ public sealed class GpuResourceCacheTests
         Uploader uploader = new() { Fails = true };
         GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
         uploader.Fails = false;
         cache.Reload(Asset);
 
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal(GpuState.Ready, cache.Get(Asset).State);
         Assert.Equal(1, cache.Replaced);
@@ -126,10 +126,10 @@ public sealed class GpuResourceCacheTests
         Uploader uploader = new();
         GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
-        cache.Update(TestGpu.At(0), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
         int value = cache.Get(Asset).Value;
 
-        cache.Update(TestGpu.At(20), keepSinceSec: 10);
+        cache.Update(TestGpu.CreateFrame(20), keepSinceSec: 10);
 
         Assert.Equal([value], uploader.Freed);
     }
@@ -140,10 +140,10 @@ public sealed class GpuResourceCacheTests
         Uploader uploader = new();
         GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
-        cache.Update(TestGpu.At(15), keepSinceSec: 0);
+        cache.Update(TestGpu.CreateFrame(15), keepSinceSec: 0);
         cache.Get(Asset);
 
-        cache.Update(TestGpu.At(20), keepSinceSec: 10);
+        cache.Update(TestGpu.CreateFrame(20), keepSinceSec: 10);
 
         Assert.Empty(uploader.Freed);
     }

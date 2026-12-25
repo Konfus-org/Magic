@@ -162,7 +162,7 @@ public sealed class RenderGraph
         );
         for (int i = 0; i < targets.ColorCount; i++)
         {
-            Use(targets.ColorAt(i).Texture, GpuAccess.ColorTarget, 0);
+            Use(targets.GetColorTarget(i).Texture, GpuAccess.ColorTarget, 0);
         }
 
         if (targets.Depth is { } depth)
