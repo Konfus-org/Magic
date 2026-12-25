@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Magic.CommandLine.Commands;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Media;
 using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
@@ -50,6 +51,9 @@ internal sealed class Cli : Disposable
         IFileSystem files,
         World world,
         JsonDialect json,
+        App app,
+        Assets assets,
+        Threads threads,
         ITerminal terminal
     )
     {
@@ -58,7 +62,7 @@ internal sealed class Cli : Disposable
         _json = json;
         _world = world;
         _terminal = terminal;
-        _query = QueryCommand.Create(settings, files, world, json, _output, terminal);
+        _query = QueryCommand.Create(settings, files, world, json, app, assets, threads, _output, terminal);
 
         // The root holds the commands that others go under. A typed line can give an option of the root, as help,
         // without its leading --.
