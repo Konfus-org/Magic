@@ -4,6 +4,7 @@ using Magic.Graphics.Steps;
 using Magic.Projects;
 using Xunit;
 using Metrics = Magic.Debugging.Metrics;
+using ProcessLog = Magic.Debugging.ProcessLog;
 
 namespace Magic.Tests.Graphics.Graph;
 
@@ -52,7 +53,7 @@ public sealed class RenderStepsTests
     public void RegisterThrowsWhenTwoGemsMakeOneType()
     {
         using Metrics metrics = new();
-        RenderSteps steps = new(new RenderState(), metrics);
+        RenderSteps steps = new(new RenderState(ProcessLog.One), metrics);
         steps.Register(CreateSteps(new World([], new View(1))));
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
@@ -66,7 +67,7 @@ public sealed class RenderStepsTests
     public void RegisterThrowsWhenInputsFormACycle()
     {
         using Metrics metrics = new();
-        RenderSteps steps = new(new RenderState(), metrics);
+        RenderSteps steps = new(new RenderState(ProcessLog.One), metrics);
         steps.Register(CreateSteps(new Egg()));
 
         Assert.Throws<InvalidOperationException>(() => steps.Register(CreateSteps(new Hen())));
@@ -114,8 +115,8 @@ public sealed class RenderStepsTests
 
     private static void Pump(params object[] parts)
     {
-        RenderState state = new();
-        RenderGraph graph = new(state);
+        RenderState state = new(ProcessLog.One);
+        RenderGraph graph = new(state, ProcessLog.One);
         using Metrics metrics = new();
         RenderSteps steps = new(state, metrics);
         Frame frame = new()

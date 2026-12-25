@@ -66,7 +66,9 @@ internal static class QueryCommand
         {
             if (what is null)
             {
-                Log.Error("query takes a subject, as query domain, or a path that set takes, as query Rendering.");
+                ProcessLog.One.Error(
+                    "query takes a subject, as query domain, or a path that set takes, as query Rendering."
+                );
 
                 return;
             }
@@ -87,7 +89,7 @@ internal static class QueryCommand
                     );
                 }
                 else
-                    Log.Error($"{what} was not read: {value.Error}");
+                    ProcessLog.One.Error($"{what} was not read: {value.Error}");
 
                 return;
             }
@@ -120,14 +122,14 @@ internal static class QueryCommand
                     );
                 }
                 else
-                    Log.Error($"{what} was not read: {value.Error}");
+                    ProcessLog.One.Error($"{what} was not read: {value.Error}");
 
                 return;
             }
 
             if (!read.Ok)
             {
-                Log.Error($"{what} was not read: {read.Error}");
+                ProcessLog.One.Error($"{what} was not read: {read.Error}");
 
                 return;
             }

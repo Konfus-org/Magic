@@ -27,9 +27,12 @@ public sealed class Threads
     // By EngineThread: the thread that Start made for it, until its subscription ends.
     private readonly Thread?[] _running;
 
+    private readonly Log _log;
+
     // Runs on the process's first thread. That thread is the platform thread, and each engine thread until one starts.
-    internal Threads()
+    internal Threads(Log log)
     {
+        _log = log;
         Thread.CurrentThread.Name ??= nameof(EngineThread.Platform);
         int count = Enum.GetValues<EngineThread>().Length;
         _threadIds = new int[count];
@@ -109,7 +112,7 @@ public sealed class Threads
             }
             catch (Exception ex)
             {
-                Log.Error($"What was posted to the {thread} thread threw: {ex}");
+                _log.Error($"What was posted to the {thread} thread threw: {ex}");
             }
         }
     }

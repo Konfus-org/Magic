@@ -52,7 +52,7 @@ internal static class WaitCommand
         string amount = isSeconds ? until[..^1] : until;
         if (!double.TryParse(amount, NumberStyles.Float, CultureInfo.InvariantCulture, out double count) || count < 0)
         {
-            Log.Error(
+            ProcessLog.One.Error(
                 $"wait takes a number of frames, a number of seconds ending in s, loaded or drawn, not '{until}'."
             );
 

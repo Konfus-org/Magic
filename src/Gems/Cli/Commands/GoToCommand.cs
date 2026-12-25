@@ -47,7 +47,7 @@ internal static class GoToCommand
             Result<Vector3> position = CommandLookups.ParsePosition(place, NumberStyles.Float);
             if (!position.Ok)
             {
-                Log.Error($"go-to: {position.Error}");
+                ProcessLog.One.Error($"go-to: {position.Error}");
 
                 return;
             }
@@ -65,7 +65,7 @@ internal static class GoToCommand
             AssetHandle<Domain> named = CommandLookups.FindAsset<Domain>(assets, place[0]);
             if (named == AssetHandle<Domain>.None)
             {
-                Log.Error($"The player was not moved: there is no domain named {place[0]}.");
+                ProcessLog.One.Error($"The player was not moved: there is no domain named {place[0]}.");
 
                 return;
             }
@@ -81,7 +81,7 @@ internal static class GoToCommand
 
         if (place.Length != 1)
         {
-            Log.Error("go-to takes x y z, a domain name or id, or a domain followed by x y z.");
+            ProcessLog.One.Error("go-to takes x y z, a domain name or id, or a domain followed by x y z.");
 
             return;
         }
@@ -105,7 +105,7 @@ internal static class GoToCommand
         );
         if (found is null)
         {
-            Log.Error($"There is no domain, entity or place named {asked}.");
+            ProcessLog.One.Error($"There is no domain, entity or place named {asked}.");
 
             return;
         }
@@ -125,7 +125,7 @@ internal static class GoToCommand
     {
         Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
         if (!opened.Ok)
-            Log.Error($"{name} did not open: {opened.Error}");
+            ProcessLog.One.Error($"{name} did not open: {opened.Error}");
 
         return opened.Ok;
     }
@@ -135,7 +135,7 @@ internal static class GoToCommand
     {
         if (!float.IsFinite(position.X + position.Y + position.Z))
         {
-            Log.Error("The player was not moved: the position is not a finite number.");
+            ProcessLog.One.Error("The player was not moved: the position is not a finite number.");
 
             return;
         }
@@ -156,6 +156,8 @@ internal static class GoToCommand
         }
 
         if (!isMoved)
-            Log.Error($"The player was not moved: {EntityPaths.FindComponents(world, "player.transform").Error}");
+            ProcessLog.One.Error(
+                $"The player was not moved: {EntityPaths.FindComponents(world, "player.transform").Error}"
+            );
     }
 }

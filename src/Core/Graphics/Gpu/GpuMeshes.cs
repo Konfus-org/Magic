@@ -36,6 +36,8 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     private readonly IExtraGeometry? _extraGeometry;
 
+    private readonly Log _log;
+
     private readonly GpuResourceCache<LoadedModel, GpuModel> _models;
 
     private readonly List<GpuMesh> _meshes = [];
@@ -62,12 +64,13 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     private uint _nextVersion = 1;
 
-    public GpuMeshes(Assets assets, Resources gpu, IExtraGeometry? extraGeometry)
+    public GpuMeshes(Assets assets, Resources gpu, IExtraGeometry? extraGeometry, Log log)
     {
         _assets = assets;
         _gpu = gpu;
         _extraGeometry = extraGeometry;
-        _models = new GpuResourceCache<LoadedModel, GpuModel>(this);
+        _log = log;
+        _models = new GpuResourceCache<LoadedModel, GpuModel>(this, log);
     }
 
     /// <summary>
@@ -427,7 +430,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
                 $"it is for {extra.Value.Length} meshes, not its {loaded.Meshes.Length}.",
             _ => $"a mesh has more than {GpuWorld.MaxLevels - 1} levels of detail after its own.",
         };
-        Log.Error($"The extra geometry of {_assets.GetPath(model) ?? $"model {model.Id}"} did not load: {why}");
+        _log.Error($"The extra geometry of {_assets.GetPath(model) ?? $"model {model.Id}"} did not load: {why}");
 
         return default;
     }

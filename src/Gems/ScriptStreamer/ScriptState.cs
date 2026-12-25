@@ -55,7 +55,7 @@ internal sealed class ScriptState(JsonDialect json)
             {
                 if (IsFirst(type, member.Name))
                 {
-                    Log.Warn(
+                    ProcessLog.One.Warn(
                         $"Script {type.Name}'s {member.Name} threw when the save read it, so it is left out: "
                             + exception.Message
                     );
@@ -121,7 +121,7 @@ internal sealed class ScriptState(JsonDialect json)
 
         if (!contract.Ok)
         {
-            Log.Error(
+            ProcessLog.One.Error(
                 $"Script {type.Name} has no JSON contract, so a save keeps none of its values and a file sets none of "
                     + $"them. List {type.Name} in the [JsonSerializable] list of its assembly: "
                     + contract.Error
@@ -184,7 +184,7 @@ internal sealed class ScriptState(JsonDialect json)
     private void LogOnce(Type type, string name, string message)
     {
         if (IsFirst(type, name))
-            Log.Error(message);
+            ProcessLog.One.Error(message);
     }
 
     // Whether the member name of type is told of for the first time.

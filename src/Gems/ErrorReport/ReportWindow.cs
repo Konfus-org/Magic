@@ -58,7 +58,7 @@ internal sealed class ReportWindow(
     {
         if (_step != Step.Closed)
         {
-            Log.Warn("An error report is open already.", onScreen: true);
+            ProcessLog.One.Warn("An error report is open already.", onScreen: true);
 
             return Task.CompletedTask;
         }
@@ -82,7 +82,7 @@ internal sealed class ReportWindow(
     public void Update()
     {
         if (_step == Step.Closed && ui is { IsEnabled: true } && input is not null && input[settings.Key].WasPressed)
-            OpenAsync(null).FireAndForget();
+            OpenAsync(null).FireAndForget(ProcessLog.One);
 
         if (_step == Step.Asking && ui is not null)
             Ask(ui);
@@ -184,7 +184,7 @@ internal sealed class ReportWindow(
         Result<ReportContents> captured = await _capture.ConfigureAwait(false);
         if (!captured.Ok)
         {
-            Log.Error($"The error report was not captured: {captured.Error}", onScreen: true);
+            ProcessLog.One.Error($"The error report was not captured: {captured.Error}", onScreen: true);
 
             return;
         }

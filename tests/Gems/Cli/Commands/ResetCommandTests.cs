@@ -14,11 +14,12 @@ public sealed class ResetCommandTests
     {
         using CliRun cli = new();
         OutputSettings output = cli.Run.Get<OutputSettings>();
+        int atStart = output.ColorBits;
         output.ColorBits = 3;
 
         cli.Enter("reset Rendering.Output.ColorBits");
 
-        Assert.Equal(new OutputSettings().ColorBits, output.ColorBits);
+        Assert.Equal(atStart, output.ColorBits);
     }
 
     [Fact]
@@ -26,15 +27,13 @@ public sealed class ResetCommandTests
     {
         using CliRun cli = new();
         OutputSettings output = cli.Run.Get<OutputSettings>();
+        (int, float) atStart = (output.ColorBits, output.CoverFadeSec);
         output.ColorBits = 3;
         output.CoverFadeSec = 9;
 
         cli.Enter("reset Rendering.Output");
 
-        Assert.Equal(
-            (new OutputSettings().ColorBits, new OutputSettings().CoverFadeSec),
-            (output.ColorBits, output.CoverFadeSec)
-        );
+        Assert.Equal(atStart, (output.ColorBits, output.CoverFadeSec));
     }
 
     [Fact]

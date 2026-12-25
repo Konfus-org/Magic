@@ -91,13 +91,13 @@ public sealed class LogFile : Disposable, ILogSink
         {
             Result deleted = files.Delete(old);
             if (!deleted.Ok)
-                Log.Verbose($"The old log file {old} was not deleted: {deleted.Error}");
+                ProcessLog.One.Verbose($"The old log file {old} was not deleted: {deleted.Error}");
         }
     }
 
     private static LogFile CreateWithoutFile(string path, string why)
     {
-        Log.Warn($"The log file {path} could not be made, so this run has none: {why}");
+        ProcessLog.One.Warn($"The log file {path} could not be made, so this run has none: {why}");
 
         return new LogFile(null, null);
     }

@@ -53,7 +53,7 @@ internal static class ComponentsQuery
             };
             if (!written.Ok)
             {
-                Log.Info($"{type.Name} is left out: {written.Error}");
+                ProcessLog.One.Info($"{type.Name} is left out: {written.Error}");
 
                 continue;
             }

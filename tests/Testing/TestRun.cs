@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Events;
 using Magic.Files;
@@ -59,7 +60,7 @@ public sealed class TestRun : Disposable
             Write(asset.Name, asset.Id, asset.Type, string.Empty);
         }
 
-        _app = new App
+        _app = new App(ProcessLog.One)
         {
             Project = new Project
             {
@@ -72,8 +73,9 @@ public sealed class TestRun : Disposable
 
         // A new project ends the run that was. The next run starts here, as the host starts it.
         _app.Start();
+        Services.Add(ProcessLog.One);
         Services.Add(_app);
-        Services.Add(new Settings(_app, Files, JsonDialect.CreateCore()));
+        Services.Add(new Settings(_app, Files, JsonDialect.CreateCore(), ProcessLog.One));
         Services.Add<IFileSystem>(Files);
         Services.Add<TimeProvider>(Time);
         List<RegisteredGem> registered = [];

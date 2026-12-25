@@ -263,7 +263,7 @@ internal sealed class VolumeEffects
             _viewPointRows.RemoveRange(firstOfShader * rowBytes, dropped * rowBytes);
             if (dropped > 0 && _warned.Add(row.Shader))
             {
-                Log.Warn(
+                ProcessLog.One.Warn(
                     $"A view sees more than {MaxPointVolumes} volumes of the point effect {row.Name}; "
                         + $"only the {MaxPointVolumes} of the highest priority apply."
                 );
@@ -371,7 +371,7 @@ internal sealed class VolumeEffects
             _pointRows.Add(row);
         else if (_tooLarge.Add(row.Shader))
         {
-            Log.Error(
+            ProcessLog.One.Error(
                 $"The point effect {row.Name} has params of {packed.Length} bytes, more than the {PointParamsBytes} "
                     + "that the contract allows; it does not apply."
             );

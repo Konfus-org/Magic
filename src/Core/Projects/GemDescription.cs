@@ -262,11 +262,27 @@ public sealed class GemDescription
     /// <c>Rendering.Shadows.MapSize</c>.
     /// </param>
     public GemDescription Settings<TSettings>(JsonTypeInfo<TSettings> contract, string category)
-        where TSettings : class, new()
+        where TSettings : class, new() => Settings(contract, category, static _ => new TSettings());
+
+    /// <summary>
+    /// Provides the gem's settings of type <typeparamref name="TSettings"/>, whose setters log a value that they
+    /// refuse.
+    /// </summary>
+    /// <param name="contract">The type's property of the gem's JSON context.</param>
+    /// <param name="category">What comes before the name of each property in its key.</param>
+    /// <param name="create">
+    /// Makes the settings with their defaults. The store also calls it for the defaults that it compares with.
+    /// </param>
+    public GemDescription Settings<TSettings>(
+        JsonTypeInfo<TSettings> contract,
+        string category,
+        Func<Log, TSettings> create
+    )
+        where TSettings : class
     {
         AddContext(contract);
         StoredSettings.Add(
-            new StoredSettings(typeof(TSettings), (store, json) => store.Register(json, contract, category))
+            new StoredSettings(typeof(TSettings), (store, json) => store.Register(json, contract, category, create))
         );
 
         return this;

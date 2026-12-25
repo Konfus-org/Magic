@@ -40,6 +40,8 @@ internal static class Run
         FileSystem files,
         NativeLibraries natives,
         ITerminal terminal,
+        Log log,
+        Assert assert,
         ref Task<Result<byte[]>>? worldRestorePoint
     )
     {
@@ -58,8 +60,10 @@ internal static class Run
         services.Add<IFileSystem>(files);
         services.Add(terminal);
         services.Add(TimeProvider.System);
+        services.Add(log);
+        services.Add(assert);
 
-        Log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
+        log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
 
         // The project's code is a gem, made after the gems that the project lists. The code of the run outlives the
         // gems and the project's code that use it, so it unloads last.
@@ -67,30 +71,31 @@ internal static class Run
             files,
             natives,
             project.Gems,
-            project.FindCodePath(files)
+            project.FindCodePath(files),
+            log
         );
         try
         {
             using Gems gems = new(registered, services);
             settings.ReportUnknownKeys();
-            Task.Run(services.Get<BuildCache>().Sweep).FireAndForget();
+            Task.Run(services.Get<BuildCache>().Sweep).FireAndForget(log);
 
             // A run with a window needs a gem that provides the window.
             if (!app.IsHeadless && app.Window is null)
             {
-                Log.Warn(
+                log.Warn(
                     $"{project.Name} has no gem that provides a window, so the run is exiting. List one, or use --headless."
                 );
                 app.Exit();
             }
 
             World world = services.Get<World>();
-            PumpThreads(app, services, gems, world, terminal, restorePoint);
+            PumpThreads(app, services, gems, world, terminal, log, restorePoint);
 
             // The world is saved while the gems are still whole, for a restart of this same project; they end as this
             // run does, last made first. No world is saved after an error that ends the process.
-            bool isSameNext = !app.IsExiting && app.Project == project && !Log.HasFatalError;
-            Log.Info($"Closing {project.Name} and {(app.IsExiting ? "exiting" : "restarting")}.");
+            bool isSameNext = !app.IsExiting && app.Project == project && !log.HasFatalError;
+            log.Info($"Closing {project.Name} and {(app.IsExiting ? "exiting" : "restarting")}.");
 
             if (isSameNext)
                 worldRestorePoint = world.StartSaveAsync();
@@ -112,6 +117,7 @@ internal static class Run
         Gems gems,
         World world,
         ITerminal terminal,
+        Log log,
         Task<Result<byte[]>>? worldRestorePoint
     )
     {
@@ -126,7 +132,7 @@ internal static class Run
         world.Start(worldRestorePoint?.WaitAsync(app.Lifetime), terminal.Progress, app.Lifetime);
         using Subscription gameThread = threads.Start(
             EngineThread.Game,
-            () => PumpGame(app, threads, world, events, gems, frames, metrics)
+            () => PumpGame(app, threads, world, events, gems, frames, metrics, log)
         );
 
         // Each turn of the platform thread: what was posted to it, then the OS's events through the platform gem,
@@ -150,7 +156,8 @@ internal static class Run
         EventCoordinator events,
         Gems gems,
         FrameHandoff frames,
-        Metrics metrics
+        Metrics metrics,
+        Log log
     )
     {
         // The thread's real time, from its first frame: time begins with the first frame of the run, not with what was
@@ -167,7 +174,7 @@ internal static class Run
         while (threads.IsRunning(EngineThread.Game))
         {
             threads.Pump(EngineThread.Game);
-            if (Log.HasFatalError)
+            if (log.HasFatalError)
                 app.Exit();
 
             // The platform thread ends the game thread once it next wakes; until then no frame runs for an ended run.

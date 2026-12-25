@@ -74,6 +74,8 @@ public sealed class Assets : Disposable
 
     private readonly JsonDialect _json;
 
+    private readonly Log _log;
+
     // The same records that _json adds to.
     private readonly HandleRecords _handles;
 
@@ -109,7 +111,8 @@ public sealed class Assets : Disposable
         BuildCache buildCache,
         EventCoordinator events,
         Metrics metrics,
-        App app
+        App app,
+        Log log
     )
     {
         _files = files;
@@ -119,7 +122,8 @@ public sealed class Assets : Disposable
         _events = events;
         _metrics = metrics;
         _app = app;
-        _versions = Track(new SourceVersions(files, buildCache));
+        _log = log;
+        _versions = Track(new SourceVersions(files, buildCache, log));
         AddDirectory(Folders.Resources, BuiltInRoot);
         Track(RegisterTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
     }
@@ -204,7 +208,7 @@ public sealed class Assets : Disposable
             return new AssetHandle<T>(found.Id);
 
         string folder = typeof(T).Name + "s";
-        Log.Error(
+        _log.Error(
             $"There is no default {typeof(T).Name}: no {typeof(T).Name} is {folder}/Default or {folder}/Default/Default "
                 + $"under {Folders.Resources}."
         );
@@ -634,7 +638,7 @@ public sealed class Assets : Disposable
             return;
 
         // Only this directory is read: the others are as they were last read.
-        AssetDirectory directory = new AssetDirectory(folder, root).Read(_files, _json);
+        AssetDirectory directory = new AssetDirectory(folder, root).Read(_files, _json, _log);
         AssetIndex index;
         lock (_indexing)
         {
@@ -643,7 +647,7 @@ public sealed class Assets : Disposable
             ImmutableArray<AssetDirectory> directories = before.Directories.IsEmpty
                 ? [directory]
                 : before.Directories.Insert(before.Directories.Length - 1, directory);
-            index = AssetIndex.Create(directories, Folders.Resources);
+            index = AssetIndex.Create(directories, Folders.Resources, _log);
             _metrics.AssetIndexDurations.RecordSince(start);
             lock (_gate)
             {
@@ -651,7 +655,7 @@ public sealed class Assets : Disposable
             }
         }
 
-        Log.Info(
+        _log.Info(
             $"Assets indexed: {folder} as {root}. {index.ById.Count} assets under {index.Directories.Length} folders."
         );
     }
@@ -726,7 +730,7 @@ public sealed class Assets : Disposable
 
         if (other is not null)
         {
-            Log.Error(
+            _log.Error(
                 $"{GemName.Of(generator.GetType())} makes {typeof(TMade).Name}s from the {typeof(T).Name}s tagged "
                     + $"\"{generator.Tag}\", which {GemName.Of(other.Generator.GetType())} makes already, so it does not."
             );
@@ -1014,8 +1018,9 @@ public sealed class Assets : Disposable
             long start = _metrics.AssetIndexDurations.Start();
             AssetIndex before = Index;
             AssetIndex now = AssetIndex.Create(
-                [.. before.Directories.Select(directory => directory.Refresh(_files, _json, touched))],
-                Folders.Resources
+                [.. before.Directories.Select(directory => directory.Refresh(_files, _json, _log, touched))],
+                Folders.Resources,
+                _log
             );
             _metrics.AssetIndexDurations.RecordSince(start);
             lock (_gate)
@@ -1078,7 +1083,7 @@ public sealed class Assets : Disposable
 
         foreach (string asset in unloaded)
         {
-            Log.Verbose($"Asset unloaded: {asset}.");
+            _log.Verbose($"Asset unloaded: {asset}.");
         }
 
         foreach (AssetChanged change in changes)
@@ -1087,7 +1092,7 @@ public sealed class Assets : Disposable
         }
 
         if (reloading > 0)
-            Log.Info($"Reloading {reloading} assets.");
+            _log.Info($"Reloading {reloading} assets.");
     }
 
     // Adds part, unless another part takes one of its files already, until the subscription is disposed. Each asset
@@ -1108,7 +1113,7 @@ public sealed class Assets : Disposable
         if (other is not null)
         {
             string verb = part.Writes ? "writes" : "reads";
-            Log.Error(
+            _log.Error(
                 $"{GemName.Of(part.Part.GetType())} {verb} {part.Type.Name}s that end in "
                     + $"{string.Join(", ", part.Extensions)}, and {GemName.Of(other.Part.GetType())} {verb} one of them "
                     + "already, so it does not."
@@ -1191,7 +1196,7 @@ public sealed class Assets : Disposable
     private void KeepWriting(Task write)
     {
         _ = _writes.TryAdd(write, 0);
-        FinishAsync(write).FireAndForget();
+        FinishAsync(write).FireAndForget(_log);
 
         async Task FinishAsync(Task task)
         {
@@ -1493,7 +1498,7 @@ public sealed class Assets : Disposable
             index.FindFile(id) ?? throw new InvalidOperationException($"No asset has the id {id} to read.");
         object? importer = Types.FindImporter(entry.Type, file.Path);
         CancellationToken stopped = _app.Lifetime;
-        Task.Run(() => ReadFileAsync(id, entry, file, importer, stopped), stopped).FireAndForget();
+        Task.Run(() => ReadFileAsync(id, entry, file, importer, stopped), stopped).FireAndForget(_log);
 
         return loads with
         {
@@ -1525,7 +1530,7 @@ public sealed class Assets : Disposable
         CancellationToken stopped
     )
     {
-        Log.Verbose($"Asset loading: {file.Path}.");
+        _log.Verbose($"Asset loading: {file.Path}.");
         long started = Stopwatch.GetTimestamp();
         Made made;
         try
@@ -1540,7 +1545,7 @@ public sealed class Assets : Disposable
 
         if (made.Value.Ok)
         {
-            Log.Verbose(
+            _log.Verbose(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"Asset loaded: {file.Path}, a {entry.Type.Name}, in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms."
@@ -1588,7 +1593,7 @@ public sealed class Assets : Disposable
         }
 
         if (!made.Value.Ok && before is not null)
-            Log.Error($"{made.Value.Error} What loaded before stays in use.");
+            _log.Error($"{made.Value.Error} What loaded before stays in use.");
 
         // The waiters get what was made, held here, as the entry holds it only weakly; or what loaded before, a failed
         // reload's.

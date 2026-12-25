@@ -63,9 +63,9 @@ internal static class SaveCommands
             ? await files.WriteAsync(path, bytes.Value, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
         if (saved.Ok)
-            Log.Info($"Saved the game as {name}.");
+            ProcessLog.One.Info($"Saved the game as {name}.");
         else
-            Log.Error($"The game was not saved as {name}: {saved.Error}");
+            ProcessLog.One.Error($"The game was not saved as {name}: {saved.Error}");
     }
 
     private static async Task LoadAsync(
@@ -83,7 +83,7 @@ internal static class SaveCommands
             ? await world.RestoreAsync(bytes.Value, progress, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
         if (!loaded.Ok)
-            Log.Error($"The save {name} was not loaded: {loaded.Error}");
+            ProcessLog.One.Error($"The save {name} was not loaded: {loaded.Error}");
     }
 
     private static string GetPath(Project project, string name) =>

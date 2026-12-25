@@ -1,5 +1,6 @@
 using Magic.Graphics.Gpu;
 using Xunit;
+using ProcessLog = Magic.Debugging.ProcessLog;
 
 namespace Magic.Tests.Graphics.Gpu;
 
@@ -13,7 +14,7 @@ public sealed class TextureSettingsTests
     [InlineData(32, 16)]
     public void AnisotropyOutOfRangeBecomesTheNearestInRange(int given, int kept)
     {
-        TextureSettings textures = new() { Anisotropy = given };
+        TextureSettings textures = new(ProcessLog.One) { Anisotropy = given };
 
         Assert.Equal(kept, textures.Anisotropy);
     }

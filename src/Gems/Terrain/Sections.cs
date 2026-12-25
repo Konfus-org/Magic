@@ -90,7 +90,9 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
             return Result.Failure("no triangle of its source has its centre in its column.");
 
         if (meshes.Count == 1)
-            Log.Warn($"The terrain section {name} is one mesh, so its levels of detail do not keep its border.");
+            ProcessLog.One.Warn(
+                $"The terrain section {name} is one mesh, so its levels of detail do not keep its border."
+            );
 
         Vector3 corner = new Vector3(x, 0, z) * size;
 

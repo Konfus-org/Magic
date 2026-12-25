@@ -345,7 +345,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
                 passes.Append(" (").Append(recordings[i]).Append(')');
         }
 
-        Log.Error(
+        ProcessLog.One.Error(
             $"Frame {serial}, the first that the GPU refused, had {list.Length} passes: {passes}. The GPU held the "
                 + $"{VulkanFrames.InFlight - 1} frames before it when it refused. It had {_transients.Describe()}."
         );

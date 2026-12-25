@@ -152,10 +152,10 @@ public static class Registration
         command.SetAction(parsed =>
         {
             if (parsed.GetValue(now))
-                App.ExitNow("exit --now");
+                app.ExitNow("exit --now");
             else
             {
-                Log.Info("Exiting.");
+                ProcessLog.One.Info("Exiting.");
                 app.Exit();
             }
         });
@@ -170,7 +170,7 @@ public static class Registration
         Command command = new("restart", "Ends the run and runs the project again on the code that is built now");
         command.SetAction(_ =>
         {
-            Log.Info("Restarting.");
+            ProcessLog.One.Info("Restarting.");
             app.Restart();
         });
 

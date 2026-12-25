@@ -133,7 +133,7 @@ internal static class DomainDigest
             Result<JsonElement> written = json.Write(component, type, includesDefaults: false);
             if (!written.Ok)
             {
-                Log.Error($"A {type.Name} of {part.Part.Name} is left out of its digest: {written.Error}");
+                ProcessLog.One.Error($"A {type.Name} of {part.Part.Name} is left out of its digest: {written.Error}");
 
                 continue;
             }
@@ -233,7 +233,7 @@ internal static class DomainDigest
             return Convert.ToHexString(XxHash128.Hash(bytes.Value));
 
         // A file that cannot be read now digests as unread, which no digest of its bytes matches.
-        Log.Warn($"{file} is unread in the digest: {bytes.Error}");
+        ProcessLog.One.Warn($"{file} is unread in the digest: {bytes.Error}");
 
         return "unread";
     }
@@ -252,7 +252,7 @@ internal static class DomainDigest
         (Vector3 Centre, float Radius)? sphere = null;
         Result<Model> loaded = await assets.LoadAsync(model, null, app.Lifetime).ConfigureAwait(false);
         if (!loaded.Ok)
-            Log.Error($"Model {model.Id} has no box in the digest: {loaded.Error}");
+            ProcessLog.One.Error($"Model {model.Id} has no box in the digest: {loaded.Error}");
         else if (DomainQuery.GetBox(loaded.Value) is { } box)
             sphere = ((box.Low + box.High) / 2, (box.High - box.Low).Length() / 2);
 

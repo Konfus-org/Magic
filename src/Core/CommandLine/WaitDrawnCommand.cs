@@ -14,7 +14,7 @@ namespace Magic.CommandLine;
 /// </remarks>
 internal static class WaitDrawnCommand
 {
-    internal static Command Create(RenderGraph graph, FrameHandoff frames)
+    internal static Command Create(RenderGraph graph, FrameHandoff frames, Log log)
     {
         Command drawn = new("drawn", "Waits until a frame of the world as it is now is drawn");
         drawn.SetAction(
@@ -22,7 +22,7 @@ internal static class WaitDrawnCommand
             {
                 if (graph.Gpu is not { } gpu)
                 {
-                    Log.Error("wait drawn cannot finish: this run has no GPU provider.");
+                    log.Error("wait drawn cannot finish: this run has no GPU provider.");
 
                     return;
                 }

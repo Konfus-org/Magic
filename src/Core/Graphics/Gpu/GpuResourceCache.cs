@@ -21,7 +21,7 @@ namespace Magic.Graphics.Gpu;
 /// has loaded. <see cref="Reload"/> loads an asset again: what is on the GPU stays in use until the new one is there,
 /// and is freed then. Until then its state is <see cref="GpuState.Reloading"/>. Render thread.
 /// </remarks>
-internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload)
+internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload, Log log)
     where TSource : class
 {
     private readonly Dictionary<ulong, Entry> _entries = [];
@@ -60,7 +60,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
         entry = entry with { AskedSec = _nowSec, IsLoading = entry.IsLoading || !exists };
         GpuResource<T> asked = new(entry.Given, entry.Value);
         if (!exists)
-            LoadAsync(id).FireAndForget();
+            LoadAsync(id).FireAndForget(log);
 
         return asked;
     }
@@ -91,7 +91,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
         }
 
         entry = entry with { Source = null, IsLoading = true };
-        LoadAsync(id).FireAndForget();
+        LoadAsync(id).FireAndForget(log);
     }
 
     /// <summary>
@@ -111,7 +111,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
             if (loading.IsStale)
             {
                 loading = loading with { IsStale = false };
-                LoadAsync(done.Id).FireAndForget();
+                LoadAsync(done.Id).FireAndForget(log);
 
                 continue;
             }
@@ -126,7 +126,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
 
             if (loading.State == GpuState.Ready)
             {
-                Log.Error($"{done.Loaded.Error} What is on the GPU stays in use.");
+                log.Error($"{done.Loaded.Error} What is on the GPU stays in use.");
 
                 continue;
             }
@@ -172,7 +172,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
             kept = kept with { Source = null };
             if (entry.State == GpuState.Ready && made.State == GpuState.Failed)
             {
-                Log.Error($"The asset {id} did not go on the GPU again. What is on the GPU stays in use.");
+                log.Error($"The asset {id} did not go on the GPU again. What is on the GPU stays in use.");
 
                 continue;
             }

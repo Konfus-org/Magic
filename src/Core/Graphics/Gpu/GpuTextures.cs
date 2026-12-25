@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
 using Magic.Media;
@@ -30,13 +31,16 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     // The texture of each asset whose levels wait for room in the upload ring.
     private readonly Dictionary<ulong, GpuTexture> _waiting = [];
 
-    public GpuTextures(Assets assets, Resources gpu, TextureSettings settings)
+    public GpuTextures(Assets assets, Resources gpu, TextureSettings settings, Log log)
     {
         _assets = assets;
         _gpu = gpu;
         _settings = settings;
-        _textures = new GpuResourceCache<Texture, HeldTexture>(this);
-        _renderTextures = new GpuResourceCache<RenderTexture, HeldRenderTexture>(new RenderTextureUpload(assets, gpu));
+        _textures = new GpuResourceCache<Texture, HeldTexture>(this, log);
+        _renderTextures = new GpuResourceCache<RenderTexture, HeldRenderTexture>(
+            new RenderTextureUpload(assets, gpu),
+            log
+        );
     }
 
     /// <summary>

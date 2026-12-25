@@ -40,6 +40,8 @@ internal sealed class Gems : Disposable
 
     private readonly Metrics _metrics;
 
+    private readonly Log _log;
+
     // The gems are made in the order of the list. A part that another part takes is made before it.
     [SuppressMessage(
         "Design",
@@ -50,10 +52,11 @@ internal sealed class Gems : Disposable
     {
         // Tracked first, so it runs last as the run ends: a log sink ends after each other part, so that it gets each
         // line of its run. In the same step, the log starts to keep the lines for the sinks of the next run.
+        _log = services.Get<Log>();
         List<(ILogSink Sink, Subscription Registered)> sinks = [];
         Track(() =>
         {
-            Log.KeepLines(sinks.Select(static sink => sink.Registered));
+            _log.KeepLines(sinks.Select(static sink => sink.Registered));
             for (int i = sinks.Count - 1; i >= 0; i--)
             {
                 (sinks[i].Sink as IDisposable)?.Dispose();
@@ -83,7 +86,7 @@ internal sealed class Gems : Disposable
         {
             if (FindClash(services, registered) is { } clash)
             {
-                Log.Error(clash);
+                _log.Error(clash);
 
                 continue;
             }
@@ -144,7 +147,7 @@ internal sealed class Gems : Disposable
         ];
 
         // Each sink of the gems has the lines from before it was made.
-        Log.DropKeptLines();
+        _log.DropKeptLines();
 
         // Adds what gem makes to the services: each part, and its settings with their defaults and overrides.
         void Provide(LoadedGem gem)
@@ -202,7 +205,7 @@ internal sealed class Gems : Disposable
                 return;
 
             if (part is ILogSink sink)
-                sinks.Add((sink, Log.Register(sink)));
+                sinks.Add((sink, _log.Register(sink)));
             else
                 Track(() => (part as IDisposable)?.Dispose());
 
@@ -240,7 +243,7 @@ internal sealed class Gems : Disposable
                 return;
 
             string why = ex is InvalidOperationException ? ex.Message : ex.ToString();
-            Log.Error($"Gem {gem.Name} was not made: {why}");
+            _log.Error($"Gem {gem.Name} was not made: {why}");
             gem.HasFailed = true;
             gem.Components.Dispose();
         }
@@ -300,14 +303,14 @@ internal sealed class Gems : Disposable
             }
             catch (InvalidOperationException ex)
             {
-                Log.Error($"Gem {gem.Name} renders nothing: {ex.Message}");
+                _log.Error($"Gem {gem.Name} renders nothing: {ex.Message}");
             }
 
             _loaded.Add(gem);
 
             RegisteredGem registered = gem.Registered;
             string what = registered.Description.Length > 0 ? $": {registered.Description}" : string.Empty;
-            Log.Info($"Gem {gem.Name} {registered.Version.ToString(3)} by {registered.Author} started{what}");
+            _log.Info($"Gem {gem.Name} {registered.Version.ToString(3)} by {registered.Author} started{what}");
         }
     }
 
@@ -395,7 +398,7 @@ internal sealed class Gems : Disposable
             }
             catch (Exception ex)
             {
-                Log.Error($"Gem {gem.Name} failed in {hook} and stops running: {ex}");
+                _log.Error($"Gem {gem.Name} failed in {hook} and stops running: {ex}");
                 gem.HasFailed = true;
             }
 

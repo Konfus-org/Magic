@@ -111,7 +111,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         {
             string fault = $"The window gave no image to draw into: {result}.";
             if (IsNew(fault))
-                Log.Warn(fault);
+                ProcessLog.One.Warn(fault);
 
             return GpuTexture.None;
         }
@@ -152,7 +152,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
         string fault = $"The window did not take its image: {result}.";
         if (IsNew(fault))
-            Log.Warn(fault);
+            ProcessLog.One.Warn(fault);
     }
 
     /// <summary>
@@ -266,7 +266,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         {
             string fault = $"The window's surface did not give its present modes: {result}.";
             if (isNew(fault))
-                Log.Warn(fault);
+                ProcessLog.One.Warn(fault);
 
             modes = [];
         }
@@ -323,7 +323,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         string summary =
             $"Window images: {imageCount} of {width}x{height}, {presentMode} of {string.Join(", ", modes)}.";
         if (isNew(summary))
-            Log.Info(summary);
+            ProcessLog.One.Info(summary);
 
         GpuTexture[] targets = new GpuTexture[imageCount];
         VkSemaphore[] rendered = new VkSemaphore[imageCount];
@@ -375,7 +375,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         {
             string fault = $"The window's surface did not give its formats: {result}.";
             if (isNew(fault))
-                Log.Warn(fault);
+                ProcessLog.One.Warn(fault);
 
             formats = [];
         }
@@ -442,7 +442,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         if (made.Ok)
             (_swapchain, _targets, _rendered) = made.Value;
         else if (IsNew(made.Error))
-            Log.Error(made.Error);
+            ProcessLog.One.Error(made.Error);
 
         if (old.IsNotNull)
             _device.Api.vkDestroySwapchainKHR(old);

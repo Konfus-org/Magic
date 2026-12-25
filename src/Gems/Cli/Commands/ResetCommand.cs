@@ -38,9 +38,9 @@ internal static class ResetCommand
         {
             Result reset = one.Reset();
             if (reset.Ok)
-                Log.Info($"Reset {one.Key} to {ValueText.Format(json, one.Value ?? "null")}.");
+                ProcessLog.One.Info($"Reset {one.Key} to {ValueText.Format(json, one.Value ?? "null")}.");
             else
-                Log.Error($"{one.Key} was not reset: {reset.Error}");
+                ProcessLog.One.Error($"{one.Key} was not reset: {reset.Error}");
 
             return;
         }
@@ -49,12 +49,14 @@ internal static class ResetCommand
         SettingProperty[] found = [.. settings.All.Where(property => SettingPaths.IsIn(property.Category, named))];
         if (found.Length == 0)
         {
-            Log.Error($"{named} was not reset: no gem has that setting or category; query settings lists them.");
+            ProcessLog.One.Error(
+                $"{named} was not reset: no gem has that setting or category; query settings lists them."
+            );
 
             return;
         }
 
         int count = found.Count(property => property.Reset().Ok);
-        Log.Info($"Reset {count} of the {found.Length} settings of {named}.");
+        ProcessLog.One.Info($"Reset {count} of the {found.Length} settings of {named}.");
     }
 }

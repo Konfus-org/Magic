@@ -11,12 +11,19 @@ namespace Magic.Debugging;
 /// <summary>
 /// Ends the process at once, from any thread, leaving a crash file and the OS's crash report.
 /// </summary>
-public static class Assert
+/// <remarks>
+/// The host makes one for the process, because the process ends one time. A part takes it in its constructor.
+/// </remarks>
+public sealed class Assert
 {
     // The time at the start of the name of a crash file, so that the names sort by age.
     private const string TimeFormat = "yyyy-MM-dd_HH-mm-ss.fff";
 
-    private static int _crashing;
+    private readonly Log _log;
+
+    private int _crashing;
+
+    internal Assert(Log log) => _log = log;
 
     /// <summary>
     /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is false, a state that cannot be.
@@ -24,7 +31,7 @@ public static class Assert
     /// <remarks>
     /// It is active in each build. The message is the condition's source, then <paramref name="message"/>.
     /// </remarks>
-    public static void True(
+    public void True(
         [DoesNotReturnIf(false)] bool condition,
         string message = "",
         [CallerArgumentExpression(nameof(condition))] string expression = "",
@@ -40,7 +47,7 @@ public static class Assert
     /// <summary>
     /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is true, a state that cannot be.
     /// </summary>
-    public static void False(
+    public void False(
         [DoesNotReturnIf(true)] bool condition,
         string message = "",
         [CallerArgumentExpression(nameof(condition))] string expression = "",
@@ -69,7 +76,7 @@ public static class Assert
         Justification = "A crash prints straight to the terminal, past sinks that may be what failed, and can come "
             + "before any file system exists."
     )]
-    public static void Now(
+    public void Now(
         string message = "",
         [CallerMemberName] string member = "",
         [CallerFilePath] string file = "",
@@ -80,7 +87,7 @@ public static class Assert
         if (Interlocked.Exchange(ref _crashing, 1) == 1)
             Thread.Sleep(Timeout.Infinite);
 
-        Log.Critical(message, member, file, line);
+        _log.Critical(message, member, file, line);
 
         // Skips Now, so the stack starts where the crash was called.
         StringBuilder text = new();
@@ -97,7 +104,7 @@ public static class Assert
 
         text.Append("\nProcess: ").Append(Environment.ProcessId).Append('\n');
 
-        // Log.Critical has already written the message to the terminal.
+        // The log has already written the message to the terminal.
         string path = IFileSystem.Combine(
             Folders.Crashes,
             DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"

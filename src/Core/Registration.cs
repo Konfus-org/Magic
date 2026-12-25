@@ -63,10 +63,18 @@ internal static class Registration
         // The metrics and their log are the first parts that Core gives, so that the log listens before an importer or
         // the world loads.
         gem.Provides(static _ => new Metrics())
-            .Provides(static services => new MetricsLog(services.Get<Metrics>(), services.Get<TimeProvider>()))
+            .Provides(static services => new MetricsLog(
+                services.Get<Metrics>(),
+                services.Get<TimeProvider>(),
+                services.Get<Log>()
+            ))
             .Provides(static _ => new EventCoordinator())
-            .Provides(static _ => new Threads())
-            .Provides(static services => new BuildCache(services.Get<IFileSystem>(), services.Get<App>()))
+            .Provides(static services => new Threads(services.Get<Log>()))
+            .Provides(static services => new BuildCache(
+                services.Get<IFileSystem>(),
+                services.Get<App>(),
+                services.Get<Log>()
+            ))
             .Provides(static services => new Assets(
                 services.Get<IFileSystem>(),
                 services.Get<JsonDialect>(),
@@ -74,7 +82,8 @@ internal static class Registration
                 services.Get<BuildCache>(),
                 services.Get<EventCoordinator>(),
                 services.Get<Metrics>(),
-                services.Get<App>()
+                services.Get<App>(),
+                services.Get<Log>()
             ))
             .Provides(static _ => new HandleRecords())
             .Provides(static _ => new ComponentDefinitions())
@@ -99,20 +108,21 @@ internal static class Registration
                 services.Get<MaterialSets>(),
                 services.Get<ScriptValueSets>(),
                 services.Find<IEcs>(),
-                services.Find<ISaveSerializer>()
+                services.Find<ISaveSerializer>(),
+                services.Get<Log>()
             ))
-            .Provides(static _ => new RenderState())
-            .Provides(static services => new RenderGraph(services.Get<RenderState>()))
+            .Provides(static services => new RenderState(services.Get<Log>()))
+            .Provides(static services => new RenderGraph(services.Get<RenderState>(), services.Get<Log>()))
             .Provides(static services => new FrameHandoff(services.Get<Threads>()))
-            .Provides(static _ => new DebugViews())
+            .Provides(static services => new DebugViews(services.Get<Log>()))
             .Provides(static _ => new Scripts())
             .Provides(static _ => new CliCommands())
-            .Command(static services => StatsQuery.Create(services.Get<MetricsLog>()))
+            .Command(static services => StatsQuery.Create(services.Get<MetricsLog>(), services.Get<Log>()))
             .Command(static services =>
                 FlushCommand.Create(services.Get<RenderGraph>(), services.Get<World>(), services.Get<FrameHandoff>())
             )
             .Command(static services =>
-                WaitDrawnCommand.Create(services.Get<RenderGraph>(), services.Get<FrameHandoff>())
+                WaitDrawnCommand.Create(services.Get<RenderGraph>(), services.Get<FrameHandoff>(), services.Get<Log>())
             )
             .Component(Contracts.Default.Ambiance)
             .Component(Contracts.Default.Camera)
@@ -151,8 +161,8 @@ internal static class Registration
             .Asset<Texture>()
             .Settings(Contracts.Default.ViewSettings, "Rendering")
             .Settings(Contracts.Default.UpscalingSettings, "Rendering.Upscaling")
-            .Settings(Contracts.Default.OutputSettings, "Rendering.Output")
-            .Settings(Contracts.Default.TextureSettings, "Rendering.Textures")
+            .Settings(Contracts.Default.OutputSettings, "Rendering.Output", static log => new OutputSettings(log))
+            .Settings(Contracts.Default.TextureSettings, "Rendering.Textures", static log => new TextureSettings(log))
             .Settings(static services => services.Get<DebugViews>(), Contracts.Default.DebugViews, "DebugViews")
             .Settings(static services => services.Get<World>(), Contracts.Default.IWorldSettings, "World")
             .Update(RefuseScreenshots);
@@ -162,6 +172,7 @@ internal static class Registration
     private static FrameHook RefuseScreenshots(Services services)
     {
         EventCoordinator events = services.Get<EventCoordinator>();
+        Log log = services.Get<Log>();
 
         return (in frame) =>
         {
@@ -172,7 +183,7 @@ internal static class Registration
                     return;
 
                 const string Error = "this run has no GPU provider";
-                Log.Error($"The screenshot {asked.Path} could not be saved: {Error}.");
+                log.Error($"The screenshot {asked.Path} could not be saved: {Error}.");
                 events.Publish(new ScreenshotFailed(asked.Path, Error));
             }
         };
@@ -182,7 +193,7 @@ internal static class Registration
         gem.Provides(static services =>
             {
                 RenderGraph graph = services.Get<RenderGraph>();
-                Resources gpu = new(services.Get<IGraphicsApi>(), services.Get<Threads>(), graph);
+                Resources gpu = new(services.Get<IGraphicsApi>(), services.Get<Threads>(), graph, services.Get<Log>());
                 graph.Gpu = gpu;
 
                 return gpu;
@@ -190,21 +201,24 @@ internal static class Registration
             .Provides(static services => new GpuMeshes(
                 services.Get<Assets>(),
                 services.Get<Resources>(),
-                services.Find<IExtraGeometry>()
+                services.Find<IExtraGeometry>(),
+                services.Get<Log>()
             ))
             .Provides(static services => new GpuTextures(
                 services.Get<Assets>(),
                 services.Get<Resources>(),
-                services.Get<TextureSettings>()
+                services.Get<TextureSettings>(),
+                services.Get<Log>()
             ))
-            .Provides(static services => new GpuFailures(services.Get<Resources>()))
+            .Provides(static services => new GpuFailures(services.Get<Resources>(), services.Get<Log>()))
             .Provides(static services => new GpuMaterials(
                 services.Get<Assets>(),
                 services.Get<Resources>(),
                 services.Get<RenderGraph>(),
                 services.Get<IShaderCompiler>(),
                 services.Get<GpuTextures>(),
-                services.Get<GpuFailures>()
+                services.Get<GpuFailures>(),
+                services.Get<Log>()
             ))
             .Provides(static services => new Cover(
                 services.Get<World>(),
@@ -227,7 +241,8 @@ internal static class Registration
                 services.Get<GpuFailures>(),
                 services.Get<ViewSettings>(),
                 services.Get<UpscalingSettings>(),
-                services.Get<OutputSettings>()
+                services.Get<OutputSettings>(),
+                services.Get<Log>()
             ))
             // The world goes to the render thread after the late hooks of the gems, which are made before this one.
             .LateUpdate(static services => services.Get<Rendering>().Publish)

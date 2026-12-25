@@ -145,7 +145,7 @@ internal sealed unsafe class SdlWindow : Disposable
         // Typed characters come as text events only while text input is on: always, as a desktop has no on-screen
         // keyboard for it to bring up.
         if (!SDL_StartTextInput(Pointer))
-            Log.Warn($"Typed text is not read: {Sdl.Error}");
+            ProcessLog.One.Warn($"Typed text is not read: {Sdl.Error}");
 
         Clipboard = ReadClipboard();
     }
@@ -173,7 +173,9 @@ internal sealed unsafe class SdlWindow : Disposable
         uint display = index >= 0 && index < count ? displays[index] : SDL_GetPrimaryDisplay();
         SDL_free(displays);
         if (index < 0 || index >= count)
-            Log.Warn($"There is no display {index}: there are {count}, from 0. The window shows on the main one.");
+            ProcessLog.One.Warn(
+                $"There is no display {index}: there are {count}, from 0. The window shows on the main one."
+            );
 
         return display;
     }

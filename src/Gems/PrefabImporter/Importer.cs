@@ -131,7 +131,7 @@ internal sealed class Importer(Assets assets, JsonDialect json, ComponentDefinit
             if (read is { Ok: true, Value: IComponent made })
                 components.Add(made);
             else
-                Log.Error($"{file.Path}'s {name} goes without component {component}: {read.Error}");
+                ProcessLog.One.Error($"{file.Path}'s {name} goes without component {component}: {read.Error}");
         }
 
         // Its tags, as one component; an empty name or one past the capacity is left out.
@@ -143,7 +143,7 @@ internal sealed class Importer(Assets assets, JsonDialect json, ComponentDefinit
                 if (!string.IsNullOrEmpty(tag) && tags.Add(tagNames.Add(tag)))
                     continue;
 
-                Log.Warn(
+                ProcessLog.One.Warn(
                     $"{file.Path}'s {name} is tagged \"{tag}\", which is left out: a tag needs a name, and an entity "
                         + $"has at most {Tags.Capacity}."
                 );

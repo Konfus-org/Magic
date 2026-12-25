@@ -43,15 +43,18 @@ internal sealed class MetricsLog : Disposable
 
     private readonly TimeProvider _time;
 
+    private readonly Log _log;
+
     private readonly Sampler _loads;
 
     // Stops the log that runs, null when none does.
     private CancellationTokenSource? _stop;
 
-    internal MetricsLog(Metrics metrics, TimeProvider time)
+    internal MetricsLog(Metrics metrics, TimeProvider time, Log log)
     {
         _metrics = metrics;
         _time = time;
+        _log = log;
         _loads = Track(new Sampler(Load, metrics, time));
         Track(Stop);
     }
@@ -64,12 +67,13 @@ internal sealed class MetricsLog : Disposable
             return;
 
         _stop = new CancellationTokenSource();
-        LogAsync(_metrics, _time, category, TimeSpan.FromSeconds(everySec), _stop.Token).FireAndForget();
+        LogAsync(_metrics, _time, _log, category, TimeSpan.FromSeconds(everySec), _stop.Token).FireAndForget(_log);
 
         // Each tick logs what came since the last one, until the log is cancelled.
         static async Task LogAsync(
             Metrics metrics,
             TimeProvider time,
+            Log log,
             string category,
             TimeSpan every,
             CancellationToken cancel
@@ -80,7 +84,7 @@ internal sealed class MetricsLog : Disposable
             while (await timer.WaitForNextTickAsync(cancel).ConfigureAwait(false))
             {
                 (double seconds, List<string> lines) = sampler.Read(isCleared: true);
-                Log.Info(
+                log.Info(
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"Stats, {category}, over {seconds:0.#} s:\n{string.Join('\n', lines)}"

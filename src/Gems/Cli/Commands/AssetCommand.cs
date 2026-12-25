@@ -66,7 +66,7 @@ internal static class AssetCommand
         // that exists would take every value of it away.
         if (files.FileExists(file))
         {
-            Log.Error(
+            ProcessLog.One.Error(
                 $"{file} was not made: there is a file there already. Name another file, or set the values of the "
                     + "asset that stands there."
             );
@@ -77,7 +77,7 @@ internal static class AssetCommand
         Result<IndexedFile> standard = assets.FindDefaultOf(file);
         if (!standard.Ok)
         {
-            Log.Error($"{file} was not made: {standard.Error}");
+            ProcessLog.One.Error($"{file} was not made: {standard.Error}");
 
             return;
         }
@@ -90,7 +90,7 @@ internal static class AssetCommand
         // The .meta is written on the game thread, where the asset folders are read again.
         if (!written.Ok)
         {
-            Log.Error($"{file} was not made: {written.Error}");
+            ProcessLog.One.Error($"{file} was not made: {written.Error}");
 
             return;
         }
@@ -99,6 +99,6 @@ internal static class AssetCommand
         if (made.Ok)
             CommandLookups.PrintAsset(terminal, json, made.Value);
         else
-            Log.Error($"{file} was written, and it is no asset: {made.Error}");
+            ProcessLog.One.Error($"{file} was written, and it is no asset: {made.Error}");
     }
 }

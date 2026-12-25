@@ -42,9 +42,9 @@ internal static class CommandLookups
 
         Result written = files.Write(file, text);
         if (written.Ok)
-            Log.Info($"{what} {file}.");
+            ProcessLog.One.Info($"{what} {file}.");
         else
-            Log.Error($"{file} was not written: {written.Error}");
+            ProcessLog.One.Error($"{file} was not written: {written.Error}");
     }
 
     /// <summary>

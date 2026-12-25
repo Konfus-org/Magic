@@ -43,7 +43,7 @@ internal static class AssetQuery
     {
         if ((id ?? path) is not { } asked)
         {
-            Log.Error("No asset was printed: give an asset's path, or its id as --id 300124.");
+            ProcessLog.One.Error("No asset was printed: give an asset's path, or its id as --id 300124.");
 
             return null;
         }
@@ -52,7 +52,7 @@ internal static class AssetQuery
         if (found.Ok)
             return CommandLookups.DescribeAsset(found.Value);
 
-        Log.Error($"No asset was printed: {found.Error}");
+        ProcessLog.One.Error($"No asset was printed: {found.Error}");
 
         return null;
     }

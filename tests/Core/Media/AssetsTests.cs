@@ -11,6 +11,7 @@ using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 using Metrics = Magic.Debugging.Metrics;
+using ProcessLog = Magic.Debugging.ProcessLog;
 
 namespace Magic.Tests.Media;
 
@@ -510,7 +511,7 @@ public sealed class AssetsTests
         {
             _files = files;
             // The build cache keeps what a generator makes for one project.
-            _app = new App
+            _app = new App(ProcessLog.One)
             {
                 Project = new Project
                 {
@@ -529,10 +530,11 @@ public sealed class AssetsTests
                 files,
                 new JsonDialect(Registration.Core.Given.Contexts, Handles),
                 Handles,
-                new BuildCache(files, _app),
+                new BuildCache(files, _app, ProcessLog.One),
                 Events,
                 Metrics,
-                _app
+                _app,
+                ProcessLog.One
             );
             Track(Assets);
             Track(

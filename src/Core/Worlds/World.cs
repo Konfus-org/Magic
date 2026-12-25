@@ -55,6 +55,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private readonly Metrics _metrics;
 
+    private readonly Log _log;
+
     // Held while work on the world runs, so that the work runs in turn.
     private readonly SemaphoreSlim _turn;
 
@@ -85,7 +87,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         MaterialSets materialSets,
         ScriptValueSets scriptValueSets,
         IEcs? ecs,
-        ISaveSerializer? serializer
+        ISaveSerializer? serializer,
+        Log log
     )
     {
         _assets = assets;
@@ -93,6 +96,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         _threads = threads;
         _app = app;
         _metrics = metrics;
+        _log = log;
         MaterialSets = materialSets;
         ScriptValueSets = scriptValueSets;
         _ecs = ecs;
@@ -320,7 +324,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                     cancel
                 )
                 .ConfigureAwait(false);
-            Log.Info($"Put the world back: {entities.Length} entities in {domains.Length} domains.");
+            _log.Info($"Put the world back: {entities.Length} entities in {domains.Length} domains.");
 
             return Result.Success();
         }
@@ -437,7 +441,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 cancel
             )
             .ConfigureAwait(false);
-        Log.Info($"Opened {GetName(domain)}: {placed.Length} entities.");
+        _log.Info($"Opened {GetName(domain)}: {placed.Length} entities.");
         RecordLoad(openStart, "open_domain");
 
         return Result.Success();
@@ -559,7 +563,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
 
         if (changed is not null)
-            ReopenAsync(changed, _app.Lifetime).FireAndForget();
+            ReopenAsync(changed, _app.Lifetime).FireAndForget(_log);
 
         // A save that still writes on a worker reads the sets, so none is freed until it ends.
         if (_ecs is { } ecs && _saving.IsCompleted)
@@ -582,7 +586,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     internal void Start(Task<Result<byte[]>>? restorePoint, IProgress<LoadProgress>? progress, CancellationToken cancel)
     {
         Started = StartAsync(restorePoint, progress, cancel);
-        Started.FireAndForget();
+        Started.FireAndForget(_log);
     }
 
     /// <summary>
@@ -717,14 +721,14 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 return;
 
             if (saved.Ok)
-                Log.Error($"The world goes back to the entry point: its save does not open: {restored.Error}");
+                _log.Error($"The world goes back to the entry point: its save does not open: {restored.Error}");
             else
-                Log.Warn($"The world goes back to the entry point: it was not saved: {saved.Error}");
+                _log.Warn($"The world goes back to the entry point: it was not saved: {saved.Error}");
         }
 
         if (_ecs is null)
         {
-            Log.Warn($"No domain opens: {NoEcs}");
+            _log.Warn($"No domain opens: {NoEcs}");
 
             return;
         }
@@ -736,13 +740,13 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (opened.Ok)
             return;
 
-        Log.Error(opened.Error);
+        _log.Error(opened.Error);
         if (first == fallback)
             return;
 
         Result second = await OpenAsync(fallback, progress, cancel).ConfigureAwait(false);
         if (!second.Ok)
-            Log.Error($"The default domain does not open either: {second.Error}");
+            _log.Error($"The default domain does not open either: {second.Error}");
     }
 
     // Waits until no other work on the world runs. The caller then enters the game thread itself, as the await of
@@ -990,7 +994,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
         {
-            Log.Warn(
+            _log.Warn(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The gems did not settle in {SettleLimitSec} s and {SettleLimitFrames} frames, so the world shows as it is."
@@ -1002,14 +1006,14 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     // Shows a load and its first step on the loading screen, in the log and to what follows the load's progress.
     private void ShowLoading(string loading, string step, IProgress<LoadProgress>? progress)
     {
-        Log.Info(loading);
+        _log.Info(loading);
         _loading = new LoadingText(loading, string.Empty);
         ShowLoadingStep(step, progress);
     }
 
     private void ShowLoadingStep(string step, IProgress<LoadProgress>? progress)
     {
-        Log.Info(step);
+        _log.Info(step);
         if (_loading is not { } loading)
             return;
 
@@ -1035,7 +1039,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.Error(
+                _log.Error(
                     $"{GemName.Of(gem.GetType())} failed {doing} as the world changed, and it goes on without it: {ex}"
                 );
             }
@@ -1064,7 +1068,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (!read.Ok)
         {
             await _threads.Enter(EngineThread.Game);
-            Log.Error($"{GetName(domain)} is not opened again: {read.Error}");
+            _log.Error($"{GetName(domain)} is not opened again: {read.Error}");
 
             return;
         }
@@ -1101,7 +1105,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Ecs.DestroyMany(CollectionsMarshal.AsSpan(leaving));
         ImmutableArray<Entity> made = CreateEntities(kept);
         _read[domain] = read.Value;
-        Log.Info($"Opened {GetName(domain)} again: {made.Length} entities, with what changed in them kept.");
+        _log.Info($"Opened {GetName(domain)} again: {made.Length} entities, with what changed in them kept.");
 
         static void AddOwned(EcsChunk<Owner> chunk, AssetHandle<Domain> domain, List<Entity> owned)
         {
@@ -1124,7 +1128,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (read.Ok)
             return GetEntities(read.Value);
 
-        Log.Warn($"No loading screen is shown: {read.Error}");
+        _log.Warn($"No loading screen is shown: {read.Error}");
 
         return [];
     }
@@ -1164,7 +1168,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 if (prefabs[i] is { Ok: true, Value: { } prefab })
                     read.Add(new PlacedPrefab(places[i].Prefab, places[i].At, prefab));
                 else
-                    Log.Error($"{GetName(handle)} goes without a prefab: {prefabs[i].Error}");
+                    _log.Error($"{GetName(handle)} goes without a prefab: {prefabs[i].Error}");
             }
 
             return Result.Success(new DomainRead(handle, domain.Value, read.ToImmutable()));
@@ -1192,7 +1196,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     {
         if (!loaded.Ok)
         {
-            Log.Error($"The project's player is not spawned: {loaded.Error}");
+            _log.Error($"The project's player is not spawned: {loaded.Error}");
 
             return [];
         }
@@ -1205,7 +1209,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             .FirstOrDefault();
         if (spawn is not { } at)
         {
-            Log.Warn($"{GetName(domain)} has no entity tagged spawn, so the player is put at its origin.");
+            _log.Warn($"{GetName(domain)} has no entity tagged spawn, so the player is put at its origin.");
 
             return GetEntities(loaded.Value, new Transform());
         }

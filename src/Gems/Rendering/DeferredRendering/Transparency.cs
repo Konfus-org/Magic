@@ -264,7 +264,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex)
         {
             Volatile.Write(ref list.IsReading, true);
             graph.ReadBack(counters, DeferredStage.Lighting);
-            ReadCountsAsync(graph, counters, row.RowCapacity, view.Index, list).FireAndForget();
+            ReadCountsAsync(graph, counters, row.RowCapacity, view.Index, list).FireAndForget(ProcessLog.One);
         }
 
         return hasBatch ? gbuffer with { Layers = listConstants, LayerTiles = tileList } : gbuffer;
@@ -364,7 +364,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex)
             uint dropped = words[1];
             if (dropped != 0 && dropped != list.DroppedLogged)
             {
-                Log.Warn(
+                ProcessLog.One.Warn(
                     $"The transparency list of view {view} dropped {dropped} fragments in a frame: its pool of {capacity} rows was full. The most rows at one pixel were {words[2]}."
                 );
             }

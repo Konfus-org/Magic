@@ -50,13 +50,13 @@ internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>,
     /// <summary>
     /// Shows the warnings and the errors of the log in the terminal until it is disposed.
     /// </summary>
-    public Terminal(App app)
+    public Terminal(App app, Log log)
     {
         _app = app;
 
         // UTF-8 shows the stars, not question marks.
         Console.OutputEncoding = Encoding.UTF8;
-        Track(Log.Register(this));
+        Track(log.Register(this));
     }
 
     /// <summary>

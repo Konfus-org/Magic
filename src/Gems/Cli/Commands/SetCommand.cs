@@ -50,7 +50,7 @@ internal sealed class SetCommand(
         foreach (AssetChanged asset in frame.Events.Get<AssetChanged>())
         {
             if (_changed.ContainsKey(asset.Id))
-                DropReplacedAsync(asset.Id).FireAndForget();
+                DropReplacedAsync(asset.Id).FireAndForget(ProcessLog.One);
         }
     }
 
@@ -91,9 +91,9 @@ internal sealed class SetCommand(
         {
             Result set = SettingPaths.Write(json, found.Property, found.Members, values);
             if (set.Ok)
-                Log.Info($"Set {what} to {string.Join(' ', values)}.");
+                ProcessLog.One.Info($"Set {what} to {string.Join(' ', values)}.");
             else
-                Log.Error($"{what} was not set: {set.Error}");
+                ProcessLog.One.Error($"{what} was not set: {set.Error}");
 
             return;
         }
@@ -102,7 +102,7 @@ internal sealed class SetCommand(
         Result<int> written = EntityPaths.Write(world, json, what, values);
         if (written.Ok)
         {
-            Log.Info(
+            ProcessLog.One.Info(
                 $"Set {what} to {string.Join(' ', values)} on {written.Value} {(written.Value == 1 ? "entity" : "entities")}."
             );
 
@@ -117,7 +117,7 @@ internal sealed class SetCommand(
             return;
         }
 
-        Log.Error($"{what} was not set: {written.Error}");
+        ProcessLog.One.Error($"{what} was not set: {written.Error}");
     }
 
     // Loads the asset, then writes the values into it on the game thread, where an asset is changed.
@@ -132,7 +132,7 @@ internal sealed class SetCommand(
         string path = $"{asset.Asset.Path}.{string.Join('.', asset.Members)}";
         if (!named.Ok || !loaded.Ok)
         {
-            Log.Error($"{path} was not set: {named.Error}");
+            ProcessLog.One.Error($"{path} was not set: {named.Error}");
 
             return;
         }
@@ -140,13 +140,13 @@ internal sealed class SetCommand(
         Result written = EntityPaths.WriteMembers(json, loaded.Value, loaded.Value.GetType(), asset.Members, values);
         if (!written.Ok)
         {
-            Log.Error($"{path} was not set: {written.Error}");
+            ProcessLog.One.Error($"{path} was not set: {written.Error}");
 
             return;
         }
 
         _changed[asset.Asset.Id] = loaded.Value;
-        Log.Info($"Set {path} to {string.Join(' ', values)}.");
+        ProcessLog.One.Info($"Set {path} to {string.Join(' ', values)}.");
     }
 
     // Fails when members name a param that the shader of the material does not have, which nothing would read. A run

@@ -31,7 +31,7 @@ internal enum FailureKind : byte
 /// An instance names its row, and row 0 is no failure. A row is made the first time that its failure is asked for, and
 /// the log gets one error for it then. Render thread.
 /// </remarks>
-internal sealed class GpuFailures(Resources gpu)
+internal sealed class GpuFailures(Resources gpu, Log log)
 {
     // The bytes of a row, GpuFailureBytes in the shader.
     private const int RowBytes = 64;
@@ -70,7 +70,7 @@ internal sealed class GpuFailures(Resources gpu)
         index = (uint)(_rows.Count / RowBytes);
         _indices[(kind, what)] = index;
         string text = $"{_kinds[(int)kind]} failed: {what}";
-        Log.Error($"{text}. {why}");
+        log.Error($"{text}. {why}");
         Span<byte> row = stackalloc byte[RowBytes];
         row.Clear();
         _ = Ascii.FromUtf16(text, row.Slice(4, TextBytes), out int length);

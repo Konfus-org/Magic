@@ -21,28 +21,35 @@ internal static class Config
     /// <summary>
     /// Applies <paramref name="commandLine"/> to the process, or returns why it does not apply.
     /// </summary>
-    public static Result Read(string[] commandLine, App app, Settings settings, IFileSystem files, JsonDialect json)
+    public static Result Read(
+        string[] commandLine,
+        App app,
+        Settings settings,
+        IFileSystem files,
+        JsonDialect json,
+        Log log
+    )
     {
         Argument<string> path = new("project") { Description = "The .magic file to run" };
         Command open = new("open", "Opens the project at the given path and runs it") { path };
-        open.SetAction(parsed => OpenProject(app, files, json, parsed.GetRequiredValue(path)));
+        open.SetAction(parsed => OpenProject(app, files, json, parsed.GetRequiredValue(path), log));
 
         RootCommand root = new("Magic CLI.\nAllows interaction with the Magic game engine from the command line.")
         {
-            Subcommands = { open, NewCommand.Create() },
+            Subcommands = { open, NewCommand.Create(log) },
             Options =
             {
                 Create<bool>("--headless", "Run without a GUI (headless mode)", value => app.IsHeadless = value),
                 Create<Log.Level>(
                     "--verbosity",
                     "The lowest level that the log prints: verbose, info, warn, error or critical",
-                    value => Log.MinLevel = value,
+                    value => log.MinLevel = value,
                     "-v"
                 ),
                 Create<bool>(
                     "--fail-on-error",
                     "Exit with code 2 as soon as an error is logged",
-                    value => Log.IsErrorFatal = value
+                    value => log.IsErrorFatal = value
                 ),
                 Create<string>(
                     "--name",
@@ -57,7 +64,7 @@ internal static class Config
                 Create<string[]>(
                     "--configure",
                     "Set settings as their gems are made, as --configure Window.Mode=windowed Rendering.Resolution=\"1280 720\"",
-                    pairs => Configure(settings, pairs)
+                    pairs => Configure(settings, pairs, log)
                 ),
             },
         };
@@ -95,16 +102,16 @@ internal static class Config
         return option;
     }
 
-    private static void OpenProject(App app, IFileSystem files, JsonDialect json, string path)
+    private static void OpenProject(App app, IFileSystem files, JsonDialect json, string path, Log log)
     {
         Result<Project> read = Project.Read(files, json, path);
         if (read.Ok)
             app.Project = read.Value;
         else
-            Log.Error($"The project {path} did not open: {read.Error}");
+            log.Error($"The project {path} did not open: {read.Error}");
     }
 
-    private static void Configure(Settings settings, string[] pairs)
+    private static void Configure(Settings settings, string[] pairs, Log log)
     {
         foreach (string pair in pairs)
         {
@@ -112,7 +119,7 @@ internal static class Config
             if (keyAndValue.Length == 2)
                 settings.Configure(keyAndValue[0], keyAndValue[1]);
             else
-                Log.Error($"--configure {pair} was not set: it is no Key=value.");
+                log.Error($"--configure {pair} was not set: it is no Key=value.");
         }
     }
 

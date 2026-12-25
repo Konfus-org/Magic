@@ -62,7 +62,7 @@ internal static class SpawnCommand
         AssetHandle<Prefab> found = CommandLookups.FindAsset<Prefab>(assets, name);
         if (found == AssetHandle<Prefab>.None)
         {
-            Log.Error($"There is no prefab at or named {name}.");
+            ProcessLog.One.Error($"There is no prefab at or named {name}.");
 
             return;
         }
@@ -76,7 +76,7 @@ internal static class SpawnCommand
             where.Length == 0 ? Result.Success(ahead) : CommandLookups.ParsePosition(where, NumberStyles.Float);
         if (!position.Ok)
         {
-            Log.Error($"spawn {name}: {position.Error}");
+            ProcessLog.One.Error($"spawn {name}: {position.Error}");
 
             return;
         }
@@ -87,7 +87,7 @@ internal static class SpawnCommand
             .ConfigureAwait(false);
         if (!spawned.Ok)
         {
-            Log.Error($"{name} was not spawned: {spawned.Error}");
+            ProcessLog.One.Error($"{name} was not spawned: {spawned.Error}");
 
             return;
         }

@@ -87,7 +87,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
             if (!domain.Chunks.TryGetValue(key.Prefab, out Chunk chunk))
             {
-                Log.Error(
+                ProcessLog.One.Error(
                     $"A terrain entity of {_assets.GetPath(key.Prefab)} is in no chunk of its domain, so it draws "
                         + "no terrain."
                 );
@@ -98,7 +98,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
             int span = key.Terrain.Chunks;
             if (span < 1 || chunk.X % span != 0 || chunk.Y != 0 || chunk.Z % span != 0)
             {
-                Log.Error(
+                ProcessLog.One.Error(
                     $"A terrain entity of {_assets.GetPath(key.Prefab)} spans {span} chunks: that must be 1 or more, "
                         + "and the entity must be in a chunk at height 0 whose x and z are multiples of it. It draws "
                         + "no terrain."
@@ -112,7 +112,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
             AssetHandle<Model> full = _assets.GetGenerated<Model, Model>(key.Terrain.Source, Sections.TerrainTag, name);
             if (full == AssetHandle<Model>.None)
             {
-                Log.Error(
+                ProcessLog.One.Error(
                     $"The source of a terrain entity of {_assets.GetPath(key.Prefab)}, "
                         + $"{_assets.GetPath(key.Terrain.Source)}, has no tag {Sections.TerrainTag} in its .meta, so it "
                         + "draws no terrain."
@@ -137,7 +137,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         foreach (Result<Model> loaded in loads)
         {
             if (!loaded.Ok && !stop.IsCancellationRequested)
-                Log.Error($"A terrain model did not load: {loaded.Error}");
+                ProcessLog.One.Error($"A terrain model did not load: {loaded.Error}");
         }
     }
 

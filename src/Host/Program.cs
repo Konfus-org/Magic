@@ -11,25 +11,28 @@ internal static class Program
 {
     private static int Main(string[] commandLine)
     {
-        // An exception nothing caught, on any thread, crashes, leaving a crash file.
+        // The log and the crash are first, so that each fault from here on is told. An exception nothing caught, on any
+        // thread, crashes, leaving a crash file.
+        Log log = ProcessLog.One;
+        Assert assert = new(log);
         AppDomain.CurrentDomain.UnhandledException += (_, crash) =>
-            Assert.Now($"Unhandled exception: {crash.ExceptionObject}");
+            assert.Now($"Unhandled exception: {crash.ExceptionObject}");
 
-        // What outlasts a run: the app, which the command line and the commands set, the settings, the native libraries,
-        // and the world as the last run saved it.
-        using App app = new();
-        using Terminal terminal = new(app);
-        Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
+        // What outlasts a run too: the app, which the command line and the commands set, the settings, the native
+        // libraries, and the world as the last run saved it.
+        using App app = new(log);
+        using Terminal terminal = new(app, log);
+        log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         FileSystem files = new();
         NativeLibraries natives = new();
 
         // With no run, no gem gives its types yet: Core's are enough for the project file and the file of the settings.
         JsonDialect json = JsonDialect.CreateCore();
-        Settings settings = new(app, files, json);
-        Result read = Config.Read(commandLine, app, settings, files, json);
+        Settings settings = new(app, files, json, log);
+        Result read = Config.Read(commandLine, app, settings, files, json, log);
         if (!read.Ok)
         {
-            Log.Critical($"Couldn't run the command line: {read.Error}");
+            log.Critical($"Couldn't run the command line: {read.Error}");
 
             return 1;
         }
@@ -39,26 +42,26 @@ internal static class Program
         Task<Result<byte[]>>? worldRestorePoint = null;
         while (true)
         {
-            if (GetExitCode(app) is { } code)
+            if (GetExitCode(app, log) is { } code)
                 return code;
 
-            Run.Play(app, settings, files, natives, terminal, ref worldRestorePoint);
+            Run.Play(app, settings, files, natives, terminal, log, assert, ref worldRestorePoint);
         }
     }
 
     // The exit code of the process, or null while the app has a project to run. With no project, a job such as new is
     // done, or the project did not open.
-    private static int? GetExitCode(App app)
+    private static int? GetExitCode(App app, Log log)
     {
-        if (Log.HasFatalError)
+        if (log.HasFatalError)
         {
-            Log.Critical($"Exiting with code 2 due to logged errors. Error count: {Log.ErrorCount}");
+            log.Critical($"Exiting with code 2 due to logged errors. Error count: {log.ErrorCount}");
 
             return 2;
         }
 
         if (app.Project is null)
-            return Log.ErrorCount == 0 ? 0 : 1;
+            return log.ErrorCount == 0 ? 0 : 1;
 
         return app.IsExiting ? 0 : null;
     }

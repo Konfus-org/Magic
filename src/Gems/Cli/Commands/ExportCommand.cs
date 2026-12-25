@@ -70,7 +70,7 @@ internal static class ExportCommand
         Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
         if (!found.Ok)
         {
-            Log.Error($"{asked} was not exported: {found.Error}");
+            ProcessLog.One.Error($"{asked} was not exported: {found.Error}");
 
             return;
         }
@@ -80,8 +80,8 @@ internal static class ExportCommand
             .ExportAsync(found.Value.Id, into, includesDefaults, progress, app.Lifetime)
             .ConfigureAwait(false);
         if (written.Ok)
-            Log.Info($"Exported {found.Value.Path} to {into}.");
+            ProcessLog.One.Info($"Exported {found.Value.Path} to {into}.");
         else
-            Log.Error($"{asked} was not exported: {written.Error}");
+            ProcessLog.One.Error($"{asked} was not exported: {written.Error}");
     }
 }

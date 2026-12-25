@@ -23,8 +23,8 @@ public static class Registration
             _ => new JsonObject
             {
                 ["path"] = log.Path,
-                ["warnings"] = Log.WarningCount,
-                ["errors"] = Log.ErrorCount,
+                ["warnings"] = ProcessLog.One.WarningCount,
+                ["errors"] = ProcessLog.One.ErrorCount,
             }
         );
 }

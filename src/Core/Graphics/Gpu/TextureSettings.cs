@@ -8,6 +8,10 @@ namespace Magic.Graphics.Gpu;
 /// </summary>
 public sealed class TextureSettings
 {
+    private readonly Log _log;
+
+    internal TextureSettings(Log log) => _log = log;
+
     /// <summary>
     /// How each texture is sampled: as its asset says, in hard texels, or smooth.
     /// </summary>
@@ -28,7 +32,7 @@ public sealed class TextureSettings
         {
             field = Math.Clamp(value, 1, 16);
             if (field != value)
-                Log.Warn($"Rendering.Textures.Anisotropy is 1 to 16, so {value} becomes {field}.");
+                _log.Warn($"Rendering.Textures.Anisotropy is 1 to 16, so {value} becomes {field}.");
         }
     } = 16;
 }

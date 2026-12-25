@@ -186,7 +186,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
 
             // A model's meshes come into the world together, its first mesh first.
             if (mesh.Version != 0 && mesh.Index == 0)
-                LoadAsync(mesh.Model, index, mesh.Version).FireAndForget();
+                LoadAsync(mesh.Model, index, mesh.Version).FireAndForget(ProcessLog.One);
 
             _versions[index] = mesh.Version;
         }
@@ -224,7 +224,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
             if (!next.Levels.Ok)
             {
                 string name = _assets.GetPath(next.Model) ?? $"model {next.Model.Id}";
-                Log.Warn(
+                ProcessLog.One.Warn(
                     $"The levels of detail of {name} were not made, so it draws at full detail: {next.Levels.Error}"
                 );
 

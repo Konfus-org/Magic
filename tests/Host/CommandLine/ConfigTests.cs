@@ -4,6 +4,7 @@ using Magic.Projects;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Host.Tests.CommandLine;
 
@@ -84,5 +85,12 @@ public sealed class ConfigTests
     }
 
     private static Result Read(TestRun run, params string[] commandLine) =>
-        Config.Read(commandLine, run.Get<App>(), run.Get<Settings>(), run.Files, run.Get<JsonDialect>());
+        Config.Read(
+            commandLine,
+            run.Get<App>(),
+            run.Get<Settings>(),
+            run.Files,
+            run.Get<JsonDialect>(),
+            run.Get<Log>()
+        );
 }

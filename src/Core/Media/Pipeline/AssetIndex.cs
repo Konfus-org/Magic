@@ -21,7 +21,15 @@ namespace Magic.Media.Pipeline;
 /// </remarks>
 internal sealed record AssetIndex
 {
-    public static AssetIndex Empty { get; } = Create([], string.Empty);
+    public static AssetIndex Empty { get; } =
+        new()
+        {
+            Directories = [],
+            ById = [],
+            ByPath = [],
+            ByFolder = [],
+            Defaults = [],
+        };
 
     /// <summary>
     /// The folders assets are found under, with their roots and files, in order, the first winning a path two of them
@@ -63,7 +71,7 @@ internal sealed record AssetIndex
     /// already is an error and gives no asset, unless it is at the same path in a later directory, which the first
     /// overrides.
     /// </remarks>
-    public static AssetIndex Create(ImmutableArray<AssetDirectory> directories, string builtIn)
+    public static AssetIndex Create(ImmutableArray<AssetDirectory> directories, string builtIn, Log log)
     {
         Dictionary<ulong, IndexedFile> byId = [];
         Dictionary<string, IndexedFile> byPath = [with(StringComparer.OrdinalIgnoreCase)];
@@ -101,7 +109,7 @@ internal sealed record AssetIndex
             {
                 if (!string.Equals(other.Path, path, StringComparison.OrdinalIgnoreCase))
                 {
-                    Log.Error(
+                    log.Error(
                         $"{path} has the id {indexed.Id}, which {other.Path} has already; it is not an asset until "
                             + "one of them has another."
                     );
