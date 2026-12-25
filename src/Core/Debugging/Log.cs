@@ -34,12 +34,12 @@ public static class Log
     /// <summary>
     /// The lowest level that the log writes. A lower line is dropped, but a warning or an error is still counted.
     /// </summary>
-    public static Level MinLevel { get; set; } = Level.Info;
+    public static Level MinLevel { get; internal set; } = Level.Info;
 
     /// <summary>
     /// Whether the process exits with code 2 once an error is logged, as <c>--fail-on-error</c> asks.
     /// </summary>
-    public static bool IsErrorFatal { get; set; }
+    public static bool IsErrorFatal { get; internal set; }
 
     /// <summary>
     /// How many errors were logged, at any level of <see cref="MinLevel"/>.

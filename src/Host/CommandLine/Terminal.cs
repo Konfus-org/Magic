@@ -18,7 +18,7 @@ namespace Magic.CommandLine;
     "RS0030:Do not use banned APIs",
     Justification = "The one place that writes to the console and reads from it."
 )]
-internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink
+internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink, IDisposable
 {
     private const string Prompt = "(∩^o^)⊃━☆ ";
 
@@ -35,25 +35,35 @@ internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink
     private readonly StringBuilder _typing = new();
 
     // The lines for the CLI, and the owner's messages. The reader of the standard input gives its lines to the one
-    // that IsOwned picks.
+    // that the owner picks.
     private readonly Channel<string> _lines = Channel.CreateUnbounded<string>(new() { SingleReader = true });
 
     private readonly Channel<string> _ownerMessages = Channel.CreateUnbounded<string>(
         new() { SingleReader = true, SingleWriter = true }
     );
 
+    private readonly App _app;
+
+    private readonly Subscription _log;
+
     private int _isReading;
+
+    /// <summary>
+    /// Shows the warnings and the errors of the log in the terminal until it is disposed.
+    /// </summary>
+    public Terminal(App app)
+    {
+        _app = app;
+
+        // UTF-8 shows the stars, not question marks.
+        Console.OutputEncoding = Encoding.UTF8;
+        _log = Log.Register(this);
+    }
 
     /// <summary>
     /// Draws a command's progress as a bar of stars on the status line, each report over the last.
     /// </summary>
     public IProgress<LoadProgress> Progress => this;
-
-    /// <summary>
-    /// Whether an owner holds the standard input and output (<see cref="App.Owner"/>). The terminal then reads no lines
-    /// and writes the results to standard error.
-    /// </summary>
-    public bool IsOwned { get; set; }
 
     /// <summary>
     /// The lines for the CLI: those that a person typed or that were piped in, and those that <see cref="Enter"/>
@@ -82,16 +92,7 @@ internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink
         }
     }
 
-    /// <summary>
-    /// Shows the warnings and the errors of the log in the terminal until the subscription is disposed.
-    /// </summary>
-    public Subscription Start()
-    {
-        // UTF-8 shows the stars, not question marks.
-        Console.OutputEncoding = Encoding.UTF8;
-
-        return Log.Register(this);
-    }
+    public void Dispose() => _log.Dispose();
 
     /// <summary>
     /// Writes <paramref name="line"/>, a command's result, to standard output, over any bar or prompt.
@@ -101,7 +102,8 @@ internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink
     /// </remarks>
     public void WriteResult(string line)
     {
-        if (IsOwned)
+        // An owner holds the standard output, so the results go to standard error.
+        if (_app.Owner is not null)
         {
             Console.Error.WriteLine(line);
 
@@ -151,7 +153,7 @@ internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink
                 Console.Error.Write($"{ClearLine}Welcome to the magic CLI, type 'help' for commands.\n{Prompt}");
         }
 
-        ChannelWriter<string> lines = IsOwned ? _ownerMessages.Writer : _lines.Writer;
+        ChannelWriter<string> lines = _app.Owner is not null ? _ownerMessages.Writer : _lines.Writer;
         Thread reader = new(() => ReadTyped(lines)) { IsBackground = true, Name = "CLI Reader" };
         reader.Start();
     }

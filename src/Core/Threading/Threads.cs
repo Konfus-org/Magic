@@ -64,29 +64,20 @@ public sealed class Threads
     // Runs the work on the thread in a pump that starts after this call.
     internal void PostNext(EngineThread thread, Action work) => _next[(int)thread].Enqueue(work);
 
-    // Makes a new thread that pumps, then runs the frame, again and again until the subscription ends.
-    internal Subscription Start(EngineThread thread, Action frame)
+    // Makes a new thread that runs the loop. The loop pumps and runs its frames for as long as IsRunning holds: the end
+    // of the subscription takes that away.
+    internal Subscription Start(EngineThread thread, Action loop)
     {
-        // The thread's loop, for as long as it is still the one running `thread`: the end of the subscription takes
-        // that away.
-        Thread made = new(() =>
-        {
-            while (Volatile.Read(ref _running[(int)thread]) == Thread.CurrentThread)
-            {
-                Pump(thread);
-                frame();
-            }
-        })
-        {
-            Name = thread.ToString(),
-            IsBackground = true,
-        };
+        Thread made = new(() => loop()) { Name = thread.ToString(), IsBackground = true };
         Volatile.Write(ref _threadIds[(int)thread], made.ManagedThreadId);
         Volatile.Write(ref _running[(int)thread], made);
         made.Start();
 
         return new Subscription(() => Stop(thread));
     }
+
+    // Whether the calling thread is still the one that Start made for the thread.
+    internal bool IsRunning(EngineThread thread) => Volatile.Read(ref _running[(int)thread]) == Thread.CurrentThread;
 
     // Call it on that thread. Work that throws is logged, and the rest still runs.
     [SuppressMessage(
