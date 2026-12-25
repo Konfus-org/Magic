@@ -60,7 +60,7 @@ internal static class Registration
         );
 
     public static void Register(GemDescription gem) =>
-        // The metrics log comes first, as it listens to the loads from its start.
+        // The metrics log is the first part that Core gives, so that it listens before an importer or the world loads.
         gem.Provides(static services => new MetricsLog(services.Get<TimeProvider>()))
             .Provides(static _ => new EventCoordinator())
             .Provides(static _ => new Threads())
