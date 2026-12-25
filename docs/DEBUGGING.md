@@ -208,4 +208,4 @@ of a gem with the gem. Time is in seconds, and memory is in bytes.
 - For a number that the OS keeps for the whole process, use an observable gauge.
 - Core times the hooks of each gem and its own steps. A gem needs nothing more to show its CPU time.
 
-`query stats [category] --every <seconds>` logs the instruments as text.
+`query stats [category] --every <seconds>` logs the instruments as text, until the run ends.

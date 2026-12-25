@@ -60,7 +60,9 @@ internal static class Registration
         );
 
     public static void Register(GemDescription gem) =>
-        gem.Provides(static _ => new EventCoordinator())
+        // The metrics log comes first, as it listens to the loads from its start.
+        gem.Provides(static services => new MetricsLog(services.Get<TimeProvider>()))
+            .Provides(static _ => new EventCoordinator())
             .Provides(static _ => new Threads())
             .Provides(static services => new BuildCache(services.Get<IFileSystem>(), services.Get<App>()))
             .Provides(static services => new Assets(
@@ -97,7 +99,7 @@ internal static class Registration
             .Provides(static _ => new DebugViews())
             .Provides(static _ => new Scripts())
             .Provides(static _ => new CliCommands())
-            .Command(static services => StatsQuery.Create(services.Get<TimeProvider>()))
+            .Command(static services => StatsQuery.Create(services.Get<MetricsLog>()))
             .Command(static services =>
                 FlushCommand.Create(services.Get<RenderGraph>(), services.Get<World>(), services.Get<FrameHandoff>())
             )

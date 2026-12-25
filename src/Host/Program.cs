@@ -14,8 +14,6 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, crash) =>
             Assert.Now($"Unhandled exception: {crash.ExceptionObject}");
 
-        using IDisposable loadRecording = MetricsLog.RecordLoads();
-
         // What outlasts a run: the app, which the command line and the commands set, the settings, and the world as the
         // last run saved it.
         using App app = new();
