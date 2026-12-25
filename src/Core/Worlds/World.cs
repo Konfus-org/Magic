@@ -1093,14 +1093,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
     }
 
-    // The entities of the loading screen of the project, or else of the engine.
+    // The entities of the loading screen of the project.
     private async Task<ImmutableArray<ImmutableArray<IComponent>>> ReadLoadingScreenAsync()
     {
-        AssetHandle<Domain> project = _app.Project?.LoadingScreen ?? AssetHandle<Domain>.None;
-        AssetHandle<Domain> screen =
-            project == AssetHandle<Domain>.None
-                ? _assets.Find<Domain>("Magic/Domains/Loading/Loading.domain")
-                : project;
+        AssetHandle<Domain> screen = _app.Project?.LoadingScreen ?? AssetHandle<Domain>.None;
         if (screen == AssetHandle<Domain>.None)
             return [];
 
