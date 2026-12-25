@@ -36,6 +36,8 @@ internal sealed class VulkanShaders : Disposable
 
     private readonly Threads _threads;
 
+    private readonly Log _log;
+
     private readonly Dictionary<ShaderEntry, VulkanShader> _shaders = [];
 
     // By shaders and target formats, one byte for each colour target. None for a pipeline that did not build.
@@ -55,7 +57,8 @@ internal sealed class VulkanShaders : Disposable
         VulkanPipelines pipelines,
         VulkanTextures textures,
         VulkanFrames frames,
-        Threads threads
+        Threads threads,
+        Log log
     )
     {
         _compiler = compiler;
@@ -63,6 +66,7 @@ internal sealed class VulkanShaders : Disposable
         _textures = textures;
         _frames = frames;
         _threads = threads;
+        _log = log;
 
         // Tracked items run last first: the cancel, the wait for the builds that it did not stop, then the dispose.
         Track(_stopping);
@@ -120,15 +124,14 @@ internal sealed class VulkanShaders : Disposable
             // A shader of the pipeline compiled again: the pipeline is built again, and the old one draws meanwhile.
             kept.IsStale = false;
             BuildDrawAsync((shaders, colors, depth), vertex, pixel, GetFormats(targets), depth, true)
-                .FireAndForget(ProcessLog.One);
+                .FireAndForget(_log);
 
             return kept.Pipeline;
         }
 
         GetOrStart(shaders.Pixel).BuildingPipelines++;
         _drawPipelines[(shaders, colors, depth)] = new Asked(null, _frameTimestamp, false);
-        BuildDrawAsync((shaders, colors, depth), vertex, pixel, GetFormats(targets), depth, false)
-            .FireAndForget(ProcessLog.One);
+        BuildDrawAsync((shaders, colors, depth), vertex, pixel, GetFormats(targets), depth, false).FireAndForget(_log);
 
         return null;
     }
@@ -151,7 +154,7 @@ internal sealed class VulkanShaders : Disposable
             if (shader.State == GpuState.Ready)
                 shader.State = GpuState.Reloading;
 
-            CompileAsync(entry, shader).FireAndForget(ProcessLog.One);
+            CompileAsync(entry, shader).FireAndForget(_log);
         }
     }
 
@@ -181,7 +184,7 @@ internal sealed class VulkanShaders : Disposable
         }
 
         if (destroyed > 0)
-            ProcessLog.One.Info($"Destroyed {destroyed} pipelines unasked for {UnusedSec} s; {_pipelines.Count} live.");
+            _log.Info($"Destroyed {destroyed} pipelines unasked for {UnusedSec} s; {_pipelines.Count} live.");
     }
 
     // Builds a draw pipeline on a worker, and keeps it on the render thread. A rebuild leaves the pipeline before it in
@@ -231,7 +234,7 @@ internal sealed class VulkanShaders : Disposable
 
         if (!made.Ok && isRebuild)
         {
-            ProcessLog.One.Error(
+            _log.Error(
                 $"The pipeline of {key.Shaders.Pixel.Name} did not build again, so the one before stays in use: {made.Error}"
             );
 
@@ -241,7 +244,7 @@ internal sealed class VulkanShaders : Disposable
         // A gem asks its shaders' state, not its pipeline's: the pixel shader is failed, so the gem tells the graph.
         if (!made.Ok)
         {
-            ProcessLog.One.Error($"The passes that draw with {key.Shaders.Pixel.Name} are left out: {made.Error}");
+            _log.Error($"The passes that draw with {key.Shaders.Pixel.Name} are left out: {made.Error}");
             pixelShader.State = GpuState.Failed;
         }
 
@@ -291,7 +294,7 @@ internal sealed class VulkanShaders : Disposable
 
         shader = new VulkanShader();
         _shaders.Add(entry, shader);
-        CompileAsync(entry, shader).FireAndForget(ProcessLog.One);
+        CompileAsync(entry, shader).FireAndForget(_log);
 
         return shader;
     }
@@ -325,9 +328,7 @@ internal sealed class VulkanShaders : Disposable
         Result built = compiled.Ok ? Build(entry, compiled.Value, shader) : Result.Failure(compiled.Error);
         if (!built.Ok && isAgain)
         {
-            ProcessLog.One.Error(
-                $"{entry.Name} did not compile again, so what compiled before stays in use: {built.Error}"
-            );
+            _log.Error($"{entry.Name} did not compile again, so what compiled before stays in use: {built.Error}");
             shader.State = GpuState.Ready;
 
             return;
@@ -335,7 +336,7 @@ internal sealed class VulkanShaders : Disposable
 
         if (!built.Ok)
         {
-            ProcessLog.One.Error($"The passes that run {entry.Name} are left out: {built.Error}");
+            _log.Error($"The passes that run {entry.Name} are left out: {built.Error}");
             shader.State = GpuState.Failed;
 
             return;

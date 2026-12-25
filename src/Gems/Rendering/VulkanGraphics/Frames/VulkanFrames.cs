@@ -24,6 +24,8 @@ internal sealed unsafe class VulkanFrames : Disposable
 
     private readonly VulkanReadbacks _readbacks;
 
+    private readonly Log _log;
+
     private readonly VulkanFrame[] _frames = new VulkanFrame[InFlight];
 
     private int _current;
@@ -38,11 +40,12 @@ internal sealed unsafe class VulkanFrames : Disposable
     // The result of the last submit of a frame: a refusal is logged when it differs from the one before.
     private VkResult _lastSubmit = VkResult.Success;
 
-    public VulkanFrames(VulkanDevice device, VulkanResources resources, VulkanReadbacks readbacks, Meter meter)
+    public VulkanFrames(VulkanDevice device, VulkanResources resources, VulkanReadbacks readbacks, Meter meter, Log log)
     {
         _device = device;
         _resources = resources;
         _readbacks = readbacks;
+        _log = log;
         Histogram<double> passDuration = meter.CreateHistogram<double>(
             "magic.gems.vulkan_graphics.gpu.pass.duration",
             "s",
@@ -55,7 +58,7 @@ internal sealed unsafe class VulkanFrames : Disposable
         );
         for (int i = 0; i < InFlight; i++)
         {
-            _frames[i] = new VulkanFrame(device, resources.Buffers, i, frameDuration, passDuration);
+            _frames[i] = new VulkanFrame(device, resources.Buffers, i, frameDuration, passDuration, log);
         }
     }
 
@@ -76,7 +79,7 @@ internal sealed unsafe class VulkanFrames : Disposable
         {
             VkResult waited = _device.Api.vkWaitForFences(frame.Fence, true, ulong.MaxValue);
             if (waited != VkResult.Success && waited != _lastWait)
-                ProcessLog.One.Error($"Waiting for frame {frame.Serial} failed: {waited}.");
+                _log.Error($"Waiting for frame {frame.Serial} failed: {waited}.");
 
             _lastWait = waited;
 
@@ -144,7 +147,7 @@ internal sealed unsafe class VulkanFrames : Disposable
             return true;
 
         if (result != lastSubmit)
-            ProcessLog.One.Error($"The GPU refused frame {frame.Serial}, so it draws nothing: {result}.");
+            _log.Error($"The GPU refused frame {frame.Serial}, so it draws nothing: {result}.");
 
         if (result == VkResult.ErrorDeviceLost)
             _device.ReportLoss($"before it took frame {frame.Serial}");

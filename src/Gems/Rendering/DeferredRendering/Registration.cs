@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Output;
 using Magic.Graphics.Views;
@@ -20,7 +21,11 @@ public static class Registration
             .Settings(Contracts.Default.LightShadowSettings, "Rendering.Shadows")
             .Asset<LookupTable>()
             .Provides(static _ => new Importer())
-            .Provides(static services => new Renderer(services.Get<LightShadowSettings>(), services.Get<Assets>()))
+            .Provides(static services => new Renderer(
+                services.Get<LightShadowSettings>(),
+                services.Get<Assets>(),
+                services.Get<Log>()
+            ))
             .Provides(static services => new Culling.Renderer(
                 services.Get<DeferredRenderingSettings>(),
                 services.Get<Assets>()

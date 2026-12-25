@@ -19,6 +19,8 @@ internal sealed unsafe class VulkanTimestamps : Disposable
 
     private readonly Histogram<double> _passDuration;
 
+    private readonly Log _log;
+
     // The ticks that a timestamp holds: the valid bits of the queue's timestamps.
     private readonly ulong _tickMask;
 
@@ -35,11 +37,17 @@ internal sealed unsafe class VulkanTimestamps : Disposable
     // Whether the frame writes timestamps: something listened to the meter when it began, and the pool has room.
     private bool _isTimed;
 
-    public VulkanTimestamps(VulkanDevice device, Histogram<double> frameDuration, Histogram<double> passDuration)
+    public VulkanTimestamps(
+        VulkanDevice device,
+        Histogram<double> frameDuration,
+        Histogram<double> passDuration,
+        Log log
+    )
     {
         _device = device;
         _frameDuration = frameDuration;
         _passDuration = passDuration;
+        _log = log;
         _tickMask = device.TimestampBits >= 64 ? ulong.MaxValue : (1UL << (int)device.TimestampBits) - 1;
         Track(() => _device.Api.vkDestroyQueryPool(_queries));
     }
@@ -146,9 +154,7 @@ internal sealed unsafe class VulkanTimestamps : Disposable
         if (result != VkResult.Success)
         {
             if (!_hasLoggedNoPool)
-                ProcessLog.One.Warn(
-                    $"The frames with {needed / 2} passes have no GPU time: no pool of {capacity} timestamps."
-                );
+                _log.Warn($"The frames with {needed / 2} passes have no GPU time: no pool of {capacity} timestamps.");
 
             _hasLoggedNoPool = true;
 

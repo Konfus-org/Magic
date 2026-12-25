@@ -42,7 +42,7 @@ namespace Magic.LevelsOfDetail;
 /// not stops the chain, and the log says so.
 /// </para>
 /// </remarks>
-internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
+internal sealed class LevelsGenerator(Log log) : IAssetGenerator<Model, ModelLevels>
 {
     // The least part of the area of a mesh's triangles that a level keeps. Magic's own value: no source gives one.
     private const float MinAreaRatio = 0.9f;
@@ -104,7 +104,8 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
                 mesh,
                 isJoined[mesh],
                 levels,
-                indices
+                indices,
+                log
             );
             if (isJoined[mesh])
             {
@@ -129,7 +130,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 
         if (joined > 0)
         {
-            ProcessLog.One.Info(
+            log.Info(
                 $"{joined} of the {source.Meshes.Length} meshes of {sourceName} share their border, and each of their {joinedLevels} levels kept it."
             );
         }
@@ -266,7 +267,8 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         int index,
         bool isJoined,
         List<LevelRange> levels,
-        List<uint> indices
+        List<uint> indices,
+        Log log
     )
     {
         ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
@@ -326,7 +328,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 
                 if (isJoined && !GetEdges(next.AsSpan(0, made), positionIds, isBorderOnly: false).IsSupersetOf(border))
                 {
-                    ProcessLog.One.Warn(
+                    log.Warn(
                         $"Level {level} of mesh {index} of {model} lost an edge of the border that it shares with another mesh, so its chain stops at level {level - 1}."
                     );
 

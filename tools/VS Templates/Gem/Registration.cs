@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.Projects;
 
 namespace Magic.GemName;
@@ -14,6 +15,6 @@ public static class Registration
 {
     public static void Register(GemDescription gem) =>
         gem.Settings(Contracts.Default.GemNameSettings, "GemName")
-            .Provides(static services => new Heartbeat(services.Get<GemNameSettings>()))
+            .Provides(static services => new Heartbeat(services.Get<GemNameSettings>(), services.Get<Log>()))
             .Update(static services => services.Get<Heartbeat>().Beat);
 }

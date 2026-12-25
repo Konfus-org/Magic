@@ -89,15 +89,18 @@ internal sealed class VolumeEffects
 
     private readonly IShaderCompiler _compiler;
 
+    private readonly Log _log;
+
     // The module of the point effect that scales the sky's light.
     private readonly AssetHandle<Shader> _skyOcclusionEffect;
 
     private readonly ShaderEntry _surfaceVolumes;
 
-    internal VolumeEffects(GpuMaterials materials, IShaderCompiler compiler, Assets assets)
+    internal VolumeEffects(GpuMaterials materials, IShaderCompiler compiler, Assets assets, Log log)
     {
         _materials = materials;
         _compiler = compiler;
+        _log = log;
         _skyOcclusionEffect = assets.Find<Shader>("PostProcessing/SkyOcclusionEffect.slang");
         _surfaceVolumes = ShaderEntry.Create(assets, "PostProcessing/Surfaces", "WriteSurfaceVolumes");
     }
@@ -263,7 +266,7 @@ internal sealed class VolumeEffects
             _viewPointRows.RemoveRange(firstOfShader * rowBytes, dropped * rowBytes);
             if (dropped > 0 && _warned.Add(row.Shader))
             {
-                ProcessLog.One.Warn(
+                _log.Warn(
                     $"A view sees more than {MaxPointVolumes} volumes of the point effect {row.Name}; "
                         + $"only the {MaxPointVolumes} of the highest priority apply."
                 );
@@ -371,7 +374,7 @@ internal sealed class VolumeEffects
             _pointRows.Add(row);
         else if (_tooLarge.Add(row.Shader))
         {
-            ProcessLog.One.Error(
+            _log.Error(
                 $"The point effect {row.Name} has params of {packed.Length} bytes, more than the {PointParamsBytes} "
                     + "that the contract allows; it does not apply."
             );

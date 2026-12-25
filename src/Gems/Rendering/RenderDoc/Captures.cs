@@ -20,12 +20,15 @@ internal sealed class Captures
 
     private readonly bool _hasWindow;
 
+    private readonly Log _log;
+
     // The capture files that the log names already.
     private int _logged;
 
-    internal Captures(bool hasWindow)
+    internal Captures(bool hasWindow, Log log)
     {
         _hasWindow = hasWindow;
+        _log = log;
     }
 
     /// <summary>
@@ -43,9 +46,9 @@ internal sealed class Captures
         {
             Result<string> captured = _api.TryGetCapture(_logged);
             if (captured.Ok)
-                ProcessLog.One.Info($"RenderDoc wrote the capture {captured.Value}");
+                _log.Info($"RenderDoc wrote the capture {captured.Value}");
             else
-                ProcessLog.One.Error($"The capture was not written: {captured.Error}");
+                _log.Error($"The capture was not written: {captured.Error}");
         }
     }
 
@@ -77,16 +80,14 @@ internal sealed class Captures
     {
         if (_api is null)
         {
-            ProcessLog.One.Info(
-                "RenderDoc is not attached, so nothing was captured: start Magic from RenderDoc to capture."
-            );
+            _log.Info("RenderDoc is not attached, so nothing was captured: start Magic from RenderDoc to capture.");
 
             return;
         }
 
         if (!_hasWindow)
         {
-            ProcessLog.One.Error(
+            _log.Error(
                 "render-doc captured nothing: RenderDoc captures the frames that a window presents, and this run has none."
             );
 
@@ -95,7 +96,7 @@ internal sealed class Captures
 
         if (frames < 1)
         {
-            ProcessLog.One.Error($"render-doc --frames {frames} took nothing: give 1 or more frames.");
+            _log.Error($"render-doc --frames {frames} took nothing: give 1 or more frames.");
 
             return;
         }
