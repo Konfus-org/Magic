@@ -24,6 +24,7 @@ internal static class GemRegistry
     // unloads each code after the gems end, and a build of the code changes nothing until the next run.
     public static (List<RegisteredGem> Gems, Dictionary<string, CodeLoadContext> Code) Load(
         IFileSystem files,
+        NativeLibraries natives,
         ImmutableArray<string> listed,
         string? projectCode
     )
@@ -57,7 +58,7 @@ internal static class GemRegistry
                 continue;
             }
 
-            code[name] = new CodeLoadContext(path, files, code);
+            code[name] = new CodeLoadContext(path, files, natives, code);
             named.Add((name, at < 0 ? string.Empty : listing[(at + 1)..], path));
         }
 
@@ -67,7 +68,7 @@ internal static class GemRegistry
             string name = System.IO.Path.GetFileNameWithoutExtension(projectCode);
             if (names.Add(name))
             {
-                code[name] = new CodeLoadContext(projectCode, files, code);
+                code[name] = new CodeLoadContext(projectCode, files, natives, code);
                 named.Add((name, string.Empty, projectCode));
             }
             else
@@ -80,7 +81,7 @@ internal static class GemRegistry
         for (int i = 0; i < named.Count; i++)
         {
             (string name, string wanted, string path) = named[i];
-            Result<RegisteredGem> found = Find(code, files, name, path, path == projectCode);
+            Result<RegisteredGem> found = Find(code, files, natives, name, path, path == projectCode);
             if (!found.Ok)
             {
                 Log.Error(found.Error);
@@ -174,6 +175,7 @@ internal static class GemRegistry
     private static Result<RegisteredGem> Find(
         Dictionary<string, CodeLoadContext> code,
         IFileSystem files,
+        NativeLibraries natives,
         string name,
         string path,
         bool isProject
@@ -242,7 +244,7 @@ internal static class GemRegistry
             if (!files.FileExists(needed))
                 return false;
 
-            code[need] = new CodeLoadContext(needed, files, code);
+            code[need] = new CodeLoadContext(needed, files, natives, code);
 
             return true;
         }
