@@ -74,14 +74,6 @@ internal sealed class Gems : Disposable
         CliCommands commands = services.Get<CliCommands>();
         commands.Add(CreateGemsQuery());
 
-        // The project's folder comes first, as the first winning a path two directories have, with its asset paths
-        // under the project's name.
-        Assets assets = services.Get<Assets>();
-        if (services.Get<App>().Project is { } project)
-            assets.AddDirectory(IFileSystem.GetParent(project.Path), project.Name);
-
-        // A gem's asset directory, asset types and components register now, before any part of a gem is made, so a
-        // constructor finds them. Core's own are in their registries from the start.
         List<LoadedGem> gems = [];
         foreach (RegisteredGem registered in registeredGems)
         {
@@ -94,17 +86,30 @@ internal sealed class Gems : Disposable
 
             LoadedGem gem = new(registered);
             Provide(gem);
-            if (registered.Resources is not null)
-                assets.AddDirectory(registered.Resources, gem.Name);
-
-            Track(assets.RegisterTypes(gem.Name, gem.Given.AssetTypes));
-
-            gem.Components = ComponentDefinitions.Register(gem.Name, gem.Given.Components);
             gems.Add(gem);
         }
 
-        // One dialect for the run: it ends after the last part, which may still write its types as it ends.
-        Track(Json.Register([.. gems.SelectMany(gem => gem.Given.Contexts)]));
+        // The JSON dialect of the run reads the types of each gem and never changes, so what it is made from joins the
+        // services here: after the last gem, and before the first part that reads a file.
+        services.Add(new JsonContexts([.. core.Given.Contexts, .. gems.SelectMany(static gem => gem.Given.Contexts)]));
+        Track(Json.Register([.. gems.SelectMany(static gem => gem.Given.Contexts)]));
+
+        // The project's folder comes first, as the first winning a path two directories have, with its asset paths
+        // under the project's name.
+        Assets assets = services.Get<Assets>();
+        if (services.Get<App>().Project is { } project)
+            assets.AddDirectory(IFileSystem.GetParent(project.Path), project.Name);
+
+        // A gem's asset directory, asset types and components register now, before any part of a gem is made, so a
+        // constructor finds them. Core's own are in their registries from the start.
+        foreach (LoadedGem gem in gems)
+        {
+            if (gem.Registered.Resources is { } resources)
+                assets.AddDirectory(resources, gem.Name);
+
+            Track(assets.RegisterTypes(gem.Name, gem.Given.AssetTypes));
+            gem.Components = ComponentDefinitions.Register(gem.Name, gem.Given.Components);
+        }
 
         // A constructor may load an asset of a type that a part made after it reads.
         Subscription importersWait = assets.ExpectImporters();

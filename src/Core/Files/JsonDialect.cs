@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Drawing;
 using System.Text;
 using System.Text.Json;
@@ -10,13 +9,26 @@ using Magic.Utils;
 namespace Magic.Files;
 
 /// <summary>
-/// The dialect of <see cref="Json"/> over one list of contexts, as a run gives it to the parts that read and write
-/// components.
+/// The one JSON dialect for each file that the engine reads, which fails loudly on a misspelt or broken file.
 /// </summary>
 /// <remarks>
-/// A component such as <see cref="Ecs.Components.Renderer"/> holds only the number of what the run holds for it. The
-/// dialect of the run, which the services give, knows where that is, so it alone reads and writes a component. Safe
-/// from any thread.
+/// <para>
+/// Keys are camelCase and match exactly. Enums are their names in snake_case (<c>"clamp"</c>, <c>"masked"</c>).
+/// Comments and trailing commas are allowed. Public fields are read as properties are. A property with no setter is
+/// left out when it is written. A float that is infinite or not a number is written and read as <c>"Infinity"</c>,
+/// <c>"-Infinity"</c> or <c>"NaN"</c>. It refuses a key that the type does not have, a null where the type allows none,
+/// and a missing required constructor parameter.
+/// </para>
+/// <para>
+/// It reads and writes only the types of the JSON contexts that it is made from, which .NET generates. A type of no
+/// context fails, as no type is read by reflection. It never changes after it is made, so any thread can use it.
+/// </para>
+/// <para>
+/// A run makes its own, from Core's context and the one of each gem that runs
+/// (<see cref="Projects.GemDescription.Json"/>), and the services give it. Take that one. A component such as
+/// <see cref="Ecs.Components.Renderer"/> holds only the number of what the run holds for it, so only the dialect of
+/// that run reads and writes it.
+/// </para>
 /// </remarks>
 public sealed class JsonDialect
 {
@@ -26,27 +38,33 @@ public sealed class JsonDialect
     // The dialect with each member by its name in C#.
     private readonly JsonSerializerOptions _members;
 
-    internal JsonDialect(ImmutableArray<JsonSerializerContext> contexts)
-        : this(
-            new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                ReadCommentHandling = JsonCommentHandling.Skip,
-                AllowTrailingCommas = true,
-                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-                RespectNullableAnnotations = true,
-                RespectRequiredConstructorParameters = true,
-                IncludeFields = true,
-                IgnoreReadOnlyProperties = true,
-                NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
-                Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
-                TypeInfoResolver = JsonTypeInfoResolver.Combine([.. contexts]).WithAddedModifier(OrderAsDeclared),
-            }
-        ) { }
-
-    private JsonDialect(JsonSerializerOptions options)
+    /// <summary>
+    /// Makes the dialect of the types of <paramref name="contexts"/>.
+    /// </summary>
+    /// <remarks>
+    /// Each of <paramref name="converters"/> goes before the converter that its type names.
+    /// </remarks>
+    internal JsonDialect(IEnumerable<JsonSerializerContext> contexts, params ReadOnlySpan<JsonConverter> converters)
     {
-        Options = options;
+        Options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+            RespectNullableAnnotations = true,
+            RespectRequiredConstructorParameters = true,
+            IncludeFields = true,
+            IgnoreReadOnlyProperties = true,
+            NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+            Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
+            TypeInfoResolver = JsonTypeInfoResolver.Combine([.. contexts]).WithAddedModifier(OrderAsDeclared),
+        };
+        foreach (JsonConverter converter in converters)
+        {
+            Options.Converters.Add(converter);
+        }
+
         Options.MakeReadOnly();
 
         Indented = new JsonSerializerOptions(Options) { WriteIndented = true };
@@ -63,16 +81,25 @@ public sealed class JsonDialect
     }
 
     /// <summary>
-    /// The dialect, for .NET's serializer itself.
+    /// The dialect, for .NET's serializer itself:
+    /// <c>JsonSerializer.Deserialize(text, json.Options.GetTypeInfo(type))</c>.
     /// </summary>
+    /// <remarks>
+    /// It cannot be changed.
+    /// </remarks>
     public JsonSerializerOptions Options { get; }
 
     /// <summary>
     /// <see cref="Options"/> with indents, for a file or a text that a person reads and edits.
     /// </summary>
-    internal JsonSerializerOptions Indented { get; }
+    public JsonSerializerOptions Indented { get; }
 
-    /// <inheritdoc cref="Json.Read{T}(ReadOnlySpan{byte})"/>
+    /// <summary>
+    /// Reads <paramref name="utf8"/> in the dialect.
+    /// </summary>
+    /// <remarks>
+    /// It skips a byte order mark, which some editors on Windows write.
+    /// </remarks>
     public Result<T> Read<T>(ReadOnlySpan<byte> utf8)
     {
         ReadOnlySpan<byte> byteOrderMark = Encoding.UTF8.Preamble;
@@ -101,14 +128,29 @@ public sealed class JsonDialect
         }
     }
 
-    /// <inheritdoc cref="Json.Write(object?, Type)"/>
+    /// <summary>
+    /// Writes <paramref name="value"/> in the dialect.
+    /// </summary>
+    /// <remarks>
+    /// It fails for a type that the serializer does not take, or one that refers to itself.
+    /// </remarks>
     public Result<JsonElement> Write(object? value, Type type) => Write(value, type, Options);
 
-    /// <inheritdoc cref="Json.Write(object, Type, bool)"/>
+    /// <summary>
+    /// Writes <paramref name="value"/> in the dialect, with or without the defaults of its type.
+    /// </summary>
+    /// <remarks>
+    /// Without <paramref name="includesDefaults"/>, it is what a person writes in a file: at each depth, a member that
+    /// holds what a new instance of its own type holds is left out, so <see cref="Read(JsonElement, Type)"/> makes the
+    /// same value from it. A type that cannot be made without values keeps every member, and a required member is
+    /// always written.
+    /// </remarks>
     public Result<JsonElement> Write(object value, Type type, bool includesDefaults) =>
         Write(value, type, includesDefaults ? Options : _withoutDefaults);
 
-    /// <inheritdoc cref="Json.WriteNode(object?, Type)"/>
+    /// <summary>
+    /// <see cref="Write(object?, Type)"/> as a node, which a <see cref="JsonObject"/> can hold.
+    /// </summary>
     public Result<JsonNode?> WriteNode(object? value, Type type)
     {
         Result<JsonElement> json = Write(value, type);
@@ -117,21 +159,13 @@ public sealed class JsonDialect
     }
 
     /// <summary>
-    /// The dialect with <paramref name="converters"/> too, each of which goes before the converter that its type names.
+    /// The contract of <paramref name="type"/> with each member by its name in C#, for code that reads and writes the
+    /// members of a value by name, such as the settings store, the CLI and a script's save.
     /// </summary>
-    internal JsonDialect With(params ReadOnlySpan<JsonConverter> converters)
-    {
-        JsonSerializerOptions options = new(Options);
-        foreach (JsonConverter converter in converters)
-        {
-            options.Converters.Add(converter);
-        }
-
-        return new JsonDialect(options);
-    }
-
-    /// <inheritdoc cref="Json.FindContract(Type)"/>
-    internal Result<JsonTypeInfo> FindContract(Type type)
+    /// <remarks>
+    /// It fails for a type of no context.
+    /// </remarks>
+    public Result<JsonTypeInfo> FindContract(Type type)
     {
         try
         {
@@ -142,6 +176,15 @@ public sealed class JsonDialect
             return Result.Failure(ex.Message);
         }
     }
+
+    /// <summary>
+    /// Makes the dialect of Core's own types, for code with no run, such as the read of the project file that says
+    /// which gems run.
+    /// </summary>
+    /// <remarks>
+    /// It refuses a component whose value a run holds. Code of a run takes the dialect that the services give.
+    /// </remarks>
+    internal static JsonDialect CreateCore() => new(Registration.Core.Given.Contexts);
 
     // The generator lists the properties of a type from a compiled library by name, not in the order that the type
     // declares them, so a size has its height first. The CLI reads and writes the parts of a value in contract

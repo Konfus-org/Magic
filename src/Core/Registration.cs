@@ -73,12 +73,11 @@ internal static class Registration
             ))
             .Provides(static _ => new MaterialSets())
             .Provides(static _ => new ScriptValueSets())
-            .Provides(static services =>
-                Json.Dialect.With(
-                    new MaterialSetJsonConverter(services.Get<MaterialSets>()),
-                    new ScriptContainerJsonConverter(services.Get<ScriptValueSets>())
-                )
-            )
+            .Provides(static services => new JsonDialect(
+                services.Get<JsonContexts>().All,
+                new MaterialSetJsonConverter(services.Get<MaterialSets>()),
+                new ScriptContainerJsonConverter(services.Get<ScriptValueSets>())
+            ))
             // The world is made from the ECS and the save serializer that the gems provide, so a part that takes the
             // world is made after them.
             .Provides(static services => new World(

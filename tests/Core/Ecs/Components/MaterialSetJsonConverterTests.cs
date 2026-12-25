@@ -94,6 +94,6 @@ public sealed class MaterialSetJsonConverterTests
     {
         MaterialSets sets = new();
 
-        return (sets, Files.Json.Dialect.With(new MaterialSetJsonConverter(sets)));
+        return (sets, new JsonDialect(Registration.Core.Given.Contexts, new MaterialSetJsonConverter(sets)));
     }
 }

@@ -352,6 +352,19 @@ public sealed partial class GemsTests
     }
 
     [Fact]
+    public void TwoRunsWithDifferentGemsDoNotReadTheTypesOfEachOther()
+    {
+        using TestRun marks = new(static gem => gem.Json(GemsTestsJson.Default));
+        using TestRun notes = new(static gem => gem.Json(GemsTestsNoteJson.Default));
+
+        bool[] readByMarks = FindContracts(marks);
+        bool[] readByNotes = FindContracts(notes);
+
+        Assert.Equal([true, false], readByMarks);
+        Assert.Equal([false, true], readByNotes);
+    }
+
+    [Fact]
     public void ASinkOfTheNextRunGetsTheLinesFromBetweenTheRuns()
     {
         Lines lines = new();
@@ -392,6 +405,14 @@ public sealed partial class GemsTests
     // A gem with the name name and what register describes.
     private static RegisteredGem Describe(string name, Action<GemDescription> register) =>
         new(name, "Tests", string.Empty, new Version(1, 0, 0), GemDescription.Describe(name, register), [], null);
+
+    // Whether the dialect of the run reads a mark, and whether it reads a note.
+    private static bool[] FindContracts(TestRun run)
+    {
+        JsonDialect json = run.Get<JsonDialect>();
+
+        return [json.FindContract(typeof(GemsTestsMark)).Ok, json.FindContract(typeof(Note)).Ok];
+    }
 
     private static Frame CreateFrame() =>
         new()
@@ -452,8 +473,14 @@ public sealed partial class GemsTests
 
     private sealed class Greeter : IScript;
 
+    // What the files of another gem hold.
+    private sealed record Note(string Text);
+
     [JsonSerializable(typeof(GemsTestsMark))]
     private sealed partial class GemsTestsJson : JsonSerializerContext;
+
+    [JsonSerializable(typeof(Note))]
+    private sealed partial class GemsTestsNoteJson : JsonSerializerContext;
 }
 
 /// <summary>
