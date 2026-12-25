@@ -47,7 +47,8 @@ public readonly record struct Tag(int Id)
     /// Returns the tag named <paramref name="name"/>.
     /// </summary>
     /// <remarks>
-    /// It is FNV-1a over the UTF-16 code units of the name. A name that hashes to 0, <see cref="None"/>, gets 1.
+    /// It is FNV-1a, the hash of Fowler, Noll and Vo in its 32-bit form, over the UTF-16 code units of the name. A name
+    /// that hashes to 0, <see cref="None"/>, gets 1.
     /// </remarks>
     public static Tag From(string name)
     {

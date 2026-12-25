@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.IO.Hashing;
 using System.Linq;
@@ -19,9 +20,12 @@ using Magic.Utils;
 namespace Magic.Media;
 
 /// <summary>
-/// Finds, loads and reloads the assets that the files under the asset directories describe. Any thread.
+/// Finds, loads and reloads the assets that the files under the asset directories describe.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Use it from any thread.
+/// </para>
 /// <para>
 /// The asset directories are the project's folder, then each gem's <c>Resources/</c>, then Magic's built-in one. A file
 /// is an asset when a <c>.meta</c> sidecar is beside it. The sidecar holds the id that a <see cref="AssetHandle{T}"/>
@@ -86,8 +90,11 @@ public sealed class Assets : Disposable
 
     /// <summary>
     /// Makes the assets with Magic's built-in folder and the asset types that Core registers; add the rest with
-    /// <see cref="AddDirectory"/> and <see cref="AddTypes"/>. Core's importers come as Core's parts, as a gem's do.
+    /// <see cref="AddDirectory"/> and <see cref="RegisterTypes"/>.
     /// </summary>
+    /// <remarks>
+    /// Core's importers come as Core's parts, as a gem's do.
+    /// </remarks>
     internal Assets(IFileSystem files, BuildCache buildCache, EventCoordinator events, App app)
     {
         _files = files;
@@ -96,41 +103,43 @@ public sealed class Assets : Disposable
         _app = app;
         _versions = Track(new SourceVersions(files, buildCache));
         AddDirectory(Folders.Resources, BuiltInRoot);
-        Track(AddTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
+        Track(RegisterTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
     }
 
     /// <summary>
-    /// Each file that is an asset now, in no order. Any thread.
+    /// Each file that is an asset now, in no order.
     /// </summary>
+    /// <remarks>
+    /// Any thread can read it.
+    /// </remarks>
     public IEnumerable<IndexedFile> Files => Index.ByPath.Values;
 
     /// <summary>
-    /// The folder of each asset directory. Any thread.
+    /// The folder of each asset directory.
     /// </summary>
     /// <remarks>
-    /// Core watches no folder: a development gem watches these, and gives what changes to <see cref="Reload"/>. Each
-    /// asset directory is added before the gems are made.
+    /// Any thread can read it. Core watches no folder: a development gem watches these, and gives what changes to
+    /// <see cref="Reload"/>. Each asset directory is added before the gems are made.
     /// </remarks>
     public IEnumerable<string> DirectoryFolders => Index.Directories.Select(static directory => directory.Folder);
 
     /// <summary>
-    /// Whether an asset was asked for and has not landed yet. Any thread.
+    /// Whether an asset was asked for and has not landed yet.
     /// </summary>
+    /// <remarks>
+    /// Any thread can read it.
+    /// </remarks>
     internal bool HasLoadsInFlight => Loads.Entries.Values.Any(entry => entry.Stage != AssetStage.Loaded);
 
-    /// <summary>
-    /// What was asked for and made now. Any thread reads it, and only a holder of <see cref="_gate"/> writes it.
-    /// </summary>
+    // What was asked for and made now. Any thread reads it, and only a holder of _gate writes it.
     private AssetLoads Loads
     {
         get => Volatile.Read(ref field);
         set => Volatile.Write(ref field, value);
     } = AssetLoads.Empty;
 
-    /// <summary>
-    /// The asset types and what reads, writes and generates from each now. Any thread reads it, and only a holder of
-    /// <see cref="_gate"/> writes it.
-    /// </summary>
+    // The asset types and what reads, writes and generates from each now. Any thread reads it, and only a holder of
+    // _gate writes it.
     private AssetTypes Types
     {
         get => Volatile.Read(ref field);
@@ -263,8 +272,10 @@ public sealed class Assets : Disposable
     /// <summary>
     /// The one asset that the generator with no tag makes from <paramref name="source"/>, such as the levels of detail
     /// of a model; none when no such generator makes a <typeparamref name="TMade"/> from a <typeparamref name="T"/>.
-    /// Any thread.
     /// </summary>
+    /// <remarks>
+    /// Call it from any thread.
+    /// </remarks>
     public AssetHandle<TMade> GetGenerated<T, TMade>(AssetHandle<T> source)
         where T : IAsset<T>
         where TMade : IAsset<TMade> => GetGenerated<T, TMade>(source, string.Empty, typeof(TMade).Name);
@@ -272,15 +283,16 @@ public sealed class Assets : Disposable
     /// <summary>
     /// The asset named <paramref name="name"/> that the generator of <paramref name="tag"/> makes from
     /// <paramref name="source"/>; none when <paramref name="source"/>'s <c>.meta</c> does not have the tag, or no
-    /// generator of the tag makes a <typeparamref name="TMade"/> from a <typeparamref name="T"/>. Any thread.
+    /// generator of the tag makes a <typeparamref name="TMade"/> from a <typeparamref name="T"/>.
     /// </summary>
     /// <remarks>
-    /// It loads as any asset does, from <see cref="BuildCache"/> while its source and its generator are as they were
-    /// when it was cached, and else made again. Its id comes from the source's id, the tag and the name, so it is the
-    /// same in each run. A load of its id fails until something names it here, so a gem names each one that a save can
-    /// hold as the save's domain is read (<see cref="Worlds.IHookIntoDomainLoading.OnDomainReadAsync"/>). Its path is
-    /// the source's path, then <c>/</c>, the tag when there is one, <c>/</c> and the name. The source can be a
-    /// generated asset too, which has the tags of its own source.
+    /// Call it from any thread. It loads as any asset does, from <see cref="BuildCache"/> while its source and its
+    /// generator are as they were when it was cached, and else made again. Its id comes from the source's id, the tag
+    /// and the name, so it is the same in each run. A load of its id fails until something names it here, so a gem
+    /// names each one that a save can hold as the save's domain is read
+    /// (<see cref="Worlds.IHookIntoDomainLoading.OnDomainReadAsync"/>). Its path is the source's path, then <c>/</c>,
+    /// the tag when there is one, <c>/</c> and the name. The source can be a generated asset too, which has the tags of
+    /// its own source.
     /// </remarks>
     public AssetHandle<TMade> GetGenerated<T, TMade>(AssetHandle<T> source, string tag, string name)
         where T : IAsset<T>
@@ -347,7 +359,7 @@ public sealed class Assets : Disposable
 
         AssetTypes types = Types;
         if (types.FindExporter(typeof(T), file) is not IAssetExporter<T> exporter)
-            return Result.Failure(types.WhyNoPart(typeof(T), file, true));
+            return Result.Failure(types.DescribeMissingPart(typeof(T), file, true));
 
         Result<ReadOnlyMemory<byte>> bytes = await exporter
             .ExportAsync(asset, includesDefaults, progress, cancel)
@@ -360,8 +372,11 @@ public sealed class Assets : Disposable
 
     /// <summary>
     /// Loads every asset of a type that Magic or a gem reads, so the cache holds what each caching importer and each
-    /// <see cref="IAssetGenerator{T, TMade}"/> with no tag makes. It gives their ids, or why one could not be loaded.
+    /// <see cref="IAssetGenerator{T, TMade}"/> with no tag makes.
     /// </summary>
+    /// <remarks>
+    /// It gives their ids, or why one could not be loaded.
+    /// </remarks>
     public Task<Result<ImmutableArray<ulong>>> BakeAsync(IProgress<LoadProgress>? progress, CancellationToken cancel) =>
         BakeAsync(Index.ById.Values, progress, cancel);
 
@@ -385,24 +400,36 @@ public sealed class Assets : Disposable
         if (index.ByPath.TryGetValue(path, out IndexedFile? file))
             return BakeAsync([file], progress, cancel);
 
-        ImmutableArray<string> under = GetPathsUnder(index, path.TrimEnd('/'));
-        if (under.IsEmpty)
+        // The files in the folder and in every folder under it.
+        string folder = path.TrimEnd('/');
+        List<IndexedFile> under = [];
+        foreach ((string indexed, ImmutableArray<string> files) in index.ByFolder)
+        {
+            bool isUnder =
+                indexed.Equals(folder, StringComparison.OrdinalIgnoreCase)
+                || indexed.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+            if (isUnder)
+                under.AddRange(files.Select(held => index.ByPath[held]));
+        }
+
+        if (under.Count == 0)
         {
             return Task.FromResult<Result<ImmutableArray<ulong>>>(
                 Result.Failure($"no asset is at {path}, and no folder of assets.")
             );
         }
 
-        return BakeAsync(under.Select(indexed => index.ByPath[indexed]), progress, cancel);
+        return BakeAsync(under, progress, cancel);
     }
 
     /// <summary>
     /// Reads again what changed on disk at <paramref name="files"/>, the full paths of files or folders under the asset
-    /// directories, and makes again each held asset that was made from one of them. Any thread.
+    /// directories, and makes again each held asset that was made from one of them.
     /// </summary>
     /// <remarks>
-    /// A change to a sidecar counts as a change to its file, and a path under no asset directory is left out. Give all
-    /// the paths that changed together in one call, as each call indexes the directories again.
+    /// Call it from any thread. A change to a sidecar counts as a change to its file, and a path under no asset
+    /// directory is left out. Give all the paths that changed together in one call, as each call indexes the
+    /// directories again.
     /// </remarks>
     public void Reload(IReadOnlyCollection<string> files)
     {
@@ -426,21 +453,28 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// The file of the asset at the asset path <paramref name="path"/>; null when no asset is there. Any thread.
+    /// The file of the asset at the asset path <paramref name="path"/>; null when no asset is there.
     /// </summary>
+    /// <remarks>
+    /// Call it from any thread.
+    /// </remarks>
     public IndexedFile? FindFile(string path) => Index.ByPath.GetValueOrDefault(path);
 
     /// <summary>
-    /// The file of asset <paramref name="id"/>; null when no file has the id, as for a generated asset. Any thread.
+    /// The file of asset <paramref name="id"/>; null when no file has the id, as for a generated asset.
     /// </summary>
+    /// <remarks>
+    /// Call it from any thread.
+    /// </remarks>
     public IndexedFile? FindFile(ulong id) => Index.ById.GetValueOrDefault(id);
 
     /// <summary>
     /// Each asset that asset <paramref name="id"/> depends on, also through another asset: what it is made from, and
-    /// what it holds a handle to. Any thread.
+    /// what it holds a handle to.
     /// </summary>
     /// <remarks>
-    /// It tells what is known from the loads so far: an asset that was not loaded yet depends on nothing here.
+    /// Call it from any thread. It tells what is known from the loads so far: an asset that was not loaded yet depends
+    /// on nothing here.
     /// </remarks>
     public IReadOnlySet<ulong> GetDependencies(ulong id) => Loads.GetDependencies(id);
 
@@ -464,9 +498,11 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Loads asset <paramref name="id"/> as the type its <c>.meta</c> names, or tells why it could not. Each caller
-    /// gets the same object.
+    /// Loads asset <paramref name="id"/> as the type its <c>.meta</c> names, or tells why it could not.
     /// </summary>
+    /// <remarks>
+    /// Each caller gets the same object.
+    /// </remarks>
     public async Task<Result<object>> LoadAsync(ulong id, IProgress<LoadProgress>? progress, CancellationToken cancel)
     {
         Result<AssetType> type = FindType(id);
@@ -481,8 +517,10 @@ public sealed class Assets : Disposable
 
     /// <summary>
     /// Magic's default asset of the type that the extension of <paramref name="file"/> names, or why there is none.
-    /// Game thread.
     /// </summary>
+    /// <remarks>
+    /// Call it on the game thread.
+    /// </remarks>
     public Result<IndexedFile> FindDefaultOf(string file)
     {
         AssetIndex index = Index;
@@ -499,11 +537,12 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Writes a <c>.meta</c> for <paramref name="file"/>, and indexes the asset directories again. Game thread.
+    /// Writes a <c>.meta</c> for <paramref name="file"/>, and indexes the asset directories again.
     /// </summary>
     /// <remarks>
-    /// The <c>.meta</c> gets the next free id of the folder, the type of the other files with the same extension, and
-    /// <paramref name="settings"/>. A file that has a <c>.meta</c> keeps it, and then settings are an error.
+    /// Call it on the game thread. The <c>.meta</c> gets the next free id of the folder, the type of the other files
+    /// with the same extension, and <paramref name="settings"/>. A file that has a <c>.meta</c> keeps it, and then
+    /// settings are an error.
     /// </remarks>
     public Result<IndexedFile> CreateSidecar(string file, JsonObject settings)
     {
@@ -535,13 +574,15 @@ public sealed class Assets : Disposable
             );
         }
 
-        Result<ulong> next = index.GetNextId(file);
+        Result<ulong> next = index.FindNextId(file);
         if (!next.Ok)
             return Result.Failure(next.Error);
 
         JsonObject meta = new() { ["id"] = next.Value, ["type"] = type };
         foreach ((string key, JsonNode? value) in settings)
+        {
             meta[key] = value?.DeepClone();
+        }
 
         Result written = _files.Write(sidecar, meta.ToJsonString(Json.Indented));
         if (!written.Ok)
@@ -599,9 +640,12 @@ public sealed class Assets : Disposable
 
     /// <summary>
     /// Adds the asset types that <paramref name="gem"/> declares, so a <c>.meta</c> can name each, until the
-    /// subscription is disposed when the gem ends. Game thread.
+    /// subscription is disposed when the gem ends.
     /// </summary>
-    internal Subscription AddTypes(string gem, IEnumerable<Func<Assets, AssetType>> types) =>
+    /// <remarks>
+    /// Call it on the game thread.
+    /// </remarks>
+    internal Subscription RegisterTypes(string gem, IEnumerable<Func<Assets, AssetType>> types) =>
         _declared.Register(gem, types.Select(create => create(this)).Select(type => (type.Type.Name, type)));
 
     /// <summary>
@@ -800,20 +844,6 @@ public sealed class Assets : Disposable
         return loads;
     }
 
-    // Tells each waiter of an asset taken out that it is gone, and logs each asset unloaded. Not under _gate.
-    private static void TellUnloaded(List<(TaskCompletionSource<Made> Waiter, Made Gone)> told, List<string> unloaded)
-    {
-        foreach ((TaskCompletionSource<Made> waiter, Made gone) in told)
-        {
-            waiter.TrySetResult(gone);
-        }
-
-        foreach (string asset in unloaded)
-        {
-            Log.Verbose($"Asset unloaded: {asset}.");
-        }
-    }
-
     // What names a generated asset after its source: the tag, when its generator has one, and the name.
     private static string GetGeneratedName(string tag, string name) => tag.Length == 0 ? name : $"{tag}/{name}";
 
@@ -832,22 +862,6 @@ public sealed class Assets : Disposable
         types.IsWaitingForGems
         && index.ById.TryGetValue(id, out IndexedFile? file)
         && types.FindImporter(type, file.Path) is null;
-
-    // The paths of the assets in folder and every folder under it, as Find takes them.
-    private static ImmutableArray<string> GetPathsUnder(AssetIndex index, string folder)
-    {
-        ImmutableArray<string>.Builder paths = ImmutableArray.CreateBuilder<string>();
-        foreach ((string indexed, ImmutableArray<string> files) in index.ByFolder)
-        {
-            bool isUnder =
-                indexed.Equals(folder, StringComparison.OrdinalIgnoreCase)
-                || indexed.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
-            if (isUnder)
-                paths.AddRange(files);
-        }
-
-        return paths.ToImmutable();
-    }
 
     /// <summary>
     /// Asset <paramref name="id"/> as <paramref name="type"/>, at once when it has loaded, else once it has been
@@ -892,7 +906,7 @@ public sealed class Assets : Disposable
     {
         string notAsset = $"{file.Path} is not a {typeof(T).Name}: ";
         if (importer is not IAssetImporter<T> reader)
-            return Fail(notAsset + Types.WhyNoPart(typeof(T), file.Path, false));
+            return Fail(notAsset + Types.DescribeMissingPart(typeof(T), file.Path, false));
 
         string typeName = typeof(T).Name;
         int importerVersion = reader.Version;
@@ -923,7 +937,14 @@ public sealed class Assets : Disposable
             return Fail(notAsset + import.Error);
 
         // What was made of the file before, by its id and version, when its importer is also a cache.
-        Result<T> imported = await CachedAsync(id, version, reader as ICache<T>, typeName, ImportAsync, cancel)
+        Result<T> imported = await ReadCachedOrMakeAsync(
+                id,
+                version,
+                reader as ICache<T>,
+                typeName,
+                ImportAsync,
+                cancel
+            )
             .ConfigureAwait(false);
         if (!imported.Ok)
             return Fail(imported.Error);
@@ -1031,7 +1052,17 @@ public sealed class Assets : Disposable
             }
         }
 
-        TellUnloaded(told, unloaded);
+        // Tell what is gone, not under _gate.
+        foreach ((TaskCompletionSource<Made> waiter, Made gone) in told)
+        {
+            waiter.TrySetResult(gone);
+        }
+
+        foreach (string asset in unloaded)
+        {
+            Log.Verbose($"Asset unloaded: {asset}.");
+        }
+
         foreach (AssetChanged change in changes)
         {
             _events.Publish(change);
@@ -1097,7 +1128,9 @@ public sealed class Assets : Disposable
             Loads.Entries.TryGetValue(asset.Id, out AssetEntry? entry)
             && entry is { Stage: AssetStage.Loaded, Current: { } kept }
         )
+        {
             return kept.Version;
+        }
 
         if (Index.Generated.TryGetValue(asset.Id, out GeneratedAsset? generated))
             return generated.FindKnownVersion();
@@ -1167,7 +1200,7 @@ public sealed class Assets : Disposable
 
     // What cache holds of asset id at version; else what make gives, which goes to the cache as the caller goes on.
     // With no cache, it is what make gives.
-    private async Task<Result<T>> CachedAsync<T>(
+    private async Task<Result<T>> ReadCachedOrMakeAsync<T>(
         ulong id,
         ulong version,
         ICache<T>? cache,
@@ -1228,7 +1261,7 @@ public sealed class Assets : Disposable
         }
 
         ulong version = GetGeneratedVersion(sourceVersion, generator.Version);
-        Result<TMade> made = await CachedAsync(id, version, generator, type, GenerateAsync, cancel)
+        Result<TMade> made = await ReadCachedOrMakeAsync(id, version, generator, type, GenerateAsync, cancel)
             .ConfigureAwait(false);
         if (!made.Ok)
             return Fail($"{path} is not made: {made.Error}");
@@ -1383,10 +1416,12 @@ public sealed class Assets : Disposable
 
         loads.Entries.TryGetValue(id, out AssetEntry? entry);
         if (entry is not null && entry.Type != type)
+        {
             return (
                 loads,
                 Task.FromResult(Fail($"{file.Path} is loaded as a {entry.Type.Name}, so it is not a {type.Name}."))
             );
+        }
 
         if (entry is { Stage: AssetStage.Loaded })
         {
@@ -1410,7 +1445,7 @@ public sealed class Assets : Disposable
         entry = new AssetEntry
         {
             Type = type,
-            Import = index.Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.Make : import,
+            Import = index.Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.Create : import,
             Stage = AssetStage.Wanted,
             Progress = progress,
             Landing = waiter,
@@ -1488,7 +1523,10 @@ public sealed class Assets : Disposable
         if (made.Value.Ok)
         {
             Log.Verbose(
-                $"Asset loaded: {file.Path}, a {entry.Type.Name}, in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Asset loaded: {file.Path}, a {entry.Type.Name}, in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms."
+                )
             );
         }
 

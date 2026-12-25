@@ -4,9 +4,11 @@ namespace Magic;
 
 /// <summary>
 /// A scope that Magic does not close in: while it is open, <see cref="App.Exit"/> waits, up to the scope's time limit.
-/// The exit goes on when the last open scope ends or passes its limit.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The exit goes on when the last open scope ends or passes its limit.
+/// </para>
 /// <para>
 /// Open it around work that a close must not cut off, such as a file that is half written:
 /// </para>

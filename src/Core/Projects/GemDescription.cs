@@ -62,7 +62,7 @@ public sealed class GemDescription
     /// <summary>
     /// The frame hooks, each with its kind, in the order of the calls.
     /// </summary>
-    internal List<(Metrics.Hook Kind, Func<Services, FrameHook> Make)> Hooks { get; } = [];
+    internal List<(Metrics.Hook Kind, Func<Services, FrameHook> Create)> Hooks { get; } = [];
 
     internal List<Func<Services, RenderStep>> Steps { get; } = [];
 
@@ -140,8 +140,10 @@ public sealed class GemDescription
 
     /// <summary>
     /// Runs a render step of the part <typeparamref name="TPart"/>, which the gem provides, on the render thread.
-    /// The step takes nothing from the other steps and makes nothing for them.
     /// </summary>
+    /// <remarks>
+    /// The step takes nothing from the other steps and makes nothing for them.
+    /// </remarks>
     /// <param name="step">The method of the part that is the step, as <c>static part => part.DrawOverlay</c>.</param>
     public GemDescription Render<TPart>(Func<TPart, Renders> step)
         where TPart : class
@@ -269,8 +271,11 @@ public sealed class GemDescription
 
     /// <summary>
     /// Makes the properties of <typeparamref name="TSettings"/> of a part that the gem makes itself, such as its
-    /// window, reachable by keys under <paramref name="category"/>. Its values are not saved.
+    /// window, reachable by keys under <paramref name="category"/>.
     /// </summary>
+    /// <remarks>
+    /// Its values are not saved.
+    /// </remarks>
     /// <param name="part">Gives the part.</param>
     /// <param name="contract">The JSON contract of <typeparamref name="TSettings"/>, which lists its
     /// properties.</param>
@@ -289,9 +294,11 @@ public sealed class GemDescription
     }
 
     /// <summary>
-    /// Declares the asset type <typeparamref name="TAsset"/>, which a <c>.meta</c> names by the name of the class. The
-    /// gem gives an importer for it.
+    /// Declares the asset type <typeparamref name="TAsset"/>, which a <c>.meta</c> names by the name of the class.
     /// </summary>
+    /// <remarks>
+    /// The gem gives an importer for it.
+    /// </remarks>
     public GemDescription Asset<TAsset>()
         where TAsset : class, IAsset<TAsset>
     {
@@ -356,7 +363,7 @@ public sealed class GemDescription
 /// <summary>
 /// A part that a gem makes and provides as <paramref name="Type"/>.
 /// </summary>
-internal sealed record ProvidedPart(Type Type, Func<Services, object> Make);
+internal sealed record ProvidedPart(Type Type, Func<Services, object> Create);
 
 /// <summary>
 /// Settings that the store makes with their defaults and overrides when they are first asked for, provided as

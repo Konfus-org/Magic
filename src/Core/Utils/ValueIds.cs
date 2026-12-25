@@ -3,10 +3,11 @@ using System.Collections.Concurrent;
 namespace Magic.Utils;
 
 /// <summary>
-/// Gives each distinct value one ID, from 1 up, and gives the value of an ID back. 0 is no value. Any thread.
+/// Gives each distinct value one ID, from 1 up, and gives the value of an ID back.
 /// </summary>
 /// <remarks>
-/// A struct can then hold the ID in place of the value, and stay plain unmanaged data.
+/// 0 is no value. Use it from any thread. A struct can then hold the ID in place of the value, and stay plain unmanaged
+/// data.
 /// </remarks>
 internal sealed class ValueIds<T>
     where T : notnull

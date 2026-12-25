@@ -103,8 +103,11 @@ public record struct Sound : IComponent
     public bool IsDry;
 
     /// <summary>
-    /// Seconds into it, at its own pitch, as it was last heard. Set it to play from there.
+    /// Seconds into it, at its own pitch, as it was last heard.
     /// </summary>
+    /// <remarks>
+    /// Set it to play from there.
+    /// </remarks>
     public float TimeSec;
 
     /// <summary>

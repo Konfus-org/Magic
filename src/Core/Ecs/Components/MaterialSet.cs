@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text.Json.Serialization;
 using Magic.Media;
+using Magic.Utils;
 
 namespace Magic.Ecs.Components;
 
@@ -160,20 +161,11 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
         if (_framesSinceSweep < 3 || Stopwatch.GetElapsedTime(_sweptAt) < _sweepInterval || _made.IsEmpty)
             return;
 
-        // Renderers placed together mostly hold the same set, so each run of one id is looked up once.
         _held.Clear();
         int last = 0;
         foreach (EcsChunk<Renderer> chunk in ecs.Query<Renderer>())
         {
-            foreach (Renderer renderer in chunk.First)
-            {
-                int id = renderer.Materials.Id;
-                if (id == last)
-                    continue;
-
-                _held.Add(id);
-                last = id;
-            }
+            last = AddHeld(chunk.First, last);
         }
 
         Sweep(_held);
@@ -203,6 +195,23 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
         }
     }
 
+    // Adds the set of each renderer to _held, and returns the last id. Renderers placed together mostly hold the same
+    // set, so each run of one id is looked up once.
+    private static int AddHeld(ReadOnlySpan<Renderer> renderers, int last)
+    {
+        foreach (Renderer renderer in renderers)
+        {
+            int id = renderer.Materials.Id;
+            if (id == last)
+                continue;
+
+            _held.Add(id);
+            last = id;
+        }
+
+        return last;
+    }
+
     private static Slots ToSlots(ReadOnlySpan<MaterialInstance> instances)
     {
         int count = instances.Length;
@@ -212,12 +221,16 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
         }
 
         if (count > Capacity)
+        {
             throw new ArgumentException(
                 $"A material set holds at most {Capacity} slots, not {count}.",
                 nameof(instances)
             );
+        }
 
-        return new([.. instances[..count]]);
+        ReadOnlySpan<MaterialInstance> filled = instances[..count];
+
+        return new([.. filled], SpanHash.Compute(filled));
     }
 
     private static int AddStored(Slots slots)
@@ -228,10 +241,10 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
         return id;
     }
 
-    // The slots of a set, compared by what they hold.
-    private readonly struct Slots(ImmutableArray<MaterialInstance> all) : IEquatable<Slots>
+    // The slots of a set, compared by what they hold, with the hash code of it.
+    private readonly struct Slots(ImmutableArray<MaterialInstance> all, int hash) : IEquatable<Slots>
     {
-        private readonly int _hash = GetHash(all);
+        private readonly int _hash = hash;
 
         public ImmutableArray<MaterialInstance> All { get; } = all;
 
@@ -240,17 +253,6 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
         public override bool Equals(object? obj) => obj is Slots other && Equals(other);
 
         public override int GetHashCode() => _hash;
-
-        private static int GetHash(ImmutableArray<MaterialInstance> all)
-        {
-            HashCode hash = default;
-            foreach (MaterialInstance instance in all)
-            {
-                hash.Add(instance);
-            }
-
-            return hash.ToHashCode();
-        }
     }
 
     // A set, and the last sweep at which a renderer held it or something asked for it. Any thread reads the slots.

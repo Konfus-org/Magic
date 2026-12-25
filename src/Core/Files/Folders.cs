@@ -21,9 +21,11 @@ public static class Folders
     public static string Install { get; } = AppContext.BaseDirectory;
 
     /// <summary>
-    /// Magic's own assets. A development build reads them from the source tree, so that an edit there shows in the
-    /// run.
+    /// Magic's own assets.
     /// </summary>
+    /// <remarks>
+    /// A development build reads them from the source tree, so that an edit there shows in the run.
+    /// </remarks>
     public static string Resources { get; } =
         BuildInfo.Resources.Length > 0 ? BuildInfo.Resources : RelativeToInstall("Resources");
 
@@ -49,8 +51,11 @@ public static class Folders
         IFileSystem.Combine([Install, .. parts]);
 
     /// <summary>
-    /// The path that <paramref name="parts"/> make in the user's folder of Magic. Start with the name of a project for
-    /// what is the user's own of that project, as <c>RelativeToUser(project.Name, "Saves")</c>.
+    /// The path that <paramref name="parts"/> make in the user's folder of Magic.
     /// </summary>
+    /// <remarks>
+    /// Start with the name of a project for what is the user's own of that project, as
+    /// <c>RelativeToUser(project.Name, "Saves")</c>.
+    /// </remarks>
     public static string RelativeToUser(params ReadOnlySpan<string> parts) => IFileSystem.Combine([_user, .. parts]);
 }

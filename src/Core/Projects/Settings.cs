@@ -69,9 +69,12 @@ public sealed class Settings
     public IReadOnlyList<SettingProperty> All => _all;
 
     /// <summary>
-    /// Writes the overrides of the open project, less the properties that are not saved, to its settings file, and
-    /// logs the outcome. A project with no overrides has no file.
+    /// Writes the overrides of the open project, less the properties that are not saved, to its settings file, and logs
+    /// the outcome.
     /// </summary>
+    /// <remarks>
+    /// A project with no overrides has no file.
+    /// </remarks>
     public async Task<Result> SaveAsync(CancellationToken cancel)
     {
         if (_app.Project is not { } project)
@@ -83,7 +86,9 @@ public sealed class Settings
 
         // Taken on the game thread, before the write leaves it.
         foreach (Registered registered in _registered)
+        {
             Capture(registered);
+        }
 
         SortedDictionary<string, JsonElement> saved = [with(StringComparer.Ordinal)];
         foreach ((string key, JsonElement value) in GetOverrides())
@@ -95,9 +100,11 @@ public sealed class Settings
         string file = GetFile(project);
         Result written;
         if (saved.Count > 0)
+        {
             written = await _files
                 .WriteAsync(file, JsonSerializer.SerializeToUtf8Bytes(saved, Json.Indented), cancel)
                 .ConfigureAwait(false);
+        }
         else
             written = _files.FileExists(file) ? _files.Delete(file) : Result.Success();
         if (written.Ok)
@@ -121,7 +128,9 @@ public sealed class Settings
     internal void ReportUnknownKeys()
     {
         foreach (string key in _givenAtLaunch.Keys.Order(StringComparer.Ordinal))
+        {
             Log.Error($"--configure {key} was not set: no gem has the setting {key}; query settings lists them.");
+        }
 
         _givenAtLaunch.Clear();
     }
@@ -136,13 +145,13 @@ public sealed class Settings
     {
         TSettings settings = new();
 
-        return (settings, Add(settings, new TSettings(), contract, category));
+        return (settings, Register(settings, new TSettings(), contract, category));
     }
 
     // A part that its gem makes, such as the window: it gets the values that the last run left, and none is saved. The
     // properties are those of the contract of TSettings, which may be an interface of the part.
     internal Subscription Register<TSettings>(TSettings part, JsonTypeInfo<TSettings> contract, string category)
-        where TSettings : class => Add(part, defaults: null, contract, category);
+        where TSettings : class => Register(part, defaults: null, contract, category);
 
     private static bool IsKey(SettingProperty property, string key) =>
         property.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
@@ -159,6 +168,7 @@ public sealed class Settings
             if (!value.Ok)
             {
                 Log.Warn($"{property.Key} is not kept: {value.Error}");
+
                 continue;
             }
 
@@ -171,16 +181,14 @@ public sealed class Settings
                 registered.Overrides.Remove(property.Key);
             }
             else
-            {
                 registered.Overrides[property.Key] = value.Value;
-            }
         }
     }
 
     private static string GetFile(Project project) => Folders.RelativeToUser(project.Name, "Settings.json");
 
     // Lists the members of the contract that can be read, each under its key, and gives them their values.
-    private Subscription Add(object part, object? defaults, JsonTypeInfo contract, string category)
+    private Subscription Register(object part, object? defaults, JsonTypeInfo contract, string category)
     {
         Type type = part.GetType();
         List<SettingProperty> properties =
@@ -203,7 +211,10 @@ public sealed class Settings
 
         // The table is taken now, as the project may change before the gem ends.
         Dictionary<string, JsonElement> overrides = GetOverrides();
-        Apply(properties, overrides);
+        foreach (SettingProperty property in properties)
+        {
+            GiveValue(property, overrides);
+        }
 
         Registered registered = new(type, properties, overrides);
         _registered.Add(registered);
@@ -218,41 +229,37 @@ public sealed class Settings
         });
     }
 
-    // A value that cannot be read is left out, with a warning, and goes from the table.
-    private void Apply(List<SettingProperty> properties, Dictionary<string, JsonElement> overrides)
+    // Gives the property its override and the value given at launch, which wins. An override that cannot be read is left
+    // out, with a warning, and goes from the table.
+    private void GiveValue(SettingProperty property, Dictionary<string, JsonElement> overrides)
     {
-        foreach (SettingProperty property in properties)
+        if (property.IsReadOnly)
+            return;
+
+        if (overrides.TryGetValue(property.Key, out JsonElement json))
         {
-            if (property.IsReadOnly)
-                continue;
-
-            if (overrides.TryGetValue(property.Key, out JsonElement json))
+            Result<object> read = Json.Read(json, property.Type);
+            if (read.Ok)
+                property.Load(read.Value);
+            else if (json.ValueKind == JsonValueKind.Null && property.CanBeNull)
             {
-                Result<object> read = Json.Read(json, property.Type);
-                if (read.Ok)
-                {
-                    property.Load(read.Value);
-                }
-                else if (json.ValueKind == JsonValueKind.Null && property.CanBeNull)
-                {
-                    // Json.Read takes JSON's null as no value, but it is the value of a property that was set to null.
-                    property.Load(null);
-                }
-                else
-                {
-                    overrides.Remove(property.Key);
-                    Log.Warn($"{property.Key} is not set again: what was saved or set is not one now: {read.Error}");
-                }
+                // Json.Read takes JSON's null as no value, but it is the value of a property that was set to null.
+                property.Load(null);
             }
-
-            if (_givenAtLaunch.Remove(property.Key, out string? text))
+            else
             {
-                Result<object> given = ValueText.Parse(property.Type, ValueText.Split(text));
-                if (given.Ok)
-                    property.Load(given.Value);
-                else
-                    Log.Error($"--configure {property.Key}={text} was not set: {given.Error}");
+                overrides.Remove(property.Key);
+                Log.Warn($"{property.Key} is not set again: what was saved or set is not one now: {read.Error}");
             }
+        }
+
+        if (_givenAtLaunch.Remove(property.Key, out string? text))
+        {
+            Result<object> given = ValueText.Parse(property.Type, ValueText.Split(text));
+            if (given.Ok)
+                property.Load(given.Value);
+            else
+                Log.Error($"--configure {property.Key}={text} was not set: {given.Error}");
         }
     }
 
@@ -284,7 +291,9 @@ public sealed class Settings
         }
 
         foreach ((string key, JsonElement value) in read.Value)
+        {
             overrides[key] = value;
+        }
 
         return overrides;
     }

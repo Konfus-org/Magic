@@ -53,8 +53,11 @@ public static class Json
     private static JsonSerializerOptions WithoutDefaults => _dialect.WithoutDefaults;
 
     /// <summary>
-    /// Reads <paramref name="utf8"/> in the dialect. It skips a byte order mark, which some editors on Windows write.
+    /// Reads <paramref name="utf8"/> in the dialect.
     /// </summary>
+    /// <remarks>
+    /// It skips a byte order mark, which some editors on Windows write.
+    /// </remarks>
     public static Result<T> Read<T>(ReadOnlySpan<byte> utf8)
     {
         ReadOnlySpan<byte> byteOrderMark = Encoding.UTF8.Preamble;
@@ -84,9 +87,11 @@ public static class Json
     }
 
     /// <summary>
-    /// Writes <paramref name="value"/> in the dialect. It fails for a type that the serializer does not take, or one
-    /// that refers to itself.
+    /// Writes <paramref name="value"/> in the dialect.
     /// </summary>
+    /// <remarks>
+    /// It fails for a type that the serializer does not take, or one that refers to itself.
+    /// </remarks>
     public static Result<JsonElement> Write(object? value, Type type) => Write(value, type, Options);
 
     /// <summary>
@@ -113,9 +118,11 @@ public static class Json
 
     /// <summary>
     /// The contract of <paramref name="type"/> with each member by its name in C#, for code that reads and writes the
-    /// members of a value by name, such as the settings store, the CLI and a script's save. It fails for a type of
-    /// no context.
+    /// members of a value by name, such as the settings store, the CLI and a script's save.
     /// </summary>
+    /// <remarks>
+    /// It fails for a type of no context.
+    /// </remarks>
     public static Result<JsonTypeInfo> FindContract(Type type)
     {
         try

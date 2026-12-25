@@ -9,8 +9,9 @@ namespace Magic.Ecs.Components;
 /// <remarks>
 /// <para>
 /// The probe lights each surface inside a box round the entity's position, turned as the entity is: Bevy's
-/// <c>LightProbe</c> (crates/bevy_light/src/probe.rs, v0.20.1, MIT or Apache-2.0, used under MIT), whose cube of
-/// 1 by 1 by 1 the entity's transform scales. Here the box has its <see cref="Size"/> in metres. Make the box a little
+/// <c>LightProbe</c> (crates/bevy_light/src/probe.rs, v0.20.1, MIT or Apache-2.0, used under MIT,
+/// https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_light/src/probe.rs), whose cube of 1 by 1 by 1 the
+/// entity's transform scales. Here the box has its <see cref="Size"/> in metres. Make the box a little
 /// larger than the room, so that it holds the surfaces of the walls, the floor and the ceiling. Let it end inside the
 /// walls: a surface on the far side of a wall that is inside the box takes the probe's light too. The probe gives
 /// specular light only: it does not light the surfaces round it.
@@ -45,23 +46,27 @@ public record struct Reflection : IComponent
     public Vector3 Size = new(10);
 
     /// <summary>
-    /// The part of <see cref="Size"/>, along each axis, over which the probe's light fades to none at each face:
-    /// Bevy's <c>LightProbe::falloff</c>. 0 is a sharp end at the faces. With 0.25, the light is whole in the inner
-    /// half of the box and fades over the outer quarter of the size at each face. With 0.5, the light fades from the
-    /// middle of the box to its faces, and above 0.5 it is not whole in the middle.
+    /// The part of <see cref="Size"/>, along each axis, over which the probe's light fades to none at each face: Bevy's
+    /// <c>LightProbe::falloff</c>.
     /// </summary>
     /// <remarks>
-    /// This is what Bevy's shader does (<c>light_probe_iterator_next</c> of crates/bevy_pbr/src/light_probe.wesl,
-    /// v0.20.1): its weight is <c>(1 - 2|p|) / (2 falloff)</c> in the cube of 1 by 1 by 1. The text of Bevy's
-    /// <c>LightProbe</c> gives a fade half as wide.
+    /// 0 is a sharp end at the faces. With 0.25, the light is whole in the inner half of the box and fades over the
+    /// outer quarter of the size at each face. With 0.5, the light fades from the middle of the box to its faces, and
+    /// above 0.5 it is not whole in the middle. This is what Bevy's shader does (<c>light_probe_iterator_next</c> of
+    /// crates/bevy_pbr/src/light_probe.wesl, v0.20.1,
+    /// https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_pbr/src/light_probe.wesl): its weight is
+    /// <c>(1 - 2|p|) / (2 falloff)</c> in the cube of 1 by 1 by 1. The text of Bevy's <c>LightProbe</c> gives a fade
+    /// half as wide.
     /// </remarks>
     public Vector3 Falloff;
 
     /// <summary>
     /// The metres of the box that a reflection shows the cube on, along each axis of the entity, with the entity's
-    /// position in its middle: the size of the room, Bevy's <c>ParallaxCorrection::Custom</c>. Zero for the box of
-    /// <see cref="Size"/>, which is Bevy's <c>ParallaxCorrection::Auto</c>.
+    /// position in its middle: the size of the room, Bevy's <c>ParallaxCorrection::Custom</c>.
     /// </summary>
+    /// <remarks>
+    /// Zero gives the box of <see cref="Size"/>, which is Bevy's <c>ParallaxCorrection::Auto</c>.
+    /// </remarks>
     public Vector3 ReflectedSize;
 
     public Reflection() { }

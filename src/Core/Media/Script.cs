@@ -14,7 +14,10 @@ namespace Magic.Media;
 public abstract class Script : IAsset<Script>
 {
     /// <summary>
-    /// Makes a copy of the script for one entity, or tells why no copy can be made. Game thread.
+    /// Makes a copy of the script for one entity, or tells why no copy can be made.
     /// </summary>
+    /// <remarks>
+    /// Call it on the game thread.
+    /// </remarks>
     public abstract Result<IScript> Create();
 }

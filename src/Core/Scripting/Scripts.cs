@@ -29,10 +29,10 @@ public sealed class Scripts
     /// Registers the script classes of <paramref name="gem"/> until the result is disposed.
     /// </summary>
     internal Subscription Register(string gem, IReadOnlyList<ScriptClass> classes) =>
-        _classes.Register(gem, classes.Select(script => (script.Name, script.Make)));
+        _classes.Register(gem, classes.Select(script => (script.Name, script.Create)));
 }
 
 /// <summary>
 /// A script class that a gem registers: its name, and what makes a copy of it.
 /// </summary>
-internal sealed record ScriptClass(string Name, Func<IScript> Make);
+internal sealed record ScriptClass(string Name, Func<IScript> Create);

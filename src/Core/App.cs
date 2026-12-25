@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using Magic.Debugging;
 using Magic.Platform;
@@ -88,8 +89,11 @@ public sealed class App : Disposable
     public IWindow? Window { get; internal set; }
 
     /// <summary>
-    /// The app that started Magic, or null when Magic runs alone. <c>--owner</c> on the command line sets it.
+    /// The app that started Magic, or null when Magic runs alone.
     /// </summary>
+    /// <remarks>
+    /// <c>--owner</c> on the command line sets it.
+    /// </remarks>
     public AppOwner? Owner { get; internal set; }
 
     /// <summary>
@@ -136,9 +140,11 @@ public sealed class App : Disposable
     }
 
     /// <summary>
-    /// Ends the run and then the process. While a <see cref="MustFinish"/> is open, the exit waits until the last one
-    /// ends or passes its time limit.
+    /// Ends the run and then the process.
     /// </summary>
+    /// <remarks>
+    /// While a <see cref="MustFinish"/> is open, the exit waits until the last one ends or passes its time limit.
+    /// </remarks>
     public void Exit()
     {
         lock (_mustFinishLock)
@@ -158,8 +164,11 @@ public sealed class App : Disposable
     }
 
     /// <summary>
-    /// Ends the run. Magic then runs the project again from the start, with new gems and the settings as they are.
+    /// Ends the run.
     /// </summary>
+    /// <remarks>
+    /// Magic then runs the project again from the start, with new gems and the settings as they are.
+    /// </remarks>
     public void Restart()
     {
         lock (_lifetimeLock)
@@ -220,7 +229,12 @@ public sealed class App : Disposable
                     continue;
                 }
 
-                Log.Warn($"Exits before {finish.Name} finishes: it is open longer than {finish.Limit.TotalSeconds} s.");
+                Log.Warn(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Exits before {finish.Name} finishes: it is open longer than {finish.Limit.TotalSeconds} s."
+                    )
+                );
                 _mustFinish = _mustFinish.Remove(finish);
             }
 

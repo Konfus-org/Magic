@@ -60,9 +60,12 @@ public sealed class SettingProperty
     public bool RequiresRestart { get; }
 
     /// <summary>
-    /// The value that the gem runs with. When <see cref="RequiresRestart"/>, a new value that differs logs a warning.
-    /// It then restarts the run, except in a Release build, where it applies at the next start.
+    /// The value that the gem runs with.
     /// </summary>
+    /// <remarks>
+    /// When <see cref="RequiresRestart"/>, a new value that differs logs a warning. It then restarts the run, except in
+    /// a Release build, where it applies at the next start.
+    /// </remarks>
     /// <exception cref="InvalidCastException">If the value is not a <see cref="Type"/>.</exception>
     /// <exception cref="InvalidOperationException">If the property <see cref="IsReadOnly"/>.</exception>
     public object? Value
@@ -123,9 +126,11 @@ public sealed class SettingProperty
     }
 
     /// <summary>
-    /// Puts the property back at the default of its class, or returns why not. A part that its gem makes has no
-    /// default.
+    /// Puts the property back at the default of its class, or returns why not.
     /// </summary>
+    /// <remarks>
+    /// A part that its gem makes has no default.
+    /// </remarks>
     public Result Reset()
     {
         if (IsReadOnly)

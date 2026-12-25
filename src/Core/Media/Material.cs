@@ -25,6 +25,9 @@ public enum Transparency : byte
 /// How a <see cref="Material"/>'s alpha mixes it with what is behind it, as Bevy's <c>AlphaMode</c>: a finer choice
 /// than <see cref="Transparency"/>, for a material that sets it.
 /// </summary>
+/// <remarks>
+/// The source is Bevy v0.20.1, https://github.com/bevyengine/bevy/tree/v0.20.1.
+/// </remarks>
 public enum AlphaMode : byte
 {
     /// <summary>
@@ -43,8 +46,11 @@ public enum AlphaMode : byte
     Blend,
 
     /// <summary>
-    /// The colour is already multiplied by its alpha. It adds to what is behind it, which the alpha dims.
+    /// The colour is already multiplied by its alpha.
     /// </summary>
+    /// <remarks>
+    /// It adds to what is behind it, which the alpha dims.
+    /// </remarks>
     Premultiplied,
 
     /// <summary>
@@ -60,14 +66,22 @@ public enum AlphaMode : byte
 
 /// <summary>
 /// The light that goes through a <see cref="Material"/>, as through glass or leaves: the transmission of Bevy's
-/// <c>StandardMaterial</c>. A material with no transmission lets none through, unless its shader is translucent.
+/// <c>StandardMaterial</c>.
 /// </summary>
+/// <remarks>
+/// A material with no transmission lets none through, unless its shader is translucent. The source is
+/// crates/bevy_pbr/src/pbr_material.rs of Bevy v0.20.1
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_pbr/src/pbr_material.rs).
+/// </remarks>
 public sealed record MaterialTransmission
 {
     /// <summary>
-    /// The part of the light that is not reflected that goes straight through, 0 to 1. Above 0, the material draws
-    /// after the opaque ones and refracts them. Null for a translucent shader takes one less its surface's alpha.
+    /// The part of the light that is not reflected that goes straight through, 0 to 1.
     /// </summary>
+    /// <remarks>
+    /// Above 0, the material draws after the opaque ones and refracts them. Null for a translucent shader takes one
+    /// less its surface's alpha.
+    /// </remarks>
     public float? Specular { get; init; }
 
     /// <summary>
@@ -76,8 +90,11 @@ public sealed record MaterialTransmission
     public float Diffuse { get; init; }
 
     /// <summary>
-    /// Metres that the light goes through inside the surface, which bends what shows through it. 0 for a thin pane.
+    /// Metres that the light goes through inside the surface, which bends what shows through it.
     /// </summary>
+    /// <remarks>
+    /// 0 is a thin pane.
+    /// </remarks>
     public float Thickness { get; init; }
 
     /// <summary>
@@ -86,9 +103,11 @@ public sealed record MaterialTransmission
     public float Ior { get; init; } = 1.5f;
 
     /// <summary>
-    /// Metres in the surface after which the light that goes through has <see cref="AttenuationColor"/>. Null for
-    /// none.
+    /// Metres in the surface after which the light that goes through has <see cref="AttenuationColor"/>.
     /// </summary>
+    /// <remarks>
+    /// Null is no attenuation.
+    /// </remarks>
     public float? AttenuationDistance { get; init; }
 
     /// <summary>
@@ -116,10 +135,12 @@ public sealed class Material : IAsset<Material>
     public Transparency Transparency { get; set; }
 
     /// <summary>
-    /// How its alpha mixes it with what is behind it, when it needs more than <see cref="Transparency"/> gives. Null
-    /// takes it from <see cref="Transparency"/>: opaque, masked as <see cref="AlphaMode.Mask"/>, and transparent as
-    /// <see cref="AlphaMode.Blend"/>.
+    /// How its alpha mixes it with what is behind it, when it needs more than <see cref="Transparency"/> gives.
     /// </summary>
+    /// <remarks>
+    /// Null takes it from <see cref="Transparency"/>: opaque, masked as <see cref="AlphaMode.Mask"/>, and transparent
+    /// as <see cref="AlphaMode.Blend"/>.
+    /// </remarks>
     public AlphaMode? AlphaMode { get; set; }
 
     /// <summary>
@@ -133,8 +154,11 @@ public sealed class Material : IAsset<Material>
     public MaterialTransmission? Transmission { get; set; }
 
     /// <summary>
-    /// Whether it casts shadows. Null casts them when it is opaque or masked and lets no light through.
+    /// Whether it casts shadows.
     /// </summary>
+    /// <remarks>
+    /// Null casts them when it is opaque or masked and lets no light through.
+    /// </remarks>
     public bool? CastsShadows { get; set; }
 
     /// <summary>

@@ -7,8 +7,11 @@ namespace Magic.CommandLine;
 
 /// <summary>
 /// <c>wait drawn</c>: waits until a frame of the world as it is now is drawn, with each shader that its steps run
-/// built. It joins the <c>wait</c> of the CLI.
+/// built.
 /// </summary>
+/// <remarks>
+/// It joins the <c>wait</c> of the CLI.
+/// </remarks>
 internal static class WaitDrawnCommand
 {
     internal static Command Create(RenderGraph graph, FrameHandoff frames)

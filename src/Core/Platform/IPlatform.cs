@@ -18,10 +18,10 @@ public interface IPlatform
     void Pump();
 
     /// <summary>
-    /// Shows <paramref name="file"/> in the OS's file manager, selected where the OS can do that. Any thread.
+    /// Shows <paramref name="file"/> in the OS's file manager, selected where the OS can do that.
     /// </summary>
     /// <remarks>
-    /// A file manager that does not start is a warning in the log.
+    /// Call it from any thread. A file manager that does not start is a warning in the log.
     /// </remarks>
     void RevealFile(string file);
 }

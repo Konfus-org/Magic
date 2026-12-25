@@ -39,8 +39,11 @@ public sealed record WorldChanges(
 
     /// <summary>
     /// How the placed entities <paramref name="now"/> differ from <paramref name="was"/>, by key, with nothing made, no
-    /// pause and a time scale of 1. Call it from any thread. It compares the entities in parallel.
+    /// pause and a time scale of 1.
     /// </summary>
+    /// <remarks>
+    /// Call it from any thread. It compares the entities in parallel.
+    /// </remarks>
     internal static WorldChanges Between(
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> was,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> now

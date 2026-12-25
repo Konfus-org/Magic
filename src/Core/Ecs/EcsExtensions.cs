@@ -16,14 +16,24 @@ public static class EcsExtensions
         {
             foreach (EcsChunk<Tags, Transform> chunk in ecs.Query<Tags, Transform>())
             {
-                for (int i = 0; i < chunk.Entities.Length; i++)
-                {
-                    if (chunk.First[i].Has(Tag.Player))
-                        return chunk.Second[i];
-                }
+                int player = FindPlayerIndex(chunk.First);
+                if (player >= 0)
+                    return chunk.Second[player];
             }
 
             return null;
         }
+    }
+
+    // The index of the first tags that have the player's, or -1 when none has it.
+    private static int FindPlayerIndex(ReadOnlySpan<Tags> all)
+    {
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i].Has(Tag.Player))
+                return i;
+        }
+
+        return -1;
     }
 }

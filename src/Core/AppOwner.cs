@@ -30,8 +30,11 @@ public sealed class AppOwner(string name)
     public string Name { get; } = name;
 
     /// <summary>
-    /// Whether the owner has read Magic's answer to its greeting. From then on, it takes the log and the frames.
+    /// Whether the owner has read Magic's answer to its greeting.
     /// </summary>
+    /// <remarks>
+    /// From then on, it takes the log and the frames.
+    /// </remarks>
     public bool IsReady
     {
         get => _isReady;
@@ -39,8 +42,11 @@ public sealed class AppOwner(string name)
     }
 
     /// <summary>
-    /// Whether the owner asked Magic to shut down. From then on, it takes no more messages.
+    /// Whether the owner asked Magic to shut down.
     /// </summary>
+    /// <remarks>
+    /// From then on, it takes no more messages.
+    /// </remarks>
     public bool IsStopping
     {
         get => _isStopping;
@@ -57,9 +63,11 @@ public sealed class AppOwner(string name)
     }
 
     /// <summary>
-    /// The connection to <see cref="FramePipe"/> once it is made; else null. The owner takes one connection, so the
-    /// frames of each run go on the same one.
+    /// The connection to <see cref="FramePipe"/> once it is made; else null.
     /// </summary>
+    /// <remarks>
+    /// The owner takes one connection, so the frames of each run go on the same one.
+    /// </remarks>
     public Stream? Frames
     {
         get => _frames;
@@ -67,9 +75,11 @@ public sealed class AppOwner(string name)
     }
 
     /// <summary>
-    /// The send of the newest frame on <see cref="Frames"/>, which the next frame waits for. A send that started goes
-    /// on when its run ends, so that the connection never holds a part of a frame.
+    /// The send of the newest frame on <see cref="Frames"/>, which the next frame waits for.
     /// </summary>
+    /// <remarks>
+    /// A send that started goes on when its run ends, so that the connection never holds a part of a frame.
+    /// </remarks>
     public Task FrameSent
     {
         get => _frameSent;

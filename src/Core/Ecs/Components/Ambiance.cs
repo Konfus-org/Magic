@@ -4,11 +4,14 @@ namespace Magic.Ecs.Components;
 
 /// <summary>
 /// The ambiance of a place: the light that reaches each surface from all around, and the floor, which is the least
-/// light. It holds in the entity's <see cref="Volume"/>. The one with no volume is the world's ambiance, which holds
-/// everywhere, under each volume. A world with none has no ambient light and no floor. A <see cref="Share"/> of 0 gives
-/// a fixed floor, which does not follow the world's light.
+/// light.
 /// </summary>
 /// <remarks>
+/// <para>
+/// It holds in the entity's <see cref="Volume"/>. The one with no volume is the world's ambiance, which holds
+/// everywhere, under each volume. A world with none has no ambient light and no floor. A <see cref="Share"/> of 0 gives
+/// a fixed floor, which does not follow the world's light.
+/// </para>
 /// <para>
 /// The ambient occlusion darkens the light and the floor. The floor is <see cref="Share"/> nits for each lux that the
 /// world's light gives the ground, clamped from <see cref="Floor"/> to <see cref="Ceiling"/>. By day it follows the
@@ -38,8 +41,11 @@ public record struct Ambiance : IComponent
     public float Luminance;
 
     /// <summary>
-    /// The nits of the floor for each lux that the world's light gives the ground. 0 for a fixed floor.
+    /// The nits of the floor for each lux that the world's light gives the ground.
     /// </summary>
+    /// <remarks>
+    /// A value of 0 gives a fixed floor.
+    /// </remarks>
     public float Share;
 
     /// <summary>
@@ -48,9 +54,11 @@ public record struct Ambiance : IComponent
     public float Floor;
 
     /// <summary>
-    /// The most light of the floor, in nits. With no value, the floor has no top. It is finite, so that the ceilings of
-    /// two volumes blend.
+    /// The most light of the floor, in nits.
     /// </summary>
+    /// <remarks>
+    /// With no value, the floor has no top. It is finite, so that the ceilings of two volumes blend.
+    /// </remarks>
     public float Ceiling = float.MaxValue;
 
     public Ambiance() { }

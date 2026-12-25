@@ -9,9 +9,11 @@ public static class TaskExtensions
     extension(Task task)
     {
         /// <summary>
-        /// Lets <paramref name="task"/> run on without waiting for it. If it faults, the exception is logged as an
-        /// error at the call site; if it is cancelled, nothing is.
+        /// Lets <paramref name="task"/> run on without waiting for it.
         /// </summary>
+        /// <remarks>
+        /// If it faults, the exception is logged as an error at the call site; if it is cancelled, nothing is.
+        /// </remarks>
         [SuppressMessage(
             "Design",
             "CA1030:Use events where appropriate",
@@ -27,12 +29,14 @@ public static class TaskExtensions
                 .OnCompleted(() =>
                 {
                     if (task.Exception is { } fault)
+                    {
                         Log.Error(
                             $"A fire-and-forget task failed: {fault.InnerException ?? fault}",
                             member: member,
                             file: file,
                             line: line
                         );
+                    }
                 });
     }
 }
