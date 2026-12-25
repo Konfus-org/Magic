@@ -122,7 +122,8 @@ public MeshVaryings GetMeshVaryings(uint vertex_index, uint instance_id)
     out.occlusion = vertex.occlusion;
     out.world_normal = mesh_normal_local_to_world(vertex.normal, instance);
     out.world_tangent = mesh_tangent_local_to_world(world_from_local, vertex.tangent, instance.flags);
-    out.previous_world_position = mesh_position_local_to_world(instance.previous_world_from_local, float4(vertex.position, 1.0)).xyz;
+    out.previous_world_position = mesh_position_local_to_world(
+        instance.previous_world_from_local, float4(vertex.position, 1.0)).xyz;
     out.instance_index = instance_index;
     out.fade = GetInstanceFade(constants, instance_id);
     return out;

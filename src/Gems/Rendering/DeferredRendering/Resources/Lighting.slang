@@ -108,7 +108,8 @@ public float4 ShadePoint(
         color = float4(float3(constants.features.directional_visibility.Load(uint2(frag_coord.xy), layer).r), 1.0);
         break;
     case DebugView.ProbeWeight:
-        color = float4(float3(get_probe_weight(constants.features.reflection_probes, pbr_input.world_position.xyz)), 1.0);
+        color = float4(
+            float3(get_probe_weight(constants.features.reflection_probes, pbr_input.world_position.xyz)), 1.0);
         break;
     case DebugView.SurfaceOcclusion:
         color = float4(occlusion.diffuse, 1.0);

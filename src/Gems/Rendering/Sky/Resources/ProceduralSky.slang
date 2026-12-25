@@ -68,7 +68,8 @@ public static const float HALF_MAX = 65504.0;
 public float3 procedural_sky(SkyConstants params, float3 EYEDIR, bool draws_disc)
 {
     float v_angle = clamp(EYEDIR.y, -1.0, 1.0);
-    float3 sky = lerp(params.sky_top_color, params.sky_horizon_color, clamp(pow(1.0 - v_angle, params.inv_sky_curve), 0.0, 1.0));
+    float3 sky = lerp(
+        params.sky_top_color, params.sky_horizon_color, clamp(pow(1.0 - v_angle, params.inv_sky_curve), 0.0, 1.0));
 
     bool is_disc = false;
     if (params.light0_enabled != 0u)
@@ -86,7 +87,9 @@ public float3 procedural_sky(SkyConstants params, float3 EYEDIR, bool draws_disc
         }
     }
 
-    float3 ground = lerp(params.ground_bottom_color, params.ground_horizon_color, clamp(pow(1.0 + v_angle, params.inv_ground_curve), 0.0, 1.0));
+    float3 ground = lerp(
+        params.ground_bottom_color, params.ground_horizon_color,
+        clamp(pow(1.0 + v_angle, params.inv_ground_curve), 0.0, 1.0));
 
     // The ground hides the disc below the horizon, as it hides the sky.
     float above = step(0.0, EYEDIR.y);

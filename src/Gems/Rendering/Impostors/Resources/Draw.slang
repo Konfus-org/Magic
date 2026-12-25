@@ -127,7 +127,8 @@ float2 get_shown_view(float3 pivot_to_camera_ray, bool is_light_view, float2 fra
 // ImpostorShader.shader's vertex(): the quad of the instance, turned to the camera of the view, with the one view that
 // the impostor shows.
 [shader("vertex")]
-public ImpostorVaryings DrawImpostorVertex(uint vertex_index : SV_VulkanVertexID, uint instance_id : SV_VulkanInstanceID)
+public ImpostorVaryings DrawImpostorVertex(
+    uint vertex_index : SV_VulkanVertexID, uint instance_id : SV_VulkanInstanceID)
 {
     ShadingConstants constants = LoadShadingConstants();
     GpuView view = LoadView(constants.draw);
@@ -151,7 +152,9 @@ public ImpostorVaryings DrawImpostorVertex(uint vertex_index : SV_VulkanVertexID
 
     float2 grid = get_shown_view(pivot_to_camera_ray, view.is_light_view != 0u, frames_minus_one);
 
-    static const float2 corners[6] = { float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0), float2(1, 1), float2(0, 1) };
+    static const float2 corners[6] = {
+        float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0), float2(1, 1), float2(0, 1)
+    };
 
     // radius * 2
     float radius = length(mesh.aabb_half_extents);

@@ -364,7 +364,8 @@ public float4 DrawLayerPixel(float4 position : SV_Position) : SV_Target0
     uint alpha_mode = layer.surface.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;
     if (alpha_mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MULTIPLY)
         return float4(color.rgb * behind + (1.0 - color.a) * behind, 1.0);
-    if (alpha_mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE || alpha_mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MASK)
+    if (alpha_mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE
+        || alpha_mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MASK)
         return float4(color.rgb, 1.0);
 
     return float4(color.rgb + (1.0 - color.a) * behind, 1.0);

@@ -56,7 +56,8 @@ public struct ReceiverMaskConstants
 }
 
 // The world to clip matrix of a shadow view.
-public float4x4 get_light_clip_from_world(ArrayRef<float4x4> clip_from_world, ArrayRef<GpuCullView> gpu_views, uint gpu_view_count, uint light_view)
+public float4x4 get_light_clip_from_world(
+    ArrayRef<float4x4> clip_from_world, ArrayRef<GpuCullView> gpu_views, uint gpu_view_count, uint light_view)
 {
     return light_view < gpu_view_count ? gpu_views[light_view].clip_from_world : clip_from_world[light_view];
 }
@@ -83,7 +84,8 @@ public void MarkReceivers(uint3 id : SV_DispatchThreadID)
     float3 world = view.position_ndc_to_world(float3(uv_to_ndc(uv), depth));
     for (uint light_view = 0u; light_view < constants.view_count; light_view++)
     {
-        float4x4 clip_from_world = get_light_clip_from_world(constants.clip_from_world, constants.gpu_views, constants.gpu_view_count, light_view);
+        float4x4 clip_from_world = get_light_clip_from_world(
+            constants.clip_from_world, constants.gpu_views, constants.gpu_view_count, light_view);
         float4 clip = mul(float4(world, 1.0), clip_from_world);
         if (clip.w <= 0.0)
             continue;
@@ -122,7 +124,9 @@ public void ReduceReceivers(uint3 group : SV_GroupID, uint3 local : SV_GroupThre
             uint2 corner = local.xy * 2u;
             value = max(
                 max(mask_texels[corner.y * below + corner.x], mask_texels[corner.y * below + corner.x + 1u]),
-                max(mask_texels[(corner.y + 1u) * below + corner.x], mask_texels[(corner.y + 1u) * below + corner.x + 1u]));
+                max(
+                    mask_texels[(corner.y + 1u) * below + corner.x],
+                    mask_texels[(corner.y + 1u) * below + corner.x + 1u]));
         }
 
         GroupMemoryBarrierWithGroupSync();

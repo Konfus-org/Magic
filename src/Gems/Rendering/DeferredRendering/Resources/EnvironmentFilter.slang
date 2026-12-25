@@ -72,7 +72,8 @@ float4 sample_environment(FilteringConstants constants, float3 dir, float level)
     float clamped = min(level, float(constants.input_levels - 1u));
     uint level0 = uint(clamped);
     uint level1 = min(level0 + 1u, constants.input_levels - 1u);
-    return lerp(sample_face(constants, cube_uv, level0), sample_face(constants, cube_uv, level1), clamped - float(level0));
+    return lerp(
+        sample_face(constants, cube_uv, level0), sample_face(constants, cube_uv, level1), clamped - float(level0));
 }
 
 /// Hammersley sequence for quasi-random points

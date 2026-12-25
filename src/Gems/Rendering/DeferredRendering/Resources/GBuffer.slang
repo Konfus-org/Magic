@@ -111,7 +111,8 @@ public PrepassTargets CreatePrepassTargets(
 
     float4 clip_position_t = mul(float4(in.world_position, 1.0), view.unjittered_clip_from_world);
     float2 clip_position = clip_position_t.xy / clip_position_t.w;
-    float4 previous_clip_position_t = mul(float4(in.previous_world_position, 1.0), view.prev_unjittered_clip_from_world);
+    float4 previous_clip_position_t = mul(
+        float4(in.previous_world_position, 1.0), view.prev_unjittered_clip_from_world);
     float2 previous_clip_position = previous_clip_position_t.xy / previous_clip_position_t.w;
     // The motion is used as an offset to UV positions and is stored in the range -1,1 to allow offsetting
     // from the one corner to the diagonally-opposite corner in UV coordinates, in either direction. A difference

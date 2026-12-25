@@ -81,7 +81,8 @@ public static const float CASCADE_OVERLAY_ALPHA = 0.95;
 public float3 cascade_debug_visualization(float3 output_color, CascadesRef cascades, float view_z)
 {
     float overlay_alpha = CASCADE_OVERLAY_ALPHA;
-    uint cascade_index = cascades.id == 0u ? 0u : get_cascade_index(LoadConstants<CascadeConstants>(cascades.id), view_z);
+    uint cascade_index = cascades.id == 0u ? 0u
+        : get_cascade_index(LoadConstants<CascadeConstants>(cascades.id), view_z);
     float3 cascade_color_hsv = float3(float(cascade_index) / float(MAX_CASCADES_PER_LIGHT + 1u) * Pi * 2.0, 1.0, 0.5);
     float3 cascade_color = hsv_to_rgb(cascade_color_hsv);
     return (1.0 - overlay_alpha) * output_color + overlay_alpha * cascade_color;
@@ -99,7 +100,8 @@ float4 world_to_directional_light_local(GpuCullView cascade, float4 offset_posit
     float3 offset_position_ndc = offset_position_clip.xyz / offset_position_clip.w;
     // No shadow outside the orthographic projection volume
     // The far plane, at a depth of 0, is outside too.
-    if (any(offset_position_ndc.xy < float2(-1.0)) || offset_position_ndc.z <= 0.0 || any(offset_position_ndc > float3(1.0)))
+    if (any(offset_position_ndc.xy < float2(-1.0)) || offset_position_ndc.z <= 0.0
+        || any(offset_position_ndc > float3(1.0)))
         return float4(0.0);
 
     // compute texture coordinates for shadow lookup, compensating for the Y-flip difference
@@ -113,8 +115,8 @@ float4 world_to_directional_light_local(GpuCullView cascade, float4 offset_posit
 }
 
 float sample_directional_cascade(
-    CascadeConstants constants, GpuDirectionalLight light, GpuCullView cascade, uint cascade_index, float4 frag_position,
-    float3 surface_normal)
+    CascadeConstants constants, GpuDirectionalLight light, GpuCullView cascade, uint cascade_index,
+    float4 frag_position, float3 surface_normal)
 {
     // The normal bias is scaled to the texel size. Bevy's extraction scales it by sqrt(2) for the worst-case diagonal
     // offset.

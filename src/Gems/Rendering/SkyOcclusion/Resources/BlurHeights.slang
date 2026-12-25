@@ -31,7 +31,9 @@ public struct BlurHeightsConstants
 }
 
 static const int RADIUS = 3;
-static const float WEIGHTS[7] = { 1.0 / 64.0, 6.0 / 64.0, 15.0 / 64.0, 20.0 / 64.0, 15.0 / 64.0, 6.0 / 64.0, 1.0 / 64.0 };
+static const float WEIGHTS[7] = {
+    1.0 / 64.0, 6.0 / 64.0, 15.0 / 64.0, 20.0 / 64.0, 15.0 / 64.0, 6.0 / 64.0, 1.0 / 64.0
+};
 
 float LoadHeight(BlurHeightsConstants constants, int2 texel)
 {

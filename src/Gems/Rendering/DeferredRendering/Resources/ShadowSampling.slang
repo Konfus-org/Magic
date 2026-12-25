@@ -46,7 +46,8 @@ public static const float D3D_SAMPLE_POINT_COEFFS[8] = {
 };
 
 /// Do the lookup, using 2x2 PCF and comparison
-public float sample_shadow_map_hardware(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth)
+public float sample_shadow_map_hardware(
+    TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth)
 {
     // The texels that a bilinear sample at light_local weighs, each lit where the depth is as near as it or nearer:
     // Bevy's GreaterEqual comparison, as depth is reversed.
@@ -58,14 +59,16 @@ public float sample_shadow_map_hardware(TextureRef shadow_map, SamplerRef shadow
 
 /// Does a single sample of the blocker search, a part of the PCSS algorithm.
 /// This is the variant used for directional lights.
-public float2 search_for_blockers_in_shadow_map_hardware(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth)
+public float2 search_for_blockers_in_shadow_map_hardware(
+    TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth)
 {
     float sampled_depth = shadow_map.SampleLevel(shadow_sampler, light_local, 0.0).r;
     return sampled_depth >= depth ? float2(sampled_depth, 1.0) : float2(0.0);
 }
 
 /// https://web.archive.org/web/20230210095515/http://the-witness.net/news/2013/09/shadow-mapping-summary-part-1
-float sample_shadow_map_castano_thirteen(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth)
+float sample_shadow_map_castano_thirteen(
+    TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth)
 {
     float2 shadow_map_size = float2(shadow_map.GetSize(0u));
     float2 inv_shadow_map_size = 1.0 / shadow_map_size;
@@ -95,17 +98,26 @@ float sample_shadow_map_castano_thirteen(TextureRef shadow_map, SamplerRef shado
 
     float sum = 0.0;
 
-    sum += uw0 * vw0 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u0, v0) * inv_shadow_map_size), depth);
-    sum += uw1 * vw0 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u1, v0) * inv_shadow_map_size), depth);
-    sum += uw2 * vw0 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u2, v0) * inv_shadow_map_size), depth);
+    sum += uw0 * vw0 * sample_shadow_map_hardware(
+        shadow_map, shadow_sampler, base_uv + (float2(u0, v0) * inv_shadow_map_size), depth);
+    sum += uw1 * vw0 * sample_shadow_map_hardware(
+        shadow_map, shadow_sampler, base_uv + (float2(u1, v0) * inv_shadow_map_size), depth);
+    sum += uw2 * vw0 * sample_shadow_map_hardware(
+        shadow_map, shadow_sampler, base_uv + (float2(u2, v0) * inv_shadow_map_size), depth);
 
-    sum += uw0 * vw1 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u0, v1) * inv_shadow_map_size), depth);
-    sum += uw1 * vw1 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u1, v1) * inv_shadow_map_size), depth);
-    sum += uw2 * vw1 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u2, v1) * inv_shadow_map_size), depth);
+    sum += uw0 * vw1 * sample_shadow_map_hardware(
+        shadow_map, shadow_sampler, base_uv + (float2(u0, v1) * inv_shadow_map_size), depth);
+    sum += uw1 * vw1 * sample_shadow_map_hardware(
+        shadow_map, shadow_sampler, base_uv + (float2(u1, v1) * inv_shadow_map_size), depth);
+    sum += uw2 * vw1 * sample_shadow_map_hardware(
+        shadow_map, shadow_sampler, base_uv + (float2(u2, v1) * inv_shadow_map_size), depth);
 
-    sum += uw0 * vw2 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u0, v2) * inv_shadow_map_size), depth);
-    sum += uw1 * vw2 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u1, v2) * inv_shadow_map_size), depth);
-    sum += uw2 * vw2 * sample_shadow_map_hardware(shadow_map, shadow_sampler, base_uv + (float2(u2, v2) * inv_shadow_map_size), depth);
+    sum += uw0 * vw2 * sample_shadow_map_hardware(
+        shadow_map, shadow_sampler, base_uv + (float2(u0, v2) * inv_shadow_map_size), depth);
+    sum += uw1 * vw2 * sample_shadow_map_hardware(
+        shadow_map, shadow_sampler, base_uv + (float2(u1, v2) * inv_shadow_map_size), depth);
+    sum += uw2 * vw2 * sample_shadow_map_hardware(
+        shadow_map, shadow_sampler, base_uv + (float2(u2, v2) * inv_shadow_map_size), depth);
 
     return sum * (1.0 / 144.0);
 }
@@ -138,7 +150,9 @@ float2 calculate_uv_offset_scale_jimenez_fourteen(TextureRef shadow_map, float t
     return f * blur_size / (texel_size * shadow_map_size);
 }
 
-float sample_shadow_map_jimenez_fourteen(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float2 frag_coord_xy, uint frame, float texel_size, float blur_size)
+float sample_shadow_map_jimenez_fourteen(
+    TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float2 frag_coord_xy, uint frame,
+    float texel_size, float blur_size)
 {
     float2x2 rotation_matrix = random_rotation_matrix(frag_coord_xy, frame);
     float2 uv_offset_scale = calculate_uv_offset_scale_jimenez_fourteen(shadow_map, texel_size, blur_size);
@@ -164,7 +178,9 @@ float sample_shadow_map_jimenez_fourteen(TextureRef shadow_map, SamplerRef shado
 /// cubemap sampling approach we use for PCF.
 ///
 /// `search_size` is the size of the search region in texels.
-float search_for_blockers_in_shadow_map(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float texel_size, float search_size)
+float search_for_blockers_in_shadow_map(
+    TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float texel_size,
+    float search_size)
 {
     float2 shadow_map_size = float2(shadow_map.GetSize(0u));
     float2 uv_offset_scale = search_size / (texel_size * shadow_map_size);
@@ -199,10 +215,13 @@ public float sample_shadow_map(TextureRef shadow_map, SamplerRef shadow_sampler,
 ///
 /// A good overview of the technique:
 /// <https://medium.com/@varunm100/soft-shadows-for-mobile-ar-9e8da2e6f4ba>
-public float sample_shadow_map_pcss(TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float2 frag_coord_xy, uint frame, float texel_size, float light_size)
+public float sample_shadow_map_pcss(
+    TextureRef shadow_map, SamplerRef shadow_sampler, float2 light_local, float depth, float2 frag_coord_xy, uint frame,
+    float texel_size, float light_size)
 {
     // Determine the average Z value of the closest blocker.
-    float z_blocker = search_for_blockers_in_shadow_map(shadow_map, shadow_sampler, light_local, depth, texel_size, light_size);
+    float z_blocker = search_for_blockers_in_shadow_map(
+        shadow_map, shadow_sampler, light_local, depth, texel_size, light_size);
     // Magic: no blocker found, so no shadow. The search gives 0 only then: a blocker's reversed depth is above 0.
     if (z_blocker == 0.0)
         return 1.0;
@@ -214,5 +233,6 @@ public float sample_shadow_map_pcss(TextureRef shadow_map, SamplerRef shadow_sam
     // variant this is unfortunately rather noisy. This may be improvable in the
     // future by generating a mip chain of the shadow map and using that to
     // provide better blurs.
-    return sample_shadow_map_jimenez_fourteen(shadow_map, shadow_sampler, light_local, depth, frag_coord_xy, frame, texel_size, blur_size);
+    return sample_shadow_map_jimenez_fourteen(
+        shadow_map, shadow_sampler, light_local, depth, frag_coord_xy, frame, texel_size, blur_size);
 }

@@ -354,7 +354,8 @@ public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_posi
 
         // A cover that does not end within the reach hides the sky of the direction.
         if (!is_under && uncovered < 1.0)
-            seen_covered += weight * max(get_horizon_edge(slice, far_horizon) - get_horizon_edge(slice, max(sheet, 0.0)), 0.0);
+            seen_covered += weight
+                * max(get_horizon_edge(slice, far_horizon) - get_horizon_edge(slice, max(sheet, 0.0)), 0.0);
     }
 
     // A surface that faces straight down has no sky to see.

@@ -235,7 +235,8 @@ float get_coarse_share(float ratio)
 // Bevy's GPU culling of a camera tests the first 5 planes, as its far plane is at infinity. The views of the lights
 // test all 6, as Bevy's check_light_mesh_visibility calls Frustum::intersects_obb with intersect_far: a point or spot
 // light's view ends at its range.
-bool view_frustum_intersects_obb(float4 frustum[6], float4x3 world_from_local, float4 aabb_center, float3 aabb_half_extents, int plane_count)
+bool view_frustum_intersects_obb(
+    float4 frustum[6], float4x3 world_from_local, float4 aabb_center, float3 aabb_half_extents, int plane_count)
 {
     // Unrolled, so each index into the planes, which the shader holds by value, is a constant.
     [unroll]
@@ -280,14 +281,17 @@ float GetMaxScale(GpuInstance instance)
 bool IsInFrustum(float4 frustum[6], GpuInstance instance, GpuMesh mesh, int plane_count = 5)
 {
     float4 model_center = float4(mul(float4(mesh.aabb_center, 1.0), instance.world_from_local), 1.0);
-    return view_frustum_intersects_obb(frustum, instance.world_from_local, model_center, mesh.aabb_half_extents, plane_count);
+    return view_frustum_intersects_obb(
+        frustum, instance.world_from_local, model_center, mesh.aabb_half_extents, plane_count);
 }
 
 // Occlusion cull: the screen-space axis-aligned bounding box (AABB) of the mesh, tested against the appropriate level
 // of the depth pyramid (a.k.a. hierarchical Z-buffer). If no part of the AABB is in front of the corresponding pixel
 // quad in the hierarchical Z-buffer, then this mesh must be occluded. The early phase tests against the last frame's
 // depth pyramid, so it uses the last frame's transform and view.
-bool IsOccluded(GpuView view, GpuInstance instance, GpuMesh mesh, TextureRef depth_pyramid, uint depth_pyramid_levels, bool is_early_phase)
+bool IsOccluded(
+    GpuView view, GpuInstance instance, GpuMesh mesh, TextureRef depth_pyramid, uint depth_pyramid_levels,
+    bool is_early_phase)
 {
     // Initialize the AABB and the least view-space depth.
     float infinity = asfloat(0x7f800000u);
@@ -299,7 +303,8 @@ bool IsOccluded(GpuView view, GpuInstance instance, GpuMesh mesh, TextureRef dep
     for (uint i = 0u; i < 8u; i += 1u)
     {
         float3 local_pos = mesh.aabb_center
-            + select(bool3((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u), float3(1.0), float3(-1.0)) * mesh.aabb_half_extents;
+            + select(bool3((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u), float3(1.0), float3(-1.0))
+                * mesh.aabb_half_extents;
 
         float3 view_pos;
         float3 ndc_pos;
@@ -530,7 +535,9 @@ public void CullInstancesEarly(uint3 global_invocation_id : SV_DispatchThreadID)
 
     TextureRef depth_pyramid = { GetPassHeader().y };
     bool is_prepass = IsInPrepass(constants.batches[instance.batch]);
-    if (is_prepass && (depth_pyramid.id == 0u || !IsOccluded(view, instance, mesh, depth_pyramid, constants.depth_pyramid_levels, true)))
+    if (is_prepass
+        && (depth_pyramid.id == 0u
+            || !IsOccluded(view, instance, mesh, depth_pyramid, constants.depth_pyramid_levels, true)))
     {
         InstancePick pick = GetCameraPick(view, constants, instance, mesh, 0.0, true, true);
         keep_instance(constants, EARLY_LIST, instance_index, instance, pick);
@@ -584,13 +591,15 @@ public void CullInstancesLate(uint3 global_invocation_id : SV_DispatchThreadID)
 // bounded.
 bool HasVisibleReceiver(CullConstants constants, uint light_view, GpuInstance instance, GpuMesh mesh)
 {
-    float4x4 clip_from_world = get_light_clip_from_world(constants.light_clip_from_world, constants.gpu_views, constants.gpu_view_count, light_view);
+    float4x4 clip_from_world = get_light_clip_from_world(
+        constants.light_clip_from_world, constants.gpu_views, constants.gpu_view_count, light_view);
     float2 uv_min = float2(1e30);
     float2 uv_max = float2(-1e30);
     for (uint i = 0u; i < 8u; i += 1u)
     {
         float3 local_pos = mesh.aabb_center
-            + select(bool3((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u), float3(1.0), float3(-1.0)) * mesh.aabb_half_extents;
+            + select(bool3((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u), float3(1.0), float3(-1.0))
+                * mesh.aabb_half_extents;
         float4 clip = mul(float4(mul(float4(local_pos, 1.0), instance.world_from_local), 1.0), clip_from_world);
         if (clip.w <= 0.0)
             return true;

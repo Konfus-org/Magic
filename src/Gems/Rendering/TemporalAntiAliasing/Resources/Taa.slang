@@ -56,7 +56,8 @@ import Magic.Core.Pass;
 /// Lower numbers = less of the current sample and more of the past sample = more smoothing
 /// Values chosen empirically
 static const float DEFAULT_HISTORY_BLEND_RATE = 0.1; // Default blend rate to use when no confidence in history
-static const float MIN_HISTORY_BLEND_RATE = 0.015; // Minimum blend rate allowed, to ensure at least some of the current sample is used
+// Minimum blend rate allowed, to ensure at least some of the current sample is used
+static const float MIN_HISTORY_BLEND_RATE = 0.015;
 
 // What the pass reads and writes: the bindings of the source, with the two targets and the reset. The twin of
 // ResolveTaaConstants in ResolveTaaConstants.cs.
@@ -220,8 +221,10 @@ Output resolve(ResolveTaaConstants bindings, float2 uv)
         let c_bl = YCoCg_to_RGB(s_bl);
         let c_bm = YCoCg_to_RGB(s_bm);
         let c_br = YCoCg_to_RGB(s_br);
-        let box_min = min(min(min(c_tl, c_tm), min(c_tr, c_ml)), min(min(current_color, c_mr), min(c_bl, min(c_bm, c_br))));
-        let box_max = max(max(max(c_tl, c_tm), max(c_tr, c_ml)), max(max(current_color, c_mr), max(c_bl, max(c_bm, c_br))));
+        let box_min = min(
+            min(min(c_tl, c_tm), min(c_tr, c_ml)), min(min(current_color, c_mr), min(c_bl, min(c_bm, c_br))));
+        let box_max = max(
+            max(max(c_tl, c_tm), max(c_tr, c_ml)), max(max(current_color, c_mr), max(c_bl, max(c_bm, c_br))));
         current_color = clamp(YCoCg_to_RGB(filtered), box_min, box_max);
         confidence = saturate(sum);
     }
@@ -294,7 +297,8 @@ Output resolve(ResolveTaaConstants bindings, float2 uv)
         // Variance clipping:
         // https://developer.download.nvidia.com/gameworks/events/GDC2016/msalvi_temporal_supersampling.pdf
         let moment_1 = s_tl + s_tm + s_tr + s_ml + s_mm + s_mr + s_bl + s_bm + s_br;
-        let moment_2 = (s_tl * s_tl) + (s_tm * s_tm) + (s_tr * s_tr) + (s_ml * s_ml) + (s_mm * s_mm) + (s_mr * s_mr) + (s_bl * s_bl) + (s_bm * s_bm) + (s_br * s_br);
+        let moment_2 = (s_tl * s_tl) + (s_tm * s_tm) + (s_tr * s_tr) + (s_ml * s_ml) + (s_mm * s_mm) + (s_mr * s_mr)
+            + (s_bl * s_bl) + (s_bm * s_bm) + (s_br * s_br);
         let mean = moment_1 / 9.0;
         let variance = (moment_2 / 9.0) - (mean * mean);
         // Filament makes the box wider by the scale when it upscales, as it makes the kernel wider.

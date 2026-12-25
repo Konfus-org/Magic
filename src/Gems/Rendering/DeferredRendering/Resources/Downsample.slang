@@ -130,7 +130,8 @@ void spd_downsample_mips_0_1(uint x, uint y, uint2 workgroup_id, uint local_invo
     }
 }
 
-void spd_downsample_next_four(uint x, uint y, uint2 workgroup_id, uint local_invocation_index, uint base_mip, uint mips, uint slice)
+void spd_downsample_next_four(
+    uint x, uint y, uint2 workgroup_id, uint local_invocation_index, uint base_mip, uint mips, uint slice)
 {
     if (mips <= base_mip)
         return;
@@ -295,7 +296,8 @@ void spd_store_intermediate(uint x, uint y, float4 value)
 
 float4 spd_load_intermediate(uint x, uint y)
 {
-    return float4(spd_intermediate_r[x][y], spd_intermediate_g[x][y], spd_intermediate_b[x][y], spd_intermediate_a[x][y]);
+    return float4(
+        spd_intermediate_r[x][y], spd_intermediate_g[x][y], spd_intermediate_b[x][y], spd_intermediate_a[x][y]);
 }
 
 float4 spd_reduce_intermediate(uint2 i0, uint2 i1, uint2 i2, uint2 i3)

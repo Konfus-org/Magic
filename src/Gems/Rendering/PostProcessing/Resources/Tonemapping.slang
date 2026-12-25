@@ -69,7 +69,8 @@ float3 convertOpenDomainToNormalizedLog2_(float3 color, float minimum_ev, float 
     // remove negative before log transform
     float3 normalized_color = max(float3(0.0), color);
     // avoid infinite issue with log -- ref[1]
-    normalized_color = select(normalized_color < float3(0.00003051757), 0.00001525878 + normalized_color, normalized_color);
+    normalized_color = select(
+        normalized_color < float3(0.00003051757), 0.00001525878 + normalized_color, normalized_color);
     normalized_color = clamp(log2(normalized_color / in_midgray), float3(minimum_ev), float3(maximum_ev));
     float total_exposure = maximum_ev - minimum_ev;
 

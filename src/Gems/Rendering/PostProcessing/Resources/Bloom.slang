@@ -200,7 +200,8 @@ public void Downsample(uint3 id : SV_DispatchThreadID)
     StorageRef output = { pass.constants.bloom.id, pass.level };
     uint2 size = output.GetSize();
     float2 uv = (float2(id.xy) + 0.5) / float2(size);
-    float3 sample = sample_input_13_tap(pass.constants.bloom, pass.constants.sampler, float(pass.level - 1u), uv, false);
+    float3 sample = sample_input_13_tap(
+        pass.constants.bloom, pass.constants.sampler, float(pass.level - 1u), uv, false);
     if (all(id.xy < size))
         output.Store(id.xy, float4(sample, 1.0));
 }

@@ -96,7 +96,9 @@ bool IsTextPixel(FailureRow failure, float2 offset, uint columns)
 // Draws the instance's failure, if it has one, over a pixel's surface: its kind's colour, pulsing, over all of it or
 // in diagonal stripes, each with a black edge after it, then its text, white with a black shadow a pixel down and
 // right. The colour and the text are emissive light that the exposure does not scale.
-public void ApplyFailure(GpuView view, WorldConstants world, GpuInstance instance, float2 pixel, float time_sec, inout MaterialSurface surface)
+public void ApplyFailure(
+    GpuView view, WorldConstants world, GpuInstance instance, float2 pixel, float time_sec,
+    inout MaterialSurface surface)
 {
     if (instance.failure == 0u)
         return;
@@ -121,7 +123,9 @@ public void ApplyFailure(GpuView view, WorldConstants world, GpuInstance instanc
     {
         anchor = ndc_to_uv(clip.xy / clip.w) * view.viewport.zw;
         float3 center = mul(float4(mesh.aabb_center, 1.0), instance.world_from_local);
-        float scale = max(length(instance.world_from_local[0]), max(length(instance.world_from_local[1]), length(instance.world_from_local[2])));
+        float scale = max(
+            length(instance.world_from_local[0]),
+            max(length(instance.world_from_local[1]), length(instance.world_from_local[2])));
         float distance = max(length(center - view.world_position), near);
         float pixels_per_radian = view.clip_from_view[1][1] * view.viewport.w * 0.5;
         float across = 2.0 * mesh.bounding_radius * scale * pixels_per_radian / distance;

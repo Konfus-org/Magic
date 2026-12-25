@@ -196,7 +196,8 @@ public float4 compute_specular_layer_values_for_point_light(
 
 // Cook-Torrance approximation of the microfacet model integration using Fresnel law F to model f_m
 // f_r(v,l) = { D(h,α) G(v,l,α) F(v,h,f0) } / { 4 (n⋅v) (n⋅l) }
-public float3 specular(LightingInput input, DerivedLightingInput derived_input, float roughness, float specular_intensity)
+public float3 specular(
+    LightingInput input, DerivedLightingInput derived_input, float roughness, float specular_intensity)
 {
     // Unpack.
     float NdotV = input.layers[LAYER_BASE].NdotV;
@@ -306,7 +307,8 @@ public float3 point_light(GpuLight light, LightingInput input, bool enable_diffu
     if (light_radius > 0.0)
     {
         float solid_angle = light_radius * light_radius / (distance * distance);
-        specular_light *= saturate(specular_derived_input.NdotL / max(specular_derived_input.NdotL + solid_angle, 1e-4));
+        specular_light *= saturate(
+            specular_derived_input.NdotL / max(specular_derived_input.NdotL + solid_angle, 1e-4));
     }
 
     // Diffuse.
