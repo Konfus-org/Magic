@@ -234,7 +234,8 @@ things:
   assets that every project can use from the `Resources/` of Core.
 - Name a file for its main type. Small types that belong with it can share the file.
 - Extension members are for a type that the project doesn't own, or for an interface. Anything else is a member of its
-  type. They go in `extension(T x) { }` blocks in an `XExtensions` class. Related types share one class.
+  type. They go in `extension(T x) { }` blocks in an `XExtensions` class. Related types share one class. Where an
+  analyzer refuses a member in such a block, write it as a `this` method, with a comment that names the rule.
 
 ### Assets
 
