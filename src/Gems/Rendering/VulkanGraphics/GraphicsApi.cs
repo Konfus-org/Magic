@@ -53,8 +53,6 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
 
     private readonly VulkanSwapchain? _swapchain;
 
-    private readonly Meter _meter;
-
     private readonly VulkanMemoryGauges _memoryGauges;
 
     private readonly Gauge<int> _barrierCalls;
@@ -87,22 +85,22 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads. It is tracked before the
         // device, so it is disposed after the device.
-        _meter = metrics.CreateMeter("Magic.Gems.VulkanGraphics", _device.Description);
-        Track(_meter);
+        Meter meter = metrics.CreateMeter("Magic.Gems.VulkanGraphics", _device.Description);
+        Track(meter);
         Track(_device);
-        _memoryGauges = new VulkanMemoryGauges(_meter);
-        _barrierCalls = _meter.CreateGauge<int>(
+        _memoryGauges = new VulkanMemoryGauges(meter);
+        _barrierCalls = meter.CreateGauge<int>(
             "magic.gems.vulkan_graphics.gpu.barrier_calls",
             "{call}",
             "Barrier calls between the batches of the last frame's passes."
         );
         _heap = new VulkanHeap(_device.Api);
         Track(_heap);
-        _resources = new VulkanResources(_device, _heap, _meter);
+        _resources = new VulkanResources(_device, _heap, meter);
         Track(_resources);
         _transients = new VulkanTransients(_device, _resources.Textures, _resources.Allocator, _heap, log);
         Track(_transients);
-        _frames = new VulkanFrames(_device, _resources, _readbacks, _meter, log);
+        _frames = new VulkanFrames(_device, _resources, _readbacks, meter, log);
         Track(_frames);
         if (drawn is not null && _device.Surface.IsNotNull)
         {
