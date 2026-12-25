@@ -13,7 +13,7 @@ using Magic.Utils;
 namespace Magic.Graphics;
 
 /// <summary>
-/// The resources of the GPU: each texture and buffer by its resource ID, made on the first ask and destroyed when no
+/// The resources of the GPU: each texture and buffer by its handle, made on the first ask and destroyed when no
 /// frame asks for it, each sampler by its description, made on the first ask and kept until the GPU provider shuts
 /// down, and each upload into them.
 /// </summary>
@@ -42,9 +42,9 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     // The named textures and buffers, each with the frame that last asked for it, as a count of the frames in which
     // each step could ask.
-    private readonly Dictionary<int, Named<TextureDescription, GpuTexture>> _textures = [];
+    private readonly Dictionary<ResourceHandle<GpuTexture>, Named<TextureDescription, GpuTexture>> _textures = [];
 
-    private readonly Dictionary<int, Named<BufferDescription, GpuBuffer>> _buffers = [];
+    private readonly Dictionary<ResourceHandle<GpuBuffer>, Named<BufferDescription, GpuBuffer>> _buffers = [];
 
     // The samplers by description. A sampler lives until the provider shuts down.
     private readonly Dictionary<SamplerDescription, GpuSampler> _samplers = [];
@@ -54,8 +54,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     private readonly Dictionary<uint, Uploads> _textureUploads = [];
 
-    // The histories by the ID of their resource: each texture that a step writes in one frame and reads in the next.
-    private readonly Dictionary<int, History> _histories = [];
+    // The histories by the handle of their resource: each texture that a step writes in one frame and reads in the next.
+    private readonly Dictionary<ResourceHandle<GpuTexture>, History> _histories = [];
 
     // What each texture that outlives its frame holds, by the id of its handle: the textures of the histories, and
     // the textures that GetKept gave.
@@ -404,7 +404,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     internal Result<GpuTexture> GetFrameTexture(in TextureDescription description, int? view)
     {
         ResourceHandle<GpuTexture> id = description.Id.ForView(view ?? 0);
-        if (!_histories.ContainsKey(id.Id))
+        if (!_histories.ContainsKey(id))
             return GetTransientTexture(description, view ?? 0);
 
         Result<History> history = GetHistory(description with { Id = id }, view);
@@ -420,8 +420,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         TextureDescription ofView = description with { Id = description.Id.ForView(view ?? 0) };
         Result<GpuTexture> texture = GetNamed(
             _textures,
-            ofView.Id.Id,
-            ofView.Name,
+            ofView.Id,
             ofView,
             static (resources, made) => resources.Create(made),
             static (resources, texture) => resources.Destroy(texture)
@@ -429,7 +428,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         if (!texture.Ok)
             return Result.Failure(texture.Error);
 
-        bool isStale = IsStale(_fills, texture.Value.Id, ofView.Name, view, madeFrom);
+        bool isStale = IsStale(_fills, texture.Value.Id, ofView.Id, view, madeFrom);
 
         return Result.Success(new Kept<GpuTexture>(texture.Value, isStale));
     }
@@ -442,8 +441,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         if (!buffer.Ok)
             return Result.Failure(buffer.Error);
 
-        string name = description.Id.ForView(view ?? 0).Name;
-        bool isStale = IsStale(_bufferFills, buffer.Value.Id, name, view, madeFrom);
+        ResourceHandle<GpuBuffer> id = description.Id.ForView(view ?? 0);
+        bool isStale = IsStale(_bufferFills, buffer.Value.Id, id, view, madeFrom);
 
         return Result.Success(new Kept<GpuBuffer>(buffer.Value, isStale));
     }
@@ -469,7 +468,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         BufferDescription description = asked with { Id = asked.Id.ForView(view) };
         ref Named<BufferDescription, GpuBuffer> old = ref CollectionsMarshal.GetValueRefOrNullRef(
             _buffers,
-            description.Id.Id
+            description.Id
         );
         bool isResized =
             !Unsafe.IsNullRef(ref old)
@@ -480,8 +479,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
         return GetNamed(
             _buffers,
-            description.Id.Id,
-            description.Name,
+            description.Id,
             description,
             static (resources, made) => resources.Create(made),
             static (resources, buffer) => resources.Destroy(buffer)
@@ -629,7 +627,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
         DestroyUnasked(_textures, static (resources, texture) => resources.Destroy(texture));
         DestroyUnasked(_buffers, static (resources, buffer) => resources.Destroy(buffer));
-        foreach ((int id, History history) in _histories)
+        foreach ((ResourceHandle<GpuTexture> id, History history) in _histories)
         {
             if (_askFrame - history.Asked >= UnusedFrames)
                 Destroy(id, history);
@@ -748,11 +746,18 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     // Whether the kept resource with the id lacks what a step makes from madeFrom. It keeps madeFrom for the next
     // ask, and a changed one forgets the write.
-    private bool IsStale<TFrom>(Dictionary<uint, Fill> fills, uint id, string name, int? view, in TFrom madeFrom)
+    private bool IsStale<T, TFrom>(
+        Dictionary<uint, Fill> fills,
+        uint id,
+        ResourceHandle<T> handle,
+        int? view,
+        in TFrom madeFrom
+    )
+        where T : struct
         where TFrom : struct, IEquatable<TFrom>
     {
         if (!fills.ContainsKey(id))
-            fills[id] = new Fill(name, view);
+            fills[id] = new Fill(handle.Name, view);
 
         // The holder is made one time for each resource, so a frame that changes madeFrom allocates nothing.
         ref Fill fill = ref CollectionsMarshal.GetValueRefOrNullRef(fills, id);
@@ -860,7 +865,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     private Result<History> GetHistory(in TextureDescription description, int? view)
     {
         ThrowIfNotOnRender();
-        int id = description.Id.Id;
+        ResourceHandle<GpuTexture> id = description.Id;
         ref History kept = ref CollectionsMarshal.GetValueRefOrNullRef(_histories, id);
         if (!Unsafe.IsNullRef(ref kept) && kept.Description == description)
         {
@@ -897,8 +902,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         return Result.Success(made);
     }
 
-    // The history is a copy, as the entry of its ID is gone before the last read of it.
-    private void Destroy(int id, History history)
+    // The history is a copy, as the entry of its handle is gone before the last read of it.
+    private void Destroy(ResourceHandle<GpuTexture> id, History history)
     {
         Destroy(history.Current);
         Destroy(history.Previous);
@@ -927,14 +932,14 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     // Makes the resource on the first ask or when its description changes, and marks it as asked for this frame.
     private Result<T> GetNamed<TDescription, T>(
-        Dictionary<int, Named<TDescription, T>> named,
-        int id,
-        string name,
+        Dictionary<ResourceHandle<T>, Named<TDescription, T>> named,
+        ResourceHandle<T> id,
         TDescription description,
         Func<Resources, TDescription, Result<T>> create,
         Action<Resources, T> destroy
     )
         where TDescription : struct, IEquatable<TDescription>
+        where T : struct
     {
         ThrowIfNotOnRender();
         ref Named<TDescription, T> old = ref CollectionsMarshal.GetValueRefOrNullRef(named, id);
@@ -953,7 +958,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
         Result<T> created = create(this, description);
         if (!created.Ok)
-            return Result.Failure($"the {name} was not made: {created.Error}");
+            return Result.Failure($"the {id.Name} was not made: {created.Error}");
 
         named[id] = new Named<TDescription, T>(description, created.Value, _askFrame);
 
@@ -961,11 +966,12 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     private void DestroyUnasked<TDescription, T>(
-        Dictionary<int, Named<TDescription, T>> named,
+        Dictionary<ResourceHandle<T>, Named<TDescription, T>> named,
         Action<Resources, T> destroy
     )
+        where T : struct
     {
-        foreach ((int id, Named<TDescription, T> entry) in named)
+        foreach ((ResourceHandle<T> id, Named<TDescription, T> entry) in named)
         {
             if (_askFrame - entry.Asked < UnusedFrames)
                 continue;

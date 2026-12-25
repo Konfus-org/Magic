@@ -49,7 +49,7 @@ internal sealed class VulkanTransients(
     // largest need of those frames.
     private const int ShrinkFrames = 300;
 
-    private readonly Dictionary<int, Transient> _named = [];
+    private readonly Dictionary<ResourceHandle<GpuTexture>, Transient> _named = [];
 
     // The transient asked for under each heap id of the current frame.
     private readonly Dictionary<uint, Transient> _byId = [];
@@ -90,7 +90,7 @@ internal sealed class VulkanTransients(
     /// </remarks>
     public Result<GpuTexture> TryGet(in TextureDescription description, int frame, ulong serial, List<Trash> trash)
     {
-        if (_named.TryGetValue(description.Id.Id, out Transient? transient) && transient.Description != description)
+        if (_named.TryGetValue(description.Id, out Transient? transient) && transient.Description != description)
         {
             if (transient.Asked == serial)
                 return Result.Failure(
@@ -98,14 +98,14 @@ internal sealed class VulkanTransients(
                 );
 
             Destroy(transient, trash);
-            _named.Remove(description.Id.Id);
+            _named.Remove(description.Id);
             transient = null;
         }
 
         if (transient is null)
         {
             transient = new Transient(description, _nextNumber++);
-            _named[description.Id.Id] = transient;
+            _named[description.Id] = transient;
             _isPlacementStale = true;
         }
 
@@ -198,7 +198,7 @@ internal sealed class VulkanTransients(
     /// </summary>
     public void DestroyUnasked(ulong serial, List<Trash> trash)
     {
-        foreach ((int id, Transient transient) in _named)
+        foreach ((ResourceHandle<GpuTexture> id, Transient transient) in _named)
         {
             if (serial - transient.Asked < UnusedFrames)
                 continue;
