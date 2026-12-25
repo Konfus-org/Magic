@@ -23,17 +23,17 @@ internal static class ComponentsQuery
     /// <summary>
     /// <c>query components</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal static CliQuery Create(JsonDialect json) =>
+    internal static CliQuery Create(JsonDialect json, ComponentDefinitions definitions) =>
         new(
             "components",
             "Prints each component type that the run knows, and the material types, with each field's name, type and default value",
-            _ => Describe(json)
+            _ => Describe(json, definitions)
         );
 
-    private static JsonObject Describe(JsonDialect json) =>
+    private static JsonObject Describe(JsonDialect json, ComponentDefinitions definitions) =>
         new()
         {
-            ["components"] = DescribeTypes(json, ComponentDefinitions.All.Select(component => component.Type)),
+            ["components"] = DescribeTypes(json, definitions.All.Select(component => component.Type)),
             ["assets"] = DescribeTypes(json, [typeof(Material), typeof(MaterialParam)]),
         };
 

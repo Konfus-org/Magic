@@ -1,6 +1,7 @@
 using System.CommandLine;
 using Magic.CommandLine.Commands;
 using Magic.Debugging;
+using Magic.Ecs;
 using Magic.Events;
 using Magic.Files;
 using Magic.Media;
@@ -116,7 +117,9 @@ public static class Registration
                     services.Get<JsonDialect>()
                 )
             )
-            .Command(static services => ComponentsQuery.Create(services.Get<JsonDialect>()))
+            .Command(static services =>
+                ComponentsQuery.Create(services.Get<JsonDialect>(), services.Get<ComponentDefinitions>())
+            )
             .Command(static services => AssetQuery.Create(services.Get<Assets>()))
             .Command(static services => SettingsQuery.Create(services.Get<Settings>(), services.Get<JsonDialect>()))
             .Command(static services => WorldQuery.Create(services.Get<Assets>(), services.Get<World>()));

@@ -13,7 +13,9 @@ public sealed class ComponentDefinitionsTests
     [Fact]
     public void FindByNameGivesAComponentOfCore()
     {
-        Result<ComponentDefinition> found = ComponentDefinitions.Find(nameof(Transform));
+        ComponentDefinitions definitions = new();
+
+        Result<ComponentDefinition> found = definitions.Find(nameof(Transform));
 
         Assert.Equal(typeof(Transform), found.Value?.Type);
     }
@@ -21,7 +23,9 @@ public sealed class ComponentDefinitionsTests
     [Fact]
     public void FindByNameFailsForANameThatNothingDeclares()
     {
-        Result<ComponentDefinition> found = ComponentDefinitions.Find("NoSuchComponent");
+        ComponentDefinitions definitions = new();
+
+        Result<ComponentDefinition> found = definitions.Find("NoSuchComponent");
 
         Assert.False(found.Ok);
     }
@@ -29,7 +33,9 @@ public sealed class ComponentDefinitionsTests
     [Fact]
     public void FindByTypeGivesTheDefinitionOfTheComponent()
     {
-        ComponentDefinition? found = ComponentDefinitions.Find(typeof(Transform));
+        ComponentDefinitions definitions = new();
+
+        ComponentDefinition? found = definitions.Find(typeof(Transform));
 
         Assert.Equal(nameof(Transform), found?.Name);
     }
@@ -37,7 +43,9 @@ public sealed class ComponentDefinitionsTests
     [Fact]
     public void FindByTypeGivesNullForATypeThatNothingDeclares()
     {
-        ComponentDefinition? found = ComponentDefinitions.Find(typeof(ComponentDefinitionsTests));
+        ComponentDefinitions definitions = new();
+
+        ComponentDefinition? found = definitions.Find(typeof(ComponentDefinitionsTests));
 
         Assert.Null(found);
     }
@@ -45,8 +53,9 @@ public sealed class ComponentDefinitionsTests
     [Fact]
     public void VisitCallsTheVisitorWithTheTypeOfTheComponent()
     {
+        ComponentDefinitions definitions = new();
         ComponentDefinition definition =
-            ComponentDefinitions.Find(nameof(Transform)).Value
+            definitions.Find(nameof(Transform)).Value
             ?? throw new InvalidOperationException("Core declares the transform.");
 
         Type visited = definition.Visit(new TypeOf());

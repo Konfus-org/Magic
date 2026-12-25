@@ -208,10 +208,11 @@ public sealed partial class GemsTests
     {
         using App app = new();
         RegisteredGem gem = Describe("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
+        Services services = CreateServices(app);
 
-        using Gems gems = new([gem], CreateServices(app));
+        using Gems gems = new([gem], services);
 
-        Assert.True(ComponentDefinitions.Find(nameof(GemsTestsMark)).Ok);
+        Assert.True(services.Get<ComponentDefinitions>().Find(nameof(GemsTestsMark)).Ok);
     }
 
     [Fact]
@@ -219,11 +220,12 @@ public sealed partial class GemsTests
     {
         using App app = new();
         RegisteredGem gem = Describe("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
-        Gems gems = new([gem], CreateServices(app));
+        Services services = CreateServices(app);
+        Gems gems = new([gem], services);
 
         gems.Dispose();
 
-        Assert.False(ComponentDefinitions.Find(nameof(GemsTestsMark)).Ok);
+        Assert.False(services.Get<ComponentDefinitions>().Find(nameof(GemsTestsMark)).Ok);
     }
 
     [Fact]
@@ -365,6 +367,19 @@ public sealed partial class GemsTests
     }
 
     [Fact]
+    public void TwoRunsWithDifferentGemsDoNotSeeTheComponentsOfEachOther()
+    {
+        using TestRun marks = new(static gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
+        using TestRun flags = new(static gem => gem.Component(GemsTestsJson.Default.GemsTestsFlag));
+
+        bool[] seenByMarks = FindComponents(marks);
+        bool[] seenByFlags = FindComponents(flags);
+
+        Assert.Equal([true, false], seenByMarks);
+        Assert.Equal([false, true], seenByFlags);
+    }
+
+    [Fact]
     public void ASinkOfTheNextRunGetsTheLinesFromBetweenTheRuns()
     {
         Lines lines = new();
@@ -413,6 +428,13 @@ public sealed partial class GemsTests
 
         return [json.FindContract(typeof(GemsTestsMark)).Ok, json.FindContract(typeof(Note)).Ok];
     }
+
+    // Whether the run finds the mark, and whether it finds the flag.
+    private static bool[] FindComponents(TestRun run) =>
+        [
+            run.Get<ComponentDefinitions>().Find(nameof(GemsTestsMark)).Ok,
+            run.Get<ComponentDefinitions>().Find(nameof(GemsTestsFlag)).Ok,
+        ];
 
     private static Frame CreateFrame() =>
         new()
@@ -477,6 +499,7 @@ public sealed partial class GemsTests
     private sealed record Note(string Text);
 
     [JsonSerializable(typeof(GemsTestsMark))]
+    [JsonSerializable(typeof(GemsTestsFlag))]
     private sealed partial class GemsTestsJson : JsonSerializerContext;
 
     [JsonSerializable(typeof(Note))]
@@ -484,9 +507,17 @@ public sealed partial class GemsTests
 }
 
 /// <summary>
-/// A component of the gem in <see cref="GemsTests"/>, with a name that no other test uses.
+/// A component of a gem in <see cref="GemsTests"/>.
 /// </summary>
 internal struct GemsTestsMark : IComponent
+{
+    public int Value;
+}
+
+/// <summary>
+/// A component of another gem in <see cref="GemsTests"/>.
+/// </summary>
+internal struct GemsTestsFlag : IComponent
 {
     public int Value;
 }

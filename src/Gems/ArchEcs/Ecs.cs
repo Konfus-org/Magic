@@ -28,6 +28,8 @@ internal sealed class Ecs : Disposable, IEcs
     // Which thread is the game thread, the only one that may change the world.
     private readonly Threads _threads;
 
+    private readonly ComponentDefinitions _definitions;
+
     // One walk per query, by the type of chunk it hands out, made the first time the query is asked for and reused.
     private readonly Dictionary<Type, object> _queryWalks = [];
 
@@ -45,7 +47,7 @@ internal sealed class Ecs : Disposable, IEcs
     // The version a write stamps its chunk with, moved on by each read query so what is written after one is newer.
     private long _version = 1;
 
-    internal Ecs(Threads threads)
+    internal Ecs(Threads threads, ComponentDefinitions definitions)
     {
         // An entity becomes Arch's and back by reinterpreting its bits, so an Arch that laid its own out differently
         // would scramble every handle.
@@ -58,6 +60,7 @@ internal sealed class Ecs : Disposable, IEcs
         }
 
         _threads = threads;
+        _definitions = definitions;
         _world = ArchWorld.Create();
         Track(_world);
     }
@@ -69,7 +72,7 @@ internal sealed class Ecs : Disposable, IEcs
         object[] values = new object[components.Length];
         for (int i = 0; i < components.Length; i++)
         {
-            types[i] = Column.Get(_columns, components[i].GetType()).Type;
+            types[i] = GetTypedColumn(components[i].GetType()).Type;
             values[i] = components[i];
         }
 
@@ -96,7 +99,7 @@ internal sealed class Ecs : Disposable, IEcs
             long key = 17;
             foreach (IComponent component in components)
             {
-                key = unchecked((key * 31) + Column.Get(_columns, component.GetType()).Type.Id + 1);
+                key = unchecked((key * 31) + GetTypedColumn(component.GetType()).Type.Id + 1);
             }
 
             if (!groups.TryGetValue(key, out List<Group>? candidates))
@@ -189,7 +192,7 @@ internal sealed class Ecs : Disposable, IEcs
         foreach (IComponent component in components)
         {
             object[] value = [component];
-            if (_world.Has(alive, Column.Get(_columns, component.GetType()).Type))
+            if (_world.Has(alive, GetTypedColumn(component.GetType()).Type))
             {
                 // Not structural, so it is fine inside a loop.
                 _world.SetRange(alive, value);
@@ -306,6 +309,23 @@ internal sealed class Ecs : Disposable, IEcs
         return null;
     }
 
+    // The column of the component struct type, made the first time that the world is given one.
+    private Column GetTypedColumn(Type type)
+    {
+        if (_columns.TryGetValue(type, out Column? column))
+            return column;
+
+        ComponentDefinition declared =
+            _definitions.Find(type)
+            ?? throw new InvalidOperationException(
+                $"{type.Name} is not a declared component: declare it in its gem with Component<{type.Name}>()."
+            );
+        column = Column.Create(declared);
+        _columns[type] = column;
+
+        return column;
+    }
+
     private Group CreateGroup(ImmutableArray<IComponent> components)
     {
         ComponentType[] types = new ComponentType[components.Length];
@@ -313,7 +333,7 @@ internal sealed class Ecs : Disposable, IEcs
         for (int i = 0; i < types.Length; i++)
         {
             clrTypes[i] = components[i].GetType();
-            types[i] = Column.Get(_columns, clrTypes[i]).Type;
+            types[i] = GetTypedColumn(clrTypes[i]).Type;
         }
 
         return new Group(types, clrTypes);
@@ -340,7 +360,7 @@ internal sealed class Ecs : Disposable, IEcs
             for (int i = 0; i < components.Length; i++)
             {
                 Array column = chunk.GetArray(group.Types[i]);
-                Column.Get(_columns, group.ClrTypes[i]).Write(column, data.Slot.Index, components[i]);
+                GetTypedColumn(group.ClrTypes[i]).Write(column, data.Slot.Index, components[i]);
             }
 
             created[member] = Unsafe.BitCast<ArchEntity, Entity>(entity);
@@ -592,21 +612,7 @@ internal sealed class Ecs : Disposable, IEcs
     {
         public ComponentType Type { get; } = type;
 
-        public static Column Get(Dictionary<Type, Column> columns, Type type)
-        {
-            if (columns.TryGetValue(type, out Column? column))
-                return column;
-
-            ComponentDefinition declared =
-                ComponentDefinitions.Find(type)
-                ?? throw new InvalidOperationException(
-                    $"{type.Name} is not a declared component: declare it in its gem with Component<{type.Name}>()."
-                );
-            column = declared.Visit(new Maker());
-            columns[type] = column;
-
-            return column;
-        }
+        public static Column Create(ComponentDefinition declared) => declared.Visit(new Maker());
 
         public abstract void Write(Array column, int index, IComponent value);
 
