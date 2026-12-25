@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Magic.Debugging;
 using Magic.Graphics.Api;
@@ -66,9 +65,9 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
             layout = heap.PipelineLayout,
         };
         VkPipeline pipeline;
-        long buildStart = Stopwatch.GetTimestamp();
+        long buildStart = _buildDuration.Start();
         VkResult result = device.Api.vkCreateComputePipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
-        RecordBuild(buildStart, "compute");
+        _buildDuration.RecordSince(buildStart, new KeyValuePair<string, object?>(Metrics.PhaseTag, "compute"));
         device.Api.vkDestroyShaderModule(module.Value);
         if (result != VkResult.Success)
             return Result.Failure($"Vulkan could not build the compute pipeline {name}: {result}.");
@@ -179,9 +178,9 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
             layout = heap.PipelineLayout,
         };
         VkPipeline pipeline;
-        long buildStart = Stopwatch.GetTimestamp();
+        long buildStart = _buildDuration.Start();
         VkResult result = device.Api.vkCreateGraphicsPipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
-        RecordBuild(buildStart, "graphics");
+        _buildDuration.RecordSince(buildStart, new KeyValuePair<string, object?>(Metrics.PhaseTag, "graphics"));
         device.Api.vkDestroyShaderModule(vertexModule.Value);
         device.Api.vkDestroyShaderModule(pixelModule.Value);
         if (result != VkResult.Success)
@@ -245,11 +244,4 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
                 : Result.Failure($"Vulkan refused the shader's SPIR-V: {result}.");
         }
     }
-
-    // Records a pipeline's build of kind, which started at startTimestamp.
-    private void RecordBuild(long startTimestamp, string kind) =>
-        _buildDuration.Record(
-            Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds,
-            new KeyValuePair<string, object?>(Metrics.PhaseTag, kind)
-        );
 }

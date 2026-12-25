@@ -34,25 +34,28 @@ internal sealed unsafe class VulkanRecorder(
     // The buffers that got a barrier for the pass in work, each with what it was before the pass.
     private readonly List<(VulkanBuffer Buffer, GpuAccess Access, GpuAccess LastWrite)> _passBuffers = [];
 
-    // The pipeline and group size of each pass of the frame.
+    // The storage of what Prepare returns, kept so that no frame allocates it.
     private readonly List<(VulkanPipeline? Pipeline, (uint X, uint Y, uint Z) GroupSize)> _bound = [];
 
-    // How each pass of the frame is recorded, by the index of the pass.
     private readonly List<Recording> _recordings = [];
 
     // The names of the passes that logged a fault. A fault holds for many frames, so a pass logs only its first.
     private readonly HashSet<string> _faultyPasses = [];
 
     /// <summary>
-    /// Finds the pipeline of each pass of the frame, and how each pass is recorded.
+    /// Finds how each pass of the frame is recorded, with the pipeline and group size of each in
+    /// <paramref name="bound"/>, both by the index of the pass and valid until the next call.
     /// </summary>
     /// <remarks>
     /// A pass whose shaders are not built yet is left out, and what it writes keeps what it held. A draw pass of those
     /// still clears the targets that it loads with <see cref="TargetLoad.Clear"/>, as a later pass can keep what the
-    /// clear wrote. It gives how each pass is recorded, by the index of the pass. The caller can leave a pass out
-    /// there, such as a pass that uses a texture with no memory, before <see cref="Record"/>.
+    /// clear wrote. The caller can leave a pass out of the recordings, such as a pass that uses a texture with no
+    /// memory, before <see cref="Record"/>.
     /// </remarks>
-    public Span<Recording> Prepare(in GpuCommands commands)
+    public Span<Recording> Prepare(
+        in GpuCommands commands,
+        out ReadOnlySpan<(VulkanPipeline? Pipeline, (uint X, uint Y, uint Z) GroupSize)> bound
+    )
     {
         _bound.Clear();
         _recordings.Clear();
@@ -64,6 +67,8 @@ internal sealed unsafe class VulkanRecorder(
             _bound.Add((pipeline, shader?.GroupSize ?? (1, 1, 1)));
         }
 
+        bound = CollectionsMarshal.AsSpan(_bound);
+
         return CollectionsMarshal.AsSpan(_recordings);
     }
 
@@ -74,12 +79,18 @@ internal sealed unsafe class VulkanRecorder(
     public Recording GetRecording(in GpuPass pass) => GetRecording(pass, GetPipeline(pass, GetShader(pass)));
 
     /// <summary>
-    /// Records the prepared frame's passes, batch by batch, and gives how many barrier calls it put in.
+    /// Records the frame's passes as <see cref="Prepare"/> gave them, batch by batch, and gives how many barrier calls
+    /// it put in.
     /// </summary>
     /// <remarks>
-    /// A draw pass whose targets cannot be drawn into is left out in the recordings that <see cref="Prepare"/> gave.
+    /// A draw pass whose targets cannot be drawn into is left out in <paramref name="recordings"/>.
     /// </remarks>
-    public int Record(VulkanFrame frame, in GpuCommands commands)
+    public int Record(
+        VulkanFrame frame,
+        in GpuCommands commands,
+        Span<Recording> recordings,
+        ReadOnlySpan<(VulkanPipeline? Pipeline, (uint X, uint Y, uint Z) GroupSize)> bound
+    )
     {
         VkCommandBuffer cmd = frame.CommandBuffer;
         VkDeviceApi api = device.Api;
@@ -95,7 +106,7 @@ internal sealed unsafe class VulkanRecorder(
             _imageBarriers.Clear();
             for (int i = 0; i < batch.Length; i++)
             {
-                Recording recording = _recordings[first + i];
+                Recording recording = recordings[first + i];
                 if (recording == Recording.Recorded)
                     AddBarriers(batch[i].Name, batch[i].Uses.Span);
                 else if (recording == Recording.ClearsOnly)
@@ -107,15 +118,15 @@ internal sealed unsafe class VulkanRecorder(
 
             for (int i = 0; i < batch.Length; i++)
             {
-                (VulkanPipeline? pipeline, (uint X, uint Y, uint Z) groupSize) = _bound[first + i];
+                (VulkanPipeline? pipeline, (uint X, uint Y, uint Z) groupSize) = bound[first + i];
                 if (
-                    _recordings[first + i] == Recording.Recorded
+                    recordings[first + i] == Recording.Recorded
                     && !RecordPass(frame, batch[i], pipeline, groupSize, first + i)
                 )
                 {
-                    _recordings[first + i] = Recording.LeftOut;
+                    recordings[first + i] = Recording.LeftOut;
                 }
-                else if (_recordings[first + i] == Recording.ClearsOnly)
+                else if (recordings[first + i] == Recording.ClearsOnly)
                 {
                     RecordClears(cmd, batch[i]);
                 }
@@ -186,9 +197,6 @@ internal sealed unsafe class VulkanRecorder(
     }
 
     private static bool IsSameRead(GpuAccess before, GpuAccess access) => before == access && access.IsSharedRead();
-
-    private static VkImageSubresourceRange GetRange(VulkanTexture texture) =>
-        new(texture.Description.Format.ToAspect(), 0, (uint)texture.Description.Levels, 0, 1);
 
     private static VkImageSubresourceLayers GetLayers(VulkanTexture texture, uint level) =>
         new(texture.Description.Format.ToAspect(), level, 0, 1);
@@ -382,11 +390,13 @@ internal sealed unsafe class VulkanRecorder(
                 // A first use waits for the transient textures that held the same memory before it.
                 (VkPipelineStageFlags2 beforeStages, VkAccessFlags2 beforeAccess) =
                     before == GpuAccess.None ? texture.AliasWait : before.ToStageAndAccess();
-                VkImageSubresourceRange range = GetRange(texture) with
-                {
-                    baseMipLevel = (uint)runStart,
-                    levelCount = (uint)(i - runStart + 1),
-                };
+                VkImageSubresourceRange range = new(
+                    texture.Description.Format.ToAspect(),
+                    (uint)runStart,
+                    (uint)(i - runStart + 1),
+                    0,
+                    1
+                );
                 _imageBarriers.Add(
                     new VkImageMemoryBarrier2(
                         texture.Image,
@@ -481,7 +491,8 @@ internal sealed unsafe class VulkanRecorder(
             pDepthAttachment = targets.Depth is null ? null : &depth,
         };
         device.Api.vkCmdBeginRendering(cmd, &rendering);
-        SetViewport(cmd, 0, 0, width, height);
+        // Vulkan's viewport grows down, so it is flipped to +Y up. Clockwise triangles stay clockwise.
+        device.Api.vkCmdSetViewport(cmd, 0, height, width, -(float)height, 0, 1);
         device.Api.vkCmdSetScissor(cmd, 0, 0, width, height);
 
         return true;
@@ -512,10 +523,6 @@ internal sealed unsafe class VulkanRecorder(
             return true;
         }
     }
-
-    // Vulkan's viewport grows down, so it is flipped to +Y up. Clockwise triangles stay clockwise.
-    private void SetViewport(VkCommandBuffer cmd, uint x, uint y, uint width, uint height) =>
-        device.Api.vkCmdSetViewport(cmd, x, y + height, width, -(float)height, 0, 1);
 
     // The group size is that of the pass's shader, or one for a pass without a shader. A command that names a resource
     // that left the heap is lost, and logged.
@@ -574,41 +581,29 @@ internal sealed unsafe class VulkanRecorder(
                 api.vkCmdDraw(cmd, command.X, 1, 0, 0);
                 break;
             case GpuCommandKind.DrawIndirectCount:
-                if (resources.Buffers[command.Id] is { } plain && resources.Buffers[command.Id2] is { } plainCount)
-                {
+            case GpuCommandKind.DrawIndexedIndirectCount:
+                if (resources.Buffers[command.Id] is not { } draws || resources.Buffers[command.Id2] is not { } count)
+                    LogMissing(pass, command);
+                else if (command.Kind == GpuCommandKind.DrawIndirectCount)
                     api.vkCmdDrawIndirectCount(
                         cmd,
-                        plain.Buffer,
+                        draws.Buffer,
                         command.Offset,
-                        plainCount.Buffer,
+                        count.Buffer,
                         command.Offset2,
                         command.X,
                         command.Y
                     );
-                }
                 else
-                {
-                    LogMissing(pass, command);
-                }
-
-                break;
-            case GpuCommandKind.DrawIndexedIndirectCount:
-                if (resources.Buffers[command.Id] is { } indexed && resources.Buffers[command.Id2] is { } indexedCount)
-                {
                     api.vkCmdDrawIndexedIndirectCount(
                         cmd,
-                        indexed.Buffer,
+                        draws.Buffer,
                         command.Offset,
-                        indexedCount.Buffer,
+                        count.Buffer,
                         command.Offset2,
                         command.X,
                         command.Y
                     );
-                }
-                else
-                {
-                    LogMissing(pass, command);
-                }
 
                 break;
             case GpuCommandKind.CopyBuffer:

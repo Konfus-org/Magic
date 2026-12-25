@@ -89,24 +89,20 @@ internal sealed unsafe class VulkanTimestamps : Disposable
     {
         // Read back only while something listens to the meter. A frame that was not timed has no timestamps.
         int count = _written.Count;
-        if (count == 0 || !(_passDuration.Enabled || _frameDuration.Enabled))
-        {
-            _written.Clear();
-
-            return;
-        }
-
         ulong* ticks = stackalloc ulong[count];
-        VkResult read = _device.Api.vkGetQueryPoolResults(
-            _queries,
-            0,
-            (uint)count,
-            (nuint)(count * sizeof(ulong)),
-            ticks,
-            sizeof(ulong),
-            VkQueryResultFlags.Bit64 | VkQueryResultFlags.Wait
-        );
-        if (read != VkResult.Success)
+        bool isRead =
+            count > 0
+            && (_passDuration.Enabled || _frameDuration.Enabled)
+            && _device.Api.vkGetQueryPoolResults(
+                _queries,
+                0,
+                (uint)count,
+                (nuint)(count * sizeof(ulong)),
+                ticks,
+                sizeof(ulong),
+                VkQueryResultFlags.Bit64 | VkQueryResultFlags.Wait
+            ) == VkResult.Success;
+        if (!isRead)
         {
             _written.Clear();
 

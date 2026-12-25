@@ -16,7 +16,7 @@ namespace Magic.SlangShaderCompiler;
 /// (<see cref="ShaderCache"/>). Only a result that is not cached runs on a compiler of the pool
 /// (<see cref="SlangWorkers"/>), so an unchanged entry never compiles twice.
 /// </remarks>
-public sealed class ShaderCompiler : Disposable, IShaderCompiler
+internal sealed class ShaderCompiler : Disposable, IShaderCompiler
 {
     private readonly Assets _assets;
 

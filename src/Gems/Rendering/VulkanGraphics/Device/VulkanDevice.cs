@@ -51,6 +51,9 @@ internal sealed unsafe class VulkanDevice : Disposable
     // Dozen's manifests, such as dzn_icd.x64.json.
     private const string DozenDrivers = "*dzn*";
 
+    // Whether the driver tells what it knows of a lost device, through VK_EXT_device_fault.
+    private readonly bool _hasDeviceFault;
+
     private bool _isLossReported;
 
     public VulkanDevice(IWindow? window, string gpu, bool wantsValidation, bool wantsSyncValidation)
@@ -116,7 +119,13 @@ internal sealed unsafe class VulkanDevice : Disposable
             if (hasSurfaceCapabilities2)
                 wantedExtensions.Add(SurfaceCapabilities2Extension);
 
-            Instance = CreateInstance(wantedExtensions, hasPortability);
+            Instance = CreateInstance(
+                wantedExtensions,
+                HasValidation,
+                HasSyncValidation,
+                HasDebugUtils,
+                hasPortability
+            );
         }
         finally
         {
@@ -128,7 +137,14 @@ internal sealed unsafe class VulkanDevice : Disposable
         Track(() => InstanceApi.vkDestroyInstance());
         if (HasDebugUtils && HasValidation)
         {
-            VkDebugUtilsMessengerEXT messenger = CreateMessenger();
+            VkDebugUtilsMessengerCreateInfoEXT messengerInfo = GetMessengerInfo();
+            VkResult created = InstanceApi.vkCreateDebugUtilsMessengerEXT(
+                &messengerInfo,
+                out VkDebugUtilsMessengerEXT messenger
+            );
+            if (created != VkResult.Success)
+                Log.Warn($"Vulkan's validation messages are not read: {created}.");
+
             Track(() => InstanceApi.vkDestroyDebugUtilsMessengerEXT(messenger));
         }
 
@@ -144,7 +160,7 @@ internal sealed unsafe class VulkanDevice : Disposable
             }
         }
 
-        Pick picked = PickPhysicalDevice(gpu);
+        Pick picked = PickPhysicalDevice(InstanceApi, Surface, gpu);
         PhysicalDevice = picked.Device;
         QueueFamily = picked.QueueFamily;
         Limits = picked.Limits;
@@ -153,10 +169,36 @@ internal sealed unsafe class VulkanDevice : Disposable
         InstanceApi.vkGetPhysicalDeviceMemoryProperties(PhysicalDevice, out VkPhysicalDeviceMemoryProperties memory);
         Memory = memory;
         HasMemoryBudget = picked.Extensions.Contains(MemoryBudgetExtension);
-        HasDeviceFault = picked.Extensions.Contains(DeviceFaultExtension) && HasFaultFeature(picked.Device);
+
+        // A driver can have the extension and not its feature.
+        VkPhysicalDeviceFaultFeaturesEXT fault = new();
+        if (picked.Extensions.Contains(DeviceFaultExtension))
+        {
+            VkPhysicalDeviceFeatures2 features = new() { pNext = &fault };
+            InstanceApi.vkGetPhysicalDeviceFeatures2(PhysicalDevice, &features);
+        }
+
+        _hasDeviceFault = fault.deviceFault;
         HasFullScreenExclusive =
             hasSurfaceCapabilities2 && Surface.IsNotNull && picked.Extensions.Contains(FullScreenExclusiveExtension);
-        Device = CreateDevice(picked);
+
+        List<string> deviceExtensions = [];
+        if (Surface.IsNotNull)
+            deviceExtensions.Add(SwapchainExtension);
+
+        if (picked.Extensions.Contains(PortabilitySubsetExtension))
+            deviceExtensions.Add(PortabilitySubsetExtension);
+
+        if (HasMemoryBudget)
+            deviceExtensions.Add(MemoryBudgetExtension);
+
+        if (_hasDeviceFault)
+            deviceExtensions.Add(DeviceFaultExtension);
+
+        if (HasFullScreenExclusive)
+            deviceExtensions.Add(FullScreenExclusiveExtension);
+
+        Device = CreateDevice(InstanceApi, picked, deviceExtensions, _hasDeviceFault);
         Api = new VkDeviceApi(InstanceApi, Device);
         Track(() => Api.vkDestroyDevice());
         // Tracked last, so the GPU is idle before anything is destroyed.
@@ -168,7 +210,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         [
             new("magic.gems.vulkan_graphics.api", api),
             new("magic.gems.vulkan_graphics.device", Limits.DeviceName),
-            new("magic.gems.vulkan_graphics.device.type", GetKindName(picked.Kind)),
+            new("magic.gems.vulkan_graphics.device.type", picked.KindName),
             new("magic.gems.vulkan_graphics.driver", picked.Driver),
         ];
         string validating =
@@ -231,11 +273,6 @@ internal sealed unsafe class VulkanDevice : Disposable
     /// <c>VK_EXT_memory_budget</c>.
     /// </summary>
     public bool HasMemoryBudget { get; }
-
-    /// <summary>
-    /// Whether the driver tells what it knows of a lost device, through <c>VK_EXT_device_fault</c>.
-    /// </summary>
-    public bool HasDeviceFault { get; }
 
     /// <summary>
     /// Whether a swapchain can say that it must never own the display, as a window that fills it otherwise can.
@@ -353,17 +390,6 @@ internal sealed unsafe class VulkanDevice : Disposable
             pfnUserCallback = &OnMessage,
         };
 
-    private static string GetKindName(VkPhysicalDeviceType kind) =>
-        kind switch
-        {
-            VkPhysicalDeviceType.DiscreteGpu => "discrete",
-            VkPhysicalDeviceType.IntegratedGpu => "integrated",
-            VkPhysicalDeviceType.VirtualGpu => "virtual",
-            VkPhysicalDeviceType.Cpu => "software",
-            VkPhysicalDeviceType.Other => "other",
-            _ => "other",
-        };
-
     // The first limit of update-after-bind descriptors that is below what the heap's one set holds, with both
     // numbers; null when the GPU holds the heap.
     // Each array of the set reaches every stage, so a stage holds as many descriptors as the set.
@@ -419,10 +445,16 @@ internal sealed unsafe class VulkanDevice : Disposable
         return counted == VkResult.Success && gpus > 0;
     }
 
-    private VkInstance CreateInstance(List<string> extensions, bool hasPortability)
+    private static VkInstance CreateInstance(
+        List<string> extensions,
+        bool hasValidation,
+        bool hasSyncValidation,
+        bool hasDebugUtils,
+        bool hasPortability
+    )
     {
         using NativeStrings extensionNames = new(extensions);
-        using NativeStrings layerNames = new(HasValidation ? [ValidationLayer] : []);
+        using NativeStrings layerNames = new(hasValidation ? [ValidationLayer] : []);
         fixed (byte* applicationName = "Magic\0"u8)
         fixed (byte* syncSettingName = "validate_sync\0"u8)
         {
@@ -437,7 +469,7 @@ internal sealed unsafe class VulkanDevice : Disposable
             VkBool32 isOn = true;
             VkLayerSettingEXT syncValidation = new()
             {
-                pLayerName = HasValidation ? layerNames.Pointers[0] : null,
+                pLayerName = hasValidation ? layerNames.Pointers[0] : null,
                 pSettingName = syncSettingName,
                 type = VkLayerSettingTypeEXT.Bool32,
                 valueCount = 1,
@@ -447,7 +479,7 @@ internal sealed unsafe class VulkanDevice : Disposable
             {
                 settingCount = 1,
                 pSettings = &syncValidation,
-                pNext = HasDebugUtils ? &messenger : null,
+                pNext = hasDebugUtils ? &messenger : null,
             };
             VkInstanceCreateInfo createInfo = new()
             {
@@ -459,8 +491,8 @@ internal sealed unsafe class VulkanDevice : Disposable
                 ppEnabledLayerNames = layerNames.Pointers,
                 // The messenger in the chain catches what the instance's own creation reports.
                 pNext =
-                    HasSyncValidation ? &settings
-                    : HasValidation && HasDebugUtils ? &messenger
+                    hasSyncValidation ? &settings
+                    : hasValidation && hasDebugUtils ? &messenger
                     : null,
             };
             vkCreateInstance(&createInfo, out VkInstance instance).ThrowIfFailed("an instance");
@@ -469,31 +501,18 @@ internal sealed unsafe class VulkanDevice : Disposable
         }
     }
 
-    private VkDebugUtilsMessengerEXT CreateMessenger()
-    {
-        VkDebugUtilsMessengerCreateInfoEXT createInfo = GetMessengerInfo();
-        VkResult result = InstanceApi.vkCreateDebugUtilsMessengerEXT(
-            &createInfo,
-            out VkDebugUtilsMessengerEXT messenger
-        );
-        if (result != VkResult.Success)
-            Log.Warn($"Vulkan's validation messages are not read: {result}.");
-
-        return messenger;
-    }
-
     // The first GPU whose name contains named. Else a discrete GPU, then an integrated one, then any other, software
     // last.
-    private Pick PickPhysicalDevice(string named)
+    private static Pick PickPhysicalDevice(VkInstanceApi api, VkSurfaceKHR surface, string named)
     {
-        InstanceApi.vkEnumeratePhysicalDevices(out uint count).ThrowIfFailed("the count of the GPUs");
+        api.vkEnumeratePhysicalDevices(out uint count).ThrowIfFailed("the count of the GPUs");
         Span<VkPhysicalDevice> devices = new VkPhysicalDevice[count];
-        InstanceApi.vkEnumeratePhysicalDevices(devices).ThrowIfFailed("the list of the GPUs");
+        api.vkEnumeratePhysicalDevices(devices).ThrowIfFailed("the list of the GPUs");
         List<Pick> usable = [];
         List<string> refused = [];
         foreach (VkPhysicalDevice device in devices)
         {
-            Result<Pick> examined = Examine(device);
+            Result<Pick> examined = Examine(api, surface, device);
             if (examined.Ok)
                 usable.Add(examined.Value);
             else
@@ -528,18 +547,22 @@ internal sealed unsafe class VulkanDevice : Disposable
         "IDE0045:Convert to conditional expression",
         Justification = "Each refusal reads as one line, which a chain of conditionals would not."
     )]
-    private Result<Pick> Examine(VkPhysicalDevice device)
+    private static Result<Pick> Examine(VkInstanceApi api, VkSurfaceKHR surface, VkPhysicalDevice device)
     {
         VkPhysicalDeviceVulkan13Features features13 = new();
         VkPhysicalDeviceVulkan12Features features12 = new() { pNext = &features13 };
         VkPhysicalDeviceVulkan11Features features11 = new() { pNext = &features12 };
         VkPhysicalDeviceFeatures2 features = new() { pNext = &features11 };
-        InstanceApi.vkGetPhysicalDeviceFeatures2(device, &features);
+        api.vkGetPhysicalDeviceFeatures2(device, &features);
         VkPhysicalDeviceVulkan12Properties properties12 = new();
         VkPhysicalDeviceProperties2 properties = new() { pNext = &properties12 };
-        InstanceApi.vkGetPhysicalDeviceProperties2(device, &properties);
+        api.vkGetPhysicalDeviceProperties2(device, &properties);
         string name = CString.Read(properties.properties.deviceName);
-        HashSet<string> extensions = GetDeviceExtensions(device);
+        api.vkEnumerateDeviceExtensionProperties(device, out uint count)
+            .ThrowIfFailed("the count of a GPU's extensions");
+        VkExtensionProperties[] listed = new VkExtensionProperties[count];
+        api.vkEnumerateDeviceExtensionProperties(device, listed).ThrowIfFailed("the list of a GPU's extensions");
+        HashSet<string> extensions = GetNames(listed);
 
         if (properties.properties.apiVersion < VkVersion.Version_1_3)
             return Result.Failure($"{name} has Vulkan {properties.properties.apiVersion}, below 1.3.");
@@ -592,14 +615,25 @@ internal sealed unsafe class VulkanDevice : Disposable
         if (FindLowHeapLimit(properties12) is { } lowLimit)
             return Result.Failure($"{name} cannot hold the bindless heap: {lowLimit}.");
 
-        uint queueFamily = FindQueueFamily(device, out uint timestampBits);
+        uint queueFamily = FindQueueFamily(api, surface, device, out uint timestampBits);
         if (queueFamily == uint.MaxValue)
             return Result.Failure($"{name} has no queue that draws, computes and shows the window.");
 
-        if (Surface.IsNotNull && !extensions.Contains(SwapchainExtension))
+        if (surface.IsNotNull && !extensions.Contains(SwapchainExtension))
             return Result.Failure($"{name} cannot show a window.");
 
-        VkImageUsageFlags windowUsage = Surface.IsNotNull ? GetWindowUsage(device) : VulkanSwapchain.ImageUsage;
+        // How the window's images can be used on the GPU; none when the surface does not say.
+        VkImageUsageFlags windowUsage = VulkanSwapchain.ImageUsage;
+        if (surface.IsNotNull)
+        {
+            VkResult asked = api.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
+                device,
+                surface,
+                out VkSurfaceCapabilitiesKHR capabilities
+            );
+            windowUsage = asked == VkResult.Success ? capabilities.supportedUsageFlags : VkImageUsageFlags.None;
+        }
+
         if (!windowUsage.HasFlag(VulkanSwapchain.ImageUsage))
         {
             return Result.Failure(
@@ -608,24 +642,32 @@ internal sealed unsafe class VulkanDevice : Disposable
         }
 
         VkPhysicalDeviceLimits limits = properties.properties.limits;
-        VkPhysicalDeviceType kind = properties.properties.deviceType;
+        (int score, string kindName) = properties.properties.deviceType switch
+        {
+            VkPhysicalDeviceType.DiscreteGpu => (4, "discrete"),
+            VkPhysicalDeviceType.IntegratedGpu => (3, "integrated"),
+            VkPhysicalDeviceType.VirtualGpu => (2, "virtual"),
+            VkPhysicalDeviceType.Cpu => (0, "software"),
+            VkPhysicalDeviceType.Other => (1, "other"),
+            _ => (1, "other"),
+        };
+
+        api.vkGetPhysicalDeviceMemoryProperties(device, out VkPhysicalDeviceMemoryProperties memory);
+        long memoryBytes = 0;
+        for (int i = 0; i < memory.memoryHeapCount; i++)
+        {
+            if (memory.memoryHeaps[i].flags.HasFlag(VkMemoryHeapFlags.DeviceLocal))
+                memoryBytes += (long)memory.memoryHeaps[i].size;
+        }
 
         return Result.Success(
             new Pick
             {
                 Device = device,
                 QueueFamily = queueFamily,
-                Score = kind switch
-                {
-                    VkPhysicalDeviceType.DiscreteGpu => 4,
-                    VkPhysicalDeviceType.IntegratedGpu => 3,
-                    VkPhysicalDeviceType.VirtualGpu => 2,
-                    VkPhysicalDeviceType.Cpu => 0,
-                    VkPhysicalDeviceType.Other => 1,
-                    _ => 1,
-                },
+                Score = score,
                 ApiVersion = properties.properties.apiVersion,
-                Kind = kind,
+                KindName = kindName,
                 Driver = $"{CString.Read(properties12.driverName)} {CString.Read(properties12.driverInfo)}",
                 TimestampPeriod = limits.timestampPeriod,
                 TimestampBits = timestampBits,
@@ -634,45 +676,25 @@ internal sealed unsafe class VulkanDevice : Disposable
                 {
                     DeviceName = name,
                     UploadAlignment = (int)Math.Max(limits.optimalBufferCopyOffsetAlignment, 16),
-                    DeviceMemoryBytes = GetDeviceMemoryBytes(device),
+                    DeviceMemoryBytes = memoryBytes,
                 },
             }
         );
     }
 
-    private HashSet<string> GetDeviceExtensions(VkPhysicalDevice device)
-    {
-        InstanceApi
-            .vkEnumerateDeviceExtensionProperties(device, out uint count)
-            .ThrowIfFailed("the count of a GPU's extensions");
-        VkExtensionProperties[] extensions = new VkExtensionProperties[count];
-        InstanceApi
-            .vkEnumerateDeviceExtensionProperties(device, extensions)
-            .ThrowIfFailed("the list of a GPU's extensions");
-
-        return GetNames(extensions);
-    }
-
-    // How the window's images can be used on the GPU; none when the surface does not say.
-    private VkImageUsageFlags GetWindowUsage(VkPhysicalDevice device)
-    {
-        VkResult asked = InstanceApi.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
-            device,
-            Surface,
-            out VkSurfaceCapabilitiesKHR capabilities
-        );
-
-        return asked == VkResult.Success ? capabilities.supportedUsageFlags : VkImageUsageFlags.None;
-    }
-
     // uint.MaxValue when no queue family draws, computes and shows the window. The valid bits of the family's
     // timestamps are 0 when it has none.
-    private uint FindQueueFamily(VkPhysicalDevice device, out uint timestampBits)
+    private static uint FindQueueFamily(
+        VkInstanceApi api,
+        VkSurfaceKHR surface,
+        VkPhysicalDevice device,
+        out uint timestampBits
+    )
     {
         timestampBits = 0;
-        InstanceApi.vkGetPhysicalDeviceQueueFamilyProperties(device, out uint count);
+        api.vkGetPhysicalDeviceQueueFamilyProperties(device, out uint count);
         Span<VkQueueFamilyProperties> families = new VkQueueFamilyProperties[count];
-        InstanceApi.vkGetPhysicalDeviceQueueFamilyProperties(device, families);
+        api.vkGetPhysicalDeviceQueueFamilyProperties(device, families);
         for (uint i = 0; i < count; i++)
         {
             VkQueueFlags flags = families[(int)i].queueFlags;
@@ -680,16 +702,11 @@ internal sealed unsafe class VulkanDevice : Disposable
                 continue;
 
             timestampBits = families[(int)i].timestampValidBits;
-            if (Surface.IsNull)
+            if (surface.IsNull)
                 return i;
 
             // A family that does not answer is one that does not show the window.
-            VkResult asked = InstanceApi.vkGetPhysicalDeviceSurfaceSupportKHR(
-                device,
-                i,
-                Surface,
-                out VkBool32 canPresent
-            );
+            VkResult asked = api.vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, out VkBool32 canPresent);
             if (asked == VkResult.Success && canPresent)
                 return i;
         }
@@ -697,103 +714,13 @@ internal sealed unsafe class VulkanDevice : Disposable
         return uint.MaxValue;
     }
 
-    private long GetDeviceMemoryBytes(VkPhysicalDevice device)
+    private static VkDevice CreateDevice(VkInstanceApi api, in Pick pick, List<string> extensions, bool hasDeviceFault)
     {
-        InstanceApi.vkGetPhysicalDeviceMemoryProperties(device, out VkPhysicalDeviceMemoryProperties memory);
-        long bytes = 0;
-        for (int i = 0; i < memory.memoryHeapCount; i++)
-        {
-            if (memory.memoryHeaps[i].flags.HasFlag(VkMemoryHeapFlags.DeviceLocal))
-                bytes += (long)memory.memoryHeaps[i].size;
-        }
-
-        return bytes;
-    }
-
-    // Whether device has the feature of VK_EXT_device_fault.
-    private bool HasFaultFeature(VkPhysicalDevice device)
-    {
-        VkPhysicalDeviceFaultFeaturesEXT fault = new();
-        VkPhysicalDeviceFeatures2 features = new() { pNext = &fault };
-        InstanceApi.vkGetPhysicalDeviceFeatures2(device, &features);
-
-        return fault.deviceFault;
-    }
-
-    // What the driver knows of the loss of the device: its description, the addresses of the fault and the vendor's
-    // codes (vkGetDeviceFaultInfoEXT).
-    private string DescribeFault()
-    {
-        if (!HasDeviceFault)
-            return $"The driver has no {DeviceFaultExtension}, so it gives no cause.";
-
-        VkDeviceFaultCountsEXT counts = new();
-        VkResult counted = Api.vkGetDeviceFaultInfoEXT(&counts, null);
-        if (counted != VkResult.Success)
-            return $"The driver gives no cause: {counted}.";
-
-        // The vendor's binary dump is not read: the log holds text.
-        counts.vendorBinarySize = 0;
-        VkDeviceFaultAddressInfoKHR[] addresses = new VkDeviceFaultAddressInfoKHR[counts.addressInfoCount];
-        VkDeviceFaultVendorInfoKHR[] vendors = new VkDeviceFaultVendorInfoKHR[counts.vendorInfoCount];
-        fixed (VkDeviceFaultAddressInfoKHR* firstAddress = addresses)
-        fixed (VkDeviceFaultVendorInfoKHR* firstVendor = vendors)
-        {
-            VkDeviceFaultInfoEXT info = new()
-            {
-                pAddressInfos = addresses.Length > 0 ? firstAddress : null,
-                pVendorInfos = vendors.Length > 0 ? firstVendor : null,
-            };
-            VkResult read = Api.vkGetDeviceFaultInfoEXT(&counts, &info);
-            if (read is not (VkResult.Success or VkResult.Incomplete))
-                return $"The driver gives no cause: {read}.";
-
-            StringBuilder text = new("The driver says: ");
-            text.Append(new string((sbyte*)info.description));
-            for (int i = 0; i < (int)counts.addressInfoCount; i++)
-            {
-                text.Append(
-                    CultureInfo.InvariantCulture,
-                    $"; address {addresses[i].addressType} at 0x{addresses[i].reportedAddress:X}"
-                );
-            }
-
-            for (int i = 0; i < (int)counts.vendorInfoCount; i++)
-            {
-                string description = new((sbyte*)firstVendor[i].description);
-                text.Append(
-                    CultureInfo.InvariantCulture,
-                    $"; vendor fault {description}, code 0x{vendors[i].vendorFaultCode:X}, data 0x{vendors[i].vendorFaultData:X}"
-                );
-            }
-
-            return text.Append('.').ToString();
-        }
-    }
-
-    private VkDevice CreateDevice(in Pick pick)
-    {
-        List<string> extensions = [];
-        if (Surface.IsNotNull)
-            extensions.Add(SwapchainExtension);
-
-        if (pick.Extensions.Contains(PortabilitySubsetExtension))
-            extensions.Add(PortabilitySubsetExtension);
-
-        if (HasMemoryBudget)
-            extensions.Add(MemoryBudgetExtension);
-
-        if (HasDeviceFault)
-            extensions.Add(DeviceFaultExtension);
-
-        if (HasFullScreenExclusive)
-            extensions.Add(FullScreenExclusiveExtension);
-
         using NativeStrings extensionNames = new(extensions);
         VkPhysicalDeviceFaultFeaturesEXT fault = new() { deviceFault = true };
         VkPhysicalDeviceVulkan13Features features13 = new()
         {
-            pNext = HasDeviceFault ? &fault : null,
+            pNext = hasDeviceFault ? &fault : null,
             dynamicRendering = true,
             synchronization2 = true,
             maintenance4 = true,
@@ -850,11 +777,61 @@ internal sealed unsafe class VulkanDevice : Disposable
             enabledExtensionCount = extensionNames.Count,
             ppEnabledExtensionNames = extensionNames.Pointers,
         };
-        InstanceApi
-            .vkCreateDevice(pick.Device, &createInfo, out VkDevice device)
+        api.vkCreateDevice(pick.Device, &createInfo, out VkDevice device)
             .ThrowIfFailed($"a device on {pick.Limits.DeviceName}");
 
         return device;
+    }
+
+    // What the driver knows of the loss of the device: its description, the addresses of the fault and the vendor's
+    // codes (vkGetDeviceFaultInfoEXT).
+    private string DescribeFault()
+    {
+        if (!_hasDeviceFault)
+            return $"The driver has no {DeviceFaultExtension}, so it gives no cause.";
+
+        VkDeviceFaultCountsEXT counts = new();
+        VkResult counted = Api.vkGetDeviceFaultInfoEXT(&counts, null);
+        if (counted != VkResult.Success)
+            return $"The driver gives no cause: {counted}.";
+
+        // The vendor's binary dump is not read: the log holds text.
+        counts.vendorBinarySize = 0;
+        VkDeviceFaultAddressInfoKHR[] addresses = new VkDeviceFaultAddressInfoKHR[counts.addressInfoCount];
+        VkDeviceFaultVendorInfoKHR[] vendors = new VkDeviceFaultVendorInfoKHR[counts.vendorInfoCount];
+        fixed (VkDeviceFaultAddressInfoKHR* firstAddress = addresses)
+        fixed (VkDeviceFaultVendorInfoKHR* firstVendor = vendors)
+        {
+            VkDeviceFaultInfoEXT info = new()
+            {
+                pAddressInfos = addresses.Length > 0 ? firstAddress : null,
+                pVendorInfos = vendors.Length > 0 ? firstVendor : null,
+            };
+            VkResult read = Api.vkGetDeviceFaultInfoEXT(&counts, &info);
+            if (read is not (VkResult.Success or VkResult.Incomplete))
+                return $"The driver gives no cause: {read}.";
+
+            StringBuilder text = new("The driver says: ");
+            text.Append(new string((sbyte*)info.description));
+            for (int i = 0; i < (int)counts.addressInfoCount; i++)
+            {
+                text.Append(
+                    CultureInfo.InvariantCulture,
+                    $"; address {addresses[i].addressType} at 0x{addresses[i].reportedAddress:X}"
+                );
+            }
+
+            for (int i = 0; i < (int)counts.vendorInfoCount; i++)
+            {
+                string description = new((sbyte*)firstVendor[i].description);
+                text.Append(
+                    CultureInfo.InvariantCulture,
+                    $"; vendor fault {description}, code 0x{vendors[i].vendorFaultCode:X}, data 0x{vendors[i].vendorFaultData:X}"
+                );
+            }
+
+            return text.Append('.').ToString();
+        }
     }
 
     // A GPU that could be used, with what was read of it.
@@ -868,7 +845,7 @@ internal sealed unsafe class VulkanDevice : Disposable
 
         public required VkVersion ApiVersion { get; init; }
 
-        public required VkPhysicalDeviceType Kind { get; init; }
+        public required string KindName { get; init; }
 
         /// <summary>
         /// The driver's name and version, as it gives them.

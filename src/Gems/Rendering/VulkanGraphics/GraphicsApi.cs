@@ -26,7 +26,7 @@ namespace Magic.VulkanGraphics;
 /// next frame. The first frame begins when the object is made. To begin a frame, it waits for the frame two before,
 /// gets the window's image, and empties the staging ring for what records next.
 /// </remarks>
-public sealed class GraphicsApi : Disposable, IGraphicsApi
+internal sealed class GraphicsApi : Disposable, IGraphicsApi
 {
     // How frames reach the window, read as each frame begins.
     private readonly VulkanGraphicsSettings _settings;
@@ -221,12 +221,15 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         ulong serial = frame.Serial;
 
         // The frames before used the transient block too, so the frame's first use of it waits for all their work.
-        Span<Recording> recordings = _recorder.Prepare(commands);
+        Span<Recording> recordings = _recorder.Prepare(
+            commands,
+            out ReadOnlySpan<(VulkanPipeline? Pipeline, (uint X, uint Y, uint Z) GroupSize)> bound
+        );
         if (_transients.Place(commands, frame.Index, recordings))
             _recorder.WaitForAll(frame.CommandBuffer);
 
         frame.Timestamps.Begin(frame.CommandBuffer, commands.Passes.Length);
-        _barrierCalls.Record(_recorder.Record(frame, commands));
+        _barrierCalls.Record(_recorder.Record(frame, commands, recordings, bound));
 
         // A pass that only clears its targets does not write what its draws make.
         for (int i = 0; i < recordings.Length; i++)
@@ -260,74 +263,69 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
     }
 
     /// <summary>
-    /// <c>query vram</c>, which prints what <see cref="DescribeMemory"/> gives.
+    /// <c>query vram</c>, which prints the GPU memory: the VRAM and the system RAM in the allocator's blocks, their
+    /// count, the driver's usage and budget, the device memory, and the bytes of each resource by name, largest first.
     /// </summary>
     internal CliQuery CreateVram() =>
         new(
             "vram",
             "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
-            _ => DescribeMemory()
+            _ =>
+            {
+                VulkanAllocator allocator = _resources.Allocator;
+                allocator.FetchBudget();
+                GpuMemory memory = allocator.GetMemory();
+                JsonObject resources = [];
+                // A query, not the frame loop, so LINQ is allowed here.
+                foreach (
+                    (string name, long resourceBytes) in allocator
+                        .GetMemoryByName()
+                        .OrderByDescending(pair => pair.Value)
+                )
+                {
+                    resources[name] = resourceBytes;
+                }
+
+                // Without the driver's budget, its two values are null.
+                return new JsonObject
+                {
+                    ["vramBytes"] = memory.DeviceBytes,
+                    ["hostBytes"] = memory.HostBytes,
+                    ["blocks"] = memory.Blocks,
+                    ["driverUsageBytes"] = memory.DriverUsageBytes,
+                    ["driverBudgetBytes"] = memory.DriverBudgetBytes,
+                    ["memoryBytes"] = _device.Limits.DeviceMemoryBytes,
+                    ["resources"] = resources,
+                };
+            }
         );
 
     /// <summary>
-    /// <c>query gpu</c>, which prints what <see cref="Describe"/> gives.
+    /// <c>query gpu</c>, which prints the GPU that draws: the tags of the gem's meter, the device memory and whether
+    /// the API validates, also for hazards between commands.
     /// </summary>
     internal CliQuery CreateGpu() =>
         new(
             "gpu",
             "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates",
-            _ => Describe()
+            _ =>
+            {
+                // A tag is named as an instrument is, and the answer keeps only what comes after the gem's part of the
+                // name.
+                const string GemPrefix = "magic.gems.vulkan_graphics.";
+                JsonObject described = [];
+                foreach ((string tag, object? value) in _device.Description)
+                {
+                    described[tag[GemPrefix.Length..]] = value?.ToString();
+                }
+
+                described["memoryBytes"] = _device.Limits.DeviceMemoryBytes;
+                described["isValidating"] = _device.HasValidation;
+                described["isSyncValidating"] = _device.HasSyncValidation;
+
+                return described;
+            }
         );
-
-    /// <summary>
-    /// The GPU memory, as <c>query vram</c> prints it: the VRAM and the system RAM in the allocator's blocks, their
-    /// count, the driver's usage and budget, the device memory, and the bytes of each resource by name, largest first.
-    /// </summary>
-    internal JsonObject DescribeMemory()
-    {
-        VulkanAllocator allocator = _resources.Allocator;
-        allocator.FetchBudget();
-        GpuMemory memory = allocator.GetMemory();
-        JsonObject resources = [];
-        // A query, not the frame loop, so LINQ is allowed here.
-        foreach ((string name, long resourceBytes) in allocator.GetMemoryByName().OrderByDescending(pair => pair.Value))
-        {
-            resources[name] = resourceBytes;
-        }
-
-        // Without the driver's budget, its two values are null.
-        return new JsonObject
-        {
-            ["vramBytes"] = memory.DeviceBytes,
-            ["hostBytes"] = memory.HostBytes,
-            ["blocks"] = memory.Blocks,
-            ["driverUsageBytes"] = memory.DriverUsageBytes,
-            ["driverBudgetBytes"] = memory.DriverBudgetBytes,
-            ["memoryBytes"] = _device.Limits.DeviceMemoryBytes,
-            ["resources"] = resources,
-        };
-    }
-
-    /// <summary>
-    /// The GPU that draws, as <c>query gpu</c> prints it: the tags of the gem's meter, the device memory and whether
-    /// the API validates, also for hazards between commands.
-    /// </summary>
-    internal JsonObject Describe()
-    {
-        // A tag is named as an instrument is, and the answer keeps only what comes after the gem's part of the name.
-        const string GemPrefix = "magic.gems.vulkan_graphics.";
-        JsonObject described = [];
-        foreach ((string tag, object? value) in _device.Description)
-        {
-            described[tag[GemPrefix.Length..]] = value?.ToString();
-        }
-
-        described["memoryBytes"] = _device.Limits.DeviceMemoryBytes;
-        described["isValidating"] = _device.HasValidation;
-        described["isSyncValidating"] = _device.HasSyncValidation;
-
-        return described;
-    }
 
     // Logs the passes of the first frame that the GPU refused, one time: with the frames before it, which the GPU
     // still drew, they are where to look for the cause.

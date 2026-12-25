@@ -197,48 +197,44 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         // whole view as the view of that level.
         bool hasLevelViews =
             (description.Usage & (TextureUsages.Storage | TextureUsages.ColorTarget | TextureUsages.DepthTarget)) != 0;
+        VkImageView view = VkImageView.Null;
+        VkImageView[] levelViews = new VkImageView[hasLevelViews ? description.Levels : 0];
+        string? error = null;
+        if (isViewed)
+        {
+            Result<VkImageView> whole = CreateView(image, description, 0, description.Levels);
+            if (whole.Ok)
+                view = whole.Value;
+            else
+                error = whole.Error;
+        }
+
+        for (int level = 0; error is null && level < levelViews.Length; level++)
+        {
+            Result<VkImageView> levelView =
+                description.Levels == 1 ? Result.Success(view) : CreateView(image, description, level, 1);
+            if (levelView.Ok)
+                levelViews[level] = levelView.Value;
+            else
+                error = levelView.Error;
+        }
+
         VulkanTexture texture = new()
         {
             Image = image,
             Allocation = allocation,
             Description = description,
-            LevelViews = new VkImageView[hasLevelViews ? description.Levels : 0],
+            View = view,
+            LevelViews = levelViews,
             Accesses = new GpuAccess[description.Levels],
         };
-        if (!isViewed)
+        if (error is null)
             return Result.Success(texture);
 
         // A view that fails frees the texture with the views made so far; a null one is nothing to Vulkan.
-        Result<VkImageView> view = CreateView(image, description, 0, description.Levels);
-        if (!view.Ok)
-        {
-            FreeImage(texture);
+        FreeImage(texture);
 
-            return Result.Failure(view.Error);
-        }
-
-        texture.View = view.Value;
-        if (description.Levels == 1 && hasLevelViews)
-        {
-            texture.LevelViews[0] = view.Value;
-
-            return Result.Success(texture);
-        }
-
-        for (int level = 0; level < texture.LevelViews.Length; level++)
-        {
-            Result<VkImageView> levelView = CreateView(image, description, level, 1);
-            if (!levelView.Ok)
-            {
-                FreeImage(texture);
-
-                return Result.Failure(levelView.Error);
-            }
-
-            texture.LevelViews[level] = levelView.Value;
-        }
-
-        return Result.Success(texture);
+        return Result.Failure(error);
     }
 
     // The whole texture for sampling, or one level for writing and drawing into.

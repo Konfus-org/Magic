@@ -25,7 +25,7 @@ internal sealed unsafe class VulkanTexture
     /// <summary>
     /// Null for a texture only copied, which has no views.
     /// </summary>
-    public VkImageView View { get; set; }
+    public VkImageView View { get; init; }
 
     /// <summary>
     /// A view of each level, for a texture that is written or drawn into; none for another texture. The view of a

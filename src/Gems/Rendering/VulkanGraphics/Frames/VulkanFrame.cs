@@ -11,8 +11,6 @@ namespace Magic.VulkanGraphics.Frames;
 /// </summary>
 internal sealed unsafe class VulkanFrame : Disposable
 {
-    private readonly VulkanDevice _device;
-
     public VulkanFrame(
         VulkanDevice device,
         VulkanBuffers buffers,
@@ -21,13 +19,12 @@ internal sealed unsafe class VulkanFrame : Disposable
         Histogram<double> passDuration
     )
     {
-        _device = device;
         Index = index;
         device
             .Api.vkCreateCommandPool(VkCommandPoolCreateFlags.Transient, device.QueueFamily, out VkCommandPool pool)
             .ThrowIfFailed("a frame's command pool");
         Pool = pool;
-        Track(() => _device.Api.vkDestroyCommandPool(Pool));
+        Track(() => device.Api.vkDestroyCommandPool(Pool));
         VkCommandBufferAllocateInfo allocateInfo = new()
         {
             commandPool = pool,
@@ -39,10 +36,10 @@ internal sealed unsafe class VulkanFrame : Disposable
         CommandBuffer = commandBuffer;
         device.Api.vkCreateFence(VkFenceCreateFlags.Signaled, out VkFence fence).ThrowIfFailed("a frame's fence");
         Fence = fence;
-        Track(() => _device.Api.vkDestroyFence(Fence));
+        Track(() => device.Api.vkDestroyFence(Fence));
         device.Api.vkCreateSemaphore(out VkSemaphore acquired).ThrowIfFailed("a frame's semaphore");
         Acquired = acquired;
-        Track(() => _device.Api.vkDestroySemaphore(Acquired));
+        Track(() => device.Api.vkDestroySemaphore(Acquired));
         Timestamps = new VulkanTimestamps(device, frameDuration, passDuration);
         Track(Timestamps);
         Staging = new VulkanStaging(buffers, device.Limits.UploadAlignment, index);

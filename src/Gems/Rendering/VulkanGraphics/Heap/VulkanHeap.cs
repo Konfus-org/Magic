@@ -68,10 +68,6 @@ internal sealed unsafe class VulkanHeap : Disposable
 
     private readonly VkDeviceApi _api;
 
-    private readonly VkDescriptorSetLayout _layout;
-
-    private readonly VkDescriptorPool _pool;
-
     public VulkanHeap(VkDeviceApi api)
     {
         _api = api;
@@ -92,6 +88,7 @@ internal sealed unsafe class VulkanHeap : Disposable
                 | VkDescriptorBindingFlags.PartiallyBound
                 | VkDescriptorBindingFlags.UpdateUnusedWhilePending
         );
+        VkDescriptorSetLayout heapLayout;
         fixed (VkDescriptorSetLayoutBinding* bindingsPointer = bindings)
         fixed (VkDescriptorBindingFlags* flagsPointer = flags)
         {
@@ -107,10 +104,10 @@ internal sealed unsafe class VulkanHeap : Disposable
                 bindingCount = (uint)bindings.Length,
                 pBindings = bindingsPointer,
             };
-            _api.vkCreateDescriptorSetLayout(&layoutInfo, out _layout).ThrowIfFailed("the heap's layout");
+            _api.vkCreateDescriptorSetLayout(&layoutInfo, out heapLayout).ThrowIfFailed("the heap's layout");
         }
 
-        Track(() => _api.vkDestroyDescriptorSetLayout(_layout));
+        Track(() => _api.vkDestroyDescriptorSetLayout(heapLayout));
 
         Span<VkDescriptorPoolSize> sizes =
         [
@@ -120,6 +117,7 @@ internal sealed unsafe class VulkanHeap : Disposable
             new(VkDescriptorType.Sampler, Samplers),
         ];
 
+        VkDescriptorPool pool;
         fixed (VkDescriptorPoolSize* sizesPointer = sizes)
         {
             VkDescriptorPoolCreateInfo poolInfo = new()
@@ -129,15 +127,15 @@ internal sealed unsafe class VulkanHeap : Disposable
                 poolSizeCount = (uint)sizes.Length,
                 pPoolSizes = sizesPointer,
             };
-            _api.vkCreateDescriptorPool(&poolInfo, out _pool).ThrowIfFailed("the heap's pool");
+            _api.vkCreateDescriptorPool(&poolInfo, out pool).ThrowIfFailed("the heap's pool");
         }
 
-        Track(() => _api.vkDestroyDescriptorPool(_pool));
+        Track(() => _api.vkDestroyDescriptorPool(pool));
 
-        VkDescriptorSetLayout layout = _layout;
+        VkDescriptorSetLayout layout = heapLayout;
         VkDescriptorSetAllocateInfo setInfo = new()
         {
-            descriptorPool = _pool,
+            descriptorPool = pool,
             descriptorSetCount = 1,
             pSetLayouts = &layout,
         };
