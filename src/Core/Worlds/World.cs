@@ -531,7 +531,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
             return serializer.Write(new SaveData(open, changes));
         });
-        _saving = saving;
+        // A second save can start before the first one ends, and the guards wait for both.
+        _saving = Task.WhenAll(_saving, saving);
 
         return saving;
     }
