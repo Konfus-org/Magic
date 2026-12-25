@@ -12,8 +12,8 @@ using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Media.Pipeline;
-using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 

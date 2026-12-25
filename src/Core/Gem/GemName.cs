@@ -1,4 +1,4 @@
-namespace Magic.Projects;
+namespace Magic.Gem;
 
 /// <summary>
 /// The name of the gem that a type comes from, as the log names it.

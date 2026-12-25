@@ -1,4 +1,4 @@
-namespace Magic.Projects;
+namespace Magic.Gem;
 
 /// <summary>
 /// A gem found and registered: what it is and what its registration gave, before it is made.

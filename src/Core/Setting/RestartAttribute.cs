@@ -1,4 +1,4 @@
-namespace Magic.Projects;
+namespace Magic.Setting;
 
 /// <summary>
 /// Marks a property of a gem's settings that the gem reads only when it is made.

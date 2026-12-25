@@ -1,5 +1,5 @@
 using System.Linq;
-using Magic.Projects;
+using Magic.Gem;
 using Magic.Utils;
 
 namespace Magic.Scripting;

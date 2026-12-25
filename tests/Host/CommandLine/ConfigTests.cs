@@ -1,6 +1,6 @@
 using Magic.CommandLine;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Setting;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;

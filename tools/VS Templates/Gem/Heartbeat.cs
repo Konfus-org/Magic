@@ -1,5 +1,5 @@
 using Magic.Debugging;
-using Magic.Projects;
+using Magic.Worlds;
 
 namespace Magic.GemName;
 

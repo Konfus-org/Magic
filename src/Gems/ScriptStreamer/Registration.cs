@@ -1,7 +1,7 @@
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Worlds;
 
 namespace Magic.ScriptStreamer;

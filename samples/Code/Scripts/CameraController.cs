@@ -1,9 +1,9 @@
 using System.Numerics;
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Gem;
 using Magic.Input;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Scripting;
 using Magic.Worlds;
 

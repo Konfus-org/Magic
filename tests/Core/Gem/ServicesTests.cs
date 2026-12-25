@@ -1,7 +1,7 @@
-using Magic.Projects;
+using Magic.Gem;
 using Xunit;
 
-namespace Magic.Tests.Projects;
+namespace Magic.Tests.Gem;
 
 /// <summary>
 /// The services of a run: what the host adds, and the parts that are made when a part first asks for them.

@@ -4,6 +4,7 @@ using System.Linq;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Projects;
+using Magic.Setting;
 using Magic.Utils;
 
 namespace Magic.CommandLine;

@@ -1,9 +1,9 @@
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Input;
 using Magic.Media;
 using Magic.Platform;
-using Magic.Projects;
 using Magic.Threading;
 using Magic.Worlds;
 

@@ -16,7 +16,7 @@ using Magic.Files;
 using Magic.Graphics.Output;
 using Magic.Media;
 using Magic.Platform;
-using Magic.Projects;
+using Magic.Setting;
 using Magic.Utils;
 using Magic.Worlds;
 

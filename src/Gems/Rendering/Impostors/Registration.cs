@@ -1,8 +1,8 @@
 using Magic.DeferredRendering;
 using Magic.DeferredRendering.Culling;
+using Magic.Gem;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.Impostors;
 

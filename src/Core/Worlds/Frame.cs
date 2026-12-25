@@ -1,6 +1,6 @@
 using Magic.Events;
 
-namespace Magic.Projects;
+namespace Magic.Worlds;
 
 /// <summary>
 /// One frame's clocks and messages, given to each hook that the frame runs.

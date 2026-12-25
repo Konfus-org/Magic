@@ -1,5 +1,5 @@
 using Magic.Input;
-using Magic.Projects;
+using Magic.Setting;
 
 namespace Magic.DebugTools;
 

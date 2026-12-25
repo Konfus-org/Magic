@@ -5,8 +5,8 @@ using System.Linq;
 using Magic.Debugging;
 using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
-using Magic.Projects;
 using Magic.Utils;
+using Magic.Worlds;
 
 namespace Magic.Graphics.Graph;
 

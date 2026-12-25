@@ -1,9 +1,9 @@
 using Magic.DeferredRendering;
+using Magic.Gem;
 using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.TemporalAntiAliasing;
 

@@ -1,7 +1,7 @@
 using System.CommandLine;
 using System.Text.Json.Nodes;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Setting;
 
 namespace Magic.CommandLine.Commands;
 

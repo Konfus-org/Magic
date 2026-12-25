@@ -11,9 +11,11 @@ using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Scripting;
+using Magic.Setting;
 using Magic.Utils;
+using Magic.Worlds;
 
-namespace Magic.Projects;
+namespace Magic.Gem;
 
 /// <summary>
 /// A hook that Core calls each frame on the game thread, as <c>Update</c>.

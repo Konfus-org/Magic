@@ -2,7 +2,7 @@ using System.Numerics;
 using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
-using Magic.Projects;
+using Magic.Gem;
 using Magic.Scripting;
 using Magic.Worlds;
 

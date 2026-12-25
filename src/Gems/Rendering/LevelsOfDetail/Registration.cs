@@ -1,9 +1,9 @@
 using Magic.Debugging;
 using Magic.DeferredRendering.Culling;
+using Magic.Gem;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.LevelsOfDetail;
 

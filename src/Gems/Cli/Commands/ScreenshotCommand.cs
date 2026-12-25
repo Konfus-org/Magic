@@ -3,7 +3,7 @@ using System.CommandLine;
 using System.Globalization;
 using Magic.Events;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Worlds;
 
 namespace Magic.CommandLine.Commands;
 

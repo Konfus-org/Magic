@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Gem;
 
 namespace Magic.FileLog;
 

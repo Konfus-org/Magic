@@ -9,8 +9,8 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Threading;
+using Magic.Worlds;
 using static Magic.ImGuiDebugUI.ImGui;
 using static Magic.ImGuiDebugUI.ImTextureStatus;
 

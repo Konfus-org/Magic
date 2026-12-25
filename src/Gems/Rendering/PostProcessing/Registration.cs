@@ -1,12 +1,12 @@
 using Magic.Debugging;
 using Magic.DeferredRendering;
+using Magic.Gem;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.PostProcessing;
 

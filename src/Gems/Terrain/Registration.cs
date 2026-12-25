@@ -1,6 +1,6 @@
 using Magic.Debugging;
+using Magic.Gem;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Threading;
 using Magic.Worlds;
 

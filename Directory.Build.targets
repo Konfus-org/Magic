@@ -920,9 +920,9 @@ Success = !Log.HasLoggedErrors;
     <ItemGroup>
       <_MagicGemEntryLine Include="// &lt;auto-generated/&gt;" />
       <_MagicGemEntryLine Include="[assembly: MagicGemEntry]" />
-      <_MagicGemEntryLine Include="internal sealed class MagicGemEntryAttribute() : global::Magic.Projects.GemEntryAttribute(@&quot;$(MagicResourcesPath)&quot;$(_MagicNeedsAfter))" />
+      <_MagicGemEntryLine Include="internal sealed class MagicGemEntryAttribute() : global::Magic.Gem.GemEntryAttribute(@&quot;$(MagicResourcesPath)&quot;$(_MagicNeedsAfter))" />
       <_MagicGemEntryLine Include="{" />
-      <_MagicGemEntryLine Include="    public override void Register(global::Magic.Projects.GemDescription gem) =&gt; global::$(_MagicGemNamespace).Registration.Register(gem)%3B" />
+      <_MagicGemEntryLine Include="    public override void Register(global::Magic.Gem.GemDescription gem) =&gt; global::$(_MagicGemNamespace).Registration.Register(gem)%3B" />
       <_MagicGemEntryLine Include="}" />
     </ItemGroup>
     <WriteLinesToFile

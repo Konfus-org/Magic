@@ -1,4 +1,4 @@
-namespace Magic.Projects;
+namespace Magic.Gem;
 
 /// <summary>
 /// The entry of a gem's assembly, which the build writes: it calls the gem's <c>Registration.Register</c>, and names

@@ -2,7 +2,7 @@ using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Development;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Setting;
 using Magic.Utils;
 
 namespace Magic;

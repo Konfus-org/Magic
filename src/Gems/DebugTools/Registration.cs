@@ -1,7 +1,7 @@
 using Magic.Debugging;
+using Magic.Gem;
 using Magic.Graphics.Output;
 using Magic.Input;
-using Magic.Projects;
 using Magic.Worlds;
 
 namespace Magic.DebugTools;

@@ -1,14 +1,16 @@
 using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Gem;
 using Magic.Scripting;
+using Magic.Setting;
 using Magic.Testing;
+using Magic.Worlds;
 using Xunit;
 using ILogSink = Magic.Debugging.ILogSink;
 using Log = Magic.Debugging.Log;
 
-namespace Magic.Tests.Projects;
+namespace Magic.Tests.Gem;
 
 /// <summary>
 /// The gems of one run: what a run makes from their registrations, what it runs each frame, and what ends with it.

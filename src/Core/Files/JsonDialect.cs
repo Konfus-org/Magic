@@ -27,7 +27,7 @@ namespace Magic.Files;
 /// </para>
 /// <para>
 /// A run makes its own, from Core's context and the one of each gem that runs
-/// (<see cref="Projects.GemDescription.Json"/>), and the services give it. Take that one. A component such as
+/// (<see cref="Gem.GemDescription.Json"/>), and the services give it. Take that one. A component such as
 /// <see cref="Ecs.Components.Renderer"/> holds only the number of what the run holds for it, so only the dialect of
 /// that run reads and writes it.
 /// </para>

@@ -1,7 +1,6 @@
 using System.Numerics;
 using Magic.Ecs;
 using Magic.Ecs.Components;
-using Magic.Projects;
 using Magic.Scripting;
 using Magic.Worlds;
 

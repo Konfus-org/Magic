@@ -3,7 +3,7 @@ using System.CommandLine;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Magic.CommandLine;
-using Magic.Projects;
+using Magic.Gem;
 using Magic.Utils;
 
 namespace Magic.Testing;

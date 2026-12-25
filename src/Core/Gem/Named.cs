@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using Magic.Utils;
 
-namespace Magic.Projects;
+namespace Magic.Gem;
 
 /// <summary>
 /// What Core and the gems registered by name, such as the components or the script classes, each until its gem ends.

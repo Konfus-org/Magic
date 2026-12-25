@@ -1,4 +1,4 @@
-using Magic.Projects;
+using Magic.Gem;
 
 namespace Magic.SdlTextureImporter;
 

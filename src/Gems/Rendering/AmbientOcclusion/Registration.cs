@@ -1,7 +1,7 @@
 using Magic.DeferredRendering;
+using Magic.Gem;
 using Magic.Graphics.Output;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.AmbientOcclusion;
 
