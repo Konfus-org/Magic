@@ -78,8 +78,11 @@ internal sealed class Gems : Disposable
         _renderSteps = new(services.Get<RenderState>(), _metrics);
         ComponentDefinitions components = services.Get<ComponentDefinitions>();
         Scripts scripts = services.Get<Scripts>();
-        CliCommands commands = services.Get<CliCommands>();
-        commands.Add(CreateGemsQuery());
+
+        // The CLI commands of Core and the gems, in the order that they are made. The list is whole when each gem is
+        // made, and nothing adds to it after that. A run with no Cli gem keeps them and runs none.
+        List<Command> commands = [CreateGemsQuery()];
+        services.Add<IReadOnlyList<Command>>(commands);
 
         List<LoadedGem> gems = [];
         foreach (RegisteredGem registered in registeredGems)
