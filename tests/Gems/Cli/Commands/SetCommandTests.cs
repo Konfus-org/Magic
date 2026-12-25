@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -5,6 +6,7 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
+using Magic.Graphics.Views;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Worlds;
@@ -136,6 +138,51 @@ public sealed class SetCommandTests
         Assert.Equal(["size"], carpet.Params.Keys);
     }
 
+    [Fact]
+    public void SetWritesAMemberOfAMaterial()
+    {
+        using CliRun cli = new();
+        Material carpet = LoadCarpet(cli.Run);
+
+        cli.Enter("set Tests/Carpet.mat.transparency masked");
+
+        Assert.Equal(Transparency.Masked, carpet.Transparency);
+    }
+
+    [Fact]
+    public void SetWritesASettingOfTwoNumbers()
+    {
+        using CliRun cli = new();
+
+        cli.Enter("set Rendering.Resolution 2560 1440");
+
+        Assert.Equal(new Size(2560, 1440), cli.Run.Get<ViewSettings>().Resolution);
+    }
+
+    [Fact]
+    public void SetWritesAMemberByItsInitialsOnTheEntityWithTheTag()
+    {
+        using CliRun cli = new();
+        World world = cli.Run.Get<World>();
+        Entity player = CreatePlayer(world);
+
+        cli.Enter("set player.camera.fov 100");
+
+        Assert.Equal(100, world.Get<Camera>(player).FieldOfView);
+    }
+
+    [Fact]
+    public void SetWritesAWholeComponentFromItsJson()
+    {
+        using CliRun cli = new();
+        World world = cli.Run.Get<World>();
+        Entity player = CreatePlayer(world);
+
+        cli.Enter("""set player.camera '{"fieldOfView":70}'""");
+
+        Assert.Equal(70, world.Get<Camera>(player).FieldOfView);
+    }
+
     // The material of a file that sets the color of its shader. No file holds the shader.
     private static Material LoadCarpet(TestRun run)
     {
@@ -147,5 +194,13 @@ public sealed class SetCommandTests
 
         return run.Wait(run.Get<Assets>().LoadAsync(carpet, null, CancellationToken.None)).Value
             ?? throw new InvalidOperationException("The carpet did not load.");
+    }
+
+    private static Entity CreatePlayer(World world)
+    {
+        Tags tags = default;
+        tags.Add(Tag.Player);
+
+        return world.Create([new Camera(), tags]);
     }
 }
