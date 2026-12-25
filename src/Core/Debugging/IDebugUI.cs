@@ -1,5 +1,6 @@
 using System.Numerics;
 using Magic.Media;
+using Magic.Platform;
 
 namespace Magic.Debugging;
 
