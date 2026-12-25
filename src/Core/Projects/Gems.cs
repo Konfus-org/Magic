@@ -156,9 +156,9 @@ internal sealed class Gems : Disposable
                 services.Add(
                     stored.Type,
                     gem.Name,
-                    _ =>
+                    parts =>
                     {
-                        (object made, Subscription registered) = stored.Register(settings);
+                        (object made, Subscription registered) = stored.Register(settings, parts.Get<JsonDialect>());
                         Track(registered);
 
                         return made;

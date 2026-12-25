@@ -19,7 +19,7 @@ public sealed class ProjectTests
         MemoryFileSystem files = new();
         files.Write(ProjectPath, """{ "name": "Game", "gems": ["First", "Second"] }""");
 
-        Result<Project> read = Project.Read(files, ProjectPath);
+        Result<Project> read = Project.Read(files, JsonDialect.CreateCore(), ProjectPath);
 
         Assert.Equal(["First", "Second"], read.Value.Gems);
     }
@@ -30,7 +30,7 @@ public sealed class ProjectTests
         MemoryFileSystem files = new();
         files.Write(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        Result<Project> read = Project.Read(files, ProjectPath);
+        Result<Project> read = Project.Read(files, JsonDialect.CreateCore(), ProjectPath);
 
         Assert.Equal(ProjectPath, read.Value.Path);
     }
@@ -40,7 +40,7 @@ public sealed class ProjectTests
     {
         MemoryFileSystem files = new();
 
-        Result<Project> read = Project.Read(files, ProjectPath);
+        Result<Project> read = Project.Read(files, JsonDialect.CreateCore(), ProjectPath);
 
         Assert.False(read.Ok);
     }
@@ -54,7 +54,7 @@ public sealed class ProjectTests
         MemoryFileSystem files = new();
         files.Write(ProjectPath, text);
 
-        Result<Project> read = Project.Read(files, ProjectPath);
+        Result<Project> read = Project.Read(files, JsonDialect.CreateCore(), ProjectPath);
 
         Assert.False(read.Ok);
     }
@@ -67,7 +67,7 @@ public sealed class ProjectTests
         MemoryFileSystem files = new();
         files.Write(ProjectPath, $$"""{ "name": "{{name}}", "gems": [] }""");
 
-        Result<Project> read = Project.Read(files, ProjectPath);
+        Result<Project> read = Project.Read(files, JsonDialect.CreateCore(), ProjectPath);
 
         Assert.False(read.Ok);
     }

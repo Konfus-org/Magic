@@ -11,6 +11,7 @@ namespace Magic.Projects;
 public sealed class SettingProperty
 {
     private readonly App _app;
+    private readonly JsonDialect _json;
     private readonly object _owner;
 
     // Settings of the same type with the default values; null for a part that its gem makes, which has none.
@@ -18,9 +19,17 @@ public sealed class SettingProperty
 
     private readonly JsonPropertyInfo _member;
 
-    internal SettingProperty(App app, object owner, object? defaults, JsonPropertyInfo member, string category)
+    internal SettingProperty(
+        App app,
+        JsonDialect json,
+        object owner,
+        object? defaults,
+        JsonPropertyInfo member,
+        string category
+    )
     {
         _app = app;
+        _json = json;
         _owner = owner;
         _defaults = defaults;
         _member = member;
@@ -117,7 +126,7 @@ public sealed class SettingProperty
         if (IsReadOnly)
             return Result.Failure($"{Key} is read-only.");
 
-        Result<object> parsed = ValueText.Parse(Json.Dialect, Type, words);
+        Result<object> parsed = ValueText.Parse(_json, Type, words);
         if (!parsed.Ok)
             return Result.Failure($"{Key} takes a {Type.Name}: {parsed.Error}");
 

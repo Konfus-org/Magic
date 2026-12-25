@@ -21,11 +21,11 @@ internal static class Config
     /// <summary>
     /// Applies <paramref name="commandLine"/> to the process, or returns why it does not apply.
     /// </summary>
-    public static Result Read(string[] commandLine, App app, Settings settings, IFileSystem files)
+    public static Result Read(string[] commandLine, App app, Settings settings, IFileSystem files, JsonDialect json)
     {
         Argument<string> path = new("project") { Description = "The .magic file to run" };
         Command open = new("open", "Opens the project at the given path and runs it") { path };
-        open.SetAction(parsed => OpenProject(app, files, parsed.GetRequiredValue(path)));
+        open.SetAction(parsed => OpenProject(app, files, json, parsed.GetRequiredValue(path)));
 
         RootCommand root = new("Magic CLI.\nAllows interaction with the Magic game engine from the command line.")
         {
@@ -95,9 +95,9 @@ internal static class Config
         return option;
     }
 
-    private static void OpenProject(App app, IFileSystem files, string path)
+    private static void OpenProject(App app, IFileSystem files, JsonDialect json, string path)
     {
-        Result<Project> read = Project.Read(files, path);
+        Result<Project> read = Project.Read(files, json, path);
         if (read.Ok)
             app.Project = read.Value;
         else
