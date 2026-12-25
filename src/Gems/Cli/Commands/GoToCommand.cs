@@ -119,6 +119,13 @@ internal static class GoToCommand
     // Puts each entity tagged player at position, and turns it when a rotation is given. Game thread.
     private static void MovePlayer(World world, Vector3 position, Quaternion? rotation)
     {
+        if (!float.IsFinite(position.X + position.Y + position.Z))
+        {
+            Log.Error("The player was not moved: the position is not a finite number.");
+
+            return;
+        }
+
         bool isMoved = false;
         foreach (EcsChunk<Tags, Transform> chunk in world.Query<Tags, Transform>())
         {
