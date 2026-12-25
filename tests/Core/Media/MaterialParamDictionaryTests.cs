@@ -86,6 +86,6 @@ public sealed class MaterialParamDictionaryTests
 
         Result<Material> read = JsonDialect.CreateCore().Read<Material>(file);
 
-        Assert.False(read.Ok);
+        Assert.Contains("color", read.Error, StringComparison.Ordinal);
     }
 }

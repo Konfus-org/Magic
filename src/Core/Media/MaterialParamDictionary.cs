@@ -56,7 +56,9 @@ public sealed class MaterialParamDictionary
                 : throw new KeyNotFoundException($"The material sets no param named {key}.");
         set
         {
-            ArgumentNullException.ThrowIfNull(value);
+            if (value is null)
+                throw new ArgumentNullException(nameof(value), $"The param {key} is null.");
+
             int index = FindIndex(_values, key);
             if (index < 0)
                 Change(_values.Add(KeyValuePair.Create(key, value)));
