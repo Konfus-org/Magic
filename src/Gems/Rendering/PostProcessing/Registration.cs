@@ -21,7 +21,7 @@ public static class Registration
             .Render<VolumeEffects, GpuWorld, WorldEffects>(static part => part.RenderWorld)
             .Render<VolumeEffects, CameraViewInputs, CameraView>(
                 static part => part.RenderCameraView,
-                static inputs => new(inputs.Get<RenderView>(), inputs.Get<WorldEffects>())
+                static inputs => new(inputs.Get<RenderView>(), inputs.Find<WorldEffects>())
             )
             .Render<VolumeEffects, VolumesViewInputs>(
                 static part => part.RenderVolumes,

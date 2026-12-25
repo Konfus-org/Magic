@@ -165,13 +165,16 @@ internal sealed class VolumeEffects
     public CameraView? RenderCameraView(in RenderFrame frame, RenderGraph graph, in CameraViewInputs input)
     {
         RenderView view = input.View;
+        // Without the world step, which pauses after it throws, the view keeps the volumes that the step had collected.
+        // The view goes on, as the tonemap needs it.
+        WorldEffects effects = input.Effects ?? new WorldEffects(_cameraRows, _pointRows);
 
         // The pixel effects and the camera effects: the params of each, as the volumes at the camera blend them.
         List<CameraEffect> list = _cameraEffects;
         List<byte> bytes = _cameraParams;
         list.Clear();
         bytes.Clear();
-        foreach (Row row in input.Effects.CameraRows)
+        foreach (Row row in effects.CameraRows)
         {
             float weight = row.Volume.GetWeight(view.Matrices.Position);
             if (
@@ -228,7 +231,7 @@ internal sealed class VolumeEffects
 
         // The point effects: a row for each one whose volume's sphere is in the view's frustum, so a view with none
         // in sight loops over none at each pixel.
-        List<Row> pointRows = input.Effects.PointRows;
+        List<Row> pointRows = effects.PointRows;
         _viewPointRows.Clear();
         _viewPointShaders.Clear();
         GpuFrustum frustum = GpuFrustum.FromClipFromWorld(view.Matrices.ClipFromWorld);
@@ -450,9 +453,10 @@ internal sealed class VolumeEffects
 internal readonly record struct WorldEffects(List<VolumeEffects.Row> CameraRows, List<VolumeEffects.Row> PointRows);
 
 /// <summary>
-/// What the view step takes: one of Core's views, and the effects of the world's volumes.
+/// What the view step takes: one of Core's views, and the effects of the world's volumes, or null in a frame in which
+/// the world step did not end.
 /// </summary>
-internal readonly record struct CameraViewInputs(RenderView View, WorldEffects Effects);
+internal readonly record struct CameraViewInputs(RenderView View, WorldEffects? Effects);
 
 /// <summary>
 /// What the surfaces step takes: the G-buffer of one of Core's views, Core's world, and the view with its effects.
