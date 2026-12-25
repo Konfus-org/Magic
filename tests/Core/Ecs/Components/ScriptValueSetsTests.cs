@@ -16,12 +16,12 @@ namespace Magic.Tests.Ecs.Components;
 /// </remarks>
 public sealed class ScriptValueSetsTests
 {
-    private readonly ScriptValueSets _sets = new();
-
     [Fact]
     public void AddGivesNoneForNoValues()
     {
-        ScriptValues values = _sets.Add([]);
+        ScriptValueSets sets = new();
+
+        ScriptValues values = sets.Add([]);
 
         Assert.Equal(ScriptValues.None, values);
     }
@@ -29,9 +29,10 @@ public sealed class ScriptValueSetsTests
     [Fact]
     public void AddGivesOneSetForEqualValues()
     {
-        ScriptValues first = _sets.Add([CreateValue("speed", "1")]);
+        ScriptValueSets sets = new();
+        ScriptValues first = sets.Add([CreateValue("speed", "1")]);
 
-        ScriptValues second = _sets.Add([CreateValue("speed", "1")]);
+        ScriptValues second = sets.Add([CreateValue("speed", "1")]);
 
         Assert.Equal(first, second);
     }
@@ -39,9 +40,10 @@ public sealed class ScriptValueSetsTests
     [Fact]
     public void AddGivesAnotherSetForOtherValues()
     {
-        ScriptValues first = _sets.Add([CreateValue("speed", "1")]);
+        ScriptValueSets sets = new();
+        ScriptValues first = sets.Add([CreateValue("speed", "1")]);
 
-        ScriptValues second = _sets.Add([CreateValue("speed", "2")]);
+        ScriptValues second = sets.Add([CreateValue("speed", "2")]);
 
         Assert.NotEqual(first, second);
     }
@@ -49,9 +51,10 @@ public sealed class ScriptValueSetsTests
     [Fact]
     public void AllGivesTheValuesOfTheSet()
     {
-        ScriptValues values = _sets.Add([CreateValue("reach", "7")]);
+        ScriptValueSets sets = new();
+        ScriptValues values = sets.Add([CreateValue("reach", "7")]);
 
-        ImmutableArray<KeyValuePair<string, JsonElement>> all = _sets.Get(values);
+        ImmutableArray<KeyValuePair<string, JsonElement>> all = sets.Get(values);
 
         KeyValuePair<string, JsonElement> held = Assert.Single(all);
         Assert.Equal(("reach", 7), (held.Key, held.Value.GetInt32()));
@@ -60,50 +63,55 @@ public sealed class ScriptValueSetsTests
     [Fact]
     public void TheValuesOutliveTheDocumentThatReadThem()
     {
+        ScriptValueSets sets = new();
         JsonDocument document = JsonDocument.Parse("""{ "depth": 9 }""");
-        ScriptValues values = _sets.Add([KeyValuePair.Create("depth", document.RootElement.GetProperty("depth"))]);
+        ScriptValues values = sets.Add([KeyValuePair.Create("depth", document.RootElement.GetProperty("depth"))]);
 
         document.Dispose();
 
-        Assert.Equal(9, _sets.Get(values)[0].Value.GetInt32());
+        Assert.Equal(9, sets.Get(values)[0].Value.GetInt32());
     }
 
     [Fact]
     public void TheStateOfASaveThatNoSlotHoldsIsFreed()
     {
-        ScriptValues state = _sets.AddState([CreateValue("health", "3")]);
+        ScriptValueSets sets = new();
+        ScriptValues state = sets.AddState([CreateValue("health", "3")]);
 
-        _sets.FreeUnheld(new HashSet<ScriptValues>());
+        sets.FreeUnheld(new HashSet<ScriptValues>());
 
-        Assert.Empty(_sets.Get(state));
+        Assert.Empty(sets.Get(state));
     }
 
     [Fact]
     public void TheStateOfASaveThatASlotHoldsStays()
     {
-        ScriptValues state = _sets.AddState([CreateValue("health", "4")]);
+        ScriptValueSets sets = new();
+        ScriptValues state = sets.AddState([CreateValue("health", "4")]);
 
-        _sets.FreeUnheld(new HashSet<ScriptValues> { state });
+        sets.FreeUnheld(new HashSet<ScriptValues> { state });
 
-        Assert.Single(_sets.Get(state));
+        Assert.Single(sets.Get(state));
     }
 
     [Fact]
     public void TheValuesOfAFileStayWhenTheStatesOfTheSavesAreFreed()
     {
-        ScriptValues values = _sets.Add([CreateValue("width", "5")]);
+        ScriptValueSets sets = new();
+        ScriptValues values = sets.Add([CreateValue("width", "5")]);
 
-        _sets.FreeUnheld(new HashSet<ScriptValues>());
+        sets.FreeUnheld(new HashSet<ScriptValues>());
 
-        Assert.Single(_sets.Get(values));
+        Assert.Single(sets.Get(values));
     }
 
     [Fact]
     public void TwoSavesOfEqualStateGetASetEach()
     {
-        ScriptValues first = _sets.AddState([CreateValue("health", "6")]);
+        ScriptValueSets sets = new();
+        ScriptValues first = sets.AddState([CreateValue("health", "6")]);
 
-        ScriptValues second = _sets.AddState([CreateValue("health", "6")]);
+        ScriptValues second = sets.AddState([CreateValue("health", "6")]);
 
         Assert.NotEqual(first, second);
     }
