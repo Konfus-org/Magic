@@ -25,6 +25,7 @@ internal static class SettingsQuery
             Description = "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
             Arity = ArgumentArity.ZeroOrOne,
         };
+
         return new CliQuery(
             "settings",
             "Prints the settings, a category's or one, each with its value",

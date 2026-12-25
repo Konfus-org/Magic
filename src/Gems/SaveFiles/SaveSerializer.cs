@@ -52,9 +52,11 @@ internal sealed class SaveSerializer : ISaveSerializer
 
         int version = BinaryPrimitives.ReadInt32LittleEndian(bytes[_magic.Length..]);
         if (version != Version)
+        {
             return Result.Failure(
                 $"it is a save of format version {version}, and this Magic reads only version {Version}."
             );
+        }
 
         return Json.Read<SaveData>(bytes[_headerSize..]);
     }

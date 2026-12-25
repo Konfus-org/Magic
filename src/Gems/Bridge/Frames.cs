@@ -48,7 +48,9 @@ internal sealed class Frames(App app) : Disposable
             || view.CaptureOf is not null
             || !view.RenderTexture.IsNone
         )
+        {
             return;
+        }
 
         if (_lastFrame == frame.Index)
             return;

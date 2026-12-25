@@ -27,6 +27,7 @@ internal static class AssetQuery
             Arity = ArgumentArity.ZeroOrOne,
         };
         Option<string?> id = new("--id") { Description = "An asset's id, which gives its path and its type" };
+
         return new CliQuery(
             "asset",
             "Prints the id, the path and the type of an asset, by its path or its id",

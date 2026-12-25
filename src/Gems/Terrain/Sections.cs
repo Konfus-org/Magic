@@ -76,7 +76,9 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
             || !int.TryParse(xs, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int x)
             || !int.TryParse(zs, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int z)
         )
+        {
             return Result.Failure($"\"{name}\" names no section: a name is <section size>/<x>_<z>.");
+        }
 
         List<Mesh> meshes = [];
         foreach (Mesh mesh in source.Meshes)
@@ -183,10 +185,10 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
                 Vector3 position = vertices[(int)indices[i + vertexOfTriangle]].Position;
                 low = MathF.Min(low, position.Y);
                 high = MathF.Max(high, position.Y);
-                if (!tiles.TryGetValue(position, out (int X, int Z) first))
-                    tiles[position] = tile;
-                else if (first != tile)
-                    border.Add(position);
+                if (tiles.TryAdd(position, tile) || tiles[position] == tile)
+                    continue;
+
+                border.Add(position);
             }
 
             if (!triangles.TryGetValue(column, out List<int>? list))
@@ -206,6 +208,49 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         );
 
         return new SectionBuckets(size, step, border, triangles);
+    }
+
+    // The mesh of the triangles that start at starts. It uses remap, which holds -1 for each vertex before the call and
+    // after it, for the place of each vertex in the new mesh.
+    private static Mesh CreateMesh(Mesh mesh, List<int> starts, Vector3 corner, SectionBuckets buckets, int[] remap)
+    {
+        ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
+        ReadOnlySpan<uint> indices = mesh.Indices.Span;
+        List<Vertex> used = [];
+        uint[] tileIndices = new uint[starts.Count * 3];
+        for (int i = 0; i < tileIndices.Length; i++)
+        {
+            int vertex = (int)indices[starts[i / 3] + (i % 3)];
+            if (remap[vertex] < 0)
+            {
+                remap[vertex] = used.Count;
+                Vector3 position = vertices[vertex].Position;
+                Vector3 local = position - corner;
+                used.Add(
+                    vertices[vertex] with
+                    {
+                        Position = buckets.Border.Contains(position) ? Snap(local, buckets.Step) : local,
+                    }
+                );
+            }
+
+            tileIndices[i] = (uint)remap[vertex];
+        }
+
+        // The next tile starts from no vertex used.
+        foreach (int start in starts)
+        {
+            remap[indices[start]] = -1;
+            remap[indices[start + 1]] = -1;
+            remap[indices[start + 2]] = -1;
+        }
+
+        return new Mesh
+        {
+            Vertices = used.ToArray(),
+            Indices = tileIndices,
+            MaterialSlot = mesh.MaterialSlot,
+        };
     }
 
     // Adds to meshes a mesh for each node of the triangles of mesh whose
@@ -250,46 +295,7 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         Array.Fill(remap, -1);
         foreach (List<int> starts in SplitIntoNodes([.. triangles.Keys.Order()], triangles, 0, 0, TilesPerSection))
         {
-            List<Vertex> used = [];
-            uint[] tileIndices = new uint[starts.Count * 3];
-            for (int t = 0; t < starts.Count; t++)
-            {
-                for (int vertexOfTriangle = 0; vertexOfTriangle < 3; vertexOfTriangle++)
-                {
-                    int vertex = (int)indices[starts[t] + vertexOfTriangle];
-                    if (remap[vertex] < 0)
-                    {
-                        remap[vertex] = used.Count;
-                        Vector3 position = vertices[vertex].Position;
-                        Vector3 local = position - corner;
-                        used.Add(
-                            vertices[vertex] with
-                            {
-                                Position = buckets.Border.Contains(position) ? Snap(local, buckets.Step) : local,
-                            }
-                        );
-                    }
-
-                    tileIndices[(t * 3) + vertexOfTriangle] = (uint)remap[vertex];
-                }
-            }
-
-            // The next tile starts from no vertex used.
-            foreach (int start in starts)
-            {
-                remap[indices[start]] = -1;
-                remap[indices[start + 1]] = -1;
-                remap[indices[start + 2]] = -1;
-            }
-
-            meshes.Add(
-                new Mesh
-                {
-                    Vertices = used.ToArray(),
-                    Indices = tileIndices,
-                    MaterialSlot = mesh.MaterialSlot,
-                }
-            );
+            meshes.Add(CreateMesh(mesh, starts, corner, buckets, remap));
         }
     }
 

@@ -32,19 +32,15 @@ internal sealed unsafe class TextArena : Disposable
         {
             _block++;
             _used = 0;
-            if (_block == _blocks.Count || _blocks[_block].Bytes < most)
-            {
-                int bytes = Math.Max(BlockBytes, most);
-                if (_block < _blocks.Count)
-                {
-                    NativeMemory.Free((void*)_blocks[_block].Start);
-                    _blocks[_block] = ((nint)NativeMemory.Alloc((nuint)bytes), bytes);
-                }
-                else
-                {
-                    _blocks.Add(((nint)NativeMemory.Alloc((nuint)bytes), bytes));
-                }
-            }
+        }
+
+        int bytes = Math.Max(BlockBytes, most);
+        if (_block == _blocks.Count)
+            _blocks.Add(((nint)NativeMemory.Alloc((nuint)bytes), bytes));
+        else if (_blocks[_block].Bytes < most)
+        {
+            NativeMemory.Free((void*)_blocks[_block].Start);
+            _blocks[_block] = ((nint)NativeMemory.Alloc((nuint)bytes), bytes);
         }
 
         byte* at = (byte*)_blocks[_block].Start + _used;

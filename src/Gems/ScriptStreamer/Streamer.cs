@@ -81,7 +81,15 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
         if (!world.IsLoading)
             MatchSlots();
 
-        FindCameras();
+        _cameras.Clear();
+        foreach (EcsChunk<Transform, Camera> chunk in world.Query<Transform, Camera>())
+        {
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                _cameras.Add(chunk.First[i].Position);
+            }
+        }
+
         Run(Hook.Update, frame);
     }
 
@@ -139,11 +147,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
-                foreach (ScriptSlot slot in chunk.First[i])
-                {
-                    if (slot.Script != AssetHandle<Script>.None && !IsTakenUp(chunk.Entities[i], slot))
-                        _matching.Add((chunk.Entities[i], slot));
-                }
+                FindMatching(chunk.Entities[i], chunk.First[i]);
             }
         }
 
@@ -154,14 +158,29 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
                 continue;
 
             if (_attached.TryGetValue((entity, slot.Script), out Copy? copy))
-                Tune(copy, slot, entity);
-            else if (Start(entity, slot) is { } started)
             {
-                if (started.Ok)
-                    _attached.Add((entity, slot.Script), new Copy(started.Value, slot.Values));
-                else
-                    TakeOff(entity, slot.Script, $"is left off: {started.Error}");
+                Tune(copy, slot, entity);
+
+                continue;
             }
+
+            if (Start(entity, slot) is not { } started)
+                continue;
+
+            if (started.Ok)
+                _attached.Add((entity, slot.Script), new Copy(started.Value, slot.Values));
+            else
+                TakeOff(entity, slot.Script, $"is left off: {started.Error}");
+        }
+    }
+
+    // Adds to _matching each slot of the entity that has no copy, or whose copy has not taken up its values.
+    private void FindMatching(Entity entity, in ScriptContainer container)
+    {
+        foreach (ScriptSlot slot in container)
+        {
+            if (slot.Script != AssetHandle<Script>.None && !IsTakenUp(entity, slot))
+                _matching.Add((entity, slot));
         }
     }
 
@@ -170,10 +189,8 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
     private bool IsTakenUp(Entity entity, ScriptSlot slot) =>
         _attached.TryGetValue((entity, slot.Script), out Copy? copy) && slot.Values == copy.Values;
 
-    /// <summary>
-    /// Gives <paramref name="copy"/> the values that its slot holds now, so a CLI line or a file that changed
-    /// them reaches the script while it runs.
-    /// </summary>
+    // Gives copy the values that its slot holds now, so a CLI line or a file that changed them reaches the script while
+    // it runs.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
@@ -194,34 +211,6 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
         }
 
         copy.Values = slot.Values;
-    }
-
-    // Finds where each Camera is.
-    private void FindCameras()
-    {
-        _cameras.Clear();
-        foreach (EcsChunk<Transform, Camera> chunk in world.Query<Transform, Camera>())
-        {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                _cameras.Add(chunk.First[i].Position);
-            }
-        }
-    }
-
-    // Gets the frames between two updates of the behaviour of entity: 1 for a global entity or one
-    // with no place, else by its distance from the nearest camera.
-    private int GetIntervalFrames(Entity entity)
-    {
-        bool isGlobal = world.Has<Tags>(entity) && world.Get<Tags>(entity).Has(Tag.Global);
-        if (isGlobal || !world.Has<Transform>(entity))
-            return 1;
-
-        return Pacing.GetIntervalFrames(
-            world.Get<Transform>(entity).Position,
-            CollectionsMarshal.AsSpan(_cameras),
-            pacing
-        );
     }
 
     // Whether entity is alive and its ScriptContainer holds script.
@@ -253,22 +242,6 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
         }
     }
 
-    // The loaded script; null while it loads, and when it did not load, which the log tells one
-    // time.
-    private Script? FindLoaded(AssetHandle<Script> script)
-    {
-        if (!_loaded.TryGetValue(script, out Result<Script>? loaded))
-        {
-            _loaded[script] = null;
-            LoadAsync(script).FireAndForget();
-        }
-
-        if (loaded is not { } done)
-            return null;
-
-        return done.Ok ? done.Value : null;
-    }
-
     private async Task LoadAsync(AssetHandle<Script> script)
     {
         Result<Script> loaded = await assets.LoadAsync(script, null, CancellationToken.None).ConfigureAwait(false);
@@ -278,10 +251,8 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
         _loaded[script] = loaded;
     }
 
-    /// <summary>
-    /// Makes a copy of the script of <paramref name="slot"/> for <paramref name="entity"/>, sets the values of the slot
-    /// on it and starts it, or gives why not; null while the script loads, and when it did not load.
-    /// </summary>
+    // Makes a copy of the script of slot for entity, sets the values of the slot on it and starts it, or gives why not.
+    // It is null while the script loads, and when it did not load, which the log tells one time.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
@@ -289,7 +260,13 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
     )]
     private Result<IScript>? Start(Entity entity, ScriptSlot slot)
     {
-        if (FindLoaded(slot.Script) is not { } script)
+        if (!_loaded.TryGetValue(slot.Script, out Result<Script>? loaded))
+        {
+            _loaded[slot.Script] = null;
+            LoadAsync(slot.Script).FireAndForget();
+        }
+
+        if (loaded is not { Ok: true, Value: { } script })
             return null;
 
         try
@@ -309,15 +286,8 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
         }
     }
 
-    /// <summary>
-    /// Calls <paramref name="hook"/> on each behaviour, in the order that they started. A copy whose entity or handle
-    /// went ends instead, also when a behaviour before it in the same hook did that. A behaviour that throws ends.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="IBehavior.FixedUpdate"/> runs at each step. <see cref="IBehavior.Update"/> and
-    /// <see cref="IBehavior.LateUpdate"/> run only in the frames that the behaviour is due, with the time since its
-    /// last update as the frame's deltas, so it moves as far as it would at each frame.
-    /// </remarks>
+    // A copy whose entity or handle went ends, also when a behaviour before it in the same hook did that. Update and
+    // LateUpdate get the time since the last update of the behaviour, so it moves as far as it would at each frame.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
@@ -332,6 +302,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
             {
                 End(entity, copy.Script);
                 _attached.RemoveAt(i--);
+
                 continue;
             }
 
@@ -356,9 +327,20 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
     // Calls hook on behavior, when it is due in this frame.
     private void RunBehavior(Hook hook, Entity entity, Copy copy, IBehavior behavior, in Frame frame)
     {
-        // Update works out how often the behaviour is due, and LateUpdate keeps to what Update found.
+        // Update works out how often the behaviour is due, and LateUpdate keeps to what Update found. A global entity,
+        // or one with no place, is due each frame.
         if (hook == Hook.Update)
-            copy.IntervalFrames = GetIntervalFrames(entity);
+        {
+            bool isGlobal = world.Has<Tags>(entity) && world.Get<Tags>(entity).Has(Tag.Global);
+            copy.IntervalFrames =
+                isGlobal || !world.Has<Transform>(entity)
+                    ? 1
+                    : Pacing.GetIntervalFrames(
+                        world.Get<Transform>(entity).Position,
+                        CollectionsMarshal.AsSpan(_cameras),
+                        pacing
+                    );
+        }
 
         if (hook != Hook.FixedUpdate && !Pacing.IsDue(entity, frame.Index, copy.IntervalFrames))
             return;
@@ -367,13 +349,16 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
         {
             case Hook.Update:
                 behavior.Update(copy.GetCallFrame(frame), entity, world);
+
                 break;
             case Hook.FixedUpdate:
                 behavior.FixedUpdate(frame, entity, world);
+
                 break;
             case Hook.LateUpdate:
                 behavior.LateUpdate(copy.GetCallFrame(frame), entity, world);
                 copy.LastCalled = frame;
+
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(hook), hook, "There is no such hook.");
@@ -393,24 +378,16 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
     {
         public IScript Script { get; } = script;
 
-        /// <summary>
-        /// The values of its slot that it took up last.
-        /// </summary>
+        // The values of its slot that it took up last.
         public ScriptValues Values { get; set; } = values;
 
-        /// <summary>
-        /// The frames between two updates, as this frame's <see cref="Update"/> found.
-        /// </summary>
+        // The frames between two updates, as this frame's Update found.
         public int IntervalFrames { get; set; } = 1;
 
-        /// <summary>
-        /// The frame of its last <see cref="IBehavior.LateUpdate"/>, or null before the first.
-        /// </summary>
+        // The frame of its last LateUpdate, or null before the first.
         public Frame? LastCalled { get; set; }
 
-        /// <summary>
-        /// Gets <paramref name="frame"/> with the time since <see cref="LastCalled"/> as its deltas.
-        /// </summary>
+        // Gets frame with the time since LastCalled as its deltas.
         public Frame GetCallFrame(in Frame frame) =>
             LastCalled is { } last
                 ? frame with

@@ -183,8 +183,10 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
                 }
 
                 models.Add(section);
-                if (chunk.Second[i].Model != section)
-                    changes.Add((entity, chunk.Second[i] with { Model = section }));
+                if (chunk.Second[i].Model == section)
+                    continue;
+
+                changes.Add((entity, chunk.Second[i] with { Model = section }));
             }
         }
 

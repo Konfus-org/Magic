@@ -69,6 +69,7 @@ internal static class QueryCommand
             {
                 Result<JsonNode?> value = SettingPaths.Read(found.Property, found.Members);
                 if (value.Ok)
+                {
                     CommandLookups.Print(
                         terminal,
                         files,
@@ -76,6 +77,7 @@ internal static class QueryCommand
                         new JsonObject { ["path"] = what, ["value"] = value.Value },
                         "The value is in"
                     );
+                }
                 else
                     Log.Error($"{what} was not read: {value.Error}");
 

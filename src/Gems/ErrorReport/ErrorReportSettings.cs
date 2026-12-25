@@ -13,19 +13,24 @@ public sealed class ErrorReportSettings
     public Control Key { get; set; } = Control.KeyF8;
 
     /// <summary>
-    /// The folder that the reports go in. Empty for <c>Magic/Bug Reports</c> in the user's local application data.
+    /// The folder that the reports go in; empty for <c>Magic/Bug Reports</c> in the user's local application data.
     /// </summary>
     public string Folder { get; set; } = string.Empty;
 
     /// <summary>
-    /// Whether a report also holds the frame's light before the exposure, as a PFM. It is about 25 MB at 1080p.
+    /// Whether a report also holds the frame's light before the exposure, as a PFM.
     /// </summary>
+    /// <remarks>
+    /// It is about 25 MB at 1080p.
+    /// </remarks>
     public bool IsHdrScreenshotIncluded { get; set; } = true;
 
     /// <summary>
-    /// Whether a report also holds a PNG of each debug view, and of the finished picture when a debug view shows. The
-    /// window shows each view for a moment while the report takes them.
+    /// Whether a report also holds a PNG of each debug view, and of the finished picture when a debug view shows.
     /// </summary>
+    /// <remarks>
+    /// The window shows each view for a moment while the report takes them.
+    /// </remarks>
     public bool IsEachDebugViewIncluded { get; set; } = true;
 
     /// <summary>

@@ -19,7 +19,7 @@ namespace Magic.CommandLine.Commands;
 internal static class AssetCommand
 {
     /// <summary>
-    /// <c>new asset</c>, which runs <see cref="MakeAsync"/>.
+    /// <c>new asset</c>, which runs <see cref="CreateAssetAsync"/>.
     /// </summary>
     public static Command Create(
         App app,
@@ -44,13 +44,13 @@ internal static class AssetCommand
         };
         command.SetAction(
             (parsed, cancel) =>
-                MakeAsync(app, files, assets, threads, terminal, progress, parsed.GetRequiredValue(file))
+                CreateAssetAsync(app, files, assets, threads, terminal, progress, parsed.GetRequiredValue(file))
         );
 
         return command;
     }
 
-    private static async Task MakeAsync(
+    private static async Task CreateAssetAsync(
         App app,
         IFileSystem files,
         Assets assets,
@@ -86,22 +86,17 @@ internal static class AssetCommand
         await threads.Enter(EngineThread.Game);
 
         // The .meta is written on the game thread, where the asset folders are read again.
-        WriteMeta();
-
-        void WriteMeta()
+        if (!written.Ok)
         {
-            if (!written.Ok)
-            {
-                Log.Error($"{file} was not made: {written.Error}");
+            Log.Error($"{file} was not made: {written.Error}");
 
-                return;
-            }
-
-            Result<IndexedFile> made = assets.CreateSidecar(file, []);
-            if (made.Ok)
-                CommandLookups.PrintAsset(terminal, made.Value);
-            else
-                Log.Error($"{file} was written, and it is no asset: {made.Error}");
+            return;
         }
+
+        Result<IndexedFile> made = assets.CreateSidecar(file, []);
+        if (made.Ok)
+            CommandLookups.PrintAsset(terminal, made.Value);
+        else
+            Log.Error($"{file} was written, and it is no asset: {made.Error}");
     }
 }

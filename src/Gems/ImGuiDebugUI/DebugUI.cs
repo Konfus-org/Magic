@@ -206,9 +206,8 @@ internal sealed class DebugUI : Disposable, IDebugUI
         _isWindowOpen = true;
         _headerDepth = 0;
 
-        // Each new window at its corner, beside the last one there toward the middle, so none opens on top of another:
-        // ImGui keeps a window from its first Begin, so one it does not know is new. The pivot is the point of the
-        // window that goes there. Sizes go by the font, which says how big the UI is.
+        // Each new window opens at its corner, beside the last one there, so that none opens on top of another. ImGui
+        // keeps a window from its first Begin, so one that it does not know is new.
         byte* name = _text.Add(title);
         float fontSize = ImGui_GetFontSize();
         float fontSizesWide = scrollable ? ScrollableWindowWidth : FittedWindowWidth;
@@ -563,12 +562,12 @@ internal sealed class DebugUI : Disposable, IDebugUI
     // byte down.
     private static uint PackColor(Color color)
     {
-        return (Byte(color.A) << 24)
-            | (Byte(Color.EncodeSrgb(color.B)) << 16)
-            | (Byte(Color.EncodeSrgb(color.G)) << 8)
-            | Byte(Color.EncodeSrgb(color.R));
+        return (ToByte(color.A) << 24)
+            | (ToByte(Color.EncodeSrgb(color.B)) << 16)
+            | (ToByte(Color.EncodeSrgb(color.G)) << 8)
+            | ToByte(Color.EncodeSrgb(color.R));
 
-        static uint Byte(float value) => (uint)MathF.Round(Math.Clamp(value, 0, 1) * 255);
+        static uint ToByte(float value) => (uint)MathF.Round(Math.Clamp(value, 0, 1) * 255);
     }
 
     // The UI ImGui's clipboard callbacks are for: the one the platform's user data names, set as the context is made.
@@ -634,11 +633,8 @@ internal sealed class DebugUI : Disposable, IDebugUI
         );
     }
 
-    // Draws each text over the game on a dark plate: text in the world, and the lines down the right of the picture.
-    // Text in the world shows where each camera of the window sees it within WorldTextDistance, in the
-    // camera's part of the window, and shows its tooltip while the mouse rests on its plate and on no window. The lines
-    // show oldest first, as many of the last as fit. ImGui draws its background under every window, so the windows
-    // stay readable over the text.
+    // Text in the world shows where each camera of the window sees it, and the lines show oldest first, as many of the
+    // last as fit. ImGui draws its background under every window, so the windows stay readable over the text.
     private unsafe void DrawText()
     {
         ImDrawList_t* under = ImGui_GetBackgroundDrawList();

@@ -30,7 +30,8 @@ public static class Registration
             ))
             .Provides<IWindow>(static services => services.Get<Window>())
             .Settings(static services => services.Get<IWindow>(), Contracts.Default.IWindow, "Window")
-            .Provides<IClipboard>(static services => new Clipboard(services.Get<SdlWindow>(), services.Get<Threads>()))
+            .Provides(static services => new Clipboard(services.Get<SdlWindow>(), services.Get<Threads>()))
+            .Provides<IClipboard>(static services => services.Get<Clipboard>())
             .Provides(static services => new Input(
                 services.Get<SdlWindow>(),
                 services.Get<SdlPlatformSettings>(),
@@ -39,10 +40,8 @@ public static class Registration
                 services.Get<World>()
             ))
             .Provides<IInput>(static services => services.Get<Input>())
-            .Provides<IPlatform>(static services => new Platform(
-                services.Get<SdlWindow>(),
-                services.Get<IFileSystem>()
-            ))
+            .Provides(static services => new Platform(services.Get<SdlWindow>(), services.Get<IFileSystem>()))
+            .Provides<IPlatform>(static services => services.Get<Platform>())
             .Update(static services => services.Get<Window>().Update)
             .Update(static services => services.Get<Input>().Update);
 }

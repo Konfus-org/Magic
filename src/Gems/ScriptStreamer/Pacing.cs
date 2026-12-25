@@ -13,8 +13,11 @@ internal static class Pacing
     /// <summary>
     /// Gets the frames between two updates of a behaviour at <paramref name="position"/>: 1 within
     /// <see cref="PacingSettings.FullRateMetres"/> of the nearest of <paramref name="cameras"/>, n at n times that
-    /// distance, up to <see cref="PacingSettings.MaxIntervalFrames"/>. It is 1 when there is no camera.
+    /// distance, up to <see cref="PacingSettings.MaxIntervalFrames"/>.
     /// </summary>
+    /// <remarks>
+    /// It is 1 when there is no camera.
+    /// </remarks>
     public static int GetIntervalFrames(Vector3 position, ReadOnlySpan<Vector3> cameras, PacingSettings settings)
     {
         if (cameras.IsEmpty)

@@ -62,7 +62,9 @@ internal sealed class Importer(Assets assets) : IAssetImporter<Domain>
                 || !int.TryParse(ys, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int y)
                 || !int.TryParse(zs, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int z)
             )
+            {
                 return Result.Failure($"the chunk {path} is not named x_y_z.");
+            }
 
             chunks.Add(new Chunk(x, y, z, prefab));
         }

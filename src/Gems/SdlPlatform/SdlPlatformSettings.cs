@@ -36,9 +36,11 @@ public sealed class SdlPlatformSettings
     public int Display { get; set; }
 
     /// <summary>
-    /// The most frames a second while the window has the focus; 0 for no cap. Vsync caps them at the display's rate
-    /// too.
+    /// The most frames a second while the window has the focus; 0 for no cap.
     /// </summary>
+    /// <remarks>
+    /// Vsync caps them at the display's rate too.
+    /// </remarks>
     public int MaxFrameRate { get; set; }
 
     /// <summary>
@@ -47,9 +49,11 @@ public sealed class SdlPlatformSettings
     public int UnfocusedMaxFrameRate { get; set; }
 
     /// <summary>
-    /// Whether the world pauses while the window doesn't have the focus, and goes on as it gets it back. A world that
-    /// was paused before stays paused.
+    /// Whether the world pauses while the window doesn't have the focus, and goes on as it gets it back.
     /// </summary>
+    /// <remarks>
+    /// A world that was paused before stays paused.
+    /// </remarks>
     public bool IsPausedWhenUnfocused { get; set; }
 }
 

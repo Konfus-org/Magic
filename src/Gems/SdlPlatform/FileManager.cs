@@ -35,11 +35,13 @@ internal static unsafe partial class FileManager
     {
         // Explorer reads its own command line: the path goes in quotes after "/select,", not as an argument quoted
         // whole, which is how ArgumentList would quote it.
-        ProcessStartInfo start =
-            OperatingSystem.IsWindows()
-                ? new ProcessStartInfo("explorer") { Arguments = $"/select,\"{GetFinalPath(file)}\"" }
-            : OperatingSystem.IsMacOS() ? new ProcessStartInfo("open", ["-R", file])
-            : new ProcessStartInfo("xdg-open", [folder]);
+        ProcessStartInfo start;
+        if (OperatingSystem.IsWindows())
+            start = new ProcessStartInfo("explorer") { Arguments = $"/select,\"{GetFinalPath(file)}\"" };
+        else if (OperatingSystem.IsMacOS())
+            start = new ProcessStartInfo("open", ["-R", file]);
+        else
+            start = new ProcessStartInfo("xdg-open", [folder]);
         start.UseShellExecute = false;
         try
         {

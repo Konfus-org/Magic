@@ -53,10 +53,10 @@ public sealed class MemberOrderAnalyzer : DiagnosticAnalyzer
     /// Equal ranks keep their order. Interface members with no modifier are public; any other member with none is
     /// private.
     /// </remarks>
-    public static int RankOf(MemberDeclarationSyntax member, bool inInterface)
+    public static int GetRank(MemberDeclarationSyntax member, bool inInterface)
     {
-        int kind = KindOf(member);
-        int access = AccessOf(member.Modifiers, inInterface);
+        int kind = GetKind(member);
+        int access = GetAccess(member.Modifiers, inInterface);
         int constant = member.Modifiers.Any(SyntaxKind.ConstKeyword) ? 0 : 1;
         int isStatic = member.Modifiers.Any(SyntaxKind.StaticKeyword) ? 0 : 1;
         int dispose = member is MethodDeclarationSyntax { Identifier.ValueText: "Dispose" } ? 0 : 1;
@@ -71,7 +71,7 @@ public sealed class MemberOrderAnalyzer : DiagnosticAnalyzer
     /// <summary>
     /// The name of <paramref name="member"/> as a diagnostic says it, and where that name is.
     /// </summary>
-    public static (string Name, Location Location) NameOf(MemberDeclarationSyntax member)
+    public static (string Name, Location Location) GetName(MemberDeclarationSyntax member)
     {
         SyntaxToken token = member switch
         {
@@ -93,7 +93,7 @@ public sealed class MemberOrderAnalyzer : DiagnosticAnalyzer
         return (token.ValueText, token.GetLocation());
     }
 
-    private static int KindOf(MemberDeclarationSyntax member) =>
+    private static int GetKind(MemberDeclarationSyntax member) =>
         member switch
         {
             FieldDeclarationSyntax => 0,
@@ -114,7 +114,7 @@ public sealed class MemberOrderAnalyzer : DiagnosticAnalyzer
             _ => 6, // An extension block, or a kind this analyzer predates: between the data and the operators.
         };
 
-    private static int AccessOf(SyntaxTokenList modifiers, bool inInterface)
+    private static int GetAccess(SyntaxTokenList modifiers, bool inInterface)
     {
         bool isPublic = modifiers.Any(SyntaxKind.PublicKeyword);
         bool isInternal = modifiers.Any(SyntaxKind.InternalKeyword);
@@ -143,10 +143,10 @@ public sealed class MemberOrderAnalyzer : DiagnosticAnalyzer
         MemberDeclarationSyntax? previous = null;
         foreach (MemberDeclarationSyntax member in type.Members)
         {
-            if (previous is not null && RankOf(member, inInterface) < RankOf(previous, inInterface))
+            if (previous is not null && GetRank(member, inInterface) < GetRank(previous, inInterface))
             {
-                (string name, Location location) = NameOf(member);
-                context.ReportDiagnostic(Diagnostic.Create(Rule, location, name, NameOf(previous).Name));
+                (string name, Location location) = GetName(member);
+                context.ReportDiagnostic(Diagnostic.Create(Rule, location, name, GetName(previous).Name));
 
                 return;
             }

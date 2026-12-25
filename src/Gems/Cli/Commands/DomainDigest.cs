@@ -63,10 +63,10 @@ internal static class DomainDigest
 
         // By name and digest, not in the order of the world's storage, which a new component of one entity changes.
         rows.Sort(
-            (a, b) =>
+            (left, right) =>
                 string.CompareOrdinal(
-                    $"{(string?)a["name"]}|{(string?)a["digest"]}",
-                    $"{(string?)b["name"]}|{(string?)b["digest"]}"
+                    $"{(string?)left["name"]}|{(string?)left["digest"]}",
+                    $"{(string?)right["name"]}|{(string?)right["digest"]}"
                 )
         );
 
@@ -154,11 +154,13 @@ internal static class DomainDigest
                 .Append('|');
         }
 
-        string kind =
-            isDrawn ? "drawn"
-            : isLamp ? "lamp"
-            : isMarker ? "marker"
-            : "global";
+        string kind = (isDrawn, isLamp, isMarker) switch
+        {
+            (true, _, _) => "drawn",
+            (_, true, _) => "lamp",
+            (_, _, true) => "marker",
+            _ => "global",
+        };
         Vector3 centre = part.At.Position;
         float radius = 0;
         if (isDrawn)

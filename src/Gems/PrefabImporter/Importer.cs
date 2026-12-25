@@ -53,6 +53,27 @@ internal sealed class Importer(Assets assets) : IAssetImporter<Prefab>
         PrefabPart[] parts = new PrefabPart[entities.Length];
         string?[] errors = new string?[entities.Length];
         int done = 0;
+        if (entities.Length >= ParallelFrom)
+            Parallel.For(0, entities.Length, new ParallelOptions { CancellationToken = cancel }, ReadAt);
+        else
+        {
+            for (int index = 0; index < entities.Length; index++)
+            {
+                ReadAt(index);
+            }
+        }
+
+        // The first failure in the file's order, so the same file fails the same way.
+        foreach (string? error in errors)
+        {
+            if (error is not null)
+                return Result.Failure(error);
+        }
+
+        progress?.Report(new LoadProgress(work, entities.Length, entities.Length));
+
+        return Result.Success(new Prefab { Parts = [.. parts] });
+
         void ReadAt(int index)
         {
             Result<PrefabPart> part = ReadPart(entities[index], file, placed.Value);
@@ -65,25 +86,6 @@ internal sealed class Importer(Assets assets) : IAssetImporter<Prefab>
             if (count % step == 0)
                 progress?.Report(new LoadProgress(work, count, entities.Length));
         }
-
-        if (entities.Length >= ParallelFrom)
-            Parallel.For(0, entities.Length, new ParallelOptions { CancellationToken = cancel }, ReadAt);
-        else
-            for (int index = 0; index < entities.Length; index++)
-            {
-                ReadAt(index);
-            }
-
-        // The first failure in the file's order, so the same file fails the same way.
-        foreach (string? error in errors)
-        {
-            if (error is not null)
-                return Result.Failure(error);
-        }
-
-        progress?.Report(new LoadProgress(work, entities.Length, entities.Length));
-
-        return Result.Success(new Prefab { Parts = [.. parts] });
     }
 
     private static void CollectPlaced(
@@ -100,14 +102,14 @@ internal sealed class Importer(Assets assets) : IAssetImporter<Prefab>
         }
     }
 
-    private static string PlacerName(ImmutableArray<PrefabFileEntity> entities, ulong id)
+    private static string FindPlacerName(ImmutableArray<PrefabFileEntity> entities, ulong id)
     {
         foreach (PrefabFileEntity entity in entities)
         {
             if (entity.Prefab.Id == id)
                 return entity.Name.Length > 0 ? entity.Name : "an entity";
 
-            string name = PlacerName(entity.Children, id);
+            string name = FindPlacerName(entity.Children, id);
             if (name.Length > 0)
                 return name;
         }
@@ -115,10 +117,8 @@ internal sealed class Importer(Assets assets) : IAssetImporter<Prefab>
         return string.Empty;
     }
 
-    // Reads the part that entity is: its components, its tags, and the parts under it.
-    // The prefabs that it places are loaded, in placed, and their parts come first. A component
-    // that no code declares, or whose values do not fit it, logs an error, and the part goes without it. A placed
-    // prefab that does not load fails the file.
+    // The parts of the prefab that it places come first, before the parts under it. A component that no code declares,
+    // or whose values do not fit it, logs an error, and the part goes without it.
     private static Result<PrefabPart> ReadPart(
         PrefabFileEntity entity,
         AssetFile file,
@@ -143,11 +143,13 @@ internal sealed class Importer(Assets assets) : IAssetImporter<Prefab>
             Tags tags = default;
             foreach (string tag in entity.Tags.Distinct(StringComparer.Ordinal))
             {
-                if (string.IsNullOrEmpty(tag) || !tags.Add(Tag.From(tag)))
-                    Log.Warn(
-                        $"{file.Path}'s {name} is tagged \"{tag}\", which is left out: a tag needs a name, and an entity "
-                            + $"has at most {Tags.Capacity}."
-                    );
+                if (!string.IsNullOrEmpty(tag) && tags.Add(Tag.From(tag)))
+                    continue;
+
+                Log.Warn(
+                    $"{file.Path}'s {name} is tagged \"{tag}\", which is left out: a tag needs a name, and an entity "
+                        + $"has at most {Tags.Capacity}."
+                );
             }
 
             components.Add(tags);
@@ -206,7 +208,11 @@ internal sealed class Importer(Assets assets) : IAssetImporter<Prefab>
         {
             Result<Prefab> result = loaded[at++];
             if (!result.Ok)
-                return Result.Failure($"{PlacerName(entities, id)} places a prefab that does not load: {result.Error}");
+            {
+                return Result.Failure(
+                    $"{FindPlacerName(entities, id)} places a prefab that does not load: {result.Error}"
+                );
+            }
 
             placed.Add(id, result.Value);
         }

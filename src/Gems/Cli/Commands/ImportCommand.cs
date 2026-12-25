@@ -14,10 +14,10 @@ namespace Magic.CommandLine.Commands;
 
 /// <summary>
 /// <c>import &lt;file&gt; [folder] [--replace] [--meta &lt;json&gt;]</c>: copies a file into a folder of the project,
-/// gives it its <c>.meta</c>, loads it one time, and prints the id, the path and the type that it has as an asset. A
-/// file that the project holds already gets its <c>.meta</c> where it stands, with no copy.
+/// gives it its <c>.meta</c>, loads it one time, and prints the id, the path and the type that it has as an asset.
 /// </summary>
 /// <remarks>
+/// A file that the project holds already gets its <c>.meta</c> where it stands, with no copy.
 /// The command completes after the asset loads, so its importer makes are cached before the next line runs.
 /// </remarks>
 internal static class ImportCommand
@@ -107,13 +107,17 @@ internal static class ImportCommand
             return;
         }
 
+        // A file in the project gets its .meta where it stands, so the asset keeps the path that other files name. Its
+        // path is joined to the project's folder, because a path relative to the terminal's folder names no asset.
+        string directory = IFileSystem.GetParent(project.Path);
+        string under = Path.GetRelativePath(directory, file);
+        bool isInProject = !Path.IsPathRooted(under) && !under.StartsWith("..", StringComparison.Ordinal);
         Result<IndexedFile> made;
-        if (InProject(project, file) is { } held)
-            made = assets.CreateSidecar(held, settings.Value);
+        if (isInProject)
+            made = assets.CreateSidecar(IFileSystem.Combine(directory, under), settings.Value);
         else
         {
             // The folder under the project takes the copy.
-            string directory = IFileSystem.GetParent(project.Path);
             string copy = IFileSystem.Combine(
                 folder is null ? directory : IFileSystem.Combine(directory, folder),
                 Path.GetFileName(file)
@@ -138,20 +142,6 @@ internal static class ImportCommand
             Log.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
 
         CommandLookups.PrintAsset(terminal, made.Value);
-    }
-
-    // The file as it stands in the project, which gets its .meta there: nothing is copied, and the asset keeps the
-    // path that every file which names it holds. Null when the file is not in the project. It is joined to the
-    // project's folder, because an asset's path is made from that folder, which a path relative to the terminal's
-    // folder does not share.
-    private static string? InProject(Project project, string file)
-    {
-        string directory = IFileSystem.GetParent(project.Path);
-        string under = Path.GetRelativePath(directory, file);
-
-        return Path.IsPathRooted(under) || under.StartsWith("..", StringComparison.Ordinal)
-            ? null
-            : IFileSystem.Combine(directory, under);
     }
 
     // Copies the file in as an asset of its own and writes its .meta. A copy that gets no .meta is deleted again,
