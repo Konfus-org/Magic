@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using Magic.Debugging;
 using Magic.Files;
 using Magic.Utils;
 
@@ -136,6 +137,7 @@ internal sealed class SourceVersions : Disposable
         catch (Exception ex) when (ex is EndOfStreamException or IOException or FormatException)
         {
             // A record that is cut short or not ours is read as none: each version is found again.
+            Log.Warn($"The record {RecordName} was not read, so the version of each file is found again: {ex.Message}");
             entries.Clear();
         }
 

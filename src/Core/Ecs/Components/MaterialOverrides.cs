@@ -72,7 +72,7 @@ public struct MaterialOverrides : IEquatable<MaterialOverrides>
         readonly get =>
             TryGet(name, out MaterialParam? param)
                 ? param
-                : throw new KeyNotFoundException($"The slot sets no material param named {name}.");
+                : throw new ArgumentException($"The slot sets no material param named {name}.", nameof(name));
         set => Set(name, value);
     }
 

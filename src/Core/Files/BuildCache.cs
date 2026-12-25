@@ -43,7 +43,8 @@ public sealed class BuildCache
     // What this machine built from the assets of the projects, each in a folder of its name.
     private static readonly string _caches = Folders.RelativeToUser("Cache");
 
-    private readonly SemaphoreSlim[] _writeGates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
+    // The end of the newest write of each lane. Any thread swaps one in.
+    private readonly Task[] _laneEnds = [.. Enumerable.Repeat(Task.CompletedTask, 64)];
 
     private readonly IFileSystem _files;
 
@@ -221,19 +222,21 @@ public sealed class BuildCache
         && BinaryPrimitives.ReadUInt64LittleEndian(entry) == version
         && BinaryPrimitives.ReadInt32LittleEndian(entry[sizeof(ulong)..]) == cache.Version;
 
-    // Windows refuses two replaces of one file at the same time. A file hashes to one of a fixed set of gates.
+    // Windows refuses two replaces of one file at the same time. A file hashes to one of a fixed set of lanes, and each
+    // write of a lane waits for the end of the write before it: a queue that holds nothing to dispose.
     private async Task<Result> WriteFileAsync(string file, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
     {
         int hash = StringComparer.OrdinalIgnoreCase.GetHashCode(file) & int.MaxValue;
-        SemaphoreSlim gate = _writeGates[hash % _writeGates.Length];
-        await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        TaskCompletionSource ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task before = Interlocked.Exchange(ref _laneEnds[hash % _laneEnds.Length], ended.Task);
+        await before.ConfigureAwait(false);
         try
         {
             return await _files.WriteAsync(file, bytes, cancel).ConfigureAwait(false);
         }
         finally
         {
-            _ = gate.Release();
+            ended.SetResult();
         }
     }
 

@@ -45,7 +45,7 @@ public sealed class MaterialOverridesTests
     {
         MaterialOverrides overrides = default;
 
-        Assert.Throws<KeyNotFoundException>(() => overrides["tint"]);
+        Assert.Throws<ArgumentException>(() => overrides["tint"]);
     }
 
     [Theory]
