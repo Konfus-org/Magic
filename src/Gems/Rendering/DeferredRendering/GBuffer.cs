@@ -114,27 +114,4 @@ public readonly record struct GBuffer
             Depth = new GpuTarget { Texture = Depth, Load = load },
         };
     }
-
-    /// <summary>
-    /// The colour targets of a pass that draws surfaces into the G-buffer, with the load <paramref name="load"/>: the
-    /// targets of <c>PrepassTargets</c> of <c>DeferredRendering/GBuffer.slang</c>, in its order.
-    /// </summary>
-    internal static ReadOnlySpan<GpuTarget> GetSurfaceTargets(
-        Span<GpuTarget> targets,
-        GpuTexture normal,
-        GpuTexture motion,
-        GpuTexture albedo,
-        GpuTexture metallic,
-        GpuTexture emission,
-        TargetLoad load
-    )
-    {
-        targets[0] = new GpuTarget { Texture = normal, Load = load };
-        targets[1] = new GpuTarget { Texture = motion, Load = load };
-        targets[2] = new GpuTarget { Texture = albedo, Load = load };
-        targets[3] = new GpuTarget { Texture = metallic, Load = load };
-        targets[4] = new GpuTarget { Texture = emission, Load = load };
-
-        return targets[..5];
-    }
 }

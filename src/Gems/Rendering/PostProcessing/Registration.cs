@@ -18,8 +18,11 @@ public static class Registration
                 services.Get<Assets>()
             ))
             .Provides(static services => new Renderer(services.Get<Assets>(), services.Get<GpuMaterials>()))
-            .Render<VolumeEffects, GpuWorld>(static part => part.RenderWorld)
-            .Render<VolumeEffects, RenderView, CameraView>(static part => part.RenderCameraView)
+            .Render<VolumeEffects, GpuWorld, WorldEffects>(static part => part.RenderWorld)
+            .Render<VolumeEffects, CameraViewInputs, CameraView>(
+                static part => part.RenderCameraView,
+                static inputs => new(inputs.Get<RenderView>(), inputs.Get<WorldEffects>())
+            )
             .Render<VolumeEffects, VolumesViewInputs>(
                 static part => part.RenderVolumes,
                 static inputs => new(inputs.Get<GBuffer>(), inputs.Get<GpuWorld>(), inputs.Get<CameraView>())

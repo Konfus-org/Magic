@@ -9,7 +9,7 @@ namespace Magic.DeferredRendering;
 /// light that the shading reads (<see cref="EnvironmentLight.Constants"/>).
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-public record struct EnvironmentLightConstants
+internal record struct EnvironmentLightConstants
 {
     public uint DiffuseEnvironmentMap;
     public uint EnvironmentMapSampler;
@@ -25,7 +25,7 @@ public record struct EnvironmentLightConstants
 /// view reads. It starts with Core's <see cref="DrawConstants"/>, which the vertex stage reads.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-public record struct ShadingConstants
+internal record struct ShadingConstants
 {
     public DrawConstants Draw;
     public uint Lights;
@@ -120,7 +120,7 @@ public record struct ShadingConstants
 /// and its layers, which the renderer fills and <see cref="GBuffer.Layers"/> holds.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-public record struct TransparencyConstants
+internal record struct TransparencyConstants
 {
     public uint Width;
     public uint Height;

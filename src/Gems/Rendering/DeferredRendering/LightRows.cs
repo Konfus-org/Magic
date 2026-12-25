@@ -16,7 +16,7 @@ namespace Magic.DeferredRendering;
 /// and a rect light faces the +Z of its entity. A rect light casts a shadow, which Bevy's does not: that part of its
 /// row is Magic's own.
 /// </remarks>
-internal sealed class LightRows(LightShadowSettings settings)
+internal static class LightRows
 {
     // Bevy's PointLight::DEFAULT_SHADOW_DEPTH_BIAS and DEFAULT_SHADOW_NORMAL_BIAS.
     private const float PointShadowDepthBias = 0.08f;
@@ -28,17 +28,16 @@ internal sealed class LightRows(LightShadowSettings settings)
 
     private static readonly Quaternion _halfTurnAroundY = new(0, 1, 0, 0);
 
-    private GpuLight[] _rows = [];
-
     /// <summary>
-    /// Writes a row for each point, spot and rect light of <paramref name="world"/>, in that order.
+    /// Writes a row for each point, spot and rect light of <paramref name="world"/>, in that order, into
+    /// <paramref name="rows"/>, which grows to hold them.
     /// </summary>
-    /// <returns>The rows, which the next call writes again.</returns>
-    public ReadOnlyMemory<GpuLight> Fill(WorldFrame world)
+    /// <returns>The rows of the lights, which the next call with the same array writes again.</returns>
+    public static ReadOnlyMemory<GpuLight> Fill(ref GpuLight[] rows, WorldFrame world, LightShadowSettings settings)
     {
         int count = world.PointLights.Length + world.SpotLights.Length + world.RectLights.Length;
-        if (_rows.Length < count)
-            _rows = new GpuLight[(int)BitOperations.RoundUpToPowerOf2((uint)count)];
+        if (rows.Length < count)
+            rows = new GpuLight[(int)BitOperations.RoundUpToPowerOf2((uint)count)];
 
         // Bevy's point_light_shadow_maps_count and spot_light_shadow_maps_count: only the first lights of each kind
         // that cast shadows have a map, so only they have the shadow flag. A rect light counts as a point light.
@@ -46,24 +45,24 @@ internal sealed class LightRows(LightShadowSettings settings)
         int mapped = 0;
         foreach ((Transform transform, PointLight light) in world.PointLights)
         {
-            _rows[next] = ToPoint(transform, light);
-            SetMapped(ref _rows[next++], ref mapped, settings.MaxPointMaps);
+            rows[next] = ToPoint(transform, light);
+            SetMapped(ref rows[next++], ref mapped, settings.MaxPointMaps);
         }
 
         int mappedSpots = 0;
         foreach ((Transform transform, SpotLight light) in world.SpotLights)
         {
-            _rows[next] = ToSpot(transform, light);
-            SetMapped(ref _rows[next++], ref mappedSpots, settings.MaxSpotMaps);
+            rows[next] = ToSpot(transform, light);
+            SetMapped(ref rows[next++], ref mappedSpots, settings.MaxSpotMaps);
         }
 
         foreach ((Transform transform, RectLight light) in world.RectLights)
         {
-            _rows[next] = ToRect(transform, light);
-            SetMapped(ref _rows[next++], ref mapped, settings.MaxPointMaps);
+            rows[next] = ToRect(transform, light);
+            SetMapped(ref rows[next++], ref mapped, settings.MaxPointMaps);
         }
 
-        return _rows.AsMemory(0, count);
+        return rows.AsMemory(0, count);
     }
 
     // Counts a light that casts shadows against the count of maps, and clears the shadow flag of a light past it.

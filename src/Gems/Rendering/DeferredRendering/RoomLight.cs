@@ -4,7 +4,6 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
-using Magic.Media;
 
 namespace Magic.DeferredRendering;
 
@@ -16,7 +15,7 @@ namespace Magic.DeferredRendering;
 /// One small pass at the end of the shading measures it into a texture of two texels that the graph keeps, so the
 /// next frame reads it.
 /// </remarks>
-internal sealed class RoomLight(Assets assets)
+internal static class RoomLight
 {
     // The threads of the pass along each edge: one group.
     private const int GroupSize = 16;
@@ -28,12 +27,6 @@ internal sealed class RoomLight(Assets assets)
         GpuFormat.R16G16B16A16Sfloat
     );
 
-    private readonly ShaderEntry _measure = ShaderEntry.Create(
-        assets,
-        "DeferredRendering/RoomLight",
-        "MeasureRoomLight"
-    );
-
     /// <summary>
     /// Gets the room light of the frame's view for the shading to read.
     /// </summary>
@@ -43,13 +36,19 @@ internal sealed class RoomLight(Assets assets)
     public static Kept<GpuTexture> Get(in RenderFrame frame, RenderGraph graph) => graph.GetKept(frame, _description);
 
     /// <summary>
-    /// Records the measure of <paramref name="picture"/>, the lit picture of <paramref name="view"/>, after each pass
-    /// that draws into it.
+    /// Records the measure of <paramref name="picture"/>, the lit picture of <paramref name="view"/>, into
+    /// <paramref name="room"/> with <paramref name="shader"/>, after each pass that draws into the picture.
     /// </summary>
-    public void Measure(in RenderFrame frame, RenderGraph graph, in RenderView view, GpuTexture picture)
+    public static void Measure(
+        in RenderFrame frame,
+        RenderGraph graph,
+        in ShaderEntry shader,
+        in RenderView view,
+        GpuTexture picture,
+        GpuTexture room
+    )
     {
-        Kept<GpuTexture> room = Get(frame, graph);
-        if (!graph.IsReady(frame, _measure))
+        if (!graph.IsReady(frame, shader))
             return;
 
         GpuBuffer constants = graph.GetConstants(
@@ -58,7 +57,7 @@ internal sealed class RoomLight(Assets assets)
             new RoomLightConstants
             {
                 Picture = picture.Id,
-                Room = room.Resource.Id,
+                Room = room.Id,
                 NitsPerUnit = 1 / view.Exposure,
             }
         );
@@ -66,9 +65,9 @@ internal sealed class RoomLight(Assets assets)
             return;
 
         graph
-            .Compute("Measure room light", _measure, new GpuConstants(constants.Id), DeferredStage.Resolve)
+            .Compute("Measure room light", shader, new GpuConstants(constants.Id), DeferredStage.Resolve)
             .Reads(constants, picture)
-            .Writes(room.Resource)
+            .Writes(room)
             .DispatchOver(GroupSize, GroupSize);
     }
 

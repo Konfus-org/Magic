@@ -69,23 +69,6 @@ internal sealed class Clusters
 
     private float? _lastFrameFarthestZ;
 
-    private Vector2 _tileSize;
-
-    public UInt3 Dimensions { get; private set; }
-
-    /// <summary>
-    /// The cluster factors that the shader reads: xy the clusters per pixel, zw Bevy's
-    /// <c>calculate_cluster_factors</c>.
-    /// </summary>
-    public Vector4 Factors { get; private set; }
-
-    public int ClusterCount => (int)(Dimensions.X * Dimensions.Y * Dimensions.Z);
-
-    /// <summary>
-    /// How many light indices the clusters hold.
-    /// </summary>
-    public int IndexCount { get; private set; }
-
     /// <summary>
     /// Assigns each light of <paramref name="lights"/> to the clusters of the view that it reaches.
     /// </summary>
@@ -97,7 +80,11 @@ internal sealed class Clusters
     /// <param name="hasAreaLightLuts">
     /// Whether the shading has the table of the rect lights. Without it, no cluster gets a rect light.
     /// </param>
-    public void Assign(
+    /// <returns>
+    /// The clusters along each axis of the view, the cluster factors that the shader reads (xy the clusters per pixel,
+    /// zw Bevy's <c>calculate_cluster_factors</c>), and how many light indices the clusters hold.
+    /// </returns>
+    public (UInt3 Dimensions, Vector4 Factors, int IndexCount) Assign(
         Matrix4x4 viewFromWorld,
         Matrix4x4 clipFromView,
         Vector2 screenSize,
@@ -116,17 +103,8 @@ internal sealed class Clusters
         // NOTE: Ensure the far_z is at least as far as the first_depth_slice to avoid clustering problems.
         farZ = MathF.Max(farZ, FirstSliceDepth);
         Vector2 clusterFactors = CalculateClusterFactors(FirstSliceDepth, farZ, requested.Z);
-        Update(screenSize, requested);
-        UInt3 dimensions = Dimensions;
-        Factors = new Vector4(
-            dimensions.X / screenSize.X,
-            dimensions.Y / screenSize.Y,
-            clusterFactors.X,
-            clusterFactors.Y
-        );
-
-        int clusterCount = ClusterCount;
-        ResetForNewFrame(clusterCount, lights.Length);
+        (UInt3 dimensions, Vector2 tileSize) = GetDimensions(screenSize, requested);
+        ResetForNewFrame(dimensions, lights.Length);
         float farthestZ = 0;
         Vector4 viewFromWorldRow2 = new(
             viewFromWorldBevy.M13,
@@ -255,31 +233,41 @@ internal sealed class Clusters
         // The z slices, in order: each writes only its own clusters, and takes the lights in their order.
         for (int z = 0; z < dimensions.Z; z++)
         {
-            AssignSlice(z, farZ, screenSize, viewFromClip);
+            AssignSlice(z, farZ, screenSize, viewFromClip, dimensions, tileSize);
         }
-        IndexCount = 0;
+
+        int indexCount = 0;
         for (int z = 0; z < dimensions.Z; z++)
         {
-            IndexCount += _slicePairCounts[z];
+            indexCount += _slicePairCounts[z];
         }
+
+        Vector4 factors = new(
+            dimensions.X / screenSize.X,
+            dimensions.Y / screenSize.Y,
+            clusterFactors.X,
+            clusterFactors.Y
+        );
+
+        return (dimensions, factors, indexCount);
     }
 
     /// <summary>
     /// Writes the offset and the counts of each cluster, two <c>uint4</c> each, and the light indices of all of them,
-    /// as Bevy's <c>prepare_clusters</c> does.
+    /// as Bevy's <c>prepare_clusters</c> does. <paramref name="dimensions"/> is what <see cref="Assign"/> returned.
     /// </summary>
-    public void Write(Span<UInt4> offsetsAndCounts, Span<uint> indices)
+    public void Write(UInt3 dimensions, Span<UInt4> offsetsAndCounts, Span<uint> indices)
     {
         // Most clusters have no light, and a cluster with no light reads no index: one clear writes them all, and only
         // the clusters of the pairs get an offset, at their first pair. A cluster's run of indices can be anywhere, as
         // the shader reads its offset.
-        offsetsAndCounts[..(ClusterCount * 2)].Clear();
-        _nextIndex.AsSpan(0, ClusterCount).Fill(-1);
+        offsetsAndCounts.Clear();
+        _nextIndex.AsSpan(0, offsetsAndCounts.Length / 2).Fill(-1);
         int offset = 0;
 
         // The pairs are in the order added, and a cluster is in one slice only, so each cluster's lights keep their
         // order.
-        for (int z = 0; z < Dimensions.Z; z++)
+        for (int z = 0; z < dimensions.Z; z++)
         {
             ReadOnlySpan<(int Cluster, int Light)> pairs = _slicePairs[z].AsSpan(0, _slicePairCounts[z]);
             foreach ((int cluster, int light) in pairs)
@@ -320,6 +308,25 @@ internal sealed class Clusters
         }
 
         return new UInt3(x, y, ZSlices);
+    }
+
+    // Bevy's Clusters::update: the clusters along each axis of the view, and the pixels of a tile of them.
+    private static (UInt3 Dimensions, Vector2 TileSize) GetDimensions(Vector2 screenSize, UInt3 requestedDimensions)
+    {
+        Vector2 tileSize = Vector2.Max(
+            new Vector2(
+                MathF.Ceiling(screenSize.X / requestedDimensions.X),
+                MathF.Ceiling(screenSize.Y / requestedDimensions.Y)
+            ),
+            Vector2.One
+        );
+        UInt3 dimensions = new(
+            Math.Max((uint)MathF.Ceiling(screenSize.X / tileSize.X), 1),
+            Math.Max((uint)MathF.Ceiling(screenSize.Y / tileSize.Y), 1),
+            Math.Max(requestedDimensions.Z, 1)
+        );
+
+        return (dimensions, tileSize);
     }
 
     private static Vector2 CalculateClusterFactors(float near, float far, float zSlices)
@@ -549,10 +556,16 @@ internal sealed class Clusters
     }
 
     // The z loop of Bevy's light loop for slice zIndex: the clusters of the slice, which no other slice writes.
-    private void AssignSlice(int zIndex, float farZ, Vector2 screenSize, Matrix4x4 viewFromClip)
+    private void AssignSlice(
+        int zIndex,
+        float farZ,
+        Vector2 screenSize,
+        Matrix4x4 viewFromClip,
+        UInt3 dimensions,
+        Vector2 tileSize
+    )
     {
         uint z = (uint)zIndex;
-        UInt3 dimensions = Dimensions;
         (int Cluster, int Light)[] pairs = _slicePairs[zIndex];
         int pairCount = 0;
         for (int i = 0; i < _lightBoundCount; i++)
@@ -628,7 +641,7 @@ internal sealed class Clusters
                                 ComputeAabbForCluster(
                                     FirstSliceDepth,
                                     farZ,
-                                    _tileSize,
+                                    tileSize,
                                     screenSize,
                                     viewFromClip,
                                     dimensions,
@@ -686,34 +699,17 @@ internal sealed class Clusters
         _slicePairCounts[zIndex] = pairCount;
     }
 
-    // Bevy's Clusters::update.
-    private void Update(Vector2 screenSize, UInt3 requestedDimensions)
-    {
-        Vector2 tileSize = Vector2.Max(
-            new Vector2(
-                MathF.Ceiling(screenSize.X / requestedDimensions.X),
-                MathF.Ceiling(screenSize.Y / requestedDimensions.Y)
-            ),
-            Vector2.One
-        );
-        _tileSize = tileSize;
-        Dimensions = new UInt3(
-            Math.Max((uint)MathF.Ceiling(screenSize.X / tileSize.X), 1),
-            Math.Max((uint)MathF.Ceiling(screenSize.Y / tileSize.Y), 1),
-            Math.Max(requestedDimensions.Z, 1)
-        );
-    }
-
     // Bevy's Clusters::reset_for_new_frame, with the arrays kept to be filled again, and the cluster bounding spheres
     // of Bevy's assign_objects_to_clusters made empty.
-    private void ResetForNewFrame(int clusterCount, int lightCount)
+    private void ResetForNewFrame(UInt3 dimensions, int lightCount)
     {
+        int clusterCount = (int)(dimensions.X * dimensions.Y * dimensions.Z);
         EnsureLength(ref _lightBounds, lightCount);
         _lightBoundCount = 0;
-        if (_slicePairs.Length < Dimensions.Z)
+        if (_slicePairs.Length < dimensions.Z)
         {
-            Array.Resize(ref _slicePairs, (int)Dimensions.Z);
-            Array.Resize(ref _slicePairCounts, (int)Dimensions.Z);
+            Array.Resize(ref _slicePairs, (int)dimensions.Z);
+            Array.Resize(ref _slicePairCounts, (int)dimensions.Z);
             for (int z = 0; z < _slicePairs.Length; z++)
             {
                 _slicePairs[z] ??= [];
