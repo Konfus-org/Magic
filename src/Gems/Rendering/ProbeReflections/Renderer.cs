@@ -67,9 +67,9 @@ internal sealed class Renderer
     // The field of view of a face, in degrees: a quarter turn, so the six faces meet.
     private const float FaceFieldOfView = 90;
 
-    // The frames after a view last saw a probe in which the probe still draws its cube. The capture step runs before
-    // the light step of the views, so a probe that a view saw in the frame before is 1 frame old.
-    private const uint SeenFrames = 1;
+    // The runs of the capture step after a view last saw a probe in which the probe still draws its cube. The capture
+    // step runs before the light step of the views, so a probe that a view saw in the frame before is 1 run old.
+    private const uint SeenRuns = 1;
 
     private readonly Mailbox<List<WorldProbe>> _published = new();
 
@@ -105,6 +105,10 @@ internal sealed class Renderer
     private ProbeCube? _capturing;
 
     private int _cubeNames;
+
+    // The runs of the capture step. The frames without a world have none, so a probe stays seen across them and draws
+    // its cube at once after them.
+    private uint _captureRuns;
 
     internal Renderer(Assets assets, IEcs ecs)
     {
@@ -142,6 +146,7 @@ internal sealed class Renderer
     /// <returns>The capture view of the face, or none while no probe in view draws its cube.</returns>
     public CaptureViews? RenderCaptures(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
+        _captureRuns++;
         _probes = _published.TakeNewest();
         KeepCubes(frame, graph);
         if (!graph.IsReady(frame, _copy))
@@ -156,7 +161,7 @@ internal sealed class Renderer
         // servers/rendering/renderer_scene_cull.cpp (https://github.com/godotengine/godot, commit
         // 1c20993ef3873430525f437aba20de7a7996c312, MIT). The order of the faces and the restart on a turn of the sun
         // are Magic's own.
-        if (_capturing is null && FindOldCube(frame.Index, sun, instances) is { } old)
+        if (_capturing is null && FindOldCube(sun, instances) is { } old)
         {
             old.CaptureCentre = old.Position;
             old.CaptureSun = sun;
@@ -263,7 +268,7 @@ internal sealed class Renderer
             }
 
             cube.Position = probe.Position;
-            cube.SeenFrame = frame.Index;
+            cube.SeenRun = _captureRuns;
             if (!cube.HasCube || !cube.Filter.IsReady(frame, graph))
                 continue;
 
@@ -348,11 +353,11 @@ internal sealed class Renderer
 
     // Finds the first cube of a probe in view that must be drawn again, or none. A whole cube that the filter has not
     // yet taken is not drawn over.
-    private ProbeCube? FindOldCube(uint frameIndex, Sun? sun, (int Count, uint Version) instances)
+    private ProbeCube? FindOldCube(Sun? sun, (int Count, uint Version) instances)
     {
         foreach (ProbeCube cube in _cubes.Values)
         {
-            if (frameIndex - cube.SeenFrame <= SeenFrames && !cube.IsNew && IsOld(cube, sun, instances))
+            if (_captureRuns - cube.SeenRun <= SeenRuns && !cube.IsNew && IsOld(cube, sun, instances))
                 return cube;
         }
 
@@ -516,8 +521,8 @@ internal sealed class Renderer
         // Whether the filter made the light of a cube.
         public bool IsLit { get; set; }
 
-        // The frame in which a view last saw the probe.
-        public uint SeenFrame { get; set; }
+        // The run of the capture step in whose frame a view last saw the probe.
+        public uint SeenRun { get; set; }
     }
 }
 
