@@ -27,7 +27,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
     private readonly Threads _threads;
 
-    // The section of each terrain entity's place, from the read of its domain. Any thread: lock it.
+    // The section of each terrain entity's place, from the read of its domain. Game thread.
     private readonly Dictionary<SectionKey, AssetHandle<Model>> _sections = [];
 
     // Stops the loads when the gem goes.
@@ -58,31 +58,30 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
                 read.Add(new SectionKey(named.Owner.Domain, named.Owner.Prefab, named.Terrain));
         }
 
-        lock (_sections)
+        foreach (SectionKey key in _sections.Keys.Except(read).ToList())
         {
-            foreach (SectionKey key in _sections.Keys.Except(read).ToList())
-            {
-                _sections.Remove(key);
-            }
+            _sections.Remove(key);
         }
 
         foreach (SectionKey key in read)
         {
-            lock (_sections)
-            {
-                if (_sections.ContainsKey(key))
-                    continue;
-            }
+            if (_sections.ContainsKey(key))
+                continue;
 
             if (
                 !domains.TryGetValue(key.Domain, out (float Size, Dictionary<AssetHandle<Prefab>, Chunk> Chunks) domain)
             )
             {
                 Result<Domain> loaded = await _assets.LoadAsync(key.Domain, null, cancel).ConfigureAwait(false);
+                if (loaded.Ok)
+                    domain = (loaded.Value.ChunkSize, loaded.Value.Chunks.ToDictionary(chunk => chunk.Prefab));
+
+                // Only the game thread uses _sections, so each step after a load goes on there. A read that was
+                // cancelled can still run here while the next one runs.
+                await _threads.Enter(EngineThread.Game);
                 if (!loaded.Ok)
                     continue;
 
-                domain = (loaded.Value.ChunkSize, loaded.Value.Chunks.ToDictionary(chunk => chunk.Prefab));
                 domains[key.Domain] = domain;
             }
 
@@ -122,10 +121,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
                 continue;
             }
 
-            lock (_sections)
-            {
-                _sections[key] = full;
-            }
+            _sections[key] = full;
         }
     }
 
@@ -175,12 +171,9 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
                     continue;
 
                 Owner owner = _world.Get<Owner>(entity);
-                AssetHandle<Model> section;
-                lock (_sections)
-                {
-                    if (!_sections.TryGetValue(new SectionKey(owner.Domain, owner.Prefab, chunk.First[i]), out section))
-                        continue;
-                }
+                SectionKey key = new(owner.Domain, owner.Prefab, chunk.First[i]);
+                if (!_sections.TryGetValue(key, out AssetHandle<Model> section))
+                    continue;
 
                 models.Add(section);
                 if (chunk.Second[i].Model == section)
