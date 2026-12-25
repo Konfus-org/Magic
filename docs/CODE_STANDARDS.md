@@ -2,8 +2,8 @@
 
 The rules for C# and build files in Magic. [Shader Standards](SHADER_STANDARDS.md) has the rules for Slang.
 `.editorconfig` and the `BannedSymbols` files enforce the rules that a tool can check. `BannedSymbols.Reflection.txt`
-holds Core, the gems and project code to no reflection. The host's development loader and the tests are the
-exceptions. A value that the build knows, such as a folder or a version tag, comes as a constant in `BuildInfo`
+holds Core, the gems and project code to no reflection. The host's development loader is the one exception.
+The tests use no reflection too ([Tests](TESTS.md#what-a-test-covers)). A value that the build knows, such as a folder or a version tag, comes as a constant in `BuildInfo`
 (`MagicBuildInfo` items), not from an assembly's attributes. This page has the other rules. New
 code follows these rules. Old code changes to follow them when you change it.
 
