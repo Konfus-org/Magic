@@ -8,6 +8,7 @@ using Magic.Debugging;
 using Magic.Files;
 using Magic.Projects;
 using Magic.Threading;
+using Magic.Utils;
 using Magic.Worlds;
 
 namespace Magic.CommandLine;
@@ -19,7 +20,7 @@ namespace Magic.CommandLine;
 /// The host reads the command line that Magic starts with. The CLI runs the lines that come after it, one at a time,
 /// and holds them until the world has started. Only the game thread uses the tree of commands.
 /// </remarks>
-internal sealed class Cli
+internal sealed class Cli : Disposable
 {
     private readonly CliCommands _added;
 
@@ -38,6 +39,8 @@ internal sealed class Cli
 
     // No typed line runs while this runs.
     private Task _running = Task.CompletedTask;
+
+    private string _runningLine = string.Empty;
 
     internal Cli(CliCommands added, Settings settings, IFileSystem files, World world, ITerminal terminal)
     {
@@ -95,8 +98,16 @@ internal sealed class Cli
             return;
         }
 
+        _runningLine = line;
         _running = InvokeAsync(parsed);
         _running.FireAndForget();
+    }
+
+    // No engine thread pumps after the end of the run, so a command that waits for one never ends.
+    protected override void OnDispose()
+    {
+        if (!_running.IsCompleted)
+            Log.Warn($"The run ended before '{_runningLine}' did, so its answer is lost.");
     }
 
     // Puts command under parent.
