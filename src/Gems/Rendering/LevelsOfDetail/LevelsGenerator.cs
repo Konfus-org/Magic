@@ -374,7 +374,7 @@ internal sealed class LevelsGenerator(Log log) : IAssetGenerator<Model, ModelLev
         MeshParts parts = MeshParts.Find(vertices, source);
         ImmutableArray<int> triangleParts = parts.TriangleParts;
         ImmutableArray<double> areas = parts.Areas;
-        ImmutableArray<Vector3> centres = parts.Centres;
+        ImmutableArray<Vector3> centers = parts.Centers;
         int partCount = parts.Count;
 
         // The triangles of each part one part after the other (a counting sort).
@@ -462,7 +462,7 @@ internal sealed class LevelsGenerator(Log log) : IAssetGenerator<Model, ModelLev
                 ReadOnlySpan<int> triangles = partTriangles.AsSpan(firstTriangles[part]..firstTriangles[part + 1]);
                 Span<uint> corners = levelIndices.AsSpan(count, triangles.Length * 3);
                 count += CopyTriangles(source, triangles, corners);
-                GrowPart(corners, vertices, centres[part], scale, grown, firstExtra, extraVertices);
+                GrowPart(corners, vertices, centers[part], scale, grown, firstExtra, extraVertices);
             }
 
             fixed (uint* levelFirst = levelIndices)
@@ -497,12 +497,12 @@ internal sealed class LevelsGenerator(Log log) : IAssetGenerator<Model, ModelLev
     }
 
     // Turns the corners of a small part, which name vertices of the mesh, into the copies of the vertices in this
-    // level, moved away from centre by scale. grown holds the copy of each vertex, or -1: a vertex without one gets it
+    // level, moved away from center by scale. grown holds the copy of each vertex, or -1: a vertex without one gets it
     // here, at the end of extraVertices, where the mesh's own start at firstExtra.
     private static void GrowPart(
         Span<uint> corners,
         ReadOnlySpan<Vertex> vertices,
-        Vector3 centre,
+        Vector3 center,
         float scale,
         int[] grown,
         int firstExtra,
@@ -515,7 +515,7 @@ internal sealed class LevelsGenerator(Log log) : IAssetGenerator<Model, ModelLev
             if (grown[vertex] < 0)
             {
                 grown[vertex] = vertices.Length + extraVertices.Count - firstExtra;
-                extraVertices.Add(new ExtraVertex(vertex, centre + ((vertices[vertex].Position - centre) * scale)));
+                extraVertices.Add(new ExtraVertex(vertex, center + ((vertices[vertex].Position - center) * scale)));
             }
 
             corners[i] = (uint)grown[vertex];

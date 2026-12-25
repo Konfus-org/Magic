@@ -131,7 +131,7 @@ internal sealed class Renderer
         }
 
         if (Vector3.Distance(camera, state.DrawnCamera) >= _redrawDistance)
-            state.Recentres++;
+            state.Recenters++;
 
         state.Map = new DrawnMap(
             _settings.Size,
@@ -139,7 +139,7 @@ internal sealed class Renderer
             world.InstanceCount,
             world.InstancesVersion,
             state.MovesInMap,
-            state.Recentres
+            state.Recenters
         );
         if (!GetMaps(frame, graph, state.Map).IsStale)
             return default(AuxiliaryViews);
@@ -618,7 +618,7 @@ internal sealed class Renderer
         int InstanceCount,
         uint InstancesVersion,
         uint MovesInMap,
-        uint Recentres
+        uint Recenters
     );
 
     // The maps that stay between redraws, whether one of them is stale, and whether one of the two maps of the horizons
@@ -652,7 +652,7 @@ internal sealed class Renderer
         public Vector3 DrawnCamera;
 
         // Counts the times that the camera moved SkyOcclusionSettings.RedrawDistance from DrawnCamera.
-        public uint Recentres;
+        public uint Recenters;
 
         // The world's count of the frames in which an instance moved, as of the last frame.
         public uint MovedVersion;

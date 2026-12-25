@@ -61,7 +61,7 @@ static const uint KEPT_MAP_TURN = 2u;
 // near and far planes along the light. Its size is the twin of SunViewFitBytes in Renderer.cs.
 struct SunViewFit
 {
-    float2 centre;
+    float2 center;
     float diameter;
     float near_z;
     float far_z;
@@ -149,15 +149,15 @@ float4 to_half_space(float4 plane)
 
 // The rows of one view of the sun over a cascade's box: the row of the view that the shadow sampling and the culling
 // read, with an extra of 0, and the view row that its map draws with. The view is a square of the side diameter
-// around centre_xy, from near_z to far_z along the light. As Bevy's calculate_cascade, the projection keeps the depth
+// around center_xy, from near_z to far_z along the light. As Bevy's calculate_cascade, the projection keeps the depth
 // reversed.
-ViewRows create_view_rows(SetupCascadesConstants setup, float texture_size, float2 centre_xy, float near_z,
+ViewRows create_view_rows(SetupCascadesConstants setup, float texture_size, float2 center_xy, float near_z,
     float far_z, float diameter, float4x4 world_from_light, float4x4 light_from_world)
 {
     // near_z is the near plane, as the light looks along its +Z.
-    float3 centre = float3(centre_xy, near_z);
+    float3 center = float3(center_xy, near_z);
     float4x4 cascade_from_world = light_from_world;
-    cascade_from_world[3] = float4(-centre, 1.0);
+    cascade_from_world[3] = float4(-center, 1.0);
     // The left-handed orthographic projection at the centre, with reversed depth: 1 at the near plane, 0 at the far.
     float depth_scale = 1.0 / (far_z - near_z);
     float4x4 clip_from_cascade = float4x4(
@@ -170,7 +170,7 @@ ViewRows create_view_rows(SetupCascadesConstants setup, float texture_size, floa
     // The inverses of an orthographic cascade: the rotation back with the centre as its translation, and the
     // projection undone.
     float4x4 world_from_cascade = world_from_light;
-    world_from_cascade[3] = float4(mul(float4(centre, 0.0), world_from_light).xyz, 1.0);
+    world_from_cascade[3] = float4(mul(float4(center, 0.0), world_from_light).xyz, 1.0);
     float4x4 cascade_from_clip = float4x4(
         float4(diameter / 2.0, 0.0, 0.0, 0.0),
         float4(0.0, diameter / 2.0, 0.0, 0.0),
@@ -249,15 +249,15 @@ void write_cascade(
     // The far plane goes away from the light by as far as the normal bias can move a receiver that faces away from it,
     // and one texel more, so that each receiver's depth stays above 0, the far plane.
     float far_z = high.z + normal_reach;
-    float2 centre = floor(0.5 * (low.xy + high.xy) / texel_size) * texel_size;
+    float2 center = floor(0.5 * (low.xy + high.xy) / texel_size) * texel_size;
 
-    ViewRows rows = create_view_rows(setup, texture_size, centre, near_z, far_z, diameter, world_from_light,
+    ViewRows rows = create_view_rows(setup, texture_size, center, near_z, far_z, diameter, world_from_light,
         light_from_world);
     store_view(setup.view_rows[index], rows.view);
     GpuCullView row = rows.row;
     row.extra = far;
     setup.fitted[index] = row;
-    SunViewFit fit = { centre, diameter, near_z, far_z, float3(0.0) };
+    SunViewFit fit = { center, diameter, near_z, far_z, float3(0.0) };
     setup.fits[index] = fit;
 }
 
@@ -422,7 +422,7 @@ public void TightenCascades(uint3 id : SV_DispatchThreadID)
 // fit has its texels, and the levels of detail and the least radius of its casters, for that fit.
 bool can_reuse_fit(SetupCascadesConstants setup, SunViewFit kept, SunViewFit wanted)
 {
-    float2 reach = abs(wanted.centre - kept.centre) + 0.5 * wanted.diameter;
+    float2 reach = abs(wanted.center - kept.center) + 0.5 * wanted.diameter;
     return all(reach <= 0.5 * kept.diameter) && wanted.near_z >= kept.near_z && wanted.far_z <= kept.far_z
         && kept.diameter <= wanted.diameter * setup.kept_map_growth * setup.kept_map_growth;
 }
@@ -435,7 +435,7 @@ SunViewFit create_kept_fit(SetupCascadesConstants setup, SunViewFit wanted, floa
     kept.diameter = wanted.diameter * setup.kept_map_growth;
     float margin = 0.5 * (kept.diameter - wanted.diameter);
     float snap = kept.diameter / kept_size;
-    kept.centre = floor(wanted.centre / snap) * snap;
+    kept.center = floor(wanted.center / snap) * snap;
     kept.near_z = wanted.near_z - margin;
     kept.far_z = wanted.far_z + margin;
     return kept;
@@ -487,7 +487,7 @@ public void KeepSunMaps(uint3 id : SV_DispatchThreadID)
 
     float4x4 world_from_light = orthonormalize(-kept.direction_to_light);
     float4x4 light_from_world = transpose(world_from_light);
-    ViewRows rows = create_view_rows(setup, kept_size, kept.fit.centre, kept.fit.near_z, kept.fit.far_z,
+    ViewRows rows = create_view_rows(setup, kept_size, kept.fit.center, kept.fit.near_z, kept.fit.far_z,
         kept.fit.diameter, world_from_light, light_from_world);
     GpuCullView row = rows.row;
     // The casters as small as those of the fit of this frame cast, as its map has as many texels for each metre.

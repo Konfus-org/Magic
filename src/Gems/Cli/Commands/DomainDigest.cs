@@ -49,7 +49,7 @@ internal static class DomainDigest
         Dictionary<ulong, string> assetDigests = [];
 
         // The sphere of each model in its own space, by its id; null for one that did not load.
-        Dictionary<ulong, (Vector3 Centre, float Radius)?> models = [];
+        Dictionary<ulong, (Vector3 Center, float Radius)?> models = [];
 
         // Each file that a digest read.
         SortedSet<string> read = [with(StringComparer.Ordinal)];
@@ -116,7 +116,7 @@ internal static class DomainDigest
         JsonDialect json,
         PlacedPart part,
         Dictionary<ulong, string> assetDigests,
-        Dictionary<ulong, (Vector3 Centre, float Radius)?> models,
+        Dictionary<ulong, (Vector3 Center, float Radius)?> models,
         SortedSet<string> read,
         Log log
     )
@@ -168,14 +168,14 @@ internal static class DomainDigest
             (_, _, true) => "marker",
             _ => "global",
         };
-        Vector3 centre = part.At.Position;
+        Vector3 center = part.At.Position;
         float radius = 0;
         if (isDrawn)
         {
             if (await GetModelSphereAsync(app, assets, model, models, log).ConfigureAwait(false) is { } sphere)
             {
                 Vector3 scale = Vector3.Abs(part.At.Scale);
-                centre = Vector3.Transform(sphere.Centre, part.At.Matrix);
+                center = Vector3.Transform(sphere.Center, part.At.Matrix);
                 radius = sphere.Radius * MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z));
             }
             else
@@ -189,7 +189,7 @@ internal static class DomainDigest
         {
             ["name"] = part.Part.Name,
             ["kind"] = kind,
-            ["at"] = new JsonArray(centre.X, centre.Y, centre.Z),
+            ["at"] = new JsonArray(center.X, center.Y, center.Z),
             ["radius"] = radius,
             ["digest"] = Hash(text.ToString()),
         };
@@ -243,18 +243,18 @@ internal static class DomainDigest
     }
 
     // The sphere around the box of a model's vertices, in its own space; null when it does not load, which it logs.
-    private static async Task<(Vector3 Centre, float Radius)?> GetModelSphereAsync(
+    private static async Task<(Vector3 Center, float Radius)?> GetModelSphereAsync(
         App app,
         Assets assets,
         AssetHandle<Model> model,
-        Dictionary<ulong, (Vector3 Centre, float Radius)?> models,
+        Dictionary<ulong, (Vector3 Center, float Radius)?> models,
         Log log
     )
     {
-        if (models.TryGetValue(model.Id, out (Vector3 Centre, float Radius)? known))
+        if (models.TryGetValue(model.Id, out (Vector3 Center, float Radius)? known))
             return known;
 
-        (Vector3 Centre, float Radius)? sphere = null;
+        (Vector3 Center, float Radius)? sphere = null;
         Result<Model> loaded = await assets.LoadAsync(model, null, app.Lifetime).ConfigureAwait(false);
         if (!loaded.Ok)
             log.Error($"Model {model.Id} has no box in the digest: {loaded.Error}");

@@ -26,7 +26,7 @@ public sealed class PositionGridTests
     }
 
     [Fact]
-    public void TheCentreOfTheGridIsAWholeCountOfSteps()
+    public void TheCenterOfTheGridIsAWholeCountOfSteps()
     {
         PositionGrid grid = PositionGrid.Fit(new Vector3(10.25f, -4.75f, 0.125f), new Vector3(2, 30, 0.5f));
 

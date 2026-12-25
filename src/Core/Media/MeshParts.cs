@@ -10,14 +10,14 @@ namespace Magic.Media;
 /// </summary>
 /// <param name="TriangleParts">The part of each triangle, from 0 to the count of parts - 1.</param>
 /// <param name="Areas">The area of each part.</param>
-/// <param name="Centres">The centre of each part: the centroid of its triangles, weighted by their areas. A part with
+/// <param name="Centers">The centre of each part: the centroid of its triangles, weighted by their areas. A part with
 /// no area has its first corner as its centre.</param>
 /// <param name="Radii">The distance from each part's centre to its farthest corner.</param>
 /// <param name="Radius">Half the diagonal of the box around the triangles.</param>
 public sealed record MeshParts(
     ImmutableArray<int> TriangleParts,
     ImmutableArray<double> Areas,
-    ImmutableArray<Vector3> Centres,
+    ImmutableArray<Vector3> Centers,
     ImmutableArray<float> Radii,
     float Radius
 )
@@ -69,7 +69,7 @@ public sealed record MeshParts(
         }
 
         double[] areas = new double[partCount];
-        Vector3[] centres = new Vector3[partCount];
+        Vector3[] centers = new Vector3[partCount];
         Vector3 min = new(float.MaxValue);
         Vector3 max = new(float.MinValue);
         for (int triangle = 0; triangle < triangleCount; triangle++)
@@ -80,7 +80,7 @@ public sealed record MeshParts(
             float area = Vector3.Cross(b - a, c - a).Length() * 0.5f;
             int part = triangleParts[triangle];
             areas[part] += area;
-            centres[part] += (a + b + c) / 3 * area;
+            centers[part] += (a + b + c) / 3 * area;
             min = Vector3.Min(min, Vector3.Min(a, Vector3.Min(b, c)));
             max = Vector3.Max(max, Vector3.Max(a, Vector3.Max(b, c)));
         }
@@ -94,21 +94,21 @@ public sealed record MeshParts(
 
             // A part with no area has its first corner as its centre, so that it does not grow toward the origin.
             isPlaced[part] = true;
-            centres[part] =
-                areas[part] > 0 ? centres[part] / (float)areas[part] : vertices[(int)indices[triangle * 3]].Position;
+            centers[part] =
+                areas[part] > 0 ? centers[part] / (float)areas[part] : vertices[(int)indices[triangle * 3]].Position;
         }
 
         float[] radii = new float[partCount];
         for (int i = 0; i < triangleCount * 3; i++)
         {
             int part = triangleParts[i / 3];
-            radii[part] = Math.Max(radii[part], Vector3.Distance(vertices[(int)indices[i]].Position, centres[part]));
+            radii[part] = Math.Max(radii[part], Vector3.Distance(vertices[(int)indices[i]].Position, centers[part]));
         }
 
         return new MeshParts(
             ImmutableCollectionsMarshal.AsImmutableArray(triangleParts),
             ImmutableCollectionsMarshal.AsImmutableArray(areas),
-            ImmutableCollectionsMarshal.AsImmutableArray(centres),
+            ImmutableCollectionsMarshal.AsImmutableArray(centers),
             ImmutableCollectionsMarshal.AsImmutableArray(radii),
             Vector3.Distance(min, max) * 0.5f
         );
