@@ -12,11 +12,7 @@ public sealed class SdlPlatformSettings
     /// How the window shows: fullscreen fills the display without a border, maximized fills it as a window, and
     /// windowed is a window of its last size.
     /// </summary>
-#if DEBUG
-    public WindowMode Mode { get; set; } = WindowMode.Maximized;
-#else
     public WindowMode Mode { get; set; } = WindowMode.Fullscreen;
-#endif
 
     /// <summary>
     /// The window's size in pixels when it is windowed, until it is resized.
