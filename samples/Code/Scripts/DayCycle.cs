@@ -26,8 +26,6 @@ public sealed class DayCycle : IBehavior
     /// </summary>
     private const float RadiansPerHour = MathF.Tau / 24;
 
-    private Entity _owner;
-    private World? _world;
     private Day? _day;
 
     /// <summary>
@@ -67,8 +65,6 @@ public sealed class DayCycle : IBehavior
 
     public void Start(Entity owner, World world, Services services)
     {
-        _owner = owner;
-        _world = world;
         _day = services.Get<Day>();
 
         // A copy from a save has the path of the sun already: the entity has turned away from the prefab's rotation.
@@ -89,14 +85,10 @@ public sealed class DayCycle : IBehavior
         Noon = Turn(rotation, MathF.Acos(Math.Clamp(-travel.Y, -1, 1)));
     }
 
-    public void Update(in Frame frame)
+    public void Update(in Frame frame, Entity owner, World world)
     {
-        // Start gives the world before the first update.
-        if (_world is null)
-            return;
-
         // The moon goes the path of the sun 12 hours from it, so the hour that the console holds is the sun's.
-        bool isMoon = _world.Get<DirectionalLight>(_owner).Mode == DirectionalLightMode.Moon;
+        bool isMoon = world.Get<DirectionalLight>(owner).Mode == DirectionalLightMode.Moon;
         float gone = _day?.Hour is { } held
             ? held + (isMoon ? 12 : 0)
             : Hour + (HoursPerMinute * (float)frame.SimDeltaSec / 60);
@@ -108,8 +100,8 @@ public sealed class DayCycle : IBehavior
         Quaternion tilt = Quaternion.CreateFromAxisAngle(West, float.DegreesToRadians(Latitude));
         Quaternion atHour = Turn(Noon, (Hour - 12) * RadiansPerHour);
         Quaternion turned = Quaternion.Normalize(Quaternion.Concatenate(atHour, tilt));
-        if (turned != _world.Get<Transform>(_owner).Rotation)
-            _world.Mutate<Transform>(_owner).Rotation = turned;
+        if (turned != world.Get<Transform>(owner).Rotation)
+            world.Mutate<Transform>(owner).Rotation = turned;
     }
 
     /// <summary>

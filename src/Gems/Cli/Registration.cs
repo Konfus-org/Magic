@@ -1,5 +1,6 @@
 using System.CommandLine;
 using Magic.CommandLine.Commands;
+using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
 using Magic.Media;
@@ -17,7 +18,13 @@ namespace Magic.CommandLine;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides(static services => new Cli(services))
+        gem.Provides(static services => new Cli(
+                services.Get<CliCommands>(),
+                services.Get<Settings>(),
+                services.Get<IFileSystem>(),
+                services.Get<World>(),
+                services.Get<ITerminal>()
+            ))
             .Update(static services => services.Get<Cli>().Update)
             .Provides(static services => new ScreenshotCommand(
                 services.Get<EventCoordinator>(),
@@ -25,45 +32,42 @@ public static class Registration
             ))
             .Update(static services => services.Get<ScreenshotCommand>().Update)
             .Command(static services =>
-                new OpenCommand(
+                OpenCommand.Create(
                     services.Get<App>(),
                     services.Get<IFileSystem>(),
                     services.Get<Assets>(),
                     services.Get<World>(),
                     GetProgress(services)
-                ).Create()
+                )
             )
             .Command(static services => new Command("new", "Makes the file of an asset")
             {
-                new AssetCommand(
+                AssetCommand.Create(
                     services.Get<App>(),
                     services.Get<IFileSystem>(),
                     services.Get<Assets>(),
                     services.Get<Threads>(),
                     services.Get<ITerminal>(),
                     GetProgress(services)
-                ).Create(),
+                ),
             })
             .Command(static services => services.Get<ScreenshotCommand>().Create())
-            .Command(static services => new Command("save", "Saves what the run holds")
-            {
-                new SaveSettingsCommand(services.Get<Settings>()).Create(),
-            })
+            .Command(static services => CreateSave(services.Get<Settings>()))
             .Command(static services =>
-                new BakeCommand(services.Get<App>(), services.Get<Assets>(), GetProgress(services)).Create()
+                BakeCommand.Create(services.Get<App>(), services.Get<Assets>(), GetProgress(services))
             )
             .Command(static services =>
-                new ImportCommand(
+                ImportCommand.Create(
                     services.Get<App>(),
                     GetProject(services),
                     services.Get<IFileSystem>(),
                     services.Get<Assets>(),
                     services.Get<ITerminal>(),
                     GetProgress(services)
-                ).Create()
+                )
             )
             .Command(static services =>
-                new ExportCommand(services.Get<App>(), services.Get<Assets>(), GetProgress(services)).Create()
+                ExportCommand.Create(services.Get<App>(), services.Get<Assets>(), GetProgress(services))
             )
             .Command(static services =>
                 new SetCommand(
@@ -75,34 +79,80 @@ public static class Registration
                     GetProgress(services)
                 ).Create()
             )
-            .Command(static services => new ResetCommand(services.Get<Settings>()).Create())
+            .Command(static services => ResetCommand.Create(services.Get<Settings>()))
             .Command(static services =>
-                new SpawnCommand(services.Get<World>(), services.Get<Assets>(), services.Get<ITerminal>()).Create()
+                SpawnCommand.Create(services.Get<World>(), services.Get<Assets>(), services.Get<ITerminal>())
             )
-            .Command(static services => new WaitCommand(services.Get<World>(), services.Get<Threads>()).Create())
+            .Command(static services => WaitCommand.Create(services.Get<World>(), services.Get<Threads>()))
             .Command(static services =>
-                new GoToCommand(
+                GoToCommand.Create(
                     services.Get<Assets>(),
                     services.Get<World>(),
                     services.Get<Threads>(),
                     GetProgress(services)
-                ).Create()
+                )
             )
-            .Command(static services => new ExitCommand(services.Get<App>()).Create())
-            .Command(static services => new RestartCommand(services.Get<App>()).Create())
+            .Command(static services => CreateExit(services.Get<App>()))
+            .Command(static services => CreateRestart(services.Get<App>()))
             .Command(static services =>
-                new DomainQuery(
+                DomainQuery.Create(
                     services.Get<App>(),
                     GetProject(services),
                     services.Get<IFileSystem>(),
                     services.Get<Assets>(),
                     services.Get<World>()
-                ).Create()
+                )
             )
             .Command(static _ => ComponentsQuery.Create())
-            .Command(static services => new AssetQuery(services.Get<Assets>()).Create())
-            .Command(static services => new SettingsQuery(services.Get<Settings>()).Create())
-            .Command(static services => new WorldQuery(services.Get<Assets>(), services.Get<World>()).Create());
+            .Command(static services => AssetQuery.Create(services.Get<Assets>()))
+            .Command(static services => SettingsQuery.Create(services.Get<Settings>()))
+            .Command(static services => WorldQuery.Create(services.Get<Assets>(), services.Get<World>()));
+
+    // save settings: saves the settings that differ from their defaults for this user and project, which opens with
+    // them from then on. It is a subcommand of save, which a gem can give an argument for the saves of the game.
+    private static Command CreateSave(Settings settings)
+    {
+        Command command = new(
+            "settings",
+            "Saves the settings that differ from their defaults, for this user and project"
+        );
+        command.SetAction((_, _) => settings.SaveAsync(CancellationToken.None));
+
+        return new("save", "Saves what the run holds") { command };
+    }
+
+    // exit: ends the run and exits; with --now, exits the process at once, without ending the run.
+    private static Command CreateExit(App app)
+    {
+        Option<bool> now = new("--now") { Description = "Exit at once, without ending the run" };
+        Command command = new("exit", "Ends the run and exits") { now };
+        command.SetAction(parsed =>
+        {
+            if (parsed.GetValue(now))
+                App.ExitNow("exit --now");
+            else
+            {
+                Log.Info("Exiting.");
+                app.Exit();
+            }
+        });
+
+        return command;
+    }
+
+    // restart: a build of a gem or of the project's code changes nothing in a run, so this is how the new build
+    // starts. The world stays where it was.
+    private static Command CreateRestart(App app)
+    {
+        Command command = new("restart", "Ends the run and runs the project again on the code that is built now");
+        command.SetAction(_ =>
+        {
+            Log.Info("Restarting.");
+            app.Restart();
+        });
+
+        return command;
+    }
 
     private static IProgress<LoadProgress> GetProgress(GemServices services) => services.Get<ITerminal>().Progress;
 

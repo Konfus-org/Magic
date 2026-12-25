@@ -34,26 +34,31 @@ namespace Magic.CommandLine.Commands;
 /// tell the files that no entity names.
 /// </para>
 /// </remarks>
-internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
+internal static class DomainDigest
 {
-    // The digest of each asset's files that a row read, by the asset's id.
-    private readonly Dictionary<ulong, string> _assetDigests = [];
-
-    // The sphere of each model in its own space, by its id; null for one that did not load.
-    private readonly Dictionary<ulong, (Vector3 Centre, float Radius)?> _models = [];
-
-    // Each file that a digest read.
-    private readonly SortedSet<string> _read = [with(StringComparer.Ordinal)];
-
-    public async Task<JsonObject> DescribeAsync(ImmutableArray<DomainQuery.Spawned> spawned)
+    public static async Task<JsonObject> DescribeAsync(
+        App app,
+        IFileSystem files,
+        Assets assets,
+        ImmutableArray<DomainQuery.Spawned> spawned
+    )
     {
+        // The digest of each asset's files that a row read, by the asset's id.
+        Dictionary<ulong, string> assetDigests = [];
+
+        // The sphere of each model in its own space, by its id; null for one that did not load.
+        Dictionary<ulong, (Vector3 Centre, float Radius)?> models = [];
+
+        // Each file that a digest read.
+        SortedSet<string> read = [with(StringComparer.Ordinal)];
+
         List<JsonObject> rows = [];
         foreach (DomainQuery.Spawned entity in spawned)
         {
             if (entity.Placed is not { } part)
                 continue;
 
-            rows.Add(await DescribeAsync(part).ConfigureAwait(false));
+            rows.Add(await DescribeAsync(app, files, assets, part, assetDigests, models, read).ConfigureAwait(false));
         }
 
         // By name and digest, not in the order of the world's storage, which a new component of one entity changes.
@@ -68,7 +73,7 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
         return new JsonObject
         {
             ["entities"] = new JsonArray([.. rows]),
-            ["files"] = new JsonArray([.. _read.Select(file => (JsonNode)file)]),
+            ["files"] = new JsonArray([.. read.Select(file => (JsonNode)file)]),
         };
     }
 
@@ -99,7 +104,15 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
         }
     }
 
-    private async Task<JsonObject> DescribeAsync(PlacedPart part)
+    private static async Task<JsonObject> DescribeAsync(
+        App app,
+        IFileSystem files,
+        Assets assets,
+        PlacedPart part,
+        Dictionary<ulong, string> assetDigests,
+        Dictionary<ulong, (Vector3 Centre, float Radius)?> models,
+        SortedSet<string> read
+    )
     {
         StringBuilder text = new();
         SortedSet<ulong> ids = [];
@@ -134,7 +147,11 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
 
         foreach (ulong id in ids)
         {
-            text.Append("asset ").Append(id).Append(' ').Append(GetAssetDigest(id)).Append('|');
+            text.Append("asset ")
+                .Append(id)
+                .Append(' ')
+                .Append(GetAssetDigest(files, assets, id, assetDigests, read))
+                .Append('|');
         }
 
         string kind =
@@ -146,7 +163,7 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
         float radius = 0;
         if (isDrawn)
         {
-            if (await GetModelSphereAsync(model).ConfigureAwait(false) is { } sphere)
+            if (await GetModelSphereAsync(app, assets, model, models).ConfigureAwait(false) is { } sphere)
             {
                 Vector3 scale = Vector3.Abs(part.At.Scale);
                 centre = Vector3.Transform(sphere.Centre, part.At.Matrix);
@@ -171,9 +188,15 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
 
     // The digest of the files of an asset and of each asset that it depends on, each with its .meta, by their paths
     // under the asset directories; "none" for an id that no file has.
-    private string GetAssetDigest(ulong id)
+    private static string GetAssetDigest(
+        IFileSystem files,
+        Assets assets,
+        ulong id,
+        Dictionary<ulong, string> assetDigests,
+        SortedSet<string> read
+    )
     {
-        if (_assetDigests.TryGetValue(id, out string? known))
+        if (assetDigests.TryGetValue(id, out string? known))
             return known;
 
         StringBuilder text = new();
@@ -182,23 +205,23 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
             if (assets.FindFile(each) is not { } found)
                 continue;
 
-            text.Append(found.Path).Append(' ').Append(GetFileDigest(found.File));
+            text.Append(found.Path).Append(' ').Append(GetFileDigest(files, found.File, read));
             string meta = found.File + ".meta";
             if (files.FileExists(meta))
-                text.Append(" meta ").Append(GetFileDigest(meta));
+                text.Append(" meta ").Append(GetFileDigest(files, meta, read));
 
             text.Append('|');
         }
 
         string digest = text.Length > 0 ? Hash(text.ToString()) : "none";
-        _assetDigests[id] = digest;
+        assetDigests[id] = digest;
 
         return digest;
     }
 
-    private string GetFileDigest(string file)
+    private static string GetFileDigest(IFileSystem files, string file, SortedSet<string> read)
     {
-        _read.Add(file);
+        read.Add(file);
         Result<byte[]> bytes = files.ReadBytes(file);
         if (bytes.Ok)
             return Convert.ToHexString(XxHash128.Hash(bytes.Value));
@@ -210,9 +233,14 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
     }
 
     // The sphere around the box of a model's vertices, in its own space; null when it does not load, which it logs.
-    private async Task<(Vector3 Centre, float Radius)?> GetModelSphereAsync(AssetHandle<Model> model)
+    private static async Task<(Vector3 Centre, float Radius)?> GetModelSphereAsync(
+        App app,
+        Assets assets,
+        AssetHandle<Model> model,
+        Dictionary<ulong, (Vector3 Centre, float Radius)?> models
+    )
     {
-        if (_models.TryGetValue(model.Id, out (Vector3 Centre, float Radius)? known))
+        if (models.TryGetValue(model.Id, out (Vector3 Centre, float Radius)? known))
             return known;
 
         (Vector3 Centre, float Radius)? sphere = null;
@@ -222,7 +250,7 @@ internal sealed class DomainDigest(App app, IFileSystem files, Assets assets)
         else if (DomainQuery.GetBox(loaded.Value) is { } box)
             sphere = ((box.Low + box.High) / 2, (box.High - box.Low).Length() / 2);
 
-        _models[model.Id] = sphere;
+        models[model.Id] = sphere;
 
         return sphere;
     }

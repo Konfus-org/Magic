@@ -20,19 +20,19 @@ namespace Magic.CommandLine.Commands;
 /// <remarks>
 /// The command completes after the asset loads, so its importer makes are cached before the next line runs.
 /// </remarks>
-internal sealed class ImportCommand(
-    App app,
-    Project project,
-    IFileSystem files,
-    Assets assets,
-    ITerminal terminal,
-    IProgress<LoadProgress> progress
-)
+internal static class ImportCommand
 {
     /// <summary>
     /// <c>import</c>, which runs <see cref="ImportAsync"/>.
     /// </summary>
-    internal Command Create()
+    public static Command Create(
+        App app,
+        Project project,
+        IFileSystem files,
+        Assets assets,
+        ITerminal terminal,
+        IProgress<LoadProgress> progress
+    )
     {
         Argument<string> file = new("file")
         {
@@ -67,6 +67,12 @@ internal sealed class ImportCommand(
         command.SetAction(
             (parsed, cancel) =>
                 ImportAsync(
+                    app,
+                    project,
+                    files,
+                    assets,
+                    terminal,
+                    progress,
                     parsed.GetRequiredValue(file),
                     parsed.GetValue(folder),
                     parsed.GetValue(replace),
@@ -77,52 +83,68 @@ internal sealed class ImportCommand(
         return command;
     }
 
-    // The import settings that --meta names, and nothing to set when it names none.
-    private static Result<JsonObject> Settings(string? text)
+    private static async Task ImportAsync(
+        App app,
+        Project project,
+        IFileSystem files,
+        Assets assets,
+        ITerminal terminal,
+        IProgress<LoadProgress> progress,
+        string file,
+        string? folder,
+        bool replace,
+        string? meta
+    )
     {
-        if (text is null)
-            return Result.Success(new JsonObject());
-
-        Result<JsonObject> read = Json.Read<JsonObject>(Encoding.UTF8.GetBytes(text));
-
-        return read.Ok ? read : Result.Failure($"--meta is no JSON object: {read.Error}");
-    }
-
-    private Task ImportAsync(string file, string? folder, bool replace, string? meta)
-    {
-        Result<JsonObject> settings = Settings(meta);
+        // The import settings that --meta names, and nothing to set when it names none.
+        Result<JsonObject> settings = meta is null
+            ? Result.Success(new JsonObject())
+            : Json.Read<JsonObject>(Encoding.UTF8.GetBytes(meta));
         if (!settings.Ok)
         {
-            Log.Error($"{file} was not imported: {settings.Error}");
+            Log.Error($"{file} was not imported: --meta is no JSON object: {settings.Error}");
 
-            return Task.CompletedTask;
+            return;
         }
 
-        Result<IndexedFile> made =
-            InProject(file) is { } held ? assets.CreateSidecar(held, settings.Value)
-            : replace ? Replace(file, folder, settings.Value)
-            : Add(file, folder, settings.Value);
-        return LoadAssetAsync(file, made);
-    }
+        Result<IndexedFile> made;
+        if (InProject(project, file) is { } held)
+            made = assets.CreateSidecar(held, settings.Value);
+        else
+        {
+            // The folder under the project takes the copy.
+            string directory = IFileSystem.GetParent(project.Path);
+            string copy = IFileSystem.Combine(
+                folder is null ? directory : IFileSystem.Combine(directory, folder),
+                Path.GetFileName(file)
+            );
+            made = replace
+                ? Replace(files, assets, file, copy, settings.Value)
+                : Add(files, assets, file, copy, settings.Value);
+        }
 
-    // Loads the asset that one of the two writes made, or says why it made none.
-    private Task LoadAssetAsync(string file, Result<IndexedFile> made)
-    {
         if (!made.Ok)
         {
             Log.Error($"{file} was not imported: {made.Error}");
 
-            return Task.CompletedTask;
+            return;
         }
 
-        return LoadAssetAsync(made.Value);
+        // Loads the new asset one time.
+        Result<ImmutableArray<ulong>> loaded = await assets
+            .BakeAsync(made.Value.Path, progress, app.Lifetime)
+            .ConfigureAwait(false);
+        if (!loaded.Ok)
+            Log.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
+
+        CommandLookups.PrintAsset(terminal, made.Value);
     }
 
     // The file as it stands in the project, which gets its .meta there: nothing is copied, and the asset keeps the
     // path that every file which names it holds. Null when the file is not in the project. It is joined to the
     // project's folder, because an asset's path is made from that folder, which a path relative to the terminal's
     // folder does not share.
-    private string? InProject(string file)
+    private static string? InProject(Project project, string file)
     {
         string directory = IFileSystem.GetParent(project.Path);
         string under = Path.GetRelativePath(directory, file);
@@ -132,23 +154,20 @@ internal sealed class ImportCommand(
             : IFileSystem.Combine(directory, under);
     }
 
-    // The folder under the project that takes the copy.
-    private string Destination(string? folder)
-    {
-        string directory = IFileSystem.GetParent(project.Path);
-
-        return folder is null ? directory : IFileSystem.Combine(directory, folder);
-    }
-
     // Copies the file in as an asset of its own and writes its .meta. A copy that gets no .meta is deleted again,
     // so that no file without one stays in the project.
-    private Result<IndexedFile> Add(string file, string? folder, JsonObject settings)
+    private static Result<IndexedFile> Add(
+        IFileSystem files,
+        Assets assets,
+        string file,
+        string copy,
+        JsonObject settings
+    )
     {
-        string copy = IFileSystem.Combine(Destination(folder), Path.GetFileName(file));
         if (files.FileExists(copy))
             return Result.Failure($"{copy} exists already, and --replace writes over it.");
 
-        Result copied = Copy(file, copy);
+        Result copied = Copy(files, file, copy);
         if (!copied.Ok)
             return Result.Failure(copied.Error);
 
@@ -161,9 +180,14 @@ internal sealed class ImportCommand(
 
     // Writes the file over the asset of that name. The .meta beside it stays, so the asset keeps the id that every
     // file which names it holds, and CreateSidecar reads that .meta back.
-    private Result<IndexedFile> Replace(string file, string? folder, JsonObject settings)
+    private static Result<IndexedFile> Replace(
+        IFileSystem files,
+        Assets assets,
+        string file,
+        string copy,
+        JsonObject settings
+    )
     {
-        string copy = IFileSystem.Combine(Destination(folder), Path.GetFileName(file));
         if (!files.FileExists(copy + IndexedFile.Sidecar))
             return Result.Failure($"there is no asset at {copy} to replace, so import it without --replace.");
 
@@ -176,12 +200,12 @@ internal sealed class ImportCommand(
             );
         }
 
-        Result copied = Copy(file, copy);
+        Result copied = Copy(files, file, copy);
 
         return copied.Ok ? assets.CreateSidecar(copy, settings) : Result.Failure(copied.Error);
     }
 
-    private Result Copy(string file, string copy)
+    private static Result Copy(IFileSystem files, string file, string copy)
     {
         if (!files.FileExists(file))
             return Result.Failure($"there is no file at {file}.");
@@ -189,16 +213,5 @@ internal sealed class ImportCommand(
         Result copied = Result.FindFailure(files.CreateDirectory(IFileSystem.GetParent(copy)), files.Copy(file, copy));
 
         return copied.Ok ? Result.Success() : Result.Failure($"{copy} was not written: {copied.Error}");
-    }
-
-    private async Task LoadAssetAsync(IndexedFile made)
-    {
-        Result<ImmutableArray<ulong>> loaded = await assets
-            .BakeAsync(made.Path, progress, app.Lifetime)
-            .ConfigureAwait(false);
-        if (!loaded.Ok)
-            Log.Error($"{made.Path} was imported, but did not load: {loaded.Error}");
-
-        CommandLookups.PrintAsset(terminal, made);
     }
 }

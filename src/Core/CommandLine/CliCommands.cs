@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.CommandLine;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Magic.CommandLine;
 
@@ -11,38 +13,12 @@ namespace Magic.CommandLine;
 /// </remarks>
 public sealed class CliCommands
 {
-    private readonly Lock _lock = new();
-    private readonly List<Command> _added = [];
-    private Action<Command>? _take;
+    private readonly ConcurrentQueue<Command> _added = new();
 
     /// <summary>
-    /// Gives each command that was added to <paramref name="take"/>, and then each one that is added later, on the
-    /// thread that adds it.
+    /// Takes the next command that was added, in the order that they were added.
     /// </summary>
-    public void Take(Action<Command> take)
-    {
-        Command[] added;
-        lock (_lock)
-        {
-            added = [.. _added];
-            _take = take;
-        }
+    public bool TryTake([MaybeNullWhen(false)] out Command command) => _added.TryDequeue(out command);
 
-        foreach (Command command in added)
-        {
-            take(command);
-        }
-    }
-
-    internal void Add(Command command)
-    {
-        Action<Command>? take;
-        lock (_lock)
-        {
-            _added.Add(command);
-            take = _take;
-        }
-
-        take?.Invoke(command);
-    }
+    internal void Add(Command command) => _added.Enqueue(command);
 }

@@ -18,7 +18,7 @@ namespace Magic.AssimpModelImporter;
 /// It flattens every node's meshes into the model's frame, triangulates them, and adds normals and tangents. The slots
 /// are in the order that the file first uses its materials.
 /// </remarks>
-public sealed unsafe class Importer : IAssetImporter<Model>
+internal sealed unsafe class Importer : IAssetImporter<Model>
 {
     // The steps that bring a file into the engine's frame: left-handed, clockwise triangles, metres, node transforms
     // applied.

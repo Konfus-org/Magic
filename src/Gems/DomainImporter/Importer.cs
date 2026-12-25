@@ -15,12 +15,8 @@ namespace Magic.DomainImporter;
 /// Each <c>.chunk</c> file in the folder, named <c>x_y_z</c>, is that chunk, and each <c>.global</c> file is at the
 /// domain's origin. The file holds the domain's settings, such as <c>chunkSize</c>, so <c>{}</c> is enough.
 /// </remarks>
-public sealed class Importer : IAssetImporter<Domain>
+internal sealed class Importer(Assets assets) : IAssetImporter<Domain>
 {
-    private readonly Assets _assets;
-
-    internal Importer(Assets assets) => _assets = assets;
-
     public ImmutableArray<string> Extensions { get; } = [".domain"];
 
     public int Version => 2;
@@ -43,9 +39,9 @@ public sealed class Importer : IAssetImporter<Domain>
 
         ImmutableArray<Chunk>.Builder chunks = ImmutableArray.CreateBuilder<Chunk>();
         ImmutableArray<AssetHandle<Prefab>>.Builder globals = ImmutableArray.CreateBuilder<AssetHandle<Prefab>>();
-        foreach (string path in _assets.GetNeighbors(file))
+        foreach (string path in assets.GetNeighbors(file))
         {
-            AssetHandle<Prefab> prefab = _assets.Find<Prefab>(path);
+            AssetHandle<Prefab> prefab = assets.Find<Prefab>(path);
             if (prefab == AssetHandle<Prefab>.None)
                 continue;
 

@@ -13,28 +13,15 @@ namespace Samples.ProjectName.Scripts;
 /// </summary>
 public sealed class Turn : IBehavior
 {
-    private Entity _owner;
-    private World? _world;
-
     /// <summary>
     /// Degrees a second.
     /// </summary>
     public float DegreesPerSec { get; set; } = 30;
 
-    public void Start(Entity owner, World world, Services services)
+    public void Update(in Frame frame, Entity owner, World world)
     {
-        _owner = owner;
-        _world = world;
-    }
-
-    public void Update(in Frame frame)
-    {
-        // Start gives the world before the first update.
-        if (_world is null)
-            return;
-
         float angle = float.DegreesToRadians(DegreesPerSec * (float)frame.SimDeltaSec);
-        ref Transform transform = ref _world.Mutate<Transform>(_owner);
+        ref Transform transform = ref world.Mutate<Transform>(owner);
         transform.Rotation = Quaternion.Normalize(
             Quaternion.Concatenate(transform.Rotation, Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle))
         );

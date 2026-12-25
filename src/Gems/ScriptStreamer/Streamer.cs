@@ -366,13 +366,13 @@ internal sealed class Streamer(World world, Assets assets, Services services, Pa
         switch (hook)
         {
             case Hook.Update:
-                behavior.Update(copy.GetCallFrame(frame));
+                behavior.Update(copy.GetCallFrame(frame), entity, world);
                 break;
             case Hook.FixedUpdate:
-                behavior.FixedUpdate(frame);
+                behavior.FixedUpdate(frame, entity, world);
                 break;
             case Hook.LateUpdate:
-                behavior.LateUpdate(copy.GetCallFrame(frame));
+                behavior.LateUpdate(copy.GetCallFrame(frame), entity, world);
                 copy.LastCalled = frame;
                 break;
             default:

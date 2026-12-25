@@ -15,7 +15,7 @@ namespace Magic.ImGuiDebugUI;
 /// stays up for its seconds from then; information counts how often it came, and a warning or an error shows between
 /// <c>!!!</c>s.
 /// </remarks>
-public sealed class ScreenText : ILogSink
+internal sealed class ScreenText : ILogSink
 {
     // Linear, as Color is: white, an orange warning and a red error.
     internal static readonly Color White = new(1, 1, 1);

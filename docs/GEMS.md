@@ -160,7 +160,8 @@ Makes the copies of the C# scripts of the entities. It needs ScriptStreamer, whi
    each one on the public settable property of that name.
 
 - A script has no constructor. Each entity gets its own copy, and `Start` gives the copy its entity, the world and
-  the services, from which it takes what it needs.
+  the services, from which it takes what it needs. Each frame hook of `IBehavior` gets the frame, the entity and the
+  world, so a copy does not keep them.
 - Each private property marked `[JsonInclude]` is data of the copy's own, which a save keeps. A copy from a save gets
   `Start` too, after its values are set, so a first-time job checks that its data is not there yet.
 - `Stop` undoes what `Start` made, such as a subscription to an event.

@@ -23,7 +23,7 @@ namespace Magic.SdlPlatform;
 /// window has the focus, and another while it does not.
 /// </para>
 /// </remarks>
-public sealed class Window : IWindow
+internal sealed class Window : IWindow
 {
     private readonly SdlWindow _sdl;
 
@@ -35,8 +35,6 @@ public sealed class Window : IWindow
 
     private readonly Assets _assets;
 
-    private string _title;
-
     // What the window was last given, to show a change of the settings.
     private Placement _shown;
 
@@ -47,7 +45,6 @@ public sealed class Window : IWindow
     {
         _sdl = sdl;
         _settings = settings;
-        _title = app.Name;
         _app = app;
         _threads = threads;
         _assets = assets;
@@ -61,11 +58,12 @@ public sealed class Window : IWindow
 
     public string Title
     {
-        get => _title;
+        // The window was made with the app's name, which it shows until another title is set.
+        get => field ?? _app.Name;
         set
         {
             SdlWindow.ThrowIfNotOnGame(_threads);
-            _title = value;
+            field = value;
             Volatile.Write(ref _sdl.TitleToShow, value);
         }
     }

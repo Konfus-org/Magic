@@ -9,13 +9,19 @@ public static class Registration
 {
     public static void Register(GemDescription gem) =>
         gem.Provides<ISaveSerializer>(static _ => new SaveSerializer())
-            .Provides(static services => new SaveCommands(
-                services.Get<App>().Project
-                    ?? throw new InvalidOperationException("A game is saved only in the run of a project."),
-                services.Get<World>(),
-                services.Get<IFileSystem>(),
-                services.Get<ITerminal>().Progress
-            ))
-            .Command(static services => services.Get<SaveCommands>().CreateSave())
-            .Command(static services => services.Get<SaveCommands>().CreateLoad());
+            .Command(static services =>
+                SaveCommands.CreateSave(GetProject(services), services.Get<World>(), services.Get<IFileSystem>())
+            )
+            .Command(static services =>
+                SaveCommands.CreateLoad(
+                    GetProject(services),
+                    services.Get<World>(),
+                    services.Get<IFileSystem>(),
+                    services.Get<ITerminal>().Progress
+                )
+            );
+
+    private static Project GetProject(Services services) =>
+        services.Get<App>().Project
+        ?? throw new InvalidOperationException("A game is saved only in the run of a project.");
 }

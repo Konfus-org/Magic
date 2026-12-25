@@ -15,7 +15,7 @@ namespace Magic.AssetWatcher;
 /// <remarks>
 /// It is for development: a published game lists no such gem, so it holds no watch.
 /// </remarks>
-public sealed class Watcher : Disposable
+internal sealed class Watcher : Disposable
 {
     // How long the files must stay unchanged before their changes are read. An editor that saves a file, or a build
     // that copies a folder, writes many times in a row.

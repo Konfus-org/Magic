@@ -405,7 +405,7 @@ public sealed partial class StreamerTests
 
         public void Stop() => Stops++;
 
-        public void Update(in Frame frame)
+        public void Update(in Frame frame, Entity owner, World world)
         {
             Updates++;
             LastUpdateDeltaSec = frame.AppDeltaSec;
@@ -413,9 +413,9 @@ public sealed partial class StreamerTests
                 throw new FormatException("The script cannot update.");
         }
 
-        public void FixedUpdate(in Frame frame) => FixedUpdates++;
+        public void FixedUpdate(in Frame frame, Entity owner, World world) => FixedUpdates++;
 
-        public void LateUpdate(in Frame frame) => LateUpdates++;
+        public void LateUpdate(in Frame frame, Entity owner, World world) => LateUpdates++;
     }
 
     [JsonSerializable(typeof(Counter))]

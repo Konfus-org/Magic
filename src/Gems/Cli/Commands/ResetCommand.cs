@@ -14,24 +14,24 @@ namespace Magic.CommandLine.Commands;
 /// the window's title, has no default, and one that is read-only cannot change: for one key the command logs an
 /// error, and for a category it leaves them out.
 /// </remarks>
-internal sealed class ResetCommand(Settings settings)
+internal static class ResetCommand
 {
     /// <summary>
     /// <c>reset</c>, which runs <see cref="Reset"/>.
     /// </summary>
-    internal Command Create()
+    public static Command Create(Settings settings)
     {
         Argument<string> named = new("category-or-key")
         {
             Description = "A setting's key, as Rendering.Output.Palette, or a category, as Rendering.Output",
         };
         Command command = new("reset", "Puts a setting, or each setting of a category, back at its default") { named };
-        command.SetAction(parsed => Reset(parsed.GetRequiredValue(named)));
+        command.SetAction(parsed => Reset(settings, parsed.GetRequiredValue(named)));
 
         return command;
     }
 
-    private void Reset(string named)
+    private static void Reset(Settings settings, string named)
     {
         if (settings.Find(named) is { } one)
         {

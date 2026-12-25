@@ -20,13 +20,6 @@ namespace Magic.CommandLine.Commands;
 /// </remarks>
 internal static class ComponentsQuery
 {
-    public static JsonObject Describe() =>
-        new()
-        {
-            ["components"] = DescribeTypes(ComponentDefinitions.All.Select(component => component.Type)),
-            ["assets"] = DescribeTypes([typeof(Material), typeof(MaterialParam)]),
-        };
-
     /// <summary>
     /// <c>query components</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
@@ -36,6 +29,13 @@ internal static class ComponentsQuery
             "Prints each component type that the run knows, and the material types, with each field's name, type and default value",
             _ => Describe()
         );
+
+    private static JsonObject Describe() =>
+        new()
+        {
+            ["components"] = DescribeTypes(ComponentDefinitions.All.Select(component => component.Type)),
+            ["assets"] = DescribeTypes([typeof(Material), typeof(MaterialParam)]),
+        };
 
     // Each type of types: its name, and each field that a file can set.
     private static JsonArray DescribeTypes(IEnumerable<Type> types)

@@ -14,9 +14,6 @@ namespace Magic.Samples.Code.Scripts;
 /// </summary>
 public sealed class Glide : IBehavior
 {
-    private Entity _owner;
-    private World? _world;
-
     /// <summary>
     /// Metres a second. A positive value moves the entity to its own right.
     /// </summary>
@@ -40,18 +37,8 @@ public sealed class Glide : IBehavior
     [JsonInclude]
     private double MovedSec { get; set; }
 
-    public void Start(Entity owner, World world, Services services)
+    public void Update(in Frame frame, Entity owner, World world)
     {
-        _owner = owner;
-        _world = world;
-    }
-
-    public void Update(in Frame frame)
-    {
-        // Start gives the world before the first update.
-        if (_world is null)
-            return;
-
         // A paused world, no speed, or a glide that is over leaves the entity unchanged, so its renderer uploads
         // nothing.
         bool isOver = Seconds > 0 && MovedSec >= Seconds;
@@ -60,7 +47,7 @@ public sealed class Glide : IBehavior
 
         double step = Seconds > 0 ? Math.Min(frame.SimDeltaSec, Seconds - MovedSec) : frame.SimDeltaSec;
         MovedSec += step;
-        ref Transform transform = ref _world.Mutate<Transform>(_owner);
+        ref Transform transform = ref world.Mutate<Transform>(owner);
         Vector3 right = Vector3.Transform(Vector3.UnitX, transform.Rotation);
         Vector3 forward = Vector3.Transform(Vector3.UnitZ, transform.Rotation);
         transform.Position += ((right * MetresPerSec) + (forward * ForwardMetresPerSec)) * (float)step;

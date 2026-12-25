@@ -20,12 +20,8 @@ namespace Magic.PrefabImporter;
 /// brings. A field of a component that holds the default of its type is left out, unless the export asks for the
 /// defaults. A tag that this run has no name for is left out.
 /// </remarks>
-public sealed class Exporter : IAssetExporter<Prefab>
+internal sealed class Exporter(Assets assets) : IAssetExporter<Prefab>
 {
-    private readonly Assets _assets;
-
-    internal Exporter(Assets assets) => _assets = assets;
-
     public ImmutableArray<string> Extensions { get; } = [".prefab", ".chunk", ".global"];
 
     public async Task<Result<ReadOnlyMemory<byte>>> ExportAsync(
@@ -68,7 +64,7 @@ public sealed class Exporter : IAssetExporter<Prefab>
         int placedParts = 0;
         if (part.Placed != AssetHandle<Prefab>.None)
         {
-            Result<Prefab> placed = await _assets.LoadAsync(part.Placed, null, cancel).ConfigureAwait(false);
+            Result<Prefab> placed = await assets.LoadAsync(part.Placed, null, cancel).ConfigureAwait(false);
             if (!placed.Ok)
                 return Result.Failure($"{part.Name} places a prefab that does not load: {placed.Error}");
 

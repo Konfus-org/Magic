@@ -10,7 +10,7 @@ namespace Magic.ErrorReport;
 /// <param name="Folder">The folder that the zip goes in.</param>
 /// <param name="Screenshots">Each screenshot that was written, in <see cref="WorkFolder"/>.</param>
 /// <param name="Details">The state of the run, which <c>report.json</c> holds.</param>
-public sealed record ReportContents(
+internal sealed record ReportContents(
     string Name,
     string Folder,
     IReadOnlyList<Screenshot> Screenshots,
@@ -30,4 +30,4 @@ public sealed record ReportContents(
 /// <param name="Path">The file on disk.</param>
 /// <param name="Entry">Its name in the zip, as <c>screenshot.png</c> or
 /// <c>views/CascadedShadows.Cascades.png</c>.</param>
-public readonly record struct Screenshot(string Path, string Entry);
+internal readonly record struct Screenshot(string Path, string Entry);

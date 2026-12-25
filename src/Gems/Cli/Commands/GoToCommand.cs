@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Magic.Debugging;
+using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
 using Magic.Threading;
@@ -15,9 +16,31 @@ namespace Magic.CommandLine.Commands;
 /// <summary>
 /// <c>go-to</c>: moves the player to a position or named place, or opens a domain and moves there.
 /// </summary>
-internal sealed class GoToCommand(Assets assets, World world, Threads threads, IProgress<LoadProgress> progress)
+internal static class GoToCommand
 {
-    public async Task GoToAsync(string[] place)
+    public static Command Create(Assets assets, World world, Threads threads, IProgress<LoadProgress> progress)
+    {
+        Argument<string[]> place = new("place")
+        {
+            Description = "A position x y z, a domain, or a domain followed by x y z",
+            Arity = ArgumentArity.ZeroOrMore,
+            DefaultValueFactory = _ => [],
+        };
+        Command command = new("go-to", "Goes to a position, domain, entity id or named place") { place };
+        command.SetAction(
+            (parsed, cancel) => GoToAsync(assets, world, threads, progress, parsed.GetRequiredValue(place))
+        );
+
+        return command;
+    }
+
+    private static async Task GoToAsync(
+        Assets assets,
+        World world,
+        Threads threads,
+        IProgress<LoadProgress> progress,
+        string[] place
+    )
     {
         if (place.Length == 3)
         {
@@ -29,65 +52,58 @@ internal sealed class GoToCommand(Assets assets, World world, Threads threads, I
             }
 
             await threads.Enter(EngineThread.Game);
-            MovePlayer(position.Value);
+            MovePlayer(world, position.Value, null);
 
             return;
         }
 
-        if (
-            place.Length == 4
-            && float.TryParse(place[1], CultureInfo.InvariantCulture, out float x)
-            && float.TryParse(place[2], CultureInfo.InvariantCulture, out float y)
-            && float.TryParse(place[3], CultureInfo.InvariantCulture, out float z)
-        )
+        if (place.Length == 4 && CommandLookups.ParsePosition(place.AsSpan(1)) is { Ok: true } there)
         {
-            await OpenDomainAsync(place[0]).ConfigureAwait(false);
+            await OpenDomainAsync(assets, world, progress, place[0]).ConfigureAwait(false);
             await threads.Enter(EngineThread.Game);
-            MovePlayer(new Vector3(x, y, z));
+            MovePlayer(world, there.Value, null);
 
             return;
         }
 
-        if (place.Length == 1)
+        if (place.Length != 1)
         {
-            if (await OpenDomainAsync(place[0]).ConfigureAwait(false))
-                return;
-
-            await GoToEntityAsync(place[0]).ConfigureAwait(false);
+            Log.Error("go-to takes x y z, a domain name or id, or a domain followed by x y z.");
 
             return;
         }
 
-        Log.Error("go-to takes x y z, a domain name or id, or a domain followed by x y z.");
-    }
+        string asked = place[0];
+        if (await OpenDomainAsync(assets, world, progress, asked).ConfigureAwait(false))
+            return;
 
-    /// <summary>
-    /// <c>go-to</c>, which runs <see cref="GoToAsync"/>.
-    /// </summary>
-    internal Command Create()
-    {
-        Argument<string[]> place = new("place")
-        {
-            Description = "A position x y z, a domain, or a domain followed by x y z",
-            Arity = ArgumentArity.ZeroOrMore,
-            DefaultValueFactory = _ => [],
-        };
-        Command command = new("go-to", "Goes to a position, domain, entity id or named place") { place };
-        command.SetAction((parsed, cancel) => GoToAsync(parsed.GetRequiredValue(place)));
-
-        return command;
-    }
-
-    private static string ToJson(Vector3 value) =>
-        string.Create(CultureInfo.InvariantCulture, $"{{\"x\":{value.X},\"y\":{value.Y},\"z\":{value.Z}}}");
-
-    private static string ToJson(Quaternion value) =>
-        string.Create(
-            CultureInfo.InvariantCulture,
-            $"{{\"x\":{value.X},\"y\":{value.Y},\"z\":{value.Z},\"w\":{value.W}}}"
+        // An entity by its id, else by the name of its part.
+        ImmutableArray<DomainQuery.Spawned> spawned = DomainQuery.ReadWorld(world);
+        DomainQuery.Spawned? found = int.TryParse(asked, CultureInfo.InvariantCulture, out int id)
+            ? spawned.FirstOrDefault(item => item.Id == id)
+            : null;
+        found ??= spawned.FirstOrDefault(item =>
+            item.Placed is { Part.Name: { Length: > 0 } name } && name.Equals(asked, StringComparison.OrdinalIgnoreCase)
         );
+        if (found is null)
+        {
+            Log.Error($"There is no domain, entity or place named {asked}.");
 
-    private async Task<bool> OpenDomainAsync(string name)
+            return;
+        }
+
+        await threads.Enter(EngineThread.Game);
+        Transform at = found.Components.OfType<Transform>().FirstOrDefault();
+        MovePlayer(world, at.Position, at.Rotation);
+    }
+
+    // Opens the domain that name names; false when it names none.
+    private static async Task<bool> OpenDomainAsync(
+        Assets assets,
+        World world,
+        IProgress<LoadProgress> progress,
+        string name
+    )
     {
         AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, name);
         if (domain == AssetHandle<Domain>.None)
@@ -100,53 +116,25 @@ internal sealed class GoToCommand(Assets assets, World world, Threads threads, I
         return true;
     }
 
-    private async Task GoToEntityAsync(string asked)
+    // Puts each entity tagged player at position, and turns it when a rotation is given. Game thread.
+    private static void MovePlayer(World world, Vector3 position, Quaternion? rotation)
     {
-        ImmutableArray<DomainQuery.Spawned> spawned = DomainQuery.ReadWorld(world);
-        if (int.TryParse(asked, CultureInfo.InvariantCulture, out int id))
+        bool isMoved = false;
+        foreach (EcsChunk<Tags, Transform> chunk in world.Query<Tags, Transform>())
         {
-            DomainQuery.Spawned? entity = spawned.FirstOrDefault(item => item.Id == id);
-            if (entity is not null)
+            for (int i = 0; i < chunk.Entities.Length; i++)
             {
-                await threads.Enter(EngineThread.Game);
-                MovePlayer(entity.Components.OfType<Transform>().FirstOrDefault());
+                if (!chunk.First[i].Has(Tag.Player))
+                    continue;
 
-                return;
+                ref Transform transform = ref world.Mutate<Transform>(chunk.Entities[i]);
+                transform.Position = position;
+                transform.Rotation = rotation ?? transform.Rotation;
+                isMoved = true;
             }
         }
 
-        foreach (DomainQuery.Spawned entity in spawned)
-        {
-            if (
-                entity.Placed is not { } part
-                || part.Part.Name is not { Length: > 0 } name
-                || !name.Equals(asked, StringComparison.OrdinalIgnoreCase)
-            )
-                continue;
-
-            await threads.Enter(EngineThread.Game);
-            MovePlayer(entity.Components.OfType<Transform>().FirstOrDefault());
-
-            return;
-        }
-
-        Log.Error($"There is no domain, entity or place named {asked}.");
-    }
-
-    private void MovePlayer(Vector3 position)
-    {
-        Result<int> placed = EntityPaths.Write(world, "player.transform.position", [ToJson(position)]);
-        if (!placed.Ok)
-            Log.Error($"The player was not moved: {placed.Error}");
-    }
-
-    private void MovePlayer(Transform at)
-    {
-        Result<int> placed = EntityPaths.Write(world, "player.transform.position", [ToJson(at.Position)]);
-        Result<int> turned = placed.Ok
-            ? EntityPaths.Write(world, "player.transform.rotation", [ToJson(at.Rotation)])
-            : placed;
-        if (!turned.Ok)
-            Log.Error($"The player was not moved: {turned.Error}");
+        if (!isMoved)
+            Log.Error("The player was not moved: no entity is tagged or numbered player.");
     }
 }

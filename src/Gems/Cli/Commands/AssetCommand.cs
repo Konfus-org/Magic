@@ -16,16 +16,49 @@ namespace Magic.CommandLine.Commands;
 /// A tool that makes an asset of its own, as the Blender add-on makes a material, makes it here, then writes its
 /// values with <c>set</c> and <c>export</c>: the type and the format stay Magic's.
 /// </remarks>
-internal sealed class AssetCommand(
-    App app,
-    IFileSystem files,
-    Assets assets,
-    Threads threads,
-    ITerminal terminal,
-    IProgress<LoadProgress> progress
-)
+internal static class AssetCommand
 {
-    public async Task MakeAsync(string file)
+    /// <summary>
+    /// <c>new asset</c>, which runs <see cref="MakeAsync"/>.
+    /// </summary>
+    public static Command Create(
+        App app,
+        IFileSystem files,
+        Assets assets,
+        Threads threads,
+        ITerminal terminal,
+        IProgress<LoadProgress> progress
+    )
+    {
+        Argument<string> file = new("file")
+        {
+            Description =
+                "The file to make, in a folder that this run reads assets from, as Materials/Spruce.mat: it gets the values of Magic's default asset of that extension's type and the next id free in its folder",
+        };
+        Command command = new(
+            "asset",
+            "Makes a new asset file with the values of Magic's default asset of its type, and prints the id, the path and the type of the asset"
+        )
+        {
+            file,
+        };
+        command.SetAction(
+            (parsed, cancel) =>
+                MakeAsync(app, files, assets, threads, terminal, progress, parsed.GetRequiredValue(file))
+        );
+
+        return command;
+    }
+
+    private static async Task MakeAsync(
+        App app,
+        IFileSystem files,
+        Assets assets,
+        Threads threads,
+        ITerminal terminal,
+        IProgress<LoadProgress> progress,
+        string file
+    )
     {
         // The export writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
         // that exists would take every value of it away.
@@ -70,27 +103,5 @@ internal sealed class AssetCommand(
             else
                 Log.Error($"{file} was written, and it is no asset: {made.Error}");
         }
-    }
-
-    /// <summary>
-    /// <c>new asset</c>, which runs <see cref="MakeAsync"/>.
-    /// </summary>
-    internal Command Create()
-    {
-        Argument<string> file = new("file")
-        {
-            Description =
-                "The file to make, in a folder that this run reads assets from, as Materials/Spruce.mat: it gets the values of Magic's default asset of that extension's type and the next id free in its folder",
-        };
-        Command command = new(
-            "asset",
-            "Makes a new asset file with the values of Magic's default asset of its type, and prints the id, the path and the type of the asset"
-        )
-        {
-            file,
-        };
-        command.SetAction((parsed, cancel) => MakeAsync(parsed.GetRequiredValue(file)));
-
-        return command;
     }
 }
