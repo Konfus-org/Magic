@@ -23,8 +23,9 @@ namespace Magic.LevelsOfDetail;
 /// step keeps more than <see cref="StallRatio"/> of the level before. The border of a mesh is free, so the simplifier
 /// makes each leaf of a tree from fewer triangles. The chain also stops before a level whose triangles have less than
 /// <see cref="MinAreaRatio"/> of the area of the mesh's: such a level has lost or shrunk its leaves, and the tree looks
-/// thin (Cook et al., "Stochastic Simplification of Aggregate Detail", SIGGRAPH 2007: a level of many small parts must
-/// keep the area that they cover).
+/// thin (Cook, Halstead, Planck and Ryu, "Stochastic Simplification of Aggregate Detail", SIGGRAPH 2007,
+/// https://graphics.pixar.com/library/StochasticSimplification/: a level of many small parts must keep the area that
+/// they cover).
 /// <para>
 /// A mesh of many small parts, such as the needles of a tree, gets few levels from the chain, so more levels come from
 /// the stochastic pruning of the same paper where the chain stopped: each level keeps half the small parts of the level
@@ -207,7 +208,8 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         return area;
     }
 
-    // A fixed random number for value: splitmix64's finalizer.
+    // A fixed random number for value: next() of splitmix64.c with value as its state, Sebastiano Vigna, 2015, public
+    // domain (https://prng.di.unimi.it/splitmix64.c).
     private static ulong Hash(ulong value)
     {
         unchecked

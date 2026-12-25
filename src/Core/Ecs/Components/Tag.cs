@@ -48,7 +48,8 @@ public readonly record struct Tag(int Id)
     /// </summary>
     /// <remarks>
     /// It is FNV-1a, the hash of Fowler, Noll and Vo in its 32-bit form, over the UTF-16 code units of the name. A name
-    /// that hashes to 0, <see cref="None"/>, gets 1.
+    /// that hashes to 0, <see cref="None"/>, gets 1. Source: RFC 9923, "The FNV Non-Cryptographic Hash Algorithm", 2026
+    /// (https://www.rfc-editor.org/rfc/rfc9923.html), which hashes bytes.
     /// </remarks>
     public static Tag From(string name)
     {

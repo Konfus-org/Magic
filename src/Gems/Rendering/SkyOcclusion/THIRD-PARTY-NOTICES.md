@@ -43,11 +43,14 @@ sees the sky between the far horizon and the edge of the sheet.
 
 The rest of the gem holds no third-party code. It is written from these talks, which give the method and no code:
 
-- Bartlomiej Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather and Atmospheric Effects", Ubisoft, 2014,
+- Bartlomiej Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather and Atmospheric Effects", Ubisoft, Digital
+  Dragons 2014
+  (https://bartwronski.com/wp-content/uploads/2014/05/assassin_s-creed-4-digital-dragons-2014-no_notes.pdf),
   slides 41 to 43, "World Ambient Occlusion": render the scene's depth from the top, blur it with a 7x7 Gaussian,
   sample it at an offset by the XY of the normal to get the height of the occluders, and apply it to the sky's
   ambient light only.
-- Jean-Francois St-Amour, "Rendering Assassin's Creed III", GDC 2013, which first showed World Ambient Occlusion.
+- Jean-Francois St-Amour, "Rendering Assassin's Creed III", GDC 2013
+  (https://www.gdcvault.com/play/1017710/Rendering-Assassin-s-Creed), which first showed World Ambient Occlusion.
 
 The talks give no numbers and no fade. The size of the map, the offset along the normal, the fade under the
 occluders' height and the other metres of the gem's tests are Magic's: each is in `SkyOcclusionSettings`.

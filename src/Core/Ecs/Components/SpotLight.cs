@@ -15,7 +15,8 @@ public record struct SpotLight : IComponent
     /// below which the light of a point or spot light is gone.
     /// </summary>
     /// <remarks>
-    /// The default range of such a light ends there.
+    /// The default range of such a light ends there. The table of Wikipedia's "Lux"
+    /// (https://en.wikipedia.org/wiki/Lux) gives 0.05 to 0.3 lux for a full moon on a clear night.
     /// </remarks>
     public const float FaintestLux = 0.02f;
 

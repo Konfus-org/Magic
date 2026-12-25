@@ -8,9 +8,10 @@ namespace Magic.Graphics.Views;
 /// <c>DeferredRendering/Culling/Cull.slang</c>.
 /// </summary>
 /// <remarks>
-/// A shader reads them as six <c>float4</c> in this order. Source of the methods named for Bevy: <c>Frustum</c> and
-/// <c>HalfSpace</c>, Bevy v0.20.1
-/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_camera/src/primitives.rs).
+/// A shader reads them as six <c>float4</c> in this order. Sources of the methods named for Bevy, all Bevy v0.20.1:
+/// <c>ViewFrustum</c> (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_shape/src/view_frustum.rs),
+/// <c>HalfSpace</c> (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_shape/src/half_space.rs) and
+/// <c>Frustum</c> (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_camera/src/primitives.rs).
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public record struct GpuFrustum
@@ -28,7 +29,7 @@ public record struct GpuFrustum
     public Vector4 Far;
 
     /// <summary>
-    /// Bevy's <c>Frustum::from_clip_from_world</c>: the six half-spaces of <paramref name="clipFromWorld"/>, each
+    /// Bevy's <c>ViewFrustum::from_clip_from_world</c>: the six half-spaces of <paramref name="clipFromWorld"/>, each
     /// facing in, with reversed depth.
     /// </summary>
     /// <remarks>
@@ -37,7 +38,9 @@ public record struct GpuFrustum
     /// </remarks>
     public static GpuFrustum FromClipFromWorld(in Matrix4x4 clipFromWorld)
     {
-        // Gribb and Hartmann: with row vectors, the clip coordinates are the dot products with the columns.
+        // With row vectors, the clip coordinates are the dot products with the columns. Source: Gil Gribb and Klaus
+        // Hartmann, "Fast Extraction of Viewing Frustum Planes from the World-View-Projection Matrix", 2001
+        // (https://www.gamedevs.org/uploads/fast-extraction-viewing-frustum-planes-from-world-view-projection-matrix.pdf).
         Vector4 x = new(clipFromWorld.M11, clipFromWorld.M21, clipFromWorld.M31, clipFromWorld.M41);
         Vector4 y = new(clipFromWorld.M12, clipFromWorld.M22, clipFromWorld.M32, clipFromWorld.M42);
         Vector4 z = new(clipFromWorld.M13, clipFromWorld.M23, clipFromWorld.M33, clipFromWorld.M43);
@@ -86,8 +89,8 @@ public record struct GpuFrustum
     public readonly GpuFrustum WithoutNear() => this with { Near = new Vector4(0, 0, 0, 1) };
 
     /// <summary>
-    /// Bevy's <c>Frustum::from_clip_from_world_custom_far</c>: this frustum, which ends <paramref name="far"/> metres
-    /// in front of the view of <paramref name="viewFromWorld"/>.
+    /// Bevy's <c>ViewFrustum::from_clip_from_world_custom_far</c>: this frustum, which ends <paramref name="far"/>
+    /// metres in front of the view of <paramref name="viewFromWorld"/>.
     /// </summary>
     public readonly GpuFrustum WithFar(in Matrix4x4 viewFromWorld, float far)
     {

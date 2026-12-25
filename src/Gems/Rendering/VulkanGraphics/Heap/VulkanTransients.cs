@@ -19,7 +19,8 @@ namespace Magic.VulkanGraphics.Heap;
 /// frame's fence.
 /// </para>
 /// <para>
-/// The placement is the one of Ipotrick's "Practical, efficient render graphs": the longest lifetimes first, each at
+/// The placement is the one of Ipotrick, "Practical, efficient render graphs", 2026
+/// (https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/): the longest lifetimes first, each at
 /// the lowest offset where no texture whose lifetime overlaps it is. Two textures whose lifetimes do not overlap share
 /// memory.
 /// </para>
