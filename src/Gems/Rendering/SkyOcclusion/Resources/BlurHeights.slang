@@ -1,6 +1,7 @@
 // The blur of the heights from above: the "7x7 Gaussian blur on the depth" of Assassin's Creed's World Ambient
 // Occlusion (Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather and Atmospheric Effects", Ubisoft, 2014,
-// slide 43). The talk gives no code; this module is written from it.
+// slide 43). The talk gives no code; this module is written from it. Its link is in
+// SkyOcclusion/Renderer.cs.
 //
 // - The blur runs on the heights, which are a linear function of the orthographic depth, so it is the talk's blur of
 //   the depth. It is separable: a pass along x, then one along y.
