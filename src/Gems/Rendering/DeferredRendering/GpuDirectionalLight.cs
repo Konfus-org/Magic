@@ -38,7 +38,6 @@ public record struct GpuDirectionalLight
         {
             // premultiply color by illuminance
             Color = new Vector4(sun.Illuminance, 1),
-            // direction is negated to be ready for N.L
             DirectionToLight = sun.DirectionToLight,
             ShadowDepthBias = DefaultShadowDepthBias,
             ShadowNormalBias = DefaultShadowNormalBias,
