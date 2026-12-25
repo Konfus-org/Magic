@@ -16,15 +16,8 @@ namespace Magic.DeferredRendering;
 /// <remarks>
 /// Each batch is one pass of indirect draws, with the draws that the culling kept. Render thread.
 /// </remarks>
-internal sealed class Prepass(Assets assets)
+internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
 {
-    private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
-        assets,
-        "Magic/Shading/Mesh",
-        "DrawMeshVertex",
-        ShaderStage.Vertex
-    );
-
     private readonly AssetHandle<Shader> _prepass = assets.Find<Shader>("DeferredRendering/Prepass.slang");
 
     private readonly Dictionary<(ShaderTypeArgument, BatchPhase, bool), (DrawShaders Shaders, string Name)> _shaders =
@@ -131,7 +124,7 @@ internal sealed class Prepass(Assets assets)
         string phase = batch.Phase == BatchPhase.Masked ? " masked" : string.Empty;
         string material = $" {batch.Material.Type}{(batch.IsDoubleSided ? " two-sided" : string.Empty)}";
         shaders = (
-            new DrawShaders(_meshVertex, pixel)
+            new DrawShaders(meshVertex, pixel)
             {
                 Depth = DepthMode.TestAndWrite,
                 Cull = batch.IsDoubleSided ? CullMode.None : CullMode.Back,

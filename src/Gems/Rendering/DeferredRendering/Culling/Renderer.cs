@@ -30,7 +30,7 @@ namespace Magic.DeferredRendering.Culling;
 /// the view (<see cref="CasterViews.Frustums"/>, <see cref="AuxiliaryViews.Frustums"/>). Render thread.
 /// </para>
 /// </remarks>
-public sealed class Renderer
+internal sealed class Renderer
 {
     // Threads in a group of the culling passes, as the shaders' numthreads.
     private const int CullGroupSize = 64;
@@ -534,7 +534,7 @@ public sealed class Renderer
 /// What the culling takes: the view, the world, the views of the lights, the levels of detail of the meshes, the
 /// auxiliary views, and the proxies of the meshes.
 /// </summary>
-public readonly record struct CullInputs(
+internal readonly record struct CullInputs(
     RenderView View,
     GpuWorld World,
     CasterViews? Casters,

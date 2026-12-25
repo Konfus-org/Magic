@@ -7,7 +7,7 @@ namespace Magic.DeferredRendering;
 /// The twin of <c>GpuLights</c> in <c>DeferredRendering/Lights.slang</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-public record struct GpuLights
+internal record struct GpuLights
 {
     public GpuDirectionalLight DirectionalLight;
 

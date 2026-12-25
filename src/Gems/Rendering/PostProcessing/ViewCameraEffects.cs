@@ -10,29 +10,31 @@ namespace Magic.PostProcessing;
 /// name them, and their params.
 /// </summary>
 /// <remarks>
-/// A view keeps the same one from frame to frame. The gem that runs the pixel effects gives each pass
+/// It holds for the steps of its view in its frame. The gem that runs the pixel effects gives each pass
 /// <see cref="Params"/> and the effect's <see cref="CameraEffect.ParamsOffset"/>, and mixes the effect's colour with
 /// the picture's by <see cref="CameraEffect.Weight"/>. The gem that owns a camera effect reads its params with
 /// <see cref="TryGet{T}"/>.
 /// </remarks>
-public sealed class ViewCameraEffects
+public readonly record struct ViewCameraEffects
 {
-    public IReadOnlyList<CameraEffect> Effects => EffectList;
+    private readonly List<CameraEffect> _effects;
+
+    // The params of the effects, as Params holds them.
+    private readonly List<byte> _bytes;
+
+    internal ViewCameraEffects(GpuBuffer buffer, List<CameraEffect> effects, List<byte> bytes)
+    {
+        Params = buffer;
+        _effects = effects;
+        _bytes = bytes;
+    }
+
+    public ReadOnlySpan<CameraEffect> Effects => CollectionsMarshal.AsSpan(_effects);
 
     /// <summary>
     /// The params of the effects, or none when the view has no effect.
     /// </summary>
-    public GpuBuffer Params { get; internal set; }
-
-    /// <summary>
-    /// The effects, which the volume effects step writes.
-    /// </summary>
-    internal List<CameraEffect> EffectList { get; } = [];
-
-    /// <summary>
-    /// The params of the effects, as <see cref="Params"/> holds them, which the volume effects step writes.
-    /// </summary>
-    internal List<byte> Bytes { get; } = [];
+    public GpuBuffer Params { get; }
 
     /// <summary>
     /// Gets the params of the camera effect whose struct <paramref name="effect"/> declares, as
@@ -46,24 +48,17 @@ public sealed class ViewCameraEffects
         values = default;
         weight = 0;
         int size = Unsafe.SizeOf<T>();
-        foreach (CameraEffect found in EffectList)
+        foreach (CameraEffect found in Effects)
         {
-            if (found.Shader.Module != effect || found.ParamsOffset + size > Bytes.Count)
+            if (found.Shader.Module != effect || found.ParamsOffset + size > _bytes.Count)
                 continue;
 
-            values = MemoryMarshal.Read<T>(CollectionsMarshal.AsSpan(Bytes)[(int)found.ParamsOffset..]);
+            values = MemoryMarshal.Read<T>(CollectionsMarshal.AsSpan(_bytes)[(int)found.ParamsOffset..]);
             weight = found.Weight;
 
             return true;
         }
 
         return false;
-    }
-
-    internal void Clear()
-    {
-        Params = GpuBuffer.None;
-        EffectList.Clear();
-        Bytes.Clear();
     }
 }

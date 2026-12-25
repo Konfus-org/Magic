@@ -29,13 +29,13 @@ internal sealed class Lighting(Assets assets)
         "The rect lights give no light"
     );
 
-    private readonly List<Clusters> _clusters = [];
+    private readonly DrawShaders _shaders = DrawShaders.CreateFullscreen(
+        assets,
+        "DeferredRendering/Lighting",
+        "DrawDeferredLightingPixel"
+    );
 
-    /// <summary>
-    /// The shaders of the pass that lights the surfaces.
-    /// </summary>
-    public DrawShaders Shaders { get; } =
-        DrawShaders.CreateFullscreen(assets, "DeferredRendering/Lighting", "DrawDeferredLightingPixel");
+    private readonly List<Clusters> _clusters = [];
 
     /// <summary>
     /// Lights the surfaces of the view of <paramref name="input"/> with the view's constants
@@ -70,7 +70,7 @@ internal sealed class Lighting(Assets assets)
 
         // The clusters of the view, and its Lights: the directional light, the ambient light and the cluster tables.
         Clusters clusters = _clusters[view.Index];
-        clusters.Assign(
+        (UInt3 dimensions, Vector4 factors, int assignedCount) = clusters.Assign(
             view.Matrices.ViewFromWorld,
             view.Matrices.ClipFromView,
             new Vector2(view.Size.Width, view.Size.Height),
@@ -78,8 +78,8 @@ internal sealed class Lighting(Assets assets)
             lightList,
             areaLightLuts is not null
         );
-        int clusterCount = clusters.ClusterCount;
-        int indexCount = Math.Max(clusters.IndexCount, 1);
+        int clusterCount = (int)(dimensions.X * dimensions.Y * dimensions.Z);
+        int indexCount = Math.Max(assignedCount, 1);
         GpuBuffer offsets = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
@@ -101,8 +101,7 @@ internal sealed class Lighting(Assets assets)
         if (offsetRows.IsEmpty || indexRows.IsEmpty)
             return null;
 
-        clusters.Write(offsetRows, indexRows);
-        UInt3 dimensions = clusters.Dimensions;
+        clusters.Write(dimensions, offsetRows, indexRows);
         GpuLights lightsRow = new()
         {
             Ambiance = GpuAmbiance.Create(world.Frame.Ambiance),
@@ -111,7 +110,7 @@ internal sealed class Lighting(Assets assets)
             ClusterDimensionsY = dimensions.Y,
             ClusterDimensionsZ = dimensions.Z,
             ClusterCount = (uint)clusterCount,
-            ClusterFactors = clusters.Factors,
+            ClusterFactors = factors,
             ClusteredLights = input.Lights.Rows.Id,
             ClusterOffsetsAndCounts = offsets.Id,
             ClusterableObjectIndexLists = indices.Id,
@@ -172,7 +171,7 @@ internal sealed class Lighting(Assets assets)
         DrawPass light = graph
             .Draw(
                 "Light surfaces",
-                Shaders,
+                _shaders,
                 new GpuRenderTargets { Colors = gbuffer.ClearedFinalTargets },
                 header,
                 DeferredStage.Opaque
@@ -180,6 +179,6 @@ internal sealed class Lighting(Assets assets)
             .Reads(buffer, gbuffer.Depth, gbuffer.Normal, gbuffer.Albedo, gbuffer.Metallic, gbuffer.Emission);
         images.DeclareOn(light).DrawTriangle(new Rectangle(Point.Empty, view.Size));
 
-        return new LitSurfaces(constants, buffer);
+        return new LitSurfaces(constants, buffer, graph.IsReady(frame, _shaders.Vertex, _shaders.Pixel));
     }
 }

@@ -21,13 +21,13 @@ public readonly record struct DrawLists
 
     public const int FirstCasterList = 2;
 
-    public const uint ArgumentBytes = 20;
+    internal const uint ArgumentBytes = 20;
 
     /// <summary>
     /// The bytes of one proxy draw's arguments: four 32-bit integers, as
     /// <see cref="DrawPass.DrawIndirectCount"/> reads them.
     /// </summary>
-    public const uint ProxyArgumentBytes = 16;
+    internal const uint ProxyArgumentBytes = 16;
 
     public required GpuBuffer Arguments { get; init; }
 

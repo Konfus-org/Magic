@@ -11,17 +11,6 @@ namespace Magic.DeferredRendering;
 public static class SurfaceImages
 {
     /// <summary>
-    /// The layers of each image: 0 for the opaque surfaces, then the transparency's layers, the nearest first.
-    /// </summary>
-    public const int Layers = 1 + TransparentLayers;
-
-    /// <summary>
-    /// The transparency's layers at each pixel, which a renderer resolves: the nearest transmissive and transparent
-    /// surfaces in front of the opaque depth (<c>LAYER_COUNT</c> of <c>DeferredRendering/Layers.slang</c>).
-    /// </summary>
-    public const int TransparentLayers = 2;
-
-    /// <summary>
     /// The part of the environment's light (<see cref="EnvironmentLight"/>) that reaches the surface, from 0 to 1: of
     /// its diffuse light in red, of its specular light in green, and in blue of the light that a surface lets through
     /// from behind it. All of it reaches a surface while no gem writes the image.
@@ -79,6 +68,17 @@ public static class SurfaceImages
         GpuFormat.R16G16B16A16Sfloat,
         new Vector4(0, 0, 0, 1)
     );
+
+    /// <summary>
+    /// The layers of each image: 0 for the opaque surfaces, then the transparency's layers, the nearest first.
+    /// </summary>
+    internal const int Layers = 1 + TransparentLayers;
+
+    /// <summary>
+    /// The transparency's layers at each pixel, which a renderer resolves: the nearest transmissive and transparent
+    /// surfaces in front of the opaque depth (<c>LAYER_COUNT</c> of <c>DeferredRendering/Layers.slang</c>).
+    /// </summary>
+    internal const int TransparentLayers = 2;
 
     // A key of an image with a layer for the opaque surfaces and one for each of the transparency's layers.
     private static ImageKey Create(string name, GpuFormat format, Vector4 value) =>

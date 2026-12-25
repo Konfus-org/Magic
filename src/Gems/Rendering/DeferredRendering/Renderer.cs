@@ -3,6 +3,7 @@ using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
+using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
@@ -20,14 +21,14 @@ namespace Magic.DeferredRendering;
 /// transparency's layers over it. The shading draws the debug view that shows when it is a
 /// <see cref="SurfaceDebugView"/>. The steps run on the render thread.
 /// </remarks>
-public sealed class Renderer
+internal sealed class Renderer
 {
     /// <summary>
     /// What a frame lacks when the shader of a material's batch failed: the line of the failure banner.
     /// </summary>
     internal const string MaterialNotDrawn = "A material is not drawn";
 
-    private readonly LightRows _lightRows;
+    private readonly LightShadowSettings _settings;
 
     private readonly Prepass _prepass;
 
@@ -35,17 +36,21 @@ public sealed class Renderer
 
     private readonly Transparency _transparency;
 
-    private readonly RoomLight _roomLight;
+    private readonly ShaderEntry _measureRoomLight;
 
     private readonly TargetLists _targetLists = new();
 
+    // The rows of the world's lights, kept so that a frame makes no array.
+    private GpuLight[] _lightRows = [];
+
     internal Renderer(LightShadowSettings settings, Assets assets)
     {
-        _roomLight = new RoomLight(assets);
-        _lightRows = new LightRows(settings);
-        _transparency = new Transparency(assets);
-        _prepass = new Prepass(assets);
+        _settings = settings;
+        ShaderEntry meshVertex = ShaderEntry.Create(assets, "Magic/Shading/Mesh", "DrawMeshVertex", ShaderStage.Vertex);
+        _prepass = new Prepass(assets, meshVertex);
+        _transparency = new Transparency(assets, meshVertex);
         _lighting = new Lighting(assets);
+        _measureRoomLight = ShaderEntry.Create(assets, "DeferredRendering/RoomLight", "MeasureRoomLight");
     }
 
     /// <summary>
@@ -53,7 +58,7 @@ public sealed class Renderer
     /// </summary>
     public WorldLights? RenderLightRows(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        ReadOnlyMemory<GpuLight> rows = _lightRows.Fill(world.Frame);
+        ReadOnlyMemory<GpuLight> rows = LightRows.Fill(ref _lightRows, world.Frame, _settings);
 
         // The buffer holds at least one row.
         long size = (long)Math.Max(rows.Length, 1) * Unsafe.SizeOf<GpuLight>();
@@ -127,11 +132,11 @@ public sealed class Renderer
             ),
             KeptSurfaceTargets = _targetLists.Get(
                 frame.Index,
-                GBuffer.GetSurfaceTargets(surfaces, normal, motion, albedo, metallic, emission, TargetLoad.Keep)
+                GetSurfaceTargets(surfaces, normal, motion, albedo, metallic, emission, TargetLoad.Keep)
             ),
             ClearedSurfaceTargets = _targetLists.Get(
                 frame.Index,
-                GBuffer.GetSurfaceTargets(surfaces, normal, motion, albedo, metallic, emission, TargetLoad.Clear)
+                GetSurfaceTargets(surfaces, normal, motion, albedo, metallic, emission, TargetLoad.Clear)
             ),
         };
         ShadingConstants row = GetConstants(frame, view, input.World, input.Draws);
@@ -164,13 +169,11 @@ public sealed class Renderer
         if (lit is not { } surfaces)
             return null;
 
-        // The frame leaves out the pass of the light and clears the lit picture. No layer is lit over that picture.
-        DrawShaders light = _lighting.Shaders;
-        if (graph.IsReady(frame, light.Vertex, light.Pixel))
+        if (surfaces.IsLit)
             _transparency.Compose(frame, graph, gbuffer, surfaces);
 
         // The room light of the next frame, from all that the shading drew.
-        _roomLight.Measure(frame, graph, view, gbuffer.Final);
+        RoomLight.Measure(frame, graph, _measureRoomLight, view, gbuffer.Final, room.Resource);
 
         // A debug view of data shows as it is: the motion of the prepass, the layer count that the transparency drew
         // over the picture, or what the shading drew in place of the light. A debug view of light goes through the
@@ -212,19 +215,40 @@ public sealed class Renderer
             DebugView = (frame.DebugView as SurfaceDebugView)?.ShaderView ?? 0,
             TimeSec = (float)frame.AppSec,
         };
+
+    // The colour targets of a pass that draws surfaces into the G-buffer: the targets of PrepassTargets of
+    // DeferredRendering/GBuffer.slang, in its order.
+    private static ReadOnlySpan<GpuTarget> GetSurfaceTargets(
+        Span<GpuTarget> targets,
+        GpuTexture normal,
+        GpuTexture motion,
+        GpuTexture albedo,
+        GpuTexture metallic,
+        GpuTexture emission,
+        TargetLoad load
+    )
+    {
+        targets[0] = new GpuTarget { Texture = normal, Load = load };
+        targets[1] = new GpuTarget { Texture = motion, Load = load };
+        targets[2] = new GpuTarget { Texture = albedo, Load = load };
+        targets[3] = new GpuTarget { Texture = metallic, Load = load };
+        targets[4] = new GpuTarget { Texture = emission, Load = load };
+
+        return targets;
+    }
 }
 
 /// <summary>
 /// What the draw step takes: one of Core's views, the world, and the draws that the culling kept.
 /// </summary>
-public readonly record struct DrawInputs(RenderView View, GpuWorld World, DrawLists Draws);
+internal readonly record struct DrawInputs(RenderView View, GpuWorld World, DrawLists Draws);
 
 /// <summary>
 /// What the light step takes: the G-buffer of the view, which the draw step drew, the world, its lights, the draws
 /// that the culling kept, and the environment light and the reflection probes when gems make them. Other gems write
 /// the images that the shading reads (<see cref="SurfaceImages"/>).
 /// </summary>
-public readonly record struct LightInputs(
+internal readonly record struct LightInputs(
     GBuffer GBuffer,
     GpuWorld World,
     WorldLights Lights,

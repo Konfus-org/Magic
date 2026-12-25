@@ -7,26 +7,7 @@ namespace Magic.DeferredRendering;
 /// <c>DeferredRendering/EnvironmentLight.slang</c>.
 /// </summary>
 [InlineArray(13)]
-public struct SpecularLevels : IEquatable<SpecularLevels>
+internal struct SpecularLevels
 {
     private uint _first;
-
-    public static bool operator ==(SpecularLevels left, SpecularLevels right) => left.Equals(right);
-
-    public static bool operator !=(SpecularLevels left, SpecularLevels right) => !left.Equals(right);
-
-    public readonly bool Equals(SpecularLevels other) => ((ReadOnlySpan<uint>)this).SequenceEqual(other);
-
-    public override readonly bool Equals(object? obj) => obj is SpecularLevels other && Equals(other);
-
-    public override readonly int GetHashCode()
-    {
-        HashCode hash = default;
-        foreach (uint item in (ReadOnlySpan<uint>)this)
-        {
-            hash.Add(item);
-        }
-
-        return hash.ToHashCode();
-    }
 }

@@ -1,7 +1,4 @@
-using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Drawing;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
@@ -13,8 +10,6 @@ using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Media;
-using Magic.Threading;
-using Magic.Utils;
 
 namespace Magic.PostProcessing;
 
@@ -32,12 +27,9 @@ namespace Magic.PostProcessing;
 /// The exposure of each view lasts across frames, and starts again when the view resets. Render thread.
 /// </para>
 /// </remarks>
-public sealed class Renderer : Disposable
+internal sealed class Renderer
 {
     private const string LutPath = "PostProcessing/Luts/AgX-default_contrast.ktx2";
-
-    // The frames between two reads of a view's exposure for the middle grey stat.
-    private const uint MiddleGreyFrames = 16;
 
     // The stage of the gem's passes: after the renderer's resolve, and before Core's output.
     private static readonly RenderStage _stage = new(170);
@@ -68,23 +60,12 @@ public sealed class Renderer : Disposable
     // whose shader did not build.
     private readonly Dictionary<ShaderTypeArgument, (ShaderEntry Entry, string Failure)> _pixelEffectEntries = [];
 
-    // The rows of the pixel effect passes of the view in work.
-    private readonly List<PixelEffectConstants> _pixelEffectRows = [];
-
-    // The entry of each row of _pixelEffectRows.
-    private readonly List<ShaderEntry> _pixelEffectPasses = [];
-
-    // What the gem holds for the middle grey stat of each view, by the view's index.
-    private readonly List<ViewExposure> _exposures = [];
+    // The pixel effects of the view in work whose shaders are built, each with the entry of its pass.
+    private readonly List<(ShaderEntry Entry, CameraEffect Effect)> _pixelEffectPasses = [];
 
     // The 3D look-up table of the tonemap, as Bevy's TonemappingLuts hold it. The tonemap reads it at the
     // log-encoded colour and gets the colour for the display, linear.
     private readonly GpuLookupTable _lut;
-
-    // The light in nits that the adaptation of each view shows as middle grey, as last read back, by the view's index.
-    private readonly ConcurrentDictionary<int, double> _middleGreys = [];
-
-    private readonly Meter _meter = new("Magic.Gems.PostProcessing");
 
     internal Renderer(Assets assets, GpuMaterials materials)
     {
@@ -104,19 +85,6 @@ public sealed class Renderer : Disposable
             PostProcessingResources.TonemappingLut,
             "The tonemap's LUT did not load"
         );
-
-        // A view has no value before its first read.
-        _meter.CreateObservableGauge(
-            "magic.gems.post_processing.middle_grey",
-            () =>
-                _middleGreys.Select(view => new Measurement<double>(
-                    view.Value,
-                    new KeyValuePair<string, object?>("magic.gems.post_processing.view", $"view {view.Key}")
-                )),
-            "nit",
-            "The light that the eye adaptation of each view shows as middle grey."
-        );
-        Track(_meter);
     }
 
     public Picture? RenderEffects(in RenderFrame frame, RenderGraph graph, in PostInputs input)
@@ -155,7 +123,6 @@ public sealed class Renderer : Disposable
         bool hasBloom = bloomState.IsUsable && isTonemapped;
         CameraView camera = input.View;
         RenderView view = camera.View;
-        int index = view.Index;
         if (
             !TryGetDefaults(frame, _bloomEffect, out BloomEffect bloomDefaults)
             || !TryGetDefaults(frame, _autoExposureEffect, out AutoExposureEffect eyeDefaults)
@@ -165,9 +132,8 @@ public sealed class Renderer : Disposable
         BloomEffect bloomValues = Blend(camera, _bloomEffect, bloomDefaults);
         AutoExposureEffect eye = Blend(camera, _autoExposureEffect, eyeDefaults);
 
-        GpuTexture source = input.Picture.Hdr;
         Size sourceSize = input.Picture.Size;
-        if (!TryRecordPixelEffects(graph, frame, camera, sourceSize, ref source))
+        if (RecordPixelEffects(graph, frame, camera, sourceSize, input.Picture.Hdr) is not { } source)
             return null;
 
         (Size bloomSize, int bloomLevels) = Bloom.GetTextureSize(sourceSize);
@@ -216,15 +182,10 @@ public sealed class Renderer : Disposable
         );
         GpuBuffer histogram = keptHistogram.Resource;
 
-        // The exposure of the view in stops: one float, which lasts across frames and is read back for the middle
-        // grey stat.
+        // The exposure of the view in stops: one float, which lasts across frames.
         Kept<GpuBuffer> keptExposure = graph.GetKept(
             frame,
-            new BufferDescription(
-                PostProcessingResources.Exposure,
-                sizeof(float),
-                BufferUsages.Storage | BufferUsages.Readback
-            )
+            new BufferDescription(PostProcessingResources.Exposure, sizeof(float))
         );
         GpuBuffer exposure = keptExposure.Resource;
 
@@ -302,31 +263,6 @@ public sealed class Renderer : Disposable
                 .Reads(exposureConstants, compensation)
                 .Writes(histogram, exposure)
                 .Dispatch(1);
-        }
-
-        if (view.FrameCount % MiddleGreyFrames == 0)
-        {
-            while (_exposures.Count <= index)
-            {
-                _exposures.Add(new ViewExposure());
-            }
-
-            ViewExposure read = _exposures[index];
-            read.LastFrame = view.FrameCount;
-
-            // A view that no longer draws shows no middle grey.
-            for (int i = 0; i < _exposures.Count; i++)
-            {
-                if (view.FrameCount - _exposures[i].LastFrame > MiddleGreyFrames)
-                    _middleGreys.TryRemove(i, out _);
-            }
-
-            if (!Volatile.Read(ref read.IsReading))
-            {
-                Volatile.Write(ref read.IsReading, true);
-                graph.ReadBack(exposure, _stage);
-                ReadMiddleGreyAsync(graph, exposure, view.Exposure, index, read).FireAndForget();
-            }
         }
 
         // The bloom: the source into level 0, each level into the next, then each level back into the one above.
@@ -430,18 +366,17 @@ public sealed class Renderer : Disposable
     }
 
     // Records a pass for each pixel effect of camera, each on the picture that the one before
-    // wrote. picture is the picture that the first pass reads, and then the last picture: the
-    // same one when the view has no effect. An effect whose shader is not built is left out.
-    // Returns: False when the step stops, because an ask of the step failed.
-    private bool TryRecordPixelEffects(
+    // wrote, the first one on picture. An effect whose shader is not built is left out.
+    // Returns: The last picture, which is picture when the view has no effect. Null when the step stops, because an
+    // ask of the step failed.
+    private GpuTexture? RecordPixelEffects(
         RenderGraph graph,
         in RenderFrame frame,
         CameraView camera,
         Size sourceSize,
-        ref GpuTexture picture
+        GpuTexture picture
     )
     {
-        _pixelEffectRows.Clear();
         _pixelEffectPasses.Clear();
         foreach (CameraEffect effect in camera.CameraEffects.Effects)
         {
@@ -471,19 +406,11 @@ public sealed class Renderer : Disposable
             if (!state.IsUsable)
                 continue;
 
-            _pixelEffectPasses.Add(pass.Entry);
-            _pixelEffectRows.Add(
-                new PixelEffectConstants
-                {
-                    Params = camera.CameraEffects.Params.Id,
-                    ParamsOffset = effect.ParamsOffset,
-                    Weight = effect.Weight,
-                }
-            );
+            _pixelEffectPasses.Add((pass.Entry, effect));
         }
 
-        if (_pixelEffectRows.Count == 0)
-            return true;
+        if (_pixelEffectPasses.Count == 0)
+            return picture;
 
         // Two pictures in turn: each pass reads the one that the pass before wrote.
         TextureDescription description = new(
@@ -498,81 +425,44 @@ public sealed class Renderer : Disposable
             graph.GetTexture(frame, description with { Id = PostProcessingResources.PixelEffectsB }),
         ];
         GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
-        Span<PixelEffectConstants> rows = CollectionsMarshal.AsSpan(_pixelEffectRows);
-        GpuTexture read = picture;
-        for (int i = 0; i < rows.Length; i++)
-        {
-            GpuTexture written = pictures[i % 2];
-            rows[i] = rows[i] with { Source = read.Id, Sampler = sampler.Id, Destination = written.Id };
-            read = written;
-        }
-
-        GpuBuffer constants = graph.GetRows(frame, PostProcessingResources.PixelEffectConstants, rows);
+        GpuBuffer constants = graph.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing(
+                PostProcessingResources.PixelEffectConstants,
+                (long)_pixelEffectPasses.Count * Unsafe.SizeOf<PixelEffectConstants>()
+            )
+        );
+        Span<PixelEffectConstants> rows = graph.Upload<PixelEffectConstants>(constants, _pixelEffectPasses.Count);
         if (frame.LacksResource)
-            return false;
+            return null;
 
-        read = picture;
         for (int i = 0; i < rows.Length; i++)
         {
+            (ShaderEntry entry, CameraEffect effect) = _pixelEffectPasses[i];
             GpuTexture written = pictures[i % 2];
+            rows[i] = new PixelEffectConstants
+            {
+                Source = picture.Id,
+                Sampler = sampler.Id,
+                Destination = written.Id,
+                Params = camera.CameraEffects.Params.Id,
+                ParamsOffset = effect.ParamsOffset,
+                Weight = effect.Weight,
+            };
             graph
-                .Compute("Pixel effect", _pixelEffectPasses[i], new GpuConstants(constants.Id, (uint)i), _stage)
-                .Reads(constants, read)
+                .Compute("Pixel effect", entry, new GpuConstants(constants.Id, (uint)i), _stage)
+                .Reads(constants, picture)
                 .Reads(camera.CameraEffects.Params)
                 .Writes(written)
                 .DispatchOver(sourceSize.Width, sourceSize.Height);
-            read = written;
+            picture = written;
         }
 
-        picture = read;
-
-        return true;
-    }
-
-    // Reads the exposure of the view view in stops back, and keeps the light that it shows as
-    // middle grey: 0.18 after the camera's exposure and those stops.
-    private async Task ReadMiddleGreyAsync(
-        RenderGraph graph,
-        GpuBuffer exposure,
-        float cameraExposure,
-        int view,
-        ViewExposure kept
-    )
-    {
-        try
-        {
-            Result<ReadOnlyMemory<byte>> read = await graph
-                .ReadBackAsync(exposure, 0, sizeof(float), CancellationToken.None)
-                .ConfigureAwait(false);
-            if (read.Ok)
-            {
-                float stops = MemoryMarshal.Read<float>(read.Value.Span);
-                _middleGreys[view] = 0.18 / Math.Max(cameraExposure * Math.Pow(2, stops), 1e-30);
-            }
-        }
-        finally
-        {
-            Volatile.Write(ref kept.IsReading, false);
-        }
-    }
-
-    // What the gem holds for the middle grey stat of one view: the state of the reads of its exposure.
-    private sealed class ViewExposure
-    {
-        /// <summary>
-        /// The world's frame of the last turn to read the view's exposure.
-        /// </summary>
-        public uint LastFrame;
-
-        /// <summary>
-        /// Whether a read of the exposure is not done yet. The render thread sets it and the thread that ends the read
-        /// clears it, so each of them reads and writes it with <see cref="Volatile"/>.
-        /// </summary>
-        public bool IsReading;
+        return picture;
     }
 }
 
 /// <summary>
 /// What the post effects take for each view: the view and its picture.
 /// </summary>
-public readonly record struct PostInputs(CameraView View, Picture Picture);
+internal readonly record struct PostInputs(CameraView View, Picture Picture);

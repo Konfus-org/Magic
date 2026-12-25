@@ -25,22 +25,6 @@ public record struct GpuLight
     public const float DefaultShadowMapNearZ = 0.02f;
 
     /// <summary>
-    /// The bit of <see cref="Flags"/> of a light that casts shadows: <c>POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT</c>.
-    /// </summary>
-    public const uint ShadowsEnabled = 1u << 0;
-
-    /// <summary>
-    /// The bit of <see cref="Flags"/> of a spot light that shines down, whose direction has a negative y:
-    /// <c>POINT_LIGHT_FLAGS_SPOT_LIGHT_Y_NEGATIVE</c>.
-    /// </summary>
-    public const uint SpotLightYNegative = 1u << 1;
-
-    /// <summary>
-    /// The bit of <see cref="Flags"/> of a rect light: <c>POINT_LIGHT_FLAGS_RECT_LIGHT_BIT</c>.
-    /// </summary>
-    public const uint RectLight = 1u << 6;
-
-    /// <summary>
     /// A spot light's direction (x, z), spot scale and spot offset; a point light's lower right 2x2 of its cube face
     /// projection; a rect light's rotation, as a quaternion.
     /// </summary>
@@ -78,6 +62,22 @@ public record struct GpuLight
     /// Metres that its light reaches.
     /// </summary>
     public float Range;
+
+    /// <summary>
+    /// The bit of <see cref="Flags"/> of a light that casts shadows: <c>POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT</c>.
+    /// </summary>
+    internal const uint ShadowsEnabled = 1u << 0;
+
+    /// <summary>
+    /// The bit of <see cref="Flags"/> of a spot light that shines down, whose direction has a negative y:
+    /// <c>POINT_LIGHT_FLAGS_SPOT_LIGHT_Y_NEGATIVE</c>.
+    /// </summary>
+    internal const uint SpotLightYNegative = 1u << 1;
+
+    /// <summary>
+    /// The bit of <see cref="Flags"/> of a rect light: <c>POINT_LIGHT_FLAGS_RECT_LIGHT_BIT</c>.
+    /// </summary>
+    internal const uint RectLight = 1u << 6;
 
     /// <summary>
     /// Its position in the world.

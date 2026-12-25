@@ -26,7 +26,7 @@ namespace Magic.DeferredRendering;
 /// dropped and counted, and the log tells the count. A row past the two nearest of its pixel is not drawn. Render
 /// thread, but for the read of the counts.
 /// </remarks>
-internal sealed class Transparency(Assets assets)
+internal sealed class Transparency(Assets assets, ShaderEntry meshVertex)
 {
     // The rows of the pool for each pixel of the view. The pool has a fixed size for the view, as Bevy's linked list of
     // order-independent transparency (bevy_core_pipeline/src/oit/mod.rs, fragments_per_pixel_average):
@@ -47,13 +47,6 @@ internal sealed class Transparency(Assets assets)
 
     // The frames between two reads of the counts.
     private const int ReadFrames = 60;
-
-    private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
-        assets,
-        "Magic/Shading/Mesh",
-        "DrawMeshVertex",
-        ShaderStage.Vertex
-    );
 
     private readonly AssetHandle<Shader> _module = assets.Find<Shader>("DeferredRendering/Transparency.slang");
 
@@ -384,7 +377,7 @@ internal sealed class Transparency(Assets assets)
             Stage = ShaderStage.Pixel,
             TypeArguments = [batch.Material],
         };
-        shaders = new DrawShaders(_meshVertex, pixel)
+        shaders = new DrawShaders(meshVertex, pixel)
         {
             Depth = DepthMode.Test,
             Cull = batch.IsDoubleSided ? CullMode.None : CullMode.Back,
