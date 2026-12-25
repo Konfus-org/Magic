@@ -159,7 +159,7 @@ public float4 EncodeOutputPixel(FullscreenVaryings in) : SV_Target0
     }
 }
 
-// One colour over the window, premultiplied by its opacity, which Rendering writes as one Vector4.
+// One colour over the window, premultiplied by its opacity. The twin of DrawCoverConstants in DrawCoverConstants.cs.
 public struct DrawCoverConstants
 {
     public float4 color;
