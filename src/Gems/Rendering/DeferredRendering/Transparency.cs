@@ -256,6 +256,10 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex)
                 .DrawTriangle(new Rectangle(Point.Empty, view.Size));
         }
 
+        // Told here and not by the read, so that a read that the end of the run stops tells nothing.
+        if (Volatile.Read(ref list.ReadError) is { } error)
+            frame.Fail(RenderFailure.Resource, "The dropped transparency is not counted", error);
+
         if (view.FrameCount % ReadFrames == 0 && !Volatile.Read(ref list.IsReading))
         {
             Volatile.Write(ref list.IsReading, true);
@@ -352,6 +356,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex)
             Result<ReadOnlyMemory<byte>> read = await graph
                 .ReadBackAsync(counters, 0, 12, CancellationToken.None)
                 .ConfigureAwait(false);
+            Volatile.Write(ref list.ReadError, read.Ok ? null : read.Error);
             if (!read.Ok)
                 return;
 
@@ -403,6 +408,10 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex)
         // Whether a read of the counts is not done yet. The render thread sets it and the thread that ends the read
         // clears it, so each of them reads and writes it with Volatile.
         public bool IsReading;
+
+        // Why the last read of the counts failed, or null. The thread that ends the read sets it and the render thread
+        // reads it, so each of them uses Volatile.
+        public string? ReadError;
 
         // The dropped fragments of the last read. Only the task of the read uses it, one at a time.
         public uint DroppedLogged;
