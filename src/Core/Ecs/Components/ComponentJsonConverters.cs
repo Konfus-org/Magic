@@ -1,9 +1,27 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Magic.Files;
 using Magic.Media;
 
 namespace Magic.Ecs.Components;
+
+/// <summary>
+/// Refuses a type whose value is only the number of what a run holds, so that code with no run cannot lose the value.
+/// </summary>
+/// <remarks>
+/// The type names this converter. The <see cref="JsonDialect"/> of a run has the converter that reads and writes it.
+/// </remarks>
+internal sealed class RunOnlyJsonConverter<T> : JsonConverter<T>
+{
+    public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        throw CreateRefusal();
+
+    public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => throw CreateRefusal();
+
+    private static NotSupportedException CreateRefusal() =>
+        new($"A {typeof(T).Name} is read and written only with the {nameof(JsonDialect)} that the run provides.");
+}
 
 /// <summary>
 /// Reads and writes the tags of an entity as JSON: an array of their ids, as a saved world holds them.
@@ -116,21 +134,21 @@ internal sealed class MaterialSlotsJsonConverter : JsonConverter<MaterialSlots>
 /// Reads and writes the material set of a renderer as JSON, as the array of <see cref="MaterialSlotsJsonConverter"/>.
 /// </summary>
 /// <remarks>
-/// The process keeps each set that it reads.
+/// The run keeps each set that it reads.
 /// </remarks>
-internal sealed class MaterialSetJsonConverter : JsonConverter<MaterialSet>
+internal sealed class MaterialSetJsonConverter(MaterialSets sets) : JsonConverter<MaterialSet>
 {
     public override MaterialSet Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         MaterialSlots slots = JsonSerializer.Deserialize<MaterialSlots>(ref reader, options);
 
-        return MaterialSet.Read(slots);
+        return sets.AddFromFile(slots);
     }
 
     public override void Write(Utf8JsonWriter writer, MaterialSet value, JsonSerializerOptions options)
     {
         MaterialSlots slots = default;
-        value.All.AsSpan().CopyTo(slots);
+        sets.Get(value).AsSpan().CopyTo(slots);
         JsonSerializer.Serialize(writer, slots, options);
     }
 }

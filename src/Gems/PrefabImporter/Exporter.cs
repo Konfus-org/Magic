@@ -20,7 +20,7 @@ namespace Magic.PrefabImporter;
 /// brings. A field of a component that holds the default of its type is left out, unless the export asks for the
 /// defaults. A tag that this run has no name for is left out.
 /// </remarks>
-internal sealed class Exporter(Assets assets) : IAssetExporter<Prefab>
+internal sealed class Exporter(Assets assets, JsonDialect json) : IAssetExporter<Prefab>
 {
     public ImmutableArray<string> Extensions { get; } = [".prefab", ".chunk", ".global"];
 
@@ -94,7 +94,7 @@ internal sealed class Exporter(Assets assets) : IAssetExporter<Prefab>
                 continue;
             }
 
-            Result<JsonElement> written = Json.Write(component, component.GetType(), includesDefaults);
+            Result<JsonElement> written = json.Write(component, component.GetType(), includesDefaults);
             if (!written.Ok)
                 return Result.Failure($"{part.Name}'s {component.GetType().Name} was not written: {written.Error}");
 

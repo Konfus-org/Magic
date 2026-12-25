@@ -255,7 +255,7 @@ public sealed class Settings
 
         if (_givenAtLaunch.Remove(property.Key, out string? text))
         {
-            Result<object> given = ValueText.Parse(property.Type, ValueText.Split(text));
+            Result<object> given = ValueText.Parse(Json.Dialect, property.Type, ValueText.Split(text));
             if (given.Ok)
                 property.Load(given.Value);
             else

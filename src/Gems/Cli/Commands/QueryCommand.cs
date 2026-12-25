@@ -33,6 +33,7 @@ internal static class QueryCommand
         Settings settings,
         IFileSystem files,
         World world,
+        JsonDialect json,
         Option<string> output,
         ITerminal terminal
     )
@@ -94,7 +95,7 @@ internal static class QueryCommand
             }
 
             // Else the value at the path on each entity it names, or why there is none.
-            Result<JsonArray> read = EntityPaths.Read(world, what);
+            Result<JsonArray> read = EntityPaths.Read(world, json, what);
             if (!read.Ok)
             {
                 Log.Error($"{what} was not read: {read.Error}");

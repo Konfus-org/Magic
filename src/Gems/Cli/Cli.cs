@@ -42,13 +42,20 @@ internal sealed class Cli : Disposable
 
     private string _runningLine = string.Empty;
 
-    internal Cli(CliCommands added, Settings settings, IFileSystem files, World world, ITerminal terminal)
+    internal Cli(
+        CliCommands added,
+        Settings settings,
+        IFileSystem files,
+        World world,
+        JsonDialect json,
+        ITerminal terminal
+    )
     {
         _added = added;
         _files = files;
         _world = world;
         _terminal = terminal;
-        _query = QueryCommand.Create(settings, files, world, _output, terminal);
+        _query = QueryCommand.Create(settings, files, world, json, _output, terminal);
 
         // The root holds the commands that others go under. A typed line can give an option of the root, as help,
         // without its leading --.

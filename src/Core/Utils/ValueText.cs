@@ -19,7 +19,10 @@ public static class ValueText
     /// Reads <paramref name="words"/> as one <paramref name="type"/>, or as one word for each part of a value that has
     /// several parts; or tells why they are not one.
     /// </summary>
-    public static Result<object> Parse(Type type, ReadOnlySpan<string> words)
+    /// <remarks>
+    /// <paramref name="json"/> is the dialect of the run, which the services give. A value of a component needs it.
+    /// </remarks>
+    public static Result<object> Parse(JsonDialect json, Type type, ReadOnlySpan<string> words)
     {
         if (words.IsEmpty)
             return Result.Failure($"it needs a {type.Name}.");
@@ -30,10 +33,10 @@ public static class ValueText
 
         // A list typed whole as JSON reads as one value; else each word is an element.
         if (contract.Value.Kind == JsonTypeInfoKind.Enumerable && !(words.Length == 1 && IsJson(words[0])))
-            return ParseOne(type, $"[{string.Join(',', words.ToArray().Select(ToJson))}]");
+            return ParseOne(json, type, $"[{string.Join(',', words.ToArray().Select(ToJson))}]");
 
         if (words.Length == 1)
-            return ParseOne(type, words[0]);
+            return ParseOne(json, type, words[0]);
 
         JsonPropertyInfo[] parts = GetParts(contract.Value);
         if (parts.Length != words.Length)
@@ -48,7 +51,7 @@ public static class ValueText
 
         for (int i = 0; i < parts.Length; i++)
         {
-            Result<object> value = ParseOne(parts[i].PropertyType, words[i]);
+            Result<object> value = ParseOne(json, parts[i].PropertyType, words[i]);
             if (!value.Ok)
                 return Result.Failure($"{parts[i].Name}: {value.Error}");
 
@@ -87,14 +90,13 @@ public static class ValueText
     }
 
     // A bare word reads as a JSON string, for text or a choice.
-    private static Result<object> ParseOne(Type type, string text)
+    private static Result<object> ParseOne(JsonDialect json, Type type, string text)
     {
-        string json = ToJson(text);
-        Result<JsonElement> element = Json.Read<JsonElement>(Encoding.UTF8.GetBytes(json));
+        Result<JsonElement> element = json.Read<JsonElement>(Encoding.UTF8.GetBytes(ToJson(text)));
         if (!element.Ok)
             return Result.Failure($"'{text}' is not JSON: {element.Error}");
 
-        Result<object> read = Json.Read(element.Value, type);
+        Result<object> read = json.Read(element.Value, type);
         if (!read.Ok)
             return Result.Failure($"'{text}' is not a {type.Name}: {read.Error}");
 

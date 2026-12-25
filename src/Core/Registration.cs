@@ -1,6 +1,7 @@
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Ecs;
+using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
 using Magic.Graphics;
@@ -70,6 +71,8 @@ internal static class Registration
                 services.Get<EventCoordinator>(),
                 services.Get<App>()
             ))
+            .Provides(static _ => new MaterialSets())
+            .Provides(static services => Json.Dialect.With(new MaterialSetJsonConverter(services.Get<MaterialSets>())))
             // The world is made from the ECS and the save serializer that the gems provide, so a part that takes the
             // world is made after them.
             .Provides(static services => new World(
@@ -77,6 +80,7 @@ internal static class Registration
                 services.Get<EventCoordinator>(),
                 services.Get<Threads>(),
                 services.Get<App>(),
+                services.Get<MaterialSets>(),
                 services.Find<IEcs>(),
                 services.Find<ISaveSerializer>()
             ))

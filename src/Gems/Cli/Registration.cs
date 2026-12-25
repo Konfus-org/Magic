@@ -23,6 +23,7 @@ public static class Registration
                 services.Get<Settings>(),
                 services.Get<IFileSystem>(),
                 services.Get<World>(),
+                services.Get<JsonDialect>(),
                 services.Get<ITerminal>()
             ))
             .Update(static services => services.Get<Cli>().Update)
@@ -36,6 +37,7 @@ public static class Registration
                 services.Get<Settings>(),
                 services.Get<Assets>(),
                 services.Get<World>(),
+                services.Get<JsonDialect>(),
                 services.Get<Threads>(),
                 GetProgress(services)
             ))
@@ -102,10 +104,11 @@ public static class Registration
                     GetProject(services),
                     services.Get<IFileSystem>(),
                     services.Get<Assets>(),
-                    services.Get<World>()
+                    services.Get<World>(),
+                    services.Get<JsonDialect>()
                 )
             )
-            .Command(static _ => ComponentsQuery.Create())
+            .Command(static services => ComponentsQuery.Create(services.Get<JsonDialect>()))
             .Command(static services => AssetQuery.Create(services.Get<Assets>()))
             .Command(static services => SettingsQuery.Create(services.Get<Settings>()))
             .Command(static services => WorldQuery.Create(services.Get<Assets>(), services.Get<World>()));

@@ -1,6 +1,10 @@
 using System.Collections.Immutable;
+using System.Linq;
 using Magic.Ecs;
+using Magic.Ecs.Components;
+using Magic.Files;
 using Magic.Media;
+using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
@@ -10,12 +14,16 @@ namespace Magic.SaveFiles.Tests;
 /// <summary>
 /// The serializer writes a save to bytes and reads it back, and refuses bytes that are not a save.
 /// </summary>
-public sealed class SaveSerializerTests
+public sealed class SaveSerializerTests : IDisposable
 {
+    private readonly TestRun _run = new();
+
+    public void Dispose() => _run.Dispose();
+
     [Fact]
     public void ReadGivesTheDomainsThatWereWritten()
     {
-        SaveSerializer serializer = new();
+        SaveSerializer serializer = new(_run.Get<JsonDialect>());
         SaveData saved = Create([new AssetHandle<Domain>(2), new AssetHandle<Domain>(3)], isPaused: false);
 
         Result<SaveData> read = serializer.Read(serializer.Write(saved).Value);
@@ -28,7 +36,7 @@ public sealed class SaveSerializerTests
     [InlineData(false)]
     public void ReadGivesThePauseThatWasWritten(bool isPaused)
     {
-        SaveSerializer serializer = new();
+        SaveSerializer serializer = new(_run.Get<JsonDialect>());
         SaveData saved = Create([], isPaused);
 
         Result<SaveData> read = serializer.Read(serializer.Write(saved).Value);
@@ -39,7 +47,7 @@ public sealed class SaveSerializerTests
     [Fact]
     public void ReadRefusesBytesThatAreNotASave()
     {
-        SaveSerializer serializer = new();
+        SaveSerializer serializer = new(_run.Get<JsonDialect>());
 
         Result<SaveData> read = serializer.Read("not a save"u8);
 
@@ -49,7 +57,7 @@ public sealed class SaveSerializerTests
     [Fact]
     public void ReadRefusesNoBytes()
     {
-        SaveSerializer serializer = new();
+        SaveSerializer serializer = new(_run.Get<JsonDialect>());
 
         Result<SaveData> read = serializer.Read([]);
 
@@ -59,7 +67,7 @@ public sealed class SaveSerializerTests
     [Fact]
     public void ReadRefusesASaveOfAnotherVersionOfTheFormat()
     {
-        SaveSerializer serializer = new();
+        SaveSerializer serializer = new(_run.Get<JsonDialect>());
         byte[] bytes = serializer.Write(Create([], isPaused: false)).Value ?? [];
         bytes[4]++;
 
@@ -68,16 +76,60 @@ public sealed class SaveSerializerTests
         Assert.False(read.Ok);
     }
 
-    private static SaveData Create(ImmutableArray<AssetHandle<Domain>> domains, bool isPaused) =>
+    [Fact]
+    public void AnotherRunReadsTheMaterialsThatWereWritten()
+    {
+        MaterialInstance stone = new() { Handle = new AssetHandle<Material>(4) };
+        stone.Overrides["tint"] = new MaterialParam { X = 2 };
+        MaterialSet materials = _run.Get<World>().MaterialSets.Add(default, stone);
+        byte[] bytes = Write(new Renderer { Materials = materials });
+        using TestRun next = new();
+
+        Renderer read = ReadOne<Renderer>(next, bytes);
+
+        Assert.Equal([default, stone], next.Get<World>().MaterialSets.Get(read.Materials));
+    }
+
+    // The one component of the one entity of a save, as the run reads it.
+    private static T ReadOne<T>(TestRun run, byte[] bytes)
+        where T : struct, IComponent
+    {
+        Result<SaveData> read = new SaveSerializer(run.Get<JsonDialect>()).Read(bytes);
+
+        return read.Ok
+            ? (T)read.Value.Changes.Made[0].Values.Single()
+            : throw new InvalidOperationException($"The save was not read: {read.Error}");
+    }
+
+    private static SaveData Create(
+        ImmutableArray<AssetHandle<Domain>> domains,
+        bool isPaused,
+        params ImmutableArray<IReadOnlyDictionary<string, IComponent>> made
+    ) =>
         new(
             domains,
             new WorldChanges(
                 new Dictionary<string, EntityChange>(),
                 new Dictionary<string, IReadOnlyDictionary<string, IComponent>>(),
                 [],
-                [],
+                made,
                 isPaused,
                 TimeScale: 1
             )
         );
+
+    // A save of one entity that no domain placed, with this one component.
+    private byte[] Write(IComponent component)
+    {
+        SaveData saved = Create(
+            [],
+            isPaused: false,
+            new Dictionary<string, IComponent> { [component.GetType().Name] = component }
+        );
+        Result<byte[]> written = new SaveSerializer(_run.Get<JsonDialect>()).Write(saved);
+
+        return written.Ok
+            ? written.Value
+            : throw new InvalidOperationException($"The save was not written: {written.Error}");
+    }
 }

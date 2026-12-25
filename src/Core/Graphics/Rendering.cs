@@ -166,7 +166,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         _settings = settings;
         _upscaling = upscaling;
         _outputSettings = output;
-        _instances = new Instances(assets, meshes, materials, failures);
+        _instances = new Instances(assets, world.MaterialSets, meshes, materials, failures);
         _occlusion = new OcclusionBaker(assets);
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
         _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");

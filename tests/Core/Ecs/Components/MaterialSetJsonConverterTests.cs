@@ -13,15 +13,21 @@ namespace Magic.Tests.Ecs.Components;
 /// </summary>
 public sealed class MaterialSetJsonConverterTests
 {
+    private readonly MaterialSets _sets = new();
+
+    private readonly JsonDialect _json;
+
+    public MaterialSetJsonConverterTests() => _json = Json.Dialect.With(new MaterialSetJsonConverter(_sets));
+
     [Fact]
     public void ASetIsReadAsItWasWritten()
     {
         MaterialInstance stone = new() { Handle = new AssetHandle<Material>(40) };
         stone.Overrides["tint"] = new MaterialParam { X = 2 };
-        MaterialSet set = MaterialSet.Of(stone, new MaterialInstance { Handle = new AssetHandle<Material>(41) });
-        JsonElement written = Json.Write(set, typeof(MaterialSet)).Value;
+        MaterialSet set = _sets.Add(stone, new MaterialInstance { Handle = new AssetHandle<Material>(41) });
+        JsonElement written = _json.Write(set, typeof(MaterialSet)).Value;
 
-        Result<object> read = Json.Read(written, typeof(MaterialSet));
+        Result<object> read = _json.Read(written, typeof(MaterialSet));
 
         Assert.Equal(set, read.Value);
     }
@@ -30,9 +36,9 @@ public sealed class MaterialSetJsonConverterTests
     public void ASlotThatSetsNoParamIsWrittenAsItsHandleAlone()
     {
         MaterialInstance stone = new() { Handle = new AssetHandle<Material>(42) };
-        JsonElement handle = Json.Write(stone.Handle, typeof(AssetHandle<Material>)).Value;
+        JsonElement handle = _json.Write(stone.Handle, typeof(AssetHandle<Material>)).Value;
 
-        JsonElement written = Json.Write(MaterialSet.Of(stone), typeof(MaterialSet)).Value;
+        JsonElement written = _json.Write(_sets.Add(stone), typeof(MaterialSet)).Value;
 
         Assert.Equal(handle.GetRawText(), written[0].GetRawText());
     }
@@ -43,7 +49,7 @@ public sealed class MaterialSetJsonConverterTests
         MaterialInstance stone = new() { Handle = new AssetHandle<Material>(43) };
         stone.Overrides["tint"] = new MaterialParam { X = 2 };
 
-        JsonElement written = Json.Write(MaterialSet.Of(stone), typeof(MaterialSet)).Value;
+        JsonElement written = _json.Write(_sets.Add(stone), typeof(MaterialSet)).Value;
 
         Assert.True(written[0].GetProperty("overrides").TryGetProperty("tint", out _));
     }
@@ -51,10 +57,10 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void AReadFailsForMoreSlotsThanTheCapacity()
     {
-        JsonElement handle = Json.Write(new AssetHandle<Material>(44), typeof(AssetHandle<Material>)).Value;
+        JsonElement handle = _json.Write(new AssetHandle<Material>(44), typeof(AssetHandle<Material>)).Value;
         string slots = string.Join(',', Enumerable.Repeat(handle.GetRawText(), MaterialSet.Capacity + 1));
 
-        Result<object> read = Json.Read(JsonElement.Parse($"[{slots}]"), typeof(MaterialSet));
+        Result<object> read = _json.Read(JsonElement.Parse($"[{slots}]"), typeof(MaterialSet));
 
         Assert.False(read.Ok);
     }
@@ -62,8 +68,24 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void AReadFailsForAValueThatIsNotAnArray()
     {
-        Result<object> read = Json.Read(JsonElement.Parse("5"), typeof(MaterialSet));
+        Result<object> read = _json.Read(JsonElement.Parse("5"), typeof(MaterialSet));
 
         Assert.False(read.Ok);
+    }
+
+    [Fact]
+    public void AReadWithNoRunFails()
+    {
+        Result<object> read = Json.Read(JsonElement.Parse("[]"), typeof(MaterialSet));
+
+        Assert.False(read.Ok);
+    }
+
+    [Fact]
+    public void AWriteWithNoRunFails()
+    {
+        Result<JsonElement> written = Json.Write(new Renderer(), typeof(Renderer));
+
+        Assert.False(written.Ok);
     }
 }
