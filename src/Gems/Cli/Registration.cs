@@ -5,15 +5,17 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Graphics;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Projects;
+using Magic.Setting;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
-using GemServices = Magic.Projects.Services;
+using GemServices = Magic.Gem.Services;
 
 namespace Magic.CommandLine;
 

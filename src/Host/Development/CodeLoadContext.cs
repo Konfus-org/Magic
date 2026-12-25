@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using Magic.Debugging;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Gem;
 using Magic.Utils;
 
 namespace Magic.Development;

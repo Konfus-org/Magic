@@ -1,4 +1,4 @@
-using Magic.Projects;
+using Magic.Setting;
 
 namespace Magic.Samples.Code;
 

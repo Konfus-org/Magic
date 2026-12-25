@@ -2,11 +2,12 @@ using Magic.Debugging;
 using Magic.Events;
 using Magic.FileLog;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Graphics.Output;
 using Magic.Input;
 using Magic.Media;
 using Magic.Platform;
-using Magic.Projects;
+using Magic.Setting;
 using Magic.Worlds;
 
 namespace Magic.ErrorReport;

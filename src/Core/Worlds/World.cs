@@ -9,8 +9,8 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
+using Magic.Gem;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 

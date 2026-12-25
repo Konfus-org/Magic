@@ -1,6 +1,6 @@
 using Magic.Debugging;
+using Magic.Gem;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.AssetWatcher;
 

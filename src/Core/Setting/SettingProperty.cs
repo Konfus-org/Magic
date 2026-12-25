@@ -3,7 +3,7 @@ using Magic.Debugging;
 using Magic.Files;
 using Magic.Utils;
 
-namespace Magic.Projects;
+namespace Magic.Setting;
 
 /// <summary>
 /// One property of the settings of a gem that runs, as <see cref="Settings.All"/> lists it.

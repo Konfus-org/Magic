@@ -1,4 +1,4 @@
-using Magic.Projects;
+using Magic.Gem;
 using Samples.ProjectName.Scripts;
 
 namespace Samples.ProjectName;

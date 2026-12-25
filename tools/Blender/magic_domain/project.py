@@ -205,7 +205,7 @@ def file_state(paths, under):
 
 def program_state(program):
     """What an answer of Magic depends on in the build that answers it: the program, and each .dll under its folder,
-    which is where the gems and the project's own code stand (Projects/GemRegistry.cs). A gem that was built again
+    which is where the gems and the project's own code stand (`GemRegistry`). A gem that was built again
     answers another way, and the program's own file does not change with it."""
     folder = os.path.dirname(os.path.abspath(program))
     found = [os.path.abspath(program)]
@@ -216,7 +216,7 @@ def program_state(program):
 
 def settings_state(project_path):
     """What an answer of Magic depends on in the settings of the project: the file that the engine keeps for this
-    user under the project's name, Settings.json (Projects/Settings.cs). A setting saved in a run before this one
+    user under the project's name, Settings.json (`Settings`). A setting saved in a run before this one
     stands there, and a query answers by it."""
     name = json.load(open(project_path, encoding='utf-8-sig')).get('name', '')
     folder = os.path.join(user_folder(), name)

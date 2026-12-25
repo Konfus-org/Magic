@@ -1,5 +1,5 @@
 using Magic.Ecs;
-using Magic.Projects;
+using Magic.Gem;
 using Magic.Threading;
 
 namespace Magic.ArchEcs;

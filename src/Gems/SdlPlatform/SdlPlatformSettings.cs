@@ -1,5 +1,5 @@
 using System.Drawing;
-using Magic.Projects;
+using Magic.Setting;
 
 namespace Magic.SdlPlatform;
 

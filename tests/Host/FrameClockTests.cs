@@ -1,4 +1,4 @@
-using Magic.Projects;
+using Magic.Worlds;
 using Xunit;
 
 namespace Magic.Host.Tests;

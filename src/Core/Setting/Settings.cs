@@ -3,9 +3,11 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Gem;
+using Magic.Projects;
 using Magic.Utils;
 
-namespace Magic.Projects;
+namespace Magic.Setting;
 
 /// <summary>
 /// The settings of the gems: what a developer or a player configures about each gem while the game runs, kept for the

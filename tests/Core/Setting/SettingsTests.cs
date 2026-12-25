@@ -4,12 +4,13 @@ using System.Text.Json.Serialization.Metadata;
 using Magic.Files;
 using Magic.Media.Pipeline;
 using Magic.Projects;
+using Magic.Setting;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
-namespace Magic.Tests.Projects;
+namespace Magic.Tests.Setting;
 
 /// <summary>
 /// The settings of a gem, which are set by key and saved for the project.

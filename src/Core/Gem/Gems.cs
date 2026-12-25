@@ -15,10 +15,11 @@ using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Platform;
 using Magic.Scripting;
+using Magic.Setting;
 using Magic.Utils;
 using Magic.Worlds;
 
-namespace Magic.Projects;
+namespace Magic.Gem;
 
 /// <summary>
 /// The gems of a run: it makes them in their order, runs their hooks each frame, and ends them when it is disposed.

@@ -1,9 +1,9 @@
 using Magic.Debugging;
 using Magic.Ecs;
+using Magic.Gem;
 using Magic.Input;
 using Magic.Media;
 using Magic.Platform;
-using Magic.Projects;
 
 namespace Magic.ImGuiDebugUI;
 

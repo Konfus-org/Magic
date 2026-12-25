@@ -1,8 +1,8 @@
 using Magic.CommandLine;
 using Magic.Debugging;
+using Magic.Gem;
 using Magic.Graphics.Output;
 using Magic.Graphics.Views;
-using Magic.Projects;
 
 namespace Magic.Bridge;
 

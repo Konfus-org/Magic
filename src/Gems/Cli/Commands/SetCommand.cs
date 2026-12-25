@@ -7,7 +7,7 @@ using Magic.Files;
 using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Media.Pipeline;
-using Magic.Projects;
+using Magic.Setting;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;

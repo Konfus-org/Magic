@@ -1,8 +1,8 @@
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Graphics.Shaders;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.SlangShaderCompiler;
 

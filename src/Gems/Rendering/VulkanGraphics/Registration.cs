@@ -1,8 +1,8 @@
 using Magic.Debugging;
+using Magic.Gem;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Platform;
-using Magic.Projects;
 using Magic.Threading;
 
 namespace Magic.VulkanGraphics;

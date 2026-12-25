@@ -1,6 +1,6 @@
 using Magic.Events;
-using Magic.Projects;
 using Magic.Testing;
+using Magic.Worlds;
 using Xunit;
 
 namespace Magic.Cli.Tests.Commands;

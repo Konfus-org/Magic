@@ -1,7 +1,7 @@
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Gem;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Worlds;
 
 namespace Magic.Scripting;

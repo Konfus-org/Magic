@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using Magic.Debugging;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Gem;
 using Magic.Utils;
 
 namespace Magic.Development;

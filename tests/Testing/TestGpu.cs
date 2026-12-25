@@ -1,6 +1,6 @@
 using Magic.Debugging;
 using Magic.Graphics.Steps;
-using Magic.Projects;
+using Magic.Worlds;
 
 namespace Magic.Testing;
 

@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Magic.Ecs.Components;
+using Magic.Gem;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.Testing;
 

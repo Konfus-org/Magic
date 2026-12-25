@@ -2,8 +2,8 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.PrefabImporter;
 

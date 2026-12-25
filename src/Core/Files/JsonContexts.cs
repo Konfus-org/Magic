@@ -1,8 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
-using Magic.Files;
 
-namespace Magic.Projects;
+namespace Magic.Files;
 
 /// <summary>
 /// The JSON contexts of a run, Core's first and then each gem's, from which Core makes the <see cref="JsonDialect"/> of

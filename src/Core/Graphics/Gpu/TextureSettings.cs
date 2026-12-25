@@ -1,5 +1,5 @@
 using Magic.Debugging;
-using Magic.Projects;
+using Magic.Setting;
 
 namespace Magic.Graphics.Gpu;
 

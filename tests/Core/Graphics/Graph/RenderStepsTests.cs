@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
-using Magic.Projects;
+using Magic.Worlds;
 using Xunit;
 using Log = Magic.Debugging.Log;
 using Metrics = Magic.Debugging.Metrics;

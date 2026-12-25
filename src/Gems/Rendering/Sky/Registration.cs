@@ -1,8 +1,8 @@
 using Magic.DeferredRendering;
 using Magic.Ecs;
+using Magic.Gem;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.Sky;
 

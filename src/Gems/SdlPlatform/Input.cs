@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Input;
-using Magic.Projects;
 using Magic.SdlBindings;
 using Magic.Utils;
 using Magic.Worlds;

@@ -1,8 +1,8 @@
-using Magic.Projects;
+using Magic.Gem;
 using Magic.Utils;
 using Xunit;
 
-namespace Magic.Tests.Projects;
+namespace Magic.Tests.Gem;
 
 /// <summary>
 /// What the gems of a run declare by name, such as a component or a script class.

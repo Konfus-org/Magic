@@ -1,6 +1,7 @@
 using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Projects;
 using Magic.Worlds;
 

@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Setting;
 using Magic.Utils;
 
 namespace Magic.CommandLine;

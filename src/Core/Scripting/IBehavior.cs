@@ -1,5 +1,4 @@
 using Magic.Ecs;
-using Magic.Projects;
 using Magic.Worlds;
 
 namespace Magic.Scripting;

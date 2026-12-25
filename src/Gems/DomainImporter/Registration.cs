@@ -1,6 +1,6 @@
 using Magic.Files;
+using Magic.Gem;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.DomainImporter;
 

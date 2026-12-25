@@ -1,4 +1,4 @@
-namespace Magic.Projects;
+namespace Magic.Gem;
 
 /// <summary>
 /// What Core and the gems provide, by type, for a gem's parts to take (<see cref="GemDescription.Provides{T}"/>).
