@@ -241,25 +241,14 @@ public sealed class AssetIndexTests
     }
 
     [Fact]
-    public void ReadSidecarLeavesTheIdOutOfTheImportSettings()
+    public void ReadSidecarKeepsOnlyTheImportSettings()
     {
         MemoryFileSystem files = new();
         files.Write("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
 
-        Assert.False(read.Value?.Settings.TryGetProperty("id", out _));
-    }
-
-    [Fact]
-    public void ReadSidecarLeavesTheTypeOutOfTheImportSettings()
-    {
-        MemoryFileSystem files = new();
-        files.Write("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
-
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
-
-        Assert.False(read.Value?.Settings.TryGetProperty("type", out _));
+        Assert.Equal(1, read.Value?.Settings.GetPropertyCount());
     }
 
     [Fact]
