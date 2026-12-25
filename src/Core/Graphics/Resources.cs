@@ -1,8 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
-using Magic.CommandLine;
-using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
@@ -23,7 +21,7 @@ namespace Magic.Graphics;
 /// <see cref="IGraphicsApi"/> of the GPU provider, and keeps what each one got.
 /// Call members on the render thread, unless a member says otherwise.
 /// </remarks>
-internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph graph, Log log)
+internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph graph)
 {
     /// <summary>
     /// The seconds that a copy of an asset on the GPU, such as a model, a texture or a material's row, can go unasked
@@ -105,12 +103,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// <inheritdoc cref="IGraphicsApi.WindowTarget"/>
     public GpuTexture WindowTarget => api.WindowTarget;
 
-    /// <summary>
-    /// Whether the last frame left passes out because a shader or a pipeline of them was built for the first time.
-    /// </summary>
-    /// <remarks>
-    /// Such a frame does not show the world as it is. Any thread.
-    /// </remarks>
+    /// <inheritdoc cref="RenderGraph.IsBuildingShaders"/>
     internal bool IsBuildingShaders => Volatile.Read(ref _isBuildingShaders);
 
     /// <summary>
@@ -340,33 +333,6 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     }
 
     /// <summary>
-    /// <c>query resources</c>, which prints what <see cref="Describe"/> gives.
-    /// </summary>
-    /// <remarks>
-    /// It reads the resources on the render thread, which alone changes them, and continues on the game thread, as the
-    /// CLI expects. When the run ends, these threads stop and do not run what waits for them, so the query ends with
-    /// an error at the end of <paramref name="lifetime"/>, the token of the run.
-    /// </remarks>
-    internal CliQuery CreateQuery(CancellationToken lifetime) =>
-        new(
-            "resources",
-            "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history",
-            async (_, _) =>
-            {
-                try
-                {
-                    return await DescribeAsync().WaitAsync(lifetime).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
-                {
-                    log.Error("query resources has no answer: the run ended first.");
-
-                    return null;
-                }
-            }
-        );
-
-    /// <summary>
     /// Builds again each shader that is built from the asset with <paramref name="id"/>, as its file changed.
     /// </summary>
     /// <remarks>
@@ -540,12 +506,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         return true;
     }
 
-    /// <summary>
-    /// Flushes, and asks the next frame of the world to unload each asset that the last frame did not ask for.
-    /// </summary>
-    /// <remarks>
-    /// Any thread.
-    /// </remarks>
+    /// <inheritdoc cref="RenderGraph.Unload"/>
     internal void Unload()
     {
         Flush();
@@ -559,6 +520,16 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// Render thread.
     /// </remarks>
     internal bool TakeUnloadAsk() => Interlocked.Exchange(ref _isUnloadAsked, false);
+
+    /// <inheritdoc cref="RenderGraph.DescribeResourcesAsync"/>
+    internal async Task<JsonObject> DescribeAsync()
+    {
+        await threads.Enter(EngineThread.Render);
+        JsonObject answer = Describe();
+        await threads.Enter(EngineThread.Game);
+
+        return answer;
+    }
 
     /// <summary>
     /// Forgets what the passes of the frames before drew, so that each step starts again: each ask for a previous
@@ -639,16 +610,6 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
 
     // Whether what a step kept in the frame goes on in this frame: the frame is the one before, with no flush since.
     internal bool IsFrameBefore(ulong frame) => frame + 1 == Frame && frame >= _flushFrame;
-
-    // Runs Describe on the render thread, and ends on the game thread.
-    private async Task<JsonObject?> DescribeAsync()
-    {
-        await threads.Enter(EngineThread.Render);
-        JsonObject answer = Describe();
-        await threads.Enter(EngineThread.Game);
-
-        return answer;
-    }
 
     // What Core keeps on the GPU, as query resources prints it: the count of the named textures, buffers and samplers,
     // the uploads of the last frame, for each resource that got an upload, the bytes of all of them, the bytes in the

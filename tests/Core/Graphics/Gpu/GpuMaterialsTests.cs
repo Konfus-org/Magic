@@ -201,7 +201,7 @@ public sealed class GpuMaterialsTests
     {
         Log log = run.Get<Log>();
         RenderGraph graph = new(new RenderState(log), log);
-        Resources resources = new(api, run.Get<Threads>(), graph, log);
+        Resources resources = new(api, run.Get<Threads>(), graph);
         Assets assets = run.Get<Assets>();
 
         return new GpuMaterials(

@@ -11,7 +11,7 @@ namespace Magic.Graphics;
 /// The game thread publishes a frame and waits until the render thread took it, so the game thread is never more than
 /// a frame ahead. The render thread never waits for the game thread.
 /// </remarks>
-internal sealed class FrameHandoff : Disposable
+public sealed class FrameHandoff : Disposable
 {
     private readonly Threads _threads;
 
@@ -23,55 +23,11 @@ internal sealed class FrameHandoff : Disposable
 
     private uint _drawnFrame;
 
-    public FrameHandoff(Threads threads)
+    internal FrameHandoff(Threads threads)
     {
         _threads = threads;
         _taken = Track(new AutoResetEvent(initialState: false));
     }
-
-    /// <summary>
-    /// Tells that the hooks before Render of <paramref name="frame"/> ran.
-    /// </summary>
-    /// <remarks>
-    /// Game thread.
-    /// </remarks>
-    public void Publish(uint frame) => Volatile.Write(ref _publishedFrame, frame);
-
-    /// <summary>
-    /// Waits until a render frame starts with <paramref name="frame"/>.
-    /// </summary>
-    /// <remarks>
-    /// Game thread. The wait ends when a render frame starts with the frame, not when one ends: the game thread then
-    /// has the whole render frame for its next frame. A wait for the end of a render frame publishes the next frame
-    /// after the render thread took the old one again, so each frame draws two times.
-    /// </remarks>
-    public void WaitUntilTaken(uint frame)
-    {
-        while (Volatile.Read(ref _takenFrame) < frame)
-        {
-            _taken.WaitOne();
-        }
-    }
-
-    /// <summary>
-    /// Takes the newest published frame for the render frame that starts.
-    /// </summary>
-    /// <remarks>
-    /// Render thread.
-    /// </remarks>
-    public void Take()
-    {
-        Volatile.Write(ref _takenFrame, Volatile.Read(ref _publishedFrame));
-        _taken.Set();
-    }
-
-    /// <summary>
-    /// Tells that the frame that was taken is drawn.
-    /// </summary>
-    /// <remarks>
-    /// Render thread.
-    /// </remarks>
-    public void MarkDrawn() => Volatile.Write(ref _drawnFrame, Volatile.Read(ref _takenFrame));
 
     /// <summary>
     /// Waits until a frame that the game thread publishes from now on is drawn, so the picture shows the world as it is
@@ -89,4 +45,48 @@ internal sealed class FrameHandoff : Disposable
             await _threads.EnterNext(EngineThread.Game);
         }
     }
+
+    /// <summary>
+    /// Tells that the hooks before Render of <paramref name="frame"/> ran.
+    /// </summary>
+    /// <remarks>
+    /// Game thread.
+    /// </remarks>
+    internal void Publish(uint frame) => Volatile.Write(ref _publishedFrame, frame);
+
+    /// <summary>
+    /// Waits until a render frame starts with <paramref name="frame"/>.
+    /// </summary>
+    /// <remarks>
+    /// Game thread. The wait ends when a render frame starts with the frame, not when one ends: the game thread then
+    /// has the whole render frame for its next frame. A wait for the end of a render frame publishes the next frame
+    /// after the render thread took the old one again, so each frame draws two times.
+    /// </remarks>
+    internal void WaitUntilTaken(uint frame)
+    {
+        while (Volatile.Read(ref _takenFrame) < frame)
+        {
+            _taken.WaitOne();
+        }
+    }
+
+    /// <summary>
+    /// Takes the newest published frame for the render frame that starts.
+    /// </summary>
+    /// <remarks>
+    /// Render thread.
+    /// </remarks>
+    internal void Take()
+    {
+        Volatile.Write(ref _takenFrame, Volatile.Read(ref _publishedFrame));
+        _taken.Set();
+    }
+
+    /// <summary>
+    /// Tells that the frame that was taken is drawn.
+    /// </summary>
+    /// <remarks>
+    /// Render thread.
+    /// </remarks>
+    internal void MarkDrawn() => Volatile.Write(ref _drawnFrame, Volatile.Read(ref _takenFrame));
 }

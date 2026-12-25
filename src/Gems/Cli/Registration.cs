@@ -5,6 +5,8 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
+using Magic.Graphics;
+using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Projects;
@@ -123,6 +125,8 @@ public static class Registration
                     services.Get<World>(),
                     services.Get<Threads>(),
                     services.Get<TimeProvider>(),
+                    services.Get<RenderGraph>(),
+                    services.Get<FrameHandoff>(),
                     services.Get<Log>()
                 )
             )
@@ -134,6 +138,9 @@ public static class Registration
                     GetProgress(services),
                     services.Get<Log>()
                 )
+            )
+            .Command(static services =>
+                FlushCommand.Create(services.Get<RenderGraph>(), services.Get<World>(), services.Get<FrameHandoff>())
             )
             .Command(static services => CreateExit(services.Get<App>(), services.Get<Log>()))
             .Command(static services => CreateRestart(services.Get<App>(), services.Get<Log>()))
@@ -158,7 +165,11 @@ public static class Registration
             )
             .Command(static services => AssetQuery.Create(services.Get<Assets>(), services.Get<Log>()))
             .Command(static services => SettingsQuery.Create(services.Get<Settings>(), services.Get<JsonDialect>()))
-            .Command(static services => WorldQuery.Create(services.Get<Assets>(), services.Get<World>()));
+            .Command(static services => WorldQuery.Create(services.Get<Assets>(), services.Get<World>()))
+            .Command(static services => StatsQuery.Create(services.Get<MetricsLog>(), services.Get<Log>()))
+            .Command(static services =>
+                ResourcesQuery.Create(services.Get<RenderGraph>(), services.Get<Log>(), services.Get<App>().Lifetime)
+            );
 
     // save settings: saves the settings that differ from their defaults for this user and project, which opens with
     // them from then on. It is a subcommand of save, which a gem can give an argument for the saves of the game.

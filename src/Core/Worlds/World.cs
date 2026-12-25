@@ -488,6 +488,20 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         _read.Values.SelectMany(GetPlaced).ToDictionary(static placed => placed.Owner, static placed => placed.Part);
 
     /// <summary>
+    /// Frees the script values that no entity holds.
+    /// </summary>
+    /// <remarks>
+    /// Call it from any thread. It waits for a load or a save that runs, because no entity holds yet what a load
+    /// brings.
+    /// </remarks>
+    public async Task FlushAsync(CancellationToken cancel)
+    {
+        using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
+        await _threads.Enter(EngineThread.Game);
+        FreeKeptScriptState();
+    }
+
+    /// <summary>
     /// Copies the world on the game thread, then compares it and writes the save on a worker.
     /// </summary>
     /// <remarks>
@@ -588,20 +602,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     {
         Started = StartAsync(restorePoint, progress, cancel);
         Started.FireAndForget(_log);
-    }
-
-    /// <summary>
-    /// Frees the script values that no entity holds.
-    /// </summary>
-    /// <remarks>
-    /// Call it from any thread. It waits for a load or a save that runs, because no entity holds yet what a load
-    /// brings.
-    /// </remarks>
-    internal async Task FlushAsync(CancellationToken cancel)
-    {
-        using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
-        await _threads.Enter(EngineThread.Game);
-        FreeKeptScriptState();
     }
 
     // The entities that the files of the domains place, by their keys.
