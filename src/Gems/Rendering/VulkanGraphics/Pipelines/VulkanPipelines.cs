@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Magic.Debugging;
 using Magic.Graphics.Api;
@@ -13,7 +14,7 @@ namespace Magic.VulkanGraphics.Pipelines;
 /// Builds, holds and frees the pipelines.
 /// </summary>
 /// <remarks>
-/// A draw pipeline builds on a worker, so the set of held pipelines is under a lock.
+/// A draw pipeline builds on a worker, which adds it to the held pipelines while the render thread uses them.
 ///
 /// Each pipeline has the heap's one layout. A graphics pipeline takes no vertex layout, because the vertex entry
 /// reads the vertices from the heap. Viewport and scissor are commands. The pipelines build with no pipeline cache of
@@ -27,21 +28,13 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
         "One pipeline's build, tagged with its kind: compute or graphics."
     );
 
-    private readonly HashSet<VulkanPipeline> _held = [];
+    // The pipelines that are held, as the keys: .NET has no concurrent set.
+    private readonly ConcurrentDictionary<VulkanPipeline, byte> _held = [];
 
     /// <summary>
     /// How many pipelines it holds.
     /// </summary>
-    public int Count
-    {
-        get
-        {
-            lock (_held)
-            {
-                return _held.Count;
-            }
-        }
-    }
+    public int Count => _held.Count;
 
     /// <summary>
     /// Builds the pipeline of the compute entry <paramref name="compute"/>, named <paramref name="name"/> for the
@@ -194,13 +187,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     /// <summary>
     /// Takes a pipeline out, to free after the frames in flight are done with it.
     /// </summary>
-    public void Remove(VulkanPipeline pipeline)
-    {
-        lock (_held)
-        {
-            _held.Remove(pipeline);
-        }
-    }
+    public void Remove(VulkanPipeline pipeline) => _held.TryRemove(pipeline, out _);
 
     /// <summary>
     /// Frees a removed pipeline that no frame uses.
@@ -215,7 +202,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     /// </remarks>
     public void FreeAll()
     {
-        foreach (VulkanPipeline pipeline in _held)
+        foreach ((VulkanPipeline pipeline, _) in _held)
         {
             device.Api.vkDestroyPipeline(pipeline.Pipeline);
         }
@@ -224,10 +211,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     private VulkanPipeline Add(VkPipeline pipeline, VkPipelineBindPoint bindPoint)
     {
         VulkanPipeline made = new() { Pipeline = pipeline, BindPoint = bindPoint };
-        lock (_held)
-        {
-            _held.Add(made);
-        }
+        _held.TryAdd(made, 0);
 
         return made;
     }
