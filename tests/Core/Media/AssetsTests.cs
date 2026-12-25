@@ -523,7 +523,7 @@ public sealed class AssetsTests
             // A new project ends the run that was. The next run starts here, as the host starts it.
             _app.Start();
             files.CreateDirectory(Folder);
-            Assets = new Assets(files, new BuildCache(files, _app), Events, _app);
+            Assets = new Assets(files, JsonDialect.CreateCore(), new BuildCache(files, _app), Events, _app);
             Track(Assets);
             Track(
                 Assets.RegisterTypes(

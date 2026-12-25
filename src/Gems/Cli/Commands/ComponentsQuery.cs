@@ -44,7 +44,7 @@ internal static class ComponentsQuery
         foreach (Type type in types)
         {
             // What each field holds before anything sets one: a new instance, written with every value.
-            Result<JsonTypeInfo> contract = Json.FindContract(type);
+            Result<JsonTypeInfo> contract = json.FindContract(type);
             Result<JsonNode?> written = contract switch
             {
                 { Ok: false } => Result.Failure(contract.Error),

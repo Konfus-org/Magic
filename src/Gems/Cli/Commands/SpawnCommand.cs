@@ -28,7 +28,7 @@ internal static class SpawnCommand
     /// <summary>
     /// <c>spawn</c>, which runs <see cref="SpawnAsync"/>.
     /// </summary>
-    public static Command Create(World world, Assets assets, ITerminal terminal)
+    public static Command Create(World world, Assets assets, JsonDialect json, ITerminal terminal)
     {
         Argument<string> name = new("prefab") { Description = "The prefab's path or name" };
         Argument<string[]> where = new("at")
@@ -44,13 +44,20 @@ internal static class SpawnCommand
         };
         command.SetAction(
             (parsed, cancel) =>
-                SpawnAsync(world, assets, terminal, parsed.GetRequiredValue(name), parsed.GetRequiredValue(where))
+                SpawnAsync(world, assets, json, terminal, parsed.GetRequiredValue(name), parsed.GetRequiredValue(where))
         );
 
         return command;
     }
 
-    private static async Task SpawnAsync(World world, Assets assets, ITerminal terminal, string name, string[] where)
+    private static async Task SpawnAsync(
+        World world,
+        Assets assets,
+        JsonDialect json,
+        ITerminal terminal,
+        string name,
+        string[] where
+    )
     {
         AssetHandle<Prefab> found = CommandLookups.FindAsset<Prefab>(assets, name);
         if (found == AssetHandle<Prefab>.None)
@@ -89,6 +96,6 @@ internal static class SpawnCommand
         {
             ["entities"] = new JsonArray([.. spawned.Value.Select(entity => JsonValue.Create(entity.Id))]),
         };
-        terminal.WriteResult(made.ToJsonString(Json.Options));
+        terminal.WriteResult(made.ToJsonString(json.Options));
     }
 }

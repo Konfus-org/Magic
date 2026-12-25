@@ -67,6 +67,7 @@ internal static class Registration
             .Provides(static services => new BuildCache(services.Get<IFileSystem>(), services.Get<App>()))
             .Provides(static services => new Assets(
                 services.Get<IFileSystem>(),
+                services.Get<JsonDialect>(),
                 services.Get<BuildCache>(),
                 services.Get<EventCoordinator>(),
                 services.Get<App>()
@@ -123,17 +124,17 @@ internal static class Registration
             .Component(Contracts.Default.Volume)
             .Asset<Audio>()
             .Asset<Curve>()
-            .Provides(static _ => new JsonAssetFile<Curve>(".curve"))
+            .Provides(static services => new JsonAssetFile<Curve>(services.Get<JsonDialect>(), ".curve"))
             .Asset<Domain>()
             .Asset<Font>()
             .Asset<Icon>()
-            .Provides(static _ => new JsonAssetFile<Icon>(".icon"))
+            .Provides(static services => new JsonAssetFile<Icon>(services.Get<JsonDialect>(), ".icon"))
             .Asset<Material>()
-            .Provides(static _ => new JsonAssetFile<Material>(".mat"))
+            .Provides(static services => new JsonAssetFile<Material>(services.Get<JsonDialect>(), ".mat"))
             .Asset<Model>()
             .Asset<Prefab>()
             .Asset<RenderTexture>()
-            .Provides(static _ => new JsonAssetFile<RenderTexture>(".rtex"))
+            .Provides(static services => new JsonAssetFile<RenderTexture>(services.Get<JsonDialect>(), ".rtex"))
             .Asset<Script>()
             .Asset<Shader>()
             .Provides(static _ => new ShaderFile())

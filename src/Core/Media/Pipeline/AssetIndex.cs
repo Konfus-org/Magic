@@ -249,13 +249,19 @@ internal sealed record AssetIndex
     /// The asset the sidecar at <paramref name="sidecar"/> makes <paramref name="file"/>, at <paramref name="path"/>:
     /// its id, its type's name, and the rest of it, the import settings its importer reads.
     /// </summary>
-    internal static Result<IndexedFile> ReadSidecar(IFileSystem files, string sidecar, string path, string file)
+    internal static Result<IndexedFile> ReadSidecar(
+        IFileSystem files,
+        JsonDialect json,
+        string sidecar,
+        string path,
+        string file
+    )
     {
         Result<byte[]> bytes = files.ReadBytes(sidecar);
         if (!bytes.Ok)
             return Result.Failure(bytes.Error);
 
-        Result<Dictionary<string, JsonElement>> read = Json.Read<Dictionary<string, JsonElement>>(bytes.Value);
+        Result<Dictionary<string, JsonElement>> read = json.Read<Dictionary<string, JsonElement>>(bytes.Value);
         if (!read.Ok)
             return Result.Failure(read.Error);
 
@@ -281,14 +287,14 @@ internal sealed record AssetIndex
         ImmutableArray<string> tags = [];
         if (read.Value.Remove("tags", out JsonElement tagged))
         {
-            Result<object> listed = Json.Read(tagged, typeof(ImmutableArray<string>));
+            Result<object> listed = json.Read(tagged, typeof(ImmutableArray<string>));
             if (listed is not { Ok: true, Value: ImmutableArray<string> names })
                 return Result.Failure($"its \"tags\" are not a list of names: {listed.Error}");
 
             tags = names;
         }
 
-        Result<JsonElement> settings = Json.Write(read.Value, typeof(Dictionary<string, JsonElement>));
+        Result<JsonElement> settings = json.Write(read.Value, typeof(Dictionary<string, JsonElement>));
 
         return settings.Ok
             ? Result.Success(new IndexedFile(value, typeName, path, file, settings.Value) { Tags = tags })

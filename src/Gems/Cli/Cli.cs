@@ -27,6 +27,8 @@ internal sealed class Cli : Disposable
     private readonly IFileSystem _files;
 
     // Where a command's result and progress go.
+    private readonly JsonDialect _json;
+
     private readonly ITerminal _terminal;
 
     private readonly RootCommand _root;
@@ -53,6 +55,7 @@ internal sealed class Cli : Disposable
     {
         _added = added;
         _files = files;
+        _json = json;
         _world = world;
         _terminal = terminal;
         _query = QueryCommand.Create(settings, files, world, json, _output, terminal);
@@ -226,7 +229,7 @@ internal sealed class Cli : Disposable
             {
                 JsonObject? answer = await query.Answer(parsed, cancel).ConfigureAwait(false);
                 if (answer is not null)
-                    CommandLookups.Print(_terminal, _files, parsed.GetValue(_output), answer, what);
+                    CommandLookups.Print(_terminal, _files, _json, parsed.GetValue(_output), answer, what);
             }
         );
         Place(_query, query);

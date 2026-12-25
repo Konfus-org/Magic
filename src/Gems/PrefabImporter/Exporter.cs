@@ -40,7 +40,7 @@ internal sealed class Exporter(Assets assets, JsonDialect json) : IAssetExporter
             if (!entity.Ok)
                 return Result.Failure(entity.Error);
 
-            file.Append(i == 0 ? "\n        " : ",\n        ").Append(entity.Value.ToJsonString(Json.Options));
+            file.Append(i == 0 ? "\n        " : ",\n        ").Append(entity.Value.ToJsonString(json.Options));
         }
 
         file.Append("\n    ]\n}\n");

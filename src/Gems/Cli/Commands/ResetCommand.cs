@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Linq;
 using Magic.Debugging;
+using Magic.Files;
 using Magic.Projects;
 using Magic.Utils;
 
@@ -19,25 +20,25 @@ internal static class ResetCommand
     /// <summary>
     /// <c>reset</c>, which runs <see cref="Reset"/>.
     /// </summary>
-    public static Command Create(Settings settings)
+    public static Command Create(Settings settings, JsonDialect json)
     {
         Argument<string> named = new("category-or-key")
         {
             Description = "A setting's key, as Rendering.Output.Palette, or a category, as Rendering.Output",
         };
         Command command = new("reset", "Puts a setting, or each setting of a category, back at its default") { named };
-        command.SetAction(parsed => Reset(settings, parsed.GetRequiredValue(named)));
+        command.SetAction(parsed => Reset(settings, json, parsed.GetRequiredValue(named)));
 
         return command;
     }
 
-    private static void Reset(Settings settings, string named)
+    private static void Reset(Settings settings, JsonDialect json, string named)
     {
         if (settings.Find(named) is { } one)
         {
             Result reset = one.Reset();
             if (reset.Ok)
-                Log.Info($"Reset {one.Key} to {ValueText.Format(one.Value ?? "null")}.");
+                Log.Info($"Reset {one.Key} to {ValueText.Format(json, one.Value ?? "null")}.");
             else
                 Log.Error($"{one.Key} was not reset: {reset.Error}");
 

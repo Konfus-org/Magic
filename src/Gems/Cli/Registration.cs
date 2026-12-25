@@ -56,6 +56,7 @@ public static class Registration
                 AssetCommand.Create(
                     services.Get<App>(),
                     services.Get<IFileSystem>(),
+                    services.Get<JsonDialect>(),
                     services.Get<Assets>(),
                     services.Get<Threads>(),
                     services.Get<ITerminal>(),
@@ -72,6 +73,7 @@ public static class Registration
                     services.Get<App>(),
                     GetProject(services),
                     services.Get<IFileSystem>(),
+                    services.Get<JsonDialect>(),
                     services.Get<Assets>(),
                     services.Get<ITerminal>(),
                     GetProgress(services)
@@ -81,9 +83,14 @@ public static class Registration
                 ExportCommand.Create(services.Get<App>(), services.Get<Assets>(), GetProgress(services))
             )
             .Command(static services => services.Get<SetCommand>().Create())
-            .Command(static services => ResetCommand.Create(services.Get<Settings>()))
+            .Command(static services => ResetCommand.Create(services.Get<Settings>(), services.Get<JsonDialect>()))
             .Command(static services =>
-                SpawnCommand.Create(services.Get<World>(), services.Get<Assets>(), services.Get<ITerminal>())
+                SpawnCommand.Create(
+                    services.Get<World>(),
+                    services.Get<Assets>(),
+                    services.Get<JsonDialect>(),
+                    services.Get<ITerminal>()
+                )
             )
             .Command(static services =>
                 WaitCommand.Create(services.Get<World>(), services.Get<Threads>(), services.Get<TimeProvider>())
@@ -110,7 +117,7 @@ public static class Registration
             )
             .Command(static services => ComponentsQuery.Create(services.Get<JsonDialect>()))
             .Command(static services => AssetQuery.Create(services.Get<Assets>()))
-            .Command(static services => SettingsQuery.Create(services.Get<Settings>()))
+            .Command(static services => SettingsQuery.Create(services.Get<Settings>(), services.Get<JsonDialect>()))
             .Command(static services => WorldQuery.Create(services.Get<Assets>(), services.Get<World>()));
 
     // save settings: saves the settings that differ from their defaults for this user and project, which opens with

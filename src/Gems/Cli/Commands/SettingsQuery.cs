@@ -18,7 +18,7 @@ internal static class SettingsQuery
     /// <summary>
     /// <c>query settings</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    public static CliQuery Create(Settings settings)
+    public static CliQuery Create(Settings settings, JsonDialect json)
     {
         Argument<string?> named = new("category-or-key")
         {
@@ -29,14 +29,14 @@ internal static class SettingsQuery
         return new CliQuery(
             "settings",
             "Prints the settings, a category's or one, each with its value",
-            parsed => Describe(settings, parsed.GetValue(named))
+            parsed => Describe(settings, json, parsed.GetValue(named))
         )
         {
             named,
         };
     }
 
-    public static JsonObject Describe(Settings settings, string? named)
+    public static JsonObject Describe(Settings settings, JsonDialect json, string? named)
     {
         JsonArray rows = [];
         foreach (SettingProperty property in settings.All)
@@ -54,7 +54,9 @@ internal static class SettingsQuery
                 new JsonObject
                 {
                     ["key"] = property.Key,
-                    ["value"] = Json.WriteNode(property.Value, property.Type) is { Ok: true } json ? json.Value : null,
+                    ["value"] = json.WriteNode(property.Value, property.Type) is { Ok: true } value
+                        ? value.Value
+                        : null,
                     ["requiresRestart"] = property.RequiresRestart,
                     ["isReadOnly"] = property.IsReadOnly,
                     ["isSaved"] = property.IsSaved,
