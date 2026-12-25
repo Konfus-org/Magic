@@ -3,9 +3,9 @@
 The rules for C# and build files in Magic. [Shader Standards](SHADER_STANDARDS.md) has the rules for Slang.
 `.editorconfig` and the `BannedSymbols` files enforce the rules that a tool can check. `BannedSymbols.Reflection.txt`
 holds Core, the gems and project code to no reflection. The host's development loader is the one exception.
-The tests use no reflection too ([Tests](TESTS.md#what-a-test-covers)). A value that the build knows, such as a folder or a version tag, comes as a constant in `BuildInfo`
-(`MagicBuildInfo` items), not from an assembly's attributes. This page has the other rules. New
-code follows these rules. Old code changes to follow them when you change it.
+The tests use no reflection too ([Tests](TESTS.md#what-a-test-covers)). A value that the build knows, such as a folder
+or a version tag, comes as a constant in `BuildInfo` (`MagicBuildInfo` items), not from an assembly's attributes. This
+page has the other rules. New code follows these rules. Old code changes to follow them when you change it.
 
 Each warning fails the build. The exceptions are the warnings of unused code and of unreachable code, which stay
 warnings (`Directory.Build.props`).
@@ -67,8 +67,9 @@ things:
   nothing gives a static method to a hook, and has no part.
 - Name a part for its interface: `Renderer`, `Ecs`, `Window`, `Input`, `Clipboard`, `Platform`, `GraphicsApi`,
   `ShaderCompiler`, `DebugUI`, `Importer`, `Exporter`. A part is `internal`: only its gem makes it. Its constructor
-  takes everything that the part depends on: Core's services and other parts. Provide a part as its class, and also as an interface when
-  Core or another gem uses it through one. Parts that share native state take one shared part from the services.
+  takes everything that the part depends on: Core's services and other parts. Provide a part as its class, and also as
+  an interface when Core or another gem uses it through one. Parts that share native state take one shared part from
+  the services.
 - The hooks `Update`, `FixedUpdate` and `LateUpdate` run in that order on the game thread. The hooks of one kind run
   over the gems in the order that the project lists them, and in a gem in the order of its calls. The render steps
   run on the render thread, each after the steps that make its inputs.
@@ -86,7 +87,8 @@ things:
 - Gems pass what they draw to one another as the data of these steps. They never pass it through a gem in a
   constructor.
 - A step that runs one time for each view keeps what it holds for a view by the view of its frame.
-- A `LateUpdate` hook of `Renderer` publishes what `Render` draws, as data. `Renderer` owns the hand-off. The newest value goes through a `Mailbox<T>`, and what must not be lost goes through a `Channel<T>`.
+- A `LateUpdate` hook of `Renderer` publishes what `Render` draws, as data. `Renderer` owns the hand-off. The newest
+  value goes through a `Mailbox<T>`, and what must not be lost goes through a `Channel<T>`.
 - `Render` reads the gem's settings directly. Core writes them one member at a time, so a frame can see one old
   member and one new member.
 - A gem implements the hooks that it needs. If a gem throws in `Update`, `FixedUpdate` or `LateUpdate`, Core logs it,
