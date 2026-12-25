@@ -104,7 +104,7 @@ public OcclusionVaryings BakeOcclusionVertex(uint vertex_index : SV_VulkanVertex
 
     OcclusionVaryings out;
     // Magic's clip space has y up, and the atlas's rows go down.
-    out.position = float4(atlas_uv.x * 2.0 - 1.0, 1.0 - atlas_uv.y * 2.0, view_point.z, 1.0);
+    out.position = float4(uv_to_ndc(atlas_uv), view_point.z, 1.0);
     out.local_position = vertex.position;
     out.local_normal = vertex.normal;
     out.local_tangent = vertex.tangent;
@@ -162,7 +162,8 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
     float radius = max(length(mesh.aabb_half_extents), 1e-6);
     float bias = SHADOW_BIAS_TEXELS * 2.0 * radius / float(constants.view_texels);
     float3 from_center = vertex.position - mesh.aabb_center;
-    float3 normal = normalize(vertex.normal);
+    // A vertex with no normal takes the way up, as EvaluateMaterialSurface does.
+    float3 normal = NormalizeSafe(vertex.normal, float3(0.0, 1.0, 0.0));
     // BNAO's normal offset: the point moves out along its normal.
     float3 offset = from_center + normal * bias;
 

@@ -7,6 +7,7 @@
 // Changes from the source: the fields of the features that Magic's materials do not have are left out. The alpha mode,
 // the cutoff and the transmission come from the material asset, in the row before the material's struct.
 module "Magic/Surface/MaterialSurface";
+import Magic.Core.Math;
 import Magic.Material.IMaterial;
 import Magic.Shading.Mesh;
 import Magic.Surface.Surface;
@@ -128,8 +129,10 @@ public MaterialSurface EvaluateMaterialSurface<TMaterial : IMaterial>(
     bool is_logically_front = is_front == ((instance.flags & MESH_FLAGS_SIGN_DETERMINANT_MODEL_3X3_BIT) != 0u);
     SurfaceInputs inputs;
     inputs.position = in.world_position - view.world_position;
-    inputs.normal = normalize(in.world_normal) * (is_logically_front ? 1.0 : -1.0);
-    inputs.tangent = normalize(in.world_tangent.xyz);
+    // Magic: a mesh can have no normal or no tangent, which are zero. No normal is the way up. No tangent stays zero,
+    // and a zero tangent has no direction to bend the normal along.
+    inputs.normal = NormalizeSafe(in.world_normal, float3(0.0, 1.0, 0.0)) * (is_logically_front ? 1.0 : -1.0);
+    inputs.tangent = NormalizeSafe(in.world_tangent.xyz, float3(0.0));
     inputs.tangentSign = in.world_tangent.w;
     inputs.uv = in.uv;
     float scale = exp2(view.mip_bias);

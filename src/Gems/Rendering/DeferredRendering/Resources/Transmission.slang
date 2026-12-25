@@ -7,7 +7,8 @@
 //
 // Changes from the source: the view, the background and the prepass depth are passed in; the background is always
 // HDR, as Magic tonemaps after the frame; and the blur always takes Bevy's fallback of 8 taps. The noise and the taps
-// of the spiral are GetInterleavedGradientNoise and SpiralOffsets of Core/Noise.slang.
+// of the spiral are GetInterleavedGradientNoise and SpiralOffsets of Core/Noise.slang. The limit of a bright tap is
+// normalised with NormalizeSafe, as a rejected tap is zero.
 module "DeferredRendering/Transmission";
 import Magic.Core.Noise;
 import Magic.Core.Math;
@@ -168,7 +169,8 @@ public float4 fetch_transmissive_background(GpuView view, TransmissionInputs inp
 
         // As blur intensity grows higher, gradually limit *very bright* color RGB values towards a maximum length of
         // 1.0 to prevent stray “firefly” pixel artifacts.
-        float3 normalized_rgb = normalize(sample.rgb);
+        // Magic: a black sample, such as a rejected one, has no direction. A limit of 1 leaves it black.
+        float3 normalized_rgb = NormalizeSafe(sample.rgb, float3(1.0));
         result += float4(min(sample.rgb, normalized_rgb / saturate(blur_intensity / 2.0)), sample.a);
     }
 
