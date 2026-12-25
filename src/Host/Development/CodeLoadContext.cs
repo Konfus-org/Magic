@@ -165,7 +165,8 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
 
     // Looks in runtimes/<rid>/native/ beside the assembly, with or without the Unix lib prefix. The disk lists files in
     // no fixed order. So the name as the code asked for it wins over the one with the prefix, as the closer match, and
-    // of two files with one name, such as a library and its symbols, the first by ordinal order wins.
+    // only a file with the library extension of this system counts, so that symbols or a static library beside it are
+    // not taken. Of two such files, the first by ordinal order wins.
     private string? FindCarried(string name)
     {
         string folder = IFileSystem.Combine(
@@ -181,12 +182,18 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         if (!found.Ok)
             return null;
 
+        string extension =
+            OperatingSystem.IsWindows() ? ".dll"
+            : OperatingSystem.IsMacOS() ? ".dylib"
+            : ".so";
+
         return FindFirst(name) ?? FindFirst("lib" + name);
 
         string? FindFirst(string stem) =>
             found
                 .Value.Where(file =>
                     string.Equals(Path.GetFileNameWithoutExtension(file), stem, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(Path.GetExtension(file), extension, StringComparison.OrdinalIgnoreCase)
                 )
                 .Min(StringComparer.Ordinal);
     }
