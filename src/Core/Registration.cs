@@ -116,7 +116,6 @@ internal static class Registration
             .Provides(static services => new FrameHandoff(services.Get<Threads>()))
             .Provides(static services => new DebugViews(services.Get<Log>()))
             .Provides(static _ => new Scripts())
-            .Provides(static _ => new CliCommands())
             .Command(static services => StatsQuery.Create(services.Get<MetricsLog>(), services.Get<Log>()))
             .Command(static services =>
                 FlushCommand.Create(services.Get<RenderGraph>(), services.Get<World>(), services.Get<FrameHandoff>())

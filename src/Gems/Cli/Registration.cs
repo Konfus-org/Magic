@@ -22,7 +22,7 @@ public static class Registration
 {
     public static void Register(GemDescription gem) =>
         gem.Provides(static services => new Cli(
-                services.Get<CliCommands>(),
+                services.Get<IReadOnlyList<Command>>(),
                 services.Get<Settings>(),
                 services.Get<IFileSystem>(),
                 services.Get<World>(),

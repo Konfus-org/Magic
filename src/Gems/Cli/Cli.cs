@@ -23,7 +23,7 @@ namespace Magic.CommandLine;
 /// </remarks>
 internal sealed class Cli : Disposable
 {
-    private readonly CliCommands _added;
+    private readonly IReadOnlyList<Command> _commands;
 
     private readonly IFileSystem _files;
 
@@ -42,13 +42,16 @@ internal sealed class Cli : Disposable
 
     private readonly Option<string> _output = QueryCommand.CreateOutput();
 
+    // Whether the tree holds the commands of Core and the gems.
+    private bool _hasCommands;
+
     // No typed line runs while this runs.
     private Task _running = Task.CompletedTask;
 
     private string _runningLine = string.Empty;
 
     internal Cli(
-        CliCommands added,
+        IReadOnlyList<Command> commands,
         Settings settings,
         IFileSystem files,
         World world,
@@ -60,7 +63,7 @@ internal sealed class Cli : Disposable
         Log log
     )
     {
-        _added = added;
+        _commands = commands;
         _files = files;
         _json = json;
         _world = world;
@@ -88,10 +91,16 @@ internal sealed class Cli : Disposable
         if (!_running.IsCompleted)
             return;
 
-        // First the commands that the gems added, this one's too, so that the line can name them.
-        while (_added.TryTake(out Command? command))
+        // The gems after this one add their commands after its constructor ran, so the first frame reads the list, when
+        // each gem is made.
+        if (!_hasCommands)
         {
-            AddCommand(command);
+            foreach (Command command in _commands)
+            {
+                AddCommand(command);
+            }
+
+            _hasCommands = true;
         }
 
         // The world starts after the gems are made, so its start is read here and not in the constructor. An exit
