@@ -35,6 +35,9 @@ internal sealed class Window : IWindow
 
     private readonly Assets _assets;
 
+    // The window is made with the app's name, which it shows until another title is set.
+    private string _title;
+
     // What the window was last given, to show a change of the settings.
     private Placement _shown;
 
@@ -46,6 +49,7 @@ internal sealed class Window : IWindow
         _sdl = sdl;
         _settings = settings;
         _app = app;
+        _title = app.Name;
         _threads = threads;
         _assets = assets;
         _shown = new Placement(settings.Mode, settings.Display, settings.IsResizable);
@@ -58,12 +62,11 @@ internal sealed class Window : IWindow
 
     public string Title
     {
-        // The window was made with the app's name, which it shows until another title is set.
-        get => field ?? _app.Name;
+        get => _title;
         set
         {
             SdlWindow.ThrowIfNotOnGame(_threads);
-            field = value;
+            _title = value;
             Volatile.Write(ref _sdl.TitleToShow, value);
         }
     }

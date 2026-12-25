@@ -398,6 +398,8 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         if (old.IsNotNull)
             FreeImages(_device, _textures, _targets, _rendered);
 
+        // What was freed is named no more, also when Create throws.
+        (_swapchain, _targets, _rendered) = (VkSwapchainKHR.Null, [], []);
         (_width, _height, _isVSyncOn) = (_window.Width, _window.Height, isVSyncOn);
         (_swapchain, _targets, _rendered) =
             Create(_device, _textures, _width, _height, isVSyncOn, old) ?? (VkSwapchainKHR.Null, [], []);
