@@ -76,8 +76,10 @@ internal sealed class Cli : Disposable
             AddCommand(command);
         }
 
-        // The world starts after the gems are made, so its start is read here and not in the constructor.
-        if (!_world.Started.IsCompleted)
+        // The world starts after the gems are made, so its start is read here and not in the constructor. An exit
+        // does not wait for it: a start that takes long, or never ends, must not hold the way out.
+        bool isExit = _terminal.Lines.TryPeek(out string? next) && SplitWords(next) is ["exit", ..];
+        if (!_world.Started.IsCompleted && !isExit)
             return;
 
         if (!_terminal.Lines.TryRead(out string? line))

@@ -152,6 +152,7 @@ $Display = Limit-Display $Display
 # made, so they are given here and not by a console line.
 $arguments += @('--configure', "Window.Display=$Display")
 if ($Size) { $arguments += @('Window.Mode=Windowed', "`"Window.WindowedSize=$($Size[0]) $($Size[1])`"") }
+elseif (-not ($Configure -match '^Window\.Mode=')) { $arguments += 'Window.Mode=Maximized' }
 $arguments += @($Configure | ForEach-Object { "`"$_`"" })
 $env:SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0'
 
