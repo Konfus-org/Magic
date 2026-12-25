@@ -1,14 +1,15 @@
 // Geometric specular anti-aliasing: where the normal turns fast across a pixel, the roughness grows, so that a thin
 // or curved surface keeps no highlight that is thinner than a pixel. A port of computeKernelRoughness and
-// normalFiltering of Google's Filament, shaders/src/surface_lighting.fs on its main branch, Apache License 2.0
-// (THIRD-PARTY-NOTICES.md), which cites:
+// normalFiltering of Google's Filament v1.82.0, shaders/src/surface_lighting.fs, Apache License 2.0
+// (https://github.com/google/filament/blob/v1.82.0/shaders/src/surface_lighting.fs,
+// THIRD-PARTY-NOTICES.md), which cites:
 // - Kaplanyan 2016, "Stable specular highlights".
 // - Tokuyoshi 2017, "Error Reduction and Simplification for Shading Anti-Aliasing".
 // - Tokuyoshi and Kaplanyan 2019, "Improved Geometric Specular Antialiasing".
 //
 // Changes from the source: the variance and the threshold are Filament's defaults (MaterialBuilder.h), not material
 // parameters. Filament's frameUniforms.derivativesScale is a parameter, the view's render scale
-// (GpuView.render_scale): FRenderer::prepareUpscaler in filament/src/details/Renderer.cpp (main, commit 3cd45c52) sets
+// (GpuView.render_scale): FRenderer::prepareUpscaler in filament/src/details/Renderer.cpp (v1.82.0) sets
 // it to 1 / the upscaling of the TAA. Magic also applies it to a render scale with no TAA, as the comment of the source
 // at its use says ("DSR and TAAx4").
 module "DeferredRendering/SpecularAntiAliasing";

@@ -69,12 +69,12 @@ sample, at the same commit (the Filament file below). XeGTAO is Copyright (C)
 
 ## Filament
 
-These are ports of Google's Filament (https://github.com/google/filament), branch main:
+These are ports of Google's Filament (https://github.com/google/filament), tag `v1.82.0`:
 
 - The geometric specular anti-aliasing in `SpecularAntiAliasing.slang` (`computeKernelRoughness` and
   `normalFiltering`) ports `shaders/src/surface_lighting.fs`, with the default variance and threshold of
   `libs/filamat/include/filamat/MaterialBuilder.h`, and the derivatives scale of `FRenderer::prepareUpscaler` in
-  `filament/src/details/Renderer.cpp` (commit 3cd45c52).
+  `filament/src/details/Renderer.cpp`.
 - The shading takes no specular occlusion from the ambient occlusion (`Occlusion.slang`), as
   `SpecularAmbientOcclusion::NONE` of `libs/filamat/include/filamat/MaterialBuilder.h`: the value that a material
   starts with, and the default on mobile.
