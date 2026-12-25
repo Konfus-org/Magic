@@ -556,7 +556,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (changed is not null)
             ReopenAsync(changed, _app.Lifetime).FireAndForget();
 
-        if (_ecs is { } ecs)
+        // A save that still writes on a worker reads the sets, so none is freed until it ends.
+        if (_ecs is { } ecs && _saving.IsCompleted)
             MaterialSets.SweepIfDue(ecs);
 
         // Let a replace waiting for this frame go on.
