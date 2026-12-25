@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -20,32 +21,18 @@ public sealed class MemoryFileSystem : IFileSystem
 
     private static readonly UTF8Encoding _utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-    private readonly Lock _lock = new();
-
-    private readonly Dictionary<string, Entry> _files = [with(StringComparer.Ordinal)];
-
-    private readonly HashSet<string> _folders = [with(StringComparer.Ordinal)];
-
-    private long _writes;
-
-    /// <inheritdoc/>
-    public bool FileExists(string path)
-    {
-        lock (_lock)
-        {
-            return _files.ContainsKey(Normalize(path));
-        }
-    }
+    // Everything on the disk. A change writes a new value whole, so a reader on another thread sees no half of it.
+    private Disk _disk = new(
+        ImmutableSortedDictionary.Create<string, Entry>(StringComparer.Ordinal),
+        ImmutableSortedSet.Create<string>(StringComparer.Ordinal),
+        0
+    );
 
     /// <inheritdoc/>
-    public bool DirectoryExists(string path)
-    {
-        string folder = Normalize(path);
-        lock (_lock)
-        {
-            return HasFolder(folder);
-        }
-    }
+    public bool FileExists(string path) => Volatile.Read(ref _disk).Files.ContainsKey(Normalize(path));
+
+    /// <inheritdoc/>
+    public bool DirectoryExists(string path) => Volatile.Read(ref _disk).HasFolder(Normalize(path));
 
     /// <inheritdoc/>
     public Result<(long Length, long Ticks)> ReadStamp(string path) =>
@@ -54,25 +41,26 @@ public sealed class MemoryFileSystem : IFileSystem
     /// <inheritdoc/>
     public Result Touch(string path)
     {
-        lock (_lock)
-        {
-            string key = Normalize(path);
-            if (!_files.TryGetValue(key, out Entry entry))
-                return CreateMissing(path);
+        string key = Normalize(path);
+        bool isFound = false;
+        ImmutableInterlocked.Update(
+            ref _disk,
+            disk =>
+            {
+                isFound = disk.Files.TryGetValue(key, out Entry entry);
 
-            _files[key] = entry with { Ticks = GetNextTicks() };
-        }
+                return isFound ? disk.Write(key, entry.Path, entry.Bytes) : disk;
+            }
+        );
 
-        return Result.Success();
+        return isFound ? Result.Success() : CreateMissing(path);
     }
 
     /// <inheritdoc/>
     public Result CreateDirectory(string path)
     {
-        lock (_lock)
-        {
-            _folders.Add(Normalize(path));
-        }
+        string folder = Normalize(path);
+        ImmutableInterlocked.Update(ref _disk, disk => disk with { Folders = disk.Folders.Add(folder) });
 
         return Result.Success();
     }
@@ -81,43 +69,39 @@ public sealed class MemoryFileSystem : IFileSystem
     public Result<string[]> EnumerateFiles(string path, string searchPattern, bool recursive)
     {
         string folder = Normalize(path);
-        lock (_lock)
-        {
-            if (!HasFolder(folder))
-                return CreateMissing(path);
+        Disk disk = Volatile.Read(ref _disk);
+        if (!disk.HasFolder(folder))
+            return CreateMissing(path);
 
-            return Result.Success<string[]>([
-                .. _files
-                    .Where(file =>
-                        IsUnder(file.Key, folder)
-                        && (recursive || GetParent(file.Key) == folder)
-                        && Matches(GetName(file.Key), searchPattern)
-                    )
-                    .Select(static file => file.Value.Path),
-            ]);
-        }
+        return Result.Success<string[]>([
+            .. disk
+                .Files.Where(file =>
+                    IsUnder(file.Key, folder)
+                    && (recursive || GetParent(file.Key) == folder)
+                    && Matches(GetName(file.Key), searchPattern)
+                )
+                .Select(static file => file.Value.Path),
+        ]);
     }
 
     /// <inheritdoc/>
     public Result<string[]> EnumerateDirectories(string path)
     {
         string folder = Normalize(path);
-        lock (_lock)
+        Disk disk = Volatile.Read(ref _disk);
+        if (!disk.HasFolder(folder))
+            return CreateMissing(path);
+
+        // Each folder that was created, and each folder that a file is in, when it is one level under the path.
+        IEnumerable<string> known = disk.Folders.Concat(disk.Files.Keys.Select(GetParent));
+        HashSet<string> children = [with(StringComparer.Ordinal)];
+        foreach (string under in known.Where(known => IsUnder(known, folder)))
         {
-            if (!HasFolder(folder))
-                return CreateMissing(path);
-
-            // Each folder that was created, and each folder that a file is in, when it is one level under the path.
-            IEnumerable<string> known = _folders.Concat(_files.Keys.Select(GetParent));
-            HashSet<string> children = [with(StringComparer.Ordinal)];
-            foreach (string under in known.Where(known => IsUnder(known, folder)))
-            {
-                int end = under.IndexOf('/', folder.Length + 1, StringComparison.Ordinal);
-                children.Add(end < 0 ? under : under[..end]);
-            }
-
-            return Result.Success<string[]>([.. children.Select(child => IFileSystem.Combine(path, GetName(child)))]);
+            int end = under.IndexOf('/', folder.Length + 1, StringComparison.Ordinal);
+            children.Add(end < 0 ? under : under[..end]);
         }
+
+        return Result.Success<string[]>([.. children.Select(child => IFileSystem.Combine(path, GetName(child)))]);
     }
 
     /// <inheritdoc/>
@@ -163,10 +147,8 @@ public sealed class MemoryFileSystem : IFileSystem
     /// </summary>
     public void Write(string path, byte[] bytes)
     {
-        lock (_lock)
-        {
-            _files[Normalize(path)] = new Entry(path, bytes, GetNextTicks());
-        }
+        string key = Normalize(path);
+        ImmutableInterlocked.Update(ref _disk, disk => disk.Write(key, path, bytes));
     }
 
     /// <inheritdoc/>
@@ -181,24 +163,32 @@ public sealed class MemoryFileSystem : IFileSystem
     public Result Delete(string path, bool recursive = false)
     {
         string key = Normalize(path);
-        lock (_lock)
-        {
-            if (_files.Remove(key) || !HasFolder(key))
-                return Result.Success();
-
-            string[] inside = [.. _files.Keys.Where(file => IsUnder(file, key))];
-            if (inside.Length > 0 && !recursive)
-                return Result.Failure($"{path} is not empty.");
-
-            foreach (string file in inside)
+        Result deleted = Result.Success();
+        ImmutableInterlocked.Update(
+            ref _disk,
+            disk =>
             {
-                _files.Remove(file);
+                deleted = Result.Success();
+                if (disk.Files.ContainsKey(key))
+                    return disk with { Files = disk.Files.Remove(key) };
+
+                string[] inside = [.. disk.Files.Keys.Where(file => IsUnder(file, key))];
+                if (inside.Length > 0 && !recursive)
+                {
+                    deleted = Result.Failure($"{path} is not empty.");
+
+                    return disk;
+                }
+
+                return disk with
+                {
+                    Files = disk.Files.RemoveRange(inside),
+                    Folders = disk.Folders.Except(disk.Folders.Where(folder => folder == key || IsUnder(folder, key))),
+                };
             }
+        );
 
-            _folders.RemoveWhere(folder => folder == key || IsUnder(folder, key));
-        }
-
-        return Result.Success();
+        return deleted;
     }
 
     /// <inheritdoc/>
@@ -250,21 +240,35 @@ public sealed class MemoryFileSystem : IFileSystem
         return Result.Success(_utf8.GetString(bytes.StartsWith(mark) ? bytes[mark.Length..] : bytes));
     }
 
-    private Entry? Find(string path)
-    {
-        lock (_lock)
-        {
-            return _files.TryGetValue(Normalize(path), out Entry entry) ? entry : null;
-        }
-    }
-
-    private bool HasFolder(string folder) =>
-        _folders.Contains(folder)
-        || _folders.Any(known => IsUnder(known, folder))
-        || _files.Keys.Any(file => IsUnder(file, folder));
-
-    private long GetNextTicks() => _firstWrite.Ticks + (++_writes * TimeSpan.TicksPerSecond);
+    private Entry? Find(string path) =>
+        Volatile.Read(ref _disk).Files.TryGetValue(Normalize(path), out Entry entry) ? entry : null;
 
     // A file: its path as it was written, its bytes and the time of its last write.
     private readonly record struct Entry(string Path, byte[] Bytes, long Ticks);
+
+    // The files and the created folders by their normalized paths, and how many writes there were.
+    private sealed record Disk(
+        ImmutableSortedDictionary<string, Entry> Files,
+        ImmutableSortedSet<string> Folders,
+        long Writes
+    )
+    {
+        public bool HasFolder(string folder) =>
+            Folders.Contains(folder)
+            || Folders.Any(known => IsUnder(known, folder))
+            || Files.Keys.Any(file => IsUnder(file, folder));
+
+        // The disk after the next write, which gives the file at key its bytes and a newer time.
+        public Disk Write(string key, string path, byte[] bytes)
+        {
+            long writes = Writes + 1;
+            Entry entry = new(path, bytes, _firstWrite.Ticks + (writes * TimeSpan.TicksPerSecond));
+
+            return this with
+            {
+                Files = Files.SetItem(key, entry),
+                Writes = writes,
+            };
+        }
+    }
 }
