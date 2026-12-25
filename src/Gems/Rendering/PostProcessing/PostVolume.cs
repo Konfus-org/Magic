@@ -4,10 +4,12 @@ using Magic.Ecs.Components;
 namespace Magic.PostProcessing;
 
 /// <summary>
-/// Where the components of one entity hold: the row of its <see cref="Ecs.Components.Volume"/>, the sphere around it,
-/// its priority, and the volume and the transform of the entity. An entity with no volume holds everywhere, with a
-/// sphere of no end.
+/// Where the components of one entity hold.
 /// </summary>
+/// <remarks>
+/// It has the row of the entity's <see cref="Ecs.Components.Volume"/>, the sphere around it, its priority, and the
+/// volume and the transform of the entity. An entity with no volume holds everywhere, with a sphere of no end.
+/// </remarks>
 internal readonly record struct PostVolume(
     GpuVolume Volume,
     Vector4 Sphere,
@@ -17,13 +19,16 @@ internal readonly record struct PostVolume(
 )
 {
     /// <summary>
-    /// Makes the place of an entity from its <paramref name="shape"/> and its <paramref name="transform"/>. One with
-    /// no volume is everywhere, under every volume. A volume with no place or no size holds nowhere, as
-    /// <see cref="Volume.GetWeight"/> says: it has no value.
+    /// Makes the place of an entity from its <paramref name="shape"/> and its <paramref name="transform"/>.
     /// </summary>
+    /// <remarks>
+    /// An entity with no volume is everywhere, under every volume. A volume with no place or no size holds nowhere, as
+    /// <see cref="Volume.GetWeight"/> says: it has no value.
+    /// </remarks>
     public static PostVolume? From(Volume? shape, Transform? transform)
     {
         if (shape is not { } volume)
+        {
             return new PostVolume(
                 GpuVolume.Everywhere,
                 new Vector4(0, 0, 0, float.PositiveInfinity),
@@ -31,6 +36,7 @@ internal readonly record struct PostVolume(
                 null,
                 null
             );
+        }
 
         if (transform is not { } placed)
             return null;

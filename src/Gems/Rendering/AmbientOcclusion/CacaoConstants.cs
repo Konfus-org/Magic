@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Graphics.Graph;
 
 namespace Magic.AmbientOcclusion;
 
@@ -74,23 +73,4 @@ internal record struct CacaoConstants
     public uint Output;
 
     public uint LinearClampSampler;
-}
-
-/// <summary>
-/// The twin of <c>SurfaceOcclusionConstants</c> in <c>AmbientOcclusion/Surfaces.slang</c>.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct SurfaceOcclusionConstants
-{
-    public uint View;
-    public uint Depth;
-    public uint Normal;
-    public uint Layers;
-    public uint Occlusion;
-    public uint DeinterleavedDepth;
-    public uint LayerStrideX;
-    public uint LayerStrideY;
-    public uint OcclusionWidth;
-    public uint OcclusionHeight;
-    public ImageRef SurfaceOcclusion;
 }

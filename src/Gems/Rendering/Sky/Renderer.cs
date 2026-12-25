@@ -13,15 +13,16 @@ using Magic.Utils;
 namespace Magic.Sky;
 
 /// <summary>
-/// Draws the world's sky with Godot's ProceduralSkyMaterial: once a frame into the sky cube, which it filters into the
-/// light that the surfaces get from the sky, and behind each view.
+/// Draws the world's sky with Godot's ProceduralSkyMaterial, behind each view and into the light that the surfaces get
+/// from the sky.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A port of <c>ProceduralSkyMaterial</c> in scene/resources/3d/sky_material.cpp of Godot, commit 7c97c297, MIT
-/// (THIRD-PARTY-NOTICES.md): its setters, which turn the params into the shader's uniforms, and their defaults. The
-/// shader is <c>Sky/ProceduralSky.slang</c>. The sky behind a view is a port of Bevy's skybox,
-/// <c>Sky/Skybox.slang</c>. The sky cube and its filter are in <see cref="SkyLight"/>.
+/// A port of <c>ProceduralSkyMaterial</c> in scene/resources/3d/sky_material.cpp of Godot
+/// (https://github.com/godotengine/godot), commit 7c97c297, MIT (THIRD-PARTY-NOTICES.md): its setters, which turn the
+/// params into the shader's uniforms, and their defaults. The shader is <c>Sky/ProceduralSky.slang</c>. The sky behind
+/// a view is a port of Bevy's skybox, <c>Sky/Skybox.slang</c>. Once a frame the sky goes into the sky cube, which
+/// <see cref="SkyLight"/> draws and filters.
 /// </para>
 /// <para>
 /// The params of the world's sky material set Godot's fields, by the names of Godot's properties in camel case. A
@@ -47,7 +48,7 @@ internal sealed class Renderer
     // Godot's default background intensity of an environment in physical light units, in nits.
     private const float BackgroundIntensityNits = 30000;
 
-    // The illuminance of the full sun, in lux, as DirectionalLightMode.Sun has it. Magic\'s own round
+    // The illuminance of the full sun, in lux, as DirectionalLightMode.Sun has it. Magic's own round
     // value, a little under the solar illuminance constant of about 128 000 lux (Wikipedia, "Sunlight").
     private const float FullSunLux = 120000;
 
@@ -68,6 +69,10 @@ internal sealed class Renderer
 
     // The load of _asked, or null before the first ask.
     private Task<Result<Material>>? _material;
+
+    // What the load of _asked gave, or null while it runs. It is made one time, so that a load that threw formats no
+    // text in each frame.
+    private Result<Material>? _loaded;
 
     internal Renderer(Assets assets)
     {
@@ -91,9 +96,11 @@ internal sealed class Renderer
     private static Vector3 DefaultGroundBottomColor => new(0.0331f, 0.02425f, 0.01593f);
 
     /// <summary>
-    /// The cube step: the sky in all directions, filtered into the light that the surfaces get from the sky. It draws
-    /// and filters again only when the sky or its light changed, or the sun turned by a texel of the cube.
+    /// The cube step: the sky in all directions, filtered into the light that the surfaces get from the sky.
     /// </summary>
+    /// <remarks>
+    /// It draws and filters again only when the sky or its light changed, or the sun turned by a texel of the cube.
+    /// </remarks>
     /// <returns>
     /// The sky's light, or none without a sky, while its material or a shader loads, or when what it writes is not
     /// made.
@@ -203,17 +210,20 @@ internal sealed class Renderer
         {
             _asked = handle;
             _material = _assets.LoadAsync(handle, null, CancellationToken.None);
+            _loaded = null;
         }
 
         Task<Result<Material>> load = _material;
         if (!load.IsCompleted)
             return false;
 
-        Result<Material> loaded;
-        if (load.IsCompletedSuccessfully)
-            loaded = load.Result;
-        else
-            loaded = Result.Failure($"its load threw: {load.Exception?.GetBaseException().Message}");
+        // VSTHRD002 permits a read of the result only in an if statement that checks the task.
+        if (_loaded is null && load.IsCompletedSuccessfully)
+            _loaded = load.Result;
+
+        Result<Material> loaded = _loaded ??= Result.Failure(
+            $"its load threw: {load.Exception?.GetBaseException().Message}"
+        );
 
         if (!loaded.Ok)
         {

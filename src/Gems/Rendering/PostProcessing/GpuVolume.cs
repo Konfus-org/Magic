@@ -40,21 +40,38 @@ internal record struct GpuVolume
         };
 
     /// <summary>
-    /// The row of a volume whose entity is at <paramref name="transform"/>: its shape stretched by the scale, turned
-    /// and placed with no scale, so that the blend is in metres.
+    /// Creates the row of a volume whose entity is at <paramref name="transform"/>.
     /// </summary>
+    /// <remarks>
+    /// Its shape is stretched by the scale, but turned and placed with no scale, so that the blend is in metres.
+    /// </remarks>
     public static GpuVolume Create(in Transform transform, in Volume volume)
     {
         Matrix4x4 worldFromLocal =
             Matrix4x4.CreateFromQuaternion(transform.Rotation) * Matrix4x4.CreateTranslation(transform.Position);
-        Matrix4x4.Invert(worldFromLocal, out Matrix4x4 m);
+        Matrix4x4.Invert(worldFromLocal, out Matrix4x4 localFromWorld);
 
-        // Row vectors: local = world * m, so each local axis is a column of m.
+        // Row vectors: local = world * localFromWorld, so each local axis is a column of localFromWorld.
         return new GpuVolume
         {
-            LocalFromWorldRow0 = new Vector4(m.M11, m.M21, m.M31, m.M41),
-            LocalFromWorldRow1 = new Vector4(m.M12, m.M22, m.M32, m.M42),
-            LocalFromWorldRow2 = new Vector4(m.M13, m.M23, m.M33, m.M43),
+            LocalFromWorldRow0 = new Vector4(
+                localFromWorld.M11,
+                localFromWorld.M21,
+                localFromWorld.M31,
+                localFromWorld.M41
+            ),
+            LocalFromWorldRow1 = new Vector4(
+                localFromWorld.M12,
+                localFromWorld.M22,
+                localFromWorld.M32,
+                localFromWorld.M42
+            ),
+            LocalFromWorldRow2 = new Vector4(
+                localFromWorld.M13,
+                localFromWorld.M23,
+                localFromWorld.M33,
+                localFromWorld.M43
+            ),
             HalfSizeAndBlend = new Vector4(Vector3.Abs(transform.Scale) / 2, Math.Max(volume.BlendDistance, 0)),
             Shape = 1 + (uint)volume.Shape,
         };

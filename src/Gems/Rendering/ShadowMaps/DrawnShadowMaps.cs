@@ -3,7 +3,9 @@ using Magic.Graphics.Api;
 namespace Magic.ShadowMaps;
 
 /// <summary>
-/// The shadow maps of the point, spot and rect lights of a view, which the draw step makes for the surfaces step: the
-/// constants that <c>ShadowMaps/Shadows.slang</c> reads. A pass that reads the constants reads the maps.
+/// The shadow maps of the point, spot and rect lights of a view, which the draw step makes for the surfaces step.
 /// </summary>
+/// <remarks>
+/// They are the constants that <c>ShadowMaps/Shadows.slang</c> reads. A pass that reads the constants reads the maps.
+/// </remarks>
 internal readonly record struct DrawnShadowMaps(GpuBuffer Constants);

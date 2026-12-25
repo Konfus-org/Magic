@@ -16,10 +16,13 @@ using Magic.Media;
 namespace Magic.CascadedShadows;
 
 /// <summary>
-/// The shadow of the directional light, the sun or the moon, in each view: the cascades of the sun, their maps, drawn
-/// with what the culling kept for each, and the sun's shadow at each surface.
+/// The shadow of the directional light, the sun or the moon, in each view.
 /// </summary>
 /// <remarks>
+/// <para>
+/// It makes the cascades of the sun, their maps, drawn with what the culling kept for each, and the sun's shadow at
+/// each surface.
+/// </para>
 /// <para>
 /// It has three render steps for each view. The views step makes the first <see cref="CasterViews"/>: the cascades of
 /// the sun for the view. A gem that casts the shadows of other lights takes them and adds its views after them. The
@@ -40,9 +43,12 @@ namespace Magic.CascadedShadows;
 internal sealed class Renderer
 {
     /// <summary>
-    /// The cascades of the sun's shadow, as many as Bevy's <c>MAX_CASCADES_PER_LIGHT</c>, which
-    /// <c>CascadedShadows/Cascades.slang</c> holds. More cascades keep more texels near the camera.
+    /// The count of the cascades of the sun's shadow, which <c>CascadedShadows/Cascades.slang</c> also holds.
     /// </summary>
+    /// <remarks>
+    /// It is <c>MAX_CASCADES_PER_LIGHT</c> of Bevy v0.20.1 (https://github.com/bevyengine/bevy). More cascades keep
+    /// more texels near the camera.
+    /// </remarks>
     internal const int CascadeCount = 4;
 
     /// <summary>
@@ -84,7 +90,8 @@ internal sealed class Renderer
 
     // How many times wider than its view's fit a kept map is, so that it covers the fit while the camera moves. Its
     // map has as many times more texels along an edge, so that its texels keep their size.
-    // The margin is Pesce's idea ("add a bit of space", the source of KEPT_MAP_TURN); its size is Magic's own.
+    // The margin is Pesce's idea ("add a bit of space", from "Stable Cascaded Shadow Maps - Ideas", C0DE517E, 27 March
+    // 2011, http://c0de517e.blogspot.com/2011/03/stable-cascaded-shadow-maps-ideas.html). Its size is Magic's own.
     private const float KeptMapGrowth = 1.25f;
 
     // The bytes of the fit of one kept map, the twin of KeptFit in CascadedShadows/SetupCascades.slang.
@@ -159,9 +166,9 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The views step: the cascades of the sun for the view, as the first views that cast shadows. With no sun, or
-    /// before the passes that fit them are ready, there are none.
+    /// The views step: the cascades of the sun for the view, as the first views that cast shadows.
     /// </summary>
+    /// <returns>The views of the cascades: none with no sun, or before the passes that fit them are ready.</returns>
     public CasterViews? RenderCascadeViews(in RenderFrame frame, RenderGraph graph, in CascadeInputs input)
     {
         _fitted.Remove(frame.View);
@@ -172,7 +179,9 @@ internal sealed class Renderer
             || input.World.Sun is not { } sun
             || FitCascades(frame, graph, input.View, sun, input.Proxies.HasValue) is not { } cascades
         )
+        {
             return default(CasterViews);
+        }
 
         _fitted.Add(frame.View, cascades);
 
@@ -231,10 +240,12 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The surfaces step: the sun's shadow, of its cascades and in screen space, at each surface of the view, into the
-    /// image that the shading reads, when the world has a sun and its maps are drawn. It also draws the cascade view
-    /// while its debug view shows.
+    /// The surfaces step: the sun's shadow at each surface of the view, into the image that the shading reads.
     /// </summary>
+    /// <remarks>
+    /// The shadow is that of the cascades and that in screen space. The step runs when the world has a sun and its maps
+    /// are drawn. It also draws the cascade view while its debug view shows.
+    /// </remarks>
     public void RenderSunShadow(in RenderFrame frame, RenderGraph graph, in SunShadowInputs input)
     {
         GBuffer gbuffer = input.GBuffer;
@@ -317,9 +328,9 @@ internal sealed class Renderer
     // camera's view keeps the maps from FirstKeptSunView on across frames
     // (AddKeptSunMaps). A capture view has its own cascades, fitted to its own depth, and keeps no map:
     // the camera's cascades hold only the surfaces that the camera sees. It has as many cascades as the camera, as
-    // each view of Bevy has (build_directional_light_cascades, crates/bevy_light/src/cascade.rs, Bevy
-    // v0.20.1): with one cascade, a face of a probe that saw far out of a window had texels of more than a metre, and
-    // the biases of that size put a floor above its roof, into the sun.
+    // each view of Bevy has (build_directional_light_cascades, crates/bevy_light/src/cascade.rs, Bevy v0.20.1,
+    // https://github.com/bevyengine/bevy): with one cascade, a face of a probe that saw far out of a window had texels
+    // of more than a metre, and the biases of that size put a floor above its roof, into the sun.
     private FittedCascades? FitCascades(
         in RenderFrame frame,
         RenderGraph graph,
@@ -332,7 +343,9 @@ internal sealed class Renderer
             !graph.IsReady(frame, _setupCascades, _partitionBounds, _tightenCascades, _keepSunMaps)
             || !graph.IsReady(frame, _clearKeptMap.Vertex, _clearKeptMap.Pixel)
         )
+        {
             return null;
+        }
 
         bool isCapture = view.CaptureOf is not null;
         GpuBuffer fitted = graph.GetBuffer(
@@ -463,10 +476,13 @@ internal sealed class Renderer
     // KeptMapGrowth times larger. The first cascade of a capture view has the setting's texels, without
     // the first cascade's growth: that growth is for the floor near the camera, and the picture of a capture view is
     // small.
-    private int GetSunMapSize(int index, bool isCapture, bool isKept) =>
-        isCapture ? GetCascadeSize(Math.Max(index, 1))
-        : isKept ? (int)(GetCascadeSize(index) * KeptMapGrowth)
-        : GetCascadeSize(index);
+    private int GetSunMapSize(int index, bool isCapture, bool isKept)
+    {
+        if (isCapture)
+            return GetCascadeSize(Math.Max(index, 1));
+
+        return isKept ? (int)(GetCascadeSize(index) * KeptMapGrowth) : GetCascadeSize(index);
+    }
 
     // The texels along an edge of the map of the indexth cascade.
     private int GetCascadeSize(int index) =>
@@ -567,9 +583,11 @@ internal sealed class Renderer
 }
 
 /// <summary>
-/// What the views step takes: the view, the world, whose sun casts the shadow, and the proxies of the meshes, which
-/// the culling of this frame gives the kept maps of the sun.
+/// What the views step takes: the view, the world, whose sun casts the shadow, and the proxies of the meshes.
 /// </summary>
+/// <remarks>
+/// The culling of this frame gives the proxies to the kept maps of the sun.
+/// </remarks>
 internal readonly record struct CascadeInputs(RenderView View, GpuWorld World, MeshProxies? Proxies);
 
 /// <summary>
@@ -578,7 +596,9 @@ internal readonly record struct CascadeInputs(RenderView View, GpuWorld World, M
 internal readonly record struct CascadeDrawInputs(GpuWorld World, DrawLists Draws);
 
 /// <summary>
-/// What the surfaces step takes: the G-buffer of the view, which the renderer drew, the world, and the maps of the
-/// cascades, or none when the draw step drew none.
+/// What the surfaces step takes: the G-buffer of the view, the world, and the maps of the cascades.
 /// </summary>
+/// <remarks>
+/// The renderer drew the G-buffer. The maps are none when the draw step drew none.
+/// </remarks>
 internal readonly record struct SunShadowInputs(GBuffer GBuffer, GpuWorld World, DrawnCascades? Maps);
