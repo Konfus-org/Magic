@@ -126,7 +126,8 @@ public sealed class JsonDialect
         {
             return ToResult(JsonSerializer.Deserialize(utf8, Options.GetTypeInfo<T>()));
         }
-        catch (Exception ex) when (ex is NotSupportedException or JsonException)
+        // A collection throws an ArgumentException for an entry that it refuses, such as a param that is null.
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or JsonException)
         {
             return Result.Failure(ex.Message);
         }
@@ -138,7 +139,7 @@ public sealed class JsonDialect
         {
             return ToResult(json.Deserialize(Options.GetTypeInfo(type)));
         }
-        catch (Exception ex) when (ex is NotSupportedException or JsonException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or JsonException)
         {
             return Result.Failure(ex.Message);
         }
