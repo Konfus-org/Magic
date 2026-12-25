@@ -9,6 +9,9 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Bridge.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The version that the handshake gives the owner. -->
     <MagicBuildInfo Include="Version" Value="$(Version)" />
   </ItemGroup>

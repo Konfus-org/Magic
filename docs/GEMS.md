@@ -135,6 +135,8 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 - At the owner's `exit`, the process ends at once, as `exit --now` does: the end of a run can wait longer than the
   owner allows for work that cannot stop, such as a shader compile, and it saves nothing. When the input ends, the
   run ends as usual.
+- One task writes to the output, so an owner that reads slowly does not hold up Magic. An exit or a crash first waits
+  a short time for the lines that are not written yet. A process that is killed loses them.
 
 ### Cli
 
