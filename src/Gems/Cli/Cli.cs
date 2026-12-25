@@ -32,15 +32,18 @@ internal sealed class Cli
 
     private readonly Command _query;
 
+    private readonly World _world;
+
     private readonly Option<string> _output = QueryCommand.CreateOutput();
 
     // No typed line runs while this runs.
-    private Task _running;
+    private Task _running = Task.CompletedTask;
 
     internal Cli(CliCommands added, Settings settings, IFileSystem files, World world, ITerminal terminal)
     {
         _added = added;
         _files = files;
+        _world = world;
         _terminal = terminal;
         _query = QueryCommand.Create(settings, files, world, _output, terminal);
 
@@ -50,11 +53,10 @@ internal sealed class Cli
 
         // An option's action runs only before its command's own, so the root has one, which does nothing.
         _root.SetAction(_ => { });
-        _running = world.Started;
     }
 
     /// <summary>
-    /// Runs the next typed line when the current command has ended.
+    /// Runs the next typed line when the world has started and the current command has ended.
     /// </summary>
     /// <remarks>
     /// A command that does not start with a verb is options, which can leave out the leading --, or the - of a
@@ -70,6 +72,10 @@ internal sealed class Cli
         {
             AddCommand(command);
         }
+
+        // The world starts after the gems are made, so its start is read here and not in the constructor.
+        if (!_world.Started.IsCompleted)
+            return;
 
         if (!_terminal.Lines.TryRead(out string? line))
             return;
