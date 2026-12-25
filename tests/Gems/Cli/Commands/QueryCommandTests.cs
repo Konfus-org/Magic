@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Output;
+using Magic.Media;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
@@ -74,6 +75,39 @@ public sealed class QueryCommandTests
         using CliRun cli = new();
 
         cli.Enter("query Nothing.At.All");
+
+        Assert.Empty(cli.Terminal.Results);
+    }
+
+    [Fact]
+    public void QueryPrintsTheValueOfAnAsset()
+    {
+        using CliRun cli = new();
+        cli.Run.WriteAsset<Material>("Carpet.mat", 7, """{"shader":{"id":9},"transparency":"masked"}""");
+
+        cli.Enter("query Tests/Carpet.mat.transparency");
+
+        Assert.Equal("masked", (string?)cli.LastResult?["value"]);
+    }
+
+    [Fact]
+    public void QueryPrintsAParamOfAMaterial()
+    {
+        using CliRun cli = new();
+        cli.Run.WriteAsset<Material>("Carpet.mat", 7, """{"shader":{"id":9},"params":{"color":{"r":1}}}""");
+
+        cli.Enter("query Tests/Carpet.mat.params.color.r");
+
+        Assert.Equal(1, (float?)cli.LastResult?["value"]);
+    }
+
+    [Fact]
+    public void QueryOfAParamThatTheMaterialDoesNotSetPrintsNothing()
+    {
+        using CliRun cli = new();
+        cli.Run.WriteAsset<Material>("Carpet.mat", 7, """{"shader":{"id":9}}""");
+
+        cli.Enter("query Tests/Carpet.mat.params.color");
 
         Assert.Empty(cli.Terminal.Results);
     }

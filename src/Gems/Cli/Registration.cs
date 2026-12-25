@@ -26,6 +26,9 @@ public static class Registration
                 services.Get<IFileSystem>(),
                 services.Get<World>(),
                 services.Get<JsonDialect>(),
+                services.Get<App>(),
+                services.Get<Assets>(),
+                services.Get<Threads>(),
                 services.Get<ITerminal>()
             ))
             .Update(static services => services.Get<Cli>().Update)

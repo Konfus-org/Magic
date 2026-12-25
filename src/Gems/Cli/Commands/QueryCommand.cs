@@ -2,7 +2,10 @@ using System.CommandLine;
 using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Projects;
+using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -14,7 +17,7 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 /// <remarks>
 /// A subject is a command under it, as <c>query domain</c>. A first word that is no subject is a path: the key of a
-/// setting or a member of its value, the category of settings, or a value of an entity. A tool reads the JSON instead
+/// setting or a member of its value, the category of settings, a value of an entity or a value of an asset. A tool reads the JSON instead
 /// of working the values out again, and <c>--out</c> writes it to a file.
 /// </remarks>
 internal static class QueryCommand
@@ -34,6 +37,9 @@ internal static class QueryCommand
         IFileSystem files,
         World world,
         JsonDialect json,
+        App app,
+        Assets assets,
+        Threads threads,
         Option<string> output,
         ITerminal terminal
     )
@@ -41,7 +47,7 @@ internal static class QueryCommand
         Argument<string?> path = new("path")
         {
             Description =
-                "A path that set takes: a setting's key, as Window.Title, then its members; or a category of settings, as Rendering; or the entity a tag or an id, then the component and its members",
+                "A path that set takes: a setting's key, as Window.Title, then its members; or a category of settings, as Rendering; or the entity a tag or an id, then the component and its members; or the asset its path or its id, then its members",
             Arity = ArgumentArity.ZeroOrOne,
         };
         Command query = new(
@@ -52,11 +58,11 @@ internal static class QueryCommand
             path,
             output,
         };
-        query.SetAction(parsed => Read(parsed.GetValue(path), parsed.GetValue(output)));
+        query.SetAction((parsed, cancel) => ReadAsync(parsed.GetValue(path), parsed.GetValue(output)));
 
         return query;
 
-        void Read(string? what, string? file)
+        async Task ReadAsync(string? what, string? file)
         {
             if (what is null)
             {
@@ -97,6 +103,28 @@ internal static class QueryCommand
 
             // Else the value at the path on each entity it names, or why there is none.
             Result<JsonArray> read = EntityPaths.Read(world, json, what);
+
+            // Else a value of the asset that the path names before its members, in the order in which set looks.
+            if (!read.Ok && CommandLookups.FindAssetPath(assets, what) is { } asset)
+            {
+                Result<JsonNode?> value = await ReadAssetAsync(asset.Asset, asset.Members).ConfigureAwait(false);
+                if (value.Ok)
+                {
+                    CommandLookups.Print(
+                        terminal,
+                        files,
+                        json,
+                        file,
+                        new JsonObject { ["path"] = what, ["value"] = value.Value },
+                        "The value is in"
+                    );
+                }
+                else
+                    Log.Error($"{what} was not read: {value.Error}");
+
+                return;
+            }
+
             if (!read.Ok)
             {
                 Log.Error($"{what} was not read: {read.Error}");
@@ -106,6 +134,26 @@ internal static class QueryCommand
 
             JsonObject values = new() { ["path"] = what, ["values"] = read.Value };
             CommandLookups.Print(terminal, files, json, file, values, "The values are in");
+        }
+
+        // Reads on the game thread, where set changes an asset.
+        async Task<Result<JsonNode?>> ReadAssetAsync(IndexedFile asset, string[] members)
+        {
+            Result<object> loaded = await assets
+                .LoadAsync(asset.Id, terminal.Progress, app.Lifetime)
+                .ConfigureAwait(false);
+            await threads.Enter(EngineThread.Game);
+            if (!loaded.Ok)
+                return Result.Failure(loaded.Error);
+
+            Result<(object Value, Type Type)> member = EntityPaths.ReadMembers(
+                json,
+                loaded.Value,
+                loaded.Value.GetType(),
+                members
+            );
+
+            return member.Ok ? json.WriteNode(member.Value.Value, member.Value.Type) : Result.Failure(member.Error);
         }
     }
 }
