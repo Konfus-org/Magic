@@ -26,9 +26,9 @@ internal sealed class Cli : Disposable
 
     private readonly IFileSystem _files;
 
-    // Where a command's result and progress go.
     private readonly JsonDialect _json;
 
+    // Where a command's result and progress go.
     private readonly ITerminal _terminal;
 
     private readonly RootCommand _root;

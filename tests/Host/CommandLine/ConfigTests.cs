@@ -84,5 +84,5 @@ public sealed class ConfigTests
     }
 
     private static Result Read(TestRun run, params string[] commandLine) =>
-        Config.Read(commandLine, run.Get<App>(), run.Get<Settings>(), run.Files, run.Get<JsonDialect>());
+        Config.Read(commandLine, run.Get<App>(), run.Get<Settings>(), run.Files, JsonDialect.CreateCore());
 }
