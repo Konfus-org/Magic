@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.DeferredRendering;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Output;
@@ -15,7 +16,8 @@ public static class Registration
         gem.Provides(static services => new VolumeEffects(
                 services.Get<GpuMaterials>(),
                 services.Get<IShaderCompiler>(),
-                services.Get<Assets>()
+                services.Get<Assets>(),
+                services.Get<Log>()
             ))
             .Provides(static services => new Renderer(services.Get<Assets>(), services.Get<GpuMaterials>()))
             .Render<VolumeEffects, GpuWorld, WorldEffects>(static part => part.RenderWorld)

@@ -33,6 +33,8 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
 
     private readonly Threads _threads;
 
+    private readonly Log _log;
+
     private readonly VulkanDevice _device;
 
     private readonly VulkanHeap _heap;
@@ -66,18 +68,21 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         Threads threads,
         IShaderCompiler compiler,
         Metrics metrics,
-        IWindow? window
+        IWindow? window,
+        Log log
     )
     {
         _settings = settings;
         _threads = threads;
+        _log = log;
         // A headless run has the platform's window part too, but the app has no window, so nothing presents to it.
         IWindow? drawn = app.Window is null ? null : window;
         _device = new VulkanDevice(
             drawn,
             settings.Gpu,
             wantsValidation: validation.Enabled || validation.Sync,
-            wantsSyncValidation: validation.Sync
+            wantsSyncValidation: validation.Sync,
+            log
         );
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads. It is tracked before the
@@ -95,19 +100,19 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         Track(_heap);
         _resources = new VulkanResources(_device, _heap, _meter);
         Track(_resources);
-        _transients = new VulkanTransients(_device, _resources.Textures, _resources.Allocator, _heap);
+        _transients = new VulkanTransients(_device, _resources.Textures, _resources.Allocator, _heap, log);
         Track(_transients);
-        _frames = new VulkanFrames(_device, _resources, _readbacks, _meter);
+        _frames = new VulkanFrames(_device, _resources, _readbacks, _meter, log);
         Track(_frames);
         if (drawn is not null && _device.Surface.IsNotNull)
         {
-            _swapchain = new VulkanSwapchain(_device, _resources.Textures, drawn);
+            _swapchain = new VulkanSwapchain(_device, _resources.Textures, drawn, log);
             Track(_swapchain);
         }
 
-        _shaders = new VulkanShaders(compiler, _resources.Pipelines, _resources.Textures, _frames, threads);
+        _shaders = new VulkanShaders(compiler, _resources.Pipelines, _resources.Textures, _frames, threads, log);
         Track(_shaders);
-        _recorder = new VulkanRecorder(_device, _resources, _heap, _shaders);
+        _recorder = new VulkanRecorder(_device, _resources, _heap, _shaders, log);
 
         BeginFrame();
     }
@@ -345,7 +350,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
                 passes.Append(" (").Append(recordings[i]).Append(')');
         }
 
-        ProcessLog.One.Error(
+        _log.Error(
             $"Frame {serial}, the first that the GPU refused, had {list.Length} passes: {passes}. The GPU held the "
                 + $"{VulkanFrames.InFlight - 1} frames before it when it refused. It had {_transients.Describe()}."
         );

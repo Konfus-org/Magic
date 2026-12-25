@@ -19,7 +19,8 @@ public static class Registration
                 services.Get<Threads>(),
                 services.Get<IShaderCompiler>(),
                 services.Get<Metrics>(),
-                services.Find<IWindow>()
+                services.Find<IWindow>(),
+                services.Get<Log>()
             ))
             .Provides<IGraphicsApi>(static services => services.Get<GraphicsApi>())
             .Command(static services => services.Get<GraphicsApi>().CreateVramQuery())

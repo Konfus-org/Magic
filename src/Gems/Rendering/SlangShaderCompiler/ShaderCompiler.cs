@@ -24,6 +24,8 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
 
     private readonly SlangShaderCompilerSettings _settings;
 
+    private readonly Log _log;
+
     private readonly ShaderModules _modules;
 
     private readonly ShaderCache _cache = new();
@@ -35,12 +37,14 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         Assets assets,
         BuildCache buildCache,
         Metrics metrics,
-        SlangShaderCompilerSettings settings
+        SlangShaderCompilerSettings settings,
+        Log log
     )
     {
         _assets = assets;
         _buildCache = buildCache;
         _settings = settings;
+        _log = log;
         _modules = new ShaderModules(assets);
         _workers = new SlangWorkers(settings.MaxCompilers, metrics, app.Lifetime);
         Track(_workers);
@@ -76,12 +80,12 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
             .ConfigureAwait(false);
         if (cached.Ok)
         {
-            ProcessLog.One.Verbose($"Shader read from the cache: {entryPath}: {entry.Name}.");
+            _log.Verbose($"Shader read from the cache: {entryPath}: {entry.Name}.");
 
             return cached;
         }
 
-        ProcessLog.One.Verbose($"Shader compiling: {entryPath}: {entry.Name}.");
+        _log.Verbose($"Shader compiling: {entryPath}: {entry.Name}.");
         long started = Stopwatch.GetTimestamp();
         Result<CompiledShader> compiled = await _workers
             .RunAsync(
@@ -93,7 +97,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         if (!compiled.Ok)
             return Result.Failure($"{entryPath}: {entry.Name} did not compile: {compiled.Error}");
 
-        ProcessLog.One.Verbose(
+        _log.Verbose(
             $"Shader compiled: {entryPath}: {entry.Name}, in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms."
         );
         await _buildCache.WriteAsync(key, version, compiled.Value, _cache, cancel).ConfigureAwait(false);

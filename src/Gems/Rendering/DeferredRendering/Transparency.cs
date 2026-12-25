@@ -33,7 +33,7 @@ namespace Magic.DeferredRendering;
 /// the read of the counts.
 /// </para>
 /// </remarks>
-internal sealed class Transparency(Assets assets, ShaderEntry meshVertex)
+internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log log)
 {
     // The rows of the pool for each pixel of the view. The pool has a fixed size for the view, as Bevy's linked list of
     // order-independent transparency (bevy_core_pipeline/src/oit/mod.rs, fragments_per_pixel_average):
@@ -264,7 +264,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex)
         {
             Volatile.Write(ref list.IsReading, true);
             graph.ReadBack(counters, DeferredStage.Lighting);
-            ReadCountsAsync(graph, counters, row.RowCapacity, view.Index, list).FireAndForget(ProcessLog.One);
+            ReadCountsAsync(graph, counters, row.RowCapacity, view.Index, list, log).FireAndForget(log);
         }
 
         return hasBatch ? gbuffer with { Layers = listConstants, LayerTiles = tileList } : gbuffer;
@@ -348,7 +348,8 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex)
         GpuBuffer counters,
         uint capacity,
         int view,
-        ViewList list
+        ViewList list,
+        Log log
     )
     {
         try
@@ -364,7 +365,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex)
             uint dropped = words[1];
             if (dropped != 0 && dropped != list.DroppedLogged)
             {
-                ProcessLog.One.Warn(
+                log.Warn(
                     $"The transparency list of view {view} dropped {dropped} fragments in a frame: its pool of {capacity} rows was full. The most rows at one pixel were {words[2]}."
                 );
             }

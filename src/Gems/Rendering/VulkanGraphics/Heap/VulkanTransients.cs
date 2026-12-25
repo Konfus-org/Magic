@@ -36,7 +36,8 @@ internal sealed class VulkanTransients(
     VulkanDevice device,
     VulkanTextures textures,
     VulkanAllocator allocator,
-    VulkanHeap heap
+    VulkanHeap heap,
+    Log log
 ) : Disposable
 {
     // The frames in a row that a transient texture can go unasked for before it is destroyed.
@@ -433,7 +434,7 @@ internal sealed class VulkanTransients(
         Result<VulkanMemoryBlock> block = AllocateBlock(smaller, types);
         if (!block.Ok)
         {
-            ProcessLog.One.Verbose($"The transient textures' block stays at {_block.Bytes} bytes: {block.Error}");
+            log.Verbose($"The transient textures' block stays at {_block.Bytes} bytes: {block.Error}");
 
             return;
         }
@@ -443,7 +444,7 @@ internal sealed class VulkanTransients(
         WaitAndUnplace();
         allocator.FreeBlock(_block);
         _block = block.Value;
-        ProcessLog.One.Verbose($"The transient textures' block went from {before} to {_block.Bytes} bytes.");
+        log.Verbose($"The transient textures' block went from {before} to {_block.Bytes} bytes.");
     }
 
     // Makes a block of bytes of a type in types, in place of the block before,
@@ -476,11 +477,9 @@ internal sealed class VulkanTransients(
         }
 
         if (before == 0)
-            ProcessLog.One.Verbose($"The transient textures' block is {bytes} bytes.");
+            log.Verbose($"The transient textures' block is {bytes} bytes.");
         else
-            ProcessLog.One.Verbose(
-                $"The transient textures' block went from {before} to {bytes} bytes, after the GPU went idle."
-            );
+            log.Verbose($"The transient textures' block went from {before} to {bytes} bytes, after the GPU went idle.");
 
         _block = block.Value;
         _small = (0, 0);
@@ -535,9 +534,7 @@ internal sealed class VulkanTransients(
         if (_hasLoggedNoMemory)
             return;
 
-        ProcessLog.One.Error(
-            $"The transient textures get no memory, so the passes that use them are left out: {reason}"
-        );
+        log.Error($"The transient textures get no memory, so the passes that use them are left out: {reason}");
         _hasLoggedNoMemory = true;
     }
 
@@ -569,7 +566,7 @@ internal sealed class VulkanTransients(
         if (!placed.Ok)
         {
             if (transient.FailedOffset is null)
-                ProcessLog.One.Error($"The {transient.Description.Name} is not placed: {placed.Error}");
+                log.Error($"The {transient.Description.Name} is not placed: {placed.Error}");
 
             transient.FailedOffset = offset;
 

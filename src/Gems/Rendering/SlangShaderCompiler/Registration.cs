@@ -15,6 +15,7 @@ public static class Registration
                 services.Get<Assets>(),
                 services.Get<BuildCache>(),
                 services.Get<Metrics>(),
-                services.Get<SlangShaderCompilerSettings>()
+                services.Get<SlangShaderCompilerSettings>(),
+                services.Get<Log>()
             ));
 }

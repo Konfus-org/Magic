@@ -51,6 +51,8 @@ internal sealed unsafe class VulkanDevice : Disposable
     // Dozen's manifests, such as dzn_icd.x64.json.
     private const string DozenDrivers = "*dzn*";
 
+    private readonly Log _log;
+
     // Whether the driver tells what it knows of a lost device, through VK_EXT_device_fault.
     private readonly bool _hasDeviceFault;
 
@@ -59,8 +61,9 @@ internal sealed unsafe class VulkanDevice : Disposable
     // The result of the last wait for the idle GPU: a failure is logged when it differs from the one before.
     private VkResult _lastWaitIdle = VkResult.Success;
 
-    public VulkanDevice(IWindow? window, string gpu, bool wantsValidation, bool wantsSyncValidation)
+    public VulkanDevice(IWindow? window, string gpu, bool wantsValidation, bool wantsSyncValidation, Log log)
     {
+        _log = log;
         VkResult started = vkInitialize();
         if (started != VkResult.Success)
             throw new InvalidOperationException($"Vulkan is not installed on this machine: {started}.");
@@ -79,10 +82,15 @@ internal sealed unsafe class VulkanDevice : Disposable
             Environment.SetEnvironmentVariable(DisabledDriversVariable, DozenDrivers);
             if (!HasGpu())
             {
-                ProcessLog.One.Info("Only Dozen gives a GPU, so Vulkan is drawn through Direct3D 12.");
+                log.Info("Only Dozen gives a GPU, so Vulkan is drawn through Direct3D 12.");
                 Environment.SetEnvironmentVariable(DisabledDriversVariable, null);
             }
         }
+
+        // OnMessage gets only what Vulkan passes it, so the messengers carry the log. The handle is freed after the
+        // instance is destroyed, which still reports.
+        GCHandle<Log> callbackLog = new(log);
+        Track(callbackLog.Dispose);
 
         WindowHandle handle = window?.Handle ?? default;
         bool hasSurfaceCapabilities2;
@@ -95,15 +103,13 @@ internal sealed unsafe class VulkanDevice : Disposable
                     $"Vulkan does not validate: the loader finds no {ValidationLayer}. Install the Vulkan SDK, "
                     + "or set VK_ADD_LAYER_PATH to the Bin folder of an SDK that the loader does not know.";
                 // A setting that the user turned on does nothing.
-                ProcessLog.One.Warn(message);
+                log.Warn(message);
             }
 
             // The validation layer reads its setting for sync validation through its own extension.
             HasSyncValidation = wantsSyncValidation && HasValidation && HasLayerExtension(LayerSettingsExtension);
             if (wantsSyncValidation && HasValidation && !HasSyncValidation)
-                ProcessLog.One.Warn(
-                    $"Vulkan does not look for hazards: {ValidationLayer} has no {LayerSettingsExtension}."
-                );
+                log.Warn($"Vulkan does not look for hazards: {ValidationLayer} has no {LayerSettingsExtension}.");
 
             HashSet<string> instanceExtensions = GetInstanceExtensions();
             HasDebugUtils = instanceExtensions.Contains(DebugUtilsExtension);
@@ -125,6 +131,7 @@ internal sealed unsafe class VulkanDevice : Disposable
                 wantedExtensions.Add(SurfaceCapabilities2Extension);
 
             Instance = CreateInstance(
+                GetMessengerInfo(callbackLog),
                 wantedExtensions,
                 HasValidation,
                 HasSyncValidation,
@@ -142,13 +149,13 @@ internal sealed unsafe class VulkanDevice : Disposable
         Track(() => InstanceApi.vkDestroyInstance());
         if (HasDebugUtils && HasValidation)
         {
-            VkDebugUtilsMessengerCreateInfoEXT messengerInfo = GetMessengerInfo();
+            VkDebugUtilsMessengerCreateInfoEXT messengerInfo = GetMessengerInfo(callbackLog);
             VkResult created = InstanceApi.vkCreateDebugUtilsMessengerEXT(
                 &messengerInfo,
                 out VkDebugUtilsMessengerEXT messenger
             );
             if (created != VkResult.Success)
-                ProcessLog.One.Warn($"Vulkan's validation messages are not read: {created}.");
+                log.Warn($"Vulkan's validation messages are not read: {created}.");
 
             Track(() => InstanceApi.vkDestroyDebugUtilsMessengerEXT(messenger));
         }
@@ -157,9 +164,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         {
             Result<VkSurfaceKHR> surface = VulkanSurface.Create(InstanceApi, handle);
             if (!surface.Ok)
-                ProcessLog.One.Warn(
-                    $"The window gives no Vulkan surface, so nothing is drawn into it: {surface.Error}"
-                );
+                log.Warn($"The window gives no Vulkan surface, so nothing is drawn into it: {surface.Error}");
             else
             {
                 Surface = surface.Value;
@@ -167,7 +172,7 @@ internal sealed unsafe class VulkanDevice : Disposable
             }
         }
 
-        Pick picked = PickPhysicalDevice(InstanceApi, Surface, gpu);
+        Pick picked = PickPhysicalDevice(InstanceApi, Surface, gpu, log);
         PhysicalDevice = picked.Device;
         QueueFamily = picked.QueueFamily;
         Limits = picked.Limits;
@@ -226,7 +231,7 @@ internal sealed unsafe class VulkanDevice : Disposable
             (false, true) => ", validating",
             (false, false) => string.Empty,
         };
-        ProcessLog.One.Info($"GPU: {Limits.DeviceName}, driver {picked.Driver}, {api}{validating}.");
+        log.Info($"GPU: {Limits.DeviceName}, driver {picked.Driver}, {api}{validating}.");
     }
 
     public VkInstance Instance { get; }
@@ -302,7 +307,7 @@ internal sealed unsafe class VulkanDevice : Disposable
             return;
 
         _isLossReported = true;
-        ProcessLog.One.Error($"The GPU device was lost {when}. {DescribeFault()}");
+        _log.Error($"The GPU device was lost {when}. {DescribeFault()}");
     }
 
     /// <summary>
@@ -315,7 +320,7 @@ internal sealed unsafe class VulkanDevice : Disposable
 
         VkResult result = InstanceApi.vkSetDebugUtilsObjectNameEXT(Device, type, handle, name);
         if (result != VkResult.Success)
-            ProcessLog.One.Verbose($"{name} could not be named for the debugger: {result}.");
+            _log.Verbose($"{name} could not be named for the debugger: {result}.");
     }
 
     /// <summary>
@@ -328,7 +333,7 @@ internal sealed unsafe class VulkanDevice : Disposable
     {
         VkResult waited = Api.vkDeviceWaitIdle();
         if (waited != VkResult.Success && waited != _lastWaitIdle)
-            ProcessLog.One.Error($"Waiting for the GPU to be idle failed: {waited}.");
+            _log.Error($"Waiting for the GPU to be idle failed: {waited}.");
 
         _lastWaitIdle = waited;
     }
@@ -341,14 +346,15 @@ internal sealed unsafe class VulkanDevice : Disposable
         void* user
     )
     {
+        Log log = GCHandle<Log>.FromIntPtr((nint)user).Target;
         // The message ID, such as SYNC-HAZARD-READ-AFTER-WRITE, is not in the text of a sync validation message.
         string message = $"Vulkan {types} [{CString.Read(data->pMessageIdName)}]: {CString.Read(data->pMessage)}";
         if (severity.HasFlag(VkDebugUtilsMessageSeverityFlagsEXT.Error))
-            ProcessLog.One.Error(message);
+            log.Error(message);
         else if (severity.HasFlag(VkDebugUtilsMessageSeverityFlagsEXT.Warning))
-            ProcessLog.One.Warn(message);
+            log.Warn(message);
         else
-            ProcessLog.One.Verbose(message);
+            log.Verbose(message);
 
         return 0;
     }
@@ -392,7 +398,7 @@ internal sealed unsafe class VulkanDevice : Disposable
     private static HashSet<string> GetNames(VkExtensionProperties[] extensions) =>
         extensions.Select(extension => CString.Read(extension.extensionName)).ToHashSet(StringComparer.Ordinal);
 
-    private static VkDebugUtilsMessengerCreateInfoEXT GetMessengerInfo() =>
+    private static VkDebugUtilsMessengerCreateInfoEXT GetMessengerInfo(GCHandle<Log> callbackLog) =>
         new()
         {
             messageSeverity = VkDebugUtilsMessageSeverityFlagsEXT.Error | VkDebugUtilsMessageSeverityFlagsEXT.Warning,
@@ -401,6 +407,7 @@ internal sealed unsafe class VulkanDevice : Disposable
                 | VkDebugUtilsMessageTypeFlagsEXT.Performance
                 | VkDebugUtilsMessageTypeFlagsEXT.General,
             pfnUserCallback = &OnMessage,
+            pUserData = (void*)GCHandle<Log>.ToIntPtr(callbackLog),
         };
 
     // The first limit of update-after-bind descriptors that is below what the heap's one set holds, with both
@@ -459,6 +466,7 @@ internal sealed unsafe class VulkanDevice : Disposable
     }
 
     private static VkInstance CreateInstance(
+        VkDebugUtilsMessengerCreateInfoEXT messenger,
         List<string> extensions,
         bool hasValidation,
         bool hasSyncValidation,
@@ -477,7 +485,6 @@ internal sealed unsafe class VulkanDevice : Disposable
                 pEngineName = applicationName,
                 apiVersion = VkVersion.Version_1_3,
             };
-            VkDebugUtilsMessengerCreateInfoEXT messenger = GetMessengerInfo();
             // The validation layer reads validate_sync from the chain, through VK_EXT_layer_settings.
             VkBool32 isOn = true;
             VkLayerSettingEXT syncValidation = new()
@@ -519,7 +526,7 @@ internal sealed unsafe class VulkanDevice : Disposable
 
     // The first GPU whose name contains named. Else a discrete GPU, then an integrated one, then any other, software
     // last.
-    private static Pick PickPhysicalDevice(VkInstanceApi api, VkSurfaceKHR surface, string named)
+    private static Pick PickPhysicalDevice(VkInstanceApi api, VkSurfaceKHR surface, string named, Log log)
     {
         api.vkEnumeratePhysicalDevices(out uint count).ThrowIfFailed("the count of the GPUs");
         Span<VkPhysicalDevice> devices = new VkPhysicalDevice[count];
@@ -553,9 +560,7 @@ internal sealed unsafe class VulkanDevice : Disposable
             return usable[found];
 
         string names = string.Join(", ", usable.Select(pick => pick.Limits.DeviceName));
-        ProcessLog.One.Warn(
-            $"Rendering.Gpu {named} names none of the GPUs that can draw ({names}), so the fastest draws."
-        );
+        log.Warn($"Rendering.Gpu {named} names none of the GPUs that can draw ({names}), so the fastest draws.");
 
         return usable.MaxBy(pick => pick.Score);
     }

@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Magic.Debugging;
 using Magic.Utils;
 using Magic.VulkanGraphics.Device;
 using Magic.VulkanGraphics.Heap;
@@ -16,7 +17,8 @@ internal sealed unsafe class VulkanFrame : Disposable
         VulkanBuffers buffers,
         int index,
         Histogram<double> frameDuration,
-        Histogram<double> passDuration
+        Histogram<double> passDuration,
+        Log log
     )
     {
         Index = index;
@@ -40,7 +42,7 @@ internal sealed unsafe class VulkanFrame : Disposable
         device.Api.vkCreateSemaphore(out VkSemaphore acquired).ThrowIfFailed("a frame's semaphore");
         Acquired = acquired;
         Track(() => device.Api.vkDestroySemaphore(Acquired));
-        Timestamps = new VulkanTimestamps(device, frameDuration, passDuration);
+        Timestamps = new VulkanTimestamps(device, frameDuration, passDuration, log);
         Track(Timestamps);
         Staging = new VulkanStaging(buffers, device.Limits.UploadAlignment, index);
     }

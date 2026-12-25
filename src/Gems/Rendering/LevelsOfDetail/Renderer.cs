@@ -46,6 +46,8 @@ internal sealed class Renderer : Disposable, IExtraGeometry
 
     private readonly Assets _assets;
 
+    private readonly Log _log;
+
     // The levels that loaded and wait to go into the rows, with the row of their model's first mesh.
     private readonly ConcurrentQueue<(
         AssetHandle<Model> Model,
@@ -69,9 +71,10 @@ internal sealed class Renderer : Disposable, IExtraGeometry
     // Stops the loads of the levels when the gem goes.
     private readonly CancellationTokenSource _stop = new();
 
-    public Renderer(Assets assets)
+    public Renderer(Assets assets, Log log)
     {
         _assets = assets;
+        _log = log;
         Track(() =>
         {
             _stop.Cancel();
@@ -186,7 +189,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
 
             // A model's meshes come into the world together, its first mesh first.
             if (mesh.Version != 0 && mesh.Index == 0)
-                LoadAsync(mesh.Model, index, mesh.Version).FireAndForget(ProcessLog.One);
+                LoadAsync(mesh.Model, index, mesh.Version).FireAndForget(_log);
 
             _versions[index] = mesh.Version;
         }
@@ -224,7 +227,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
             if (!next.Levels.Ok)
             {
                 string name = _assets.GetPath(next.Model) ?? $"model {next.Model.Id}";
-                ProcessLog.One.Warn(
+                _log.Warn(
                     $"The levels of detail of {name} were not made, so it draws at full detail: {next.Levels.Error}"
                 );
 

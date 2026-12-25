@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Magic.Debugging;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
@@ -43,12 +44,12 @@ internal sealed class Renderer
     // The rows of the world's lights, kept so that a frame makes no array.
     private GpuLight[] _lightRows = [];
 
-    internal Renderer(LightShadowSettings settings, Assets assets)
+    internal Renderer(LightShadowSettings settings, Assets assets, Log log)
     {
         _settings = settings;
         ShaderEntry meshVertex = ShaderEntry.Create(assets, "Magic/Shading/Mesh", "DrawMeshVertex", ShaderStage.Vertex);
         _prepass = new Prepass(assets, meshVertex);
-        _transparency = new Transparency(assets, meshVertex);
+        _transparency = new Transparency(assets, meshVertex, log);
         _lighting = new Lighting(assets);
         _measureRoomLight = ShaderEntry.Create(assets, "DeferredRendering/RoomLight", "MeasureRoomLight");
     }

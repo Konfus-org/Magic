@@ -48,6 +48,8 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
     private readonly IWindow _window;
 
+    private readonly Log _log;
+
     private VkSwapchainKHR _swapchain = VkSwapchainKHR.Null;
 
     // The window's images, as textures of the heap.
@@ -70,11 +72,12 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
     private HashSet<string> _messagesBefore = [];
 
-    public VulkanSwapchain(VulkanDevice device, VulkanTextures textures, IWindow window)
+    public VulkanSwapchain(VulkanDevice device, VulkanTextures textures, IWindow window, Log log)
     {
         _device = device;
         _textures = textures;
         _window = window;
+        _log = log;
         Track(() => Destroy(_device, _textures, _swapchain, _targets, _rendered));
     }
 
@@ -111,7 +114,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         {
             string fault = $"The window gave no image to draw into: {result}.";
             if (IsNew(fault))
-                ProcessLog.One.Warn(fault);
+                _log.Warn(fault);
 
             return GpuTexture.None;
         }
@@ -152,7 +155,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
         string fault = $"The window did not take its image: {result}.";
         if (IsNew(fault))
-            ProcessLog.One.Warn(fault);
+            _log.Warn(fault);
     }
 
     /// <summary>
@@ -214,7 +217,8 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         int windowHeight,
         bool isVSyncOn,
         VkSwapchainKHR old,
-        Func<string, bool> isNew
+        Func<string, bool> isNew,
+        Log log
     )
     {
         VkSurfaceKHR surface = device.Surface;
@@ -247,7 +251,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         if (width == 0 || height == 0)
             return Result.Success((VkSwapchainKHR.Null, Array.Empty<GpuTexture>(), Array.Empty<VkSemaphore>()));
 
-        VkSurfaceFormatKHR format = PickFormat(device, surface, isNew);
+        VkSurfaceFormatKHR format = PickFormat(device, surface, isNew, log);
         result = device.InstanceApi.vkGetPhysicalDeviceSurfacePresentModesKHR(
             device.PhysicalDevice,
             surface,
@@ -266,7 +270,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         {
             string fault = $"The window's surface did not give its present modes: {result}.";
             if (isNew(fault))
-                ProcessLog.One.Warn(fault);
+                log.Warn(fault);
 
             modes = [];
         }
@@ -323,7 +327,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         string summary =
             $"Window images: {imageCount} of {width}x{height}, {presentMode} of {string.Join(", ", modes)}.";
         if (isNew(summary))
-            ProcessLog.One.Info(summary);
+            log.Info(summary);
 
         GpuTexture[] targets = new GpuTexture[imageCount];
         VkSemaphore[] rendered = new VkSemaphore[imageCount];
@@ -359,7 +363,12 @@ internal sealed unsafe class VulkanSwapchain : Disposable
     }
 
     // Picks an sRGB 8-bit format that the surface has, else its first format.
-    private static VkSurfaceFormatKHR PickFormat(VulkanDevice device, VkSurfaceKHR surface, Func<string, bool> isNew)
+    private static VkSurfaceFormatKHR PickFormat(
+        VulkanDevice device,
+        VkSurfaceKHR surface,
+        Func<string, bool> isNew,
+        Log log
+    )
     {
         VkResult result = device.InstanceApi.vkGetPhysicalDeviceSurfaceFormatsKHR(
             device.PhysicalDevice,
@@ -375,7 +384,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         {
             string fault = $"The window's surface did not give its formats: {result}.";
             if (isNew(fault))
-                ProcessLog.One.Warn(fault);
+                log.Warn(fault);
 
             formats = [];
         }
@@ -437,12 +446,13 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             _height,
             isVSyncOn,
             old,
-            IsNew
+            IsNew,
+            _log
         );
         if (made.Ok)
             (_swapchain, _targets, _rendered) = made.Value;
         else if (IsNew(made.Error))
-            ProcessLog.One.Error(made.Error);
+            _log.Error(made.Error);
 
         if (old.IsNotNull)
             _device.Api.vkDestroySwapchainKHR(old);
