@@ -5,10 +5,10 @@ using System.Runtime.InteropServices;
 namespace Magic.Graphics.Output;
 
 /// <summary>
-/// The twin of <c>OutputConstants</c> in <c>Core/Output.slang</c>.
+/// The twin of <c>EncodeOutputConstants</c> in <c>Core/Output.slang</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct OutputConstants
+internal record struct EncodeOutputConstants
 {
     public uint Source;
     public uint Sampler;

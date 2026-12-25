@@ -12,8 +12,8 @@ module "CascadedShadows/ScreenSpaceShadows";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 
-// The twin of ScreenSpaceShadowsConstants in ScreenSpaceShadowsConstants.cs.
-public struct ScreenSpaceShadowsConstants
+// The twin of WriteScreenSpaceShadowConstants in WriteScreenSpaceShadowConstants.cs.
+public struct WriteScreenSpaceShadowConstants
 {
     // Bend's LightCoordinate: the sun's pixel, its depth, and the direction of the rays.
     public float4 light_coordinate;
@@ -44,7 +44,7 @@ static const float NEAR_DEPTH_VALUE = 1.0;
 groupshared float DepthData[READ_COUNT * WAVE_SIZE];
 
 // The depth at a pixel, or the far depth off the view: Bend's PointBorderSampler, whose border is the far depth.
-float load_depth(ScreenSpaceShadowsConstants constants, int2 pixel)
+float load_depth(WriteScreenSpaceShadowConstants constants, int2 pixel)
 {
     if (any(pixel < 0) || any(pixel >= int2(constants.size)))
         return FAR_DEPTH_VALUE;
@@ -110,7 +110,7 @@ void compute_wavefront_extents(float4 light_coordinate, int2 wave_offset, int3 g
 [numthreads(64, 1, 1)]
 public void WriteScreenSpaceShadow(uint3 group_id : SV_GroupID, uint3 group_thread : SV_GroupThreadID)
 {
-    ScreenSpaceShadowsConstants constants = LoadConstants<ScreenSpaceShadowsConstants>();
+    WriteScreenSpaceShadowConstants constants = LoadConstants<WriteScreenSpaceShadowConstants>();
     GpuConstants header = GetPassHeader();
     float4 light_coordinate = constants.light_coordinate;
     uint group_thread_id = group_thread.x;

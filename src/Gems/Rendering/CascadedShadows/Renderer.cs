@@ -261,7 +261,7 @@ internal sealed class Renderer
             _settings.ScreenSpace && graph.IsReady(frame, _screenSpaceShadow)
                 ? ScreenSpaceShadows.Draw(frame, graph, _screenSpaceShadow, gbuffer, sun.DirectionToLight)
                 : GpuTexture.None;
-        SunShadowsConstants constants = new()
+        WriteSunShadowsConstants constants = new()
         {
             View = view.Row.Id,
             Depth = gbuffer.Depth.Id,
@@ -272,7 +272,7 @@ internal sealed class Renderer
             DirectionalVisibility = directionalVisibility,
             ScreenSpaceShadow = screenSpace.Id,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, CascadedShadowsResources.SunShadowsConstants, constants);
+        GpuBuffer buffer = graph.GetConstants(frame, CascadedShadowsResources.WriteSunShadowsConstants, constants);
         if (frame.LacksResource)
             return;
 

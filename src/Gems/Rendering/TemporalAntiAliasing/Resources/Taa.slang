@@ -11,11 +11,11 @@
 // - textureSample is SampleLevel at level 0. The textures have one level, so the result is the same, and a compute
 //   pass has no derivatives.
 // - The two colour targets (view_target and history) are storage images that the pass writes.
-// - The textures and samplers come from the bindless heap, through the pass's TaaConstants.
+// - The textures and samplers come from the bindless heap, through the pass's ResolveTaaConstants.
 // - TONEMAP is always on. Bevy sets it for an HDR camera, and Magic's lit picture is always HDR.
-// - RESET is a branch on TaaConstants.reset, not a shader def. The shader standards ask for few variants, and the
-//   value is the same for the whole pass. With a reset the view has no history texture, so the size of the history
-//   is read from the target that the pass writes it to.
+// - RESET is a branch on ResolveTaaConstants.reset, not a shader def. The shader standards ask for few variants, and
+//   the value is the same for the whole pass. With a reset the view has no history texture, so the size of the
+//   history is read from the target that the pass writes it to.
 // - The depth texture is read as the red channel of a float texture: the heap has no depth texture type.
 // - The reversible tonemap weighs by luminance (GetLuminance of Core/Math.slang), c / (1 + luma), as Karis' "High
 //   Quality Temporal Supersampling" (SIGGRAPH 2014, slide 20) does, which the source cites, not by the largest
@@ -59,8 +59,8 @@ static const float DEFAULT_HISTORY_BLEND_RATE = 0.1; // Default blend rate to us
 static const float MIN_HISTORY_BLEND_RATE = 0.015; // Minimum blend rate allowed, to ensure at least some of the current sample is used
 
 // What the pass reads and writes: the bindings of the source, with the two targets and the reset. The twin of
-// TaaConstants in TaaConstants.cs.
-public struct TaaConstants
+// ResolveTaaConstants in ResolveTaaConstants.cs.
+public struct ResolveTaaConstants
 {
     public TextureRef view_target;
     // The history that the frame before wrote. No texture when reset is 1.
@@ -150,19 +150,19 @@ float3 lanczos2(float3 x)
     return float3(lanczos2(x.x), lanczos2(x.y), lanczos2(x.z));
 }
 
-float3 sample_history(TaaConstants bindings, float u, float v)
+float3 sample_history(ResolveTaaConstants bindings, float u, float v)
 {
     return bindings.history.SampleLevel(bindings.linear_sampler, float2(u, v), 0.0).rgb;
 }
 
-float3 sample_view_target(TaaConstants bindings, float2 uv)
+float3 sample_view_target(ResolveTaaConstants bindings, float2 uv)
 {
     var sample = bindings.view_target.SampleLevel(bindings.nearest_sampler, uv, 0.0).rgb;
     sample = tonemap(sample);
     return RGB_to_YCoCg(sample);
 }
 
-Output resolve(TaaConstants bindings, float2 uv)
+Output resolve(ResolveTaaConstants bindings, float2 uv)
 {
     // Magic: the history and the targets have the output's size. view_target, the depth and the motion have
     // the size that the world draws at, which is smaller when the pass upscales.
@@ -348,7 +348,7 @@ Output resolve(TaaConstants bindings, float2 uv)
 [numthreads(8, 8, 1)]
 void ResolveTaa(uint3 thread : SV_DispatchThreadID)
 {
-    TaaConstants bindings = LoadConstants<TaaConstants>();
+    ResolveTaaConstants bindings = LoadConstants<ResolveTaaConstants>();
     StorageRef history = { bindings.out_history, 0u };
     uint2 size = history.GetSize();
     if (any(thread.xy >= size))

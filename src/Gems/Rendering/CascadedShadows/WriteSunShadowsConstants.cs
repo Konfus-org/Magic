@@ -5,10 +5,10 @@ using Magic.Graphics.Graph;
 namespace Magic.CascadedShadows;
 
 /// <summary>
-/// The twin of <c>SunShadowsConstants</c> in <c>CascadedShadows/SunShadows.slang</c>.
+/// The twin of <c>WriteSunShadowsConstants</c> in <c>CascadedShadows/SunShadows.slang</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct SunShadowsConstants
+internal record struct WriteSunShadowsConstants
 {
     public uint View;
     public uint Depth;

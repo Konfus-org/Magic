@@ -169,7 +169,7 @@ internal sealed class Renderer
             LinearClampSampler = graph.GetSampler(frame, Samplers.LinearClamp).Id,
         };
         ImageRef surfaceOcclusion = graph.Write(SurfaceImages.SurfaceOcclusion, view.Size);
-        SurfaceOcclusionConstants occlusion = new()
+        WriteSurfaceOcclusionConstants occlusion = new()
         {
             View = view.Row.Id,
             Depth = gbuffer.Depth.Id,
@@ -186,7 +186,7 @@ internal sealed class Renderer
         GpuBuffer passConstants = graph.GetConstants(frame, AmbientOcclusionResources.CacaoConstants, row);
         GpuBuffer occlusionConstants = graph.GetConstants(
             frame,
-            AmbientOcclusionResources.SurfaceOcclusionConstants,
+            AmbientOcclusionResources.WriteSurfaceOcclusionConstants,
             occlusion
         );
         if (frame.LacksResource)

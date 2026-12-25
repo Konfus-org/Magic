@@ -57,8 +57,8 @@ public enum OutputMode : uint
     RawValue = 4,
 }
 
-// The twin of OutputConstants in OutputConstants.cs.
-public struct OutputConstants
+// The twin of EncodeOutputConstants in EncodeOutputConstants.cs.
+public struct EncodeOutputConstants
 {
     public TextureRef source;
     public SamplerRef sampler;
@@ -99,7 +99,7 @@ float GetDitherThreshold(float2 position)
 
 // The picture with few colours: the nearest colour of the palette, or else the colour with fewer bits. With
 // dithering, the pixel's threshold moves the colour first, so an area between two colours shows a pattern of both.
-float3 ApplyStyle(float3 color, float2 position, OutputConstants constants)
+float3 ApplyStyle(float3 color, float2 position, EncodeOutputConstants constants)
 {
     if (constants.paletteCount == 0u && constants.colorBits >= 8u)
         return color;
@@ -136,7 +136,7 @@ static const float DepthViewFar = 100.0;
 [shader("pixel")]
 public float4 EncodeOutputPixel(FullscreenVaryings in) : SV_Target0
 {
-    OutputConstants constants = LoadConstants<OutputConstants>();
+    EncodeOutputConstants constants = LoadConstants<EncodeOutputConstants>();
     float4 source = constants.source.SampleLevel(constants.sampler, in.uv, 0.0);
     switch ((OutputMode)constants.mode)
     {

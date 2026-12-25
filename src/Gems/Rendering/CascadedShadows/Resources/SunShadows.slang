@@ -12,8 +12,8 @@ import DeferredRendering.Layers;
 import DeferredRendering.GBuffer;
 import CascadedShadows.Cascades;
 
-// The twin of SunShadowsConstants in SunShadowsConstants.cs.
-public struct SunShadowsConstants
+// The twin of WriteSunShadowsConstants in WriteSunShadowsConstants.cs.
+public struct WriteSunShadowsConstants
 {
     public ViewRef view;
     // The depth and the normal of the prepass.
@@ -34,7 +34,7 @@ public struct SunShadowsConstants
 // Writes the sun's shadow at a surface into the image, at the layer of the pixel. N is the normal that lights the
 // surface.
 void store_sun_shadow(
-    SunShadowsConstants constants,
+    WriteSunShadowsConstants constants,
     GpuView view,
     uint2 pixel,
     uint layer,
@@ -69,7 +69,7 @@ void store_sun_shadow(
 }
 
 // What WriteSurfaceLayers writes at each layer of a pixel: the sun's shadow at the surface.
-extension SunShadowsConstants : ISurfaceWriter
+extension WriteSunShadowsConstants : ISurfaceWriter
 {
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
@@ -95,7 +95,7 @@ extension SunShadowsConstants : ISurfaceWriter
 [numthreads(8, 8, 1)]
 public void WriteSunShadows(uint3 id : SV_DispatchThreadID)
 {
-    SunShadowsConstants constants = LoadConstants<SunShadowsConstants>();
+    WriteSunShadowsConstants constants = LoadConstants<WriteSunShadowsConstants>();
     GpuView view = LoadConstants<GpuView>(constants.view.id);
     WriteSurfaceLayers(constants, view, constants.depth, constants.layers, id.xy);
 }
@@ -106,7 +106,7 @@ public void WriteSunShadows(uint3 id : SV_DispatchThreadID)
 [shader("pixel")]
 public float4 DrawCascadesPixel(float4 position : SV_Position) : SV_Target0
 {
-    SunShadowsConstants constants = LoadConstants<SunShadowsConstants>();
+    WriteSunShadowsConstants constants = LoadConstants<WriteSunShadowsConstants>();
     int2 pixel = int2(position.xy);
     float depth = constants.depth.Load(pixel, 0).r;
     if (depth <= 0.0)

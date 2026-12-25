@@ -25,7 +25,7 @@ internal static class CascadedShadowsResources
 
     public static readonly ResourceHandle<GpuBuffer> SunShadowViews = new("Sun shadow views");
 
-    public static readonly ResourceHandle<GpuBuffer> SunShadowsConstants = new("Sun shadows constants");
+    public static readonly ResourceHandle<GpuBuffer> WriteSunShadowsConstants = new("Write sun shadows constants");
 
     public static readonly ResourceHandle<GpuBuffer> SunViewFits = new("Sun view fits");
 }

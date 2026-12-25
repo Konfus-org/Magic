@@ -7,7 +7,7 @@ namespace Magic.TemporalAntiAliasing;
 /// </summary>
 internal static class TemporalAntiAliasingResources
 {
-    public static readonly ResourceHandle<GpuBuffer> TaaConstants = new("TAA constants");
+    public static readonly ResourceHandle<GpuBuffer> ResolveTaaConstants = new("Resolve TAA constants");
 
     public static readonly ResourceHandle<GpuTexture> TaaOutput = new("TAA output");
 

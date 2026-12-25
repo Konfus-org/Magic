@@ -4,10 +4,10 @@ using Magic.Graphics.Graph;
 namespace Magic.AmbientOcclusion;
 
 /// <summary>
-/// The twin of <c>SurfaceOcclusionConstants</c> in <c>AmbientOcclusion/Surfaces.slang</c>.
+/// The twin of <c>WriteSurfaceOcclusionConstants</c> in <c>AmbientOcclusion/Surfaces.slang</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct SurfaceOcclusionConstants
+internal record struct WriteSurfaceOcclusionConstants
 {
     public uint View;
     public uint Depth;

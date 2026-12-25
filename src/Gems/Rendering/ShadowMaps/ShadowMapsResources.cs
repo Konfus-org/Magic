@@ -13,5 +13,7 @@ internal static class ShadowMapsResources
 
     public static readonly ResourceHandle<GpuBuffer> ShadowedLights = new("Shadowed lights");
 
-    public static readonly ResourceHandle<GpuBuffer> SurfaceShadowsConstants = new("Surface shadows constants");
+    public static readonly ResourceHandle<GpuBuffer> WriteSurfaceShadowsConstants = new(
+        "Write surface shadows constants"
+    );
 }

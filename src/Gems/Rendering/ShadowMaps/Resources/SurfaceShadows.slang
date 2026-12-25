@@ -14,8 +14,8 @@ import DeferredRendering.Layers;
 import DeferredRendering.GBuffer;
 import ShadowMaps.Shadows;
 
-// The twin of SurfaceShadowsConstants in SurfaceShadowsConstants.cs.
-public struct SurfaceShadowsConstants
+// The twin of WriteSurfaceShadowsConstants in WriteSurfaceShadowsConstants.cs.
+public struct WriteSurfaceShadowsConstants
 {
     public ViewRef view;
     // The depth and the normal of the prepass.
@@ -69,7 +69,7 @@ bool can_light(GpuLight light, bool is_spot, float3 world_position, float3 N)
 // Writes the shadows of the lights at a surface into the image, at the layer of the pixel. N is the normal that lights
 // the surface.
 void store_shadows(
-    SurfaceShadowsConstants constants,
+    WriteSurfaceShadowsConstants constants,
     GpuView view,
     uint2 pixel,
     uint layer,
@@ -115,7 +115,7 @@ void store_shadows(
 }
 
 // What WriteSurfaceLayers writes at each layer of a pixel: the shadows of the lights at the surface.
-extension SurfaceShadowsConstants : ISurfaceWriter
+extension WriteSurfaceShadowsConstants : ISurfaceWriter
 {
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
@@ -138,7 +138,7 @@ extension SurfaceShadowsConstants : ISurfaceWriter
 [numthreads(8, 8, 1)]
 public void WriteSurfaceShadows(uint3 id : SV_DispatchThreadID)
 {
-    SurfaceShadowsConstants constants = LoadConstants<SurfaceShadowsConstants>();
+    WriteSurfaceShadowsConstants constants = LoadConstants<WriteSurfaceShadowsConstants>();
     GpuView view = LoadConstants<GpuView>(constants.view.id);
     WriteSurfaceLayers(constants, view, constants.depth, constants.layers, id.xy);
 }

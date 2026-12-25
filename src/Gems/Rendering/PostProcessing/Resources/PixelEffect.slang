@@ -5,9 +5,9 @@ import Magic.Core.Heap;
 import Magic.Core.Pass;
 import PostProcessing.Effect.IPixelEffect;
 
-// The twin of PixelEffectConstants in PixelEffectConstants.cs. The pass header's x is the buffer of these rows, and
-// its y the row of this pass.
-public struct PixelEffectConstants
+// The twin of ApplyPixelEffectConstants in ApplyPixelEffectConstants.cs. The pass header's x is the buffer of
+// these rows, and its y the row of this pass.
+public struct ApplyPixelEffectConstants
 {
     // The picture before the effect.
     public TextureRef source;
@@ -27,8 +27,8 @@ public struct PixelEffectConstants
 public void ApplyPixelEffect<TEffect : IPixelEffect>(uint3 id : SV_DispatchThreadID)
 {
     GpuConstants header = GetPassHeader();
-    ArrayRef<PixelEffectConstants> rows = { header.x };
-    PixelEffectConstants constants = rows[header.y];
+    ArrayRef<ApplyPixelEffectConstants> rows = { header.x };
+    ApplyPixelEffectConstants constants = rows[header.y];
     StorageRef destination = { constants.destination, 0u };
     uint2 size = destination.GetSize();
     if (any(id.xy >= size))

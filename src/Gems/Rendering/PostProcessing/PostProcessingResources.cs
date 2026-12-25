@@ -21,13 +21,15 @@ internal static class PostProcessingResources
 
     public static readonly ResourceHandle<GpuBuffer> Histogram = new("Histogram");
 
-    public static readonly ResourceHandle<GpuBuffer> PixelEffectConstants = new("Pixel effect constants");
+    public static readonly ResourceHandle<GpuBuffer> ApplyPixelEffectConstants = new("Apply pixel effect constants");
 
     public static readonly ResourceHandle<GpuTexture> PixelEffectsB = new("Pixel effects B");
 
-    public static readonly ResourceHandle<GpuBuffer> SurfaceVolumesConstants = new("Surface volumes constants");
+    public static readonly ResourceHandle<GpuBuffer> WriteSurfaceVolumesConstants = new(
+        "Write surface volumes constants"
+    );
 
-    public static readonly ResourceHandle<GpuBuffer> TonemappingConstants = new("Tonemapping constants");
+    public static readonly ResourceHandle<GpuBuffer> TonemapConstants = new("Tonemap constants");
 
     public static readonly ResourceHandle<GpuBuffer> ViewCameraEffects = new("View camera effects");
 

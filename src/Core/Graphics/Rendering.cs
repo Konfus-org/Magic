@@ -433,7 +433,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
         // A debug view shows its values as they are.
         bool isStyled = mode is OutputMode.Display or OutputMode.Clamped && frame.DebugView is null;
-        OutputConstants row = new()
+        EncodeOutputConstants row = new()
         {
             Source = picture.Id,
             Sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp).Id,
@@ -453,7 +453,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             }
         }
 
-        GpuBuffer constants = _gpu.GetConstants(frame, Resources.Constants.OutputConstants, row);
+        GpuBuffer constants = _gpu.GetConstants(frame, Resources.Constants.EncodeOutputConstants, row);
         if (frame.LacksResource)
             return;
 
