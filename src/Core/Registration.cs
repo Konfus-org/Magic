@@ -27,8 +27,8 @@ namespace Magic;
 /// and its settings.
 /// </summary>
 /// <remarks>
-/// Core's components, asset types and JSON contracts are in their registries from the start, so that code with no
-/// run, such as a tool or a test, reads them. Core's parts and settings join the services of each run before those
+/// Core's components are in their registry from the start, so that code with no run, such as a tool or a test, reads
+/// them. Core's parts and settings join the services of each run before those
 /// of the gems, and they end after them.
 /// </remarks>
 internal static class Registration

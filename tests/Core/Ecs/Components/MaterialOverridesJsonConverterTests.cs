@@ -16,11 +16,12 @@ public sealed class MaterialOverridesJsonConverterTests
     [Fact]
     public void OverridesAreReadAsTheyWereWritten()
     {
+        JsonDialect json = JsonDialect.CreateCore();
         MaterialOverrides overrides = default;
         overrides["tint"] = new MaterialParam { X = 2 };
-        JsonElement written = Json.Write(overrides, typeof(MaterialOverrides)).Value;
+        JsonElement written = json.Write(overrides, typeof(MaterialOverrides)).Value;
 
-        Result<object> read = Json.Read(written, typeof(MaterialOverrides));
+        Result<object> read = json.Read(written, typeof(MaterialOverrides));
 
         Assert.Equal(overrides, read.Value);
     }
@@ -28,9 +29,10 @@ public sealed class MaterialOverridesJsonConverterTests
     [Fact]
     public void AReadFailsForANameThatDoesNotFit()
     {
+        JsonDialect dialect = JsonDialect.CreateCore();
         JsonElement json = JsonElement.Parse("""{ "a_name_of_17_char": {} }""");
 
-        Result<object> read = Json.Read(json, typeof(MaterialOverrides));
+        Result<object> read = dialect.Read(json, typeof(MaterialOverrides));
 
         Assert.False(read.Ok);
     }
@@ -38,12 +40,13 @@ public sealed class MaterialOverridesJsonConverterTests
     [Fact]
     public void AReadFailsForMoreParamsThanTheCapacity()
     {
+        JsonDialect dialect = JsonDialect.CreateCore();
         IEnumerable<string> names = Enumerable
             .Range(0, MaterialOverrides.Capacity + 1)
             .Select(i => $"\"param{i}\": {{}}");
         JsonElement json = JsonElement.Parse($"{{ {string.Join(',', names)} }}");
 
-        Result<object> read = Json.Read(json, typeof(MaterialOverrides));
+        Result<object> read = dialect.Read(json, typeof(MaterialOverrides));
 
         Assert.False(read.Ok);
     }
@@ -51,7 +54,9 @@ public sealed class MaterialOverridesJsonConverterTests
     [Fact]
     public void AReadFailsForAValueThatIsNotAnObject()
     {
-        Result<object> read = Json.Read(JsonElement.Parse("[]"), typeof(MaterialOverrides));
+        JsonDialect json = JsonDialect.CreateCore();
+
+        Result<object> read = json.Read(JsonElement.Parse("[]"), typeof(MaterialOverrides));
 
         Assert.False(read.Ok);
     }

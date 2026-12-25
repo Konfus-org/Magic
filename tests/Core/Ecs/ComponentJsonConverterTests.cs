@@ -16,9 +16,10 @@ public sealed class ComponentJsonConverterTests
     [Fact]
     public void AComponentIsWrittenWithTheNameOfItsType()
     {
+        JsonDialect json = JsonDialect.CreateCore();
         IComponent component = new Transform { Position = new Vector3(1, 2, 3) };
 
-        JsonElement written = Json.Write(component, typeof(IComponent)).Value;
+        JsonElement written = json.Write(component, typeof(IComponent)).Value;
 
         Assert.Equal(nameof(Transform), written.GetProperty("type").GetString());
     }
@@ -26,10 +27,11 @@ public sealed class ComponentJsonConverterTests
     [Fact]
     public void AComponentIsReadAsTheTypeThatItsNameGives()
     {
+        JsonDialect json = JsonDialect.CreateCore();
         IComponent component = new Transform { Position = new Vector3(1, 2, 3) };
-        JsonElement written = Json.Write(component, typeof(IComponent)).Value;
+        JsonElement written = json.Write(component, typeof(IComponent)).Value;
 
-        Result<object> read = Json.Read(written, typeof(IComponent));
+        Result<object> read = json.Read(written, typeof(IComponent));
 
         Assert.Equal(component, read.Value);
     }
@@ -41,7 +43,9 @@ public sealed class ComponentJsonConverterTests
     [InlineData("""[]""")]
     public void AReadFailsForAValueThatNamesNoComponent(string json)
     {
-        Result<object> read = Json.Read(JsonElement.Parse(json), typeof(IComponent));
+        JsonDialect dialect = JsonDialect.CreateCore();
+
+        Result<object> read = dialect.Read(JsonElement.Parse(json), typeof(IComponent));
 
         Assert.False(read.Ok);
     }
