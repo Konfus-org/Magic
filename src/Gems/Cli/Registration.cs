@@ -31,6 +31,15 @@ public static class Registration
                 services.Get<ITerminal>()
             ))
             .Update(static services => services.Get<ScreenshotCommand>().Update)
+            .Provides(static services => new SetCommand(
+                services.Get<App>(),
+                services.Get<Settings>(),
+                services.Get<Assets>(),
+                services.Get<World>(),
+                services.Get<Threads>(),
+                GetProgress(services)
+            ))
+            .Update(static services => services.Get<SetCommand>().Update)
             .Command(static services =>
                 OpenCommand.Create(
                     services.Get<App>(),
@@ -69,16 +78,7 @@ public static class Registration
             .Command(static services =>
                 ExportCommand.Create(services.Get<App>(), services.Get<Assets>(), GetProgress(services))
             )
-            .Command(static services =>
-                new SetCommand(
-                    services.Get<App>(),
-                    services.Get<Settings>(),
-                    services.Get<Assets>(),
-                    services.Get<World>(),
-                    services.Get<Threads>(),
-                    GetProgress(services)
-                ).Create()
-            )
+            .Command(static services => services.Get<SetCommand>().Create())
             .Command(static services => ResetCommand.Create(services.Get<Settings>()))
             .Command(static services =>
                 SpawnCommand.Create(services.Get<World>(), services.Get<Assets>(), services.Get<ITerminal>())

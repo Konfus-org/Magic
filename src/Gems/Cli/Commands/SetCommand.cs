@@ -1,5 +1,6 @@
 using System.CommandLine;
 using Magic.Debugging;
+using Magic.Events;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Projects;
@@ -28,8 +29,24 @@ internal sealed class SetCommand(
 )
 {
     // The assets that set changed, held so that the GC frees none of them before an export writes it: an asset stays
-    // only while something holds it.
+    // only while something holds it. One that was read again from its file lost its change, so it is let go. Game
+    // thread.
     private readonly Dictionary<ulong, object> _changed = [];
+
+    /// <summary>
+    /// Lets go of each changed asset that was read again from its file, as after an export.
+    /// </summary>
+    /// <remarks>
+    /// Game thread.
+    /// </remarks>
+    public void Update(in Frame frame)
+    {
+        foreach (AssetChanged asset in frame.Events.Get<AssetChanged>())
+        {
+            if (_changed.ContainsKey(asset.Id))
+                DropReplacedAsync(asset.Id).FireAndForget();
+        }
+    }
 
     /// <summary>
     /// <c>set</c>, which runs <see cref="SetAsync"/>.
@@ -121,5 +138,15 @@ internal sealed class SetCommand(
 
         _changed[asset.Asset.Id] = loaded.Value;
         Log.Info($"Set {path} to {string.Join(' ', values)}.");
+    }
+
+    // The load waits for the new read. It gives the held object when the file does not read, or when a set changed the
+    // new one before this ran, and then the change stays held.
+    private async Task DropReplacedAsync(ulong id)
+    {
+        Result<object> loaded = await assets.LoadAsync(id, null, app.Lifetime).ConfigureAwait(false);
+        await threads.Enter(EngineThread.Game);
+        if (_changed.TryGetValue(id, out object? held) && !(loaded.Ok && ReferenceEquals(loaded.Value, held)))
+            _changed.Remove(id);
     }
 }
