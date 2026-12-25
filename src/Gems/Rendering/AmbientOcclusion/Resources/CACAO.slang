@@ -507,11 +507,11 @@ void StoreBlurredRow(bool isFront, uint2 word, float4 values)
 // FFX_CACAO_CalcBlurredSampleF32_4 of the row at a word, from one buffer to the other.
 void BlurRow(bool isFront, uint2 word, float4 packedEdges, float invSharpness)
 {
-    float4 centre = LoadBlurredRow(isFront, word);
+    float4 center = LoadBlurredRow(isFront, word);
     float4 top = LoadBlurredRow(isFront, word - uint2(0, 1));
     float4 bottom = LoadBlurredRow(isFront, word + uint2(0, 1));
-    float4 left = float4(LoadBlurred(isFront, word - uint2(1, 0)).y, centre.xyz);
-    float4 right = float4(centre.yzw, LoadBlurred(isFront, word + uint2(2, 0)).x);
+    float4 left = float4(LoadBlurred(isFront, word - uint2(1, 0)).y, center.xyz);
+    float4 right = float4(center.yzw, LoadBlurred(isFront, word + uint2(2, 0)).x);
 
     uint4 packedVal = uint4(packedEdges * 255.5);
     float4 edgeLeft = saturate(float4((packedVal >> 6) & 0x03) / 3.0 + invSharpness);
@@ -519,7 +519,7 @@ void BlurRow(bool isFront, uint2 word, float4 packedEdges, float invSharpness)
     float4 edgeTop = saturate(float4((packedVal >> 2) & 0x03) / 3.0 + invSharpness);
     float4 edgeBottom = saturate(float4((packedVal >> 0) & 0x03) / 3.0 + invSharpness);
 
-    float4 sum = centre * 0.5 + left * edgeLeft + right * edgeRight + top * edgeTop + bottom * edgeBottom;
+    float4 sum = center * 0.5 + left * edgeLeft + right * edgeRight + top * edgeTop + bottom * edgeBottom;
     float4 weight = 0.5 + edgeLeft + edgeRight + edgeTop + edgeBottom;
     StoreBlurredRow(!isFront, word, sum / weight);
 }

@@ -133,12 +133,12 @@ internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
         return nodes;
     }
 
-    // The tile of the section at corner that holds centre. A centre on the
+    // The tile of the section at corner that holds center. A center on the
     // column's far side can round into the next tile: it stays in the last one.
-    private static (int X, int Z) GetTile(Vector3 centre, Vector3 corner, float size)
+    private static (int X, int Z) GetTile(Vector3 center, Vector3 corner, float size)
     {
         float tile = size / TilesPerSection;
-        Vector3 local = centre - corner;
+        Vector3 local = center - corner;
 
         return (
             Math.Clamp((int)MathF.Floor(local.X / tile), 0, TilesPerSection - 1),
@@ -153,7 +153,7 @@ internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
             MathF.Round(position.Z / step) * step
         );
 
-    private static Vector3 GetCentre(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, int first) =>
+    private static Vector3 GetCenter(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, int first) =>
         (
             vertices[(int)indices[first]].Position
             + vertices[(int)indices[first + 1]].Position
@@ -176,9 +176,9 @@ internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
         float high = float.MinValue;
         for (int i = 0; i + 2 < indices.Length; i += 3)
         {
-            Vector3 centre = GetCentre(vertices, indices, i);
-            (int X, int Z) column = ((int)MathF.Floor(centre.X / size), (int)MathF.Floor(centre.Z / size));
-            (int X, int Z) tile = GetTile(centre, new Vector3(column.X, 0, column.Z) * size, size);
+            Vector3 center = GetCenter(vertices, indices, i);
+            (int X, int Z) column = ((int)MathF.Floor(center.X / size), (int)MathF.Floor(center.Z / size));
+            (int X, int Z) tile = GetTile(center, new Vector3(column.X, 0, column.Z) * size, size);
             tile = ((column.X * TilesPerSection) + tile.X, (column.Z * TilesPerSection) + tile.Z);
             for (int vertexOfTriangle = 0; vertexOfTriangle < 3; vertexOfTriangle++)
             {
@@ -281,7 +281,7 @@ internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
         Dictionary<(int X, int Z), List<int>> triangles = [];
         foreach (int i in own)
         {
-            (int X, int Z) cell = GetTile(GetCentre(vertices, indices, i), corner, size);
+            (int X, int Z) cell = GetTile(GetCenter(vertices, indices, i), corner, size);
             if (!triangles.TryGetValue(cell, out List<int>? list))
             {
                 list = [];
