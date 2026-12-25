@@ -361,9 +361,9 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         return coverage / ((w - 1) * (h - 1));
     }
 
-    // Scales the alpha of an RGBA8 level so that AlphaTestCoverage is as near as it gets to
-    // desiredCoverage, by a binary search of 10 steps over a scale from 0 to 4: FloatImage::scaleAlphaToCoverage of
-    // NVIDIA Texture Tools, at the same commit as AlphaTestCoverage.
+    // Scales the alpha of an RGBA8 level so that AlphaTestCoverage is as near as it gets to desiredCoverage, by a binary
+    // search of 10 steps over a scale from 0 to 4: FloatImage::scaleAlphaToCoverage of NVIDIA Texture Tools, at the same
+    // commit as AlphaTestCoverage.
     private static void ScaleAlphaToCoverage(SDL_Surface* surface, float desiredCoverage, float alphaRef)
     {
         float minAlphaScale = 0.0f;

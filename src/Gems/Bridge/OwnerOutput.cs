@@ -186,7 +186,8 @@ internal sealed class OwnerOutput : Disposable
             }
             catch (IOException ex)
             {
-                // The output failed, and the log cannot say so through this same output. The end of the input ends the run.
+                // The output failed, and the log cannot say so through this same output. The end of the input ends the
+                // run.
                 if (!hasFailed)
                     _errors.WriteLine($"The messages to {_owner.Name} are not written: {ex.Message}");
 

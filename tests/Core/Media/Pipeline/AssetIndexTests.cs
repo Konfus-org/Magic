@@ -408,8 +408,8 @@ public sealed class AssetIndexTests
     private static AssetIndex CreateIndex(MemoryFileSystem files, params AssetDirectory[] directories)
     {
         JsonDialect json = JsonDialect.CreateCore();
-
         Log log = new();
+
         return AssetIndex.Create([.. directories.Select(directory => directory.Read(files, json, log))], BuiltIn, log);
     }
 }

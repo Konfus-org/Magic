@@ -49,14 +49,14 @@ public sealed class ScriptValueSetsTests
     }
 
     [Fact]
-    public void AllGivesTheValuesOfTheSet()
+    public void GetGivesTheValuesOfTheSet()
     {
         ScriptValueSets sets = new();
         ScriptValues values = sets.Add([CreateValue("reach", "7")]);
 
-        ImmutableArray<KeyValuePair<string, JsonElement>> all = sets.Get(values);
+        ImmutableArray<KeyValuePair<string, JsonElement>> read = sets.Get(values);
 
-        KeyValuePair<string, JsonElement> held = Assert.Single(all);
+        KeyValuePair<string, JsonElement> held = Assert.Single(read);
         Assert.Equal(("reach", 7), (held.Key, held.Value.GetInt32()));
     }
 

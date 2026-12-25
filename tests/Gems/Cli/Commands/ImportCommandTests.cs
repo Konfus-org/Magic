@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Nodes;
 using Magic.Media;
 using Magic.Testing;
@@ -98,9 +97,7 @@ public sealed class ImportCommandTests
 
         cli.Enter("""import Downloads/Oak.png Textures --meta '{"usage": "mask"}'""");
 
-        JsonNode? meta = JsonNode.Parse(
-            Encoding.UTF8.GetString(cli.Run.Files.ReadBytes("Tests/Textures/Oak.png.meta").Value ?? [])
-        );
+        JsonNode? meta = JsonNode.Parse(cli.Run.Files.ReadBytes("Tests/Textures/Oak.png.meta").Value);
         Assert.Equal("mask", (string?)meta?["usage"]);
     }
 }

@@ -57,12 +57,11 @@ internal sealed class ErrorReportWriter(
     /// Takes the state of the run and its screenshots, which it waits for, into the report's work folder.
     /// </summary>
     /// <remarks>
-    /// Start it on the game thread, which the state is read on, before anything more shows.
-    /// The first screenshot is the next frame as it shows. With <see
-    /// cref="ErrorReportSettings.IsEachDebugViewIncluded"/>, the window then shows each other view for its screenshot,
-    /// and the view that showed before comes back at the end. A screenshot that is not written in time is left out,
-    /// with a warning. A capture that fails or is cancelled deletes the work folder. Give what it took to <see
-    /// cref="WriteAsync"/>, which deletes the work folder after it.
+    /// Start it on the game thread, which the state is read on, before anything more shows. The first screenshot is the
+    /// next frame as it shows. With <see cref="ErrorReportSettings.IsEachDebugViewIncluded"/>, the window then shows each
+    /// other view for its screenshot, and the view that showed before comes back at the end. A screenshot that is not
+    /// written in time is left out, with a warning. A capture that fails or is cancelled deletes the work folder. Give
+    /// what it took to <see cref="WriteAsync"/>, which deletes the work folder after it.
     /// </remarks>
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
@@ -267,14 +266,14 @@ internal sealed class ErrorReportWriter(
     // The zip of the report: report.json, note.txt, the screenshots and the log of this run.
     private async Task<Result<byte[]>> CreateZipAsync(ReportContents contents, string note, CancellationToken cancel)
     {
-        byte[]? text = null;
+        (string Name, byte[] Bytes)? runLog = null;
         if (logFile.Path is { } logPath)
         {
             Result<byte[]> read = await files.ReadBytesAsync(logPath, cancel).ConfigureAwait(false);
             if (!read.Ok)
                 return Result.Failure($"the log {logPath} could not be read: {read.Error}");
 
-            text = read.Value;
+            runLog = (Path.GetFileName(logPath), read.Value);
         }
 
         using MemoryStream bytes = new();
@@ -283,8 +282,8 @@ internal sealed class ErrorReportWriter(
             byte[] details = Encoding.UTF8.GetBytes(contents.Details.ToJsonString(json.Indented));
             await AddAsync(archive, "report.json", details, cancel).ConfigureAwait(false);
             await AddAsync(archive, "note.txt", Encoding.UTF8.GetBytes(note), cancel).ConfigureAwait(false);
-            if (text is not null && logFile.Path is { } named)
-                await AddAsync(archive, Path.GetFileName(named), text, cancel).ConfigureAwait(false);
+            if (runLog is { } entry)
+                await AddAsync(archive, entry.Name, entry.Bytes, cancel).ConfigureAwait(false);
 
             foreach (Screenshot screenshot in contents.Screenshots)
             {

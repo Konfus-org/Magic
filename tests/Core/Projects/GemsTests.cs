@@ -407,7 +407,7 @@ public sealed partial class GemsTests
         Assert.NotEmpty(cli.LastResult?["gems"]?.AsArray() ?? []);
     }
 
-    // What the host adds before the parts of a run: the application, its settings, the file system and the
+    // What the host adds before the parts of a run: the log, the application, its settings, the file system and the
     // clock.
     private static Services CreateServices(App app, Log? log = null)
     {

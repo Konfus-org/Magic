@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Numerics;
-using System.Text;
 using System.Text.Json.Nodes;
 using Magic.Ecs;
 using Magic.Ecs.Components;
@@ -121,9 +120,7 @@ public sealed class SetCommandTests
 
         cli.Enter("export Tests/Carpet.mat");
 
-        JsonNode? file = JsonNode.Parse(
-            Encoding.UTF8.GetString(cli.Run.Files.ReadBytes("Tests/Carpet.mat").Value ?? [])
-        );
+        JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Tests/Carpet.mat").Value);
         Assert.Equal(0.5f, (float?)file?["params"]?["color"]?["r"]);
     }
 

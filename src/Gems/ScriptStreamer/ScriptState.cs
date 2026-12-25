@@ -153,8 +153,7 @@ internal sealed class ScriptState(JsonDialect json, Log log)
         );
     }
 
-    // Reads held, the saved member name of type, as
-    // memberType; false, logged one time, when it no longer fits.
+    // Reads held, the saved member name of type, as memberType; false, logged one time, when it no longer fits.
     private bool TryRead(Type type, string name, JsonElement held, Type memberType, out object? value)
     {
         // A reference that the copy held none of: what it is set back to.

@@ -17,8 +17,8 @@ namespace Magic.CommandLine.Commands;
 /// gives it its <c>.meta</c>, loads it one time, and prints the id, the path and the type that it has as an asset.
 /// </summary>
 /// <remarks>
-/// A file that the project holds already gets its <c>.meta</c> where it stands, with no copy.
-/// The command completes after the asset loads, so its importer makes are cached before the next line runs.
+/// A file that the project holds already gets its <c>.meta</c> where it stands, with no copy. The command completes after
+/// the asset loads, so what its importer makes is cached before the next line runs.
 /// </remarks>
 internal static class ImportCommand
 {

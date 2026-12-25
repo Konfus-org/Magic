@@ -12,9 +12,9 @@ namespace Magic.ErrorReport;
 /// input blocked, under a notice in the middle of the screen.
 /// </summary>
 /// <remarks>
-/// The zip is then written in the background, and the world runs again as before.
-/// The key opens the window while the debug UI shows. Without a debug UI, or with a summary already given, the capture
-/// starts at once. Magic does not close from the start of the capture until the zip is written. Game thread.
+/// The zip is then written in the background, and the world runs again as before. The key opens the window while the
+/// debug UI shows. Without a debug UI, or with a summary already given, the capture starts at once. Magic does not close
+/// from the start of the capture until the zip is written. Game thread.
 /// </remarks>
 internal sealed class ReportWindow(
     ErrorReportSettings settings,
