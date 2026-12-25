@@ -60,12 +60,12 @@ internal sealed class SlangWorker : Disposable
 
     /// <summary>
     /// Loads into the session at <paramref name="optimization"/> each of <paramref name="modules"/> that it has not
-    /// loaded yet; or the first module that does not compile. The worker's thread.
+    /// loaded yet; or the first module that does not compile.
     /// </summary>
     /// <remarks>
     /// The session owns the modules, and frees them with itself. Modules that later compiles share, such as the heap,
     /// load one time for each worker. A session that loaded another text of a module, or that a module did not compile
-    /// in, goes for a new one, because what imports that module can change with it.
+    /// in, goes for a new one, because what imports that module can change with it. The worker's thread.
     /// </remarks>
     public unsafe Result<LoadedSession> LoadModules(
         ShaderOptimization optimization,
@@ -233,10 +233,8 @@ internal sealed class SlangWorker : Disposable
             Slang.Release((void*)_globalSession);
     }
 
-    /// <summary>
-    /// Runs <paramref name="work"/> and gives its result to <paramref name="done"/>. It makes the global session first,
-    /// if the thread has none yet. The worker's thread.
-    /// </summary>
+    // Runs work and gives its result to done. It makes the global session first, if the thread has none yet. The
+    // worker's thread.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",

@@ -13,11 +13,17 @@ using Magic.Media;
 namespace Magic.DeferredRendering.Culling;
 
 /// <summary>
-/// The culling of each view: a port of Bevy's GPU mesh preprocessing with two-phase occlusion culling
-/// (<c>bevy_pbr/src/render/gpu_preprocess.rs</c>) and its depth pyramid
-/// (<c>bevy_core_pipeline/src/mip_generation/experimental/depth.rs</c>), Bevy v0.20.1, MIT or Apache-2.0.
+/// The culling of each view: a port of Bevy's GPU mesh preprocessing with two-phase occlusion culling, and of its depth
+/// pyramid.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The sources are <c>render/gpu_preprocess.rs</c>
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_pbr/src/render/gpu_preprocess.rs) and
+/// <c>mip_generation/experimental/depth.rs</c>,
+/// https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs,
+/// Bevy v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md).
+/// </para>
 /// <para>
 /// The passes run in Bevy's order. The early culling tests each instance against the depth pyramid that the last
 /// frame left, and the early prepass draws what it keeps. Then the early pyramid is built from that depth, and the
@@ -112,7 +118,9 @@ internal sealed class Renderer
                 _downsampleSecond
             )
         )
+        {
             return null;
+        }
 
         RenderView view = input.View;
         GpuWorld world = input.World;
@@ -306,7 +314,9 @@ internal sealed class Renderer
         casterTexels.CopyTo(texels);
         modes.Clear();
         for (int i = 0; i < casters.Modes.Length; i++)
+        {
             modes[i] = (uint)casters.Modes.Span[i];
+        }
 
         // The auxiliary views after them.
         auxiliaryFrustums.CopyTo(frustums[casterViews.Length..]);

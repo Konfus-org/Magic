@@ -30,10 +30,12 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
         // as the CPU reads it at random.
         bool isReadback = description.Usage.HasFlag(BufferUsages.Readback);
         bool isHost = isReadback || description.Usage.HasFlag(BufferUsages.Upload);
-        VmaAllocationCreateFlagBits flags =
-            isReadback ? VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
-            : isHost ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
-            : 0;
+        VmaAllocationCreateFlagBits flags = 0;
+        if (isReadback)
+            flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        else if (isHost)
+            flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+
         VmaAllocationCreateInfo allocationInfo = new()
         {
             flags = (uint)flags,
@@ -87,8 +89,11 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
     }
 
     /// <summary>
-    /// Frees each buffer that the heap still holds. Call it only when the GPU is idle.
+    /// Frees each buffer that the heap still holds.
     /// </summary>
+    /// <remarks>
+    /// Call it only when the GPU is idle.
+    /// </remarks>
     public void FreeAll()
     {
         foreach (VulkanBuffer buffer in Items)

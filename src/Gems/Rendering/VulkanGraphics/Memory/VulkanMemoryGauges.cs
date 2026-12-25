@@ -46,8 +46,11 @@ internal sealed class VulkanMemoryGauges(Meter meter)
 
     /// <summary>
     /// Records the memory that <paramref name="allocator"/> holds now, and <paramref name="deviceMemoryBytes"/>, the
-    /// device memory of the GPU. Call it one time for each frame.
+    /// device memory of the GPU.
     /// </summary>
+    /// <remarks>
+    /// Call it one time for each frame.
+    /// </remarks>
     public void Record(VulkanAllocator allocator, long deviceMemoryBytes)
     {
         // The driver is asked only while something listens. Without its budget, the driver's gauges have no value.

@@ -164,7 +164,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         ThrowIfNotOnRender();
         VulkanFrame frame = _frames.Current;
 
-        return _transients.Get(description, frame.Index, frame.Serial, frame.Trash);
+        return _transients.TryGet(description, frame.Index, frame.Serial, frame.Trash);
     }
 
     public void Reload(ulong asset)
@@ -243,7 +243,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
 
         // A frame with no window's image neither waits for one nor signals that it drew one. A refused frame did not
         // draw the image, so the image is given up and not shown.
-        bool isSubmitted = _frames.Submit(WindowTarget.IsNone ? null : _swapchain?.Rendered);
+        bool isSubmitted = _frames.TrySubmit(WindowTarget.IsNone ? null : _swapchain?.Rendered);
         if (!WindowTarget.IsNone && isSubmitted)
             _swapchain?.Present();
         else if (!WindowTarget.IsNone)
@@ -266,7 +266,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
     /// <c>query vram</c>, which prints the GPU memory: the VRAM and the system RAM in the allocator's blocks, their
     /// count, the driver's usage and budget, the device memory, and the bytes of each resource by name, largest first.
     /// </summary>
-    internal CliQuery CreateVram() =>
+    internal CliQuery CreateVramQuery() =>
         new(
             "vram",
             "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
@@ -304,7 +304,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
     /// <c>query gpu</c>, which prints the GPU that draws: the tags of the gem's meter, the device memory and whether
     /// the API validates, also for hazards between commands.
     /// </summary>
-    internal CliQuery CreateGpu() =>
+    internal CliQuery CreateGpuQuery() =>
         new(
             "gpu",
             "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates",

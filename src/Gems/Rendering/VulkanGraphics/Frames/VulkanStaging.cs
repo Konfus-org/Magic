@@ -51,9 +51,11 @@ internal sealed unsafe class VulkanStaging
     }
 
     /// <summary>
-    /// Empties the ring for the uploads of the next frame. Call it only after the GPU is done with what the frame
-    /// last held.
+    /// Empties the ring for the uploads of the next frame.
     /// </summary>
+    /// <remarks>
+    /// Call it only after the GPU is done with what the frame last held.
+    /// </remarks>
     public void Begin()
     {
         _offset = 0;

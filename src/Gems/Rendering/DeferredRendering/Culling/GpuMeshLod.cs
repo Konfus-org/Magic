@@ -4,9 +4,11 @@ namespace Magic.DeferredRendering.Culling;
 
 /// <summary>
 /// The twin of <c>GpuMeshLod</c> in <c>Culling/MeshLods.slang</c>: one level of a mesh, its range of
-/// <see cref="Graphics.Worlds.GpuWorld.Indices"/> and its error in the mesh's metres. A mesh has
-/// <see cref="Graphics.Worlds.GpuWorld.MaxLevels"/> rows in <see cref="MeshLods.Levels"/>.
+/// <see cref="Graphics.Worlds.GpuWorld.Indices"/> and its error in the mesh's metres.
 /// </summary>
+/// <remarks>
+/// A mesh has <see cref="Graphics.Worlds.GpuWorld.MaxLevels"/> rows in <see cref="MeshLods.Levels"/>.
+/// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public record struct GpuMeshLod
 {

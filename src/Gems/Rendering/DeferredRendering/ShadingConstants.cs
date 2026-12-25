@@ -22,8 +22,11 @@ internal record struct EnvironmentLightConstants
 
 /// <summary>
 /// The twin of <c>ShadingConstants</c> in <c>DeferredRendering/Shading.slang</c>: what each pass of the shading of a
-/// view reads. It starts with Core's <see cref="DrawConstants"/>, which the vertex stage reads.
+/// view reads.
 /// </summary>
+/// <remarks>
+/// It starts with Core's <see cref="DrawConstants"/>, which the vertex stage reads.
+/// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct ShadingConstants
 {

@@ -4,9 +4,11 @@ namespace Magic.DeferredRendering.Culling;
 
 /// <summary>
 /// The stages of the culling's phases, between Core's <see cref="RenderStage.Prepare"/> and
-/// <see cref="RenderStage.Output"/>. The renderer's prepass stages lie between them. A gem that records in one of these
-/// phases uses its stage.
+/// <see cref="RenderStage.Output"/>.
 /// </summary>
+/// <remarks>
+/// The renderer's prepass stages lie between them. A gem that records in one of these phases uses its stage.
+/// </remarks>
 public static class CullStage
 {
     /// <summary>
@@ -41,8 +43,10 @@ public static class CullStage
     public static readonly RenderStage LightViews = new(60);
 
     /// <summary>
-    /// The depth pyramid of this frame's whole prepass, which the next frame's early culling reads. It is after the
-    /// picture is drawn.
+    /// The depth pyramid of this frame's whole prepass, which the next frame's early culling reads.
     /// </summary>
+    /// <remarks>
+    /// It is after the picture is drawn.
+    /// </remarks>
     public static readonly RenderStage NextDepthPyramid = new(170);
 }

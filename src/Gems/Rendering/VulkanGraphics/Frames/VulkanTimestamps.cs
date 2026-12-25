@@ -78,12 +78,11 @@ internal sealed unsafe class VulkanTimestamps : Disposable
 
     /// <summary>
     /// Records the GPU time of the frame, of each pass and of each named stamp, after the GPU is done with the frame.
-    /// Then it forgets the timestamps.
     /// </summary>
     /// <remarks>
-    /// The frame's time is from the first timestamp to the last. A pass's time is from its first timestamp to its
-    /// last, and a named stamp's time is from its pass's first, under its name. A frame with no timestamps records
-    /// nothing.
+    /// Then it forgets the timestamps. The frame's time is from the first timestamp to the last. A pass's time is from
+    /// its first timestamp to its last, and a named stamp's time is from its pass's first, under its name. A frame with
+    /// no timestamps records nothing.
     /// </remarks>
     public void Complete()
     {

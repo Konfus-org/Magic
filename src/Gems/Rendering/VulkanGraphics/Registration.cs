@@ -20,6 +20,6 @@ public static class Registration
                 services.Find<IWindow>()
             ))
             .Provides<IGraphicsApi>(static services => services.Get<GraphicsApi>())
-            .Command(static services => services.Get<GraphicsApi>().CreateVram())
-            .Command(static services => services.Get<GraphicsApi>().CreateGpu());
+            .Command(static services => services.Get<GraphicsApi>().CreateVramQuery())
+            .Command(static services => services.Get<GraphicsApi>().CreateGpuQuery());
 }

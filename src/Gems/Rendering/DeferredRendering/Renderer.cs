@@ -85,7 +85,7 @@ internal sealed class Renderer
             GpuFormat.A2B10G10R10Unorm,
             TextureUsages.ColorTarget | TextureUsages.Sampled
         );
-        TextureDescription colour = target with { Format = GpuFormat.R8G8B8A8Unorm };
+        TextureDescription color = target with { Format = GpuFormat.R8G8B8A8Unorm };
         GpuTexture normal = graph.GetTexture(frame, target);
         GpuTexture motion = graph.GetTexture(
             frame,
@@ -95,8 +95,8 @@ internal sealed class Renderer
                 Format = GpuFormat.R16G16Sfloat,
             }
         );
-        GpuTexture albedo = graph.GetTexture(frame, colour with { Id = DeferredRenderingResources.Albedo });
-        GpuTexture metallic = graph.GetTexture(frame, colour with { Id = DeferredRenderingResources.Metallic });
+        GpuTexture albedo = graph.GetTexture(frame, color with { Id = DeferredRenderingResources.Albedo });
+        GpuTexture metallic = graph.GetTexture(frame, color with { Id = DeferredRenderingResources.Metallic });
         GpuTexture emission = graph.GetTexture(
             frame,
             target with
@@ -244,10 +244,12 @@ internal sealed class Renderer
 internal readonly record struct DrawInputs(RenderView View, GpuWorld World, DrawLists Draws);
 
 /// <summary>
-/// What the light step takes: the G-buffer of the view, which the draw step drew, the world, its lights, the draws
-/// that the culling kept, and the environment light and the reflection probes when gems make them. Other gems write
-/// the images that the shading reads (<see cref="SurfaceImages"/>).
+/// What the light step takes: the G-buffer of the view, which the draw step drew, the world, its lights, the draws that
+/// the culling kept, and the environment light and the reflection probes when gems make them.
 /// </summary>
+/// <remarks>
+/// Other gems write the images that the shading reads (<see cref="SurfaceImages"/>).
+/// </remarks>
 internal readonly record struct LightInputs(
     GBuffer GBuffer,
     GpuWorld World,

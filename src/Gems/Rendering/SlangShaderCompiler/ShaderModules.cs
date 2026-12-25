@@ -22,6 +22,9 @@ internal sealed partial class ShaderModules(Assets assets)
     // Many entries import the same modules, so the text of a module is searched one time, not one time for each entry.
     private readonly ConditionalWeakTable<Shader, string[]> _imports = [];
 
+    [GeneratedRegex(@"^\s*(?:__exported\s+)?import\s+([A-Za-z_][\w.]*)\s*;", RegexOptions.Multiline)]
+    private static partial Regex ImportLine { get; }
+
     /// <summary>
     /// Loads the modules at <paramref name="roots"/> and everything they import, each once, with imports before what
     /// imports them.
@@ -59,11 +62,7 @@ internal sealed partial class ShaderModules(Assets assets)
                 bool isRecorded = _imports.TryGetValue(shader.Value, out string[]? imports);
                 imports ??= _imports.GetValue(shader.Value, FindImports);
                 read[path] = (shader.Value.Text, imports);
-                foreach (string import in imports)
-                {
-                    if (!isRecorded || (!read.ContainsKey(import) && !next.Exists(module => module.Path == import)))
-                        next.Add((import, path));
-                }
+                AddImports(next, path, imports, isRecorded, read);
             }
 
             level = next;
@@ -94,14 +93,28 @@ internal sealed partial class ShaderModules(Assets assets)
         }
     }
 
-    [GeneratedRegex(@"^\s*(?:__exported\s+)?import\s+([A-Za-z_][\w.]*)\s*;", RegexOptions.Multiline)]
-    private static partial Regex ImportLine();
+    // Adds to next, the next level, each import of the module at path that no level has yet; or each import when the
+    // module is not recorded.
+    private static void AddImports(
+        List<(string Path, string ImportedBy)> next,
+        string path,
+        string[] imports,
+        bool isRecorded,
+        Dictionary<string, (string Text, string[] Imports)> read
+    )
+    {
+        foreach (string import in imports)
+        {
+            if (!isRecorded || (!read.ContainsKey(import) && !next.Exists(module => module.Path == import)))
+                next.Add((import, path));
+        }
+    }
 
     // Finds the asset path of each module that the text of shader imports, in the order of the
     // text.
     private string[] FindImports(Shader shader)
     {
-        MatchCollection lines = ImportLine().Matches(shader.Text);
+        MatchCollection lines = ImportLine.Matches(shader.Text);
         string[] imports = new string[lines.Count];
         for (int i = 0; i < imports.Length; i++)
         {

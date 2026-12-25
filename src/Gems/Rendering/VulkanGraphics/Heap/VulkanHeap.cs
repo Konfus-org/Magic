@@ -18,24 +18,35 @@ namespace Magic.VulkanGraphics.Heap;
 internal sealed unsafe class VulkanHeap : Disposable
 {
     /// <summary>
-    /// The most textures the heap holds; a texture's id is below this. <c>HeapTextures</c> of <c>Core/Heap.slang</c>.
+    /// The most textures the heap holds; a texture's id is below this.
     /// </summary>
+    /// <remarks>
+    /// It is <c>HeapTextures</c> of <c>Core/Heap.slang</c>.
+    /// </remarks>
     public const uint Textures = 4096;
 
     /// <summary>
-    /// The most buffers the heap holds. <c>HeapBuffers</c> of <c>Core/Heap.slang</c>.
+    /// The most buffers the heap holds.
     /// </summary>
+    /// <remarks>
+    /// It is <c>HeapBuffers</c> of <c>Core/Heap.slang</c>.
+    /// </remarks>
     public const uint Buffers = 16384;
 
     /// <summary>
-    /// The most samplers the heap holds. <c>HeapSamplers</c> of <c>Core/Heap.slang</c>.
+    /// The most samplers the heap holds.
     /// </summary>
+    /// <remarks>
+    /// It is <c>HeapSamplers</c> of <c>Core/Heap.slang</c>.
+    /// </remarks>
     public const uint Samplers = 256;
 
     /// <summary>
     /// Mip levels each texture has room for in the storage arrays: level n of texture t is at t * this + n.
-    /// <c>LevelsPerTexture</c> of <c>Core/Heap.slang</c>.
     /// </summary>
+    /// <remarks>
+    /// It is <c>LevelsPerTexture</c> of <c>Core/Heap.slang</c>.
+    /// </remarks>
     public const uint LevelsPerTexture = 16;
 
     /// <summary>
@@ -74,12 +85,12 @@ internal sealed unsafe class VulkanHeap : Disposable
         uint levels = Textures * LevelsPerTexture;
         Span<VkDescriptorSetLayoutBinding> bindings =
         [
-            Binding(BufferBinding, VkDescriptorType.StorageBuffer, Buffers),
-            Binding(Texture2DBinding, VkDescriptorType.SampledImage, Textures),
-            Binding(Texture3DBinding, VkDescriptorType.SampledImage, Textures),
-            Binding(Storage2DBinding, VkDescriptorType.StorageImage, levels),
-            Binding(Storage3DBinding, VkDescriptorType.StorageImage, levels),
-            Binding(SamplerBinding, VkDescriptorType.Sampler, Samplers),
+            CreateBinding(BufferBinding, VkDescriptorType.StorageBuffer, Buffers),
+            CreateBinding(Texture2DBinding, VkDescriptorType.SampledImage, Textures),
+            CreateBinding(Texture3DBinding, VkDescriptorType.SampledImage, Textures),
+            CreateBinding(Storage2DBinding, VkDescriptorType.StorageImage, levels),
+            CreateBinding(Storage3DBinding, VkDescriptorType.StorageImage, levels),
+            CreateBinding(SamplerBinding, VkDescriptorType.Sampler, Samplers),
         ];
 
         Span<VkDescriptorBindingFlags> flags = stackalloc VkDescriptorBindingFlags[bindings.Length];
@@ -273,7 +284,7 @@ internal sealed unsafe class VulkanHeap : Disposable
         _api.vkUpdateDescriptorSets(1, &write, 0, null);
     }
 
-    private static VkDescriptorSetLayoutBinding Binding(uint binding, VkDescriptorType type, uint count) =>
+    private static VkDescriptorSetLayoutBinding CreateBinding(uint binding, VkDescriptorType type, uint count) =>
         new()
         {
             binding = binding,

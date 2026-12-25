@@ -10,7 +10,7 @@ namespace Magic.DeferredRendering;
 /// A slice is a layer of an array, as the two layers of the rect lights' table, or a step along z of a cube, as in a
 /// tonemap's table.
 /// </remarks>
-public sealed class LookupTable : IAsset<LookupTable>
+internal sealed class LookupTable : IAsset<LookupTable>
 {
     public required int Size { get; init; }
 
