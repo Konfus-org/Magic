@@ -18,7 +18,7 @@ namespace Magic.PrefabImporter;
 /// <remarks>
 /// A part that places a prefab is written with the handle of that prefab, and without the parts that the prefab
 /// brings. A field of a component that holds the default of its type is left out, unless the export asks for the
-/// defaults. A tag that this run has no name for is left out.
+/// defaults. A tag that this run has no name for fails the export.
 /// </remarks>
 internal sealed class Exporter(Assets assets, JsonDialect json, TagNames tagNames) : IAssetExporter<Prefab>
 {
@@ -48,16 +48,23 @@ internal sealed class Exporter(Assets assets, JsonDialect json, TagNames tagName
         return Result.Success<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(file.ToString()));
     }
 
-    private JsonArray WriteTags(Tags tags)
+    // A file holds a tag by its name. A tag with no name in this run cannot be written, and to leave it out would lose
+    // it with no message.
+    private Result<JsonArray> WriteTags(Tags tags)
     {
         JsonArray names = [];
         foreach (Tag tag in tags)
         {
-            if (tagNames.Find(tag) is { } name)
-                names.Add(name);
+            if (!tag.IsValid)
+                continue;
+
+            if (tagNames.Find(tag) is not { } name)
+                return Result.Failure($"The tag {tag.Id} has no name in this run. Add its name to the tag names.");
+
+            names.Add(name);
         }
 
-        return names;
+        return Result.Success(names);
     }
 
     // The entity of a file that part is read from: its name, the prefab that it places, its tags,
@@ -89,7 +96,11 @@ internal sealed class Exporter(Assets assets, JsonDialect json, TagNames tagName
         {
             if (component is Tags tags)
             {
-                entity["tags"] = WriteTags(tags);
+                Result<JsonArray> names = WriteTags(tags);
+                if (!names.Ok)
+                    return Result.Failure(names.Error);
+
+                entity["tags"] = names.Value;
 
                 continue;
             }
