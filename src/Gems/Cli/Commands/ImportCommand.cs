@@ -32,7 +32,8 @@ internal static class ImportCommand
         JsonDialect json,
         Assets assets,
         ITerminal terminal,
-        IProgress<LoadProgress> progress
+        IProgress<LoadProgress> progress,
+        Log log
     )
     {
         Argument<string> file = new("file")
@@ -78,7 +79,8 @@ internal static class ImportCommand
                     parsed.GetRequiredValue(file),
                     parsed.GetValue(folder),
                     parsed.GetValue(replace),
-                    parsed.GetValue(meta)
+                    parsed.GetValue(meta),
+                    log
                 )
         );
 
@@ -96,7 +98,8 @@ internal static class ImportCommand
         string file,
         string? folder,
         bool replace,
-        string? meta
+        string? meta,
+        Log log
     )
     {
         // The import settings that --meta names, and nothing to set when it names none.
@@ -105,7 +108,7 @@ internal static class ImportCommand
             : json.Read<JsonObject>(Encoding.UTF8.GetBytes(meta));
         if (!settings.Ok)
         {
-            ProcessLog.One.Error($"{file} was not imported: --meta is no JSON object: {settings.Error}");
+            log.Error($"{file} was not imported: --meta is no JSON object: {settings.Error}");
 
             return;
         }
@@ -132,7 +135,7 @@ internal static class ImportCommand
 
         if (!made.Ok)
         {
-            ProcessLog.One.Error($"{file} was not imported: {made.Error}");
+            log.Error($"{file} was not imported: {made.Error}");
 
             return;
         }
@@ -142,7 +145,7 @@ internal static class ImportCommand
             .BakeAsync(made.Value.Path, progress, app.Lifetime)
             .ConfigureAwait(false);
         if (!loaded.Ok)
-            ProcessLog.One.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
+            log.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
 
         CommandLookups.PrintAsset(terminal, json, made.Value);
     }

@@ -23,22 +23,22 @@ internal static class ComponentsQuery
     /// <summary>
     /// <c>query components</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal static CliQuery Create(JsonDialect json, ComponentDefinitions definitions) =>
+    internal static CliQuery Create(JsonDialect json, ComponentDefinitions definitions, Log log) =>
         new(
             "components",
             "Prints each component type that the run knows, and the material types, with each field's name, type and default value",
-            _ => Describe(json, definitions)
+            _ => Describe(json, definitions, log)
         );
 
-    private static JsonObject Describe(JsonDialect json, ComponentDefinitions definitions) =>
+    private static JsonObject Describe(JsonDialect json, ComponentDefinitions definitions, Log log) =>
         new()
         {
-            ["components"] = DescribeTypes(json, definitions.All.Select(component => component.Type)),
-            ["assets"] = DescribeTypes(json, [typeof(Material), typeof(MaterialParam)]),
+            ["components"] = DescribeTypes(json, definitions.All.Select(component => component.Type), log),
+            ["assets"] = DescribeTypes(json, [typeof(Material), typeof(MaterialParam)], log),
         };
 
     // Each type of types: its name, and each field that a file can set.
-    private static JsonArray DescribeTypes(JsonDialect json, IEnumerable<Type> types)
+    private static JsonArray DescribeTypes(JsonDialect json, IEnumerable<Type> types, Log log)
     {
         JsonArray described = [];
         foreach (Type type in types)
@@ -53,7 +53,7 @@ internal static class ComponentsQuery
             };
             if (!written.Ok)
             {
-                ProcessLog.One.Info($"{type.Name} is left out: {written.Error}");
+                log.Info($"{type.Name} is left out: {written.Error}");
 
                 continue;
             }

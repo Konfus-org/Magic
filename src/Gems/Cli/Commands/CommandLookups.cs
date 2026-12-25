@@ -29,7 +29,8 @@ internal static class CommandLookups
         JsonDialect json,
         string? file,
         JsonObject answer,
-        string what
+        string what,
+        Log log
     )
     {
         string text = answer.ToJsonString(json.Indented);
@@ -42,9 +43,9 @@ internal static class CommandLookups
 
         Result written = files.Write(file, text);
         if (written.Ok)
-            ProcessLog.One.Info($"{what} {file}.");
+            log.Info($"{what} {file}.");
         else
-            ProcessLog.One.Error($"{file} was not written: {written.Error}");
+            log.Error($"{file} was not written: {written.Error}");
     }
 
     /// <summary>

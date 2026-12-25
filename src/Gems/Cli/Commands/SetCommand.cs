@@ -31,7 +31,8 @@ internal sealed class SetCommand(
     JsonDialect json,
     Threads threads,
     IShaderCompiler? compiler,
-    IProgress<LoadProgress> progress
+    IProgress<LoadProgress> progress,
+    Log log
 )
 {
     // The assets that set changed, held so that the GC frees none of them before an export writes it: an asset stays
@@ -50,7 +51,7 @@ internal sealed class SetCommand(
         foreach (AssetChanged asset in frame.Events.Get<AssetChanged>())
         {
             if (_changed.ContainsKey(asset.Id))
-                DropReplacedAsync(asset.Id).FireAndForget(ProcessLog.One);
+                DropReplacedAsync(asset.Id).FireAndForget(log);
         }
     }
 
@@ -91,9 +92,9 @@ internal sealed class SetCommand(
         {
             Result set = SettingPaths.Write(json, found.Property, found.Members, values);
             if (set.Ok)
-                ProcessLog.One.Info($"Set {what} to {string.Join(' ', values)}.");
+                log.Info($"Set {what} to {string.Join(' ', values)}.");
             else
-                ProcessLog.One.Error($"{what} was not set: {set.Error}");
+                log.Error($"{what} was not set: {set.Error}");
 
             return;
         }
@@ -102,7 +103,7 @@ internal sealed class SetCommand(
         Result<int> written = EntityPaths.Write(world, json, what, values);
         if (written.Ok)
         {
-            ProcessLog.One.Info(
+            log.Info(
                 $"Set {what} to {string.Join(' ', values)} on {written.Value} {(written.Value == 1 ? "entity" : "entities")}."
             );
 
@@ -117,7 +118,7 @@ internal sealed class SetCommand(
             return;
         }
 
-        ProcessLog.One.Error($"{what} was not set: {written.Error}");
+        log.Error($"{what} was not set: {written.Error}");
     }
 
     // Loads the asset, then writes the values into it on the game thread, where an asset is changed.
@@ -132,7 +133,7 @@ internal sealed class SetCommand(
         string path = $"{asset.Asset.Path}.{string.Join('.', asset.Members)}";
         if (!named.Ok || !loaded.Ok)
         {
-            ProcessLog.One.Error($"{path} was not set: {named.Error}");
+            log.Error($"{path} was not set: {named.Error}");
 
             return;
         }
@@ -140,13 +141,13 @@ internal sealed class SetCommand(
         Result written = EntityPaths.WriteMembers(json, loaded.Value, loaded.Value.GetType(), asset.Members, values);
         if (!written.Ok)
         {
-            ProcessLog.One.Error($"{path} was not set: {written.Error}");
+            log.Error($"{path} was not set: {written.Error}");
 
             return;
         }
 
         _changed[asset.Asset.Id] = loaded.Value;
-        ProcessLog.One.Info($"Set {path} to {string.Join(' ', values)}.");
+        log.Info($"Set {path} to {string.Join(' ', values)}.");
     }
 
     // Fails when members name a param that the shader of the material does not have, which nothing would read. A run

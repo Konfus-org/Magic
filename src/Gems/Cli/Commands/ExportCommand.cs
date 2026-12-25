@@ -20,7 +20,7 @@ internal static class ExportCommand
     /// <summary>
     /// <c>export</c>, which runs <see cref="WriteAsync"/>.
     /// </summary>
-    public static Command Create(App app, Assets assets, IProgress<LoadProgress> progress)
+    public static Command Create(App app, Assets assets, IProgress<LoadProgress> progress, Log log)
     {
         Argument<string> asset = new("asset")
         {
@@ -51,7 +51,8 @@ internal static class ExportCommand
                     progress,
                     parsed.GetRequiredValue(asset),
                     parsed.GetValue(file),
-                    parsed.GetValue(defaults)
+                    parsed.GetValue(defaults),
+                    log
                 )
         );
 
@@ -64,13 +65,14 @@ internal static class ExportCommand
         IProgress<LoadProgress> progress,
         string asked,
         string? file,
-        bool includesDefaults
+        bool includesDefaults,
+        Log log
     )
     {
         Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
         if (!found.Ok)
         {
-            ProcessLog.One.Error($"{asked} was not exported: {found.Error}");
+            log.Error($"{asked} was not exported: {found.Error}");
 
             return;
         }
@@ -80,8 +82,8 @@ internal static class ExportCommand
             .ExportAsync(found.Value.Id, into, includesDefaults, progress, app.Lifetime)
             .ConfigureAwait(false);
         if (written.Ok)
-            ProcessLog.One.Info($"Exported {found.Value.Path} to {into}.");
+            log.Info($"Exported {found.Value.Path} to {into}.");
         else
-            ProcessLog.One.Error($"{asked} was not exported: {written.Error}");
+            log.Error($"{asked} was not exported: {written.Error}");
     }
 }

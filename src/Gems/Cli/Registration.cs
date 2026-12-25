@@ -30,7 +30,8 @@ public static class Registration
                 services.Get<App>(),
                 services.Get<Assets>(),
                 services.Get<Threads>(),
-                services.Get<ITerminal>()
+                services.Get<ITerminal>(),
+                services.Get<Log>()
             ))
             .Update(static services => services.Get<Cli>().Update)
             .Provides(static services => new ScreenshotCommand(
@@ -46,7 +47,8 @@ public static class Registration
                 services.Get<JsonDialect>(),
                 services.Get<Threads>(),
                 services.Find<IShaderCompiler>(),
-                GetProgress(services)
+                GetProgress(services),
+                services.Get<Log>()
             ))
             .Update(static services => services.Get<SetCommand>().Update)
             .Command(static services =>
@@ -56,7 +58,8 @@ public static class Registration
                     services.Get<JsonDialect>(),
                     services.Get<Assets>(),
                     services.Get<World>(),
-                    GetProgress(services)
+                    GetProgress(services),
+                    services.Get<Log>()
                 )
             )
             .Command(static services => new Command("new", "Makes the file of an asset")
@@ -68,13 +71,19 @@ public static class Registration
                     services.Get<Assets>(),
                     services.Get<Threads>(),
                     services.Get<ITerminal>(),
-                    GetProgress(services)
+                    GetProgress(services),
+                    services.Get<Log>()
                 ),
             })
             .Command(static services => services.Get<ScreenshotCommand>().Create())
             .Command(static services => CreateSave(services.Get<Settings>()))
             .Command(static services =>
-                BakeCommand.Create(services.Get<App>(), services.Get<Assets>(), GetProgress(services))
+                BakeCommand.Create(
+                    services.Get<App>(),
+                    services.Get<Assets>(),
+                    GetProgress(services),
+                    services.Get<Log>()
+                )
             )
             .Command(static services =>
                 ImportCommand.Create(
@@ -84,35 +93,50 @@ public static class Registration
                     services.Get<JsonDialect>(),
                     services.Get<Assets>(),
                     services.Get<ITerminal>(),
-                    GetProgress(services)
+                    GetProgress(services),
+                    services.Get<Log>()
                 )
             )
             .Command(static services =>
-                ExportCommand.Create(services.Get<App>(), services.Get<Assets>(), GetProgress(services))
+                ExportCommand.Create(
+                    services.Get<App>(),
+                    services.Get<Assets>(),
+                    GetProgress(services),
+                    services.Get<Log>()
+                )
             )
             .Command(static services => services.Get<SetCommand>().Create())
-            .Command(static services => ResetCommand.Create(services.Get<Settings>(), services.Get<JsonDialect>()))
+            .Command(static services =>
+                ResetCommand.Create(services.Get<Settings>(), services.Get<JsonDialect>(), services.Get<Log>())
+            )
             .Command(static services =>
                 SpawnCommand.Create(
                     services.Get<World>(),
                     services.Get<Assets>(),
                     services.Get<JsonDialect>(),
-                    services.Get<ITerminal>()
+                    services.Get<ITerminal>(),
+                    services.Get<Log>()
                 )
             )
             .Command(static services =>
-                WaitCommand.Create(services.Get<World>(), services.Get<Threads>(), services.Get<TimeProvider>())
+                WaitCommand.Create(
+                    services.Get<World>(),
+                    services.Get<Threads>(),
+                    services.Get<TimeProvider>(),
+                    services.Get<Log>()
+                )
             )
             .Command(static services =>
                 GoToCommand.Create(
                     services.Get<Assets>(),
                     services.Get<World>(),
                     services.Get<Threads>(),
-                    GetProgress(services)
+                    GetProgress(services),
+                    services.Get<Log>()
                 )
             )
-            .Command(static services => CreateExit(services.Get<App>()))
-            .Command(static services => CreateRestart(services.Get<App>()))
+            .Command(static services => CreateExit(services.Get<App>(), services.Get<Log>()))
+            .Command(static services => CreateRestart(services.Get<App>(), services.Get<Log>()))
             .Command(static services =>
                 DomainQuery.Create(
                     services.Get<App>(),
@@ -121,13 +145,18 @@ public static class Registration
                     services.Get<Assets>(),
                     services.Get<World>(),
                     services.Get<JsonDialect>(),
-                    services.Get<TagNames>()
+                    services.Get<TagNames>(),
+                    services.Get<Log>()
                 )
             )
             .Command(static services =>
-                ComponentsQuery.Create(services.Get<JsonDialect>(), services.Get<ComponentDefinitions>())
+                ComponentsQuery.Create(
+                    services.Get<JsonDialect>(),
+                    services.Get<ComponentDefinitions>(),
+                    services.Get<Log>()
+                )
             )
-            .Command(static services => AssetQuery.Create(services.Get<Assets>()))
+            .Command(static services => AssetQuery.Create(services.Get<Assets>(), services.Get<Log>()))
             .Command(static services => SettingsQuery.Create(services.Get<Settings>(), services.Get<JsonDialect>()))
             .Command(static services => WorldQuery.Create(services.Get<Assets>(), services.Get<World>()));
 
@@ -145,7 +174,7 @@ public static class Registration
     }
 
     // exit: ends the run and exits; with --now, exits the process at once, without ending the run.
-    private static Command CreateExit(App app)
+    private static Command CreateExit(App app, Log log)
     {
         Option<bool> now = new("--now") { Description = "Exit at once, without ending the run" };
         Command command = new("exit", "Ends the run and exits") { now };
@@ -155,7 +184,7 @@ public static class Registration
                 app.ExitNow("exit --now");
             else
             {
-                ProcessLog.One.Info("Exiting.");
+                log.Info("Exiting.");
                 app.Exit();
             }
         });
@@ -165,12 +194,12 @@ public static class Registration
 
     // restart: a build of a gem or of the project's code changes nothing in a run, so this is how the new build
     // starts. The world stays where it was.
-    private static Command CreateRestart(App app)
+    private static Command CreateRestart(App app, Log log)
     {
         Command command = new("restart", "Ends the run and runs the project again on the code that is built now");
         command.SetAction(_ =>
         {
-            ProcessLog.One.Info("Restarting.");
+            log.Info("Restarting.");
             app.Restart();
         });
 

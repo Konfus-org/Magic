@@ -28,7 +28,7 @@ internal static class SpawnCommand
     /// <summary>
     /// <c>spawn</c>, which runs <see cref="SpawnAsync"/>.
     /// </summary>
-    public static Command Create(World world, Assets assets, JsonDialect json, ITerminal terminal)
+    public static Command Create(World world, Assets assets, JsonDialect json, ITerminal terminal, Log log)
     {
         Argument<string> name = new("prefab") { Description = "The prefab's path or name" };
         Argument<string[]> where = new("at")
@@ -44,7 +44,15 @@ internal static class SpawnCommand
         };
         command.SetAction(
             (parsed, cancel) =>
-                SpawnAsync(world, assets, json, terminal, parsed.GetRequiredValue(name), parsed.GetRequiredValue(where))
+                SpawnAsync(
+                    world,
+                    assets,
+                    json,
+                    terminal,
+                    parsed.GetRequiredValue(name),
+                    parsed.GetRequiredValue(where),
+                    log
+                )
         );
 
         return command;
@@ -56,13 +64,14 @@ internal static class SpawnCommand
         JsonDialect json,
         ITerminal terminal,
         string name,
-        string[] where
+        string[] where,
+        Log log
     )
     {
         AssetHandle<Prefab> found = CommandLookups.FindAsset<Prefab>(assets, name);
         if (found == AssetHandle<Prefab>.None)
         {
-            ProcessLog.One.Error($"There is no prefab at or named {name}.");
+            log.Error($"There is no prefab at or named {name}.");
 
             return;
         }
@@ -76,7 +85,7 @@ internal static class SpawnCommand
             where.Length == 0 ? Result.Success(ahead) : CommandLookups.ParsePosition(where, NumberStyles.Float);
         if (!position.Ok)
         {
-            ProcessLog.One.Error($"spawn {name}: {position.Error}");
+            log.Error($"spawn {name}: {position.Error}");
 
             return;
         }
@@ -87,7 +96,7 @@ internal static class SpawnCommand
             .ConfigureAwait(false);
         if (!spawned.Ok)
         {
-            ProcessLog.One.Error($"{name} was not spawned: {spawned.Error}");
+            log.Error($"{name} was not spawned: {spawned.Error}");
 
             return;
         }
