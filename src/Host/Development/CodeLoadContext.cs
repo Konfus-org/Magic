@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
@@ -36,9 +38,8 @@ namespace Magic.Development;
 internal sealed class CodeLoadContext : AssemblyLoadContext
 {
     // Loaded one time for all gems and never freed. Two copies would each keep their own state, such as a window.
-    private static readonly Dictionary<string, nint> _natives = [with(StringComparer.Ordinal)];
-
-    private static readonly Lock _loadingNative = new();
+    // The Lazy of a name loads it one time, also when two gems ask for it at the same time.
+    private static readonly ConcurrentDictionary<string, Lazy<nint>> _natives = new(StringComparer.Ordinal);
 
     private readonly string _path;
 
@@ -89,20 +90,26 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
 
     protected override nint LoadUnmanagedDll(string unmanagedDllName)
     {
-        lock (_loadingNative)
+        if (!_natives.TryGetValue(unmanagedDllName, out Lazy<nint>? native))
         {
-            if (_natives.TryGetValue(unmanagedDllName, out nint loaded))
-                return loaded;
-
+            // Nothing is kept for a name that this code does not carry, as the code of another gem can carry it.
             string? path = _resolver.ResolveUnmanagedDllToPath(unmanagedDllName) ?? FindCarried(unmanagedDllName);
             if (path is null)
                 return 0;
 
-            Log.Verbose($"Native library {unmanagedDllName} loads from {path}.");
-            nint handle = LoadUnmanagedDllFromPath(path);
-            _natives[unmanagedDllName] = handle;
+            native = _natives.GetOrAdd(unmanagedDllName, _ => new Lazy<nint>(() => LoadNative(unmanagedDllName, path)));
+        }
 
-            return handle;
+        try
+        {
+            return native.Value;
+        }
+        catch
+        {
+            // A Lazy keeps what it threw. Without it, the next call tries again.
+            _natives.TryRemove(KeyValuePair.Create(unmanagedDllName, native));
+
+            throw;
         }
     }
 
@@ -116,6 +123,13 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         Log.Error($"{what} could not be loaded: {loaded.Error}");
 
         return null;
+    }
+
+    private nint LoadNative(string name, string path)
+    {
+        Log.Verbose($"Native library {name} loads from {path}.");
+
+        return LoadUnmanagedDllFromPath(path);
     }
 
     private bool IsCarried(AssemblyName asked)
@@ -149,7 +163,9 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         }
     }
 
-    // Looks in runtimes/<rid>/native/ beside the assembly, with or without the Unix lib prefix.
+    // Looks in runtimes/<rid>/native/ beside the assembly, with or without the Unix lib prefix. The disk lists files in
+    // no fixed order. So the name as the code asked for it wins over the one with the prefix, as the closer match, and
+    // of two files with one name, such as a library and its symbols, the first by ordinal order wins.
     private string? FindCarried(string name)
     {
         string folder = IFileSystem.Combine(
@@ -165,18 +181,13 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         if (!found.Ok)
             return null;
 
-        foreach (string file in found.Value)
-        {
-            string stem = Path.GetFileNameWithoutExtension(file);
-            if (
-                string.Equals(stem, name, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(stem, "lib" + name, StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                return file;
-            }
-        }
+        return FindFirst(name) ?? FindFirst("lib" + name);
 
-        return null;
+        string? FindFirst(string stem) =>
+            found
+                .Value.Where(file =>
+                    string.Equals(Path.GetFileNameWithoutExtension(file), stem, StringComparison.OrdinalIgnoreCase)
+                )
+                .Min(StringComparer.Ordinal);
     }
 }
