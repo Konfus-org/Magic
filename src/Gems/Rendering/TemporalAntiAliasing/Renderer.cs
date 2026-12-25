@@ -59,9 +59,10 @@ internal sealed class Renderer
 
         // The jitter in pixels: Filament's HALTON_23_SCALED pattern, the Halton sequence (2, 3) less 0.5 (Halton, "On
         // the efficiency of certain quasi-random sequences of points in evaluating multi-dimensional integrals",
-        // Numerische Mathematik 2, 1960; the pattern is from Filament, https://github.com/google/filament,
-        // PostProcessManager.cpp, commit 56fd585c, as THIRD-PARTY-NOTICES.md lists). It starts again after 8 points for
-        // each pixel of the output in a pixel drawn, when a view draws upscaling times smaller than its output.
+        // Numerische Mathematik 2, 1960, https://link.springer.com/doi/10.1007/BF01386213; the pattern is from
+        // Filament, https://github.com/google/filament, PostProcessManager.cpp, commit 56fd585c, as
+        // THIRD-PARTY-NOTICES.md lists). It starts again after 8 points for each pixel of the output in a pixel drawn,
+        // when a view draws upscaling times smaller than its output.
         uint phaseCount = Math.Clamp((uint)MathF.Ceiling(8 * upscaling * upscaling), 8, 128);
         uint point = (frame.Index % phaseCount) + 1;
         Vector2 jitter = new(GetHalton(point, 2) - 0.5f, GetHalton(point, 3) - 0.5f);

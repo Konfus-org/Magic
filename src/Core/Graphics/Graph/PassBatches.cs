@@ -21,8 +21,9 @@ namespace Magic.Graphics.Graph;
 /// </para>
 /// <para>
 /// The order follows the declared uses alone. A pass that reads or writes a resource it does not declare can run
-/// before the pass that writes it. The approach is the "schedule as early as possible" of Ipotrick's "Practical,
-/// efficient render graphs".
+/// before the pass that writes it. The approach is the "scheduling as early as possible" of Ipotrick,
+/// "Practical, efficient render graphs", 2026
+/// (https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/).
 /// </para>
 /// </remarks>
 internal sealed class PassBatches

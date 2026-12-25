@@ -29,10 +29,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## splitmix64
+
+The fixed random order of the parts in `LevelsGenerator.cs` comes from `next()` of `splitmix64.c`, Sebastiano Vigna,
+2015 (https://prng.di.unimi.it/splitmix64.c). The author dedicated it to the public domain (CC0 1.0).
+
 ## Stochastic pruning
 
 The pruned levels and the area test of `LevelsGenerator.cs` follow Cook, Halstead, Planck and Ryu, "Stochastic
-Simplification of Aggregate Detail", SIGGRAPH 2007. Magic copies no code. Changes from the paper:
+Simplification of Aggregate Detail", SIGGRAPH 2007 (https://graphics.pixar.com/library/StochasticSimplification/).
+Magic copies no code. Changes from the paper:
 
 - Each pruned level keeps half the small parts of the level before, in a fixed random order, where the paper prunes a
   fraction from the screen size of the aggregate. The culling picks a pruned level as any other level.

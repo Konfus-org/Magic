@@ -18,9 +18,12 @@ namespace Magic.SkyOcclusion;
 /// <remarks>
 /// <para>
 /// The sources are the talks of Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather and Atmospheric Effects",
-/// Ubisoft, 2014, slides 41 to 43, and of St-Amour, "Rendering Assassin's Creed III", GDC 2013. The depth of the world
-/// from above, blurred, gives the height of what covers each point, and the sky's light fades under it. The gem writes
-/// the part of the sky into the image <see cref="SurfaceImages.EnvironmentVisibility"/>, which the shading reads.
+/// Ubisoft, Digital Dragons 2014, slides 41 to 43
+/// (https://bartwronski.com/wp-content/uploads/2014/05/assassin_s-creed-4-digital-dragons-2014-no_notes.pdf),
+/// and of St-Amour, "Rendering Assassin's Creed III", GDC 2013
+/// (https://www.gdcvault.com/play/1017710/Rendering-Assassin-s-Creed). The depth of the world from
+/// above, blurred, gives the height of what covers each point, and the sky's light fades under it. The gem writes the
+/// part of the sky into the image <see cref="SurfaceImages.EnvironmentVisibility"/>, which the shading reads.
 /// </para>
 /// <para>
 /// The talk renders the depth from above offline, for a static world. Here it is drawn around the camera, through the

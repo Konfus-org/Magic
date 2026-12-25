@@ -35,7 +35,8 @@ public enum VolumeShape : byte
 /// <see cref="BlendDistance"/> or more inside the shape, and less towards its surface, down to none at the surface.
 /// Where volumes overlap, they apply in order of <see cref="Priority"/>, the lowest first, each moving the value
 /// towards its own by its weight. The design is Unity HDRP's Volume (its global and local modes, its blend distance
-/// and priority).
+/// and priority): "Understand volumes", High Definition RP 17.0
+/// (https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/understand-volumes.html).
 /// </para>
 /// <para>
 /// A room that the sky must not light, with a soft edge 10 cm deep at its door, where the material's shader is the

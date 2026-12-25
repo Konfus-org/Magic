@@ -49,7 +49,8 @@ internal sealed class Renderer
     private const float BackgroundIntensityNits = 30000;
 
     // The illuminance of the full sun, in lux, as DirectionalLightMode.Sun has it. Magic's own round
-    // value, a little under the solar illuminance constant of about 128 000 lux (Wikipedia, "Sunlight").
+    // value, a little under the solar illuminance constant of about 128 000 lux (Wikipedia, "Sunlight",
+    // https://en.wikipedia.org/wiki/Sunlight).
     private const float FullSunLux = 120000;
 
     private readonly Assets _assets;
