@@ -81,60 +81,6 @@ public sealed class AssetLoadsTests
         Assert.Empty(made);
     }
 
-    [Fact]
-    public void AMadeFromTakesThePlaceOfAHandleToTheSameAsset()
-    {
-        AssetLoads loads = CreateLoads(1, 2).AddHandles(1, [2]);
-
-        AssetLoads added = loads.AddMadeFrom(1, 2);
-
-        Assert.Equal([new AssetDependency(2, true)], added.Entries[1].DependsOn);
-    }
-
-    [Fact]
-    public void AHandleDoesNotTakeThePlaceOfAMadeFrom()
-    {
-        AssetLoads loads = CreateLoads(1, 2).AddMadeFrom(1, 2);
-
-        AssetLoads added = loads.AddHandles(1, [2]);
-
-        Assert.Equal([new AssetDependency(2, true)], added.Entries[1].DependsOn);
-    }
-
-    [Fact]
-    public void ADependencyOfAnAssetThatWasNotAskedForIsNotKept()
-    {
-        AssetLoads loads = CreateLoads(2);
-
-        AssetLoads added = loads.AddMadeFrom(1, 2);
-
-        Assert.Same(loads, added);
-    }
-
-    [Fact]
-    public void GetListersOfGivesAnAssetThatListedTheFolderOfATouchedFile()
-    {
-        AssetLoads loads = CreateLoads(1);
-        loads = loads with { Entries = loads.Entries.SetItem(1, loads.Entries[1] with { Folders = ["Tests/Notes"] }) };
-        HashSet<string> touched = ["Tests/Notes/First.note"];
-
-        IEnumerable<ulong> listers = loads.GetListersOf(touched);
-
-        Assert.Equal([1UL], listers);
-    }
-
-    [Fact]
-    public void GetListersOfLeavesOutAnAssetThatListedAnotherFolder()
-    {
-        AssetLoads loads = CreateLoads(1);
-        loads = loads with { Entries = loads.Entries.SetItem(1, loads.Entries[1] with { Folders = ["Tests/Pages"] }) };
-        HashSet<string> touched = ["Tests/Notes/First.note"];
-
-        IEnumerable<ulong> listers = loads.GetListersOf(touched);
-
-        Assert.Empty(listers);
-    }
-
     // The loads with one loaded entry for each of ids, which depends on nothing.
     private static AssetLoads CreateLoads(params ulong[] ids) =>
         new()

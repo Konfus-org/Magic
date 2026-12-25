@@ -62,12 +62,12 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     private uint _nextVersion = 1;
 
-    public GpuMeshes(Assets assets, Resources gpu, IExtraGeometry? extraGeometry = null)
+    public GpuMeshes(Assets assets, Resources gpu, IExtraGeometry? extraGeometry)
     {
         _assets = assets;
         _gpu = gpu;
         _extraGeometry = extraGeometry;
-        _models = new GpuResourceCache<LoadedModel, GpuModel>(gpu, this);
+        _models = new GpuResourceCache<LoadedModel, GpuModel>(this);
     }
 
     /// <summary>
@@ -105,6 +105,11 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             return _meshArray;
         }
     }
+
+    /// <summary>
+    /// Loads again what is here from the asset with <paramref name="id"/>, as its file changed.
+    /// </summary>
+    public void Reload(ulong id) => _models.Reload(id);
 
     /// <summary>
     /// The levels of detail that a mesh in the pools draws at (<see cref="WorldMesh.LevelCount"/>).

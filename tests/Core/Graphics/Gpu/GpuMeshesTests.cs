@@ -134,7 +134,7 @@ public sealed class GpuMeshesTests
 
     // The models of the assets of the run, over the GPU in memory.
     private static GpuMeshes Create(TestRun run, FakeGraphicsApi api) =>
-        new(run.Get<Assets>(), new Resources(api, run.Get<Threads>(), new RenderGraph(new RenderState())));
+        new(run.Get<Assets>(), new Resources(api, run.Get<Threads>(), new RenderGraph(new RenderState())), null);
 
     // Asks for the model in each frame until it loads no more, and gives it then. A worker loads the file, so the
     // load has no frame in which it must arrive.

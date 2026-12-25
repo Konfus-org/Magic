@@ -35,11 +35,8 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
         _assets = assets;
         _gpu = gpu;
         _settings = settings;
-        _textures = new GpuResourceCache<Texture, HeldTexture>(gpu, this);
-        _renderTextures = new GpuResourceCache<RenderTexture, HeldRenderTexture>(
-            gpu,
-            new RenderTextureUpload(assets, gpu)
-        );
+        _textures = new GpuResourceCache<Texture, HeldTexture>(this);
+        _renderTextures = new GpuResourceCache<RenderTexture, HeldRenderTexture>(new RenderTextureUpload(assets, gpu));
     }
 
     /// <summary>
@@ -57,6 +54,15 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     /// Counts the changes of a texture that was on the GPU: a row that holds its heap id is packed again.
     /// </summary>
     public int Replaced => _textures.Replaced + _renderTextures.Replaced;
+
+    /// <summary>
+    /// Loads again what is here from the asset with <paramref name="id"/>, as its file changed.
+    /// </summary>
+    public void Reload(ulong id)
+    {
+        _textures.Reload(id);
+        _renderTextures.Reload(id);
+    }
 
     /// <summary>
     /// Takes in what loaded, unloads each texture that nothing asked for since <paramref name="keepSinceSec"/>, copies

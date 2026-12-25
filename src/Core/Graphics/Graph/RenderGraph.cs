@@ -397,12 +397,6 @@ public sealed class RenderGraph
         Gpu?.Upload(to, pixels, level) ?? false;
 
     /// <summary>
-    /// Tells how many bytes of <paramref name="pool"/> hold content, for <c>query resources</c>. A pool keeps its
-    /// buffer while a part of it is in use, so the size of the buffer does not show what unloaded.
-    /// </summary>
-    public void ReportUse(GpuBuffer pool, long usedBytes) => Gpu?.ReportUse(pool, usedBytes);
-
-    /// <summary>
     /// Reads <paramref name="bytes"/> bytes of <paramref name="buffer"/> at <paramref name="offset"/>, as the frame
     /// that last recorded <see cref="ReadBack(GpuBuffer, RenderStage)"/> of it left them.
     /// </summary>
@@ -649,18 +643,6 @@ public sealed class RenderGraph
         return commands;
     }
 
-    // Runs the work of each view, keeping the view boundaries inside the graph.
-    internal void View(int count, Action<int> record)
-    {
-        for (int view = 0; view < count; view++)
-        {
-            if (view > 0)
-                EndView();
-
-            record(view);
-        }
-    }
-
     // Records the copy of what Resources staged into the buffer, in a transfer of the stage that prepares.
     internal void Copy(in GpuUpload from, GpuBuffer to, ulong offset, int bytes)
     {
@@ -765,6 +747,21 @@ public sealed class RenderGraph
         _commands.RemoveFrom(_openCommands);
         _imageUses.RemoveFrom(_openImageUses);
         _isPassOpen = false;
+    }
+
+    // Records this view's boundary. Finish resolves and orders its passes with the other views.
+    internal void EndView()
+    {
+        EndOpenPass();
+        _viewPasses.Add(
+            new ViewPasses(_viewPassStart, _passes.Count - _viewPassStart, _viewImages.Count, _images.Count, _viewRow)
+        );
+        CollectionsMarshal.AsSpan(_images).CopyTo(_viewImages.Append(_images.Count));
+        _viewPassStart = _passes.Count;
+        _viewRow += _images.Count;
+        _images.Clear();
+        _imageIndices.Clear();
+        _view++;
     }
 
     private static GpuUse GetUse(Resource resource, GpuAccess access, int level = -1) =>
@@ -1101,21 +1098,6 @@ public sealed class RenderGraph
     {
         if (!_isPassOpen)
             throw new InvalidOperationException("No pass has begun.");
-    }
-
-    // Records this view's boundary. Finish resolves and orders its passes with the other views.
-    private void EndView()
-    {
-        EndOpenPass();
-        _viewPasses.Add(
-            new ViewPasses(_viewPassStart, _passes.Count - _viewPassStart, _viewImages.Count, _images.Count, _viewRow)
-        );
-        CollectionsMarshal.AsSpan(_images).CopyTo(_viewImages.Append(_images.Count));
-        _viewPassStart = _passes.Count;
-        _viewRow += _images.Count;
-        _images.Clear();
-        _imageIndices.Clear();
-        _view++;
     }
 
     // An image of the view: its key, its texture once a pass is given it to write, how many writes were given, and

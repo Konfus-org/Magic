@@ -197,6 +197,9 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         while (_changed.Reader.TryRead(out ulong changed))
         {
             _gpu.Reload(changed);
+            _textures.Reload(changed);
+            _meshes.Reload(changed);
+            _materials.Reload(changed);
         }
 
         _textures.Update(frame, keepSinceSec);

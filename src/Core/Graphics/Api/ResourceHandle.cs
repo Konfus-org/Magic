@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using Magic.Utils;
 
 namespace Magic.Graphics.Api;
@@ -21,16 +20,6 @@ public readonly record struct ResourceHandle<T>
     public ResourceHandle(string name) => Id = ResourceNames.GetId(name);
 
     private ResourceHandle(int id) => Id = id;
-
-    /// <summary>
-    /// No resource.
-    /// </summary>
-    [SuppressMessage(
-        "Design",
-        "CA1000:Do not declare static members on generic types",
-        Justification = "Every nothing value is .None, as AssetHandle<T>.None."
-    )]
-    public static ResourceHandle<T> None => default;
 
     public int Id { get; }
 

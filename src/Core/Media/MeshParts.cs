@@ -142,21 +142,6 @@ public sealed record MeshParts(
     /// </summary>
     public bool IsSmall(int part) => Radii[part] <= Radius * MaxSmallRatio;
 
-    /// <summary>
-    /// Whether the mesh is made of at least <see cref="MinSmallParts"/> small parts with area, such as a tree's crown.
-    /// </summary>
-    public bool HasManySmallParts()
-    {
-        int count = 0;
-        for (int part = 0; part < Count; part++)
-        {
-            if (IsSmall(part) && Areas[part] > 0)
-                count++;
-        }
-
-        return count >= MinSmallParts;
-    }
-
     // The root of node's set in a union-find forest, with path halving.
     private static int FindRoot(int[] parents, int node)
     {

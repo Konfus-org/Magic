@@ -1,10 +1,6 @@
-using Magic.Graphics;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
-using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Testing;
-using Magic.Threading;
 using Magic.Utils;
 using Xunit;
 
@@ -21,7 +17,7 @@ public sealed class GpuResourceCacheTests
     [Fact]
     public void TheFirstAskGivesAnAssetThatLoads()
     {
-        GpuResourceCache<string, int> cache = new(CreateResources(), new Uploader());
+        GpuResourceCache<string, int> cache = new(new Uploader());
 
         GpuResource<int> asked = cache.Get(Asset);
 
@@ -31,7 +27,7 @@ public sealed class GpuResourceCacheTests
     [Fact]
     public void AnAssetThatLoadedIsOnTheGpuAfterTheUpdate()
     {
-        GpuResourceCache<string, int> cache = new(CreateResources(), new Uploader());
+        GpuResourceCache<string, int> cache = new(new Uploader());
         cache.Get(Asset);
 
         cache.Update(TestGpu.At(0), keepSinceSec: 0);
@@ -42,7 +38,7 @@ public sealed class GpuResourceCacheTests
     [Fact]
     public void AnAssetThatDidNotLoadFails()
     {
-        GpuResourceCache<string, int> cache = new(CreateResources(), new Uploader { Fails = true });
+        GpuResourceCache<string, int> cache = new(new Uploader { Fails = true });
         cache.Get(Asset);
 
         cache.Update(TestGpu.At(0), keepSinceSec: 0);
@@ -54,7 +50,7 @@ public sealed class GpuResourceCacheTests
     [Fact]
     public void AnUploadThatWaitsForRoomLeavesTheAssetPending()
     {
-        GpuResourceCache<string, int> cache = new(CreateResources(), new Uploader { IsFull = true });
+        GpuResourceCache<string, int> cache = new(new Uploader { IsFull = true });
         cache.Get(Asset);
 
         cache.Update(TestGpu.At(0), keepSinceSec: 0);
@@ -66,7 +62,7 @@ public sealed class GpuResourceCacheTests
     public void AReloadKeepsWhatIsOnTheGpuInUseUntilTheNewValueIsThere()
     {
         Uploader uploader = new();
-        GpuResourceCache<string, int> cache = new(CreateResources(), uploader);
+        GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
         cache.Update(TestGpu.At(0), keepSinceSec: 0);
         int old = cache.Get(Asset).Value;
@@ -80,7 +76,7 @@ public sealed class GpuResourceCacheTests
     public void AReloadFreesTheOldValueWhenTheNewValueIsThere()
     {
         Uploader uploader = new();
-        GpuResourceCache<string, int> cache = new(CreateResources(), uploader);
+        GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
         cache.Update(TestGpu.At(0), keepSinceSec: 0);
         int old = cache.Get(Asset).Value;
@@ -96,7 +92,7 @@ public sealed class GpuResourceCacheTests
     public void AReloadThatFailsKeepsWhatIsOnTheGpu()
     {
         Uploader uploader = new();
-        GpuResourceCache<string, int> cache = new(CreateResources(), uploader);
+        GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
         cache.Update(TestGpu.At(0), keepSinceSec: 0);
         GpuResource<int> before = cache.Get(Asset);
@@ -112,7 +108,7 @@ public sealed class GpuResourceCacheTests
     public void AnAssetThatFailedComesOnTheGpuAfterAReloadThatWorks()
     {
         Uploader uploader = new() { Fails = true };
-        GpuResourceCache<string, int> cache = new(CreateResources(), uploader);
+        GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
         cache.Update(TestGpu.At(0), keepSinceSec: 0);
         uploader.Fails = false;
@@ -128,7 +124,7 @@ public sealed class GpuResourceCacheTests
     public void AnAssetThatNoFrameAsksForUnloads()
     {
         Uploader uploader = new();
-        GpuResourceCache<string, int> cache = new(CreateResources(), uploader);
+        GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
         cache.Update(TestGpu.At(0), keepSinceSec: 0);
         int value = cache.Get(Asset).Value;
@@ -142,7 +138,7 @@ public sealed class GpuResourceCacheTests
     public void AnAssetThatAFrameAskedForSinceTheKeepTimeStays()
     {
         Uploader uploader = new();
-        GpuResourceCache<string, int> cache = new(CreateResources(), uploader);
+        GpuResourceCache<string, int> cache = new(uploader);
         cache.Get(Asset);
         cache.Update(TestGpu.At(15), keepSinceSec: 0);
         cache.Get(Asset);
@@ -151,9 +147,6 @@ public sealed class GpuResourceCacheTests
 
         Assert.Empty(uploader.Freed);
     }
-
-    private static Resources CreateResources() =>
-        new(new FakeGraphicsApi(), new Threads(), new RenderGraph(new RenderState()));
 
     // Loads each asset at once, and gives each upload the next number as its value on the GPU.
     private sealed class Uploader : IGpuUpload<string, int>

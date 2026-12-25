@@ -88,8 +88,8 @@ public sealed class GpuMaterials
         _graph = graph;
         _compiler = compiler;
         _textures = textures;
-        _materials = new GpuResourceCache<Material, Material>(gpu, this);
-        _shaders = new GpuResourceCache<MaterialShader, MaterialShader>(gpu, this);
+        _materials = new GpuResourceCache<Material, Material>(this);
+        _shaders = new GpuResourceCache<MaterialShader, MaterialShader>(this);
         _failureModule = assets.Find<Shader>("Magic/Shaders/Material/Failure.slang");
         _defaultsModule = assets.Find<Shader>("Magic/Shaders/Material/Materials.slang");
         _failure = new ShaderTypeArgument(_failureModule, "FailureSurface");
@@ -159,6 +159,15 @@ public sealed class GpuMaterials
         bytes = info.Value?.Defaults;
 
         return info.State;
+    }
+
+    /// <summary>
+    /// Loads again what is here from the asset with <paramref name="id"/>, as its file changed.
+    /// </summary>
+    internal void Reload(ulong id)
+    {
+        _materials.Reload(id);
+        _shaders.Reload(id);
     }
 
     /// <summary>
