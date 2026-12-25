@@ -154,7 +154,7 @@ public sealed class GpuMaterialsTests
 
         // The set command of the CLI writes a member of the object that the material holds.
         run.Get<JsonDialect>()
-            .FindContract(typeof(MaterialTransmission))
+            .FindJsonType(typeof(MaterialTransmission))
             .Value?.Properties.Single(static member => member.Name == nameof(MaterialTransmission.Specular))
             .Set?.Invoke(material.Transmission, 0.5f);
 
@@ -170,9 +170,9 @@ public sealed class GpuMaterialsTests
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
         Settle(run, materials, CreateInstance(PaintId));
 
-        // The set command of the CLI replaces them through the contract, as they are init only in C#.
+        // The set command of the CLI replaces them through the JSON type, as they are init only in C#.
         JsonPropertyInfo? replaced = run.Get<JsonDialect>()
-            .FindContract(typeof(Material))
+            .FindJsonType(typeof(Material))
             .Value?.Properties.Single(static member => member.Name == nameof(Material.Params));
         replaced?.Set?.Invoke(LoadPaint(run), new MaterialParamDictionary { ["Tint"] = new Color(0.75f, 0.5f, 0.25f) });
 

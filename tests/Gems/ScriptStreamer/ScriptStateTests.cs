@@ -13,7 +13,7 @@ namespace Magic.ScriptStreamer.Tests;
 /// The state of a script copy: what a save reads out of it, and what a file or a save sets in it.
 /// </summary>
 /// <remarks>
-/// Each test has a run with a gem that declares the JSON contracts of the scripts of the tests.
+/// Each test has a run with a gem that declares the JSON types of the scripts of the tests.
 /// </remarks>
 public sealed partial class ScriptStateTests
 {
@@ -51,7 +51,7 @@ public sealed partial class ScriptStateTests
     }
 
     [Fact]
-    public void ReadGivesNothingForAScriptWithNoContract()
+    public void ReadGivesNothingForAScriptWithNoJsonType()
     {
         using TestRun run = CreateRun();
         ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
@@ -171,7 +171,7 @@ public sealed partial class ScriptStateTests
         }
     }
 
-    // A script that no JSON contract lists.
+    // A script that no JSON context lists.
     private sealed class Unlisted : IScript
     {
         public int Range { get; set; }

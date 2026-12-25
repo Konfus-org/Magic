@@ -8,4 +8,4 @@ namespace Samples.ProjectName;
 /// </summary>
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(Turn))]
-internal sealed partial class Contracts : JsonSerializerContext;
+internal sealed partial class JsonTypes : JsonSerializerContext;

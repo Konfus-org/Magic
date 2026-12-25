@@ -64,15 +64,15 @@ internal sealed class Link : Disposable, ILogSink
     }
 
     private static void Fail(OwnerOutput output, JsonElement? id, int code, string text) =>
-        output.Send(new Failure(id, new RpcError(code, text)), Contracts.Default.Failure);
+        output.Send(new Failure(id, new RpcError(code, text)), JsonTypes.Default.Failure);
 
     // The params of a message as a T, or null when it has none or they are no T.
-    private T? ReadParams<T>(Request message, JsonTypeInfo<T> contract)
+    private T? ReadParams<T>(Request message, JsonTypeInfo<T> jsonType)
         where T : class
     {
         try
         {
-            return message.Params?.Deserialize(contract);
+            return message.Params?.Deserialize(jsonType);
         }
         catch (JsonException ex)
         {
@@ -85,7 +85,7 @@ internal sealed class Link : Disposable, ILogSink
     private void Initialize(AppOwner owner, OwnerOutput output, Request message)
     {
         // The owner offers frames on a pipe when it wants them.
-        InitializeParams? given = ReadParams(message, Contracts.Default.InitializeParams);
+        InitializeParams? given = ReadParams(message, JsonTypes.Default.InitializeParams);
         bool takesPixels = false;
         if (given?.Frames is { Pipe: { } pipe, Transports: { } transports } && transports.Contains("pixels"))
         {
@@ -98,7 +98,7 @@ internal sealed class Link : Disposable, ILogSink
             new EngineInfo("Magic", BuildInfo.Version),
             new Capabilities(takesPixels ? new FrameCapability("pixels") : null)
         );
-        output.Send(new Reply<InitializeResult>(message.Id, result), Contracts.Default.ReplyInitializeResult);
+        output.Send(new Reply<InitializeResult>(message.Id, result), JsonTypes.Default.ReplyInitializeResult);
     }
 
     private async Task ReadAsync(AppOwner owner, OwnerOutput output, CancellationToken ending)
@@ -126,7 +126,7 @@ internal sealed class Link : Disposable, ILogSink
         Request? message;
         try
         {
-            message = JsonSerializer.Deserialize(line, Contracts.Default.Request);
+            message = JsonSerializer.Deserialize(line, JsonTypes.Default.Request);
         }
         catch (JsonException ex)
         {
@@ -148,11 +148,11 @@ internal sealed class Link : Disposable, ILogSink
                 break;
             case "shutdown":
                 output.EndLog();
-                output.Send(new Reply<Done>(message.Id, new()), Contracts.Default.ReplyDone);
+                output.Send(new Reply<Done>(message.Id, new()), JsonTypes.Default.ReplyDone);
 
                 break;
             case "console/run":
-                if (ReadParams(message, Contracts.Default.RunParams)?.Line is not { } typed)
+                if (ReadParams(message, JsonTypes.Default.RunParams)?.Line is not { } typed)
                 {
                     Fail(output, message.Id, -32602, "console/run takes a line, as {\"line\":\"query gems\"}.");
 
@@ -162,7 +162,7 @@ internal sealed class Link : Disposable, ILogSink
                 // The line runs as a typed line does. Its results come as log lines, as the terminal writes them.
                 _terminal.Enter(typed);
                 if (message.Id is not null)
-                    output.Send(new Reply<Done>(message.Id, new()), Contracts.Default.ReplyDone);
+                    output.Send(new Reply<Done>(message.Id, new()), JsonTypes.Default.ReplyDone);
 
                 break;
             case "exit":

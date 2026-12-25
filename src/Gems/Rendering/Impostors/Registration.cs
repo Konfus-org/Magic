@@ -9,7 +9,7 @@ namespace Magic.Impostors;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.ImpostorsSettings, "Rendering.Impostors")
+        gem.Settings(JsonTypes.Default.ImpostorsSettings, "Rendering.Impostors")
             .Provides(static services => new Renderer(services.Get<ImpostorsSettings>(), services.Get<Assets>()))
             .Render<Renderer, GpuWorld, MeshProxies>(static part => part.RenderAtlases)
             .Render<Renderer, ImpostorDrawInputs>(

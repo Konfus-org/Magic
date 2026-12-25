@@ -4,8 +4,8 @@ using Magic.Samples.Code.Scripts;
 namespace Magic.Samples.Code;
 
 /// <summary>
-/// The JSON contracts of the samples' own types, which .NET generates, for the settings store, the files and the
-/// values of the scripts.
+/// The samples' own types that the settings store, the files and the values of the scripts hold as JSON, with the code
+/// that .NET generates for them.
 /// </summary>
 [JsonSourceGenerationOptions(IncludeFields = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(Day))]
@@ -15,4 +15,4 @@ namespace Magic.Samples.Code;
 [JsonSerializable(typeof(Glide))]
 [JsonSerializable(typeof(SlideCycle))]
 [JsonSerializable(typeof(Spin))]
-internal sealed partial class Contracts : JsonSerializerContext;
+internal sealed partial class JsonTypes : JsonSerializerContext;

@@ -15,8 +15,8 @@ using Magic.Worlds;
 namespace Magic;
 
 /// <summary>
-/// The JSON contracts of Core's own types, which .NET generates: each type that Core reads or writes, and the types
-/// that they hold.
+/// Core's own types that JSON holds, with the code that .NET generates for them: each type that Core reads or writes,
+/// and the types that they hold.
 /// </summary>
 /// <remarks>
 /// A type that Core reads only by its <see cref="Type"/>, such as a component or a setting, is listed here, as the
@@ -78,4 +78,4 @@ namespace Magic;
 [JsonSerializable(typeof(ViewSettings))]
 [JsonSerializable(typeof(IWindow))]
 [JsonSerializable(typeof(IWorldSettings))]
-internal sealed partial class Contracts : JsonSerializerContext;
+internal sealed partial class JsonTypes : JsonSerializerContext;

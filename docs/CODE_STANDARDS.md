@@ -119,8 +119,8 @@ things:
   `#if DEBUG` choice, a toggle on a key or a CLI string. The settings are a `sealed class` with settable
   properties, and a default and a doc comment for each property. `[Restart]` marks a property that the gem reads only
   when it is made, and `[NotSaved]` marks one that the settings file does not keep. `Register` provides the settings
-  and gives the category of their keys, with `Settings(Contracts.Default.GemSettings, "Category")`: the generated
-  contract is the declaration, so a type that the JSON context does not list does not compile. A part takes the
+  and gives the category of their keys, with `Settings(JsonTypes.Default.GemSettings, "Category")`: the generated
+  JSON type is the declaration, so a type that the JSON context does not list does not compile. A part takes the
   settings in its constructor. Core changes a member on that same object. Game code takes the settings class of the
   gem from the services, and sets its properties. The CLI and tools use the key, as `Rendering.DetailTolerance`.
 - The category of a setting is its subject, not its gem: `Rendering`, `Window`, `Input`, `World` or `Debug`. A
@@ -132,8 +132,8 @@ things:
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
   A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from
-  those fields. A gem declares each of its components with `Component(Contracts.Default.Spin)` in `Register`, so that a file can
-  name it.
+  those fields. A gem declares each of its components with `Component(JsonTypes.Default.Spin)` in `Register`, so that a
+  file can name it.
 - Work over many entities is a system: a function over chunks that a gem calls from a hook, on its own thread. It
   reads through `IEcs.Query` and writes through `IEcs.Mutate`.
 - A game is its assets and scripts, never a gem.

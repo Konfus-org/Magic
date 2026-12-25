@@ -14,8 +14,8 @@ public static class Registration
     // The SDL window is made first, so it ends last, after the input and the platform. Each frame, the window paces
     // the frame, then the input becomes the frame's input.
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.SdlPlatformSettings, "Window")
-            .Settings(Contracts.Default.InputSettings, "Input")
+        gem.Settings(JsonTypes.Default.SdlPlatformSettings, "Window")
+            .Settings(JsonTypes.Default.InputSettings, "Input")
             .Provides(static services =>
             {
                 App app = services.Get<App>();
@@ -36,7 +36,7 @@ public static class Registration
                 services.Get<Log>()
             ))
             .Provides<IWindow>(static services => services.Get<Window>())
-            .Settings(static services => services.Get<IWindow>(), Contracts.Default.IWindow, "Window")
+            .Settings(static services => services.Get<IWindow>(), JsonTypes.Default.IWindow, "Window")
             .Provides(static services => new Clipboard(services.Get<SdlWindow>(), services.Get<Threads>()))
             .Provides<IClipboard>(static services => services.Get<Clipboard>())
             .Provides(static services => new Input(

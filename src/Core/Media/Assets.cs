@@ -991,8 +991,8 @@ public sealed class Assets : Disposable
         if (read.Ok)
             return Result.Success<object?>(read.Value);
 
-        string takes = _json.FindContract(type) is { Ok: true } contract
-            ? string.Join(", ", contract.Value.Properties.Select(member => member.Name))
+        string takes = _json.FindJsonType(type) is { Ok: true } jsonType
+            ? string.Join(", ", jsonType.Value.Properties.Select(member => member.Name))
             : type.Name;
 
         return Result.Failure($"its .meta is not a {type.Name}, which takes {takes}: {read.Error}");

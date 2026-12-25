@@ -16,11 +16,11 @@ namespace Magic.Setting;
 /// <remarks>
 /// <para>
 /// A gem's settings are a <c>sealed class</c> of settable properties, each with its default and a doc comment. The gem
-/// names the type's JSON contract and the category of its keys in its registration, as
-/// <c>gem.Settings(Contracts.Default.GemSettings, "Rendering.Shadows")</c>, and its parts take the settings from the
+/// names the JSON type of the class and the category of its keys in its registration, as
+/// <c>gem.Settings(JsonTypes.Default.GemSettings, "Rendering.Shadows")</c>, and its parts take the settings from the
 /// services. Code that changes a setting writes the property of that class. The CLI and <c>--configure</c> reach
 /// each property by its key, the category and the name, through <see cref="All"/>. The properties are those of the JSON
-/// contract, so the type must be in the JSON context of its assembly. <see cref="RestartAttribute"/> and
+/// type, so the class must be in the JSON context of its assembly. <see cref="RestartAttribute"/> and
 /// <see cref="NotSavedAttribute"/> mark a property.
 /// </para>
 /// <para>
@@ -149,7 +149,7 @@ public sealed class Settings
     // subscription ends them: their values go back into the table. json is the dialect of the run.
     internal (TSettings Settings, Subscription Registered) Register<TSettings>(
         JsonDialect json,
-        JsonTypeInfo<TSettings> contract,
+        JsonTypeInfo<TSettings> jsonType,
         string category,
         Func<Log, TSettings> create
     )
@@ -157,18 +157,18 @@ public sealed class Settings
     {
         TSettings settings = create(_log);
 
-        return (settings, Register(json, settings, create(_log), contract, category));
+        return (settings, Register(json, settings, create(_log), jsonType, category));
     }
 
     // A part that its gem makes, such as the window: it gets the values that the last run left, and none is saved. The
-    // properties are those of the contract of TSettings, which may be an interface of the part.
+    // properties are those of the JSON type of TSettings, which may be an interface of the part.
     internal Subscription Register<TSettings>(
         JsonDialect json,
         TSettings part,
-        JsonTypeInfo<TSettings> contract,
+        JsonTypeInfo<TSettings> jsonType,
         string category
     )
-        where TSettings : class => Register(json, part, defaults: null, contract, category);
+        where TSettings : class => Register(json, part, defaults: null, jsonType, category);
 
     private static bool IsKey(SettingProperty property, string key) =>
         property.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
@@ -204,19 +204,19 @@ public sealed class Settings
         }
     }
 
-    // Lists the members of the contract that can be read, each under its key, and gives them their values.
+    // Lists the members of the JSON type that can be read, each under its key, and gives them their values.
     private Subscription Register(
         JsonDialect json,
         object part,
         object? defaults,
-        JsonTypeInfo contract,
+        JsonTypeInfo jsonType,
         string category
     )
     {
         Type type = part.GetType();
         List<SettingProperty> properties =
         [
-            .. contract
+            .. jsonType
                 .Properties.Where(member => member.Get is not null)
                 .Select(member => new SettingProperty(_app, json, part, defaults, member, category, _log)),
         ];

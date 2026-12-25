@@ -202,22 +202,22 @@ internal static class EntityPaths
             : Result.Success(found.ToImmutable());
     }
 
-    // The member of the JSON contract of type that name names and that can be read: a public field, or a property
+    // The member of the JSON type of type that name names and that can be read: a public field, or a property
     // with a public getter.
     private static JsonPropertyInfo? FindMember(JsonDialect json, Type type, string name)
     {
-        if (json.FindContract(type) is not { Ok: true, Value.Kind: JsonTypeInfoKind.Object } contract)
+        if (json.FindJsonType(type) is not { Ok: true, Value.Kind: JsonTypeInfoKind.Object } jsonType)
             return null;
 
-        JsonPropertyInfo[] members = [.. contract.Value.Properties.Where(static member => member.Get is not null)];
+        JsonPropertyInfo[] members = [.. jsonType.Value.Properties.Where(static member => member.Get is not null)];
         int index = FindName([.. members.Select(member => member.Name)], name);
 
         return index < 0 ? null : members[index];
     }
 
-    // The contract of type when it is a dictionary of values by text keys, whose entries a path names by their keys.
+    // The JSON type of type when it is a dictionary of values by text keys, whose entries a path names by their keys.
     private static JsonTypeInfo? FindEntries(JsonDialect json, Type type) =>
-        json.FindContract(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } entries }
+        json.FindJsonType(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } entries }
         && entries.KeyType == typeof(string)
             ? entries
             : null;

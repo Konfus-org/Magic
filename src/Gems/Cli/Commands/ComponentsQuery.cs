@@ -44,10 +44,10 @@ internal static class ComponentsQuery
         foreach (Type type in types)
         {
             // What each field holds before anything sets one: a new instance, written with every value.
-            Result<JsonTypeInfo> contract = json.FindContract(type);
-            Result<JsonNode?> written = contract switch
+            Result<JsonTypeInfo> jsonType = json.FindJsonType(type);
+            Result<JsonNode?> written = jsonType switch
             {
-                { Ok: false } => Result.Failure(contract.Error),
+                { Ok: false } => Result.Failure(jsonType.Error),
                 { Value.CreateObject: { } create } => json.WriteNode(create(), type),
                 _ => Result.Failure($"a {type.Name} cannot be made without values."),
             };
@@ -60,7 +60,7 @@ internal static class ComponentsQuery
 
             JsonNode? defaults = written.Value;
             JsonObject held = new() { ["type"] = type.Name, ["default"] = defaults?.DeepClone() };
-            if (defaults is JsonObject fields && contract is { Ok: true, Value: { } members })
+            if (defaults is JsonObject fields && jsonType is { Ok: true, Value: { } members })
                 held["fields"] = DescribeFields(members, fields);
 
             described.Add(held);
@@ -69,12 +69,12 @@ internal static class ComponentsQuery
         return described;
     }
 
-    // It reads the members of the contract, as the query command and the prefab reader do. A member that follows from
+    // It reads the members of the JSON type, as the query command and the prefab reader do. A member that follows from
     // others is left out, because a file cannot set it.
-    private static JsonArray DescribeFields(JsonTypeInfo contract, JsonObject defaults)
+    private static JsonArray DescribeFields(JsonTypeInfo jsonType, JsonObject defaults)
     {
         JsonArray described = [];
-        foreach (JsonPropertyInfo member in contract.Properties)
+        foreach (JsonPropertyInfo member in jsonType.Properties)
         {
             if (member is not { Get: not null, Set: not null })
                 continue;

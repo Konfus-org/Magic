@@ -10,7 +10,7 @@ namespace Magic.ShadowMaps;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.ShadowMapsSettings, "Rendering.Shadows")
+        gem.Settings(JsonTypes.Default.ShadowMapsSettings, "Rendering.Shadows")
             .Provides(static services => new Renderer(
                 services.Get<ShadowMapsSettings>(),
                 services.Get<LightShadowSettings>(),

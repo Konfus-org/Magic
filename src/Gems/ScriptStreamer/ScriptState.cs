@@ -14,7 +14,7 @@ namespace Magic.ScriptStreamer;
 /// or a save.
 /// </summary>
 /// <remarks>
-/// It reads and sets the members of the JSON contract of the class of the copy that can be read and set. Each is saved
+/// It reads and sets the members of the JSON type of the class of the copy that can be read and set. Each is saved
 /// by its camelCase name. A member that JSON cannot hold, that the class no longer has, or whose getter throws, goes to
 /// the log one time. Game thread.
 /// </remarks>
@@ -100,20 +100,20 @@ internal sealed class ScriptState(JsonDialect json, Log log)
             return found;
 
         Dictionary<string, Member> members = [with(StringComparer.OrdinalIgnoreCase)];
-        Result<JsonTypeInfo> contract = json.FindContract(type);
-        foreach (JsonPropertyInfo member in contract.Ok ? contract.Value.Properties : [])
+        Result<JsonTypeInfo> jsonType = json.FindJsonType(type);
+        foreach (JsonPropertyInfo member in jsonType.Ok ? jsonType.Value.Properties : [])
         {
             string name = JsonNamingPolicy.CamelCase.ConvertName(member.Name);
             if (member is { Get: { } get, Set: { } set })
                 members.TryAdd(name, new Member(name, member.PropertyType, get, set));
         }
 
-        if (!contract.Ok)
+        if (!jsonType.Ok)
         {
             log.Error(
-                $"Script {type.Name} has no JSON contract, so a save keeps none of its values and a file sets none of "
+                $"Script {type.Name} has no JSON type, so a save keeps none of its values and a file sets none of "
                     + $"them. List {type.Name} in the [JsonSerializable] list of its assembly: "
-                    + contract.Error
+                    + jsonType.Error
             );
         }
 

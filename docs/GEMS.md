@@ -11,11 +11,12 @@ reflection: a part that `Register` does not name stays inside the gem.
 
 ## The JSON types of a gem
 
-Magic reads and writes JSON only through the contracts that .NET generates at build time. So a gem that has its own
-settings, components or assets, or that reads its own files as JSON, has one `JsonSerializerContext`, named
-`Contracts`. List each such type in it with `[JsonSerializable]`. A call that takes a contract, such as `Settings` or
-`Component`, adds the context itself. When the gem's files hold a type that no such call names, name the context in
-`Register` with `gem.Json(Contracts.Default)`. A type that no context lists fails when Magic reads or writes it.
+Magic reads and writes JSON only through the code that .NET generates for each type at build time. So a gem that has its
+own settings, components or assets, or that reads its own files as JSON, has one `JsonSerializerContext`, named
+`JsonTypes`. List each such type in it with `[JsonSerializable]`. A call that takes one of these types, such as
+`Settings` or `Component`, adds the context itself. When the gem's files hold a type that no such call names, name the
+context in `Register` with `gem.Json(JsonTypes.Default)`. A type that no context lists fails when Magic reads or writes
+it.
 
 A part that reads or writes JSON takes the `JsonDialect` of the run from the services, with
 `services.Get<JsonDialect>()`. Magic makes it one time for each run, from the contexts of Core and of each gem that
@@ -88,9 +89,9 @@ gem.Provides(static services => new Captures(services.Get<App>())).Command(stati
   console's `save settings` joins the SaveFiles gem's `save`.
 
 To let `set` and `query` reach the properties of a part, name the part in `Register` with
-`gem.Settings(static services => services.Get<Part>(), Contracts.Default.Part, "Category")`. The values of such a part
+`gem.Settings(static services => services.Get<Part>(), JsonTypes.Default.Part, "Category")`. The values of such a part
 are not saved. A value that the user keeps is a setting, in a settings class, that `Register` provides with
-`gem.Settings(Contracts.Default.GemSettings, "Category")`.
+`gem.Settings(JsonTypes.Default.GemSettings, "Category")`.
 
 ## Native libraries
 
@@ -171,8 +172,8 @@ Makes the copies of the C# scripts of the entities. It needs ScriptStreamer, whi
 
 1. Write a class that implements `IBehavior`, or `ISystem` for work over many entities. Give the file the name of the
    class.
-2. In the `Registration.Register` of the code that holds it, declare the class with `gem.Script<T>()`. A published game cannot
-   find a class by its name.
+2. In the `Registration.Register` of the code that holds it, declare the class with `gem.Script<T>()`. A published game
+   cannot find a class by its name.
 3. Add the class to the `[JsonSerializable]` list of its assembly, so a save and a prefab can hold its values.
 4. Give the file a `.meta` file with an id and `"type": "Script"`.
 5. Give an entity the script in its `ScriptContainer`. Write the values of the script beside its id. The gem sets

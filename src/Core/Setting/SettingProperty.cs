@@ -161,7 +161,7 @@ public sealed class SettingProperty
     // For the start of a gem: it does not restart the run.
     internal void Load(object? value) => _member.Set?.Invoke(_owner, value);
 
-    // The contract that .NET generates keeps the attributes of each property.
+    // The JSON type that .NET generates keeps the attributes of each property.
     private static bool Has<TAttribute>(JsonPropertyInfo member)
         where TAttribute : Attribute =>
         member.AttributeProvider?.IsDefined(typeof(TAttribute), inherit: false) ?? false;
