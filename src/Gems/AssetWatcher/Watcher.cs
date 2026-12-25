@@ -1,6 +1,6 @@
-using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Channels;
 using Magic.Debugging;
 using Magic.Media;
 using Magic.Threading;
@@ -23,29 +23,34 @@ internal sealed class Watcher : Disposable
 
     private readonly Assets _assets;
 
-    // Held for the fields below, which the threads of the watches and the worker share.
-    private readonly Lock _gate = new();
-
+    // Only the constructor and the end of the watcher use it.
     private readonly List<FileSystemWatcher> _watches = [];
 
-    // The full paths that the watches saw change and that are not read yet.
-    private ImmutableHashSet<string> _touched = ImmutableHashSet.Create<string>(StringComparer.OrdinalIgnoreCase);
+    // What the threads of the watches saw change and that is not read yet.
+    private readonly Channel<Change> _changes = Channel.CreateUnbounded<Change>(
+        new UnboundedChannelOptions { SingleReader = true }
+    );
 
-    // When the watches last saw a change (Stopwatch.GetTimestamp).
-    private long _touchedTimestamp;
-
-    // The worker that waits for the files to settle and reads them, until it has read each change.
-    private Task _reading = Task.CompletedTask;
-
-    private bool _isEnded;
+    private readonly CancellationTokenSource _ending = new();
 
     internal Watcher(Assets assets)
     {
         _assets = assets;
-        Track(EndWatches);
         foreach (string folder in assets.DirectoryFolders)
         {
             Watch(folder);
+        }
+
+        ReadOnceSettledAsync(_ending.Token).FireAndForget();
+    }
+
+    protected override void OnDispose()
+    {
+        _ending.Cancel();
+        _ending.Dispose();
+        foreach (FileSystemWatcher watch in _watches)
+        {
+            watch.Dispose();
         }
     }
 
@@ -59,6 +64,7 @@ internal sealed class Watcher : Disposable
                 IncludeSubdirectories = true,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
             };
+            _watches.Add(watch);
             watch.Created += (_, change) => Touch(change.FullPath);
             watch.Changed += (_, change) => Touch(change.FullPath);
             watch.Deleted += (_, change) => Touch(change.FullPath);
@@ -68,7 +74,6 @@ internal sealed class Watcher : Disposable
                 Touch(change.FullPath);
             };
             watch.EnableRaisingEvents = true;
-            _watches.Add(watch);
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
         {
@@ -76,75 +81,36 @@ internal sealed class Watcher : Disposable
         }
     }
 
-    // Records the change that a watch saw at fullPath, and starts the worker.
-    private void Touch(string fullPath)
+    private void Touch(string fullPath) => _changes.Writer.TryWrite(new Change(fullPath, Stopwatch.GetTimestamp()));
+
+    // Gives the changed paths to the assets once the watches see no change for _settleTime, again and again until the
+    // watcher ends.
+    private async Task ReadOnceSettledAsync(CancellationToken ending)
     {
-        lock (_gate)
+        while (await _changes.Reader.WaitToReadAsync(ending).ConfigureAwait(false))
         {
-            if (_isEnded)
-                return;
-
-            _touched = _touched.Add(fullPath);
-            _touchedTimestamp = Stopwatch.GetTimestamp();
-            if (!_reading.IsCompleted)
-                return;
-
-            _reading = Task.Run(ReadOnceSettledAsync);
-            _reading.FireAndForget();
-        }
-    }
-
-    // Gives the changed paths to the assets once the watches see no change for _settleTime. It reads again while more
-    // changes come.
-    private async Task ReadOnceSettledAsync()
-    {
-        while (true)
-        {
-            ImmutableHashSet<string> touched;
+            HashSet<string> touched = [with(StringComparer.OrdinalIgnoreCase)];
             TimeSpan left;
-            lock (_gate)
+            do
             {
-                if (_isEnded)
-                    return;
+                left = TimeSpan.Zero;
+                while (_changes.Reader.TryRead(out Change change))
+                {
+                    touched.Add(change.FullPath);
+                    left = _settleTime - Stopwatch.GetElapsedTime(change.Timestamp);
+                }
 
-                left = _settleTime - Stopwatch.GetElapsedTime(_touchedTimestamp);
-                touched = _touched;
-                if (left <= TimeSpan.Zero)
-                    _touched = touched.Clear();
-            }
+                if (left > TimeSpan.Zero)
+                    await Task.Delay(left, ending).ConfigureAwait(false);
+            } while (left > TimeSpan.Zero);
 
-            if (left > TimeSpan.Zero)
-            {
-                await Task.Delay(left).ConfigureAwait(false);
-
-                continue;
-            }
-
-            _assets.Reload(touched);
-            lock (_gate)
-            {
-                if (!_touched.IsEmpty)
-                    continue;
-
-                // Done: the next touch sees this and starts a new worker.
-                _reading = Task.CompletedTask;
-
-                return;
-            }
+            // A task of its own, so that a reload that throws is logged and the next changes are still read.
+            Task reload = Task.Run(() => _assets.Reload(touched), ending);
+            reload.FireAndForget();
+            await reload.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
-    private void EndWatches()
-    {
-        lock (_gate)
-        {
-            _isEnded = true;
-            foreach (FileSystemWatcher watch in _watches)
-            {
-                watch.Dispose();
-            }
-
-            _watches.Clear();
-        }
-    }
+    // A full path that a watch saw change, and when (Stopwatch.GetTimestamp).
+    private readonly record struct Change(string FullPath, long Timestamp);
 }
