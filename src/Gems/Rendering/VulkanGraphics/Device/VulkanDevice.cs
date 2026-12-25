@@ -56,6 +56,9 @@ internal sealed unsafe class VulkanDevice : Disposable
 
     private bool _isLossReported;
 
+    // The result of the last wait for the idle GPU: a failure is logged when it differs from the one before.
+    private VkResult _lastWaitIdle = VkResult.Success;
+
     public VulkanDevice(IWindow? window, string gpu, bool wantsValidation, bool wantsSyncValidation)
     {
         VkResult started = vkInitialize();
@@ -320,8 +323,10 @@ internal sealed unsafe class VulkanDevice : Disposable
     public void WaitIdle()
     {
         VkResult waited = Api.vkDeviceWaitIdle();
-        if (waited != VkResult.Success)
+        if (waited != VkResult.Success && waited != _lastWaitIdle)
             Log.Error($"Waiting for the GPU to be idle failed: {waited}.");
+
+        _lastWaitIdle = waited;
     }
 
     [UnmanagedCallersOnly]
