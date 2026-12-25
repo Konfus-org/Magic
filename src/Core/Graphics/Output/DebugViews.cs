@@ -27,7 +27,8 @@ public sealed class DebugViews
     /// </summary>
     public const string Final = "Final";
 
-    private readonly Lock _lock = new();
+    // Each change puts a new array here in one step, so a reader on any thread sees a whole one.
+    private ImmutableArray<DebugView> _all = [];
 
     // The view that shows; null for the finished picture.
     private volatile DebugView? _shown;
@@ -37,7 +38,7 @@ public sealed class DebugViews
     /// <summary>
     /// Each registered view, in the order of registration.
     /// </summary>
-    public ImmutableArray<DebugView> All { get; private set; } = [];
+    public ImmutableArray<DebugView> All => _all;
 
     /// <summary>
     /// The key of the view that shows, or <see cref="Final"/> while none does.
@@ -57,7 +58,7 @@ public sealed class DebugViews
                 return;
             }
 
-            if (Find(value) is { } view)
+            if (Find(_all, value) is { } view)
             {
                 _shown = view;
 
@@ -85,20 +86,22 @@ public sealed class DebugViews
     /// </remarks>
     public Subscription Register(DebugView view)
     {
-        lock (_lock)
-        {
-            if (Find(view.Key) is not null)
-                throw new InvalidOperationException($"A debug view with the key {view.Key} is already registered.");
-
-            All = All.Add(view);
-        }
+        ImmutableInterlocked.Update(ref _all, Add, view);
 
         return new Subscription(() => Unregister(view));
     }
 
-    private DebugView? Find(string key)
+    private static ImmutableArray<DebugView> Add(ImmutableArray<DebugView> views, DebugView view)
     {
-        foreach (DebugView view in All)
+        if (Find(views, view.Key) is not null)
+            throw new InvalidOperationException($"A debug view with the key {view.Key} is already registered.");
+
+        return views.Add(view);
+    }
+
+    private static DebugView? Find(ImmutableArray<DebugView> views, string key)
+    {
+        foreach (DebugView view in views)
         {
             if (view.Key == key)
                 return view;
@@ -109,11 +112,7 @@ public sealed class DebugViews
 
     private void Unregister(DebugView view)
     {
-        lock (_lock)
-        {
-            All = All.Remove(view);
-            if (_shown == view)
-                _shown = null;
-        }
+        ImmutableInterlocked.Update(ref _all, static (views, gone) => views.Remove(gone), view);
+        Interlocked.CompareExchange(ref _shown, null, view);
     }
 }

@@ -71,7 +71,7 @@ public sealed class StepInputs
     {
         for (int i = makers.Length - 1; i >= 0; i--)
         {
-            if (makers[i] is IMakes<T> { Made: { } made })
+            if (makers[i] is RenderStep<T> { Made: { } made })
                 return made;
         }
 

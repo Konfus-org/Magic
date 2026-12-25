@@ -63,11 +63,6 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     // What each buffer that GetKept gave holds, by the id of its handle.
     private readonly Dictionary<uint, Fill> _bufferFills = [];
 
-    // Held while a resource is made or destroyed, which adds or removes its uploads, and while the query reads the
-    // uploads, which can be on a different thread. The render thread changes the counts of a resource without it,
-    // because each upload changes them. So the query can read a count of one frame beside a count of the next.
-    private readonly Lock _lock = new();
-
     // Whether the GPU provider left out each pass of the frame that is presented, by the index of the pass. It grows
     // to the most passes of a frame.
     private bool[] _leftOut = [];
@@ -345,11 +340,22 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// <summary>
     /// <c>query resources</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
+    /// <remarks>
+    /// It reads the resources on the render thread, which alone changes them, and continues on the game thread, as the
+    /// CLI expects.
+    /// </remarks>
     internal CliQuery CreateQuery() =>
         new(
             "resources",
             "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history",
-            _ => Describe()
+            async (_, _) =>
+            {
+                await threads.Enter(EngineThread.Render);
+                JsonObject answer = Describe();
+                await threads.Enter(EngineThread.Game);
+
+                return answer;
+            }
         );
 
     /// <summary>
@@ -368,12 +374,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     {
         Result<GpuTexture> created = api.CreateTexture(description);
         if (created.Ok)
-        {
-            lock (_lock)
-            {
-                _textureUploads[created.Value.Id] = new Uploads(description.Name);
-            }
-        }
+            _textureUploads[created.Value.Id] = new Uploads(description.Name);
 
         return created;
     }
@@ -384,11 +385,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     internal void Destroy(GpuTexture texture)
     {
         api.Destroy(texture);
-        lock (_lock)
-        {
-            _textureUploads.Remove(texture.Id);
-            _fills.Remove(texture.Id);
-        }
+        _textureUploads.Remove(texture.Id);
+        _fills.Remove(texture.Id);
     }
 
     internal Result<GpuTexture> GetTransientTexture(in TextureDescription description, int view) =>
@@ -645,41 +643,38 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         JsonObject uploads = [];
         JsonObject histories = [];
         JsonObject kept = [];
-        lock (_lock)
+        Add(uploads, _bufferUploads);
+        Add(uploads, _textureUploads);
+        foreach (History history in _histories.Values)
         {
-            Add(uploads, _bufferUploads);
-            Add(uploads, _textureUploads);
-            foreach (History history in _histories.Values)
-            {
-                // The frame that records now may have swapped the two already, so the last frame's is either of them.
-                bool isWritten = IsWrittenInFrameBefore(history.Current) || IsWrittenInFrameBefore(history.Previous);
-                histories[history.Description.Name] = new JsonObject { ["hasPrevious"] = isWritten };
-            }
-
-            foreach (Fill fill in _fills.Values)
-            {
-                if (fill.From is not null)
-                    kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
-            }
-
-            foreach (Fill fill in _bufferFills.Values)
-            {
-                kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
-            }
-
-            return new JsonObject
-            {
-                ["textures"] = _textureUploads.Count,
-                ["buffers"] = _bufferUploads.Count,
-                ["samplers"] = _samplers.Count,
-                ["frameUploads"] = _stagedBefore.Count,
-                ["frameUploadBytes"] = _stagedBefore.Bytes,
-                ["uploads"] = uploads,
-                ["histories"] = histories,
-                ["kept"] = kept,
-                ["flushes"] = _flushes,
-            };
+            // The frame that records now may have swapped the two already, so the last frame's is either of them.
+            bool isWritten = IsWrittenInFrameBefore(history.Current) || IsWrittenInFrameBefore(history.Previous);
+            histories[history.Description.Name] = new JsonObject { ["hasPrevious"] = isWritten };
         }
+
+        foreach (Fill fill in _fills.Values)
+        {
+            if (fill.From is not null)
+                kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
+        }
+
+        foreach (Fill fill in _bufferFills.Values)
+        {
+            kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
+        }
+
+        return new JsonObject
+        {
+            ["textures"] = _textureUploads.Count,
+            ["buffers"] = _bufferUploads.Count,
+            ["samplers"] = _samplers.Count,
+            ["frameUploads"] = _stagedBefore.Count,
+            ["frameUploadBytes"] = _stagedBefore.Bytes,
+            ["uploads"] = uploads,
+            ["histories"] = histories,
+            ["kept"] = kept,
+            ["flushes"] = _flushes,
+        };
 
         void Add(JsonObject into, Dictionary<uint, Uploads> from)
         {
@@ -740,12 +735,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         where TFrom : struct, IEquatable<TFrom>
     {
         if (!fills.ContainsKey(id))
-        {
-            lock (_lock)
-            {
-                fills[id] = new Fill(name, view);
-            }
-        }
+            fills[id] = new Fill(name, view);
 
         // The holder is made one time for each resource, so a frame that changes madeFrom allocates nothing.
         ref Fill fill = ref CollectionsMarshal.GetValueRefOrNullRef(fills, id);
@@ -883,12 +873,9 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         }
 
         History made = new(description, first.Value, second.Value, Frame, _askFrame);
-        lock (_lock)
-        {
-            _histories[id] = made;
-            _fills[first.Value.Id] = new Fill(name, view);
-            _fills[second.Value.Id] = new Fill(name, view);
-        }
+        _histories[id] = made;
+        _fills[first.Value.Id] = new Fill(name, view);
+        _fills[second.Value.Id] = new Fill(name, view);
 
         return Result.Success(made);
     }
@@ -898,10 +885,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     {
         Destroy(history.Current);
         Destroy(history.Previous);
-        lock (_lock)
-        {
-            _histories.Remove(id);
-        }
+        _histories.Remove(id);
     }
 
     // The copy runs before this frame's passes. The provider destroys the old buffer after the frame runs.
@@ -916,12 +900,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         // The new buffer holds what the old one got, so its uploads carry over, and what it holds as a kept buffer.
         _bufferUploads[created.Value.Id] = _bufferUploads[named.Made.Id];
         if (_bufferFills.TryGetValue(named.Made.Id, out Fill fill))
-        {
-            lock (_lock)
-            {
-                _bufferFills[created.Value.Id] = fill;
-            }
-        }
+            _bufferFills[created.Value.Id] = fill;
 
         Destroy(named.Made);
         named = new Named<BufferDescription, GpuBuffer>(description, created.Value, _askFrame);
@@ -983,12 +962,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     {
         Result<GpuBuffer> created = api.CreateBuffer(description);
         if (created.Ok)
-        {
-            lock (_lock)
-            {
-                _bufferUploads[created.Value.Id] = new Uploads(description.Name);
-            }
-        }
+            _bufferUploads[created.Value.Id] = new Uploads(description.Name);
 
         return created;
     }
@@ -996,11 +970,8 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     private void Destroy(GpuBuffer buffer)
     {
         api.Destroy(buffer);
-        lock (_lock)
-        {
-            _bufferUploads.Remove(buffer.Id);
-            _bufferFills.Remove(buffer.Id);
-        }
+        _bufferUploads.Remove(buffer.Id);
+        _bufferFills.Remove(buffer.Id);
     }
 
     // Gets room in the frame's upload ring, and adds the bytes to what the resource got. A resource without a name
