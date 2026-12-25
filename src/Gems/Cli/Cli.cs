@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Magic.CommandLine.Commands;
 using Magic.Debugging;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Media;
 using Magic.Setting;
 using Magic.Threading;
@@ -23,7 +24,7 @@ namespace Magic.CommandLine;
 /// </remarks>
 internal sealed class Cli : Disposable
 {
-    private readonly IReadOnlyList<Command> _commands;
+    private readonly Gems _gems;
 
     private readonly IFileSystem _files;
 
@@ -34,16 +35,15 @@ internal sealed class Cli : Disposable
 
     private readonly Log _log;
 
-    private readonly RootCommand _root;
-
     private readonly Command _query;
 
     private readonly World _world;
 
     private readonly Option<string> _output = QueryCommand.CreateOutput();
 
-    // Whether the tree holds the commands of Core and the gems.
-    private bool _hasCommands;
+    // The tree of commands, made in the first frame: the gems after this one give their commands after its constructor
+    // ran.
+    private RootCommand? _root;
 
     // No typed line runs while this runs.
     private Task _running = Task.CompletedTask;
@@ -51,7 +51,7 @@ internal sealed class Cli : Disposable
     private string _runningLine = string.Empty;
 
     internal Cli(
-        IReadOnlyList<Command> commands,
+        Gems gems,
         Settings settings,
         IFileSystem files,
         World world,
@@ -63,20 +63,13 @@ internal sealed class Cli : Disposable
         Log log
     )
     {
-        _commands = commands;
+        _gems = gems;
         _files = files;
         _json = json;
         _world = world;
         _terminal = terminal;
         _log = log;
         _query = QueryCommand.CreateCommand(settings, files, world, json, app, assets, threads, _output, terminal, log);
-
-        // The root holds the commands that others go under. A typed line can give an option of the root, as help,
-        // without its leading --.
-        _root = new("The Magic CLI.") { Subcommands = { _query } };
-
-        // An option's action runs only before its command's own, so the root has one, which does nothing.
-        _root.SetAction(_ => { });
     }
 
     /// <summary>
@@ -91,17 +84,7 @@ internal sealed class Cli : Disposable
         if (!_running.IsCompleted)
             return;
 
-        // The gems after this one add their commands after its constructor ran, so the first frame reads the list, when
-        // each gem is made.
-        if (!_hasCommands)
-        {
-            foreach (Command command in _commands)
-            {
-                AddCommand(command);
-            }
-
-            _hasCommands = true;
-        }
+        _root ??= CreateRoot();
 
         // The world starts after the gems are made, so its start is read here and not in the constructor. An exit
         // does not wait for it: a start that takes long, or never ends, must not hold the way out.
@@ -228,13 +211,29 @@ internal sealed class Cli : Disposable
             _log.Error(errors.ToString().TrimEnd());
     }
 
-    // Puts command in the CLI: a CliQuery under query, and each other command at the top. A query prints its answer,
+    // The root holds the commands of the gems. A typed line can give an option of the root, as help, without its
+    // leading --.
+    private RootCommand CreateRoot()
+    {
+        RootCommand root = new("The Magic CLI.") { Subcommands = { _query } };
+
+        // An option's action runs only before its command's own, so the root has one, which does nothing.
+        root.SetAction(_ => { });
+        foreach (Command command in _gems.Commands)
+        {
+            AddCommand(root, command);
+        }
+
+        return root;
+    }
+
+    // Puts command in the CLI: a CliQuery under query, and each other command under root. A query prints its answer,
     // or writes it to the file that --out names.
-    private void AddCommand(Command command)
+    private void AddCommand(RootCommand root, Command command)
     {
         if (command is not CliQuery query)
         {
-            Place(_root, command);
+            Place(root, command);
 
             return;
         }

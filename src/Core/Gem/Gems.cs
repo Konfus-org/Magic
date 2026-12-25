@@ -28,7 +28,7 @@ namespace Magic.Gem;
 /// A gem that cannot be made is logged, and the others go on without it. A gem that throws in a hook leaves the frame.
 /// Core is made as the first gem, and the run does not start without it.
 /// </remarks>
-internal sealed class Gems : Disposable
+public sealed class Gems : Disposable
 {
     // In the order that they were made.
     private readonly List<LoadedGem> _loaded = [];
@@ -42,6 +42,8 @@ internal sealed class Gems : Disposable
     private readonly Metrics _metrics;
 
     private readonly Log _log;
+
+    private readonly List<Command> _commands;
 
     // The gems are made in the order of the list. A part that another part takes is made before it.
     [SuppressMessage(
@@ -80,10 +82,10 @@ internal sealed class Gems : Disposable
         ComponentDefinitions components = services.Get<ComponentDefinitions>();
         Scripts scripts = services.Get<Scripts>();
 
-        // The CLI commands of Core and the gems, in the order that they are made. The list is whole when each gem is
-        // made, and nothing adds to it after that. A run with no Cli gem keeps them and runs none.
-        List<Command> commands = [CreateGemsQuery()];
-        services.Add<IReadOnlyList<Command>>(commands);
+        _commands = [CreateGemsQuery()];
+
+        // For a gem that reads what the others gave, as the Cli gem does.
+        services.Add(this);
 
         List<LoadedGem> gems = [];
         foreach (RegisteredGem registered in registeredGems)
@@ -284,7 +286,7 @@ internal sealed class Gems : Disposable
 
                 foreach (Func<Services, Command> make in given.Commands)
                 {
-                    commands.Add(make(services));
+                    _commands.Add(make(services));
                 }
             }
             catch (Exception ex)
@@ -318,16 +320,25 @@ internal sealed class Gems : Disposable
         }
     }
 
+    /// <summary>
+    /// The CLI commands that the gems gave, in the order that the gems were made.
+    /// </summary>
+    /// <remarks>
+    /// The list is whole when each gem is made, so read it in a hook and not in a constructor. A run with no Cli gem
+    /// keeps them and runs none.
+    /// </remarks>
+    public IReadOnlyList<Command> Commands => _commands;
+
     // Pumps the OS events on the platform thread while the run lasts, or null when no gem provides it.
     internal IPlatform? Platform { get; private set; }
 
     // The update hooks run on the game thread, on each gem still in the frame, in the order that they were made.
-    public void Update(in Frame frame) => RunHook(Metrics.Hook.Update, frame);
+    internal void Update(in Frame frame) => RunHook(Metrics.Hook.Update, frame);
 
-    public void FixedUpdate(in Frame frame) => RunHook(Metrics.Hook.FixedUpdate, frame);
+    internal void FixedUpdate(in Frame frame) => RunHook(Metrics.Hook.FixedUpdate, frame);
 
     // The render thread schedules the parts that record this frame's GPU work.
-    public void Render(in Frame frame)
+    internal void Render(in Frame frame)
     {
         _renderSteps.Run(frame, _graph, _debugViews.ShownView);
         GpuCommands commands = _graph.Finish();
@@ -335,7 +346,7 @@ internal sealed class Gems : Disposable
     }
 
     // After the gems' late hooks, the world as they left it goes to the render thread.
-    public void LateUpdate(in Frame frame) => RunHook(Metrics.Hook.LateUpdate, frame);
+    internal void LateUpdate(in Frame frame) => RunHook(Metrics.Hook.LateUpdate, frame);
 
     // Why the gem is refused when Core or another gem already provides one of its types, or null.
     private static string? FindClash(Services services, RegisteredGem gem)
