@@ -1,5 +1,6 @@
 using Magic.DeferredRendering;
 using Magic.DeferredRendering.Culling;
+using Magic.Graphics.Output;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
@@ -13,7 +14,13 @@ public static class Registration
         gem.Settings(Contracts.Default.CascadedShadowsSettings, "Rendering.Shadows")
             .Provides(static services => new Renderer(services.Get<CascadedShadowsSettings>(), services.Get<Assets>()))
             .DebugView(static _ => Renderer.CascadesView)
-            .DebugView(static _ => Renderer.SunVisibilityView)
+            .DebugView(static _ => new SurfaceDebugView(
+                "CascadedShadows",
+                "SunVisibility",
+                "The part of the sun's or the moon's light that its shadow map leaves at each surface, from 0 to 1.",
+                SurfaceDebugView.DirectionalVisibility,
+                OutputMode.RawValue
+            ))
             .Render<Renderer, CascadeInputs, CasterViews>(
                 static part => part.RenderCascadeViews,
                 static inputs => new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>(), inputs.Find<MeshProxies>())

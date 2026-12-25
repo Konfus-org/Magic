@@ -38,7 +38,7 @@ namespace Magic.ProbeReflections;
 /// Render thread, but for <see cref="Publish"/>.
 /// </para>
 /// </remarks>
-public sealed class Renderer(Assets assets, IEcs ecs)
+internal sealed class Renderer(Assets assets, IEcs ecs)
 {
     /// <summary>
     /// The debug view of the probes: the six faces of the cube of the nearest probe that the view sees.
@@ -71,7 +71,7 @@ public sealed class Renderer(Assets assets, IEcs ecs)
     // the light step of the views, so a probe that a view saw in the frame before is 1 frame old.
     private const uint SeenFrames = 1;
 
-    private readonly Mailbox<WorldProbes> _published = new();
+    private readonly Mailbox<List<WorldProbe>> _published = new();
 
     private readonly ShaderEntry _copy = ShaderEntry.Create(assets, "ProbeReflections/ProbeFace", "CopyProbeFace");
 
@@ -95,12 +95,10 @@ public sealed class Renderer(Assets assets, IEcs ecs)
     private readonly CaptureView[] _capture = new CaptureView[1];
 
     // The probes of the world that the game thread published last.
-    private WorldProbes? _probes;
+    private List<WorldProbe>? _probes;
 
     // The probe whose faces are being drawn, or none.
     private ProbeCube? _capturing;
-
-    private uint _frame;
 
     private int _cubeNames;
 
@@ -109,7 +107,7 @@ public sealed class Renderer(Assets assets, IEcs ecs)
     /// </summary>
     public void Publish()
     {
-        List<WorldProbe> probes = _published.Back.Probes;
+        List<WorldProbe> probes = _published.Back;
         probes.Clear();
         foreach (EcsChunk<Transform, Reflection> chunk in ecs.Query<Transform, Reflection>())
         {
@@ -129,7 +127,6 @@ public sealed class Renderer(Assets assets, IEcs ecs)
     /// <returns>The capture view of the face, or none while no probe in view draws its cube.</returns>
     public CaptureViews? RenderCaptures(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        _frame++;
         _probes = _published.TakeNewest();
         Keep(frame, graph);
         if (!graph.IsReady(frame, _copy))
@@ -149,7 +146,7 @@ public sealed class Renderer(Assets assets, IEcs ecs)
             foreach (ProbeCube cube in _cubes.Values)
             {
                 // A whole cube that the filter has not yet taken is not drawn over.
-                if (_frame - cube.SeenFrame <= SeenFrames && !cube.IsNew && IsOld(cube, sun, instances))
+                if (frame.Index - cube.SeenFrame <= SeenFrames && !cube.IsNew && IsOld(cube, sun, instances))
                 {
                     cube.CaptureCentre = cube.Position;
                     cube.CaptureSun = sun;
@@ -234,14 +231,14 @@ public sealed class Renderer(Assets assets, IEcs ecs)
         if (view.CaptureOf is not null)
             return null;
 
-        if (_probes is not { Probes.Count: > 0 } world)
+        if (_probes is not { Count: > 0 } probes)
         {
             _nearest.Remove(view.Index);
 
             return null;
         }
 
-        FindInView(view, world.Probes);
+        FindInView(view, probes);
         GpuReflectionProbes rows = default;
         int count = 0;
         foreach ((_, int index) in _inView)
@@ -249,9 +246,9 @@ public sealed class Renderer(Assets assets, IEcs ecs)
             if (count == GpuReflectionProbes.MaxCount)
                 break;
 
-            WorldProbe probe = world.Probes[index];
+            WorldProbe probe = probes[index];
             ProbeCube cube = GetCube(view.Index, probe);
-            cube.SeenFrame = _frame;
+            cube.SeenFrame = frame.Index;
             if (!cube.HasCube || !cube.Filter.IsReady(frame, graph))
                 continue;
 
@@ -415,7 +412,7 @@ public sealed class Renderer(Assets assets, IEcs ecs)
     private void Keep(in RenderFrame frame, RenderGraph graph)
     {
         _alive.Clear();
-        foreach (WorldProbe probe in _probes?.Probes ?? [])
+        foreach (WorldProbe probe in _probes ?? [])
         {
             _alive.Add(probe.Entity);
         }
@@ -472,12 +469,6 @@ public sealed class Renderer(Assets assets, IEcs ecs)
 
     // A probe of the world as the game thread saw it.
     private readonly record struct WorldProbe(Entity Entity, Vector3 Position, Quaternion Rotation, Reflection Probe);
-
-    // The probes of the world that the game thread publishes each frame.
-    private sealed class WorldProbes
-    {
-        public List<WorldProbe> Probes { get; } = [];
-    }
 
     // The cube of one probe for one camera's view: where it was drawn from, and its light.
     private sealed class ProbeCube(int view, EnvironmentFilter filter)
@@ -545,4 +536,4 @@ public sealed class Renderer(Assets assets, IEcs ecs)
 /// <summary>
 /// What the face step takes for each view: the view and its lit picture.
 /// </summary>
-public readonly record struct ProbeFaceInputs(RenderView View, Picture Picture);
+internal readonly record struct ProbeFaceInputs(RenderView View, Picture Picture);

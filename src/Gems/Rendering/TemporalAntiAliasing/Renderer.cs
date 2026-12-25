@@ -22,7 +22,7 @@ namespace Magic.TemporalAntiAliasing;
 /// <see cref="MaxUpscaling"/> times on each axis, and the output upscales the rest. It writes the view's history, and
 /// reads the history that the frame before wrote, which the render graph keeps. Render thread.
 /// </remarks>
-public sealed class Renderer(Assets assets)
+internal sealed class Renderer(Assets assets)
 {
     // Bevy's MipBias default, which a camera with temporal anti-aliasing requires.
     private const float MipBias = -1;
@@ -40,13 +40,13 @@ public sealed class Renderer(Assets assets)
     /// <remarks>
     /// Bevy's offset moves the picture right and down for a positive offset, as Magic's views apply it.
     /// </remarks>
-    public static TemporalJitter? RenderJitter(in RenderFrame frame, RenderGraph _, in JitterInputs input)
+    public static TemporalJitter? RenderJitter(in RenderFrame frame, RenderGraph _, in RenderViews views)
     {
         // Hard pixels: no jitter, and the resolve step leaves the picture.
-        if (input.Views.Filter == UpscalingFilter.Nearest)
+        if (views.Filter == UpscalingFilter.Nearest)
             return null;
 
-        float upscaling = Math.Clamp(1 / input.Views.RenderScale, 1, MaxUpscaling);
+        float upscaling = Math.Clamp(1 / views.RenderScale, 1, MaxUpscaling);
 
         return new TemporalJitter(GetJitter(frame.Index, upscaling), MipBias - MathF.Log2(upscaling));
     }
@@ -157,12 +157,7 @@ public sealed class Renderer(Assets assets)
 }
 
 /// <summary>
-/// What the jitter step takes: the frame's views, for the part of its output's size that each draws at.
-/// </summary>
-public readonly record struct JitterInputs(RenderViews Views);
-
-/// <summary>
 /// What the resolve step takes: the G-buffer of the view, its picture, and the frame's views for how the picture
 /// gets larger.
 /// </summary>
-public readonly record struct TaaInputs(GBuffer GBuffer, Picture Picture, RenderViews Views);
+internal readonly record struct TaaInputs(GBuffer GBuffer, Picture Picture, RenderViews Views);

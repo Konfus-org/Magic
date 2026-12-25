@@ -34,7 +34,6 @@ public static class Registration
                         inputs.Get<RenderView>(),
                         inputs.Get<GpuWorld>(),
                         inputs.Get<WorldLights>(),
-                        inputs.Get<CasterViews>(),
                         inputs.Get<DrawLists>()
                     )
             )

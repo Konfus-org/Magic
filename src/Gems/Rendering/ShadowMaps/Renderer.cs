@@ -6,6 +6,7 @@ using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
+using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
@@ -32,11 +33,18 @@ namespace Magic.ShadowMaps;
 /// clamp in each sample. The heap makes the id of a texture as cheap to pass as a tile's place. Render thread.
 /// </para>
 /// </remarks>
-public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings limits, Assets assets)
+internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings limits, Assets assets)
 {
     private readonly CasterDepth _casterDepth = new(assets);
 
-    private readonly SurfaceShadows _surfaceShadows = new(assets);
+    private readonly ShaderEntry _surfaceShadows = ShaderEntry.Create(
+        assets,
+        "ShadowMaps/SurfaceShadows",
+        "WriteSurfaceShadows"
+    );
+
+    // The indices of the lights that cast a shadow, kept so that a frame makes no new list.
+    private readonly List<uint> _shadowed = [];
 
     // What each view holds of its shadows this frame, by its index.
     private readonly List<ViewShadows> _views = [];
@@ -49,11 +57,6 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
     private readonly List<ResourceHandle<GpuBuffer>> _viewRows = [];
 
     private readonly List<ResourceHandle<GpuBuffer>> _drawConstants = [];
-
-    /// <summary>
-    /// The sizes of the maps and how many lights have a map, which the renderer reads each frame.
-    /// </summary>
-    public ShadowMapsSettings Settings { get; } = settings;
 
     /// <summary>
     /// The views step: the views of the lights that cast shadows, as Bevy's <c>prepare_lights</c> makes them, after
@@ -96,7 +99,7 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
 
             shadows.FirstFaces.Add(shadows.Faces.Count);
             int slot = isSpot ? limits.MaxPointMaps + index : index;
-            int size = isSpot ? Settings.SpotMapSize : Settings.PointMapSize;
+            int size = isSpot ? settings.SpotMapSize : settings.PointMapSize;
             Vector3 position = light.Position;
             float range = light.Range;
             int faces = isSpot ? 1 : CubeFaces.Count;
@@ -227,11 +230,51 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
     }
 
     /// <summary>
-    /// The surfaces step: the shadows of the maps, when they are drawn, at each surface of the view, into the image
-    /// that the shading reads.
+    /// The surfaces step: the shadows of the maps, when a light casts one and they are drawn, at each surface of the
+    /// view, into the image that the shading reads.
     /// </summary>
-    public void RenderShadows(in RenderFrame frame, RenderGraph graph, in SurfaceShadowInputs input) =>
-        _surfaceShadows.Draw(frame, graph, input);
+    public void RenderShadows(in RenderFrame frame, RenderGraph graph, in SurfaceShadowInputs input)
+    {
+        GBuffer gbuffer = input.GBuffer;
+        RenderView view = gbuffer.View;
+        if (input.Maps is not { } maps || !graph.IsReady(frame, _surfaceShadows))
+            return;
+
+        int shadowedPoints = CollectShadowed(input.Lights.List.Span);
+        if (_shadowed.Count == 0)
+            return;
+
+        GpuBuffer shadowed = graph.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing(ShadowMapsResources.ShadowedLights, _shadowed.Count * sizeof(uint))
+        );
+        graph.Upload(shadowed, CollectionsMarshal.AsSpan(_shadowed));
+        ImageRef localLightVisibility = graph.Write(SurfaceImages.LocalLightVisibility, view.Size);
+        SurfaceShadowsConstants constants = new()
+        {
+            View = view.Row.Id,
+            Depth = gbuffer.Depth.Id,
+            Normal = gbuffer.Normal.Id,
+            Layers = gbuffer.Layers.Id,
+            Shadows = maps.Constants.Id,
+            Lights = input.Lights.Rows,
+            ShadowedLights = shadowed,
+            ShadowedPoints = (uint)shadowedPoints,
+            ShadowedCount = (uint)_shadowed.Count,
+            LocalLightVisibility = localLightVisibility,
+        };
+        GpuBuffer buffer = graph.GetConstants(frame, ShadowMapsResources.SurfaceShadowsConstants, constants);
+        if (frame.LacksResource)
+            return;
+
+        graph
+            .Compute("Shadows of the surfaces", _surfaceShadows, new GpuConstants(buffer.Id), DeferredStage.Lighting)
+            .Reads(buffer, shadowed, view.Row, gbuffer.Depth, gbuffer.Normal, input.Lights.Rows)
+            .Reads(maps.Constants)
+            .Reads(gbuffer.Layers)
+            .Writes(localLightVisibility)
+            .DispatchOver(view.Size.Width, view.Size.Height);
+    }
 
     // casters with the views that shadows draws in this frame after its own.
     private static CasterViews AddViews(ViewShadows shadows, in CasterViews casters)
@@ -323,6 +366,25 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
             kept.Moves,
             hasProxies
         );
+    }
+
+    // Collects the indices of the world's lights that cast a shadow into _shadowed, in the order of the
+    // world's lights: the points, the spots, then the rects. It returns how many of them are points.
+    private int CollectShadowed(ReadOnlySpan<GpuLight> lights)
+    {
+        _shadowed.Clear();
+        int points = 0;
+        for (int i = 0; i < lights.Length; i++)
+        {
+            if (!lights[i].CastsShadows)
+                continue;
+
+            _shadowed.Add((uint)i);
+            if (!lights[i].IsSpot && !lights[i].IsRect)
+                points++;
+        }
+
+        return points;
     }
 
     // Draws the casters that the culling kept for the shadow view of face into its kept map, with
@@ -479,7 +541,7 @@ public sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings li
 /// that another gem made, such as the sun's, which come first, and the proxies of the meshes, which the culling of this
 /// frame gives the maps of the lights.
 /// </summary>
-public readonly record struct ShadowInputs(
+internal readonly record struct ShadowInputs(
     RenderView View,
     GpuWorld World,
     WorldLights Lights,
@@ -488,19 +550,12 @@ public readonly record struct ShadowInputs(
 );
 
 /// <summary>
-/// What the draw step takes: the view, the world, its lights, their views, and the draws that the culling kept for
-/// each.
+/// What the draw step takes: the view, the world, its lights, and the draws that the culling kept for each view of them.
 /// </summary>
-public readonly record struct ShadowDrawInputs(
-    RenderView View,
-    GpuWorld World,
-    WorldLights Lights,
-    CasterViews Views,
-    DrawLists Draws
-);
+internal readonly record struct ShadowDrawInputs(RenderView View, GpuWorld World, WorldLights Lights, DrawLists Draws);
 
 /// <summary>
 /// What the surfaces step takes: the G-buffer of the view, which the renderer drew, the world's lights, and the maps,
 /// or none when the draw step drew none.
 /// </summary>
-public readonly record struct SurfaceShadowInputs(GBuffer GBuffer, WorldLights Lights, DrawnShadowMaps? Maps);
+internal readonly record struct SurfaceShadowInputs(GBuffer GBuffer, WorldLights Lights, DrawnShadowMaps? Maps);

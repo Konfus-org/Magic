@@ -36,7 +36,7 @@ namespace Magic.LevelsOfDetail;
 /// The step runs on the render thread, once a frame.
 /// </para>
 /// </remarks>
-public sealed class Renderer : Disposable, IExtraGeometry
+internal sealed class Renderer : Disposable, IExtraGeometry
 {
     private const int MinRowBytes = 1 << 20;
 
@@ -46,15 +46,13 @@ public sealed class Renderer : Disposable, IExtraGeometry
 
     private readonly Assets _assets;
 
+    // The levels that loaded and wait to go into the rows, with the row of their model's first mesh.
     private readonly ConcurrentQueue<(
         AssetHandle<Model> Model,
         int FirstMesh,
         uint Version,
         Result<ModelLevels> Levels
     )> _loaded = new();
-
-    // The levels that loaded and wait to go into the rows, with the row of their model's first mesh.
-    private readonly Queue<(int FirstMesh, uint Version, ModelLevels Levels)> _waiting = new();
 
     // The version of each mesh of the world whose levels this gem holds, by the mesh's index, or 0 for none.
     private readonly List<uint> _versions = [];
@@ -83,7 +81,6 @@ public sealed class Renderer : Disposable, IExtraGeometry
 
     public MeshLods? RenderLods(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        TakeLoaded();
         ReadOnlySpan<WorldMesh> meshes = world.MeshList.Span;
 
         if (_meshesVersion != world.MeshesVersion)
@@ -128,27 +125,6 @@ public sealed class Renderer : Disposable, IExtraGeometry
         Result<ModelLevels> levels = await LoadLevelsAsync(model, cancel).ConfigureAwait(false);
 
         return levels.Ok ? levels.Value.CreateExtraGeometry(loaded) : Result.Failure(levels.Error);
-    }
-
-    // Moves the levels that loaded to _waiting. A model whose levels were not made keeps level 0 alone.
-    private void TakeLoaded()
-    {
-        while (
-            _loaded.TryDequeue(
-                out (AssetHandle<Model> Model, int FirstMesh, uint Version, Result<ModelLevels> Levels) done
-            )
-        )
-        {
-            if (done.Levels.Ok)
-            {
-                _waiting.Enqueue((done.FirstMesh, done.Version, done.Levels.Value));
-
-                continue;
-            }
-
-            string name = _assets.GetPath(done.Model) ?? $"model {done.Model.Id}";
-            Log.Error($"The levels of detail of {name} were not made, so it draws at full detail: {done.Levels.Error}");
-        }
     }
 
     // Follows the meshes of the world. The rows of each index whose mesh changed are cleared, and a model that came
@@ -212,31 +188,47 @@ public sealed class Renderer : Disposable, IExtraGeometry
             _changed.Add((0, _versions.Count));
     }
 
-    // Adds the levels that wait to their meshes' rows. Level 0 is the mesh's own range of the world's indices, and
-    // the indices of the other levels follow it there. A mesh takes its levels only when Core placed them all, so
-    // that its count of levels is the count of draws that Core gives each of its draw groups.
+    // Adds the levels that loaded to their meshes' rows. A model whose levels were not made keeps level 0 alone. Level 0
+    // is the mesh's own range of the world's indices, and the indices of the other levels follow it there. A mesh takes
+    // its levels only when Core placed them all, so that its count of levels is the count of draws that Core gives each
+    // of its draw groups.
     private void AddLevels(ReadOnlySpan<WorldMesh> meshes)
     {
-        while (_waiting.TryDequeue(out (int FirstMesh, uint Version, ModelLevels Levels) next))
+        while (
+            _loaded.TryDequeue(
+                out (AssetHandle<Model> Model, int FirstMesh, uint Version, Result<ModelLevels> Levels) next
+            )
+        )
         {
+            if (!next.Levels.Ok)
+            {
+                string name = _assets.GetPath(next.Model) ?? $"model {next.Model.Id}";
+                Log.Error(
+                    $"The levels of detail of {name} were not made, so it draws at full detail: {next.Levels.Error}"
+                );
+
+                continue;
+            }
+
             // The levels of a model that left the world while they loaded are for no mesh.
             if (next.FirstMesh >= _versions.Count || _versions[next.FirstMesh] != next.Version)
                 continue;
 
+            ModelLevels made = next.Levels.Value;
             int meshCount = 0;
-            for (int i = 0; i < next.Levels.VertexCounts.Length; i++)
+            for (int i = 0; i < made.VertexCounts.Length; i++)
             {
                 // A mesh whose extra geometry is not in the world's pools draws itself: its levels would draw other
                 // meshes' indices. Core logged why it is not there.
                 int index = next.FirstMesh + i;
                 WorldMesh mesh = meshes[index];
-                (int firstIndex, int indexCount, int levelCount) = next.Levels.GetMeshLevels(i);
+                (int firstIndex, int indexCount, int levelCount) = made.GetMeshLevels(i);
                 if (
                     levelCount == 0
                     || mesh.Version != next.Version
                     || mesh.LevelCount != 1 + levelCount
                     || mesh.ExtraIndexCount != indexCount
-                    || mesh.ExtraVertexCount != next.Levels.VertexCounts[i]
+                    || mesh.ExtraVertexCount != made.VertexCounts[i]
                 )
                     continue;
 
@@ -248,7 +240,7 @@ public sealed class Renderer : Disposable, IExtraGeometry
                     LevelCount = (uint)mesh.LevelCount,
                 };
                 int row = 1;
-                foreach (LevelRange level in next.Levels.GetLevels(i))
+                foreach (LevelRange level in made.GetLevels(i))
                 {
                     levels[row++] = new GpuMeshLod
                     {
