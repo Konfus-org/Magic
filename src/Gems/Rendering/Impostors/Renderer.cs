@@ -28,10 +28,10 @@ namespace Magic.Impostors;
 /// </para>
 /// <para>
 /// The plugin bakes in Godot's editor and saves the atlases. Here the step bakes a mesh's atlases on the GPU when its
-/// count of instances first reaches <see cref="MinInstances"/>, one mesh a frame, and keeps them while the mesh's
-/// model is on the GPU. The culling then sends an instance to its impostor when its bounding sphere is small enough
-/// on screen for the texels of a view of the atlas. The bake uses the material of the mesh's first instance, so the
-/// impostor of a mesh that two materials draw shows that one material.
+/// count of instances first reaches <see cref="ImpostorsSettings.MinInstances"/>, one mesh a frame, and keeps them
+/// while the mesh's model is on the GPU. The culling then sends an instance to its impostor when its bounding sphere is
+/// small enough on screen for the texels of a view of the atlas. The bake uses the material of the mesh's first
+/// instance, so the impostor of a mesh that two materials draw shows that one material.
 /// </para>
 /// </remarks>
 internal sealed class Renderer
@@ -50,9 +50,7 @@ internal sealed class Renderer
     // The texels along each side of an atlas.
     private const int AtlasTexels = Frames * FrameTexels;
 
-    // The instances that must draw a mesh before it gets an impostor, which costs three atlases of 8 views a side.
-    // Magic's own value, with no source: below 64 draws the mesh's levels cost less than the atlases and the bake.
-    private const int MinInstances = 64;
+    private readonly ImpostorsSettings _settings;
 
     private readonly ShaderEntry _bakeVertex;
 
@@ -88,8 +86,9 @@ internal sealed class Renderer
     // of the rows are made from it, so a change sends the rows again.
     private int _rowsVersion;
 
-    internal Renderer(Assets assets)
+    internal Renderer(ImpostorsSettings settings, Assets assets)
     {
+        _settings = settings;
         _bakeVertex = ShaderEntry.Create(assets, "Impostors/Bake", "BakeImpostorVertex", ShaderStage.Vertex);
         _bakePixel = ShaderEntry.Create(assets, "Impostors/Bake", "BakeImpostorPixel", ShaderStage.Pixel);
         _drawVertex = ShaderEntry.Create(assets, "Impostors/Draw", "DrawImpostorVertex", ShaderStage.Vertex);
@@ -407,8 +406,14 @@ internal sealed class Renderer
         for (int mesh = 0; mesh < uses.Length && mesh < _rows.Count; mesh++)
         {
             MeshUse use = uses[mesh];
-            if (use.InstanceCount < MinInstances || _atlases.ContainsKey(mesh) || world.IsOcclusionPending(mesh))
+            if (
+                use.InstanceCount < _settings.MinInstances
+                || _atlases.ContainsKey(mesh)
+                || world.IsOcclusionPending(mesh)
+            )
+            {
                 continue;
+            }
 
             DrawBatch batch = batches[use.Batch];
             if (batch.Phase is not (BatchPhase.Opaque or BatchPhase.Masked))
