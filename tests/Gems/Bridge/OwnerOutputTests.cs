@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using Magic.Testing;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
@@ -16,8 +17,11 @@ public sealed class OwnerOutputTests
     [Fact]
     public void TheLinesReachAReadyOwnerInTheOrderTheyCame()
     {
+        using TestRun run = new();
         using MemoryStream stream = new();
-        using (OwnerOutput output = new(new AppOwner("Editor") { IsReady = true }, stream, TextWriter.Null))
+        using (
+            OwnerOutput output = new(new AppOwner("Editor") { IsReady = true }, stream, TextWriter.Null, run.Get<Log>())
+        )
         {
             output.Write(CreateLine("first"));
             output.Write(CreateLine("second"));
@@ -29,8 +33,9 @@ public sealed class OwnerOutputTests
     [Fact]
     public void TheLinesFromBeforeTheOwnerIsReadyReachItBeforeTheLinesAfter()
     {
+        using TestRun run = new();
         using MemoryStream stream = new();
-        using (OwnerOutput output = new(new AppOwner("Editor"), stream, TextWriter.Null))
+        using (OwnerOutput output = new(new AppOwner("Editor"), stream, TextWriter.Null, run.Get<Log>()))
         {
             output.Write(CreateLine("early"));
             SendAnswer(output);
@@ -44,8 +49,9 @@ public sealed class OwnerOutputTests
     [Fact]
     public void TheOldestLinesGoWhenTooManyWaitForTheOwner()
     {
+        using TestRun run = new();
         using MemoryStream stream = new();
-        using (OwnerOutput output = new(new AppOwner("Editor"), stream, TextWriter.Null))
+        using (OwnerOutput output = new(new AppOwner("Editor"), stream, TextWriter.Null, run.Get<Log>()))
         {
             for (int i = 0; i <= OwnerOutput.EarlyLimit; i++)
             {
@@ -61,8 +67,11 @@ public sealed class OwnerOutputTests
     [Fact]
     public void NoLineFollowsTheAnswerToAShutdown()
     {
+        using TestRun run = new();
         using MemoryStream stream = new();
-        using (OwnerOutput output = new(new AppOwner("Editor") { IsReady = true }, stream, TextWriter.Null))
+        using (
+            OwnerOutput output = new(new AppOwner("Editor") { IsReady = true }, stream, TextWriter.Null, run.Get<Log>())
+        )
         {
             output.Write(CreateLine("before"));
             output.EndLog();
@@ -76,8 +85,14 @@ public sealed class OwnerOutputTests
     [Fact]
     public void ACriticalLineHasReachedTheOwnerWhenItsWriteReturns()
     {
+        using TestRun run = new();
         using MemoryStream stream = new();
-        using OwnerOutput output = new(new AppOwner("Editor") { IsReady = true }, stream, TextWriter.Null);
+        using OwnerOutput output = new(
+            new AppOwner("Editor") { IsReady = true },
+            stream,
+            TextWriter.Null,
+            run.Get<Log>()
+        );
         output.Write(CreateLine("before"));
 
         output.Write(CreateLine("crash", Log.Level.Critical));
@@ -88,8 +103,11 @@ public sealed class OwnerOutputTests
     [Fact]
     public void AnOutputThatFailsIsReportedOneTime()
     {
+        using TestRun run = new();
         using StringWriter errors = new();
-        using (OwnerOutput output = new(new AppOwner("Editor") { IsReady = true }, new Failing(), errors))
+        using (
+            OwnerOutput output = new(new AppOwner("Editor") { IsReady = true }, new Failing(), errors, run.Get<Log>())
+        )
         {
             output.Write(CreateLine("first"));
             output.Write(CreateLine("second"));

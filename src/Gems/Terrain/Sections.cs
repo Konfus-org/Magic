@@ -36,7 +36,7 @@ namespace Magic.Terrain;
 /// the section's size is a whole number of metres.
 /// </para>
 /// </remarks>
-internal sealed class Sections : IAssetGenerator<Model, Model>
+internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
 {
     /// <summary>
     /// The tag in the <c>.meta</c> of a model that terrain is cut from.
@@ -90,9 +90,7 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
             return Result.Failure("no triangle of its source has its centre in its column.");
 
         if (meshes.Count == 1)
-            ProcessLog.One.Warn(
-                $"The terrain section {name} is one mesh, so its levels of detail do not keep its border."
-            );
+            log.Warn($"The terrain section {name} is one mesh, so its levels of detail do not keep its border.");
 
         Vector3 corner = new Vector3(x, 0, z) * size;
 

@@ -1,4 +1,5 @@
 using Magic.CommandLine;
+using Magic.Debugging;
 using Magic.Files;
 using Magic.Projects;
 using Magic.Worlds;
@@ -11,14 +12,20 @@ public static class Registration
         gem.Provides(static services => new SaveSerializer(services.Get<JsonDialect>()))
             .Provides<ISaveSerializer>(static services => services.Get<SaveSerializer>())
             .Command(static services =>
-                SaveCommands.CreateSave(GetProject(services), services.Get<World>(), services.Get<IFileSystem>())
+                SaveCommands.CreateSave(
+                    GetProject(services),
+                    services.Get<World>(),
+                    services.Get<IFileSystem>(),
+                    services.Get<Log>()
+                )
             )
             .Command(static services =>
                 SaveCommands.CreateLoad(
                     GetProject(services),
                     services.Get<World>(),
                     services.Get<IFileSystem>(),
-                    services.Get<ITerminal>().Progress
+                    services.Get<ITerminal>().Progress,
+                    services.Get<Log>()
                 )
             );
 

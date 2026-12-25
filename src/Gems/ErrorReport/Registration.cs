@@ -26,7 +26,8 @@ public static class Registration
                 services.Get<EventCoordinator>(),
                 services.Get<DebugViews>(),
                 services.Find<IPlatform>(),
-                services.Get<LogFile>()
+                services.Get<LogFile>(),
+                services.Get<Log>()
             ))
             .Provides(static services => new ReportWindow(
                 services.Get<ErrorReportSettings>(),
@@ -34,7 +35,8 @@ public static class Registration
                 services.Get<App>(),
                 services.Get<World>(),
                 services.Find<IDebugUI>(),
-                services.Find<IInput>()
+                services.Find<IInput>(),
+                services.Get<Log>()
             ))
             .Update(static services => services.Get<ErrorReportWriter>().Update)
             .Update(static services => services.Get<ReportWindow>().Update)

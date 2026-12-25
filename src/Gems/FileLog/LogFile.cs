@@ -57,17 +57,17 @@ public sealed class LogFile : Disposable, ILogSink
         "CA2000:Dispose objects before losing scope",
         Justification = "The log file that it returns disposes the writer."
     )]
-    internal static LogFile Open(IFileSystem files)
+    internal static LogFile Open(IFileSystem files, Log log)
     {
         using Process self = Process.GetCurrentProcess();
         string started = self.StartTime.ToString("yyyy-MM-dd_HH-mm-ss.fff", CultureInfo.InvariantCulture);
         string path = IFileSystem.Combine(_folder, $"{started}_{Environment.ProcessId}.log");
         Result made = files.CreateDirectory(_folder);
         if (!made.Ok)
-            return CreateWithoutFile(path, made.Error);
+            return CreateWithoutFile(path, made.Error, log);
 
         if (!files.FileExists(path))
-            DeleteOldest(files);
+            DeleteOldest(files, log);
 
         try
         {
@@ -78,26 +78,26 @@ public sealed class LogFile : Disposable, ILogSink
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return CreateWithoutFile(path, ex.Message);
+            return CreateWithoutFile(path, ex.Message, log);
         }
     }
 
     // Deletes the oldest files, so that the folder keeps KeptFiles with the new one. A file that another process
     // still writes cannot be deleted, and stays.
-    private static void DeleteOldest(IFileSystem files)
+    private static void DeleteOldest(IFileSystem files, Log log)
     {
         Result<string[]> logs = files.EnumerateFiles(_folder, "*.log", false);
         foreach (string old in logs.Ok ? logs.Value.OrderDescending().Skip(KeptFiles - 1) : [])
         {
             Result deleted = files.Delete(old);
             if (!deleted.Ok)
-                ProcessLog.One.Verbose($"The old log file {old} was not deleted: {deleted.Error}");
+                log.Verbose($"The old log file {old} was not deleted: {deleted.Error}");
         }
     }
 
-    private static LogFile CreateWithoutFile(string path, string why)
+    private static LogFile CreateWithoutFile(string path, string why, Log log)
     {
-        ProcessLog.One.Warn($"The log file {path} could not be made, so this run has none: {why}");
+        log.Warn($"The log file {path} could not be made, so this run has none: {why}");
 
         return new LogFile(null, null);
     }

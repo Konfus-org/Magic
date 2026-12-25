@@ -12,19 +12,19 @@ namespace Magic.FileLog;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides(static services => LogFile.Open(services.Get<IFileSystem>()))
-            .Command(static services => CreateLogQuery(services.Get<LogFile>()));
+        gem.Provides(static services => LogFile.Open(services.Get<IFileSystem>(), services.Get<Log>()))
+            .Command(static services => CreateLogQuery(services.Get<LogFile>(), services.Get<Log>()));
 
     // query log: the log file of this process, and how many warnings and errors were logged.
-    private static CliQuery CreateLogQuery(LogFile log) =>
+    private static CliQuery CreateLogQuery(LogFile file, Log log) =>
         new(
             "log",
             "Prints the path of the log file of this process, and how many warnings and errors were logged",
             _ => new JsonObject
             {
-                ["path"] = log.Path,
-                ["warnings"] = ProcessLog.One.WarningCount,
-                ["errors"] = ProcessLog.One.ErrorCount,
+                ["path"] = file.Path,
+                ["warnings"] = log.WarningCount,
+                ["errors"] = log.ErrorCount,
             }
         );
 }

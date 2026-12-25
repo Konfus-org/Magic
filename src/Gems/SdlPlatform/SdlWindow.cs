@@ -76,7 +76,7 @@ internal sealed unsafe class SdlWindow : Disposable
     /// </remarks>
     public bool IsFocused = true;
 
-    public SdlWindow(SdlPlatformSettings settings, string title, bool isHeadless)
+    public SdlWindow(SdlPlatformSettings settings, string title, bool isHeadless, Log log)
     {
         uint systems = isHeadless ? SDL_INIT_GAMEPAD : SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
         if (!SDL_Init(systems))
@@ -106,7 +106,7 @@ internal sealed unsafe class SdlWindow : Disposable
             | (settings.IsResizable ? SDL_WINDOW_RESIZABLE : 0)
             | SDL_WINDOW_HIGH_PIXEL_DENSITY
             | (OperatingSystem.IsMacOS() ? SDL_WINDOW_METAL : 0);
-        long centered = SDL_WINDOWPOS_CENTERED_MASK | FindDisplay(settings.Display);
+        long centered = SDL_WINDOWPOS_CENTERED_MASK | FindDisplay(settings.Display, log);
         uint properties = SDL_CreateProperties();
         SetNumber(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, (long)flags);
         SetNumber(properties, SDL_PROP_WINDOW_CREATE_X_NUMBER, centered);
@@ -145,7 +145,7 @@ internal sealed unsafe class SdlWindow : Disposable
         // Typed characters come as text events only while text input is on: always, as a desktop has no on-screen
         // keyboard for it to bring up.
         if (!SDL_StartTextInput(Pointer))
-            ProcessLog.One.Warn($"Typed text is not read: {Sdl.Error}");
+            log.Warn($"Typed text is not read: {Sdl.Error}");
 
         Clipboard = ReadClipboard();
     }
@@ -166,16 +166,14 @@ internal sealed unsafe class SdlWindow : Disposable
     /// Finds SDL's id of the display at <paramref name="index"/> in its list; the main display, with a warning, when
     /// there is no such display.
     /// </summary>
-    public static uint FindDisplay(int index)
+    public static uint FindDisplay(int index, Log log)
     {
         int count;
         uint* displays = SDL_GetDisplays(&count);
         uint display = index >= 0 && index < count ? displays[index] : SDL_GetPrimaryDisplay();
         SDL_free(displays);
         if (index < 0 || index >= count)
-            ProcessLog.One.Warn(
-                $"There is no display {index}: there are {count}, from 0. The window shows on the main one."
-            );
+            log.Warn($"There is no display {index}: there are {count}, from 0. The window shows on the main one.");
 
         return display;
     }

@@ -55,6 +55,8 @@ internal sealed class Input : Disposable, IInput
 
     private readonly World _world;
 
+    private readonly Log _log;
+
     // The devices as of this frame, and their controls by ControlExtensions' Index, at the same indexes.
     private readonly List<InputDevice> _devices = [];
 
@@ -71,7 +73,8 @@ internal sealed class Input : Disposable, IInput
         SdlPlatformSettings windowSettings,
         InputSettings settings,
         App app,
-        World world
+        World world,
+        Log log
     )
     {
         _sdl = sdl;
@@ -79,6 +82,7 @@ internal sealed class Input : Disposable, IInput
         _settings = settings;
         _app = app;
         _world = world;
+        _log = log;
         Track(CloseGamepads);
         if (sdl.Pointer == null)
             return;
@@ -241,7 +245,7 @@ internal sealed class Input : Disposable, IInput
             switch ((SDL_EventType)sdlEvent.type)
             {
                 case SDL_EVENT_QUIT:
-                    ProcessLog.One.Info("Exiting: the window was closed or the system asked Magic to quit.");
+                    _log.Info("Exiting: the window was closed or the system asked Magic to quit.");
                     _app.Exit();
 
                     break;
@@ -417,7 +421,7 @@ internal sealed class Input : Disposable, IInput
         SDL_Gamepad* gamepad = SDL_OpenGamepad(id);
         if (gamepad == null)
         {
-            ProcessLog.One.Warn($"A gamepad was connected but could not be opened: {Sdl.Error}");
+            _log.Warn($"A gamepad was connected but could not be opened: {Sdl.Error}");
 
             return;
         }
@@ -425,7 +429,7 @@ internal sealed class Input : Disposable, IInput
         _gamepads[id] = (nint)gamepad;
         string name = CString.Read(SDL_GetGamepadName(gamepad));
         AddDevice(DeviceKind.Gamepad, id, name);
-        ProcessLog.One.Info($"Gamepad connected: {name}");
+        _log.Info($"Gamepad connected: {name}");
     }
 
     private unsafe void CloseGamepad(uint id)
@@ -433,7 +437,7 @@ internal sealed class Input : Disposable, IInput
         if (!_gamepads.Remove(id, out nint gamepad))
             return;
 
-        ProcessLog.One.Info($"Gamepad disconnected: {CString.Read(SDL_GetGamepadName((SDL_Gamepad*)gamepad))}");
+        _log.Info($"Gamepad disconnected: {CString.Read(SDL_GetGamepadName((SDL_Gamepad*)gamepad))}");
         SDL_CloseGamepad((SDL_Gamepad*)gamepad);
         RemoveDevice(DeviceKind.Gamepad, id);
     }

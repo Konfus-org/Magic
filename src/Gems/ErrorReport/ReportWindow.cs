@@ -22,7 +22,8 @@ internal sealed class ReportWindow(
     App app,
     World world,
     IDebugUI? ui,
-    IInput? input
+    IInput? input,
+    Log log
 ) : Disposable
 {
     private const string WaitNotice = "Please wait, capturing bug...";
@@ -58,7 +59,7 @@ internal sealed class ReportWindow(
     {
         if (_step != Step.Closed)
         {
-            ProcessLog.One.Warn("An error report is open already.", onScreen: true);
+            log.Warn("An error report is open already.", onScreen: true);
 
             return Task.CompletedTask;
         }
@@ -82,7 +83,7 @@ internal sealed class ReportWindow(
     public void Update()
     {
         if (_step == Step.Closed && ui is { IsEnabled: true } && input is not null && input[settings.Key].WasPressed)
-            OpenAsync(null).FireAndForget(ProcessLog.One);
+            OpenAsync(null).FireAndForget(log);
 
         if (_step == Step.Asking && ui is not null)
             Ask(ui);
@@ -184,7 +185,7 @@ internal sealed class ReportWindow(
         Result<ReportContents> captured = await _capture.ConfigureAwait(false);
         if (!captured.Ok)
         {
-            ProcessLog.One.Error($"The error report was not captured: {captured.Error}", onScreen: true);
+            log.Error($"The error report was not captured: {captured.Error}", onScreen: true);
 
             return;
         }

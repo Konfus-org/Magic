@@ -19,8 +19,13 @@ namespace Magic.PrefabImporter;
 /// it, which include a prefab that it places. A file is made from the prefabs that load as it is read, so it is read
 /// again when one of them changes.
 /// </remarks>
-internal sealed class Importer(Assets assets, JsonDialect json, ComponentDefinitions definitions, TagNames tagNames)
-    : IAssetImporter<Prefab>
+internal sealed class Importer(
+    Assets assets,
+    JsonDialect json,
+    ComponentDefinitions definitions,
+    TagNames tagNames,
+    Log log
+) : IAssetImporter<Prefab>
 {
     // A file with at least this many top entities reads them in parallel.
     private const int ParallelFrom = 64;
@@ -131,7 +136,7 @@ internal sealed class Importer(Assets assets, JsonDialect json, ComponentDefinit
             if (read is { Ok: true, Value: IComponent made })
                 components.Add(made);
             else
-                ProcessLog.One.Error($"{file.Path}'s {name} goes without component {component}: {read.Error}");
+                log.Error($"{file.Path}'s {name} goes without component {component}: {read.Error}");
         }
 
         // Its tags, as one component; an empty name or one past the capacity is left out.
@@ -143,7 +148,7 @@ internal sealed class Importer(Assets assets, JsonDialect json, ComponentDefinit
                 if (!string.IsNullOrEmpty(tag) && tags.Add(tagNames.Add(tag)))
                     continue;
 
-                ProcessLog.One.Warn(
+                log.Warn(
                     $"{file.Path}'s {name} is tagged \"{tag}\", which is left out: a tag needs a name, and an entity "
                         + $"has at most {Tags.Capacity}."
                 );

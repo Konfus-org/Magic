@@ -31,7 +31,7 @@ internal static unsafe partial class FileManager
     /// <summary>
     /// Shows <paramref name="file"/> in the file manager; a warning when the file manager does not start.
     /// </summary>
-    public static void Show(string file, string folder)
+    public static void Show(string file, string folder, Log log)
     {
         // Explorer reads its own command line: the path goes in quotes after "/select,", not as an argument quoted
         // whole, which is how ArgumentList would quote it.
@@ -49,7 +49,7 @@ internal static unsafe partial class FileManager
         }
         catch (Win32Exception ex)
         {
-            ProcessLog.One.Warn($"The file manager did not show {file} through {start.FileName}: {ex.Message}");
+            log.Warn($"The file manager did not show {file} through {start.FileName}: {ex.Message}");
         }
     }
 
