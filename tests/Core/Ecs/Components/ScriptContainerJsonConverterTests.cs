@@ -116,6 +116,6 @@ public sealed class ScriptContainerJsonConverterTests
     {
         ScriptValueSets sets = new();
 
-        return (sets, Files.Json.Dialect.With(new ScriptContainerJsonConverter(sets)));
+        return (sets, new JsonDialect(Registration.Core.Given.Contexts, new ScriptContainerJsonConverter(sets)));
     }
 }
