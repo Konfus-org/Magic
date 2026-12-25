@@ -4,6 +4,7 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Events;
 using Magic.Files;
+using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Threading;
@@ -40,6 +41,7 @@ public static class Registration
                 services.Get<World>(),
                 services.Get<JsonDialect>(),
                 services.Get<Threads>(),
+                services.Find<IShaderCompiler>(),
                 GetProgress(services)
             ))
             .Update(static services => services.Get<SetCommand>().Update)

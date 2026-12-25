@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Output;
+using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Worlds;
@@ -70,6 +71,28 @@ public sealed class SetCommandTests
         cli.Enter("""set Tests/Carpet.mat.params.color '{"r":0.5}'""");
 
         Assert.Equal(0.5f, carpet.Params["color"].R);
+    }
+
+    [Fact]
+    public void SetAddsAParamThatTheShaderHas()
+    {
+        using CliRun cli = new(gem => gem.Provides<IShaderCompiler>(static _ => new FakeShaderCompiler()));
+        Material carpet = LoadCarpet(cli.Run);
+
+        cli.Enter("""set Tests/Carpet.mat.params.Tint '{"r":0.5}'""");
+
+        Assert.Equal(0.5f, carpet.Params["Tint"].R);
+    }
+
+    [Fact]
+    public void SetAddsNoParamThatTheShaderDoesNotHave()
+    {
+        using CliRun cli = new(gem => gem.Provides<IShaderCompiler>(static _ => new FakeShaderCompiler()));
+        Material carpet = LoadCarpet(cli.Run);
+
+        cli.Enter("""set Tests/Carpet.mat.params.tint '{"r":0.5}'""");
+
+        Assert.False(carpet.Params.ContainsKey("tint"));
     }
 
     [Theory]

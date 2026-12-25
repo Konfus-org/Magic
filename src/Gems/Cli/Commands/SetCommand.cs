@@ -1,7 +1,10 @@
+using System.Collections.Immutable;
 using System.CommandLine;
+using System.Linq;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
+using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Projects;
@@ -27,6 +30,7 @@ internal sealed class SetCommand(
     World world,
     JsonDialect json,
     Threads threads,
+    IShaderCompiler? compiler,
     IProgress<LoadProgress> progress
 )
 {
@@ -120,12 +124,15 @@ internal sealed class SetCommand(
     private async Task SetAssetAsync((IndexedFile Asset, string[] Members) asset, string[] values)
     {
         Result<object> loaded = await assets.LoadAsync(asset.Asset.Id, progress, app.Lifetime).ConfigureAwait(false);
+        Result named = loaded.Ok
+            ? await CheckParamAsync(loaded.Value, asset.Members).ConfigureAwait(false)
+            : Result.Failure(loaded.Error);
         await threads.Enter(EngineThread.Game);
 
         string path = $"{asset.Asset.Path}.{string.Join('.', asset.Members)}";
-        if (!loaded.Ok)
+        if (!named.Ok || !loaded.Ok)
         {
-            Log.Error($"{path} was not set: {loaded.Error}");
+            Log.Error($"{path} was not set: {named.Error}");
 
             return;
         }
@@ -140,6 +147,37 @@ internal sealed class SetCommand(
 
         _changed[asset.Asset.Id] = loaded.Value;
         Log.Info($"Set {path} to {string.Join(' ', values)}.");
+    }
+
+    // Fails when members name a param that the shader of the material does not have, which nothing would read. A run
+    // with no compiler, or a shader that does not compile, cannot tell, and then the param is taken as it is.
+    private async Task<Result> CheckParamAsync(object asset, string[] members)
+    {
+        if (
+            compiler is null
+            || asset is not Material material
+            || members is not [string first, string name]
+            || EntityPaths.ReadMembers(json, material, typeof(Material), [first])
+                is not { Ok: true, Value.Value: MaterialParamDictionary held }
+            || held.ContainsKey(name)
+        )
+        {
+            return Result.Success();
+        }
+
+        ShaderTypeArgument type = ShaderTypeArgument.CreateForMaterial(assets, material.Shader);
+        Result<ImmutableArray<ShaderField>> fields = await compiler
+            .ReflectAsync(type, app.Lifetime)
+            .ConfigureAwait(false);
+        if (!fields.Ok)
+            return Result.Success();
+
+        // The sampler of a texture comes with the texture, so no param sets it.
+        string[] names = [.. fields.Value.Where(field => field.Struct != "SamplerRef").Select(field => field.Name)];
+
+        return names.Contains(name)
+            ? Result.Success()
+            : Result.Failure($"the shader {type.Type} has no param {name}, only {string.Join(", ", names)}.");
     }
 
     // The load waits for the new read. It gives the held object when the file does not read, or when a set changed the
