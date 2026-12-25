@@ -49,6 +49,31 @@ public sealed class GoToCommandTests
     }
 
     [Fact]
+    public void GoToWithADomainThatDoesNotOpenLeavesThePlayer()
+    {
+        // No gem of the run reads a domain, so the yard does not open.
+        using CliRun cli = new(Scene.Assets);
+        World world = cli.Run.Get<World>();
+        Entity player = CreatePlayer(world);
+
+        cli.Enter("go-to Yard 1 2 3");
+
+        Assert.Equal(Vector3.Zero, world.Get<Transform>(player).Position);
+    }
+
+    [Fact]
+    public void GoToWithADomainThatIsNotThereLeavesThePlayer()
+    {
+        using CliRun cli = new();
+        World world = cli.Run.Get<World>();
+        Entity player = CreatePlayer(world);
+
+        cli.Enter("go-to Nowhere 1 2 3");
+
+        Assert.Equal(Vector3.Zero, world.Get<Transform>(player).Position);
+    }
+
+    [Fact]
     public void GoToWithTwoWordsMovesNothing()
     {
         using CliRun cli = new();

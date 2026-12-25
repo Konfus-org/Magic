@@ -60,7 +60,17 @@ internal static class GoToCommand
 
         if (place.Length == 4 && CommandLookups.ParsePosition(place.AsSpan(1)) is { Ok: true } there)
         {
-            await OpenDomainAsync(assets, world, progress, place[0]).ConfigureAwait(false);
+            AssetHandle<Domain> named = CommandLookups.FindAsset<Domain>(assets, place[0]);
+            if (named == AssetHandle<Domain>.None)
+            {
+                Log.Error($"The player was not moved: there is no domain named {place[0]}.");
+
+                return;
+            }
+
+            if (!await OpenDomainAsync(world, progress, named, place[0]).ConfigureAwait(false))
+                return;
+
             await threads.Enter(EngineThread.Game);
             MovePlayer(world, there.Value, null);
 
@@ -75,8 +85,13 @@ internal static class GoToCommand
         }
 
         string asked = place[0];
-        if (await OpenDomainAsync(assets, world, progress, asked).ConfigureAwait(false))
+        AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, asked);
+        if (domain != AssetHandle<Domain>.None)
+        {
+            await OpenDomainAsync(world, progress, domain, asked).ConfigureAwait(false);
+
             return;
+        }
 
         // An entity by its id, else by the name of its part.
         ImmutableArray<DomainQuery.Spawned> spawned = DomainQuery.ReadWorld(world);
@@ -98,23 +113,19 @@ internal static class GoToCommand
         MovePlayer(world, at.Position, at.Rotation);
     }
 
-    // Opens the domain that name names; false when it names none.
+    // Whether the domain opened. When it did not, the error is in the log.
     private static async Task<bool> OpenDomainAsync(
-        Assets assets,
         World world,
         IProgress<LoadProgress> progress,
+        AssetHandle<Domain> domain,
         string name
     )
     {
-        AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, name);
-        if (domain == AssetHandle<Domain>.None)
-            return false;
-
         Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
         if (!opened.Ok)
             Log.Error($"{name} did not open: {opened.Error}");
 
-        return true;
+        return opened.Ok;
     }
 
     // Puts each entity tagged player at position, and turns it when a rotation is given. Game thread.
