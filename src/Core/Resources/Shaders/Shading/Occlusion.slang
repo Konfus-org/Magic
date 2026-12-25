@@ -1,8 +1,10 @@
-// The occlusion of each vertex of a porous mesh, such as a tree's crown: the ambient occlusion bake of BNAO (Felix
-// Westin, commit bb5dc55f, MIT, THIRD-PARTY-NOTICES.md), Assets/BNAO/Editor/BNAO.cs and
-// Assets/BNAO/Shaders/BNAO.shader. The mesh is drawn into an orthographic depth view from each of many directions over
-// the whole sphere. Each vertex then counts the directions of its half sphere in which no other surface is in front of
-// it.
+// The occlusion of each vertex of a porous mesh, such as a tree's crown. The mesh is drawn into an orthographic depth
+// view from each of many directions over the whole sphere. Each vertex then counts the directions of its half sphere in
+// which no other surface is in front of it.
+//
+// Source: a port of the ambient occlusion bake of BNAO, Felix Westin, https://github.com/Fewes/BNAO, commit
+// bb5dc55fd7fe456dbbb87e82af08938eedb429ce, MIT (THIRD-PARTY-NOTICES.md): Assets/BNAO/Editor/BNAO.cs, and
+// Assets/BNAO/Shaders/BNAO.shader and BNAO_PostProcess.shader.
 //
 // Changes from the source:
 // - BNAO bakes into a texture over the mesh's UVs, one direction at a time. Here all the views are tiles of one depth
