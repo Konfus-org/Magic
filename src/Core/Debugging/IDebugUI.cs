@@ -12,11 +12,12 @@ namespace Magic.Debugging;
 /// A UI gem provides it and decides how it looks.
 /// </para>
 /// <para>
-/// <c>Text</c>, and what <see cref="Log"/> is told to show on screen, shows over the game and outside any window: a few
-/// words at a place in the world, or a line on screen. Report it from any thread; it shows with the next frame drawn.
+/// <c>DrawText</c>, and what <see cref="Log"/> is told to show on screen, shows over the game and outside any window: a
+/// few words at a place in the world, or a line on screen. Report it from any thread; it shows with the next frame
+/// drawn.
 /// </para>
 /// <para>
-/// The widgets, <see cref="BeginWindow"/> to <see cref="Tooltip"/>, draw windows in immediate mode: the calls in a
+/// The widgets, <see cref="BeginWindow"/> to <see cref="DrawTooltip"/>, draw windows in immediate mode: the calls in a
 /// frame's Update are that frame's windows, so draw a window in each frame that it is open. Call them only on the game
 /// thread, in Update of a gem made after the provider. A widget's label is drawn on its left, and the widget stretches
 /// to the width of its window. The part of a label from <c>##</c> on is not shown, and tells apart widgets with the
@@ -41,7 +42,7 @@ public interface IDebugUI
     /// Call it in each frame that it shows. Write a few words; put detail in the log. <paramref name="tooltip"/> shows
     /// while the mouse rests on the text. A null <paramref name="color"/> is the UI's own.
     /// </remarks>
-    void Text(Vector3 position, string text, Color? color = null, string? tooltip = null);
+    void DrawText(Vector3 position, string text, Color? color = null, string? tooltip = null);
 
     /// <summary>
     /// Shows <paramref name="text"/> as a line on screen in the next frame drawn.
@@ -50,7 +51,7 @@ public interface IDebugUI
     /// Call it in each frame that it shows. The line goes below the frame's earlier lines and above the lines that the
     /// log shows. It is not logged. A null <paramref name="color"/> is the UI's own.
     /// </remarks>
-    void Text(string text, Color? color = null);
+    void DrawText(string text, Color? color = null);
 
     /// <summary>
     /// Shows <paramref name="text"/> in a box in the middle of the screen in the next frame drawn.
@@ -59,7 +60,7 @@ public interface IDebugUI
     /// Call it in each frame that it shows, in Update and outside a window. It is for a few words that the user waits
     /// on, such as "Please wait". It takes no input.
     /// </remarks>
-    void Notice(string text);
+    void DrawNotice(string text);
 
     /// <summary>
     /// Opens a movable window titled <paramref name="title"/> that holds what is drawn until <see cref="EndWindow"/>.
@@ -91,7 +92,7 @@ public interface IDebugUI
     /// <summary>
     /// A line of text in the window.
     /// </summary>
-    void Label(string text);
+    void DrawLabel(string text);
 
     /// <summary>
     /// True when clicked.
@@ -153,8 +154,8 @@ public interface IDebugUI
     /// Opens a table headed by <paramref name="columns"/>.
     /// </summary>
     /// <remarks>
-    /// Draw rows with <see cref="Row"/>, then call <see cref="EndTable"/>. Each column is as wide as its widest cell,
-    /// and its edge drags to resize it. <paramref name="label"/> only tells the tables of one window apart.
+    /// Draw rows with <see cref="DrawRow"/>, then call <see cref="EndTable"/>. Each column is as wide as its widest
+    /// cell, and its edge drags to resize it. <paramref name="label"/> only tells the tables of one window apart.
     /// </remarks>
     void BeginTable(string label, ReadOnlySpan<string> columns);
 
@@ -162,14 +163,14 @@ public interface IDebugUI
     /// Draws a row of the open table, a cell per column in order.
     /// </summary>
     /// <remarks>
-    /// Missing cells are empty. A <see cref="Tooltip"/> after it shows while the mouse rests anywhere on the row.
+    /// Missing cells are empty. A <see cref="DrawTooltip"/> after it shows while the mouse rests anywhere on the row.
     /// </remarks>
-    void Row(ReadOnlySpan<string> cells);
+    void DrawRow(ReadOnlySpan<string> cells);
 
     void EndTable();
 
     /// <summary>
     /// Shows <paramref name="text"/> while the mouse rests on what was drawn last.
     /// </summary>
-    void Tooltip(string text);
+    void DrawTooltip(string text);
 }
