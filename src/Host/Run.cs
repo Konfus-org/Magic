@@ -38,6 +38,7 @@ internal static class Run
         App app,
         Settings settings,
         FileSystem files,
+        NativeLibraries natives,
         ITerminal terminal,
         ref Task<Result<byte[]>>? worldRestorePoint
     )
@@ -64,6 +65,7 @@ internal static class Run
         // gems and the project's code that use it, so it unloads last.
         (List<RegisteredGem> registered, Dictionary<string, CodeLoadContext> code) = GemRegistry.Load(
             files,
+            natives,
             project.Gems,
             project.FindCodePath(files)
         );

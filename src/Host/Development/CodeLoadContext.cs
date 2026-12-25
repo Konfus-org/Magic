@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
@@ -37,24 +36,29 @@ namespace Magic.Development;
 )]
 internal sealed class CodeLoadContext : AssemblyLoadContext
 {
-    // Loaded one time for all gems and never freed. Two copies would each keep their own state, such as a window.
-    // The Lazy of a name loads it one time, also when two gems ask for it at the same time.
-    private static readonly ConcurrentDictionary<string, Lazy<nint>> _natives = new(StringComparer.Ordinal);
-
     private readonly string _path;
 
     private readonly IFileSystem _files;
+
+    // The host's, so a library loads one time for all gems of all runs.
+    private readonly NativeLibraries _natives;
 
     private readonly AssemblyDependencyResolver _resolver;
 
     // The contexts of all the code of the run, this one included.
     private readonly IReadOnlyDictionary<string, CodeLoadContext> _code;
 
-    internal CodeLoadContext(string path, IFileSystem files, IReadOnlyDictionary<string, CodeLoadContext> code)
+    internal CodeLoadContext(
+        string path,
+        IFileSystem files,
+        NativeLibraries natives,
+        IReadOnlyDictionary<string, CodeLoadContext> code
+    )
         : base(Path.GetFileNameWithoutExtension(path), isCollectible: true)
     {
         _path = path;
         _files = files;
+        _natives = natives;
         _code = code;
         _resolver = new AssemblyDependencyResolver(path);
 
@@ -88,30 +92,12 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         return _resolver.ResolveAssemblyToPath(assemblyName) is { } path ? Resolve(LoadFromBytes(path), path) : null;
     }
 
-    protected override nint LoadUnmanagedDll(string unmanagedDllName)
-    {
-        if (!_natives.TryGetValue(unmanagedDllName, out Lazy<nint>? native))
-        {
-            // Nothing is kept for a name that this code does not carry, as the code of another gem can carry it.
-            string? path = _resolver.ResolveUnmanagedDllToPath(unmanagedDllName) ?? FindCarried(unmanagedDllName);
-            if (path is null)
-                return 0;
-
-            native = _natives.GetOrAdd(unmanagedDllName, _ => new Lazy<nint>(() => LoadNative(unmanagedDllName, path)));
-        }
-
-        try
-        {
-            return native.Value;
-        }
-        catch
-        {
-            // A Lazy keeps what it threw. Without it, the next call tries again.
-            _natives.TryRemove(KeyValuePair.Create(unmanagedDllName, native));
-
-            throw;
-        }
-    }
+    protected override nint LoadUnmanagedDll(string unmanagedDllName) =>
+        _natives.GetOrLoad(
+            unmanagedDllName,
+            name => _resolver.ResolveUnmanagedDllToPath(name) ?? FindCarried(name),
+            LoadNative
+        );
 
     private static void LogUnloaded(AssemblyLoadContext context) => Log.Info($"{context.Name} unloaded.");
 

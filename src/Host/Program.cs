@@ -1,5 +1,6 @@
 using Magic.CommandLine;
 using Magic.Debugging;
+using Magic.Development;
 using Magic.Files;
 using Magic.Projects;
 using Magic.Utils;
@@ -14,12 +15,13 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, crash) =>
             Assert.Now($"Unhandled exception: {crash.ExceptionObject}");
 
-        // What outlasts a run: the app, which the command line and the commands set, the settings, and the world as the
-        // last run saved it.
+        // What outlasts a run: the app, which the command line and the commands set, the settings, the native libraries,
+        // and the world as the last run saved it.
         using App app = new();
         using Terminal terminal = new(app);
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         FileSystem files = new();
+        NativeLibraries natives = new();
 
         // With no run, no gem gives its types yet: Core's are enough for the project file and the file of the settings.
         JsonDialect json = JsonDialect.CreateCore();
@@ -40,7 +42,7 @@ internal static class Program
             if (GetExitCode(app) is { } code)
                 return code;
 
-            Run.Play(app, settings, files, terminal, ref worldRestorePoint);
+            Run.Play(app, settings, files, natives, terminal, ref worldRestorePoint);
         }
     }
 
