@@ -668,7 +668,7 @@ public sealed class AssetsTests
 
         public int Version => 1;
 
-        public Result<Length> Generate(Note source, string name)
+        public Result<Length> Generate(Note source, string sourceName, string name)
         {
             Interlocked.Increment(ref _count);
 

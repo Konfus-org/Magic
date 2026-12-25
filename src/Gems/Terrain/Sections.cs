@@ -65,7 +65,7 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
     public static string GetName(float size, int x, int z) =>
         string.Create(CultureInfo.InvariantCulture, $"{size}/{x}_{z}");
 
-    public Result<Model> Generate(Model source, string name)
+    public Result<Model> Generate(Model source, string sourceName, string name)
     {
         if (
             name.Split('/') is not [string sizeText, string place]

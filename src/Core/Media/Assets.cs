@@ -1284,7 +1284,7 @@ public sealed class Assets : Disposable
                 return Result.Failure($"{Index.GetName(source.Id)} changed while it loaded.");
 
             long start = Metrics.AssetLoadDurations.Start();
-            Result<TMade> generated = generator.Generate((T)from.Value.Value, name);
+            Result<TMade> generated = generator.Generate((T)from.Value.Value, Index.GetName(source.Id), name);
             RecordPhase(start, type, "generate");
 
             return generated;
@@ -1309,7 +1309,7 @@ public sealed class Assets : Disposable
         if (_buildCache.Has(id, version, generator))
             return;
 
-        Result<TMade> made = generator.Generate(asset, name);
+        Result<TMade> made = generator.Generate(asset, Index.GetName(source), name);
         if (made.Ok)
             await _buildCache.WriteAsync(id, version, made.Value, generator, cancel).ConfigureAwait(false);
     }

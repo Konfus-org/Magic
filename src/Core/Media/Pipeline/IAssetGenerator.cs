@@ -50,7 +50,12 @@ public interface IAssetGenerator<T, TMade> : IAssetGenerator, ICache<TMade>
     /// <remarks>
     /// It runs on a worker thread, for several assets at the same time.
     /// </remarks>
-    Result<TMade> Generate(T source, string name);
+    /// <param name="source">The asset to make it from.</param>
+    /// <param name="sourceName">
+    /// What <paramref name="source"/> is called in a log line: its path, or the name of a generated asset.
+    /// </param>
+    /// <param name="name">Which of its assets to make.</param>
+    Result<TMade> Generate(T source, string sourceName, string name);
 
     Subscription IAssetGenerator.RegisterWith(Assets assets) => assets.RegisterGenerator(this);
 }
