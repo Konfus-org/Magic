@@ -135,15 +135,15 @@ still after it, and which edge of the picture the move brought into view.
 .PARAMETER Lights
 The commands that set the sun and the moon to the hour of the run.
 
-.PARAMETER Stats
-The file that the run writes its GPU stats to, measured over one second at the view, once the picture has settled.
+.PARAMETER Metrics
+The file that the run writes its GPU metrics to, measured over one second at the view, once the picture has settled.
 
 .PARAMETER ChangedLights
 The commands that move them to another hour, which the Full tier measures the settling of. Without them the run makes
 no light change.
 #>
 function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settings, [string] $Tier,
-        [string[]] $Lights, [string] $Stats, [string[]] $ChangedLights) {
+        [string[]] $Lights, [string] $Metrics, [string[]] $ChangedLights) {
     $scene = $Settings.scene
     $frames = $Settings.frames
     $waits = $Settings.waitFrames
@@ -224,7 +224,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     }
 
     Add-Wait 'settle'
-    $commands.Add("query stats gpu --out `"$Stats`"")
+    $commands.Add("query metrics gpu --out `"$Metrics`"")
 
     Add-Frames $frames.still 'still'
 

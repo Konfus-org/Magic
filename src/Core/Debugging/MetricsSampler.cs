@@ -27,7 +27,7 @@ namespace Magic.Debugging;
 /// makes it before anything loads. Game thread.
 /// </para>
 /// </remarks>
-public sealed class MetricsLog : Disposable
+public sealed class MetricsSampler : Disposable
 {
     /// <summary>
     /// The category that has each instrument.
@@ -53,7 +53,7 @@ public sealed class MetricsLog : Disposable
     // Stops the log that runs, null when none does.
     private CancellationTokenSource? _stop;
 
-    internal MetricsLog(Metrics metrics, TimeProvider time, Log log)
+    internal MetricsSampler(Metrics metrics, TimeProvider time, Log log)
     {
         _metrics = metrics;
         _time = time;
@@ -93,7 +93,7 @@ public sealed class MetricsLog : Disposable
                 log.Info(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"Stats, {category}, over {seconds:0.#} s:\n{string.Join('\n', lines)}"
+                        $"Metrics, {category}, over {seconds:0.#} s:\n{string.Join('\n', lines)}"
                     )
                 );
             }

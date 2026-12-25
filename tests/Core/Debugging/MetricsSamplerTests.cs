@@ -1,13 +1,13 @@
 using Magic.Testing;
 using Xunit;
-using MetricsLog = Magic.Debugging.MetricsLog;
+using MetricsSampler = Magic.Debugging.MetricsSampler;
 
 namespace Magic.Tests.Debugging;
 
 /// <summary>
-/// The metrics log of a run sums up what its own run measures, and nothing of another run in the process.
+/// The metrics sampler of a run sums up what its own run measures, and nothing of another run in the process.
 /// </summary>
-public sealed class MetricsLogTests
+public sealed class MetricsSamplerTests
 {
     [Fact]
     public void ARunMeasuresItsOwnHooks()
@@ -30,11 +30,11 @@ public sealed class MetricsLogTests
         Assert.Empty(lines);
     }
 
-    // What the log of measured prints of the hooks in the second in which updated runs a frame.
+    // What the sampler of measured prints of the hooks in the second in which updated runs a frame.
     private static List<string> MeasureHooks(TestRun measured, TestRun updated)
     {
         TimeSpan second = TimeSpan.FromSeconds(1);
-        Task<List<string>> lines = measured.Get<MetricsLog>().SampleAsync("hook", second, CancellationToken.None);
+        Task<List<string>> lines = measured.Get<MetricsSampler>().SampleAsync("hook", second, CancellationToken.None);
         updated.Update(updated.CreateNextFrame());
         measured.Time.Advance(second);
 

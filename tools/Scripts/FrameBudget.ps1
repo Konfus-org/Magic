@@ -5,7 +5,7 @@ Measures the frame time of the cabin sample at held views, and compares it with 
 .DESCRIPTION
 One run of Magic with no frame cap, in a 1920x1080 window or full screen (-Mode), on -Display. The run holds the
 camera and the hour, and for each view of -Views it goes to the view, waits -Settle seconds and measures -Seconds
-seconds with `query stats all`. For each view the script prints the mean, the 99th percentile and the worst frame, the
+seconds with `query metrics all`. For each view the script prints the mean, the 99th percentile and the worst frame, the
 same three for the GPU time of a frame, and the passes that take the most GPU time in a frame. The budget is 5.0 ms in
 Debug and 2.5 ms in the other configurations (the rendering skill, The ranked rules). The script exits 1 when the 99th
 percentile frame of a view is over the budget.
@@ -73,7 +73,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# The stats of a view print again each -Seconds seconds. So the settle time of the next view must end before they do,
+# The metrics of a view print again each -Seconds seconds. So the settle time of the next view must end before they do,
 # or the log holds one more measurement than there are views.
 if ($Settle -ge $Seconds) {
     Write-Host "FAILED: -Settle ($Settle) must be less than -Seconds ($Seconds)."
@@ -94,7 +94,7 @@ foreach ($view in $Views) {
     if ($found.Count -eq 0) { throw "No view '$view' is in ReferenceViews.json." }
     $entity = $found[0].entity
     # The log of a view starts again at the view, so its one block holds only frames of the view.
-    $commands += @("go-to $entity", "wait ${Settle}s", "query stats all --every $Seconds", "wait $($Seconds + 1)s")
+    $commands += @("go-to $entity", "wait ${Settle}s", "query metrics all --every $Seconds", "wait $($Seconds + 1)s")
 }
 $commands += 'exit'
 
@@ -122,7 +122,7 @@ if ($errors.Count -gt 0) {
 $pattern = '^(?<name>magic\.\S+?)(?: (?<tags>.+?))?: (?<mean>[\d.]+) ms, (?<rate>[\d.]+)/s, p99 (?<p99>[\d.]+) ms, max (?<max>[\d.]+) ms'
 $blocks = New-Object System.Collections.Generic.List[object]
 foreach ($line in $log) {
-    if ($line -like '*Stats, all, over*') { $blocks.Add((New-Object System.Collections.Generic.List[object])); continue }
+    if ($line -like '*Metrics, all, over*') { $blocks.Add((New-Object System.Collections.Generic.List[object])); continue }
     if ($blocks.Count -eq 0 -or $line -notmatch $pattern) { continue }
     $blocks[$blocks.Count - 1].Add([pscustomobject]@{
             Name = $Matches['name']; Tags = [string] $Matches['tags']
