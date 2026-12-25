@@ -39,6 +39,7 @@ internal sealed class ErrorReportWriter(
     Assets assets,
     Settings allSettings,
     IFileSystem files,
+    JsonDialect json,
     EventCoordinator events,
     DebugViews debugViews,
     IPlatform? platform,
@@ -87,8 +88,8 @@ internal sealed class ErrorReportWriter(
         JsonObject settingValues = [];
         foreach (SettingProperty property in allSettings.All)
         {
-            settingValues[property.Key] = Json.WriteNode(property.Value, property.Type) is { Ok: true } json
-                ? json.Value
+            settingValues[property.Key] = json.WriteNode(property.Value, property.Type) is { Ok: true } value
+                ? value.Value
                 : null;
         }
 
@@ -278,7 +279,7 @@ internal sealed class ErrorReportWriter(
         using MemoryStream bytes = new();
         using (ZipArchive archive = new(bytes, ZipArchiveMode.Create, leaveOpen: true))
         {
-            byte[] details = Encoding.UTF8.GetBytes(contents.Details.ToJsonString(Json.Indented));
+            byte[] details = Encoding.UTF8.GetBytes(contents.Details.ToJsonString(json.Indented));
             await AddAsync(archive, "report.json", details, cancel).ConfigureAwait(false);
             await AddAsync(archive, "note.txt", Encoding.UTF8.GetBytes(note), cancel).ConfigureAwait(false);
             if (text is not null && logFile.Path is { } named)

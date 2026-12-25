@@ -45,18 +45,18 @@ internal static class SettingPaths
     /// The value of <paramref name="property"/>, or of the member that <paramref name="members"/> name, as JSON, or why
     /// there is none.
     /// </summary>
-    public static Result<JsonNode?> Read(SettingProperty property, string[] members)
+    public static Result<JsonNode?> Read(JsonDialect json, SettingProperty property, string[] members)
     {
         object? value = property.Value;
         if (members.Length == 0)
-            return Json.WriteNode(value, property.Type);
+            return json.WriteNode(value, property.Type);
 
         if (value is null)
             return Result.Failure($"{property.Key} is null.");
 
-        Result<(object Value, Type Type)> member = EntityPaths.ReadMembers(value, value.GetType(), members);
+        Result<(object Value, Type Type)> member = EntityPaths.ReadMembers(json, value, value.GetType(), members);
 
-        return member.Ok ? Json.WriteNode(member.Value.Value, member.Value.Type) : Result.Failure(member.Error);
+        return member.Ok ? json.WriteNode(member.Value.Value, member.Value.Type) : Result.Failure(member.Error);
     }
 
     /// <summary>

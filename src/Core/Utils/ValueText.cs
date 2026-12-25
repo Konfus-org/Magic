@@ -27,7 +27,7 @@ public static class ValueText
         if (words.IsEmpty)
             return Result.Failure($"it needs a {type.Name}.");
 
-        Result<JsonTypeInfo> contract = Json.FindContract(type);
+        Result<JsonTypeInfo> contract = json.FindContract(type);
         if (!contract.Ok)
             return Result.Failure(contract.Error);
 
@@ -78,15 +78,15 @@ public static class ValueText
     /// Writes <paramref name="value"/> as <see cref="Parse"/> reads it: one word for each part of a value that has
     /// several parts, else JSON.
     /// </summary>
-    public static string Format(object value)
+    public static string Format(JsonDialect json, object value)
     {
-        JsonPropertyInfo[] parts = Json.FindContract(value.GetType()) is { Ok: true } contract
+        JsonPropertyInfo[] parts = json.FindContract(value.GetType()) is { Ok: true } contract
             ? GetParts(contract.Value)
             : [];
         if (parts.Length < 2)
-            return FormatOne(value);
+            return FormatOne(json, value);
 
-        return string.Join(' ', parts.Select(part => FormatOne(part.Get?.Invoke(value))));
+        return string.Join(' ', parts.Select(part => FormatOne(json, part.Get?.Invoke(value))));
     }
 
     // A bare word reads as a JSON string, for text or a choice.
@@ -107,16 +107,16 @@ public static class ValueText
         return read;
     }
 
-    private static string FormatOne(object? value)
+    private static string FormatOne(JsonDialect json, object? value)
     {
-        Result<JsonElement> json = Json.Write(value, value?.GetType() ?? typeof(object));
-        if (!json.Ok)
+        Result<JsonElement> written = json.Write(value, value?.GetType() ?? typeof(object));
+        if (!written.Ok)
             return value?.ToString() ?? "null";
 
         // Text or a choice is written bare when it reads back as the same text.
         if (
-            json.Value.ValueKind == JsonValueKind.String
-            && json.Value.GetString() is { Length: > 0 } text
+            written.Value.ValueKind == JsonValueKind.String
+            && written.Value.GetString() is { Length: > 0 } text
             && !IsJson(text)
             && !text.Contains(' ', StringComparison.Ordinal)
         )
@@ -124,7 +124,7 @@ public static class ValueText
             return text;
         }
 
-        return json.Value.GetRawText();
+        return written.Value.GetRawText();
     }
 
     private static string ToJson(string text) => IsJson(text) ? text : JsonSerializer.Serialize(text);

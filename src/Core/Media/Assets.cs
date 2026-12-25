@@ -72,6 +72,8 @@ public sealed class Assets : Disposable
 
     private readonly IFileSystem _files;
 
+    private readonly JsonDialect _json;
+
     private readonly BuildCache _buildCache;
 
     // Held for a whole read of the asset directories and the swap of Index that follows, so that two reads do not
@@ -95,9 +97,10 @@ public sealed class Assets : Disposable
     /// <remarks>
     /// Core's importers come as Core's parts, as a gem's do.
     /// </remarks>
-    internal Assets(IFileSystem files, BuildCache buildCache, EventCoordinator events, App app)
+    internal Assets(IFileSystem files, JsonDialect json, BuildCache buildCache, EventCoordinator events, App app)
     {
         _files = files;
+        _json = json;
         _buildCache = buildCache;
         _events = events;
         _app = app;
@@ -561,7 +564,7 @@ public sealed class Assets : Disposable
                 );
             }
 
-            Result<IndexedFile> held = AssetIndex.ReadSidecar(_files, sidecar, index.GetAssetPath(file), file);
+            Result<IndexedFile> held = AssetIndex.ReadSidecar(_files, _json, sidecar, index.GetAssetPath(file), file);
 
             return held.Ok ? held : Result.Failure($"{sidecar} is not a sidecar, so {file} is no asset: {held.Error}");
         }
@@ -584,7 +587,7 @@ public sealed class Assets : Disposable
             meta[key] = value?.DeepClone();
         }
 
-        Result written = _files.Write(sidecar, meta.ToJsonString(Json.Indented));
+        Result written = _files.Write(sidecar, meta.ToJsonString(_json.Indented));
         if (!written.Ok)
             return Result.Failure($"{sidecar} was not written: {written.Error}");
 
@@ -616,7 +619,7 @@ public sealed class Assets : Disposable
             return;
 
         // Only this directory is read: the others are as they were last read.
-        AssetDirectory directory = new AssetDirectory(folder, root).Read(_files);
+        AssetDirectory directory = new AssetDirectory(folder, root).Read(_files, _json);
         AssetIndex index;
         lock (_indexing)
         {
@@ -779,30 +782,6 @@ public sealed class Assets : Disposable
             new KeyValuePair<string, object?>(Metrics.TypeTag, type),
             new KeyValuePair<string, object?>(Metrics.PhaseTag, phase)
         );
-
-    // Reads the .meta settings as the record of the import settings of T, whose defaults fill what the .meta leaves
-    // out. A key that the record does not have, or a value of the wrong type, fails.
-    private static Result<object?> ReadImport<T>(JsonElement settings)
-        where T : IAsset<T>
-    {
-        bool isSet = settings.ValueKind == JsonValueKind.Object && settings.GetPropertyCount() > 0;
-        if (T.ImportSettings is not { } type)
-        {
-            return isSet
-                ? Result.Failure($"its .meta sets import settings, which a {typeof(T).Name} does not take.")
-                : Result.Success<object?>(null);
-        }
-
-        Result<object> read = Json.Read(isSet ? settings : _noSettings, type);
-        if (read.Ok)
-            return Result.Success<object?>(read.Value);
-
-        string takes = Json.FindContract(type) is { Ok: true } contract
-            ? string.Join(", ", contract.Value.Properties.Select(member => member.Name))
-            : type.Name;
-
-        return Result.Failure($"its .meta is not a {type.Name}, which takes {takes}: {read.Error}");
-    }
 
     // The type of the indexed assets that have the extension of file.
     private static string? GetTypeOf(AssetIndex index, string file) =>
@@ -976,6 +955,30 @@ public sealed class Assets : Disposable
         }
     }
 
+    // Reads the .meta settings as the record of the import settings of T, whose defaults fill what the .meta leaves
+    // out. A key that the record does not have, or a value of the wrong type, fails.
+    private Result<object?> ReadImport<T>(JsonElement settings)
+        where T : IAsset<T>
+    {
+        bool isSet = settings.ValueKind == JsonValueKind.Object && settings.GetPropertyCount() > 0;
+        if (T.ImportSettings is not { } type)
+        {
+            return isSet
+                ? Result.Failure($"its .meta sets import settings, which a {typeof(T).Name} does not take.")
+                : Result.Success<object?>(null);
+        }
+
+        Result<object> read = _json.Read(isSet ? settings : _noSettings, type);
+        if (read.Ok)
+            return Result.Success<object?>(read.Value);
+
+        string takes = _json.FindContract(type) is { Ok: true } contract
+            ? string.Join(", ", contract.Value.Properties.Select(member => member.Name))
+            : type.Name;
+
+        return Result.Failure($"its .meta is not a {type.Name}, which takes {takes}: {read.Error}");
+    }
+
     // A new index with the generated assets of the index that it takes the place of. A generated asset is in no
     // directory, so a read of the directories does not find it. Under _gate.
     private AssetIndex KeepGenerated(AssetIndex index) => index with { Generated = Index.Generated };
@@ -996,7 +999,7 @@ public sealed class Assets : Disposable
             long start = Metrics.AssetIndexDurations.Start();
             AssetIndex before = Index;
             AssetIndex now = AssetIndex.Create(
-                [.. before.Directories.Select(directory => directory.Refresh(_files, touched))],
+                [.. before.Directories.Select(directory => directory.Refresh(_files, _json, touched))],
                 Folders.Resources
             );
             Metrics.AssetIndexDurations.RecordSince(start);

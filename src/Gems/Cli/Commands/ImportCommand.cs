@@ -29,6 +29,7 @@ internal static class ImportCommand
         App app,
         Project project,
         IFileSystem files,
+        JsonDialect json,
         Assets assets,
         ITerminal terminal,
         IProgress<LoadProgress> progress
@@ -70,6 +71,7 @@ internal static class ImportCommand
                     app,
                     project,
                     files,
+                    json,
                     assets,
                     terminal,
                     progress,
@@ -87,6 +89,7 @@ internal static class ImportCommand
         App app,
         Project project,
         IFileSystem files,
+        JsonDialect json,
         Assets assets,
         ITerminal terminal,
         IProgress<LoadProgress> progress,
@@ -99,7 +102,7 @@ internal static class ImportCommand
         // The import settings that --meta names, and nothing to set when it names none.
         Result<JsonObject> settings = meta is null
             ? Result.Success(new JsonObject())
-            : Json.Read<JsonObject>(Encoding.UTF8.GetBytes(meta));
+            : json.Read<JsonObject>(Encoding.UTF8.GetBytes(meta));
         if (!settings.Ok)
         {
             Log.Error($"{file} was not imported: --meta is no JSON object: {settings.Error}");
@@ -141,7 +144,7 @@ internal static class ImportCommand
         if (!loaded.Ok)
             Log.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
 
-        CommandLookups.PrintAsset(terminal, made.Value);
+        CommandLookups.PrintAsset(terminal, json, made.Value);
     }
 
     // Copies the file in as an asset of its own and writes its .meta. A copy that gets no .meta is deleted again,

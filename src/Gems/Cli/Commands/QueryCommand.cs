@@ -68,12 +68,13 @@ internal static class QueryCommand
             // A setting's key or a member of its value first, as set finds a setting before an entity.
             if (SettingPaths.Find(settings, what) is { } found)
             {
-                Result<JsonNode?> value = SettingPaths.Read(found.Property, found.Members);
+                Result<JsonNode?> value = SettingPaths.Read(json, found.Property, found.Members);
                 if (value.Ok)
                 {
                     CommandLookups.Print(
                         terminal,
                         files,
+                        json,
                         file,
                         new JsonObject { ["path"] = what, ["value"] = value.Value },
                         "The value is in"
@@ -86,10 +87,10 @@ internal static class QueryCommand
             }
 
             // Else each setting of a category.
-            JsonObject rows = SettingsQuery.Describe(settings, what);
+            JsonObject rows = SettingsQuery.Describe(settings, json, what);
             if (rows["settings"] is JsonArray { Count: > 0 })
             {
-                CommandLookups.Print(terminal, files, file, rows, "The settings are in");
+                CommandLookups.Print(terminal, files, json, file, rows, "The settings are in");
 
                 return;
             }
@@ -104,7 +105,7 @@ internal static class QueryCommand
             }
 
             JsonObject values = new() { ["path"] = what, ["values"] = read.Value };
-            CommandLookups.Print(terminal, files, file, values, "The values are in");
+            CommandLookups.Print(terminal, files, json, file, values, "The values are in");
         }
     }
 }

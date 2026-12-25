@@ -24,6 +24,7 @@ internal static class AssetCommand
     public static Command Create(
         App app,
         IFileSystem files,
+        JsonDialect json,
         Assets assets,
         Threads threads,
         ITerminal terminal,
@@ -44,7 +45,7 @@ internal static class AssetCommand
         };
         command.SetAction(
             (parsed, cancel) =>
-                CreateAssetAsync(app, files, assets, threads, terminal, progress, parsed.GetRequiredValue(file))
+                CreateAssetAsync(app, files, json, assets, threads, terminal, progress, parsed.GetRequiredValue(file))
         );
 
         return command;
@@ -53,6 +54,7 @@ internal static class AssetCommand
     private static async Task CreateAssetAsync(
         App app,
         IFileSystem files,
+        JsonDialect json,
         Assets assets,
         Threads threads,
         ITerminal terminal,
@@ -95,7 +97,7 @@ internal static class AssetCommand
 
         Result<IndexedFile> made = assets.CreateSidecar(file, []);
         if (made.Ok)
-            CommandLookups.PrintAsset(terminal, made.Value);
+            CommandLookups.PrintAsset(terminal, json, made.Value);
         else
             Log.Error($"{file} was written, and it is no asset: {made.Error}");
     }

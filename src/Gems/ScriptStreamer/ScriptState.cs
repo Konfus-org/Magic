@@ -111,7 +111,7 @@ internal sealed class ScriptState(JsonDialect json)
             return found;
 
         Dictionary<string, Member> members = [with(StringComparer.OrdinalIgnoreCase)];
-        Result<JsonTypeInfo> contract = Json.FindContract(type);
+        Result<JsonTypeInfo> contract = json.FindContract(type);
         foreach (JsonPropertyInfo member in contract.Ok ? contract.Value.Properties : [])
         {
             string name = JsonNamingPolicy.CamelCase.ConvertName(member.Name);

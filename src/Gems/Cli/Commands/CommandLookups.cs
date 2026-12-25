@@ -18,14 +18,21 @@ namespace Magic.CommandLine.Commands;
 internal static class CommandLookups
 {
     /// <summary>
-    /// Writes <paramref name="json"/> to <paramref name="file"/>, or to standard output when no file is named.
+    /// Writes <paramref name="answer"/> to <paramref name="file"/>, or to standard output when no file is named.
     /// </summary>
     /// <remarks>
     /// A file gets the JSON indented, for a person to read, and <paramref name="what"/> says in the log what is in it.
     /// </remarks>
-    public static void Print(ITerminal terminal, IFileSystem files, string? file, JsonObject json, string what)
+    public static void Print(
+        ITerminal terminal,
+        IFileSystem files,
+        JsonDialect json,
+        string? file,
+        JsonObject answer,
+        string what
+    )
     {
-        string text = json.ToJsonString(Json.Indented);
+        string text = answer.ToJsonString(json.Indented);
         if (file is null)
         {
             terminal.WriteResult(text);
@@ -43,8 +50,8 @@ internal static class CommandLookups
     /// <summary>
     /// Prints <paramref name="asset"/> to standard output, as each command that makes or imports one does.
     /// </summary>
-    public static void PrintAsset(ITerminal terminal, IndexedFile asset) =>
-        terminal.WriteResult(DescribeAsset(asset).ToJsonString(Json.Options));
+    public static void PrintAsset(ITerminal terminal, JsonDialect json, IndexedFile asset) =>
+        terminal.WriteResult(DescribeAsset(asset).ToJsonString(json.Options));
 
     /// <summary>
     /// The id, the path and the type of <paramref name="asset"/>, as each command that names an asset prints them.

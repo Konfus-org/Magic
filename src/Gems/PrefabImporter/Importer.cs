@@ -36,7 +36,7 @@ internal sealed class Importer(Assets assets, JsonDialect json) : IAssetImporter
         CancellationToken cancel
     )
     {
-        Result<PrefabFile> read = Json.Read<PrefabFile>(file.Bytes.Span);
+        Result<PrefabFile> read = json.Read<PrefabFile>(file.Bytes.Span);
         if (!read.Ok)
             return Result.Failure(read.Error);
 

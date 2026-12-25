@@ -37,7 +37,7 @@ internal static class EntityPaths
         string[] members = path.Split('.')[2..];
         foreach ((Entity entity, IComponent component) in found.Value)
         {
-            Result<(object Value, Type Type)> value = ReadMembers(component, component.GetType(), members);
+            Result<(object Value, Type Type)> value = ReadMembers(json, component, component.GetType(), members);
             if (!value.Ok)
                 return Result.Failure(value.Error);
 
@@ -98,18 +98,23 @@ internal static class EntityPaths
     /// <remarks>
     /// <paramref name="type"/> is the type whose members the owner shows: its own, or an interface of it.
     /// </remarks>
-    public static Result<(object Value, Type Type)> ReadMembers(object owner, Type type, ReadOnlySpan<string> members)
+    public static Result<(object Value, Type Type)> ReadMembers(
+        JsonDialect json,
+        object owner,
+        Type type,
+        ReadOnlySpan<string> members
+    )
     {
         if (members.IsEmpty)
             return Result.Success((owner, type));
 
-        if (FindMember(type, members[0]) is not { } member)
+        if (FindMember(json, type, members[0]) is not { } member)
             return Result.Failure($"{type.Name} has no {members[0]}.");
 
         if (member.Get?.Invoke(owner) is not { } value)
             return Result.Failure($"{type.Name}.{member.Name} is null.");
 
-        return ReadMembers(value, value.GetType(), members[1..]);
+        return ReadMembers(json, value, value.GetType(), members[1..]);
     }
 
     /// <summary>
@@ -130,14 +135,14 @@ internal static class EntityPaths
     {
         // The entries of a dictionary of values by text keys: a path names them by their keys.
         if (
-            Json.FindContract(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } entries }
+            json.FindContract(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } entries }
             && entries.KeyType == typeof(string)
         )
         {
             return WriteEntry(json, owner, entries, members, values);
         }
 
-        if (FindMember(type, members[0]) is not { } member)
+        if (FindMember(json, type, members[0]) is not { } member)
             return Result.Failure($"{type.Name} has no {members[0]}.");
 
         // A setter that is not public is the code's own, which the CLI must not reach.
@@ -197,9 +202,9 @@ internal static class EntityPaths
 
     // The member of the JSON contract of type that name names and that can be read: a public field, or a property
     // with a public getter.
-    private static JsonPropertyInfo? FindMember(Type type, string name)
+    private static JsonPropertyInfo? FindMember(JsonDialect json, Type type, string name)
     {
-        if (Json.FindContract(type) is not { Ok: true, Value.Kind: JsonTypeInfoKind.Object } contract)
+        if (json.FindContract(type) is not { Ok: true, Value.Kind: JsonTypeInfoKind.Object } contract)
             return null;
 
         JsonPropertyInfo[] members = [.. contract.Value.Properties.Where(static member => member.Get is not null)];

@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Text.Json;
+using Magic.Files;
 using Magic.Media.Pipeline;
 using Magic.Testing;
 using Magic.Utils;
@@ -224,7 +225,13 @@ public sealed class AssetIndexTests
         MemoryFileSystem files = new();
         files.Write("First.note.meta", sidecar);
 
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(
+            files,
+            JsonDialect.CreateCore(),
+            "First.note.meta",
+            "Tests/First.note",
+            "First.note"
+        );
 
         Assert.False(read.Ok);
     }
@@ -235,7 +242,13 @@ public sealed class AssetIndexTests
         MemoryFileSystem files = new();
         files.Write("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
 
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(
+            files,
+            JsonDialect.CreateCore(),
+            "First.note.meta",
+            "Tests/First.note",
+            "First.note"
+        );
 
         Assert.Equal(2, read.Value?.Settings.GetProperty("size").GetInt32());
     }
@@ -246,7 +259,13 @@ public sealed class AssetIndexTests
         MemoryFileSystem files = new();
         files.Write("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
 
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(
+            files,
+            JsonDialect.CreateCore(),
+            "First.note.meta",
+            "Tests/First.note",
+            "First.note"
+        );
 
         Assert.Equal(1, read.Value?.Settings.GetPropertyCount());
     }
@@ -257,7 +276,13 @@ public sealed class AssetIndexTests
         MemoryFileSystem files = new();
         files.Write("First.note.meta", """{ "id": 4, "type": "Note", "tags": ["long", "old"] }""");
 
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(
+            files,
+            JsonDialect.CreateCore(),
+            "First.note.meta",
+            "Tests/First.note",
+            "First.note"
+        );
 
         Assert.Equal(["long", "old"], read.Value?.Tags);
     }
@@ -379,6 +404,10 @@ public sealed class AssetIndexTests
     }
 
     // The index of what directories hold now.
-    private static AssetIndex CreateIndex(MemoryFileSystem files, params AssetDirectory[] directories) =>
-        AssetIndex.Create([.. directories.Select(directory => directory.Read(files))], BuiltIn);
+    private static AssetIndex CreateIndex(MemoryFileSystem files, params AssetDirectory[] directories)
+    {
+        JsonDialect json = JsonDialect.CreateCore();
+
+        return AssetIndex.Create([.. directories.Select(directory => directory.Read(files, json))], BuiltIn);
+    }
 }
