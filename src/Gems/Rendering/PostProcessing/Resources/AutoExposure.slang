@@ -34,7 +34,7 @@ static const float3 RGB_TO_LUM = float3(0.2125, 0.7154, 0.0721);
 // The weight of each pixel: what Bevy's metering_weight gives for its default white mask, u32(1.0 * 16.0).
 static const uint METERING_WEIGHT = 16u;
 
-// The twin of AutoExposureConstants in Constants.cs: Bevy's AutoExposure and CompensationCurve uniforms,
+// The twin of AutoExposureConstants in AutoExposureConstants.cs: Bevy's AutoExposure and CompensationCurve uniforms,
 // and the resources of the two passes.
 public struct AutoExposureConstants
 {

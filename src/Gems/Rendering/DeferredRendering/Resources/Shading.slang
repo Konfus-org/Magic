@@ -18,7 +18,7 @@ import Magic.Shading.Mesh;
 import DeferredRendering.PbrFunctions;
 import DeferredRendering.SpecularAntiAliasing;
 
-// The twin of ShadingConstants in Constants.cs: what each pass of the shading of a view reads, at the heap id
+// The twin of ShadingConstants in ShadingConstants.cs: what each pass of the shading of a view reads, at the heap id
 // of the pass header's x. It starts with Core's DrawConstants, which the vertex stage reads.
 public struct ShadingConstants
 {

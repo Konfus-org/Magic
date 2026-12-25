@@ -118,7 +118,7 @@ public struct GpuFrustum
     public float4 planes[6];
 }
 
-// The twin of CullConstants in Constants.cs, at the heap id of the pass header's x. The header's y is the depth
+// The twin of CullConstants in CullConstants.cs, at the heap id of the pass header's x. The header's y is the depth
 // pyramid that the pass tests against.
 public struct CullConstants
 {

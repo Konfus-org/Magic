@@ -37,7 +37,7 @@ public uint get_mask_level_offset(uint level)
     return offset;
 }
 
-// The twin of ReceiverMaskConstants in Constants.cs, at the heap id of the pass header's x.
+// The twin of ReceiverMaskConstants in CullConstants.cs, at the heap id of the pass header's x.
 public struct ReceiverMaskConstants
 {
     // The camera's GpuView row and depth.

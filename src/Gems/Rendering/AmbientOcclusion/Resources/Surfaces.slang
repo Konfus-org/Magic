@@ -14,7 +14,7 @@ import DeferredRendering.GBuffer;
 import DeferredRendering.HalfSize;
 import DeferredRendering.Layers;
 
-// The twin of SurfaceOcclusionConstants in Constants.cs.
+// The twin of SurfaceOcclusionConstants in SurfaceOcclusionConstants.cs.
 public struct SurfaceOcclusionConstants
 {
     public ViewRef view;

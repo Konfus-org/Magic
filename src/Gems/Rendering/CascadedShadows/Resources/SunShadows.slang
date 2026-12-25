@@ -12,7 +12,7 @@ import DeferredRendering.Layers;
 import DeferredRendering.GBuffer;
 import CascadedShadows.Cascades;
 
-// The twin of SunShadowsConstants in Constants.cs.
+// The twin of SunShadowsConstants in SunShadowsConstants.cs.
 public struct SunShadowsConstants
 {
     public ViewRef view;

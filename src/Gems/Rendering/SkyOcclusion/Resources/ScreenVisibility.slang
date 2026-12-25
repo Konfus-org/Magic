@@ -14,7 +14,7 @@ import DeferredRendering.Layers;
 import Magic.World.World;
 import DeferredRendering.GBuffer;
 
-// The twin of ScreenVisibilityConstants in Constants.cs.
+// The twin of ScreenVisibilityConstants in ScreenVisibilityConstants.cs.
 public struct ScreenVisibilityConstants
 {
     public ViewRef view;

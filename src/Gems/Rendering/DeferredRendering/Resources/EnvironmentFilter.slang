@@ -32,7 +32,7 @@ import DeferredRendering.PbrLighting;
 import DeferredRendering.EnvironmentLight;
 import DeferredRendering.CubeFaces;
 
-// The twin of FilteringConstants in Constants.cs.
+// The twin of FilteringConstants in ShadingConstants.cs.
 struct FilteringConstants
 {
     uint sample_count;

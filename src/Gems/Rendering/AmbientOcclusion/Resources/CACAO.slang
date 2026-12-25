@@ -42,7 +42,7 @@ import Magic.Core.Pass;
 import Magic.View.View;
 import DeferredRendering.GBuffer;
 
-// The twin of CacaoConstants in Constants.cs, which Renderer.cs fills as ffxCacaoUpdateConstants does.
+// The twin of CacaoConstants in CacaoConstants.cs, which Renderer.cs fills as ffxCacaoUpdateConstants does.
 public struct CacaoConstants
 {
     // Multiply and add values for clip to view depth conversion.

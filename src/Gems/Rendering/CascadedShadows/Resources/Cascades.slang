@@ -37,7 +37,7 @@ public struct CascadesRef
     public uint id;
 }
 
-// The twin of CascadeConstants in Constants.cs: what the pass of the sun's shadow reads of the cascades.
+// The twin of CascadeConstants in CascadeConstants.cs: what the pass of the sun's shadow reads of the cascades.
 public struct CascadeConstants
 {
     // The depth of each cascade of the directional light.

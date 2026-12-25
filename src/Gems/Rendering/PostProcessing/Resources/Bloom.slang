@@ -36,7 +36,7 @@ import Magic.Core.Heap;
 import Magic.Core.Math;
 import Magic.Core.Pass;
 
-// The twin of BloomConstants in Constants.cs: Bevy's BloomUniforms, and the textures.
+// The twin of BloomConstants in BloomConstants.cs: Bevy's BloomUniforms, and the textures.
 public struct BloomConstants
 {
     // The picture that the first downsample reads.

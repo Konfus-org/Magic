@@ -21,7 +21,7 @@ import Magic.Core.Heap;
 import Magic.Core.Pass;
 import PostProcessing.Bloom;
 
-// The twin of TonemappingConstants in Constants.cs.
+// The twin of TonemappingConstants in TonemappingConstants.cs.
 public struct TonemappingConstants
 {
     // The HDR picture, with the camera's exposure.

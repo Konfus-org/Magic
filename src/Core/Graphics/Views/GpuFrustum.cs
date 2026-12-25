@@ -8,7 +8,8 @@ namespace Magic.Graphics.Views;
 /// <c>DeferredRendering/Culling/Cull.slang</c>.
 /// </summary>
 /// <remarks>
-/// A shader reads them as six <c>float4</c> in this order. Source of the methods named for Bevy: <c>Frustum</c> and <c>HalfSpace</c>, Bevy v0.20.1
+/// A shader reads them as six <c>float4</c> in this order. Source of the methods named for Bevy: <c>Frustum</c> and
+/// <c>HalfSpace</c>, Bevy v0.20.1
 /// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_camera/src/primitives.rs).
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
