@@ -270,7 +270,7 @@ public sealed class WorldTests
         Task<Result> open = world.OpenAsync(new AssetHandle<Domain>(Scene.YardId), null, CancellationToken.None);
 
         Task flush = world.FlushAsync(CancellationToken.None);
-        arrival.Flush = flush;
+        arrival.Follow(flush);
         run.UpdateUntil(() => open.IsCompleted && flush.IsCompleted);
 
         Assert.Equal([false], arrival.WasFlushDone);
@@ -423,19 +423,25 @@ public sealed class WorldTests
         public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => Result.Success(_saves[bytes[0]]);
     }
 
-    // Keeps whether the flush had ended each time that a domain arrived. A domain that arrives before the test gave
-    // the flush counts as ended, so that the test fails.
+    // Keeps whether the flush had ended each time that a domain arrived.
     private sealed class Arrival : IHookIntoDomainLoading
     {
-        public Task? Flush { get; set; }
+        // The open waits for the flush to start. Without it, the open can end before OpenAsync returns its task.
+        private readonly TaskCompletionSource<Task> _flush = new();
 
         public List<bool> WasFlushDone { get; } = [];
 
-        public Task OnDomainArrivedAsync(CancellationToken cancel)
-        {
-            WasFlushDone.Add(Flush is null || Flush.IsCompleted);
+        public void Follow(Task flush) => _flush.SetResult(flush);
 
-            return Task.CompletedTask;
+        public Task OnDomainLoadingAsync(
+            ImmutableArray<ImmutableArray<IComponent>> entities,
+            CancellationToken cancel
+        ) => _flush.Task.WaitAsync(cancel);
+
+        public async Task OnDomainArrivedAsync(CancellationToken cancel)
+        {
+            Task flush = await _flush.Task.ConfigureAwait(false);
+            WasFlushDone.Add(flush.IsCompleted);
         }
     }
 
