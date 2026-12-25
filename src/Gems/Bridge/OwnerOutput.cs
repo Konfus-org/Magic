@@ -65,8 +65,8 @@ internal sealed class OwnerOutput : Disposable
             Flush(_exitLimit);
     }
 
-    public void Send<T>(T message, JsonTypeInfo<T> contract) =>
-        _outgoing.Writer.TryWrite(new Outgoing.Message(JsonSerializer.SerializeToUtf8Bytes(message, contract)));
+    public void Send<T>(T message, JsonTypeInfo<T> jsonType) =>
+        _outgoing.Writer.TryWrite(new Outgoing.Message(JsonSerializer.SerializeToUtf8Bytes(message, jsonType)));
 
     /// <summary>
     /// Makes the owner ready after the messages sent before, and sends it the lines that waited.
@@ -171,7 +171,7 @@ internal sealed class OwnerOutput : Disposable
             WriteLine(
                 JsonSerializer.SerializeToUtf8Bytes(
                     new Notification<LogParams>("log", new LogParams(level, line.Message)),
-                    Contracts.Default.NotificationLogParams
+                    JsonTypes.Default.NotificationLogParams
                 )
             );
         }

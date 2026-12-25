@@ -17,7 +17,7 @@ namespace Magic.DebugTools;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.DebugToolsSettings, "Debug.Tools")
+        gem.Settings(JsonTypes.Default.DebugToolsSettings, "Debug.Tools")
             .Provides(static services => new DebugLines(
                 services.Get<DebugToolsSettings>(),
                 services.Get<IDebugUI>(),

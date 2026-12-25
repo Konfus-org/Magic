@@ -64,7 +64,7 @@ internal sealed record LogParams(string Level, string Message);
 internal sealed record Done;
 
 /// <summary>
-/// The JSON contracts of the messages, which .NET generates, in the names of the protocol.
+/// The messages as JSON, in the names of the protocol, with the code that .NET generates for them.
 /// </summary>
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -77,4 +77,4 @@ internal sealed record Done;
 [JsonSerializable(typeof(Reply<Done>))]
 [JsonSerializable(typeof(Failure))]
 [JsonSerializable(typeof(Notification<LogParams>))]
-internal sealed partial class Contracts : JsonSerializerContext;
+internal sealed partial class JsonTypes : JsonSerializerContext;

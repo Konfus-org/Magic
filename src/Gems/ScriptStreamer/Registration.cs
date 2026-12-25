@@ -17,7 +17,7 @@ namespace Magic.ScriptStreamer;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.PacingSettings, "Scripts.Pacing")
+        gem.Settings(JsonTypes.Default.PacingSettings, "Scripts.Pacing")
             .Provides(static services => new Streamer(
                 services.Get<World>(),
                 services.Get<Assets>(),

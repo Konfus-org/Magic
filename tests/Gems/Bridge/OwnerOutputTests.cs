@@ -120,7 +120,7 @@ public sealed class OwnerOutputTests
         new(DateTime.UnixEpoch, level, message, 1, "Test.cs", 1, "Test", false, null);
 
     private static void SendAnswer(OwnerOutput output) =>
-        output.Send(new Reply<Done>(null, new Done()), Contracts.Default.ReplyDone);
+        output.Send(new Reply<Done>(null, new Done()), JsonTypes.Default.ReplyDone);
 
     // The text of each log line and "answer" for each reply, in the order that they were written.
     private static ImmutableArray<string> ReadMessages(MemoryStream stream) =>

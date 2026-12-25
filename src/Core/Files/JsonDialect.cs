@@ -89,10 +89,10 @@ public sealed class JsonDialect
         _members = new JsonSerializerOptions(Options) { PropertyNamingPolicy = null };
         _members.MakeReadOnly();
 
-        void RecordHandles(JsonTypeInfo contract)
+        void RecordHandles(JsonTypeInfo jsonType)
         {
-            if (contract.Type.IsAssignableTo(typeof(IAssetHandle)))
-                contract.OnDeserialized = handle => handles.Add(((IAssetHandle)handle).Id);
+            if (jsonType.Type.IsAssignableTo(typeof(IAssetHandle)))
+                jsonType.OnDeserialized = handle => handles.Add(((IAssetHandle)handle).Id);
         }
     }
 
@@ -176,13 +176,13 @@ public sealed class JsonDialect
     }
 
     /// <summary>
-    /// The contract of <paramref name="type"/> with each member by its name in C#, for code that reads and writes the
+    /// The JSON type of <paramref name="type"/> with each member by its name in C#, for code that reads and writes the
     /// members of a value by name, such as the settings store, the CLI and a script's save.
     /// </summary>
     /// <remarks>
     /// It fails for a type of no context.
     /// </remarks>
-    public Result<JsonTypeInfo> FindContract(Type type)
+    public Result<JsonTypeInfo> FindJsonType(Type type)
     {
         try
         {
@@ -205,14 +205,14 @@ public sealed class JsonDialect
     internal static JsonDialect CreateCore() => new(Registration.Core.Given.Contexts, new HandleRecords());
 
     // The generator lists the properties of a type from a compiled library by name, not in the order that the type
-    // declares them, so a size has its height first. The CLI reads and writes the parts of a value in contract
-    // order, as "2560 1440" for a width and a height.
-    private static void OrderAsDeclared(JsonTypeInfo contract)
+    // declares them, so a size has its height first. The CLI reads and writes the parts of a value in the
+    // order of its JSON type, as "2560 1440" for a width and a height.
+    private static void OrderAsDeclared(JsonTypeInfo jsonType)
     {
-        if (contract.Type != typeof(Size) && contract.Type != typeof(SizeF))
+        if (jsonType.Type != typeof(Size) && jsonType.Type != typeof(SizeF))
             return;
 
-        foreach (JsonPropertyInfo member in contract.Properties)
+        foreach (JsonPropertyInfo member in jsonType.Properties)
         {
             if (string.Equals(member.Name, nameof(Size.Width), StringComparison.OrdinalIgnoreCase))
                 member.Order = -1;
@@ -259,11 +259,11 @@ public sealed class JsonDialect
         if (Equals(held, other))
             return true;
 
-        JsonTypeInfo contract = Options.GetTypeInfo(type);
+        JsonTypeInfo jsonType = Options.GetTypeInfo(type);
 
         return JsonNode.DeepEquals(
-            JsonSerializer.SerializeToNode(held, contract),
-            JsonSerializer.SerializeToNode(other, contract)
+            JsonSerializer.SerializeToNode(held, jsonType),
+            JsonSerializer.SerializeToNode(other, jsonType)
         );
     }
 }

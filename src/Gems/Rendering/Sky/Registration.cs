@@ -10,7 +10,7 @@ public static class Registration
 {
     public static void Register(GemDescription gem) =>
         gem.Provides(static services => new SkyState(services.Get<IEcs>()))
-            .Settings(static services => services.Get<SkyState>(), Contracts.Default.SkyState, "Sky")
+            .Settings(static services => services.Get<SkyState>(), JsonTypes.Default.SkyState, "Sky")
             .Provides(static services => new Renderer(services.Get<Assets>()))
             .Render<Renderer, GpuWorld, EnvironmentLight>(static part => part.RenderSkyLight)
             .Render<Renderer, SkyDrawInputs>(

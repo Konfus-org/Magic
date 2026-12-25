@@ -243,8 +243,8 @@ public sealed class GemDescription
     /// assembly, for a gem whose files hold types that no other call names.
     /// </summary>
     /// <remarks>
-    /// A call that takes a contract, such as <see cref="Settings{TSettings}(JsonTypeInfo{TSettings}, string)"/>, adds
-    /// the context of that contract itself.
+    /// A call that takes a JSON type, such as <see cref="Settings{TSettings}(JsonTypeInfo{TSettings}, string)"/>, adds
+    /// the context of that type itself.
     /// </remarks>
     public GemDescription Json(JsonSerializerContext context)
     {
@@ -257,34 +257,34 @@ public sealed class GemDescription
     /// Provides the gem's settings of type <typeparamref name="TSettings"/>, which the store makes with their defaults
     /// and the overrides, and which the CLI and <c>--configure</c> reach by their keys.
     /// </summary>
-    /// <param name="contract">The type's property of the gem's JSON context, as
-    /// <c>Contracts.Default.GemSettings</c>.</param>
+    /// <param name="jsonType">The type's property of the gem's JSON context, as
+    /// <c>JsonTypes.Default.GemSettings</c>.</param>
     /// <param name="category">
     /// What comes before the name of each property in its key, as <c>Rendering.Shadows</c> in
     /// <c>Rendering.Shadows.MapSize</c>.
     /// </param>
-    public GemDescription Settings<TSettings>(JsonTypeInfo<TSettings> contract, string category)
-        where TSettings : class, new() => Settings(contract, category, static _ => new TSettings());
+    public GemDescription Settings<TSettings>(JsonTypeInfo<TSettings> jsonType, string category)
+        where TSettings : class, new() => Settings(jsonType, category, static _ => new TSettings());
 
     /// <summary>
     /// Provides the gem's settings of type <typeparamref name="TSettings"/>, whose setters log a value that they
     /// refuse.
     /// </summary>
-    /// <param name="contract">The type's property of the gem's JSON context.</param>
+    /// <param name="jsonType">The type's property of the gem's JSON context.</param>
     /// <param name="category">What comes before the name of each property in its key.</param>
     /// <param name="create">
     /// Makes the settings with their defaults. The store also calls it for the defaults that it compares with.
     /// </param>
     public GemDescription Settings<TSettings>(
-        JsonTypeInfo<TSettings> contract,
+        JsonTypeInfo<TSettings> jsonType,
         string category,
         Func<Log, TSettings> create
     )
         where TSettings : class
     {
-        AddContext(contract);
+        AddContext(jsonType);
         StoredSettings.Add(
-            new StoredSettings(typeof(TSettings), (store, json) => store.Register(json, contract, category, create))
+            new StoredSettings(typeof(TSettings), (store, json) => store.Register(json, jsonType, category, create))
         );
 
         return this;
@@ -298,19 +298,19 @@ public sealed class GemDescription
     /// Its values are not saved.
     /// </remarks>
     /// <param name="part">Gives the part.</param>
-    /// <param name="contract">The JSON contract of <typeparamref name="TSettings"/>, which lists its
+    /// <param name="jsonType">The JSON type of <typeparamref name="TSettings"/>, which lists its
     /// properties.</param>
     /// <param name="category">What comes before the name of each property in its key, as <c>Window</c>.</param>
     public GemDescription Settings<TSettings>(
         Func<Services, TSettings> part,
-        JsonTypeInfo<TSettings> contract,
+        JsonTypeInfo<TSettings> jsonType,
         string category
     )
         where TSettings : class
     {
-        AddContext(contract);
+        AddContext(jsonType);
         PartSettings.Add(
-            (services, store) => store.Register(services.Get<JsonDialect>(), part(services), contract, category)
+            (services, store) => store.Register(services.Get<JsonDialect>(), part(services), jsonType, category)
         );
 
         return this;
@@ -333,11 +333,11 @@ public sealed class GemDescription
     /// <summary>
     /// Declares the component struct <typeparamref name="T"/>, which files name by the name of the struct.
     /// </summary>
-    /// <param name="contract">The type's property of the gem's JSON context, as <c>Contracts.Default.Spin</c>.</param>
-    public GemDescription Component<T>(JsonTypeInfo<T> contract)
+    /// <param name="jsonType">The type's property of the gem's JSON context, as <c>JsonTypes.Default.Spin</c>.</param>
+    public GemDescription Component<T>(JsonTypeInfo<T> jsonType)
         where T : unmanaged, IComponent
     {
-        AddContext(contract);
+        AddContext(jsonType);
         Components.Add(ComponentDefinition.Create<T>());
 
         return this;
@@ -375,10 +375,10 @@ public sealed class GemDescription
     private void AddStep<TPart>(Func<TPart, RenderStep> make)
         where TPart : class => Steps.Add(services => make(services.Get<TPart>()));
 
-    // A generated contract knows the context that it is of.
-    private void AddContext(JsonTypeInfo contract)
+    // A generated JSON type knows the context that it is of.
+    private void AddContext(JsonTypeInfo jsonType)
     {
-        if (contract.OriginatingResolver is JsonSerializerContext context)
+        if (jsonType.OriginatingResolver is JsonSerializerContext context)
             Contexts.Add(context);
     }
 }

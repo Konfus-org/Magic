@@ -27,18 +27,18 @@ public static class ValueText
         if (words.IsEmpty)
             return Result.Failure($"it needs a {type.Name}.");
 
-        Result<JsonTypeInfo> contract = json.FindContract(type);
-        if (!contract.Ok)
-            return Result.Failure(contract.Error);
+        Result<JsonTypeInfo> jsonType = json.FindJsonType(type);
+        if (!jsonType.Ok)
+            return Result.Failure(jsonType.Error);
 
         // A list typed whole as JSON reads as one value; else each word is an element.
-        if (contract.Value.Kind == JsonTypeInfoKind.Enumerable && !(words.Length == 1 && IsJson(words[0])))
+        if (jsonType.Value.Kind == JsonTypeInfoKind.Enumerable && !(words.Length == 1 && IsJson(words[0])))
             return ParseOne(json, type, $"[{string.Join(',', words.ToArray().Select(ToJson))}]");
 
         if (words.Length == 1)
             return ParseOne(json, type, words[0]);
 
-        JsonPropertyInfo[] parts = GetParts(contract.Value);
+        JsonPropertyInfo[] parts = GetParts(jsonType.Value);
         if (parts.Length != words.Length)
         {
             return Result.Failure(
@@ -46,7 +46,7 @@ public static class ValueText
             );
         }
 
-        if (contract.Value.CreateObject?.Invoke() is not { } made)
+        if (jsonType.Value.CreateObject?.Invoke() is not { } made)
             return Result.Failure($"a {type.Name} cannot be made from its parts.");
 
         for (int i = 0; i < parts.Length; i++)
@@ -80,8 +80,8 @@ public static class ValueText
     /// </summary>
     public static string Format(JsonDialect json, object value)
     {
-        JsonPropertyInfo[] parts = json.FindContract(value.GetType()) is { Ok: true } contract
-            ? GetParts(contract.Value)
+        JsonPropertyInfo[] parts = json.FindJsonType(value.GetType()) is { Ok: true } jsonType
+            ? GetParts(jsonType.Value)
             : [];
         if (parts.Length < 2)
             return FormatOne(json, value);
@@ -134,13 +134,13 @@ public static class ValueText
         text is "true" or "false" or "null"
         || (text.Length > 0 && "-+.0123456789{[\"".Contains(text[0], StringComparison.Ordinal));
 
-    // The parts of a value, in the order that the CLI types them: the members of its contract that can be read
-    // and written, by their order in the contract.
-    private static JsonPropertyInfo[] GetParts(JsonTypeInfo contract) =>
-        contract.Kind == JsonTypeInfoKind.Object
+    // The parts of a value, in the order that the CLI types them: the members of its JSON type that can be read
+    // and written, by their order in that type.
+    private static JsonPropertyInfo[] GetParts(JsonTypeInfo jsonType) =>
+        jsonType.Kind == JsonTypeInfoKind.Object
             ?
             [
-                .. contract
+                .. jsonType
                     .Properties.Where(static member => member is { Get: not null, Set: not null })
                     .OrderBy(static member => member.Order),
             ]

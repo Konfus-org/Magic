@@ -11,7 +11,7 @@ namespace Magic.ProbeReflections;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.ProbeReflectionsSettings, "Rendering.Reflections")
+        gem.Settings(JsonTypes.Default.ProbeReflectionsSettings, "Rendering.Reflections")
             .Provides(static services => new Renderer(
                 services.Get<ProbeReflectionsSettings>(),
                 services.Get<Assets>(),

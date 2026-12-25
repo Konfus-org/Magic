@@ -13,5 +13,5 @@ namespace Samples.ProjectName;
 /// </remarks>
 public static class Registration
 {
-    public static void Register(GemDescription gem) => gem.Json(Contracts.Default).Script<Turn>();
+    public static void Register(GemDescription gem) => gem.Json(JsonTypes.Default).Script<Turn>();
 }
