@@ -5,16 +5,21 @@ using Magic.Graphics.Worlds;
 namespace Magic.DeferredRendering;
 
 /// <summary>
-/// Makes the rows of the world's point, spot and rect lights, as the shaders read them: a port of the light rows of
-/// Bevy's <c>crates/bevy_pbr/src/render/light.rs</c> (<c>prepare_lights</c>), Bevy v0.20.1, MIT or Apache-2.0
-/// (THIRD-PARTY-NOTICES.md).
+/// Makes the rows of the world's point, spot and rect lights, as the shaders read them: a port of Bevy's light rows.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The source is <c>prepare_lights</c> in <c>render/light.rs</c>
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_pbr/src/render/light.rs), Bevy v0.20.1, MIT or
+/// Apache-2.0 (THIRD-PARTY-NOTICES.md).
+/// </para>
+/// <para>
 /// Changes from the source: Magic's intensities are candela and lux, so no lumens are turned into candela; the shadow
 /// biases are Bevy's defaults for each kind of light; the view of a light's casters starts at
 /// <see cref="GpuLight.DefaultShadowMapNearZ"/>, 0.02 m, where Bevy's default is 0.1 m (its remarks give the reason);
 /// and a rect light faces the +Z of its entity. A rect light casts a shadow, which Bevy's does not: that part of its
 /// row is Magic's own.
+/// </para>
 /// </remarks>
 internal static class LightRows
 {

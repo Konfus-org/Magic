@@ -7,11 +7,12 @@ using Magic.Utils;
 namespace Magic.RenderDoc;
 
 /// <summary>
-/// The captures of the RenderDoc that started Magic: it asks RenderDoc for the next frames into <c>Captures/</c>
-/// beside Magic, and logs the path of each capture file that RenderDoc writes. Game thread.
+/// The captures of the RenderDoc that started Magic: it asks RenderDoc for the next frames into <c>Captures/</c> beside
+/// Magic, and logs the path of each capture file that RenderDoc writes.
 /// </summary>
 /// <remarks>
-/// RenderDoc starts and ends a capture at the presents of the window, so a run with no window captures nothing.
+/// RenderDoc starts and ends a capture at the presents of the window, so a run with no window captures nothing. Game
+/// thread.
 /// </remarks>
 internal sealed class Captures
 {
@@ -28,9 +29,11 @@ internal sealed class Captures
     }
 
     /// <summary>
-    /// Logs the path of each capture file that RenderDoc wrote since the last call. A file is written a few frames
-    /// after it was asked for, so this runs each frame.
+    /// Logs the path of each capture file that RenderDoc wrote since the last call.
     /// </summary>
+    /// <remarks>
+    /// A file is written a few frames after it was asked for, so this runs each frame.
+    /// </remarks>
     public void LogWritten()
     {
         if (_api is null)
@@ -38,7 +41,7 @@ internal sealed class Captures
 
         for (int count = _api.CaptureCount; _logged < count; _logged++)
         {
-            Result<string> captured = _api.GetCapture(_logged);
+            Result<string> captured = _api.TryGetCapture(_logged);
             if (captured.Ok)
                 Log.Info($"RenderDoc wrote the capture {captured.Value}");
             else
@@ -49,7 +52,7 @@ internal sealed class Captures
     /// <summary>
     /// <c>render-doc</c>, which runs <see cref="Capture"/>.
     /// </summary>
-    internal Command Create()
+    internal Command CreateCommand()
     {
         Option<int> frames = new("--frames")
         {

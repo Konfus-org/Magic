@@ -46,17 +46,17 @@ internal static unsafe partial class Slang
         return result >= 0 ? session : null;
     }
 
-    public static void Release(void* unknown) => ((delegate* unmanaged<void*, uint>)VTable(unknown)[2])(unknown);
+    public static void Release(void* unknown) => ((delegate* unmanaged<void*, uint>)GetVTable(unknown)[2])(unknown);
 
     public static int CreateSession(void* globalSession, SessionDesc* desc, void** outSession) =>
-        ((delegate* unmanaged<void*, SessionDesc*, void**, int>)VTable(globalSession)[3])(
+        ((delegate* unmanaged<void*, SessionDesc*, void**, int>)GetVTable(globalSession)[3])(
             globalSession,
             desc,
             outSession
         );
 
     public static int FindProfile(void* globalSession, byte* name) =>
-        ((delegate* unmanaged<void*, byte*, int>)VTable(globalSession)[4])(globalSession, name);
+        ((delegate* unmanaged<void*, byte*, int>)GetVTable(globalSession)[4])(globalSession, name);
 
     /// <summary>
     /// Loads the module, or null with <paramref name="outDiagnostics"/> saying why.
@@ -68,7 +68,7 @@ internal static unsafe partial class Slang
         byte* source,
         void** outDiagnostics
     ) =>
-        ((delegate* unmanaged<void*, byte*, byte*, byte*, void**, void*>)VTable(session)[20])(
+        ((delegate* unmanaged<void*, byte*, byte*, byte*, void**, void*>)GetVTable(session)[20])(
             session,
             moduleName,
             path,
@@ -83,7 +83,7 @@ internal static unsafe partial class Slang
         void** outComposite,
         void** outDiagnostics
     ) =>
-        ((delegate* unmanaged<void*, void**, long, void**, void**, int>)VTable(session)[6])(
+        ((delegate* unmanaged<void*, void**, long, void**, void**, int>)GetVTable(session)[6])(
             session,
             componentTypes,
             count,
@@ -92,10 +92,10 @@ internal static unsafe partial class Slang
         );
 
     public static int FindEntryPointByName(void* module, byte* name, void** outEntryPoint) =>
-        ((delegate* unmanaged<void*, byte*, void**, int>)VTable(module)[17])(module, name, outEntryPoint);
+        ((delegate* unmanaged<void*, byte*, void**, int>)GetVTable(module)[17])(module, name, outEntryPoint);
 
     public static void* GetLayout(void* componentType, long targetIndex, void** outDiagnostics) =>
-        ((delegate* unmanaged<void*, long, void**, void*>)VTable(componentType)[4])(
+        ((delegate* unmanaged<void*, long, void**, void*>)GetVTable(componentType)[4])(
             componentType,
             targetIndex,
             outDiagnostics
@@ -108,7 +108,7 @@ internal static unsafe partial class Slang
         void** outCode,
         void** outDiagnostics
     ) =>
-        ((delegate* unmanaged<void*, long, long, void**, void**, int>)VTable(componentType)[6])(
+        ((delegate* unmanaged<void*, long, long, void**, void**, int>)GetVTable(componentType)[6])(
             componentType,
             entryPointIndex,
             targetIndex,
@@ -123,7 +123,7 @@ internal static unsafe partial class Slang
         void** outSpecialized,
         void** outDiagnostics
     ) =>
-        ((delegate* unmanaged<void*, SpecializationArg*, long, void**, void**, int>)VTable(componentType)[9])(
+        ((delegate* unmanaged<void*, SpecializationArg*, long, void**, void**, int>)GetVTable(componentType)[9])(
             componentType,
             args,
             count,
@@ -132,15 +132,15 @@ internal static unsafe partial class Slang
         );
 
     public static int Link(void* componentType, void** outLinked, void** outDiagnostics) =>
-        ((delegate* unmanaged<void*, void**, void**, int>)VTable(componentType)[10])(
+        ((delegate* unmanaged<void*, void**, void**, int>)GetVTable(componentType)[10])(
             componentType,
             outLinked,
             outDiagnostics
         );
 
-    public static void* GetBlobPointer(void* blob) => ((delegate* unmanaged<void*, void*>)VTable(blob)[3])(blob);
+    public static void* GetBlobPointer(void* blob) => ((delegate* unmanaged<void*, void*>)GetVTable(blob)[3])(blob);
 
-    public static nuint GetBlobSize(void* blob) => ((delegate* unmanaged<void*, nuint>)VTable(blob)[4])(blob);
+    public static nuint GetBlobSize(void* blob) => ((delegate* unmanaged<void*, nuint>)GetVTable(blob)[4])(blob);
 
     /// <summary>
     /// Takes the diagnostics' text, releases the blob and clears the pointer for the next call; empty when there are
@@ -238,7 +238,7 @@ internal static unsafe partial class Slang
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial int slang_createGlobalSession(long apiVersion, void** outGlobalSession);
 
-    private static void** VTable(void* unknown) => *(void***)unknown;
+    private static void** GetVTable(void* unknown) => *(void***)unknown;
 
     /// <summary>
     /// slang::SessionDesc, laid out as the C++ compiler lays it out on a 64-bit platform.

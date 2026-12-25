@@ -13,11 +13,11 @@ namespace Magic.DeferredRendering;
 /// <summary>
 /// Draws the depth of one list of casters that the culling kept into a depth target, as a shadow map needs: each batch
 /// that casts shadows with its material's depth, then the proxies of the casters, as their shaders cut them out
-/// (<see cref="DrawLists.Proxies"/>). A target with no caster is cleared with no draw.
+/// (<see cref="DrawLists.Proxies"/>).
 /// </summary>
 /// <remarks>
-/// Its passes are in <see cref="CullStage.LightViews"/>. Call <see cref="FindFailedShaders"/> one time in a step
-/// before its draws. Render thread.
+/// A target with no caster is cleared with no draw. Its passes are in <see cref="CullStage.LightViews"/>. Call
+/// <see cref="FindFailedShaders"/> one time in a step before its draws. Render thread.
 /// </remarks>
 public sealed class CasterDepth(Assets assets)
 {

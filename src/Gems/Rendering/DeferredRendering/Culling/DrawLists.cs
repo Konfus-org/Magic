@@ -5,13 +5,13 @@ using Magic.Graphics.Worlds;
 namespace Magic.DeferredRendering.Culling;
 
 /// <summary>
-/// The draws that the culling kept, which the gem makes for each view. A list holds the indirect arguments
-/// of each batch at its first draw, and a count for each batch.
+/// The draws that the culling kept, which the gem makes for each view.
 /// </summary>
 /// <remarks>
-/// List 0 holds the draws that the early culling kept, list 1 those that the late culling kept, then one list for each
-/// of <see cref="CasterViews"/> and one for each of <see cref="AuxiliaryViews"/>. Each argument is five 32-bit
-/// integers, as <see cref="DrawPass.DrawIndexedIndirectCount"/> reads them, and draws with <see cref="Indices"/>.
+/// A list holds the indirect arguments of each batch at its first draw, and a count for each batch. List 0 holds the
+/// draws that the early culling kept, list 1 those that the late culling kept, then one list for each of
+/// <see cref="CasterViews"/> and one for each of <see cref="AuxiliaryViews"/>. Each argument is five 32-bit integers,
+/// as <see cref="DrawPass.DrawIndexedIndirectCount"/> reads them, and draws with <see cref="Indices"/>.
 /// </remarks>
 public readonly record struct DrawLists
 {
@@ -35,10 +35,12 @@ public readonly record struct DrawLists
 
     /// <summary>
     /// The slots of the lists: the index of the instance that each instance id of a draw draws, with the fade of the
-    /// draw in the high bits while the instance crosses a switch of its level of detail. A draw pass reads it as
-    /// <c>DrawConstants.InstanceSlots</c>, through <c>GetInstanceIndex</c> and <c>IsFadedOut</c> of
-    /// <c>Shading/Mesh.slang</c>.
+    /// draw in the high bits while the instance crosses a switch of its level of detail.
     /// </summary>
+    /// <remarks>
+    /// A draw pass reads it as <c>DrawConstants.InstanceSlots</c>, through <c>GetInstanceIndex</c> and
+    /// <c>IsFadedOut</c> of <c>Shading/Mesh.slang</c>.
+    /// </remarks>
     public required GpuBuffer Slots { get; init; }
 
     /// <summary>
@@ -61,8 +63,11 @@ public readonly record struct DrawLists
 
     /// <summary>
     /// One draw of a proxy quad for each batch of each list, by list and then batch: six vertices for each of the
-    /// batch's instances past their mesh's proxy distance. A proxy gem's shaders draw it, with no indices.
+    /// batch's instances past their mesh's proxy distance.
     /// </summary>
+    /// <remarks>
+    /// A proxy gem's shaders draw it, with no indices.
+    /// </remarks>
     public GpuBuffer ProxyArguments { get; init; }
 
     /// <summary>
@@ -72,8 +77,10 @@ public readonly record struct DrawLists
 
     /// <summary>
     /// The proxies of the meshes, whose quads <see cref="ProxyArguments"/> draw in place of the instances far away.
-    /// A pass that draws them uses their shaders. None when no gem makes proxies.
     /// </summary>
+    /// <remarks>
+    /// A pass that draws them uses their shaders. It is null when no gem makes proxies.
+    /// </remarks>
     public MeshProxies? Proxies { get; init; }
 
     /// <summary>

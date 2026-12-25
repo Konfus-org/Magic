@@ -213,10 +213,12 @@ internal sealed unsafe class VulkanDevice : Disposable
             new("magic.gems.vulkan_graphics.device.type", picked.KindName),
             new("magic.gems.vulkan_graphics.driver", picked.Driver),
         ];
-        string validating =
-            HasSyncValidation ? ", validating with sync validation"
-            : HasValidation ? ", validating"
-            : string.Empty;
+        string validating = (HasSyncValidation, HasValidation) switch
+        {
+            (true, _) => ", validating with sync validation",
+            (false, true) => ", validating",
+            (false, false) => string.Empty,
+        };
         Log.Info($"GPU: {Limits.DeviceName}, driver {picked.Driver}, {api}{validating}.");
     }
 
@@ -280,9 +282,11 @@ internal sealed unsafe class VulkanDevice : Disposable
     public bool HasFullScreenExclusive { get; }
 
     /// <summary>
-    /// Logs one error for the loss of the device, with what the driver knows of it. The device is lost one time, so
-    /// each call after the first does nothing.
+    /// Logs one error for the loss of the device, with what the driver knows of it.
     /// </summary>
+    /// <remarks>
+    /// The device is lost one time, so each call after the first does nothing.
+    /// </remarks>
     /// <param name="when">What the device did when the loss showed, to end the sentence "The GPU device was lost".
     /// </param>
     public void ReportLoss(string when)
@@ -481,6 +485,13 @@ internal sealed unsafe class VulkanDevice : Disposable
                 pSettings = &syncValidation,
                 pNext = hasDebugUtils ? &messenger : null,
             };
+            // The messenger in the chain catches what the instance's own creation reports.
+            void* next = null;
+            if (hasSyncValidation)
+                next = &settings;
+            else if (hasValidation && hasDebugUtils)
+                next = &messenger;
+
             VkInstanceCreateInfo createInfo = new()
             {
                 pApplicationInfo = &application,
@@ -489,11 +500,7 @@ internal sealed unsafe class VulkanDevice : Disposable
                 ppEnabledExtensionNames = extensionNames.Pointers,
                 enabledLayerCount = layerNames.Count,
                 ppEnabledLayerNames = layerNames.Pointers,
-                // The messenger in the chain catches what the instance's own creation reports.
-                pNext =
-                    hasSyncValidation ? &settings
-                    : hasValidation && hasDebugUtils ? &messenger
-                    : null,
+                pNext = next,
             };
             vkCreateInstance(&createInfo, out VkInstance instance).ThrowIfFailed("an instance");
 
@@ -847,9 +854,7 @@ internal sealed unsafe class VulkanDevice : Disposable
 
         public required string KindName { get; init; }
 
-        /// <summary>
-        /// The driver's name and version, as it gives them.
-        /// </summary>
+        // The driver's name and version, as it gives them.
         public required string Driver { get; init; }
 
         public required float TimestampPeriod { get; init; }

@@ -15,7 +15,9 @@ namespace Magic.DeferredRendering;
 /// and one full-screen pass that lights each surface that the prepass drew.
 /// </summary>
 /// <remarks>
-/// Render thread.
+/// The source is <c>deferred/deferred_lighting.wesl</c>
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_pbr/src/deferred/deferred_lighting.wesl), Bevy v0.20.1,
+/// MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md). Render thread.
 /// </remarks>
 internal sealed class Lighting(Assets assets)
 {

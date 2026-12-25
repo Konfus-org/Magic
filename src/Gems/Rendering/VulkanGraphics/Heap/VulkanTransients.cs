@@ -87,7 +87,7 @@ internal sealed class VulkanTransients(
     /// makes the texture again, and puts the old one in <paramref name="trash"/>. A frame that asks for one resource
     /// with two descriptions has two textures for one resource, so the second ask fails.
     /// </remarks>
-    public Result<GpuTexture> Get(in TextureDescription description, int frame, ulong serial, List<Trash> trash)
+    public Result<GpuTexture> TryGet(in TextureDescription description, int frame, ulong serial, List<Trash> trash)
     {
         if (_named.TryGetValue(description.Id.Id, out Transient? transient) && transient.Description != description)
         {
@@ -131,10 +131,12 @@ internal sealed class VulkanTransients(
 
     /// <summary>
     /// Places each transient texture of frame <paramref name="frame"/> in the block, from its lifetime in the passes of
-    /// <paramref name="commands"/> that <paramref name="recordings"/> record, and readies it for its first use. False
-    /// when the frame has none.
+    /// <paramref name="commands"/> that <paramref name="recordings"/> record, and readies it for its first use.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// It gives false when the frame has no transient texture.
+    /// </para>
     /// <para>
     /// The first use of each texture moves it from no access, as its contents do not carry. It waits for the last
     /// uses of the textures that held its memory earlier in the frame. The caller puts a barrier over all work before
@@ -173,7 +175,7 @@ internal sealed class VulkanTransients(
 
         foreach (Transient transient in _asked)
         {
-            if (hasBlock && Bind(transient, frame))
+            if (hasBlock && TryBind(transient, frame))
                 SetAliasWait(transient, frame);
             else
                 _missing.Add(transient.Ids[frame]);
@@ -219,18 +221,18 @@ internal sealed class VulkanTransients(
             allocator.FreeBlock(_block);
     }
 
-    private static bool IsOverlapping(Transient a, Transient b) =>
-        a.HeldFirst <= b.HeldLast && b.HeldFirst <= a.HeldLast;
+    private static bool IsOverlapping(Transient left, Transient right) =>
+        left.HeldFirst <= right.HeldLast && right.HeldFirst <= left.HeldLast;
 
-    private static int ComparePlacement(Transient a, Transient b)
+    private static int ComparePlacement(Transient left, Transient right)
     {
-        if (a.HeldLast - a.HeldFirst != b.HeldLast - b.HeldFirst)
-            return (b.HeldLast - b.HeldFirst).CompareTo(a.HeldLast - a.HeldFirst);
+        if (left.HeldLast - left.HeldFirst != right.HeldLast - right.HeldFirst)
+            return (right.HeldLast - right.HeldFirst).CompareTo(left.HeldLast - left.HeldFirst);
 
-        if (a.Requirements.size != b.Requirements.size)
-            return b.Requirements.size.CompareTo(a.Requirements.size);
+        if (left.Requirements.size != right.Requirements.size)
+            return right.Requirements.size.CompareTo(left.Requirements.size);
 
-        return a.Number.CompareTo(b.Number);
+        return left.Number.CompareTo(right.Number);
     }
 
     private static ulong AlignUp(ulong value, ulong alignment) => (value + alignment - 1) / alignment * alignment;
@@ -274,22 +276,7 @@ internal sealed class VulkanTransients(
                 if (!isClearOnly && recordings[first + i] != Recording.Recorded)
                     continue;
 
-                foreach (GpuUse use in passes[i].Uses.Span)
-                {
-                    if (isClearOnly && use.Access is not (GpuAccess.ColorTarget or GpuAccess.DepthTarget))
-                        continue;
-
-                    if (!use.IsTexture || !byId.TryGetValue(use.Id, out Transient? transient))
-                        continue;
-
-                    (VkPipelineStageFlags2 stages, VkAccessFlags2 access) = use.Access.ToStageAndAccess();
-                    if (batch > transient.Last)
-                        transient.LastUse = (VkPipelineStageFlags2.None, VkAccessFlags2.None);
-
-                    transient.LastUse = (transient.LastUse.Stages | stages, transient.LastUse.Access | access);
-                    transient.Last = batch;
-                    isGrown |= GrowHeld(transient, batch);
-                }
+                isGrown |= GrowLifetimes(passes[i], batch, isClearOnly, byId);
             }
         }
 
@@ -297,6 +284,31 @@ internal sealed class VulkanTransients(
         {
             if (transient.Last < 0)
                 isGrown |= GrowHeld(transient, 0);
+        }
+
+        return isGrown;
+    }
+
+    // Adds the uses of a pass of batch to the last use of each texture that it uses, and grows the held lifetime of each
+    // to hold the batch. A pass that is only cleared uses only its targets. True when a held lifetime grew.
+    private static bool GrowLifetimes(in GpuPass pass, int batch, bool isClearOnly, Dictionary<uint, Transient> byId)
+    {
+        bool isGrown = false;
+        foreach (GpuUse use in pass.Uses.Span)
+        {
+            if (isClearOnly && use.Access is not (GpuAccess.ColorTarget or GpuAccess.DepthTarget))
+                continue;
+
+            if (!use.IsTexture || !byId.TryGetValue(use.Id, out Transient? transient))
+                continue;
+
+            (VkPipelineStageFlags2 stages, VkAccessFlags2 access) = use.Access.ToStageAndAccess();
+            if (batch > transient.Last)
+                transient.LastUse = (VkPipelineStageFlags2.None, VkAccessFlags2.None);
+
+            transient.LastUse = (transient.LastUse.Stages | stages, transient.LastUse.Access | access);
+            transient.Last = batch;
+            isGrown |= GrowHeld(transient, batch);
         }
 
         return isGrown;
@@ -374,16 +386,21 @@ internal sealed class VulkanTransients(
         ReadOnlySpan<GpuPass> passes = commands.Passes.Span;
         for (int i = 0; i < passes.Length; i++)
         {
-            foreach (GpuUse use in passes[i].Uses.Span)
-            {
-                if (use.IsTexture && missing.Contains(use.Id))
-                {
-                    recordings[i] = Recording.LeftOut;
-
-                    break;
-                }
-            }
+            if (HasMissing(passes[i], missing))
+                recordings[i] = Recording.LeftOut;
         }
+    }
+
+    // Whether the pass uses a texture of missing.
+    private static bool HasMissing(in GpuPass pass, HashSet<uint> missing)
+    {
+        foreach (GpuUse use in pass.Uses.Span)
+        {
+            if (use.IsTexture && missing.Contains(use.Id))
+                return true;
+        }
+
+        return false;
     }
 
     // Whether the block holds bytes in a type of types.
@@ -522,7 +539,7 @@ internal sealed class VulkanTransients(
     // Places the frame's image of transient at its offset in the block, unless it is there already,
     // and moves it to no access. False when the texture has no memory this frame.
     // The old image is freed at once: only this frame used it, and its fence has signalled.
-    private bool Bind(Transient transient, int frame)
+    private bool TryBind(Transient transient, int frame)
     {
         ulong offset = transient.Offset;
         uint id = transient.Ids[frame];
@@ -594,40 +611,28 @@ internal sealed class VulkanTransients(
     {
         public TextureDescription Description { get; } = description;
 
-        /// <summary>
-        /// The order in which the transients were made.
-        /// </summary>
+        // The order in which the transients were made.
         public int Number { get; } = number;
 
         public uint[] Ids { get; } = new uint[VulkanFrames.InFlight];
 
-        /// <summary>
-        /// The offset in the block of each frame's image, or null when the image is not placed.
-        /// </summary>
+        // The offset in the block of each frame's image, or null when the image is not placed.
         public ulong?[] Places { get; } = new ulong?[VulkanFrames.InFlight];
 
         public VkMemoryRequirements Requirements { get; set; }
 
         public ulong Asked { get; set; }
 
-        /// <summary>
-        /// The last batch of the frame being placed that uses the texture; -1 when none does.
-        /// </summary>
+        // The last batch of the frame being placed that uses the texture; -1 when none does.
         public int Last { get; set; }
 
-        /// <summary>
-        /// The texture's offset in the block, from the last placement.
-        /// </summary>
+        // The texture's offset in the block, from the last placement.
         public ulong Offset { get; set; }
 
-        /// <summary>
-        /// The first batch of the union of the texture's lifetimes since it was made.
-        /// </summary>
+        // The first batch of the union of the texture's lifetimes since it was made.
         public int HeldFirst { get; set; } = int.MaxValue;
 
-        /// <summary>
-        /// The last batch of the union of the texture's lifetimes since it was made.
-        /// </summary>
+        // The last batch of the union of the texture's lifetimes since it was made.
         public int HeldLast { get; set; } = -1;
 
         public (VkPipelineStageFlags2 Stages, VkAccessFlags2 Access) LastUse { get; set; }

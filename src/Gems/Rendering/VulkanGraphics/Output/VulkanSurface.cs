@@ -39,6 +39,7 @@ internal static unsafe class VulkanSurface
             {
                 VkWin32SurfaceCreateInfoKHR info = new() { hinstance = handle.Display, hwnd = handle.Window };
                 result = api.vkCreateWin32SurfaceKHR(&info, out surface);
+
                 break;
             }
 
@@ -46,6 +47,7 @@ internal static unsafe class VulkanSurface
             {
                 VkXlibSurfaceCreateInfoKHR info = new() { dpy = handle.Display, window = (ulong)handle.Window };
                 result = api.vkCreateXlibSurfaceKHR(&info, out surface);
+
                 break;
             }
 
@@ -53,6 +55,7 @@ internal static unsafe class VulkanSurface
             {
                 VkWaylandSurfaceCreateInfoKHR info = new() { display = handle.Display, surface = handle.Window };
                 result = api.vkCreateWaylandSurfaceKHR(&info, out surface);
+
                 break;
             }
 
@@ -60,12 +63,14 @@ internal static unsafe class VulkanSurface
             {
                 VkMetalSurfaceCreateInfoEXT info = new() { pLayer = handle.Window };
                 result = api.vkCreateMetalSurfaceEXT(&info, out surface);
+
                 break;
             }
 
             case WindowSystem.None:
             default:
                 result = VkResult.ErrorInitializationFailed;
+
                 break;
         }
 

@@ -44,12 +44,15 @@ internal sealed class VulkanResources : Disposable
         {
             case VulkanBuffer buffer:
                 Buffers.Free(trash.Id, buffer);
+
                 break;
             case VulkanTexture texture:
                 Textures.Free(trash.Id, texture);
+
                 break;
             case VulkanPipeline pipeline:
                 Pipelines.Free(pipeline);
+
                 break;
             default:
                 throw new ArgumentException($"{trash.Resource} is not a resource of the heap.", nameof(trash));

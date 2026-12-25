@@ -20,17 +20,23 @@ public readonly record struct GBuffer
     public required RenderView View { get; init; }
 
     /// <summary>
-    /// The lit picture of the view, HDR, with the camera's exposure: the lighting writes the light of the surfaces
-    /// into it, with their emissive light. A gem that draws over the lit surfaces writes it.
+    /// The lit picture of the view, HDR, with the camera's exposure: the lighting writes the light of the surfaces into
+    /// it, with their emissive light.
     /// </summary>
+    /// <remarks>
+    /// A gem that draws over the lit surfaces writes it.
+    /// </remarks>
     public required GpuTexture Final { get; init; }
 
     /// <summary>
     /// The prepass normal, as n * 0.5 + 0.5, and in its 2 bits of alpha the flags of
     /// <c>DeferredRendering/GBuffer.slang</c>: 2/3 for a porous instance (<see cref="InstanceBits.Porous"/>), and 1/3
-    /// more for a stand-in such as a proxy. A pass that rebuilds the surfaces from the depths leaves the pixels with a
-    /// flag, as they are not solid in the depths.
+    /// more for a stand-in such as a proxy.
     /// </summary>
+    /// <remarks>
+    /// A pass that rebuilds the surfaces from the depths leaves the pixels with a flag, as they are not solid in the
+    /// depths.
+    /// </remarks>
     public required GpuTexture Normal { get; init; }
 
     /// <summary>
@@ -45,9 +51,11 @@ public readonly record struct GBuffer
     public required GpuTexture Metallic { get; init; }
 
     /// <summary>
-    /// The prepass's second word of the G-buffer: the emissive light, with the exposure. In a debug view it holds what
-    /// the prepass shows of the emissive light.
+    /// The prepass's second word of the G-buffer: the emissive light, with the exposure.
     /// </summary>
+    /// <remarks>
+    /// In a debug view it holds what the prepass shows of the emissive light.
+    /// </remarks>
     public required GpuTexture Emission { get; init; }
 
     /// <summary>
@@ -56,8 +64,11 @@ public readonly record struct GBuffer
     public required GpuTexture Motion { get; init; }
 
     /// <summary>
-    /// The depth of the view, <see cref="RenderView.Depth"/>, reversed. The prepass draws it.
+    /// The depth of the view, <see cref="RenderView.Depth"/>, reversed.
     /// </summary>
+    /// <remarks>
+    /// The prepass draws it.
+    /// </remarks>
     public GpuTexture Depth => View.Depth;
 
     /// <summary>
@@ -67,9 +78,12 @@ public readonly record struct GBuffer
     public GpuBuffer Constants { get; init; }
 
     /// <summary>
-    /// The constants of the transparency's layers, a <see cref="TransparencyConstants"/> row, or none when the view
-    /// has no transparent surface. <c>LoadLayerPoint</c> takes its heap id, and a pass that reads the layers reads it.
+    /// The constants of the transparency's layers, a <see cref="TransparencyConstants"/> row, or none when the view has
+    /// no transparent surface.
     /// </summary>
+    /// <remarks>
+    /// <c>LoadLayerPoint</c> takes its heap id, and a pass that reads the layers reads it.
+    /// </remarks>
     public GpuBuffer Layers { get; init; }
 
     /// <summary>

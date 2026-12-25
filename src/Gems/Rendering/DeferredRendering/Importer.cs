@@ -12,11 +12,9 @@ namespace Magic.DeferredRendering;
 /// Bevy ships its tables as KTX2 with Zstandard supercompression. A gem's copy has the same header, data format
 /// descriptor and texels, with the supercompression taken off, as .NET has no Zstandard decoder.
 /// </remarks>
-public sealed class Importer : IAssetImporter<LookupTable>
+internal sealed class Importer : IAssetImporter<LookupTable>
 {
     private const int TexelBytes = 8;
-
-    internal Importer() { }
 
     public int Version => 2;
 

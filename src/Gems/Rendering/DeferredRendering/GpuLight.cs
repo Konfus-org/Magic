@@ -15,12 +15,12 @@ public record struct GpuLight
 {
     /// <summary>
     /// The metres from a point or spot light, or from the centre of a rect light, at which a view of its casters
-    /// starts, which the light rows hold for the shading's depth test. What is nearer to the light casts no shadow.
+    /// starts, which the light rows hold for the shading's depth test.
     /// </summary>
     /// <remarks>
-    /// Bevy's <c>PointLight::DEFAULT_SHADOW_MAP_NEAR_Z</c> is 0.1. At 0.1 m, the body of a lantern around its own light
-    /// cast no shadow, and the parts of it that were farther cast thin pieces of one. With 32-bit depth and the far
-    /// plane at 0, the nearer start costs no precision that shows.
+    /// What is nearer to the light casts no shadow. Bevy's <c>PointLight::DEFAULT_SHADOW_MAP_NEAR_Z</c> is 0.1. At 0.1
+    /// m, the body of a lantern around its own light cast no shadow, and the parts of it that were farther cast thin
+    /// pieces of one. With 32-bit depth and the far plane at 0, the nearer start costs no precision that shows.
     /// </remarks>
     public const float DefaultShadowMapNearZ = 0.02f;
 
@@ -31,15 +31,19 @@ public record struct GpuLight
     public Vector4 LightCustomData;
 
     /// <summary>
-    /// The colour times the intensity, and 1 over the square of the metres that the light reaches. A rect light holds
-    /// its colour times its luminance in nits, and its height in metres.
+    /// The colour times the intensity, and 1 over the square of the metres that the light reaches.
     /// </summary>
+    /// <remarks>
+    /// A rect light holds its colour times its luminance in nits, and its height in metres.
+    /// </remarks>
     public Vector4 ColorInverseSquareRange;
 
     /// <summary>
-    /// The position in the world, and the metres from the bulb's centre to its surface. A rect light holds its width
-    /// in metres in place of the bulb.
+    /// The position in the world, and the metres from the bulb's centre to its surface.
     /// </summary>
+    /// <remarks>
+    /// A rect light holds its width in metres in place of the bulb.
+    /// </remarks>
     public Vector4 PositionRadius;
     public uint Flags;
     public float ShadowDepthBias;

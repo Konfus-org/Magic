@@ -19,9 +19,11 @@ namespace Magic.VulkanGraphics.Output;
 internal sealed unsafe class VulkanSwapchain : Disposable
 {
     /// <summary>
-    /// How the window's images are used: drawn into, copied into by the output, and copied from by a screenshot. A
-    /// surface must allow only the first, so a GPU whose surface does not allow each is not picked.
+    /// How the window's images are used: drawn into, copied into by the output, and copied from by a screenshot.
     /// </summary>
+    /// <remarks>
+    /// A surface must allow only the first, so a GPU whose surface does not allow each is not picked.
+    /// </remarks>
     public const VkImageUsageFlags ImageUsage =
         VkImageUsageFlags.ColorAttachment | VkImageUsageFlags.TransferDst | VkImageUsageFlags.TransferSrc;
 
@@ -179,9 +181,9 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         }
     }
 
-    // Makes the swapchain from old, with a texture and a semaphore for each image. Null when the window has no size, or
-    // when a step failed, which is logged.
-    private static (VkSwapchainKHR Swapchain, GpuTexture[] Targets, VkSemaphore[] Rendered)? Create(
+    // Makes the swapchain from old, with a texture and a semaphore for each image. The swapchain is null and has no
+    // images when the window has no size.
+    private static Result<(VkSwapchainKHR Swapchain, GpuTexture[] Targets, VkSemaphore[] Rendered)> Create(
         VulkanDevice device,
         VulkanTextures textures,
         int windowWidth,
@@ -197,11 +199,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             out VkSurfaceCapabilitiesKHR capabilities
         );
         if (result != VkResult.Success)
-        {
-            Log.Error($"The window's surface did not give its limits: {result}.");
-
-            return null;
-        }
+            return Result.Failure($"The window's surface did not give its limits: {result}.");
 
         uint width =
             capabilities.currentExtent.width == uint.MaxValue
@@ -222,7 +220,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
                     )
                 : capabilities.currentExtent.height;
         if (width == 0 || height == 0)
-            return null;
+            return Result.Success((VkSwapchainKHR.Null, Array.Empty<GpuTexture>(), Array.Empty<VkSemaphore>()));
 
         VkSurfaceFormatKHR format = PickFormat(device, surface);
         result = device.InstanceApi.vkGetPhysicalDeviceSurfacePresentModesKHR(
@@ -280,11 +278,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
         result = device.Api.vkCreateSwapchainKHR(&createInfo, out VkSwapchainKHR swapchain);
         if (result != VkResult.Success)
-        {
-            Log.Error($"The window's images could not be made: {result}.");
-
-            return null;
-        }
+            return Result.Failure($"The window's images could not be made: {result}.");
 
         result = device.Api.vkGetSwapchainImagesKHR(swapchain, out uint imageCount);
         VkImage[] images = new VkImage[imageCount];
@@ -293,10 +287,9 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
         if (result != VkResult.Success)
         {
-            Log.Error($"The window did not give its images: {result}.");
             Destroy(device, textures, swapchain, [], []);
 
-            return null;
+            return Result.Failure($"The window did not give its images: {result}.");
         }
 
         Log.Info($"Window images: {imageCount} of {width}x{height}, {presentMode} of {string.Join(", ", modes)}.");
@@ -315,24 +308,22 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
             if (!texture.Ok)
             {
-                Log.Error($"The window's image {i} has no place in the heap: {texture.Error}");
                 Destroy(device, textures, swapchain, targets, rendered);
 
-                return null;
+                return Result.Failure($"The window's image {i} has no place in the heap: {texture.Error}");
             }
 
             targets[i] = texture.Value;
             result = device.Api.vkCreateSemaphore(out rendered[i]);
             if (result != VkResult.Success)
             {
-                Log.Error($"The window's image {i} has no semaphore: {result}.");
                 Destroy(device, textures, swapchain, targets, rendered);
 
-                return null;
+                return Result.Failure($"The window's image {i} has no semaphore: {result}.");
             }
         }
 
-        return (swapchain, targets, rendered);
+        return Result.Success((swapchain, targets, rendered));
     }
 
     // Picks an sRGB 8-bit format that the surface has, else its first format.
@@ -401,8 +392,19 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         // What was freed is named no more, also when Create throws.
         (_swapchain, _targets, _rendered) = (VkSwapchainKHR.Null, [], []);
         (_width, _height, _isVSyncOn) = (_window.Width, _window.Height, isVSyncOn);
-        (_swapchain, _targets, _rendered) =
-            Create(_device, _textures, _width, _height, isVSyncOn, old) ?? (VkSwapchainKHR.Null, [], []);
+        Result<(VkSwapchainKHR Swapchain, GpuTexture[] Targets, VkSemaphore[] Rendered)> made = Create(
+            _device,
+            _textures,
+            _width,
+            _height,
+            isVSyncOn,
+            old
+        );
+        if (made.Ok)
+            (_swapchain, _targets, _rendered) = made.Value;
+        else
+            Log.Error(made.Error);
+
         if (old.IsNotNull)
             _device.Api.vkDestroySwapchainKHR(old);
     }

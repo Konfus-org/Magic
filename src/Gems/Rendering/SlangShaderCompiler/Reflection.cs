@@ -111,8 +111,11 @@ internal readonly record struct Reflection(ImmutableArray<ShaderField> Fields, l
 
     /// <summary>
     /// Reads whether the struct <paramref name="type"/> implements the interface <paramref name="contract"/>, as a
-    /// constant of 1 or 0. It is 0 when the layout has no such interface.
+    /// constant of 1 or 0.
     /// </summary>
+    /// <remarks>
+    /// It is 0 when the layout has no such interface.
+    /// </remarks>
     public static unsafe Reflection ReadConforms(nint layout, nint type, string contract)
     {
         void* super;

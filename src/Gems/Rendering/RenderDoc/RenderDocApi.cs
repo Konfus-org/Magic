@@ -53,10 +53,11 @@ internal sealed unsafe partial class RenderDocApi(void** api)
 
     /// <summary>
     /// Captures the next <paramref name="frames"/> frames that the application presents, into a file whose name starts
-    /// with <paramref name="pathTemplate"/>. RenderDoc adds the frame number and <c>.rdc</c>.
+    /// with <paramref name="pathTemplate"/>.
     /// </summary>
     /// <remarks>
-    /// RenderDoc starts and ends the capture at the presents itself, so it holds whole frames from any thread.
+    /// RenderDoc adds the frame number and <c>.rdc</c>. RenderDoc starts and ends the capture at the presents itself,
+    /// so it holds whole frames from any thread.
     /// </remarks>
     public void Capture(string pathTemplate, int frames)
     {
@@ -69,7 +70,7 @@ internal sealed unsafe partial class RenderDocApi(void** api)
     /// <summary>
     /// The path of the capture file at <paramref name="index"/>, from 0 for the first that RenderDoc wrote in this run.
     /// </summary>
-    public Result<string> GetCapture(int index)
+    public Result<string> TryGetCapture(int index)
     {
         // A first call gets the length of the path, a second the path itself.
         var getCapture = (delegate* unmanaged[Cdecl]<uint, byte*, uint*, ulong*, uint>)api[GetCaptureSlot];

@@ -208,8 +208,11 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     public void Free(VulkanPipeline pipeline) => device.Api.vkDestroyPipeline(pipeline.Pipeline);
 
     /// <summary>
-    /// Frees each pipeline that is still held. Call it only when the GPU is idle.
+    /// Frees each pipeline that is still held.
     /// </summary>
+    /// <remarks>
+    /// Call it only when the GPU is idle.
+    /// </remarks>
     public void FreeAll()
     {
         foreach (VulkanPipeline pipeline in _held)

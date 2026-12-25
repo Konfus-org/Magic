@@ -51,8 +51,11 @@ internal sealed unsafe class VulkanSamplers(VulkanDevice device, VulkanHeap heap
     }
 
     /// <summary>
-    /// Frees each sampler that the heap still holds. Call it only when the GPU is idle.
+    /// Frees each sampler that the heap still holds.
     /// </summary>
+    /// <remarks>
+    /// Call it only when the GPU is idle.
+    /// </remarks>
     public void FreeAll()
     {
         foreach (VkSampler? sampler in Items)

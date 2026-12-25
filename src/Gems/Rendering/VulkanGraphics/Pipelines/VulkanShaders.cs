@@ -68,9 +68,11 @@ internal sealed class VulkanShaders : Disposable
 
     /// <summary>
     /// The state of the shader: loading too while a pipeline that draws with it is built on a worker, so that a gem
-    /// leaves its passes out for the frames that it takes. It is reloading while it compiles again, and what compiled
-    /// before stays in use.
+    /// leaves its passes out for the frames that it takes.
     /// </summary>
+    /// <remarks>
+    /// It is reloading while it compiles again, and what compiled before stays in use.
+    /// </remarks>
     public GpuState GetState(in ShaderEntry entry)
     {
         VulkanShader shader = GetOrStart(entry);
@@ -126,9 +128,11 @@ internal sealed class VulkanShaders : Disposable
 
     /// <summary>
     /// Compiles again each shader whose module or type argument is the asset with the id <paramref name="module"/>, as
-    /// its file changed. Each stays in use as it is until its new build lands, then the draw pipelines built from it
-    /// are built again.
+    /// its file changed.
     /// </summary>
+    /// <remarks>
+    /// Each stays in use as it is until its new build lands, then the draw pipelines built from it are built again.
+    /// </remarks>
     public void Reload(ulong module)
     {
         foreach ((ShaderEntry entry, VulkanShader shader) in _shaders)
@@ -145,17 +149,20 @@ internal sealed class VulkanShaders : Disposable
     }
 
     /// <summary>
-    /// Destroys each draw pipeline that no pass asked for in the last <see cref="UnusedSec"/> seconds, after the
-    /// frames in flight are done with it. Call it one time a frame, after the frame's asks.
+    /// Destroys each draw pipeline that no pass asked for in the last <see cref="UnusedSec"/> seconds, after the frames
+    /// in flight are done with it.
     /// </summary>
+    /// <remarks>
+    /// Call it one time a frame, after the frame's asks.
+    /// </remarks>
     public void DestroyUnasked()
     {
         int destroyed = 0;
         _frameTimestamp = Stopwatch.GetTimestamp();
-        long unused = (long)(UnusedSec * Stopwatch.Frequency);
+        long unusedTicks = (long)(UnusedSec * Stopwatch.Frequency);
         foreach (((DrawShaders, ulong, GpuFormat) key, Asked entry) in _drawPipelines)
         {
-            if (_frameTimestamp - entry.Timestamp < unused)
+            if (_frameTimestamp - entry.Timestamp < unusedTicks)
                 continue;
 
             _drawPipelines.Remove(key);
@@ -222,9 +229,7 @@ internal sealed class VulkanShaders : Disposable
         {
             // No pass asked for it in the time that it took.
             if (made.Ok)
-            {
                 Trash(made.Value);
-            }
 
             return;
         }

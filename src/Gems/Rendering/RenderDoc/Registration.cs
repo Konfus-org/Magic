@@ -10,5 +10,5 @@ public static class Registration
                 services.Find<IWindow>() is not null && services.Get<App>().Window is not null
             ))
             .Update(static services => services.Get<Captures>().LogWritten)
-            .Command(static services => services.Get<Captures>().Create());
+            .Command(static services => services.Get<Captures>().CreateCommand());
 }

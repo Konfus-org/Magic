@@ -14,7 +14,9 @@ namespace Magic.DeferredRendering;
 /// into the G-buffer, with their emissive light, and their depth into the view's depth.
 /// </summary>
 /// <remarks>
-/// Each batch is one pass of indirect draws, with the draws that the culling kept. Render thread.
+/// The source is <c>prepass/</c> (https://github.com/bevyengine/bevy/tree/v0.20.1/crates/bevy_pbr/src/prepass), Bevy
+/// v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md). Each batch is one pass of indirect draws, with the draws that
+/// the culling kept. Render thread.
 /// </remarks>
 internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
 {
@@ -34,9 +36,11 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
     };
 
     /// <summary>
-    /// Records the prepass of <paramref name="gbuffer"/>'s view, and returns the constants that it read. A batch whose
-    /// shader is not built is not drawn, and <paramref name="frame"/> is told when the shader failed.
+    /// Records the prepass of <paramref name="gbuffer"/>'s view, and returns the constants that it read.
     /// </summary>
+    /// <remarks>
+    /// A batch whose shader is not built is not drawn, and <paramref name="frame"/> is told when the shader failed.
+    /// </remarks>
     /// <returns>
     /// No buffer when an ask of the step failed, which the frame is told.
     /// </returns>
@@ -72,11 +76,7 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
                     continue;
 
                 (DrawShaders shaders, string name) = GetShaders(batch);
-                GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
-                if (state == GpuState.Failed)
-                    frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its prepass shader was not built.");
-
-                if (!state.IsUsable)
+                if (!CanDraw(graph, frame, shaders))
                     continue;
 
                 graph
@@ -104,6 +104,16 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
         }
 
         return buffer;
+    }
+
+    // Whether the shaders are built, so that a batch can draw with them. The frame is told when they failed.
+    private static bool CanDraw(RenderGraph graph, in RenderFrame frame, in DrawShaders shaders)
+    {
+        GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
+        if (state == GpuState.Failed)
+            frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its prepass shader was not built.");
+
+        return state.IsUsable;
     }
 
     // The prepass shaders of a batch, Bevy's prepass pipeline for its phase and its sides, and the name of its pass,

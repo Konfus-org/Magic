@@ -12,13 +12,16 @@ namespace Magic.DeferredRendering;
 
 /// <summary>
 /// Filters a cube of light into the <see cref="EnvironmentLight"/> that the shading reads: a specular radiance map with
-/// a mip level for each roughness, and a diffuse irradiance map when it is asked for. A gem writes level 0 of
-/// the environment, the cube, and records the filter: all of it in one frame, or a part of it in each frame of a few
-/// (<see cref="FilterPart"/>). Render thread.
+/// a mip level for each roughness, and a diffuse irradiance map when it is asked for.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A port of Bevy's <c>GeneratedEnvironmentMapLight</c> in crates/bevy_pbr/src/light_probe/generate.rs, Bevy v0.20.1,
+/// A gem writes level 0 of the environment, the cube, and records the filter: all of it in one frame, or a part of it
+/// in each frame of a few (<see cref="FilterPart"/>). Render thread.
+/// </para>
+/// <para>
+/// A port of Bevy's <c>GeneratedEnvironmentMapLight</c> in <c>light_probe/generate.rs</c>
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_pbr/src/light_probe/generate.rs), Bevy v0.20.1,
 /// MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md): <c>downsampling_system</c> and
 /// <c>filtering_system</c> with the constants of <c>prepare_generated_environment_map_bind_groups</c>. Its passes run
 /// in Bevy's order: the two passes of the single-pass downsampling, the GGX filter of each level of the specular map,
@@ -116,9 +119,11 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
     public int Levels => _specular.Length;
 
     /// <summary>
-    /// The cosine of the angle of a texel of the cube at level 0: a face spans a quarter turn across its texels. A
-    /// light that turns less than this moves in the cube by less than a texel.
+    /// The cosine of the angle of a texel of the cube at level 0: a face spans a quarter turn across its texels.
     /// </summary>
+    /// <remarks>
+    /// A light that turns less than this moves in the cube by less than a texel.
+    /// </remarks>
     public float TexelAngleCosine => MathF.Cos(MathF.PI / 2 / faceSize);
 
     /// <summary>
@@ -145,9 +150,11 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
         where TFrom : struct, IEquatable<TFrom> => graph.GetKept(frame, DescribeEnvironment(), madeFrom);
 
     /// <summary>
-    /// Gets the environment of a cube that is made from nothing that changes. See
-    /// <see cref="GetEnvironment{TFrom}(in RenderFrame, RenderGraph, in TFrom)"/>.
+    /// Gets the environment of a cube that is made from nothing that changes.
     /// </summary>
+    /// <remarks>
+    /// See <see cref="GetEnvironment{TFrom}(in RenderFrame, RenderGraph, in TFrom)"/>.
+    /// </remarks>
     public Kept<GpuTexture> GetEnvironment(in RenderFrame frame, RenderGraph graph) =>
         graph.GetKept(frame, DescribeEnvironment());
 
@@ -159,10 +166,10 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
 
     /// <summary>
     /// Records a part of the filter of <paramref name="environment"/> in <paramref name="stage"/>: its mip chain when
-    /// <paramref name="isDownsampled"/>, then each of <paramref name="parts"/>. What the frame does not filter keeps
-    /// the light that it was last filtered to. It gives the maps to the shading.
+    /// <paramref name="isDownsampled"/>, then each of <paramref name="parts"/>.
     /// </summary>
     /// <remarks>
+    /// What the frame does not filter keeps the light that it was last filtered to. It gives the maps to the shading.
     /// The parts of a frame read the mip chain as the last downsampling left it, so a gem that spreads the filter
     /// downsamples in the frame of its first part.
     /// </remarks>

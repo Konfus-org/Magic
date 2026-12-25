@@ -77,11 +77,11 @@ internal sealed class SlangWorkers : Disposable
     }
 
     /// <summary>
-    /// Runs <paramref name="work"/> on the thread of a free worker, when a slot is free. It records the
-    /// wait for the slot, and the work under <paramref name="phase"/>.
+    /// Runs <paramref name="work"/> on the thread of a free worker, when a slot is free.
     /// </summary>
     /// <remarks>
-    /// Work that comes after the gem is disposed ends cancelled, and so does work that still waits for its turn.
+    /// It records the wait for the slot, and the work under <paramref name="phase"/>. Work that comes after the gem is
+    /// disposed ends cancelled, and so does work that still waits for its turn.
     /// </remarks>
     public Task<Result<T>> RunAsync<T>(Func<SlangWorker, Result<T>> work, string phase, CancellationToken cancel) =>
         Task.Run(

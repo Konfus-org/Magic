@@ -9,11 +9,11 @@ namespace Magic.DeferredRendering;
 
 /// <summary>
 /// The room light of each view: the mean light of its lit picture, in nits, of the top half and of the bottom half,
-/// which the room light fill of the next frame reflects where the sky is hidden. Render thread.
+/// which the room light fill of the next frame reflects where the sky is hidden.
 /// </summary>
 /// <remarks>
-/// One small pass at the end of the shading measures it into a texture of two texels that the graph keeps, so the
-/// next frame reads it.
+/// One small pass at the end of the shading measures it into a texture of two texels that the graph keeps, so the next
+/// frame reads it. Render thread.
 /// </remarks>
 internal static class RoomLight
 {

@@ -6,9 +6,11 @@ using Magic.Graphics.Api;
 namespace Magic.DeferredRendering;
 
 /// <summary>
-/// The reflection probes that the shading of a view reads, which a gem gives for each view that sees one. Inside a
-/// probe's box, a surface reflects the probe's cube of light in place of the room light fill.
+/// The reflection probes that the shading of a view reads, which a gem gives for each view that sees one.
 /// </summary>
+/// <remarks>
+/// Inside a probe's box, a surface reflects the probe's cube of light in place of the room light fill.
+/// </remarks>
 /// <param name="Constants">
 /// The <see cref="GpuReflectionProbes"/> of the view, linked to the light of each probe.
 /// </param>
@@ -56,9 +58,11 @@ public record struct GpuReflectionProbe
 
 /// <summary>
 /// The probes of a view, nearest the camera first, which <c>get_probe_specular</c> in
-/// <c>DeferredRendering/ReflectionProbes.slang</c> reads as rows of <c>GpuReflectionProbe</c>. The first row whose
-/// <see cref="GpuReflectionProbe.Environment"/> is 0 ends the list.
+/// <c>DeferredRendering/ReflectionProbes.slang</c> reads as rows of <c>GpuReflectionProbe</c>.
 /// </summary>
+/// <remarks>
+/// The first row whose <see cref="GpuReflectionProbe.Environment"/> is 0 ends the list.
+/// </remarks>
 [InlineArray(MaxCount)]
 public struct GpuReflectionProbes : IEquatable<GpuReflectionProbes>
 {

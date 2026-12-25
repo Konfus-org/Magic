@@ -88,9 +88,7 @@ internal sealed unsafe class VulkanAllocator : Disposable
                 driverBudget += (long)budgets[i].budget;
             }
             else
-            {
                 hostBytes += blockBytes;
-            }
         }
 
         bool hasDriver = _device.HasMemoryBudget;
@@ -205,8 +203,10 @@ internal sealed unsafe class VulkanAllocator : Disposable
     }
 
     /// <summary>
-    /// Frees a block of memory at once. Call it only for a block that no frame in flight uses, such as when the GPU is
-    /// idle.
+    /// Frees a block of memory at once.
     /// </summary>
+    /// <remarks>
+    /// Call it only for a block that no frame in flight uses, such as when the GPU is idle.
+    /// </remarks>
     public void FreeBlock(VulkanMemoryBlock block) => vmaFreeMemory(Handle, block.Allocation);
 }
