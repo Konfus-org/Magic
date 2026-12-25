@@ -1,21 +1,21 @@
-T:System.Activator;Make objects with new() in a factory, or the JSON contract's CreateObject
+T:System.Activator;Make objects with new() in a factory, or the JSON type's CreateObject
 M:System.Type.MakeGenericType(System.Type[]);Name the generic type in code, so AOT can compile it
 M:System.Reflection.MethodInfo.MakeGenericMethod(System.Type[]);Name the generic method in code, so AOT can compile it
 M:System.Type.GetType(System.String);Name the type in code or in a registration
 M:System.Type.GetType(System.String,System.Boolean);Name the type in code or in a registration
 M:System.Type.GetType(System.String,System.Boolean,System.Boolean);Name the type in code or in a registration
-M:System.Type.GetMember(System.String);Read members through the generated JSON contract
-M:System.Type.GetMember(System.String,System.Reflection.BindingFlags);Read members through the generated JSON contract
-M:System.Type.GetMembers;Read members through the generated JSON contract
-M:System.Type.GetMembers(System.Reflection.BindingFlags);Read members through the generated JSON contract
-M:System.Type.GetProperty(System.String);Read members through the generated JSON contract
-M:System.Type.GetProperty(System.String,System.Reflection.BindingFlags);Read members through the generated JSON contract
-M:System.Type.GetProperties;Read members through the generated JSON contract
-M:System.Type.GetProperties(System.Reflection.BindingFlags);Read members through the generated JSON contract
-M:System.Type.GetField(System.String);Read members through the generated JSON contract
+M:System.Type.GetMember(System.String);Read members through the generated JSON type
+M:System.Type.GetMember(System.String,System.Reflection.BindingFlags);Read members through the generated JSON type
+M:System.Type.GetMembers;Read members through the generated JSON type
+M:System.Type.GetMembers(System.Reflection.BindingFlags);Read members through the generated JSON type
+M:System.Type.GetProperty(System.String);Read members through the generated JSON type
+M:System.Type.GetProperty(System.String,System.Reflection.BindingFlags);Read members through the generated JSON type
+M:System.Type.GetProperties;Read members through the generated JSON type
+M:System.Type.GetProperties(System.Reflection.BindingFlags);Read members through the generated JSON type
+M:System.Type.GetField(System.String);Read members through the generated JSON type
 // Type.GetField(String, BindingFlags) stays allowed: the JSON generator calls it with literal names, which AOT keeps.
-M:System.Type.GetFields;Read members through the generated JSON contract
-M:System.Type.GetFields(System.Reflection.BindingFlags);Read members through the generated JSON contract
+M:System.Type.GetFields;Read members through the generated JSON type
+M:System.Type.GetFields(System.Reflection.BindingFlags);Read members through the generated JSON type
 M:System.Type.GetMethod(System.String);Call the method in code
 M:System.Type.GetMethod(System.String,System.Reflection.BindingFlags);Call the method in code
 M:System.Type.GetMethod(System.String,System.Type[]);Call the method in code
@@ -30,10 +30,10 @@ M:System.Type.GetNestedTypes;State what a part adds in its gem's registration
 M:System.Type.GetNestedTypes(System.Reflection.BindingFlags);State what a part adds in its gem's registration
 M:System.Reflection.MethodBase.Invoke(System.Object,System.Object[]);Call the method in code
 M:System.Reflection.ConstructorInfo.Invoke(System.Object[]);Make objects with new() in a factory
-M:System.Reflection.PropertyInfo.GetValue(System.Object);Read members through the generated JSON contract
-M:System.Reflection.PropertyInfo.SetValue(System.Object,System.Object);Write members through the generated JSON contract
-M:System.Reflection.FieldInfo.GetValue(System.Object);Read members through the generated JSON contract
-M:System.Reflection.FieldInfo.SetValue(System.Object,System.Object);Write members through the generated JSON contract
+M:System.Reflection.PropertyInfo.GetValue(System.Object);Read members through the generated JSON type
+M:System.Reflection.PropertyInfo.SetValue(System.Object,System.Object);Write members through the generated JSON type
+M:System.Reflection.FieldInfo.GetValue(System.Object);Read members through the generated JSON type
+M:System.Reflection.FieldInfo.SetValue(System.Object,System.Object);Write members through the generated JSON type
 M:System.Linq.Expressions.LambdaExpression.Compile;Write the function in code, so AOT can compile it
 M:System.Linq.Expressions.Expression`1.Compile;Write the function in code, so AOT can compile it
 M:System.Reflection.Assembly.GetTypes;State what a gem adds in its registration, not by a scan
