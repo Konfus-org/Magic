@@ -13,7 +13,14 @@ public sealed class StatsQueryTests
     {
         using CliRun cli = new();
 
-        cli.Enter("query stats gpu");
+        // The clock moves on one second a frame, so the second that the query measures passes.
+        cli.Terminal.Enter("query stats gpu");
+        cli.Run.UpdateUntil(() =>
+        {
+            cli.Run.Time.Advance(TimeSpan.FromSeconds(1));
+
+            return cli.Terminal.Results.Count > 0;
+        });
 
         Assert.Equal("gpu", (string?)cli.LastResult?["category"]);
     }

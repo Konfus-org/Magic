@@ -86,7 +86,7 @@ internal static class Registration
             .Provides(static _ => new DebugViews())
             .Provides(static _ => new Scripts())
             .Provides(static _ => new CliCommands())
-            .Command(static _ => StatsQuery.Create())
+            .Command(static services => StatsQuery.Create(services.Get<TimeProvider>()))
             .Command(static services =>
                 FlushCommand.Create(services.Get<RenderGraph>(), services.Get<World>(), services.Get<FrameHandoff>())
             )

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Linq;
@@ -43,25 +42,25 @@ internal static class MetricsLog
 
     public static IDisposable RecordLoads()
     {
-        _loads = new Sampler(Load);
+        _loads = new Sampler(Load, TimeProvider.System);
 
         return _loads;
     }
 
     // Replaces the log that runs. An interval of 0 stops it.
-    public static void Start(string category, double everySec)
+    public static void Start(TimeProvider time, string category, double everySec)
     {
         _stop?.Cancel();
         _stop?.Dispose();
         _stop = everySec > 0 ? new CancellationTokenSource() : null;
         if (_stop is { } stop)
-            LogAsync(category, TimeSpan.FromSeconds(everySec), stop.Token).FireAndForget();
+            LogAsync(time, category, TimeSpan.FromSeconds(everySec), stop.Token).FireAndForget();
 
         // Each tick logs what came since the last one, until the log is cancelled.
-        static async Task LogAsync(string category, TimeSpan every, CancellationToken cancel)
+        static async Task LogAsync(TimeProvider time, string category, TimeSpan every, CancellationToken cancel)
         {
-            using Sampler sampler = new(category);
-            using PeriodicTimer timer = new(every);
+            using Sampler sampler = new(category, time);
+            using PeriodicTimer timer = new(every, time);
             while (await timer.WaitForNextTickAsync(cancel).ConfigureAwait(false))
             {
                 (double seconds, List<string> lines) = sampler.Read(isCleared: true);
@@ -76,14 +75,19 @@ internal static class MetricsLog
     }
 
     // Gives one line for each instrument and set of tags, as a log prints it.
-    public static async Task<List<string>> SampleAsync(string category, TimeSpan over, CancellationToken cancel)
+    public static async Task<List<string>> SampleAsync(
+        TimeProvider time,
+        string category,
+        TimeSpan over,
+        CancellationToken cancel
+    )
     {
         // What the loads of the run so far measured, which a print does not clear.
         if (category == Load && _loads is { } loads)
             return loads.Read(isCleared: false).Lines;
 
-        using Sampler sampler = new(category);
-        await Task.Delay(over, cancel).ConfigureAwait(false);
+        using Sampler sampler = new(category, time);
+        await Task.Delay(over, time, cancel).ConfigureAwait(false);
 
         return sampler.Read(isCleared: true).Lines;
     }
@@ -145,12 +149,15 @@ internal static class MetricsLog
     private sealed class Sampler : Disposable
     {
         private readonly MeterListener _listener;
+        private readonly TimeProvider _time;
         private readonly Lock _lock = new();
         private Dictionary<string, Sum> _sums = [];
-        private long _sinceTimestamp = Stopwatch.GetTimestamp();
+        private long _sinceTimestamp;
 
-        public Sampler(string category)
+        public Sampler(string category, TimeProvider time)
         {
+            _time = time;
+            _sinceTimestamp = time.GetTimestamp();
             _listener = Track(
                 new MeterListener
                 {
@@ -181,11 +188,11 @@ internal static class MetricsLog
             lock (_lock)
             {
                 sums = isCleared ? _sums : [with(_sums)];
-                seconds = Math.Max(Stopwatch.GetElapsedTime(_sinceTimestamp).TotalSeconds, 1e-6);
+                seconds = Math.Max(_time.GetElapsedTime(_sinceTimestamp).TotalSeconds, 1e-6);
                 if (isCleared)
                 {
                     _sums = [];
-                    _sinceTimestamp = Stopwatch.GetTimestamp();
+                    _sinceTimestamp = _time.GetTimestamp();
                 }
             }
 

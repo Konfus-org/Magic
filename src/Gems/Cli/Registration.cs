@@ -83,7 +83,9 @@ public static class Registration
             .Command(static services =>
                 SpawnCommand.Create(services.Get<World>(), services.Get<Assets>(), services.Get<ITerminal>())
             )
-            .Command(static services => WaitCommand.Create(services.Get<World>(), services.Get<Threads>()))
+            .Command(static services =>
+                WaitCommand.Create(services.Get<World>(), services.Get<Threads>(), services.Get<TimeProvider>())
+            )
             .Command(static services =>
                 GoToCommand.Create(
                     services.Get<Assets>(),
