@@ -199,7 +199,7 @@ internal sealed class MaterialOverridesJsonConverter : JsonConverter<MaterialOve
 /// Reads and writes <see cref="ScriptContainer"/> as an array of scripts, each the handle of the script with its
 /// values beside it, with the free slots left out.
 /// </summary>
-internal sealed class ScriptContainerJsonConverter : JsonConverter<ScriptContainer>
+internal sealed class ScriptContainerJsonConverter(ScriptValueSets sets) : JsonConverter<ScriptContainer>
 {
     public override ScriptContainer Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -231,11 +231,11 @@ internal sealed class ScriptContainerJsonConverter : JsonConverter<ScriptContain
             AssetHandle<Script> script = new(asset);
             bool isStarted =
                 slot.TryGetProperty("started", out JsonElement started) && started.ValueKind == JsonValueKind.True;
-            if (!scripts.Add(script, isStarted ? ScriptValues.None : ScriptValues.Of(CollectionsMarshal.AsSpan(held))))
+            if (!scripts.Add(script, isStarted ? ScriptValues.None : sets.Add(CollectionsMarshal.AsSpan(held))))
                 throw new JsonException($"An entity has at most {ScriptContainer.Capacity} scripts, each one time.");
 
             if (isStarted)
-                scripts.Keep(script, CollectionsMarshal.AsSpan(held));
+                scripts.Keep(script, sets.AddState(CollectionsMarshal.AsSpan(held)));
         }
 
         return scripts;
@@ -254,7 +254,7 @@ internal sealed class ScriptContainerJsonConverter : JsonConverter<ScriptContain
             if (slot.Started)
                 writer.WriteBoolean("started", true);
 
-            foreach ((string name, JsonElement held) in slot.Values.All)
+            foreach ((string name, JsonElement held) in sets.Get(slot.Values))
             {
                 writer.WritePropertyName(name);
                 held.WriteTo(writer);

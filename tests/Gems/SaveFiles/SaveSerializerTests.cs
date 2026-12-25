@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
@@ -88,6 +89,33 @@ public sealed class SaveSerializerTests : IDisposable
         Renderer read = ReadOne<Renderer>(next, bytes);
 
         Assert.Equal([default, stone], next.Get<World>().MaterialSets.Get(read.Materials));
+    }
+
+    [Fact]
+    public void AnotherRunReadsTheScriptValuesThatWereWritten()
+    {
+        AssetHandle<Script> glide = new(5);
+        AssetHandle<Script> spin = new(6);
+        ScriptValueSets sets = _run.Get<World>().ScriptValueSets;
+        ScriptContainer scripts = default;
+        scripts.Add(glide, sets.Add([KeyValuePair.Create("speed", JsonElement.Parse("2"))]));
+        scripts.Add(spin);
+        scripts.Keep(spin, sets.AddState([KeyValuePair.Create("angle", JsonElement.Parse("7"))]));
+        byte[] bytes = Write(scripts);
+        using TestRun next = new();
+
+        ScriptContainer read = ReadOne<ScriptContainer>(next, bytes);
+
+        ScriptValueSets held = next.Get<World>().ScriptValueSets;
+        Assert.Equal(
+            [(glide, false, "speed", 2), (spin, true, "angle", 7)],
+            new[] { read[0], read[1] }.Select(slot =>
+            {
+                (string name, JsonElement value) = held.Get(slot.Values).Single();
+
+                return (slot.Script, slot.Started, name, value.GetInt32());
+            })
+        );
     }
 
     // The one component of the one entity of a save, as the run reads it.

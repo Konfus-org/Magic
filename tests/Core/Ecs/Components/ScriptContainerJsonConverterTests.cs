@@ -12,18 +12,24 @@ namespace Magic.Tests.Ecs.Components;
 /// </summary>
 public sealed class ScriptContainerJsonConverterTests
 {
+    private readonly ScriptValueSets _sets = new();
+
+    private readonly JsonDialect _json;
+
+    public ScriptContainerJsonConverterTests() => _json = Json.Dialect.With(new ScriptContainerJsonConverter(_sets));
+
     [Fact]
     public void TheOtherKeysOfAScriptAreReadAsItsValues()
     {
-        Result<ScriptContainer> read = Json.Read<ScriptContainer>("""[{ "id": 3, "speed": 2 }]"""u8);
+        Result<ScriptContainer> read = _json.Read<ScriptContainer>("""[{ "id": 3, "speed": 2 }]"""u8);
 
-        Assert.Equal("speed", Assert.Single(read.Value[0].Values.All).Key);
+        Assert.Equal("speed", Assert.Single(_sets.Get(read.Value[0].Values)).Key);
     }
 
     [Fact]
     public void AScriptOfAPrefabIsReadAsNotStarted()
     {
-        Result<ScriptContainer> read = Json.Read<ScriptContainer>("""[{ "id": 3, "speed": 2 }]"""u8);
+        Result<ScriptContainer> read = _json.Read<ScriptContainer>("""[{ "id": 3, "speed": 2 }]"""u8);
 
         Assert.False(read.Value[0].Started);
     }
@@ -31,7 +37,7 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void AScriptThatASaveKeptIsReadAsStarted()
     {
-        Result<ScriptContainer> read = Json.Read<ScriptContainer>("""[{ "id": 3, "started": true, "health": 1 }]"""u8);
+        Result<ScriptContainer> read = _json.Read<ScriptContainer>("""[{ "id": 3, "started": true, "health": 1 }]"""u8);
 
         Assert.True(read.Value[0].Started);
     }
@@ -39,9 +45,9 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void TheStartedKeyIsNotAValueOfTheScript()
     {
-        Result<ScriptContainer> read = Json.Read<ScriptContainer>("""[{ "id": 3, "started": true, "health": 1 }]"""u8);
+        Result<ScriptContainer> read = _json.Read<ScriptContainer>("""[{ "id": 3, "started": true, "health": 1 }]"""u8);
 
-        Assert.Equal("health", Assert.Single(read.Value[0].Values.All).Key);
+        Assert.Equal("health", Assert.Single(_sets.Get(read.Value[0].Values)).Key);
     }
 
     [Fact]
@@ -49,9 +55,9 @@ public sealed class ScriptContainerJsonConverterTests
     {
         ScriptContainer scripts = default;
         scripts.Add(new AssetHandle<Script>(3));
-        scripts.Keep(new AssetHandle<Script>(3), []);
+        scripts.Keep(new AssetHandle<Script>(3), ScriptValues.None);
 
-        JsonElement written = Json.Write(scripts, typeof(ScriptContainer)).Value;
+        JsonElement written = _json.Write(scripts, typeof(ScriptContainer)).Value;
 
         Assert.True(written[0].GetProperty("started").GetBoolean());
     }
@@ -62,7 +68,7 @@ public sealed class ScriptContainerJsonConverterTests
         ScriptContainer scripts = default;
         scripts.Add(new AssetHandle<Script>(3));
 
-        JsonElement written = Json.Write(scripts, typeof(ScriptContainer)).Value;
+        JsonElement written = _json.Write(scripts, typeof(ScriptContainer)).Value;
 
         Assert.False(written[0].TryGetProperty("started", out _));
     }
@@ -71,12 +77,9 @@ public sealed class ScriptContainerJsonConverterTests
     public void TheValuesOfAScriptAreWrittenAsKeysBesideItsId()
     {
         ScriptContainer scripts = default;
-        scripts.Add(
-            new AssetHandle<Script>(3),
-            ScriptValues.Of([KeyValuePair.Create("speed", JsonElement.Parse("2"))])
-        );
+        scripts.Add(new AssetHandle<Script>(3), _sets.Add([KeyValuePair.Create("speed", JsonElement.Parse("2"))]));
 
-        JsonElement written = Json.Write(scripts, typeof(ScriptContainer)).Value;
+        JsonElement written = _json.Write(scripts, typeof(ScriptContainer)).Value;
 
         Assert.Equal(2, written[0].GetProperty("speed").GetInt32());
     }
@@ -88,7 +91,15 @@ public sealed class ScriptContainerJsonConverterTests
     [InlineData("""[{ "id": 3 }, { "id": 3 }]""")]
     public void AReadFailsForScriptsThatAnEntityCannotHave(string json)
     {
-        Result<object> read = Json.Read(JsonElement.Parse(json), typeof(ScriptContainer));
+        Result<object> read = _json.Read(JsonElement.Parse(json), typeof(ScriptContainer));
+
+        Assert.False(read.Ok);
+    }
+
+    [Fact]
+    public void AReadWithNoRunFails()
+    {
+        Result<ScriptContainer> read = Json.Read<ScriptContainer>("[]"u8);
 
         Assert.False(read.Ok);
     }

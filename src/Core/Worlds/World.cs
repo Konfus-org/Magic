@@ -80,6 +80,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Threads threads,
         App app,
         MaterialSets materialSets,
+        ScriptValueSets scriptValueSets,
         IEcs? ecs,
         ISaveSerializer? serializer
     )
@@ -89,6 +90,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         _threads = threads;
         _app = app;
         MaterialSets = materialSets;
+        ScriptValueSets = scriptValueSets;
         _ecs = ecs;
         _serializer = serializer;
         _turn = Track(new SemaphoreSlim(1, 1));
@@ -98,6 +100,11 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// The lists of materials that the renderers of the world name.
     /// </summary>
     public MaterialSets MaterialSets { get; }
+
+    /// <summary>
+    /// The sets of values that the scripts of the world name.
+    /// </summary>
+    public ScriptValueSets ScriptValueSets { get; }
 
     /// <summary>
     /// Whether a domain or a saved world replaces what is in the world, from the first fade until the last.
@@ -781,7 +788,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             }
         }
 
-        ScriptValues.FreeUnheld(held);
+        ScriptValueSets.FreeUnheld(held);
 
         static void AddValues(in ScriptContainer scripts, HashSet<ScriptValues> held)
         {

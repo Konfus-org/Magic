@@ -45,7 +45,11 @@ public sealed partial class StreamerTests
         using TestRun run = CreateRun(() => counter);
         AssetHandle<Script> script = LoadScript(run, out Result<Script> held);
 
-        Attach(run, script, ScriptValues.Of([KeyValuePair.Create("step", JsonElement.Parse("3"))]));
+        Attach(
+            run,
+            script,
+            run.Get<World>().ScriptValueSets.Add([KeyValuePair.Create("step", JsonElement.Parse("3"))])
+        );
 
         Assert.Equal(3, counter.Step);
         GC.KeepAlive(held);
@@ -202,7 +206,10 @@ public sealed partial class StreamerTests
         Entity entity = Attach(run, script);
         ref ScriptContainer scripts = ref run.Get<World>().Mutate<ScriptContainer>(entity);
         scripts.Remove(script);
-        scripts.Add(script, ScriptValues.Of([KeyValuePair.Create("step", JsonElement.Parse("7"))]));
+        scripts.Add(
+            script,
+            run.Get<World>().ScriptValueSets.Add([KeyValuePair.Create("step", JsonElement.Parse("7"))])
+        );
 
         run.Update(run.CreateNextFrame());
 
@@ -261,7 +268,10 @@ public sealed partial class StreamerTests
         run.Get<Streamer>().OnWorldSaving();
 
         ScriptSlot slot = run.Get<World>().Get<ScriptContainer>(entity)[0];
-        Assert.Equal(9, slot.Values.All.Single(value => value.Key == "step").Value.GetInt32());
+        Assert.Equal(
+            9,
+            run.Get<World>().ScriptValueSets.Get(slot.Values).Single(value => value.Key == "step").Value.GetInt32()
+        );
         GC.KeepAlive(held);
     }
 
