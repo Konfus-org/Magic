@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Magic.Testing;
 using Xunit;
 
@@ -23,12 +22,20 @@ public sealed class WaitCommandTests
     [Fact]
     public void WaitWithSecondsLetsThatTimePassBeforeTheNextLineRuns()
     {
-        using CliRun cli = new();
-        long start = Stopwatch.GetTimestamp();
+        using CliRun cli = new(Scene.Assets, Scene.Register);
+        FakeTime time = cli.Run.Time;
+        long start = time.GetTimestamp();
 
-        cli.Enter("wait 0.05s");
+        cli.Terminal.Enter("wait 5s");
+        cli.Terminal.Enter($"query asset --id {Scene.TreeId}");
+        cli.Run.UpdateUntil(() =>
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
 
-        Assert.True(Stopwatch.GetElapsedTime(start) >= TimeSpan.FromSeconds(0.05));
+            return cli.Terminal.Results.Count > 0;
+        });
+
+        Assert.True(time.GetElapsedTime(start) >= TimeSpan.FromSeconds(5));
     }
 
     [Fact]

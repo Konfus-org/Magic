@@ -1,5 +1,4 @@
 using System.CommandLine;
-using System.Diagnostics;
 using System.Globalization;
 using Magic.Debugging;
 using Magic.Threading;
@@ -19,7 +18,7 @@ internal static class WaitCommand
     /// <summary>
     /// <c>wait</c>, which runs <see cref="WaitAsync"/>.
     /// </summary>
-    public static Command Create(World world, Threads threads)
+    public static Command Create(World world, Threads threads, TimeProvider time)
     {
         Argument<string> until = new("until")
         {
@@ -32,12 +31,12 @@ internal static class WaitCommand
         {
             until,
         };
-        command.SetAction((parsed, cancel) => WaitAsync(world, threads, parsed.GetRequiredValue(until)));
+        command.SetAction((parsed, cancel) => WaitAsync(world, threads, time, parsed.GetRequiredValue(until)));
 
         return command;
     }
 
-    private static async Task WaitAsync(World world, Threads threads, string until)
+    private static async Task WaitAsync(World world, Threads threads, TimeProvider time, string until)
     {
         if (until == "loaded")
         {
@@ -62,8 +61,8 @@ internal static class WaitCommand
 
         if (isSeconds)
         {
-            long end = Stopwatch.GetTimestamp() + (long)(count * Stopwatch.Frequency);
-            while (Stopwatch.GetTimestamp() < end)
+            long start = time.GetTimestamp();
+            while (time.GetElapsedTime(start).TotalSeconds < count)
             {
                 await threads.EnterNext(EngineThread.Game);
             }

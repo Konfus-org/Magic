@@ -56,6 +56,7 @@ internal static class Run
         services.Add(settings);
         services.Add<IFileSystem>(files);
         services.Add(terminal);
+        services.Add(TimeProvider.System);
 
         Log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
 

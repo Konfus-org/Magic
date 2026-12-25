@@ -75,6 +75,7 @@ public sealed class TestRun : Disposable
         Services.Add(_app);
         Services.Add(new Settings(_app, Files));
         Services.Add<IFileSystem>(Files);
+        Services.Add<TimeProvider>(Time);
         List<RegisteredGem> registered = [];
         foreach (Action<GemDescription> register in gems)
         {
@@ -100,6 +101,11 @@ public sealed class TestRun : Disposable
     /// The disk of the run.
     /// </summary>
     public MemoryFileSystem Files { get; } = new();
+
+    /// <summary>
+    /// The clock of the run, which the test moves on.
+    /// </summary>
+    public FakeTime Time { get; } = new();
 
     /// <summary>
     /// The services of the run: Core's parts and the parts of the gems.

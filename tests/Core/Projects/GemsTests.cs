@@ -375,7 +375,8 @@ public sealed partial class GemsTests
         Assert.NotEmpty(cli.LastResult?["gems"]?.AsArray() ?? []);
     }
 
-    // What the host adds before the parts of a run: the application, its settings and the file system.
+    // What the host adds before the parts of a run: the application, its settings, the file system and the
+    // clock.
     private static Services CreateServices(App app)
     {
         MemoryFileSystem files = new();
@@ -383,6 +384,7 @@ public sealed partial class GemsTests
         services.Add(app);
         services.Add(new Settings(app, files));
         services.Add<IFileSystem>(files);
+        services.Add<TimeProvider>(new FakeTime());
 
         return services;
     }
