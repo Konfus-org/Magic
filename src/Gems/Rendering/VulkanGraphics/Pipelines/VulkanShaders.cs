@@ -44,6 +44,9 @@ internal sealed class VulkanShaders : Disposable
     // Ends the running compiles when the provider goes, so nothing is built for a device that is gone.
     private readonly CancellationTokenSource _stopping = new();
 
+    // Counts the builds of draw pipelines that still have to end on a worker, and one more until the dispose.
+    private readonly CountdownEvent _builds = new(1);
+
     // When the last frame ended, in Stopwatch ticks: the time of each ask in the frame after it.
     private long _frameTimestamp = Stopwatch.GetTimestamp();
 
@@ -61,8 +64,10 @@ internal sealed class VulkanShaders : Disposable
         _frames = frames;
         _threads = threads;
 
-        // Tracked items run last first, so the cancel comes before the dispose.
+        // Tracked items run last first: the cancel, the wait for the builds that it did not stop, then the dispose.
         Track(_stopping);
+        Track(_builds);
+        Track(WaitForBuilds);
         Track(_stopping.Cancel);
     }
 
@@ -189,10 +194,24 @@ internal sealed class VulkanShaders : Disposable
     )
     {
         CancellationToken stopping = _stopping.Token;
+        _builds.AddCount();
         Result<VulkanPipeline> made;
         try
         {
-            made = await Task.Run(() => _pipelines.Create(vertex, pixel, key.Shaders, colorFormats, depth), stopping)
+            // The task takes no token: a task that is cancelled before it starts would never count itself as ended.
+            made = await Task.Run(() =>
+                {
+                    try
+                    {
+                        stopping.ThrowIfCancellationRequested();
+
+                        return _pipelines.Create(vertex, pixel, key.Shaders, colorFormats, depth);
+                    }
+                    finally
+                    {
+                        _builds.Signal();
+                    }
+                })
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -238,6 +257,15 @@ internal sealed class VulkanShaders : Disposable
             Trash(before);
 
         kept = kept with { Pipeline = made.Ok ? made.Value : null };
+    }
+
+    // Waits until no build uses the device or adds a pipeline, as the owner frees both next. A wait at a boundary: the
+    // render thread has ended, and a build needs no engine thread. The rest of BuildDrawAsync needs the render thread,
+    // so this does not wait for it.
+    private void WaitForBuilds()
+    {
+        _builds.Signal();
+        _builds.Wait();
     }
 
     private GpuFormat[] GetFormats(in GpuRenderTargets targets)
