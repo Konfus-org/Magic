@@ -403,6 +403,10 @@ internal sealed class VolumeEffects
         if (!asked.Point.IsCompleted || !asked.Pixel.IsCompleted)
             return false;
 
+        // Only the end of the run cancels a question, and that is no failure of the shader.
+        if (asked.Point.IsCanceled || asked.Pixel.IsCanceled)
+            return false;
+
         Result<bool> point = GetAnswer(asked.Point);
         Result<bool> pixel = GetAnswer(asked.Pixel);
         if (!point.Ok || !pixel.Ok)

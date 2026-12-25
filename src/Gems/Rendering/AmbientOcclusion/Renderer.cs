@@ -220,9 +220,9 @@ internal sealed class Renderer
     private static CacaoConstants CreateConstants(AmbientOcclusionSettings settings, in Matrix4x4 proj)
     {
         // Read one time each, as a setting can change during the frame.
-        float radius = settings.Radius;
+        float radius = Math.Max(settings.Radius, 0.01f);
         float fadeOutFrom = settings.FadeOutFrom;
-        float fadeOutTo = settings.FadeOutTo;
+        float fadeOutTo = Math.Max(settings.FadeOutTo, fadeOutFrom + 0.01f);
         float tanHalfFovY = 1 / proj.M22;
         float tanHalfFovX = 1 / proj.M11;
 

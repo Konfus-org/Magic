@@ -6,7 +6,8 @@ namespace Magic.ProbeReflections;
 public sealed class ProbeReflectionsSettings
 {
     /// <summary>
-    /// Texels along an edge of a face of a cube: a power of two, from 2 to 4096.
+    /// Texels along an edge of a face of a cube: a power of two, from 2 to 2048, because the six faces lie
+    /// side by side in one image.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -25,7 +26,7 @@ public sealed class ProbeReflectionsSettings
     public int CubeFaceSize { get; set; } = 128;
 
     /// <summary>
-    /// How many times larger than a face a capture view draws along each edge, 1 or more.
+    /// How many times larger than a face a capture view draws along each edge, from 1 to 4.
     /// </summary>
     /// <remarks>
     /// The copy averages each block of texels into one, which smooths the steps of the edges: a capture view has no

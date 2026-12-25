@@ -161,7 +161,7 @@ internal sealed class Renderer
         if (_capturing is not { } capturing)
             return null;
 
-        int pictureSize = capturing.FaceSize * Math.Max(_settings.Supersampling, 1);
+        int pictureSize = capturing.FaceSize * Math.Clamp(_settings.Supersampling, 1, 4);
 
         // A face's texels lie in the directions of sample_cube_dir in DeferredRendering/CubeFaces.slang.
         _capture[0] = new CaptureView(
@@ -344,7 +344,7 @@ internal sealed class Renderer
 
     // The setting of the size of a face, as a size that EnvironmentFilter takes.
     private int GetFaceSize() =>
-        (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(_settings.CubeFaceSize, 2, 4096));
+        (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(_settings.CubeFaceSize, 2, 2048));
 
     // Finds the first cube of a probe in view that must be drawn again, or none. A whole cube that the filter has not
     // yet taken is not drawn over.
