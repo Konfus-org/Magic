@@ -92,7 +92,6 @@ internal sealed class Gems : Disposable
         // The JSON dialect of the run reads the types of each gem and never changes, so what it is made from joins the
         // services here: after the last gem, and before the first part that reads a file.
         services.Add(new JsonContexts([.. core.Given.Contexts, .. gems.SelectMany(static gem => gem.Given.Contexts)]));
-        Track(Json.Register([.. gems.SelectMany(static gem => gem.Given.Contexts)]));
 
         // The project's folder comes first, as the first winning a path two directories have, with its asset paths
         // under the project's name.

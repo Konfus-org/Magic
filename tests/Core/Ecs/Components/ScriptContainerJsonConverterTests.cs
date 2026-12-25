@@ -106,7 +106,9 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void AReadWithNoRunFails()
     {
-        Result<ScriptContainer> read = Json.Read<ScriptContainer>("[]"u8);
+        JsonDialect json = JsonDialect.CreateCore();
+
+        Result<ScriptContainer> read = json.Read<ScriptContainer>("[]"u8);
 
         Assert.False(read.Ok);
     }
