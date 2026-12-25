@@ -50,7 +50,7 @@ internal sealed class OwnerOutput : Disposable
         _output = output;
         _errors = errors;
         AppDomain.CurrentDomain.ProcessExit += FlushAtExit;
-        WriteAsync().FireAndForget();
+        WriteAsync().FireAndForget(ProcessLog.One);
     }
 
     /// <summary>

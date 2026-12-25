@@ -161,7 +161,7 @@ internal sealed class ErrorReportWriter(
                     continue;
                 }
 
-                Log.Warn(
+                ProcessLog.One.Warn(
                     $"The error report {name} has no {screenshot.Entry}: it was not shown and written in "
                         + $"{_screenshotTimeout.TotalSeconds} s."
                 );
@@ -208,12 +208,12 @@ internal sealed class ErrorReportWriter(
 
         if (!written.Ok)
         {
-            Log.Error($"The error report {contents.Name} was not written: {written.Error}", onScreen: true);
+            ProcessLog.One.Error($"The error report {contents.Name} was not written: {written.Error}", onScreen: true);
 
             return;
         }
 
-        Log.Info($"Wrote the error report {path}.", onScreen: true);
+        ProcessLog.One.Info($"Wrote the error report {path}.", onScreen: true);
         if (settings.IsFolderOpened)
             platform?.RevealFile(path);
     }
@@ -260,7 +260,9 @@ internal sealed class ErrorReportWriter(
     {
         Result deleted = files.Delete(contents.WorkFolder, recursive: true);
         if (!deleted.Ok)
-            Log.Warn($"The folder {contents.WorkFolder} of the error report {contents.Name} stays: {deleted.Error}");
+            ProcessLog.One.Warn(
+                $"The folder {contents.WorkFolder} of the error report {contents.Name} stays: {deleted.Error}"
+            );
     }
 
     // The zip of the report: report.json, note.txt, the screenshots and the log of this run.

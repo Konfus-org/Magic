@@ -76,12 +76,12 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
             .ConfigureAwait(false);
         if (cached.Ok)
         {
-            Log.Verbose($"Shader read from the cache: {entryPath}: {entry.Name}.");
+            ProcessLog.One.Verbose($"Shader read from the cache: {entryPath}: {entry.Name}.");
 
             return cached;
         }
 
-        Log.Verbose($"Shader compiling: {entryPath}: {entry.Name}.");
+        ProcessLog.One.Verbose($"Shader compiling: {entryPath}: {entry.Name}.");
         long started = Stopwatch.GetTimestamp();
         Result<CompiledShader> compiled = await _workers
             .RunAsync(
@@ -93,7 +93,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         if (!compiled.Ok)
             return Result.Failure($"{entryPath}: {entry.Name} did not compile: {compiled.Error}");
 
-        Log.Verbose(
+        ProcessLog.One.Verbose(
             $"Shader compiled: {entryPath}: {entry.Name}, in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms."
         );
         await _buildCache.WriteAsync(key, version, compiled.Value, _cache, cancel).ConfigureAwait(false);

@@ -19,6 +19,10 @@ public sealed class OutputSettings
     /// </summary>
     public const int MaxPaletteColors = PaletteColors.Capacity;
 
+    private readonly Log _log;
+
+    internal OutputSettings(Log log) => _log = log;
+
     /// <summary>
     /// The bits of each of red, green and blue, 1 to 8.
     /// </summary>
@@ -32,7 +36,7 @@ public sealed class OutputSettings
         {
             field = Math.Clamp(value, 1, 8);
             if (field != value)
-                Log.Warn($"Rendering.Output.ColorBits is 1 to 8, so {value} becomes {field}.");
+                _log.Warn($"Rendering.Output.ColorBits is 1 to 8, so {value} becomes {field}.");
         }
     } = 8;
 
@@ -68,7 +72,7 @@ public sealed class OutputSettings
             field = value.IsDefault ? [] : value;
             if (field.Length > MaxPaletteColors)
             {
-                Log.Error(
+                _log.Error(
                     $"Rendering.Output.Palette holds {MaxPaletteColors} colours at most, so the last {field.Length - MaxPaletteColors} are left out."
                 );
                 field = field[..MaxPaletteColors];

@@ -129,7 +129,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 
         if (joined > 0)
         {
-            Log.Info(
+            ProcessLog.One.Info(
                 $"{joined} of the {source.Meshes.Length} meshes of {sourceName} share their border, and each of their {joinedLevels} levels kept it."
             );
         }
@@ -326,7 +326,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 
                 if (isJoined && !GetEdges(next.AsSpan(0, made), positionIds, isBorderOnly: false).IsSupersetOf(border))
                 {
-                    Log.Warn(
+                    ProcessLog.One.Warn(
                         $"Level {level} of mesh {index} of {model} lost an edge of the border that it shares with another mesh, so its chain stops at level {level - 1}."
                     );
 

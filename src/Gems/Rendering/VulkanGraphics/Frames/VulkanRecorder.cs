@@ -295,7 +295,9 @@ internal sealed unsafe class VulkanRecorder(
     private void LogMissing(string pass, in GpuCommand command)
     {
         if (IsFirstFault(pass))
-            Log.Error($"The pass {pass} loses a {command.Kind}: resource {command.Id} or {command.Id2} left the heap.");
+            ProcessLog.One.Error(
+                $"The pass {pass} loses a {command.Kind}: resource {command.Id} or {command.Id2} left the heap."
+            );
     }
 
     // Adds the barriers that the passes of a batch need, as recordings records each.
@@ -320,7 +322,7 @@ internal sealed unsafe class VulkanRecorder(
             else if (resources.Buffers[use.Id] is { } buffer)
                 AddBufferBarrier(buffer, use.Access);
             else if (IsFirstFault(pass))
-                Log.Warn($"The pass {pass} uses buffer {use.Id}, which is gone.");
+                ProcessLog.One.Warn($"The pass {pass} uses buffer {use.Id}, which is gone.");
         }
     }
 
@@ -329,7 +331,7 @@ internal sealed unsafe class VulkanRecorder(
         if (resources.Textures[use.Id] is { } texture)
             AddImageBarrier(texture, use.Level, use.Access);
         else if (IsFirstFault(pass))
-            Log.Warn($"The pass {pass} uses texture {use.Id}, which is gone.");
+            ProcessLog.One.Warn($"The pass {pass} uses texture {use.Id}, which is gone.");
     }
 
     // For a pass that records only its clears.
@@ -467,7 +469,7 @@ internal sealed unsafe class VulkanRecorder(
         if (targets.ColorCount > MaxTargets)
         {
             if (IsFirstFault(pass.Name))
-                Log.Error(
+                ProcessLog.One.Error(
                     $"The pass {pass.Name} draws into {targets.ColorCount} targets: at most {MaxTargets} can be."
                 );
 
@@ -496,7 +498,7 @@ internal sealed unsafe class VulkanRecorder(
         if (width == 0 || height == 0)
         {
             if (IsFirstFault(pass.Name))
-                Log.Error($"The pass {pass.Name} draws into nothing.");
+                ProcessLog.One.Error($"The pass {pass.Name} draws into nothing.");
 
             return false;
         }
@@ -523,7 +525,9 @@ internal sealed unsafe class VulkanRecorder(
             if (resources.Textures[target.Texture.Id] is not { } texture || texture.LevelViews.Length == 0)
             {
                 if (IsFirstFault(name))
-                    Log.Error($"The pass {name} draws into texture {target.Texture.Id}, which is gone or not placed.");
+                    ProcessLog.One.Error(
+                        $"The pass {name} draws into texture {target.Texture.Id}, which is gone or not placed."
+                    );
 
                 return false;
             }

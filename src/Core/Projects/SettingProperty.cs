@@ -19,13 +19,16 @@ public sealed class SettingProperty
 
     private readonly JsonPropertyInfo _member;
 
+    private readonly Log _log;
+
     internal SettingProperty(
         App app,
         JsonDialect json,
         object owner,
         object? defaults,
         JsonPropertyInfo member,
-        string category
+        string category,
+        Log log
     )
     {
         _app = app;
@@ -33,6 +36,7 @@ public sealed class SettingProperty
         _owner = owner;
         _defaults = defaults;
         _member = member;
+        _log = log;
         Category = category;
         Key = $"{category}.{member.Name}";
         IsSaved = defaults is not null && !Has<NotSavedAttribute>(member);
@@ -93,12 +97,12 @@ public sealed class SettingProperty
 
             if (!RestartsOnChange)
             {
-                Log.Warn($"{Key} changed. The new value applies after a restart.");
+                _log.Warn($"{Key} changed. The new value applies after a restart.");
 
                 return;
             }
 
-            Log.Warn($"{Key} changed, so the run restarts.");
+            _log.Warn($"{Key} changed, so the run restarts.");
             _app.Restart();
         }
     }

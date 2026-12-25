@@ -48,6 +48,8 @@ public sealed class Settings
     // written with the dialect of the run that made the gem.
     private readonly JsonDialect _json;
 
+    private readonly Log _log;
+
     private readonly List<Registered> _registered = [];
 
     private readonly List<SettingProperty> _all = [];
@@ -61,11 +63,12 @@ public sealed class Settings
     // The keys that are not saved: the table keeps them, but the file does not.
     private readonly HashSet<string> _notSaved = [with(StringComparer.OrdinalIgnoreCase)];
 
-    internal Settings(App app, IFileSystem files, JsonDialect json)
+    internal Settings(App app, IFileSystem files, JsonDialect json, Log log)
     {
         _app = app;
         _files = files;
         _json = json;
+        _log = log;
     }
 
     /// <summary>
@@ -84,7 +87,7 @@ public sealed class Settings
     {
         if (_app.Project is not { } project)
         {
-            Log.Error("The settings were not saved: no project is open, and settings are saved per project.");
+            _log.Error("The settings were not saved: no project is open, and settings are saved per project.");
 
             return Result.Failure("no project is open, and settings are saved per project.");
         }
@@ -113,9 +116,9 @@ public sealed class Settings
         else
             written = _files.FileExists(file) ? _files.Delete(file) : Result.Success();
         if (written.Ok)
-            Log.Info($"Saved the settings to {file}.");
+            _log.Info($"Saved the settings to {file}.");
         else
-            Log.Error($"The settings were not saved: {written.Error}");
+            _log.Error($"The settings were not saved: {written.Error}");
 
         return written;
     }
@@ -134,7 +137,7 @@ public sealed class Settings
     {
         foreach (string key in _givenAtLaunch.Keys.Order(StringComparer.Ordinal))
         {
-            Log.Error($"--configure {key} was not set: no gem has the setting {key}; query settings lists them.");
+            _log.Error($"--configure {key} was not set: no gem has the setting {key}; query settings lists them.");
         }
 
         _givenAtLaunch.Clear();
@@ -145,13 +148,14 @@ public sealed class Settings
     internal (TSettings Settings, Subscription Registered) Register<TSettings>(
         JsonDialect json,
         JsonTypeInfo<TSettings> contract,
-        string category
+        string category,
+        Func<Log, TSettings> create
     )
-        where TSettings : class, new()
+        where TSettings : class
     {
-        TSettings settings = new();
+        TSettings settings = create(_log);
 
-        return (settings, Register(json, settings, new TSettings(), contract, category));
+        return (settings, Register(json, settings, create(_log), contract, category));
     }
 
     // A part that its gem makes, such as the window: it gets the values that the last run left, and none is saved. The
@@ -167,8 +171,10 @@ public sealed class Settings
     private static bool IsKey(SettingProperty property, string key) =>
         property.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
 
+    private static string GetFile(Project project) => Folders.RelativeToUser(project.Name, "Settings.json");
+
     // For settings that the store made, it keeps only each value that differs from its default.
-    private static void Capture(Registered registered)
+    private void Capture(Registered registered)
     {
         foreach (SettingProperty property in registered.Properties)
         {
@@ -178,7 +184,7 @@ public sealed class Settings
             Result<JsonElement> value = registered.Json.Write(property.Value, property.Type);
             if (!value.Ok)
             {
-                Log.Warn($"{property.Key} is not kept: {value.Error}");
+                _log.Warn($"{property.Key} is not kept: {value.Error}");
 
                 continue;
             }
@@ -196,8 +202,6 @@ public sealed class Settings
         }
     }
 
-    private static string GetFile(Project project) => Folders.RelativeToUser(project.Name, "Settings.json");
-
     // Lists the members of the contract that can be read, each under its key, and gives them their values.
     private Subscription Register(
         JsonDialect json,
@@ -212,13 +216,13 @@ public sealed class Settings
         [
             .. contract
                 .Properties.Where(member => member.Get is not null)
-                .Select(member => new SettingProperty(_app, json, part, defaults, member, category)),
+                .Select(member => new SettingProperty(_app, json, part, defaults, member, category, _log)),
         ];
         foreach (Registered other in _registered)
         {
             if (other.Properties.Find(property => properties.Exists(mine => IsKey(mine, property.Key))) is { } clash)
             {
-                Log.Error(
+                _log.Error(
                     $"{GemName.Of(other.Part)} and {GemName.Of(type)} both have the setting {clash.Key}, so {type.Name} cannot be reached."
                 );
 
@@ -266,7 +270,7 @@ public sealed class Settings
             else
             {
                 overrides.Remove(property.Key);
-                Log.Warn($"{property.Key} is not set again: what was saved or set is not one now: {read.Error}");
+                _log.Warn($"{property.Key} is not set again: what was saved or set is not one now: {read.Error}");
             }
         }
 
@@ -276,7 +280,7 @@ public sealed class Settings
             if (given.Ok)
                 property.Load(given.Value);
             else
-                Log.Error($"--configure {property.Key}={text} was not set: {given.Error}");
+                _log.Error($"--configure {property.Key}={text} was not set: {given.Error}");
         }
     }
 
@@ -302,7 +306,7 @@ public sealed class Settings
             : Result.Failure(bytes.Error);
         if (!read.Ok)
         {
-            Log.Warn($"{file} was not read, so the settings start at their defaults: {read.Error}");
+            _log.Warn($"{file} was not read, so the settings start at their defaults: {read.Error}");
 
             return overrides;
         }

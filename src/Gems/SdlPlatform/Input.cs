@@ -241,7 +241,7 @@ internal sealed class Input : Disposable, IInput
             switch ((SDL_EventType)sdlEvent.type)
             {
                 case SDL_EVENT_QUIT:
-                    Log.Info("Exiting: the window was closed or the system asked Magic to quit.");
+                    ProcessLog.One.Info("Exiting: the window was closed or the system asked Magic to quit.");
                     _app.Exit();
 
                     break;
@@ -417,7 +417,7 @@ internal sealed class Input : Disposable, IInput
         SDL_Gamepad* gamepad = SDL_OpenGamepad(id);
         if (gamepad == null)
         {
-            Log.Warn($"A gamepad was connected but could not be opened: {Sdl.Error}");
+            ProcessLog.One.Warn($"A gamepad was connected but could not be opened: {Sdl.Error}");
 
             return;
         }
@@ -425,7 +425,7 @@ internal sealed class Input : Disposable, IInput
         _gamepads[id] = (nint)gamepad;
         string name = CString.Read(SDL_GetGamepadName(gamepad));
         AddDevice(DeviceKind.Gamepad, id, name);
-        Log.Info($"Gamepad connected: {name}");
+        ProcessLog.One.Info($"Gamepad connected: {name}");
     }
 
     private unsafe void CloseGamepad(uint id)
@@ -433,7 +433,7 @@ internal sealed class Input : Disposable, IInput
         if (!_gamepads.Remove(id, out nint gamepad))
             return;
 
-        Log.Info($"Gamepad disconnected: {CString.Read(SDL_GetGamepadName((SDL_Gamepad*)gamepad))}");
+        ProcessLog.One.Info($"Gamepad disconnected: {CString.Read(SDL_GetGamepadName((SDL_Gamepad*)gamepad))}");
         SDL_CloseGamepad((SDL_Gamepad*)gamepad);
         RemoveDevice(DeviceKind.Gamepad, id);
     }

@@ -105,7 +105,7 @@ internal static class ImportCommand
             : json.Read<JsonObject>(Encoding.UTF8.GetBytes(meta));
         if (!settings.Ok)
         {
-            Log.Error($"{file} was not imported: --meta is no JSON object: {settings.Error}");
+            ProcessLog.One.Error($"{file} was not imported: --meta is no JSON object: {settings.Error}");
 
             return;
         }
@@ -132,7 +132,7 @@ internal static class ImportCommand
 
         if (!made.Ok)
         {
-            Log.Error($"{file} was not imported: {made.Error}");
+            ProcessLog.One.Error($"{file} was not imported: {made.Error}");
 
             return;
         }
@@ -142,7 +142,7 @@ internal static class ImportCommand
             .BakeAsync(made.Value.Path, progress, app.Lifetime)
             .ConfigureAwait(false);
         if (!loaded.Ok)
-            Log.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
+            ProcessLog.One.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
 
         CommandLookups.PrintAsset(terminal, json, made.Value);
     }

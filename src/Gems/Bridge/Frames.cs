@@ -79,7 +79,7 @@ internal sealed class Frames(App app) : Disposable
         graph.Blit(picture, copy, new Rectangle(Point.Empty, size), TextureFilter.Linear, RenderStage.Cover);
         graph.ReadBack(copy, readback, RenderStage.Cover);
         owner.FrameSent = SendAsync(graph, owner, name, readback, size);
-        owner.FrameSent.FireAndForget();
+        owner.FrameSent.FireAndForget(ProcessLog.One);
     }
 
     protected override void OnDispose()
@@ -101,7 +101,7 @@ internal sealed class Frames(App app) : Disposable
                 .ConfigureAwait(false);
             if (!pixels.Ok)
             {
-                Log.Warn($"A frame for the owner could not be read back: {pixels.Error}");
+                ProcessLog.One.Warn($"A frame for the owner could not be read back: {pixels.Error}");
 
                 return;
             }
@@ -126,7 +126,7 @@ internal sealed class Frames(App app) : Disposable
         catch (IOException ex)
         {
             // The owner closed the pipe. The next frame connects again.
-            Log.Verbose($"A frame did not reach {owner.Name} on the pipe {name}: {ex.Message}");
+            ProcessLog.One.Verbose($"A frame did not reach {owner.Name} on the pipe {name}: {ex.Message}");
             if (owner.Frames is { } closed)
                 await closed.DisposeAsync().ConfigureAwait(false);
             owner.Frames = null;

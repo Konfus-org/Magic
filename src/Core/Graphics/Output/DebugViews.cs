@@ -33,7 +33,9 @@ public sealed class DebugViews
     // The view that shows; null for the finished picture.
     private volatile DebugView? _shown;
 
-    internal DebugViews() { }
+    private readonly Log _log;
+
+    internal DebugViews(Log log) => _log = log;
 
     /// <summary>
     /// Each registered view, in the order of registration.
@@ -65,7 +67,7 @@ public sealed class DebugViews
                 return;
             }
 
-            Log.Error($"No debug view has the key {value}. query DebugViews.All lists the keys.");
+            _log.Error($"No debug view has the key {value}. query DebugViews.All lists the keys.");
         }
     }
 

@@ -86,7 +86,7 @@ internal sealed class Window : IWindow
             SdlWindow.ThrowIfNotOnGame(_threads);
             field = value;
             if (_sdl.Pointer != null)
-                ShowIconAsync(value).FireAndForget();
+                ShowIconAsync(value).FireAndForget(ProcessLog.One);
         }
     }
 
@@ -117,7 +117,7 @@ internal sealed class Window : IWindow
     {
         Placement settings = new(_settings.Mode, _settings.Display, _settings.IsResizable);
         if (settings != _shown && _app.Window is not null)
-            ShowWindowAsync(_shown, settings).FireAndForget();
+            ShowWindowAsync(_shown, settings).FireAndForget(ProcessLog.One);
 
         _shown = settings;
 
@@ -158,7 +158,7 @@ internal sealed class Window : IWindow
             : Result.Failure(loaded.Error);
         if (!image.Ok)
         {
-            Log.Warn($"The window's icon is not shown: {image.Error}");
+            ProcessLog.One.Warn($"The window's icon is not shown: {image.Error}");
 
             return;
         }
@@ -170,7 +170,7 @@ internal sealed class Window : IWindow
         Texture texture = image.Value;
         if (texture.Format is not (TextureFormat.Rgba8Srgb or TextureFormat.Rgba8Unorm))
         {
-            Log.Warn($"The window's icon is not shown: its image is {texture.Format}, not uncompressed.");
+            ProcessLog.One.Warn($"The window's icon is not shown: its image is {texture.Format}, not uncompressed.");
 
             return;
         }
@@ -187,7 +187,7 @@ internal sealed class Window : IWindow
                 top.Width * 4
             );
             if (surface == null || !SDL_SetWindowIcon(_sdl.Pointer, surface))
-                Log.Warn($"The window's icon is not shown: {Sdl.Error}");
+                ProcessLog.One.Warn($"The window's icon is not shown: {Sdl.Error}");
 
             SDL_DestroySurface(surface);
         }

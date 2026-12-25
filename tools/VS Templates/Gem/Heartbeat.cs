@@ -11,6 +11,6 @@ internal sealed class Heartbeat(GemNameSettings settings)
     public void Beat(in Frame frame)
     {
         if (settings.HeartbeatFrames > 0 && frame.Index % settings.HeartbeatFrames == 0)
-            Log.Info($"GemName is running, at frame {frame.Index}.");
+            ProcessLog.One.Info($"GemName is running, at frame {frame.Index}.");
     }
 }

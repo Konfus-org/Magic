@@ -109,21 +109,23 @@ internal sealed class Cli : Disposable
         ParseResult parsed = _root.Parse(words);
         if (parsed.Errors.Count > 0)
         {
-            Log.Error($"Couldn't run '{line}': {string.Join("; ", parsed.Errors.Select(error => error.Message))}");
+            ProcessLog.One.Error(
+                $"Couldn't run '{line}': {string.Join("; ", parsed.Errors.Select(error => error.Message))}"
+            );
 
             return;
         }
 
         _runningLine = line;
         _running = InvokeAsync(parsed);
-        _running.FireAndForget();
+        _running.FireAndForget(ProcessLog.One);
     }
 
     // No engine thread pumps after the end of the run, so a command that waits for one never ends.
     protected override void OnDispose()
     {
         if (!_running.IsCompleted)
-            Log.Warn($"The run ended before '{_runningLine}' did, so its answer is lost.");
+            ProcessLog.One.Warn($"The run ended before '{_runningLine}' did, so its answer is lost.");
     }
 
     // Puts command under parent.
@@ -141,7 +143,7 @@ internal sealed class Cli : Disposable
 
         if (same.Action is not null && command.Action is not null)
         {
-            Log.Error($"The command {command.Name} was not added: the CLI has a command of that name.");
+            ProcessLog.One.Error($"The command {command.Name} was not added: the CLI has a command of that name.");
 
             return;
         }
@@ -213,7 +215,7 @@ internal sealed class Cli : Disposable
         if (output.GetStringBuilder().Length > 0)
             _terminal.WriteResult(output.ToString().TrimEnd());
         if (errors.GetStringBuilder().Length > 0)
-            Log.Error(errors.ToString().TrimEnd());
+            ProcessLog.One.Error(errors.ToString().TrimEnd());
     }
 
     // Puts command in the CLI: a CliQuery under query, and each other command at the top. A query prints its answer,

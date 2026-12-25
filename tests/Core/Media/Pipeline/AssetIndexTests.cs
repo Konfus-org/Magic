@@ -5,6 +5,7 @@ using Magic.Media.Pipeline;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
+using ProcessLog = Magic.Debugging.ProcessLog;
 
 namespace Magic.Tests.Media.Pipeline;
 
@@ -292,7 +293,7 @@ public sealed class AssetIndexTests
     {
         AssetDirectory project = new("Project", "Tests");
         AssetDirectory gem = new("Project/Gems/Lamp", "Lamp");
-        AssetIndex index = AssetIndex.Create([project, gem], BuiltIn);
+        AssetIndex index = AssetIndex.Create([project, gem], BuiltIn, ProcessLog.One);
 
         AssetDirectory? found = index.FindDirectory("Project/Gems/Lamp/Shade.note");
 
@@ -302,7 +303,7 @@ public sealed class AssetIndexTests
     [Fact]
     public void FindDirectoryGivesNullForAFileThatNoDirectoryHolds()
     {
-        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn);
+        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn, ProcessLog.One);
 
         AssetDirectory? found = index.FindDirectory("Elsewhere/First.note");
 
@@ -312,7 +313,7 @@ public sealed class AssetIndexTests
     [Fact]
     public void GetAssetPathGivesThePathUnderTheRootOfTheDirectory()
     {
-        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn);
+        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn, ProcessLog.One);
 
         string path = index.GetAssetPath("Project/Notes/First.note");
 
@@ -322,7 +323,7 @@ public sealed class AssetIndexTests
     [Fact]
     public void GetAssetPathGivesTheNameOfAFileThatNoDirectoryHolds()
     {
-        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn);
+        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn, ProcessLog.One);
 
         string path = index.GetAssetPath("Elsewhere/First.note");
 
@@ -408,6 +409,10 @@ public sealed class AssetIndexTests
     {
         JsonDialect json = JsonDialect.CreateCore();
 
-        return AssetIndex.Create([.. directories.Select(directory => directory.Read(files, json))], BuiltIn);
+        return AssetIndex.Create(
+            [.. directories.Select(directory => directory.Read(files, json, ProcessLog.One))],
+            BuiltIn,
+            ProcessLog.One
+        );
     }
 }

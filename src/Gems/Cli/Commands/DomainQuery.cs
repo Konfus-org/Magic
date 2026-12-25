@@ -163,7 +163,7 @@ internal static class DomainQuery
         Result<JsonElement> written = json.Write(value, type, includesDefaults);
         if (!written.Ok)
         {
-            Log.Error($"A {type.Name} is left out: {written.Error}");
+            ProcessLog.One.Error($"A {type.Name} is left out: {written.Error}");
 
             return null;
         }
@@ -413,7 +413,7 @@ internal static class DomainQuery
         if (read.Ok)
             used[material.Id] = read.Value;
         else
-            Log.Error($"Material {material.Id} goes without its values: {read.Error}");
+            ProcessLog.One.Error($"Material {material.Id} goes without its values: {read.Error}");
     }
 
     // Each material that the world draws with, one time, by its handle: the shader, the transparency, the sides
@@ -450,7 +450,7 @@ internal static class DomainQuery
                 .ConfigureAwait(false);
             if (!loaded.Ok)
             {
-                Log.Error($"Model {id} is left out: {loaded.Error}");
+                ProcessLog.One.Error($"Model {id} is left out: {loaded.Error}");
 
                 continue;
             }

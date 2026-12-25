@@ -15,7 +15,7 @@ namespace Magic.CommandLine;
 /// </remarks>
 internal static class NewCommand
 {
-    public static Command Create()
+    public static Command Create(Log log)
     {
         Argument<string> template = new("template") { Description = "Which template: X in dotnet new magic-X" };
         Argument<string> name = new("name") { Description = "What to call it" };
@@ -24,12 +24,17 @@ internal static class NewCommand
         // Options Magic doesn't know, like -o or --force, go to dotnet new.
         make.TreatUnmatchedTokensAsErrors = false;
         make.SetAction(parsed =>
-            CreateFromTemplate(parsed.GetRequiredValue(template), parsed.GetRequiredValue(name), parsed.UnmatchedTokens)
+            CreateFromTemplate(
+                parsed.GetRequiredValue(template),
+                parsed.GetRequiredValue(name),
+                parsed.UnmatchedTokens,
+                log
+            )
         );
 
         return make;
 
-        static void CreateFromTemplate(string template, string name, IReadOnlyList<string> options)
+        static void CreateFromTemplate(string template, string name, IReadOnlyList<string> options, Log log)
         {
             string fullTemplate = $"magic-{template}";
             try
@@ -39,11 +44,11 @@ internal static class NewCommand
                 // Holds the terminal until dotnet new ends: at launch nothing else runs yet.
                 process.WaitForExit();
                 if (process.ExitCode != 0)
-                    Log.Error($"Couldn't make {name} from {fullTemplate}: dotnet exited with code {process.ExitCode}.");
+                    log.Error($"Couldn't make {name} from {fullTemplate}: dotnet exited with code {process.ExitCode}.");
             }
             catch (Win32Exception ex)
             {
-                Log.Error($"Couldn't make {name} from {fullTemplate}: dotnet didn't start: {ex.Message}");
+                log.Error($"Couldn't make {name} from {fullTemplate}: dotnet didn't start: {ex.Message}");
             }
         }
     }

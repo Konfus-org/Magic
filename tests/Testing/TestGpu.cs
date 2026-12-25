@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.Graphics.Steps;
 using Magic.Projects;
 
@@ -23,6 +24,6 @@ public static class TestGpu
             },
             null,
             null,
-            new RenderState()
+            new RenderState(ProcessLog.One)
         );
 }

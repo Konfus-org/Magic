@@ -46,8 +46,8 @@ internal static class BakeCommand
             : assets.BakeAsync(path, progress, app.Lifetime);
         Result<ImmutableArray<ulong>> baked = await loading.ConfigureAwait(false);
         if (baked.Ok)
-            Log.Info($"Baked {baked.Value.Length} assets.");
+            ProcessLog.One.Info($"Baked {baked.Value.Length} assets.");
         else
-            Log.Error($"Not every asset baked: {baked.Error}");
+            ProcessLog.One.Error($"Not every asset baked: {baked.Error}");
     }
 }

@@ -146,7 +146,9 @@ internal sealed unsafe class VulkanTimestamps : Disposable
         if (result != VkResult.Success)
         {
             if (!_hasLoggedNoPool)
-                Log.Warn($"The frames with {needed / 2} passes have no GPU time: no pool of {capacity} timestamps.");
+                ProcessLog.One.Warn(
+                    $"The frames with {needed / 2} passes have no GPU time: no pool of {capacity} timestamps."
+                );
 
             _hasLoggedNoPool = true;
 

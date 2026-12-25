@@ -41,7 +41,7 @@ internal sealed class Watcher : Disposable
             Watch(folder);
         }
 
-        ReadOnceSettledAsync(_ending.Token).FireAndForget();
+        ReadOnceSettledAsync(_ending.Token).FireAndForget(ProcessLog.One);
     }
 
     protected override void OnDispose()
@@ -77,7 +77,9 @@ internal sealed class Watcher : Disposable
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            Log.Warn($"The assets under {folder} are not watched, so a change there is not taken in: {ex.Message}");
+            ProcessLog.One.Warn(
+                $"The assets under {folder} are not watched, so a change there is not taken in: {ex.Message}"
+            );
         }
     }
 
@@ -106,7 +108,7 @@ internal sealed class Watcher : Disposable
 
             // A task of its own, so that a reload that throws is logged and the next changes are still read.
             Task reload = Task.Run(() => _assets.Reload(touched), ending);
-            reload.FireAndForget();
+            reload.FireAndForget(ProcessLog.One);
             await reload.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }

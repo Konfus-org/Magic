@@ -1,6 +1,7 @@
 using Magic.Graphics.Output;
 using Magic.Utils;
 using Xunit;
+using ProcessLog = Magic.Debugging.ProcessLog;
 
 namespace Magic.Tests.Graphics.Output;
 
@@ -13,7 +14,7 @@ public sealed class DebugViewsTests
     [Fact]
     public void ARegisteredViewIsShownByItsKey()
     {
-        DebugViews views = new();
+        DebugViews views = new(ProcessLog.One);
         DebugView depth = new("Tests", "Depth", "The depth of the output");
         using Subscription registered = views.Register(depth);
 
@@ -25,7 +26,7 @@ public sealed class DebugViewsTests
     [Fact]
     public void AKeyThatNoViewHasKeepsWhatIsShown()
     {
-        DebugViews views = new();
+        DebugViews views = new(ProcessLog.One);
         DebugView depth = new("Tests", "Depth", "The depth of the output");
         using Subscription registered = views.Register(depth);
         views.Shown = depth.Key;
@@ -38,7 +39,7 @@ public sealed class DebugViewsTests
     [Fact]
     public void TheFinalPictureShowsNoView()
     {
-        DebugViews views = new();
+        DebugViews views = new(ProcessLog.One);
         DebugView depth = new("Tests", "Depth", "The depth of the output");
         using Subscription registered = views.Register(depth);
         views.Shown = depth.Key;
@@ -51,7 +52,7 @@ public sealed class DebugViewsTests
     [Fact]
     public void ASecondViewWithTheSameKeyIsRefused()
     {
-        DebugViews views = new();
+        DebugViews views = new(ProcessLog.One);
         using Subscription registered = views.Register(new DebugView("Tests", "Depth", "The depth of the output"));
 
         Assert.Throws<InvalidOperationException>(() =>
@@ -62,7 +63,7 @@ public sealed class DebugViewsTests
     [Fact]
     public void AViewThatItsGemTakesAwayIsNotListed()
     {
-        DebugViews views = new();
+        DebugViews views = new(ProcessLog.One);
         Subscription registered = views.Register(new DebugView("Tests", "Depth", "The depth of the output"));
 
         registered.Dispose();
@@ -73,7 +74,7 @@ public sealed class DebugViewsTests
     [Fact]
     public void TheFinalPictureIsShownWhenTheShownViewIsTakenAway()
     {
-        DebugViews views = new();
+        DebugViews views = new(ProcessLog.One);
         DebugView depth = new("Tests", "Depth", "The depth of the output");
         Subscription registered = views.Register(depth);
         views.Shown = depth.Key;

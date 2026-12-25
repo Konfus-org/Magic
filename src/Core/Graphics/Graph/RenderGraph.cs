@@ -105,7 +105,13 @@ public sealed class RenderGraph
 
     private int _viewPassStart;
 
-    internal RenderGraph(RenderState state) => State = state;
+    private readonly Log _log;
+
+    internal RenderGraph(RenderState state, Log log)
+    {
+        State = state;
+        _log = log;
+    }
 
     /// <summary>
     /// The image that the frame shows in the window, or none without a GPU provider.
@@ -1048,7 +1054,7 @@ public sealed class RenderGraph
 
         // The gem forgot to end the pass: the other gems' passes still draw.
         if (_loggedNeverEnded.Add(_pass.Name))
-            Log.Error($"The pass {_pass.Name} was never ended, so it is left out of the frame.");
+            _log.Error($"The pass {_pass.Name} was never ended, so it is left out of the frame.");
 
         LeaveOutOpenPass();
     }
@@ -1135,7 +1141,7 @@ public sealed class RenderGraph
         }
 
         if (_warnedWritesNothing.Add(pass.Name))
-            Log.Warn($"{pass.Name} writes nothing it declares.");
+            _log.Warn($"{pass.Name} writes nothing it declares.");
     }
 
     private void ThrowIfNotInPass()

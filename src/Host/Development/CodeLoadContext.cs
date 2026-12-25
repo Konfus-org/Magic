@@ -48,11 +48,14 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
     // The contexts of all the code of the run, this one included.
     private readonly IReadOnlyDictionary<string, CodeLoadContext> _code;
 
+    private readonly Log _log;
+
     internal CodeLoadContext(
         string path,
         IFileSystem files,
         NativeLibraries natives,
-        IReadOnlyDictionary<string, CodeLoadContext> code
+        IReadOnlyDictionary<string, CodeLoadContext> code,
+        Log log
     )
         : base(Path.GetFileNameWithoutExtension(path), isCollectible: true)
     {
@@ -60,10 +63,11 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         _files = files;
         _natives = natives;
         _code = code;
+        _log = log;
         _resolver = new AssemblyDependencyResolver(path);
 
-        // A static method, so the handler keeps no reference to the code.
-        Unloading += LogUnloaded;
+        // It takes only the log, so the handler keeps no reference to the code.
+        Unloading += context => LogUnloaded(context, log);
     }
 
     // Loads its own assembly on the first call.
@@ -99,21 +103,21 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
             LoadNative
         );
 
-    private static void LogUnloaded(AssemblyLoadContext context) => Log.Info($"{context.Name} unloaded.");
+    private static void LogUnloaded(AssemblyLoadContext context, Log log) => log.Info($"{context.Name} unloaded.");
 
-    private static Assembly? Resolve(Result<Assembly> loaded, string what)
+    private Assembly? Resolve(Result<Assembly> loaded, string what)
     {
         if (loaded.Ok)
             return loaded.Value;
 
-        Log.Error($"{what} could not be loaded: {loaded.Error}");
+        _log.Error($"{what} could not be loaded: {loaded.Error}");
 
         return null;
     }
 
     private nint LoadNative(string name, string path)
     {
-        Log.Verbose($"Native library {name} loads from {path}.");
+        _log.Verbose($"Native library {name} loads from {path}.");
 
         return LoadUnmanagedDllFromPath(path);
     }

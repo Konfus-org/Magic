@@ -18,6 +18,8 @@ namespace Magic;
 /// </remarks>
 public sealed class App : Disposable
 {
+    private readonly Log _log;
+
     // Exit cancels it. That also cancels the Lifetime of each run.
     private readonly CancellationTokenSource _exiting;
 
@@ -37,8 +39,9 @@ public sealed class App : Disposable
     // After Exit, fires at the next time limit of an open MustFinish.
     private readonly Timer _mustFinishLimit;
 
-    internal App()
+    internal App(Log log)
     {
+        _log = log;
         _exiting = Track(new CancellationTokenSource());
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
         Track(() => _lifetime.Dispose());
@@ -133,9 +136,9 @@ public sealed class App : Disposable
     /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
     /// disposed and nothing is saved.
     /// </summary>
-    public static void ExitNow(string asker)
+    public void ExitNow(string asker)
     {
-        Log.Info($"Exiting immediately with code 0, as {asker} asks.");
+        _log.Info($"Exiting immediately with code 0, as {asker} asks.");
         Environment.Exit(0);
     }
 
@@ -151,7 +154,7 @@ public sealed class App : Disposable
         {
             if (_mustFinish.Length > 0 && !_isExitAsked)
             {
-                Log.Info(
+                _log.Info(
                     $"Exits when {string.Join(" and ", _mustFinish.Select(finish => finish.Name))} finishes.",
                     onScreen: true
                 );
@@ -229,7 +232,7 @@ public sealed class App : Disposable
                     continue;
                 }
 
-                Log.Warn(
+                _log.Warn(
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"Exits before {finish.Name} finishes: it is open longer than {finish.Limit.TotalSeconds} s."

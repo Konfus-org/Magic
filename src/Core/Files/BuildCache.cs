@@ -50,12 +50,15 @@ public sealed class BuildCache
 
     private readonly App _app;
 
+    private readonly Log _log;
+
     private Project? _project;
 
-    internal BuildCache(IFileSystem files, App app)
+    internal BuildCache(IFileSystem files, App app, Log log)
     {
         _files = files;
         _app = app;
+        _log = log;
     }
 
     // Read first, and never written.
@@ -115,7 +118,7 @@ public sealed class BuildCache
         string file = GetEntryFile<T>(UserCacheFolder, key);
         Result written = await WriteFileAsync(file, entry.WrittenMemory, cancel).ConfigureAwait(false);
         if (!written.Ok)
-            Log.Warn($"{file} could not be written, so it is made again next time: {written.Error}");
+            _log.Warn($"{file} could not be written, so it is made again next time: {written.Error}");
     }
 
     /// <summary>
@@ -150,7 +153,7 @@ public sealed class BuildCache
         string file = IFileSystem.Combine(UserCacheFolder, name);
         Result written = await WriteFileAsync(file, bytes, CancellationToken.None).ConfigureAwait(false);
         if (!written.Ok)
-            Log.Warn($"{file} could not be written: {written.Error}");
+            _log.Warn($"{file} could not be written: {written.Error}");
     }
 
     /// <summary>
@@ -184,7 +187,7 @@ public sealed class BuildCache
         Result<string[]> entries = _files.EnumerateFiles(_caches, "*", recursive: true);
         if (!entries.Ok)
         {
-            Log.Warn($"{_caches} could not be swept: {entries.Error}");
+            _log.Warn($"{_caches} could not be swept: {entries.Error}");
 
             return;
         }

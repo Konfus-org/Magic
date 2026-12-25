@@ -45,7 +45,7 @@ internal sealed class Link : Disposable, ILogSink
 
         _output = new OwnerOutput(owner, Console.OpenStandardOutput(), Console.Error);
         _answered.Reset();
-        ReadAsync(owner, _output, _ending.Token).FireAndForget();
+        ReadAsync(owner, _output, _ending.Token).FireAndForget(ProcessLog.One);
     }
 
     public void Write(in Log.Entry line) => _output?.Write(line);
@@ -71,7 +71,7 @@ internal sealed class Link : Disposable, ILogSink
         }
         catch (JsonException ex)
         {
-            Log.Warn($"The params of the owner's message {message.Method} were not read: {ex.Message}");
+            ProcessLog.One.Warn($"The params of the owner's message {message.Method} were not read: {ex.Message}");
 
             return null;
         }
@@ -166,7 +166,7 @@ internal sealed class Link : Disposable, ILogSink
             case "exit":
                 // The owner stops an engine that takes more than 3 s, and the end of a run can wait longer for work
                 // that cannot stop, such as a shader compile. A run's end saves nothing, so the process ends now.
-                App.ExitNow(owner.Name);
+                _app.ExitNow(owner.Name);
 
                 break;
             default:

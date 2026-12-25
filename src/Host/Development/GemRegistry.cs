@@ -26,14 +26,15 @@ internal static class GemRegistry
         IFileSystem files,
         NativeLibraries natives,
         ImmutableArray<string> listed,
-        string? projectCode
+        string? projectCode,
+        Log log
     )
     {
         // Nothing loads until a gem is read or referenced, and all the listed code joins before any loads, so each
         // finds what it references.
         Dictionary<string, CodeLoadContext> code = [with(StringComparer.OrdinalIgnoreCase)];
         if (listed.Any())
-            Log.Info($"Loading {string.Join(", ", listed)}.");
+            log.Info($"Loading {string.Join(", ", listed)}.");
 
         // Add each listed gem's code before any loads, so a gem's code finds a gem it references in any list order.
         List<(string Name, string Wanted, string Path)> named = [];
@@ -45,7 +46,7 @@ internal static class GemRegistry
             string name = at < 0 ? listing : listing[..at];
             if (!names.Add(name))
             {
-                Log.Error($"Gem {name} is listed twice; it is made once.");
+                log.Error($"Gem {name} is listed twice; it is made once.");
 
                 continue;
             }
@@ -53,12 +54,12 @@ internal static class GemRegistry
             string path = GetPath(name);
             if (!files.FileExists(path))
             {
-                Log.Error($"Gem {name} was not found: there is no {path}.");
+                log.Error($"Gem {name} was not found: there is no {path}.");
 
                 continue;
             }
 
-            code[name] = new CodeLoadContext(path, files, natives, code);
+            code[name] = new CodeLoadContext(path, files, natives, code, log);
             named.Add((name, at < 0 ? string.Empty : listing[(at + 1)..], path));
         }
 
@@ -68,11 +69,11 @@ internal static class GemRegistry
             string name = System.IO.Path.GetFileNameWithoutExtension(projectCode);
             if (names.Add(name))
             {
-                code[name] = new CodeLoadContext(projectCode, files, natives, code);
+                code[name] = new CodeLoadContext(projectCode, files, natives, code, log);
                 named.Add((name, string.Empty, projectCode));
             }
             else
-                Log.Error($"The project's code is named {name}, as a gem that the project lists; it is not loaded.");
+                log.Error($"The project's code is named {name}, as a gem that the project lists; it is not loaded.");
         }
 
         // A gem that a gem needs and the project does not list joins the end of the list, and the sort puts it before
@@ -81,10 +82,10 @@ internal static class GemRegistry
         for (int i = 0; i < named.Count; i++)
         {
             (string name, string wanted, string path) = named[i];
-            Result<RegisteredGem> found = Find(code, files, natives, name, path, path == projectCode);
+            Result<RegisteredGem> found = Find(code, files, natives, name, path, path == projectCode, log);
             if (!found.Ok)
             {
-                Log.Error(found.Error);
+                log.Error(found.Error);
 
                 continue;
             }
@@ -95,13 +96,13 @@ internal static class GemRegistry
                 if (!names.Add(need))
                     continue;
 
-                Log.Info($"Loading {need}, which {gem.Name} needs.");
+                log.Info($"Loading {need}, which {gem.Name} needs.");
                 named.Add((need, string.Empty, GetPath(need)));
             }
 
             if (wanted.Length > 0 && !IsVersion(gem.Version, wanted))
             {
-                Log.Error($"Gem {name} is {gem.Version.ToString(3)}, but the project asks for {wanted}.");
+                log.Error($"Gem {name} is {gem.Version.ToString(3)}, but the project asks for {wanted}.");
 
                 continue;
             }
@@ -143,7 +144,7 @@ internal static class GemRegistry
 
                 string why =
                     need is not null && visiting.Contains(need) ? "which needs it: a cycle" : "which was not made";
-                Log.Error($"Gem {gem.Name} was not made: it needs {name}, {why}.");
+                log.Error($"Gem {gem.Name} was not made: it needs {name}, {why}.");
                 visiting.Remove(gem);
                 refused.Add(gem);
 
@@ -178,7 +179,8 @@ internal static class GemRegistry
         NativeLibraries natives,
         string name,
         string path,
-        bool isProject
+        bool isProject,
+        Log log
     )
     {
         string what = isProject ? "The project's code" : $"Gem {name}";
@@ -244,7 +246,7 @@ internal static class GemRegistry
             if (!files.FileExists(needed))
                 return false;
 
-            code[need] = new CodeLoadContext(needed, files, natives, code);
+            code[need] = new CodeLoadContext(needed, files, natives, code, log);
 
             return true;
         }

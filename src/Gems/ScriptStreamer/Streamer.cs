@@ -122,7 +122,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Js
         }
         catch (Exception ex)
         {
-            Log.Error($"Script {script.GetType().Name} on {entity} threw as it ended: {ex}");
+            ProcessLog.One.Error($"Script {script.GetType().Name} on {entity} threw as it ended: {ex}");
         }
     }
 
@@ -222,7 +222,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Js
     // is not tried again.
     private void TakeOff(Entity entity, AssetHandle<Script> script, string why)
     {
-        Log.Error($"Script {assets.GetPath(script) ?? script.ToString()} on {entity} {why}");
+        ProcessLog.One.Error($"Script {assets.GetPath(script) ?? script.ToString()} on {entity} {why}");
         if (IsNamed(entity, script))
             world.Mutate<ScriptContainer>(entity).Remove(script);
     }
@@ -247,7 +247,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Js
     {
         Result<Script> loaded = await assets.LoadAsync(script, null, CancellationToken.None).ConfigureAwait(false);
         if (!loaded.Ok)
-            Log.Error($"Script {assets.GetPath(script) ?? script.ToString()} runs nowhere: {loaded.Error}");
+            ProcessLog.One.Error($"Script {assets.GetPath(script) ?? script.ToString()} runs nowhere: {loaded.Error}");
 
         _loaded[script] = loaded;
     }
@@ -264,7 +264,7 @@ internal sealed class Streamer(World world, Assets assets, Services services, Js
         if (!_loaded.TryGetValue(slot.Script, out Result<Script>? loaded))
         {
             _loaded[slot.Script] = null;
-            LoadAsync(slot.Script).FireAndForget();
+            LoadAsync(slot.Script).FireAndForget(ProcessLog.One);
         }
 
         if (loaded is not { Ok: true, Value: { } script })

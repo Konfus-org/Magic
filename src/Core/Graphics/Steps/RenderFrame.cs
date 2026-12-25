@@ -102,7 +102,7 @@ public readonly record struct RenderFrame
     internal void FailShader() => _state.FailShader();
 }
 
-internal sealed class RenderState
+internal sealed class RenderState(Log log)
 {
     private List<(RenderFailure Kind, string What)> _failures = [];
 
@@ -147,7 +147,7 @@ internal sealed class RenderState
 
         _failures.Add(failure);
         if (!_failedBefore.Contains(failure))
-            Log.Error($"{kind} failed: {what}. {reason}");
+            log.Error($"{kind} failed: {what}. {reason}");
     }
 
     internal void FailAsk(string reason)

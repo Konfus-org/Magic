@@ -49,7 +49,7 @@ internal static unsafe partial class FileManager
         }
         catch (Win32Exception ex)
         {
-            Log.Warn($"The file manager did not show {file} through {start.FileName}: {ex.Message}");
+            ProcessLog.One.Warn($"The file manager did not show {file} through {start.FileName}: {ex.Message}");
         }
     }
 

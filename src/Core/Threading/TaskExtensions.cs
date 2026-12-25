@@ -12,7 +12,7 @@ public static class TaskExtensions
         /// Lets <paramref name="task"/> run on without waiting for it.
         /// </summary>
         /// <remarks>
-        /// If it faults, the exception is logged as an error at the call site; if it is cancelled, nothing is.
+        /// If it faults, <paramref name="log"/> gets the exception as an error at the call site; if it is cancelled, nothing is.
         /// </remarks>
         [SuppressMessage(
             "Design",
@@ -20,6 +20,7 @@ public static class TaskExtensions
             Justification = "Fire as in fire and forget, not raising an event."
         )]
         public void FireAndForget(
+            Log log,
             [CallerMemberName] string member = "",
             [CallerFilePath] string file = "",
             [CallerLineNumber] int line = 0
@@ -30,7 +31,7 @@ public static class TaskExtensions
                 {
                     if (task.Exception is { } fault)
                     {
-                        Log.Error(
+                        log.Error(
                             $"A fire-and-forget task failed: {fault.InnerException ?? fault}",
                             member: member,
                             file: file,

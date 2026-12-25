@@ -23,7 +23,7 @@ namespace Magic.Graphics;
 /// <see cref="IGraphicsApi"/> of the GPU provider, and keeps what each one got.
 /// Call members on the render thread, unless a member says otherwise.
 /// </remarks>
-internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph graph)
+internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph graph, Log log)
 {
     /// <summary>
     /// The seconds that a copy of an asset on the GPU, such as a model, a texture or a material's row, can go unasked
@@ -358,7 +358,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
                 }
                 catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
                 {
-                    Log.Error("query resources has no answer: the run ended first.");
+                    log.Error("query resources has no answer: the run ended first.");
 
                     return null;
                 }

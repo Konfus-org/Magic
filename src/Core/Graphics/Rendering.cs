@@ -72,6 +72,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
     private readonly OutputSettings _outputSettings;
 
+    private readonly Log _log;
+
     private readonly FailureBanner _banner;
 
     private readonly RendererPublisher _publisher = new();
@@ -149,7 +151,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         GpuFailures failures,
         ViewSettings settings,
         UpscalingSettings upscaling,
-        OutputSettings output
+        OutputSettings output,
+        Log log
     )
     {
         _assets = assets;
@@ -166,6 +169,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         _settings = settings;
         _upscaling = upscaling;
         _outputSettings = output;
+        _log = log;
         _instances = new Instances(assets, world.MaterialSets, meshes, materials, failures);
         _occlusion = new OcclusionBaker(assets);
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
@@ -665,7 +669,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         // hit the settle limit says why. This thread owns the counts, so the line comes with the frame after the end.
         if (settled.Task.IsCanceled)
         {
-            Log.Warn(
+            _log.Warn(
                 $"The wait for the renderer to settle ended: {_meshes.PendingCount} models, {_textures.PendingCount} textures and "
                     + $"{_materials.PendingCount} materials were not on the GPU, and {_settledFrames} of {SettleFrames} "
                     + "frames in a row drew with all of them."
@@ -894,7 +898,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         }
 
         graph.ReadBack(shot, readback, RenderStage.Cover);
-        SaveAsync(readback, path, description, isHdr, _exposure).FireAndForget();
+        SaveAsync(readback, path, description, isHdr, _exposure).FireAndForget(_log);
     }
 
     // Clears texture to black, so a part that no view draws is black. The pass draws nothing: its
@@ -984,7 +988,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     // Says in the log and to the part that asked why the screenshot at path is not there. Any thread.
     private void FailScreenshot(string path, string error)
     {
-        Log.Error($"The screenshot {path} could not be saved: {error}");
+        _log.Error($"The screenshot {path} could not be saved: {error}");
         _events.Publish(new ScreenshotFailed(path, error));
     }
 

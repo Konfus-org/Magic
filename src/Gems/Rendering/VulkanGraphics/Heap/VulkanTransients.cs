@@ -433,7 +433,7 @@ internal sealed class VulkanTransients(
         Result<VulkanMemoryBlock> block = AllocateBlock(smaller, types);
         if (!block.Ok)
         {
-            Log.Verbose($"The transient textures' block stays at {_block.Bytes} bytes: {block.Error}");
+            ProcessLog.One.Verbose($"The transient textures' block stays at {_block.Bytes} bytes: {block.Error}");
 
             return;
         }
@@ -443,7 +443,7 @@ internal sealed class VulkanTransients(
         WaitAndUnplace();
         allocator.FreeBlock(_block);
         _block = block.Value;
-        Log.Verbose($"The transient textures' block went from {before} to {_block.Bytes} bytes.");
+        ProcessLog.One.Verbose($"The transient textures' block went from {before} to {_block.Bytes} bytes.");
     }
 
     // Makes a block of bytes of a type in types, in place of the block before,
@@ -476,9 +476,11 @@ internal sealed class VulkanTransients(
         }
 
         if (before == 0)
-            Log.Verbose($"The transient textures' block is {bytes} bytes.");
+            ProcessLog.One.Verbose($"The transient textures' block is {bytes} bytes.");
         else
-            Log.Verbose($"The transient textures' block went from {before} to {bytes} bytes, after the GPU went idle.");
+            ProcessLog.One.Verbose(
+                $"The transient textures' block went from {before} to {bytes} bytes, after the GPU went idle."
+            );
 
         _block = block.Value;
         _small = (0, 0);
@@ -533,7 +535,9 @@ internal sealed class VulkanTransients(
         if (_hasLoggedNoMemory)
             return;
 
-        Log.Error($"The transient textures get no memory, so the passes that use them are left out: {reason}");
+        ProcessLog.One.Error(
+            $"The transient textures get no memory, so the passes that use them are left out: {reason}"
+        );
         _hasLoggedNoMemory = true;
     }
 
@@ -565,7 +569,7 @@ internal sealed class VulkanTransients(
         if (!placed.Ok)
         {
             if (transient.FailedOffset is null)
-                Log.Error($"The {transient.Description.Name} is not placed: {placed.Error}");
+                ProcessLog.One.Error($"The {transient.Description.Name} is not placed: {placed.Error}");
 
             transient.FailedOffset = offset;
 

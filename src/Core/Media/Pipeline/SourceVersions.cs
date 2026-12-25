@@ -48,11 +48,11 @@ internal sealed class SourceVersions : Disposable
     // stopped.
     private Task _saving = Task.CompletedTask;
 
-    public SourceVersions(IFileSystem files, BuildCache buildCache)
+    public SourceVersions(IFileSystem files, BuildCache buildCache, Log log)
     {
         _files = files;
         _buildCache = buildCache;
-        _entries = new(() => Load(buildCache));
+        _entries = new(() => Load(buildCache, log));
         _save = new Timer(_ => _saving = SaveAsync(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -110,7 +110,7 @@ internal sealed class SourceVersions : Disposable
             _ = Task.WhenAll(_saving, SaveAsync()).Wait(TimeSpan.FromSeconds(5));
     }
 
-    private static ConcurrentDictionary<string, Entry> Load(BuildCache buildCache)
+    private static ConcurrentDictionary<string, Entry> Load(BuildCache buildCache, Log log)
     {
         ConcurrentDictionary<string, Entry> entries = new(StringComparer.Ordinal);
         if (buildCache.ReadRecord(RecordName) is not { } bytes)
@@ -137,7 +137,7 @@ internal sealed class SourceVersions : Disposable
         catch (Exception ex) when (ex is EndOfStreamException or IOException or FormatException)
         {
             // A record that is cut short or not ours is read as none: each version is found again.
-            Log.Warn($"The record {RecordName} was not read, so the version of each file is found again: {ex.Message}");
+            log.Warn($"The record {RecordName} was not read, so the version of each file is found again: {ex.Message}");
             entries.Clear();
         }
 

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Magic.Debugging;
 using Magic.Ecs.Components;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
@@ -81,7 +82,8 @@ public sealed class GpuMaterials
         RenderGraph graph,
         IShaderCompiler compiler,
         GpuTextures textures,
-        GpuFailures failures
+        GpuFailures failures,
+        Log log
     )
     {
         _assets = assets;
@@ -90,8 +92,8 @@ public sealed class GpuMaterials
         _graph = graph;
         _compiler = compiler;
         _textures = textures;
-        _materials = new GpuResourceCache<Material, Material>(this);
-        _shaders = new GpuResourceCache<MaterialShader, MaterialShader>(this);
+        _materials = new GpuResourceCache<Material, Material>(this, log);
+        _shaders = new GpuResourceCache<MaterialShader, MaterialShader>(this, log);
         _failureModule = assets.Find<Shader>("Magic/Shaders/Material/Failure.slang");
         _defaultsModule = assets.Find<Shader>("Magic/Shaders/Material/Materials.slang");
         _failure = new ShaderTypeArgument(_failureModule, "FailureSurface");

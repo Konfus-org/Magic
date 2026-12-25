@@ -5,6 +5,7 @@ using Magic.Graphics.Steps;
 using Magic.Testing;
 using Magic.Threading;
 using Xunit;
+using ProcessLog = Magic.Debugging.ProcessLog;
 
 namespace Magic.Tests.Graphics.Gpu;
 
@@ -46,5 +47,13 @@ public sealed class GpuFailuresTests
     }
 
     private static GpuFailures Create() =>
-        new(new Resources(new FakeGraphicsApi(), new Threads(), new RenderGraph(new RenderState())));
+        new(
+            new Resources(
+                new FakeGraphicsApi(),
+                new Threads(ProcessLog.One),
+                new RenderGraph(new RenderState(ProcessLog.One), ProcessLog.One),
+                ProcessLog.One
+            ),
+            ProcessLog.One
+        );
 }

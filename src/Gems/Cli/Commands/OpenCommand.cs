@@ -64,14 +64,14 @@ internal static class OpenCommand
         {
             Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
             if (!opened.Ok)
-                Log.Error($"{project} did not open: {opened.Error}");
+                ProcessLog.One.Error($"{project} did not open: {opened.Error}");
 
             return;
         }
 
         if (project.EndsWith(".domain", StringComparison.OrdinalIgnoreCase))
         {
-            Log.Error($"There is no domain at {project}.");
+            ProcessLog.One.Error($"There is no domain at {project}.");
 
             return;
         }
@@ -79,7 +79,7 @@ internal static class OpenCommand
         Result<Project> read = Project.Read(files, json, project);
         if (!read.Ok)
         {
-            Log.Error($"The project {project} did not open: {read.Error}");
+            ProcessLog.One.Error($"The project {project} did not open: {read.Error}");
 
             return;
         }
