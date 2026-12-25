@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.Files;
 using Magic.Input;
 using Magic.Media;
@@ -40,7 +41,11 @@ public static class Registration
                 services.Get<World>()
             ))
             .Provides<IInput>(static services => services.Get<Input>())
-            .Provides(static services => new Platform(services.Get<SdlWindow>(), services.Get<IFileSystem>()))
+            .Provides(static services => new Platform(
+                services.Get<SdlWindow>(),
+                services.Get<IFileSystem>(),
+                services.Get<Metrics>()
+            ))
             .Provides<IPlatform>(static services => services.Get<Platform>())
             .Update(static services => services.Get<Window>().Update)
             .Update(static services => services.Get<Input>().Update);

@@ -23,6 +23,7 @@ public static class Registration
                 services.Get<IDebugUI>(),
                 services.Get<World>(),
                 services.Get<DebugViews>(),
+                services.Get<Metrics>(),
                 services.Find<IInput>()
             ))
             .LateUpdate(static services => services.Get<DebugLines>().Report);

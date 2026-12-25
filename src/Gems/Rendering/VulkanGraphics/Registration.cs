@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Platform;
@@ -17,6 +18,7 @@ public static class Registration
                 services.Get<App>(),
                 services.Get<Threads>(),
                 services.Get<IShaderCompiler>(),
+                services.Get<Metrics>(),
                 services.Find<IWindow>()
             ))
             .Provides<IGraphicsApi>(static services => services.Get<GraphicsApi>())

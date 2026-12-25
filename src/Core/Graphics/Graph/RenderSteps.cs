@@ -10,7 +10,7 @@ using Magic.Utils;
 
 namespace Magic.Graphics.Graph;
 
-internal sealed class RenderSteps(RenderState state)
+internal sealed class RenderSteps(RenderState state, Metrics metrics)
 {
     private const double RetryPauseSec = 3;
 
@@ -74,7 +74,7 @@ internal sealed class RenderSteps(RenderState state)
             if (step.Ticks == 0)
                 continue;
 
-            Metrics.HookDurations.Record(
+            metrics.HookDurations.Record(
                 (double)step.Ticks / Stopwatch.Frequency,
                 new KeyValuePair<string, object?>(Metrics.GemNameTag, step.Gem),
                 new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.GetHookName(Metrics.Hook.Render))
@@ -91,7 +91,7 @@ internal sealed class RenderSteps(RenderState state)
     )]
     private void Run(RenderStep step, in RenderFrame frame, RenderGraph graph)
     {
-        long start = Metrics.HookDurations.Start();
+        long start = metrics.HookDurations.Start();
         state.BeginStep(step.LacksResource, step.LacksShader);
         if (step.Missing is null && (step.RetrySec is not { } retry || frame.AppSec >= retry))
         {

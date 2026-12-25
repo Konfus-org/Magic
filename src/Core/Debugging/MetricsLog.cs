@@ -9,8 +9,7 @@ using Magic.Utils;
 namespace Magic.Debugging;
 
 /// <summary>
-/// Sums up what the <c>Magic.*</c> meters and .NET's <c>System.Runtime</c> measure over a time, one time or at an
-/// interval.
+/// Sums up what the meters of its run and .NET's <c>System.Runtime</c> measure over a time, one time or at an interval.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -40,6 +39,8 @@ internal sealed class MetricsLog : Disposable
 
     private const int BucketOctaves = 48;
 
+    private readonly Metrics _metrics;
+
     private readonly TimeProvider _time;
 
     private readonly Sampler _loads;
@@ -47,10 +48,11 @@ internal sealed class MetricsLog : Disposable
     // Stops the log that runs, null when none does.
     private CancellationTokenSource? _stop;
 
-    internal MetricsLog(TimeProvider time)
+    internal MetricsLog(Metrics metrics, TimeProvider time)
     {
+        _metrics = metrics;
         _time = time;
-        _loads = Track(new Sampler(Load, time));
+        _loads = Track(new Sampler(Load, metrics, time));
         Track(Stop);
     }
 
@@ -62,12 +64,18 @@ internal sealed class MetricsLog : Disposable
             return;
 
         _stop = new CancellationTokenSource();
-        LogAsync(_time, category, TimeSpan.FromSeconds(everySec), _stop.Token).FireAndForget();
+        LogAsync(_metrics, _time, category, TimeSpan.FromSeconds(everySec), _stop.Token).FireAndForget();
 
         // Each tick logs what came since the last one, until the log is cancelled.
-        static async Task LogAsync(TimeProvider time, string category, TimeSpan every, CancellationToken cancel)
+        static async Task LogAsync(
+            Metrics metrics,
+            TimeProvider time,
+            string category,
+            TimeSpan every,
+            CancellationToken cancel
+        )
         {
-            using Sampler sampler = new(category, time);
+            using Sampler sampler = new(category, metrics, time);
             using PeriodicTimer timer = new(every, time);
             while (await timer.WaitForNextTickAsync(cancel).ConfigureAwait(false))
             {
@@ -89,7 +97,7 @@ internal sealed class MetricsLog : Disposable
         if (category == Load)
             return _loads.Read(isCleared: false).Lines;
 
-        using Sampler sampler = new(category, _time);
+        using Sampler sampler = new(category, _metrics, _time);
         await Task.Delay(over, _time, cancel).ConfigureAwait(false);
 
         return sampler.Read(isCleared: true).Lines;
@@ -164,7 +172,7 @@ internal sealed class MetricsLog : Disposable
         private Dictionary<string, Sum> _sums = [];
         private long _sinceTimestamp;
 
-        public Sampler(string category, TimeProvider time)
+        public Sampler(string category, Metrics metrics, TimeProvider time)
         {
             _time = time;
             _sinceTimestamp = time.GetTimestamp();
@@ -173,10 +181,9 @@ internal sealed class MetricsLog : Disposable
                 {
                     InstrumentPublished = (instrument, listening) =>
                     {
-                        // The Magic.* meters and .NET's runtime, each instrument with the category as a part of its
-                        // name.
-                        string meter = instrument.Meter.Name;
-                        bool isOurs = meter.StartsWith("Magic.", StringComparison.Ordinal) || meter == "System.Runtime";
+                        // The meters of the run and .NET's runtime, each instrument with the category as a part of
+                        // its name.
+                        bool isOurs = metrics.Has(instrument) || instrument.Meter.Name == "System.Runtime";
                         if (isOurs && (category == All || instrument.Name.Split('.').Contains(category)))
                             listening.EnableMeasurementEvents(instrument);
                     },

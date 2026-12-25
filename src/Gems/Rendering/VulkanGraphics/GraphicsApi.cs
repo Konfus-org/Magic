@@ -65,6 +65,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         App app,
         Threads threads,
         IShaderCompiler compiler,
+        Metrics metrics,
         IWindow? window
     )
     {
@@ -81,7 +82,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads. It is tracked before the
         // device, so it is disposed after the device.
-        _meter = new Meter(new MeterOptions("Magic.Gems.VulkanGraphics") { Tags = _device.Description });
+        _meter = metrics.CreateMeter("Magic.Gems.VulkanGraphics", _device.Description);
         Track(_meter);
         Track(_device);
         _memoryGauges = new VulkanMemoryGauges(_meter);
