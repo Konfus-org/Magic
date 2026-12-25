@@ -14,9 +14,8 @@ namespace Magic.ScriptStreamer;
 /// or a save.
 /// </summary>
 /// <remarks>
-/// A copy that is an <see cref="IScriptPropertyTable"/> reads and sets its own values. Of any other copy, it reads and
-/// sets the members of the JSON contract of its class that can be read and set. Each is saved by
-/// its camelCase name. A member that JSON cannot hold, that the class no longer has, or whose getter throws, goes to
+/// It reads and sets the members of the JSON contract of the class of the copy that can be read and set. Each is saved
+/// by its camelCase name. A member that JSON cannot hold, that the class no longer has, or whose getter throws, goes to
 /// the log one time. Game thread.
 /// </remarks>
 internal sealed class ScriptState(JsonDialect json, Log log)
@@ -38,9 +37,6 @@ internal sealed class ScriptState(JsonDialect json, Log log)
     )]
     public List<KeyValuePair<string, JsonElement>> Read(IScript script)
     {
-        if (script is IScriptPropertyTable table)
-            return [.. table.Read()];
-
         Type type = script.GetType();
         List<KeyValuePair<string, JsonElement>> state = [];
 
@@ -80,13 +76,6 @@ internal sealed class ScriptState(JsonDialect json, Log log)
     /// </remarks>
     public void Set(IReadOnlyList<KeyValuePair<string, JsonElement>> values, IScript script, Entity entity)
     {
-        if (script is IScriptPropertyTable table)
-        {
-            table.Write(values);
-
-            return;
-        }
-
         Type type = script.GetType();
         Dictionary<string, Member> members = GetMembers(type);
         foreach ((string name, JsonElement value) in values)
