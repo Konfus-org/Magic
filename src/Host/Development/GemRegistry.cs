@@ -21,14 +21,17 @@ namespace Magic.Development;
 internal static class GemRegistry
 {
     // Returns the gems in the order to make them: the listed gems, then the project's code, which is a gem too. A gem
-    // comes after the listed gems that its code references.
-    public static List<RegisteredGem> Register(
-        Assemblies assemblies,
+    // comes after the listed gems that its code references. It also returns the code of the run by its name: the
+    // caller unloads each one after the gems end, and a build of the code changes nothing until the next run.
+    public static (List<RegisteredGem> Gems, Dictionary<string, CodeLoadContext> Code) Register(
         IFileSystem files,
         ImmutableArray<string> listed,
         string? projectCode
     )
     {
+        // Nothing loads until a gem is read or referenced, and all the listed code joins before any loads, so each
+        // finds what it references.
+        Dictionary<string, CodeLoadContext> code = [with(StringComparer.OrdinalIgnoreCase)];
         if (listed.Any())
             Log.Info($"Loading {string.Join(", ", listed)}.");
 
@@ -53,7 +56,7 @@ internal static class GemRegistry
                 continue;
             }
 
-            assemblies.Add(path);
+            code[name] = new CodeLoadContext(path, files, code);
             named.Add((name, at < 0 ? string.Empty : listing[(at + 1)..], path));
         }
 
@@ -63,7 +66,7 @@ internal static class GemRegistry
             string name = System.IO.Path.GetFileNameWithoutExtension(projectCode);
             if (names.Add(name))
             {
-                assemblies.Add(projectCode);
+                code[name] = new CodeLoadContext(projectCode, files, code);
                 named.Add((name, string.Empty, projectCode));
             }
             else
@@ -78,7 +81,7 @@ internal static class GemRegistry
         for (int i = 0; i < named.Count; i++)
         {
             (string name, string wanted, string path) = named[i];
-            Result<RegisteredGem> found = Find(assemblies, files, name, path, path == projectCode);
+            Result<RegisteredGem> found = Find(code, files, name, path, path == projectCode);
             if (!found.Ok)
             {
                 Log.Error(found.Error);
@@ -119,7 +122,7 @@ internal static class GemRegistry
             Place(gem);
         }
 
-        return sorted;
+        return (sorted, code);
 
         bool Place(RegisteredGem gem)
         {
@@ -151,7 +154,7 @@ internal static class GemRegistry
         }
     }
 
-    internal static string GetPath(string name) => IFileSystem.Combine(Folders.Gems, name, name + ".dll");
+    private static string GetPath(string name) => IFileSystem.Combine(Folders.Gems, name, name + ".dll");
 
     // The project's code is a gem whose assets are the project's folder, which the run already reads first, so it has
     // no folder of its own assets.
@@ -166,7 +169,7 @@ internal static class GemRegistry
         Justification = "The development loader is the one place that loads code and reads an attribute."
     )]
     private static Result<RegisteredGem> Find(
-        Assemblies assemblies,
+        Dictionary<string, CodeLoadContext> code,
         IFileSystem files,
         string name,
         string path,
@@ -174,7 +177,7 @@ internal static class GemRegistry
     )
     {
         string what = isProject ? "The project's code" : $"Gem {name}";
-        Result<Assembly> loaded = assemblies.Load(name);
+        Result<Assembly> loaded = code[name].LoadCode();
         if (!loaded.Ok)
             return Result.Failure($"{what} could not be loaded from {path}: {loaded.Error}");
 
@@ -190,7 +193,7 @@ internal static class GemRegistry
                 continue;
 
             bool isCarried = files.FileExists(IFileSystem.Combine(folder, referenced + ".dll"));
-            if (assemblies.Has(referenced) || (!isCarried && Need(referenced)))
+            if (code.ContainsKey(referenced) || (!isCarried && Need(referenced)))
                 references.Add(referenced);
         }
 
@@ -201,7 +204,7 @@ internal static class GemRegistry
 
         foreach (string need in entry?.Needs ?? [])
         {
-            if (!assemblies.Has(need) && !Need(need))
+            if (!code.ContainsKey(need) && !Need(need))
                 return Result.Failure($"{what} was not made: it needs {need}, which is not beside Magic.");
 
             if (!references.Contains(need))
@@ -237,7 +240,7 @@ internal static class GemRegistry
             if (!files.FileExists(needed))
                 return false;
 
-            assemblies.Add(needed);
+            code[need] = new CodeLoadContext(needed, files, code);
 
             return true;
         }

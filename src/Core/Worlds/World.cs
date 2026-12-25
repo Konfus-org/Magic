@@ -67,10 +67,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     // Pump completes it when the next frame starts, and replaces it for the frame after. Game thread.
     private TaskCompletionSource _frameStarting = new();
 
-    private ImmutableArray<IHookIntoDomainLoading> _hooks = [];
-
-    private ImmutableArray<IHookIntoWorldSave> _saveHooks = [];
-
     // The write of the last save, which reads the script values of the world that it took. Game thread.
     private Task _saving = Task.CompletedTask;
 
@@ -82,8 +78,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         EventCoordinator events,
         Threads threads,
         App app,
-        IEcs? ecs = null,
-        ISaveSerializer? serializer = null
+        IEcs? ecs,
+        ISaveSerializer? serializer
     )
     {
         _assets = assets;
@@ -110,19 +106,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// What the load that runs loads and does now, as a debug UI shows it; null while none runs. Any thread.
     /// </summary>
     public LoadingText? Loading => _loading;
-
-    /// <summary>
-    /// Whether a load hides what the world holds from the viewer, from when the gems hid it until they start to show
-    /// it. It is false outside a load.
-    /// </summary>
-    /// <remarks>
-    /// Read it on any thread.
-    /// </remarks>
-    public bool IsHidden
-    {
-        get => Volatile.Read(ref field);
-        private set => Volatile.Write(ref field, value);
-    }
 
     /// <summary>
     /// Whether the time of the world stands still, with no fixed steps, from the next frame.
@@ -176,6 +159,12 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// Whether the time of the world stands still in the next frame: while the world is hidden, and while it is paused
     /// and no loading screen shows.
     /// </summary>
+    // The parts of the gems that hook into a save of the world, and into the loading of a domain. The gems of the run
+    // give them one time, when all are made. Game thread.
+    internal ImmutableArray<IHookIntoWorldSave> SaveHooks { get; set; } = [];
+
+    internal ImmutableArray<IHookIntoDomainLoading> LoadingHooks { get; set; } = [];
+
     internal bool IsTimeStill => IsHidden || (IsPaused && !IsLoadingScreen);
 
     /// <summary>
@@ -186,6 +175,14 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         IsTimeStill ? 0
         : IsLoadingScreen ? 1
         : TimeScale;
+
+    // Whether a load hides what the world holds from the viewer, from when the gems hid it until they start to show
+    // it. It is false outside a load. Any thread.
+    private bool IsHidden
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    }
 
     private bool IsLoadingScreen => IsLoading && Domains.IsEmpty;
 
@@ -253,63 +250,51 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
         SaveData saved = read.Value;
         await _threads.Enter(EngineThread.Game);
-        if (_ecs is null)
+        try
+        {
+            if (_ecs is null)
+                return Result.Failure(NoEcs);
+
+            ShowLoading(
+                $"Loading a save of {string.Join(", ", saved.Domains.Select(GetName))}...",
+                "Reading the domains...",
+                progress
+            );
+            Task<ImmutableArray<ImmutableArray<IComponent>>> screen = ReadLoadingScreenAsync();
+            Result<DomainRead>[] reads = await Task.WhenAll(
+                    saved.Domains.Select(domain => ReadDomainAsync(domain, progress, cancel))
+                )
+                .ConfigureAwait(false);
+            for (int i = 0; i < reads.Length; i++)
+            {
+                if (!reads[i].Ok)
+                    return Result.Failure($"{GetName(saved.Domains[i])} does not open: {reads[i].Error}");
+            }
+
+            ImmutableArray<DomainRead> domains = [.. reads.Select(static domain => domain.Value)];
+            ImmutableArray<ImmutableArray<IComponent>> entities = await Task.Run(
+                    () => saved.Changes.ApplyTo(GetPlacedByKey(domains)),
+                    cancel
+                )
+                .ConfigureAwait(false);
+            await ReplaceAsync(
+                    entities,
+                    await screen.ConfigureAwait(false),
+                    isClearingGlobals: true,
+                    domains,
+                    (saved.Changes.IsPaused, saved.Changes.TimeScale),
+                    progress,
+                    cancel
+                )
+                .ConfigureAwait(false);
+            Log.Info($"Put the world back: {entities.Length} entities in {domains.Length} domains.");
+
+            return Result.Success();
+        }
+        finally
         {
             RecordLoad(restoreStart, "restore");
-
-            return Result.Failure(NoEcs);
         }
-
-        ShowLoading(
-            $"Loading a save of {string.Join(", ", saved.Domains.Select(GetName))}...",
-            "Reading the domains...",
-            progress
-        );
-        Task<ImmutableArray<ImmutableArray<IComponent>>> screen = ReadLoadingScreenAsync();
-        Result<DomainRead>[] reads = await Task.WhenAll(
-                saved.Domains.Select(domain => ReadDomainAsync(domain, progress, cancel))
-            )
-            .ConfigureAwait(false);
-        for (int i = 0; i < reads.Length; i++)
-        {
-            if (!reads[i].Ok)
-            {
-                RecordLoad(restoreStart, "restore");
-
-                return Result.Failure($"{GetName(saved.Domains[i])} does not open: {reads[i].Error}");
-            }
-        }
-
-        ImmutableArray<DomainRead> domains = [.. reads.Select(static domain => domain.Value)];
-        ImmutableArray<ImmutableArray<IComponent>> entities = await Task.Run(
-                () => saved.Changes.ApplyTo(GetPlacedByKey(domains)),
-                cancel
-            )
-            .ConfigureAwait(false);
-        await ReplaceAsync(
-                entities,
-                await screen.ConfigureAwait(false),
-                isClearingGlobals: true,
-                () =>
-                {
-                    foreach (DomainRead domain in domains)
-                    {
-                        _read[domain.Handle] = domain;
-                        Domains = Domains.Add(domain.Handle);
-                    }
-
-                    CreateEntities(entities);
-                    IsPaused = saved.Changes.IsPaused;
-                    TimeScale = saved.Changes.TimeScale;
-                    Log.Info($"Put the world back: {entities.Length} entities in {domains.Length} domains.");
-                },
-                progress,
-                cancel
-            )
-            .ConfigureAwait(false);
-        RecordLoad(restoreStart, "restore");
-
-        return Result.Success();
     }
 
     /// <inheritdoc/>
@@ -413,18 +398,13 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 [.. placed, .. player],
                 loadingScreen,
                 isClearingGlobals: false,
-                () =>
-                {
-                    ImmutableArray<Entity> coming = CreateEntities(placed);
-                    _read[domain] = opened;
-                    Domains = Domains.Add(domain);
-                    Log.Info($"Opened {GetName(domain)}: {coming.Length} entities.");
-                    CreateEntities(player);
-                },
+                [opened],
+                time: null,
                 progress,
                 cancel
             )
             .ConfigureAwait(false);
+        Log.Info($"Opened {GetName(domain)}: {placed.Length} entities.");
         RecordLoad(openStart, "open_domain");
 
         return Result.Success();
@@ -560,23 +540,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         TaskCompletionSource starting = _frameStarting;
         _frameStarting = new TaskCompletionSource();
         starting.SetResult();
-    }
-
-    /// <summary>
-    /// Calls <paramref name="hooks"/> until the subscription is disposed. Call the Register methods on the game thread.
-    /// </summary>
-    internal Subscription Register(IHookIntoDomainLoading hooks)
-    {
-        _hooks = _hooks.Add(hooks);
-
-        return new Subscription(() => _hooks = _hooks.Remove(hooks));
-    }
-
-    internal Subscription Register(IHookIntoWorldSave hooks)
-    {
-        _saveHooks = _saveHooks.Add(hooks);
-
-        return new Subscription(() => _saveHooks = _saveHooks.Remove(hooks));
     }
 
     /// <summary>
@@ -733,7 +696,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
         return new Subscription(() =>
         {
-            HideLoading();
+            _loading = null;
             _turn.Release();
         });
     }
@@ -769,7 +732,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private void RunSaveHooks()
     {
-        foreach (IHookIntoWorldSave hook in _saveHooks)
+        foreach (IHookIntoWorldSave hook in SaveHooks)
         {
             hook.OnWorldSaving();
         }
@@ -782,7 +745,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         ImmutableArray<ImmutableArray<IComponent>> arriving,
         ImmutableArray<ImmutableArray<IComponent>> screen,
         bool isClearingGlobals,
-        Action arrive,
+        ImmutableArray<DomainRead> domains,
+        (bool IsPaused, float TimeScale)? time,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
@@ -858,7 +822,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             ShowLoadingStep("Waiting for the assets in load...", progress);
             while (_assets.HasLoadsInFlight)
             {
-                await WaitForFrameAsync(cancel).ConfigureAwait(false);
+                await _frameStarting.Task.WaitAsync(cancel).ConfigureAwait(false);
+                await _threads.Enter(EngineThread.Game);
             }
 
             MarkLoad(ref phaseStart, "loads_in_flight_wait");
@@ -871,8 +836,21 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             await RunHooksAsync(hooks => hooks.OnDomainUnloadedAsync(cancel), "cleaning up").ConfigureAwait(false);
 
             MarkLoad(ref phaseStart, "unload_loading_screen");
+            // What arrives: the domains as they were read, their entities, and the time of a save.
             await _threads.Enter(EngineThread.Game);
-            arrive();
+            foreach (DomainRead domain in domains)
+            {
+                _read[domain.Handle] = domain;
+                Domains = Domains.Add(domain.Handle);
+            }
+
+            CreateEntities(arriving);
+            if (time is { } saved)
+            {
+                IsPaused = saved.IsPaused;
+                TimeScale = saved.TimeScale;
+            }
+
             MarkLoad(ref phaseStart, "arrive");
 
             // The world that came holds the sets of script state that its copies take up, so the sweep waits for it:
@@ -890,7 +868,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             MarkLoad(ref phaseStart, "gc");
 
-            HideLoading();
+            _loading = null;
             await ShowAsync(cancel).ConfigureAwait(false);
             MarkLoad(ref phaseStart, "fade_in");
             RecordLoad(replaceStart, "replace");
@@ -964,8 +942,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         progress?.Report(new LoadProgress($"{loading.What} {step}", 0, 0));
     }
 
-    private void HideLoading() => _loading = null;
-
     // Runs the hook on each gem at the same time. A hook that fails is logged, and the replace continues without it.
     [SuppressMessage(
         "Design",
@@ -974,7 +950,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     )]
     private async Task RunHooksAsync(Func<IHookIntoDomainLoading, Task> hook, string doing)
     {
-        await Task.WhenAll(_hooks.Select(RunOneAsync)).ConfigureAwait(false);
+        await Task.WhenAll(LoadingHooks.Select(RunOneAsync)).ConfigureAwait(false);
 
         async Task RunOneAsync(IHookIntoDomainLoading gem)
         {
@@ -989,13 +965,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 );
             }
         }
-    }
-
-    // Waits for the next frame to start, and continues on the game thread.
-    private async Task WaitForFrameAsync(CancellationToken cancel)
-    {
-        await _frameStarting.Task.WaitAsync(cancel).ConfigureAwait(false);
-        await _threads.Enter(EngineThread.Game);
     }
 
     // Opens again each open domain that is or places one of the changed assets.

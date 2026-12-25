@@ -8,7 +8,7 @@ namespace Magic.Utils;
 /// <remarks>
 /// A struct can then hold the ID in place of the value, and stay plain unmanaged data.
 /// </remarks>
-public sealed class ValueIds<T>
+internal sealed class ValueIds<T>
     where T : notnull
 {
     private readonly ConcurrentDictionary<T, int> _ids = [];

@@ -125,9 +125,6 @@ public sealed class App : Disposable
     // True after Exit: the process ends when the run ends.
     internal bool IsExiting => _exiting.IsCancellationRequested;
 
-    // Pumps the OS events on the platform thread while the run lasts. The gem that provides it owns it.
-    internal IPlatform? Platform { get; set; }
-
     /// <summary>
     /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
     /// disposed and nothing is saved.

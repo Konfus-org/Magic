@@ -94,36 +94,6 @@ public sealed class BuildCache
     }
 
     /// <summary>
-    /// The bytes of the record <paramref name="name"/> in this user's cache folder for the project, or null when there
-    /// is none, it cannot be read or no project is open.
-    /// </summary>
-    /// <remarks>
-    /// A record is one file that a part keeps for itself, beside the entries and swept with them.
-    /// </remarks>
-    public byte[]? ReadRecord(string name) =>
-        _project is null && _app.Project is null ? null
-        : _files.ReadBytes(IFileSystem.Combine(UserCacheFolder, name)) is { Ok: true, Value: { } bytes } ? bytes
-        : null;
-
-    /// <summary>
-    /// Keeps <paramref name="bytes"/> as the record <paramref name="name"/>, in place of what was there.
-    /// </summary>
-    /// <remarks>
-    /// As <see cref="WriteAsync{T}"/>, a reader never finds half a record, and a failure only logs a warning. With no
-    /// project open there is no cache folder, so nothing is kept, as <see cref="ReadRecord"/> finds nothing.
-    /// </remarks>
-    public async Task WriteRecordAsync(string name, ReadOnlyMemory<byte> bytes)
-    {
-        if (_project is null && _app.Project is null)
-            return;
-
-        string file = IFileSystem.Combine(UserCacheFolder, name);
-        Result written = await WriteFileAsync(file, bytes, CancellationToken.None).ConfigureAwait(false);
-        if (!written.Ok)
-            Log.Warn($"{file} could not be written: {written.Error}");
-    }
-
-    /// <summary>
     /// Keeps <paramref name="value"/> as what is cached of <paramref name="key"/> as a <typeparamref name="T"/>, made
     /// from <paramref name="version"/>, in place of what was there.
     /// </summary>
@@ -145,6 +115,36 @@ public sealed class BuildCache
         Result written = await WriteFileAsync(file, entry.WrittenMemory, cancel).ConfigureAwait(false);
         if (!written.Ok)
             Log.Warn($"{file} could not be written, so it is made again next time: {written.Error}");
+    }
+
+    /// <summary>
+    /// The bytes of the record <paramref name="name"/> in this user's cache folder for the project, or null when there
+    /// is none, it cannot be read or no project is open.
+    /// </summary>
+    /// <remarks>
+    /// A record is one file that a part keeps for itself, beside the entries and swept with them.
+    /// </remarks>
+    internal byte[]? ReadRecord(string name) =>
+        _project is null && _app.Project is null ? null
+        : _files.ReadBytes(IFileSystem.Combine(UserCacheFolder, name)) is { Ok: true, Value: { } bytes } ? bytes
+        : null;
+
+    /// <summary>
+    /// Keeps <paramref name="bytes"/> as the record <paramref name="name"/>, in place of what was there.
+    /// </summary>
+    /// <remarks>
+    /// As <see cref="WriteAsync{T}"/>, a reader never finds half a record, and a failure only logs a warning. With no
+    /// project open there is no cache folder, so nothing is kept, as <see cref="ReadRecord"/> finds nothing.
+    /// </remarks>
+    internal async Task WriteRecordAsync(string name, ReadOnlyMemory<byte> bytes)
+    {
+        if (_project is null && _app.Project is null)
+            return;
+
+        string file = IFileSystem.Combine(UserCacheFolder, name);
+        Result written = await WriteFileAsync(file, bytes, CancellationToken.None).ConfigureAwait(false);
+        if (!written.Ok)
+            Log.Warn($"{file} could not be written: {written.Error}");
     }
 
     /// <summary>
@@ -185,7 +185,7 @@ public sealed class BuildCache
         DateTime usedSince = DateTime.UtcNow - _keptUnused;
         foreach (string entry in entries.Value)
         {
-            if (_files.GetLastWriteTime(entry) is { Ok: true, Value: { } written } && written < usedSince)
+            if (_files.GetStamp(entry) is { Ok: true, Value: { } stamp } && stamp.Ticks < usedSince.Ticks)
                 _ = _files.Delete(entry);
         }
 

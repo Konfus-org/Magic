@@ -84,7 +84,14 @@ public sealed class ThreadsTests
     {
         Threads threads = new();
 
-        using Subscription started = threads.Start(EngineThread.Game, static () => Thread.Yield());
+        using Subscription started = threads.Start(
+            EngineThread.Game,
+            () =>
+            {
+                while (threads.IsRunning(EngineThread.Game))
+                    Thread.Yield();
+            }
+        );
 
         Assert.False(threads.IsCurrent(EngineThread.Game));
     }
@@ -93,7 +100,14 @@ public sealed class ThreadsTests
     public void TheThreadThatEndsAStartedThreadTakesItsPlace()
     {
         Threads threads = new();
-        Subscription started = threads.Start(EngineThread.Game, static () => Thread.Yield());
+        Subscription started = threads.Start(
+            EngineThread.Game,
+            () =>
+            {
+                while (threads.IsRunning(EngineThread.Game))
+                    Thread.Yield();
+            }
+        );
 
         started.Dispose();
 

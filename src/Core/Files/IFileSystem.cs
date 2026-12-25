@@ -23,11 +23,6 @@ public interface IFileSystem
     bool DirectoryExists(string path);
 
     /// <summary>
-    /// When the file at <paramref name="path"/> was last written, in UTC.
-    /// </summary>
-    Result<DateTime> GetLastWriteTime(string path);
-
-    /// <summary>
     /// The size in bytes and the last write time, in UTC ticks, of the file at <paramref name="path"/>: what changes
     /// when its contents do.
     /// </summary>
@@ -62,18 +57,13 @@ public interface IFileSystem
     Task<Result> WriteAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel);
 
     /// <summary>
-    /// Deletes the file or empty folder at <paramref name="path"/>; nothing happens when there is none.
-    /// </summary>
-    Result Delete(string path);
-
-    /// <summary>
     /// Deletes the file or folder at <paramref name="path"/>; nothing happens when there is none.
     /// </summary>
     /// <remarks>
     /// <paramref name="recursive"/> applies only to a folder: it also deletes everything in it. Without it, a folder
     /// that is not empty is refused.
     /// </remarks>
-    Result Delete(string path, bool recursive);
+    Result Delete(string path, bool recursive = false);
 
     Result Copy(string sourceFile, string destinationFile);
 }

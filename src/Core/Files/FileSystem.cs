@@ -20,13 +20,6 @@ internal sealed class FileSystem : IFileSystem
     public bool DirectoryExists(string path) => Directory.Exists(path);
 
     // System.IO gives 1601 for a missing file, not an error.
-    public Result<DateTime> GetLastWriteTime(string path) =>
-        Run(() =>
-            File.Exists(path)
-                ? File.GetLastWriteTimeUtc(path)
-                : throw new FileNotFoundException($"{path} does not exist.", path)
-        );
-
     public Result<(long Length, long Ticks)> GetStamp(string path) =>
         Run(() =>
         {
@@ -125,9 +118,7 @@ internal sealed class FileSystem : IFileSystem
         }
     }
 
-    public Result Delete(string path) => Delete(path, recursive: false);
-
-    public Result Delete(string path, bool recursive) =>
+    public Result Delete(string path, bool recursive = false) =>
         Run(() =>
         {
             if (Directory.Exists(path))

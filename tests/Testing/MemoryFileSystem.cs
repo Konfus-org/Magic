@@ -48,10 +48,6 @@ public sealed class MemoryFileSystem : IFileSystem
     }
 
     /// <inheritdoc/>
-    public Result<DateTime> GetLastWriteTime(string path) =>
-        Find(path) is { } entry ? Result.Success(new DateTime(entry.Ticks, DateTimeKind.Utc)) : Missing(path);
-
-    /// <inheritdoc/>
     public Result<(long Length, long Ticks)> GetStamp(string path) =>
         Find(path) is { } entry ? Result.Success(((long)entry.Bytes.Length, entry.Ticks)) : Missing(path);
 
@@ -180,10 +176,7 @@ public sealed class MemoryFileSystem : IFileSystem
     }
 
     /// <inheritdoc/>
-    public Result Delete(string path) => Delete(path, recursive: false);
-
-    /// <inheritdoc/>
-    public Result Delete(string path, bool recursive)
+    public Result Delete(string path, bool recursive = false)
     {
         string key = Normalize(path);
         lock (_lock)

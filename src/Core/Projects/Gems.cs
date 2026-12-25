@@ -122,25 +122,17 @@ internal sealed class Gems : Disposable
         if (core.HasFailed || coreRendering.HasFailed)
             throw new InvalidOperationException("Core was not made, so the run cannot start.");
 
-        // The hooks into the world register when each gem is made. Once every gem renders, a gem that must take what
-        // no listed gem makes does not render until a gem that makes it registers, so it holds no domain's loading
-        // back either.
+        // The world gets the hooks of each gem that was made. Once every gem renders, a gem that must take what no
+        // listed gem makes does not render until a gem that makes it registers, so it holds no domain's loading back
+        // either.
         World world = services.Get<World>();
-        foreach (LoadedGem loaded in _loaded)
-        {
-            foreach (IHookIntoWorldSave hooks in loaded.SaveHooks)
-            {
-                Track(world.Register(hooks));
-            }
-
-            if (loaded.Steps.Any(static step => step.Missing is not null))
-                continue;
-
-            foreach (IHookIntoDomainLoading hooks in loaded.LoadingHooks)
-            {
-                Track(world.Register(hooks));
-            }
-        }
+        world.SaveHooks = [.. _loaded.SelectMany(static gem => gem.SaveHooks)];
+        world.LoadingHooks =
+        [
+            .. _loaded
+                .Where(static gem => !gem.Steps.Any(static step => step.Missing is not null))
+                .SelectMany(static gem => gem.LoadingHooks),
+        ];
 
         // Each sink of the gems has the lines from before it was made.
         Log.DropKeptLines();
@@ -206,11 +198,7 @@ internal sealed class Gems : Disposable
                 Track(() => (part as IDisposable)?.Dispose());
 
             if (part is IPlatform platform)
-            {
-                App app = services.Get<App>();
-                app.Platform = platform;
-                Track(() => app.Platform = null);
-            }
+                Platform = platform;
 
             // A headless run has no window. The window is the gem's, which can't unload while the app holds it.
             if (part is IWindow window && services.Get<App>() is { IsHeadless: false } windowed)
@@ -314,6 +302,9 @@ internal sealed class Gems : Disposable
         }
     }
 
+    // Pumps the OS events on the platform thread while the run lasts, or null when no gem provides it.
+    internal IPlatform? Platform { get; private set; }
+
     // The update hooks run on the game thread, on each gem still in the frame, in the order that they were made.
     public void Update(in Frame frame) => RunHook(Metrics.Hook.Update, frame);
 
@@ -329,29 +320,6 @@ internal sealed class Gems : Disposable
 
     // After the gems' late hooks, the world as they left it goes to the render thread.
     public void LateUpdate(in Frame frame) => RunHook(Metrics.Hook.LateUpdate, frame);
-
-    /// <summary>
-    /// <c>query gems</c>, which prints each gem that the run started.
-    /// </summary>
-    internal CliQuery CreateGemsQuery() =>
-        new(
-            "gems",
-            "Prints each gem that the run started, with its version, its author and what it provides",
-            _ => new JsonObject
-            {
-                ["gems"] = new JsonArray([
-                    .. _loaded.Select(gem => new JsonObject
-                    {
-                        ["name"] = gem.Name,
-                        ["version"] = gem.Registered.Version.ToString(3),
-                        ["author"] = gem.Registered.Author,
-                        ["provides"] = new JsonArray([
-                            .. gem.Given.Parts.Select(part => JsonValue.Create(Services.FormatName(part.Type))),
-                        ]),
-                    }),
-                ]),
-            }
-        );
 
     // Why the gem is refused when Core or another gem already provides one of its types, or null.
     private static string? FindClash(Services services, RegisteredGem gem)
@@ -374,43 +342,61 @@ internal sealed class Gems : Disposable
         return null;
     }
 
-    // A gem that throws leaves the frame.
+    /// <summary>
+    /// <c>query gems</c>, which prints each gem that the run started.
+    /// </summary>
+    private CliQuery CreateGemsQuery() =>
+        new(
+            "gems",
+            "Prints each gem that the run started, with its version, its author and what it provides",
+            _ => new JsonObject
+            {
+                ["gems"] = new JsonArray([
+                    .. _loaded.Select(gem => new JsonObject
+                    {
+                        ["name"] = gem.Name,
+                        ["version"] = gem.Registered.Version.ToString(3),
+                        ["author"] = gem.Registered.Author,
+                        ["provides"] = new JsonArray([
+                            .. gem.Given.Parts.Select(part => JsonValue.Create(Services.FormatName(part.Type))),
+                        ]),
+                    }),
+                ]),
+            }
+        );
+
+    // Runs the hook on each gem still in the frame. A gem that throws leaves the frame.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a gem throws, it is logged and the gem leaves the frame; the others go on."
     )]
-    private static void RunHook(Metrics.Hook hook, in Frame frame, LoadedGem gem)
-    {
-        if (gem.HasFailed || !gem.Hooks.TryGetValue(hook, out ImmutableArray<FrameHook> hooks))
-            return;
-
-        long start = Metrics.HookDurations.Start();
-        try
-        {
-            foreach (FrameHook run in hooks)
-            {
-                run(in frame);
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error($"Gem {gem.Name} failed in {hook} and stops running: {ex}");
-            gem.HasFailed = true;
-        }
-
-        Metrics.HookDurations.RecordSince(
-            start,
-            new KeyValuePair<string, object?>(Metrics.GemNameTag, gem.Name),
-            new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.HookName(hook))
-        );
-    }
-
     private void RunHook(Metrics.Hook hook, in Frame frame)
     {
         foreach (LoadedGem gem in _loaded)
         {
-            RunHook(hook, frame, gem);
+            if (gem.HasFailed || !gem.Hooks.TryGetValue(hook, out ImmutableArray<FrameHook> hooks))
+                continue;
+
+            long start = Metrics.HookDurations.Start();
+            try
+            {
+                foreach (FrameHook run in hooks)
+                {
+                    run(in frame);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Gem {gem.Name} failed in {hook} and stops running: {ex}");
+                gem.HasFailed = true;
+            }
+
+            Metrics.HookDurations.RecordSince(
+                start,
+                new KeyValuePair<string, object?>(Metrics.GemNameTag, gem.Name),
+                new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.HookName(hook))
+            );
         }
     }
 
