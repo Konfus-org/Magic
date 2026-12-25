@@ -553,7 +553,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         _inWorld.Clear();
         _screenText.Take(frame.AppSec, _inWorld, _lines);
         if (IsEnabled)
-            DrawText();
+            DrawScreenText();
 
         ImGui_Render();
     }
@@ -635,7 +635,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
 
     // Text in the world shows where each camera of the window sees it, and the lines show oldest first, as many of the
     // last as fit. ImGui draws its background under every window, so the windows stay readable over the text.
-    private unsafe void DrawText()
+    private unsafe void DrawScreenText()
     {
         ImDrawList_t* under = ImGui_GetBackgroundDrawList();
         Vector2 size = GetDisplaySize();
