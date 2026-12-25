@@ -41,7 +41,8 @@ internal static class DomainDigest
         IFileSystem files,
         Assets assets,
         JsonDialect json,
-        ImmutableArray<DomainQuery.Spawned> spawned
+        ImmutableArray<DomainQuery.Spawned> spawned,
+        Log log
     )
     {
         // The digest of each asset's files that a row read, by the asset's id.
@@ -60,7 +61,8 @@ internal static class DomainDigest
                 continue;
 
             rows.Add(
-                await DescribeAsync(app, files, assets, json, part, assetDigests, models, read).ConfigureAwait(false)
+                await DescribeAsync(app, files, assets, json, part, assetDigests, models, read, log)
+                    .ConfigureAwait(false)
             );
         }
 
@@ -115,7 +117,8 @@ internal static class DomainDigest
         PlacedPart part,
         Dictionary<ulong, string> assetDigests,
         Dictionary<ulong, (Vector3 Centre, float Radius)?> models,
-        SortedSet<string> read
+        SortedSet<string> read,
+        Log log
     )
     {
         StringBuilder text = new();
@@ -133,7 +136,7 @@ internal static class DomainDigest
             Result<JsonElement> written = json.Write(component, type, includesDefaults: false);
             if (!written.Ok)
             {
-                ProcessLog.One.Error($"A {type.Name} of {part.Part.Name} is left out of its digest: {written.Error}");
+                log.Error($"A {type.Name} of {part.Part.Name} is left out of its digest: {written.Error}");
 
                 continue;
             }
@@ -154,7 +157,7 @@ internal static class DomainDigest
             text.Append("asset ")
                 .Append(id)
                 .Append(' ')
-                .Append(GetAssetDigest(files, assets, id, assetDigests, read))
+                .Append(GetAssetDigest(files, assets, id, assetDigests, read, log))
                 .Append('|');
         }
 
@@ -169,7 +172,7 @@ internal static class DomainDigest
         float radius = 0;
         if (isDrawn)
         {
-            if (await GetModelSphereAsync(app, assets, model, models).ConfigureAwait(false) is { } sphere)
+            if (await GetModelSphereAsync(app, assets, model, models, log).ConfigureAwait(false) is { } sphere)
             {
                 Vector3 scale = Vector3.Abs(part.At.Scale);
                 centre = Vector3.Transform(sphere.Centre, part.At.Matrix);
@@ -199,7 +202,8 @@ internal static class DomainDigest
         Assets assets,
         ulong id,
         Dictionary<ulong, string> assetDigests,
-        SortedSet<string> read
+        SortedSet<string> read,
+        Log log
     )
     {
         if (assetDigests.TryGetValue(id, out string? known))
@@ -211,10 +215,10 @@ internal static class DomainDigest
             if (assets.FindFile(each) is not { } found)
                 continue;
 
-            text.Append(found.Path).Append(' ').Append(GetFileDigest(files, found.File, read));
+            text.Append(found.Path).Append(' ').Append(GetFileDigest(files, found.File, read, log));
             string meta = found.File + ".meta";
             if (files.FileExists(meta))
-                text.Append(" meta ").Append(GetFileDigest(files, meta, read));
+                text.Append(" meta ").Append(GetFileDigest(files, meta, read, log));
 
             text.Append('|');
         }
@@ -225,7 +229,7 @@ internal static class DomainDigest
         return digest;
     }
 
-    private static string GetFileDigest(IFileSystem files, string file, SortedSet<string> read)
+    private static string GetFileDigest(IFileSystem files, string file, SortedSet<string> read, Log log)
     {
         read.Add(file);
         Result<byte[]> bytes = files.ReadBytes(file);
@@ -233,7 +237,7 @@ internal static class DomainDigest
             return Convert.ToHexString(XxHash128.Hash(bytes.Value));
 
         // A file that cannot be read now digests as unread, which no digest of its bytes matches.
-        ProcessLog.One.Warn($"{file} is unread in the digest: {bytes.Error}");
+        log.Warn($"{file} is unread in the digest: {bytes.Error}");
 
         return "unread";
     }
@@ -243,7 +247,8 @@ internal static class DomainDigest
         App app,
         Assets assets,
         AssetHandle<Model> model,
-        Dictionary<ulong, (Vector3 Centre, float Radius)?> models
+        Dictionary<ulong, (Vector3 Centre, float Radius)?> models,
+        Log log
     )
     {
         if (models.TryGetValue(model.Id, out (Vector3 Centre, float Radius)? known))
@@ -252,7 +257,7 @@ internal static class DomainDigest
         (Vector3 Centre, float Radius)? sphere = null;
         Result<Model> loaded = await assets.LoadAsync(model, null, app.Lifetime).ConfigureAwait(false);
         if (!loaded.Ok)
-            ProcessLog.One.Error($"Model {model.Id} has no box in the digest: {loaded.Error}");
+            log.Error($"Model {model.Id} has no box in the digest: {loaded.Error}");
         else if (DomainQuery.GetBox(loaded.Value) is { } box)
             sphere = ((box.Low + box.High) / 2, (box.High - box.Low).Length() / 2);
 

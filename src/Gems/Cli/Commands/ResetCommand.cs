@@ -20,27 +20,27 @@ internal static class ResetCommand
     /// <summary>
     /// <c>reset</c>, which runs <see cref="Reset"/>.
     /// </summary>
-    public static Command Create(Settings settings, JsonDialect json)
+    public static Command Create(Settings settings, JsonDialect json, Log log)
     {
         Argument<string> named = new("category-or-key")
         {
             Description = "A setting's key, as Rendering.Output.Palette, or a category, as Rendering.Output",
         };
         Command command = new("reset", "Puts a setting, or each setting of a category, back at its default") { named };
-        command.SetAction(parsed => Reset(settings, json, parsed.GetRequiredValue(named)));
+        command.SetAction(parsed => Reset(settings, json, parsed.GetRequiredValue(named), log));
 
         return command;
     }
 
-    private static void Reset(Settings settings, JsonDialect json, string named)
+    private static void Reset(Settings settings, JsonDialect json, string named, Log log)
     {
         if (settings.Find(named) is { } one)
         {
             Result reset = one.Reset();
             if (reset.Ok)
-                ProcessLog.One.Info($"Reset {one.Key} to {ValueText.Format(json, one.Value ?? "null")}.");
+                log.Info($"Reset {one.Key} to {ValueText.Format(json, one.Value ?? "null")}.");
             else
-                ProcessLog.One.Error($"{one.Key} was not reset: {reset.Error}");
+                log.Error($"{one.Key} was not reset: {reset.Error}");
 
             return;
         }
@@ -49,14 +49,12 @@ internal static class ResetCommand
         SettingProperty[] found = [.. settings.All.Where(property => SettingPaths.IsIn(property.Category, named))];
         if (found.Length == 0)
         {
-            ProcessLog.One.Error(
-                $"{named} was not reset: no gem has that setting or category; query settings lists them."
-            );
+            log.Error($"{named} was not reset: no gem has that setting or category; query settings lists them.");
 
             return;
         }
 
         int count = found.Count(property => property.Reset().Ok);
-        ProcessLog.One.Info($"Reset {count} of the {found.Length} settings of {named}.");
+        log.Info($"Reset {count} of the {found.Length} settings of {named}.");
     }
 }

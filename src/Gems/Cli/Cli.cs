@@ -32,6 +32,8 @@ internal sealed class Cli : Disposable
     // Where a command's result and progress go.
     private readonly ITerminal _terminal;
 
+    private readonly Log _log;
+
     private readonly RootCommand _root;
 
     private readonly Command _query;
@@ -54,7 +56,8 @@ internal sealed class Cli : Disposable
         App app,
         Assets assets,
         Threads threads,
-        ITerminal terminal
+        ITerminal terminal,
+        Log log
     )
     {
         _added = added;
@@ -62,7 +65,8 @@ internal sealed class Cli : Disposable
         _json = json;
         _world = world;
         _terminal = terminal;
-        _query = QueryCommand.Create(settings, files, world, json, app, assets, threads, _output, terminal);
+        _log = log;
+        _query = QueryCommand.Create(settings, files, world, json, app, assets, threads, _output, terminal, log);
 
         // The root holds the commands that others go under. A typed line can give an option of the root, as help,
         // without its leading --.
@@ -109,56 +113,21 @@ internal sealed class Cli : Disposable
         ParseResult parsed = _root.Parse(words);
         if (parsed.Errors.Count > 0)
         {
-            ProcessLog.One.Error(
-                $"Couldn't run '{line}': {string.Join("; ", parsed.Errors.Select(error => error.Message))}"
-            );
+            _log.Error($"Couldn't run '{line}': {string.Join("; ", parsed.Errors.Select(error => error.Message))}");
 
             return;
         }
 
         _runningLine = line;
         _running = InvokeAsync(parsed);
-        _running.FireAndForget(ProcessLog.One);
+        _running.FireAndForget(_log);
     }
 
     // No engine thread pumps after the end of the run, so a command that waits for one never ends.
     protected override void OnDispose()
     {
         if (!_running.IsCompleted)
-            ProcessLog.One.Warn($"The run ended before '{_runningLine}' did, so its answer is lost.");
-    }
-
-    // Puts command under parent.
-    // Two commands of one name join when at most one of them has an action, as the CLI's save settings
-    // joins the save of a gem: the one with the action takes the subcommands of the other.
-    private static void Place(Command parent, Command command)
-    {
-        Command? same = parent.Subcommands.FirstOrDefault(sub => sub.Name == command.Name);
-        if (same is null)
-        {
-            parent.Subcommands.Add(command);
-
-            return;
-        }
-
-        if (same.Action is not null && command.Action is not null)
-        {
-            ProcessLog.One.Error($"The command {command.Name} was not added: the CLI has a command of that name.");
-
-            return;
-        }
-
-        (Command keep, Command give) = command.Action is null ? (same, command) : (command, same);
-        if (keep == command)
-        {
-            parent.Subcommands.Remove(same);
-            parent.Subcommands.Add(command);
-        }
-
-        foreach (Command sub in give.Subcommands.ToArray())
-        {
-            Place(keep, sub);
-        }
+            _log.Warn($"The run ended before '{_runningLine}' did, so its answer is lost.");
     }
 
     // Quotes hold a word together as in a shell, and single quotes keep double ones, so that a value in JSON comes
@@ -205,6 +174,39 @@ internal sealed class Cli : Disposable
         return [.. words];
     }
 
+    // Puts command under parent.
+    // Two commands of one name join when at most one of them has an action, as the CLI's save settings
+    // joins the save of a gem: the one with the action takes the subcommands of the other.
+    private void Place(Command parent, Command command)
+    {
+        Command? same = parent.Subcommands.FirstOrDefault(sub => sub.Name == command.Name);
+        if (same is null)
+        {
+            parent.Subcommands.Add(command);
+
+            return;
+        }
+
+        if (same.Action is not null && command.Action is not null)
+        {
+            _log.Error($"The command {command.Name} was not added: the CLI has a command of that name.");
+
+            return;
+        }
+
+        (Command keep, Command give) = command.Action is null ? (same, command) : (command, same);
+        if (keep == command)
+        {
+            parent.Subcommands.Remove(same);
+            parent.Subcommands.Add(command);
+        }
+
+        foreach (Command sub in give.Subcommands.ToArray())
+        {
+            Place(keep, sub);
+        }
+    }
+
     // What the command prints, such as help, goes through the terminal, so the prompt comes back under it. What it
     // throws is logged.
     private async Task InvokeAsync(ParseResult parsed)
@@ -215,7 +217,7 @@ internal sealed class Cli : Disposable
         if (output.GetStringBuilder().Length > 0)
             _terminal.WriteResult(output.ToString().TrimEnd());
         if (errors.GetStringBuilder().Length > 0)
-            ProcessLog.One.Error(errors.ToString().TrimEnd());
+            _log.Error(errors.ToString().TrimEnd());
     }
 
     // Puts command in the CLI: a CliQuery under query, and each other command at the top. A query prints its answer,
@@ -235,7 +237,7 @@ internal sealed class Cli : Disposable
             {
                 JsonObject? answer = await query.Answer(parsed, cancel).ConfigureAwait(false);
                 if (answer is not null)
-                    CommandLookups.Print(_terminal, _files, _json, parsed.GetValue(_output), answer, what);
+                    CommandLookups.Print(_terminal, _files, _json, parsed.GetValue(_output), answer, what, _log);
             }
         );
         Place(_query, query);

@@ -41,7 +41,8 @@ internal static class QueryCommand
         Assets assets,
         Threads threads,
         Option<string> output,
-        ITerminal terminal
+        ITerminal terminal,
+        Log log
     )
     {
         Argument<string?> path = new("path")
@@ -66,9 +67,7 @@ internal static class QueryCommand
         {
             if (what is null)
             {
-                ProcessLog.One.Error(
-                    "query takes a subject, as query domain, or a path that set takes, as query Rendering."
-                );
+                log.Error("query takes a subject, as query domain, or a path that set takes, as query Rendering.");
 
                 return;
             }
@@ -85,11 +84,12 @@ internal static class QueryCommand
                         json,
                         file,
                         new JsonObject { ["path"] = what, ["value"] = value.Value },
-                        "The value is in"
+                        "The value is in",
+                        log
                     );
                 }
                 else
-                    ProcessLog.One.Error($"{what} was not read: {value.Error}");
+                    log.Error($"{what} was not read: {value.Error}");
 
                 return;
             }
@@ -98,7 +98,7 @@ internal static class QueryCommand
             JsonObject rows = SettingsQuery.Describe(settings, json, what);
             if (rows["settings"] is JsonArray { Count: > 0 })
             {
-                CommandLookups.Print(terminal, files, json, file, rows, "The settings are in");
+                CommandLookups.Print(terminal, files, json, file, rows, "The settings are in", log);
 
                 return;
             }
@@ -118,24 +118,25 @@ internal static class QueryCommand
                         json,
                         file,
                         new JsonObject { ["path"] = what, ["value"] = value.Value },
-                        "The value is in"
+                        "The value is in",
+                        log
                     );
                 }
                 else
-                    ProcessLog.One.Error($"{what} was not read: {value.Error}");
+                    log.Error($"{what} was not read: {value.Error}");
 
                 return;
             }
 
             if (!read.Ok)
             {
-                ProcessLog.One.Error($"{what} was not read: {read.Error}");
+                log.Error($"{what} was not read: {read.Error}");
 
                 return;
             }
 
             JsonObject values = new() { ["path"] = what, ["values"] = read.Value };
-            CommandLookups.Print(terminal, files, json, file, values, "The values are in");
+            CommandLookups.Print(terminal, files, json, file, values, "The values are in", log);
         }
 
         // Reads on the game thread, where set changes an asset.

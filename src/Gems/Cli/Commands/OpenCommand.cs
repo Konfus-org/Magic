@@ -26,7 +26,8 @@ internal static class OpenCommand
         JsonDialect json,
         Assets assets,
         World world,
-        IProgress<LoadProgress> progress
+        IProgress<LoadProgress> progress,
+        Log log
     )
     {
         Argument<string> project = new("project")
@@ -41,7 +42,8 @@ internal static class OpenCommand
             project,
         };
         command.SetAction(
-            (parsed, cancel) => OpenAsync(app, files, json, assets, world, progress, parsed.GetRequiredValue(project))
+            (parsed, cancel) =>
+                OpenAsync(app, files, json, assets, world, progress, parsed.GetRequiredValue(project), log)
         );
 
         return command;
@@ -56,7 +58,8 @@ internal static class OpenCommand
         Assets assets,
         World world,
         IProgress<LoadProgress> progress,
-        string project
+        string project,
+        Log log
     )
     {
         AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, project);
@@ -64,14 +67,14 @@ internal static class OpenCommand
         {
             Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
             if (!opened.Ok)
-                ProcessLog.One.Error($"{project} did not open: {opened.Error}");
+                log.Error($"{project} did not open: {opened.Error}");
 
             return;
         }
 
         if (project.EndsWith(".domain", StringComparison.OrdinalIgnoreCase))
         {
-            ProcessLog.One.Error($"There is no domain at {project}.");
+            log.Error($"There is no domain at {project}.");
 
             return;
         }
@@ -79,7 +82,7 @@ internal static class OpenCommand
         Result<Project> read = Project.Read(files, json, project);
         if (!read.Ok)
         {
-            ProcessLog.One.Error($"The project {project} did not open: {read.Error}");
+            log.Error($"The project {project} did not open: {read.Error}");
 
             return;
         }

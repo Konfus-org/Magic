@@ -19,7 +19,7 @@ internal static class BakeCommand
     /// <summary>
     /// <c>bake</c>, which runs <see cref="BakeAsync"/>.
     /// </summary>
-    public static Command Create(App app, Assets assets, IProgress<LoadProgress> progress)
+    public static Command Create(App app, Assets assets, IProgress<LoadProgress> progress, Log log)
     {
         Argument<string?> path = new("path")
         {
@@ -34,20 +34,20 @@ internal static class BakeCommand
         {
             path,
         };
-        command.SetAction((parsed, cancel) => BakeAsync(app, assets, progress, parsed.GetValue(path)));
+        command.SetAction((parsed, cancel) => BakeAsync(app, assets, progress, parsed.GetValue(path), log));
 
         return command;
     }
 
-    private static async Task BakeAsync(App app, Assets assets, IProgress<LoadProgress> progress, string? path)
+    private static async Task BakeAsync(App app, Assets assets, IProgress<LoadProgress> progress, string? path, Log log)
     {
         Task<Result<ImmutableArray<ulong>>> loading = path is null
             ? assets.BakeAsync(progress, app.Lifetime)
             : assets.BakeAsync(path, progress, app.Lifetime);
         Result<ImmutableArray<ulong>> baked = await loading.ConfigureAwait(false);
         if (baked.Ok)
-            ProcessLog.One.Info($"Baked {baked.Value.Length} assets.");
+            log.Info($"Baked {baked.Value.Length} assets.");
         else
-            ProcessLog.One.Error($"Not every asset baked: {baked.Error}");
+            log.Error($"Not every asset baked: {baked.Error}");
     }
 }

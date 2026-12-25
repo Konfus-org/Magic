@@ -18,7 +18,7 @@ internal static class AssetQuery
     /// <summary>
     /// <c>query asset</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    public static CliQuery Create(Assets assets)
+    public static CliQuery Create(Assets assets, Log log)
     {
         Argument<string?> path = new("path")
         {
@@ -31,7 +31,7 @@ internal static class AssetQuery
         return new CliQuery(
             "asset",
             "Prints the id, the path and the type of an asset, by its path or its id",
-            parsed => Describe(assets, parsed.GetValue(path), parsed.GetValue(id))
+            parsed => Describe(assets, parsed.GetValue(path), parsed.GetValue(id), log)
         )
         {
             path,
@@ -39,11 +39,11 @@ internal static class AssetQuery
         };
     }
 
-    private static JsonObject? Describe(Assets assets, string? path, string? id)
+    private static JsonObject? Describe(Assets assets, string? path, string? id, Log log)
     {
         if ((id ?? path) is not { } asked)
         {
-            ProcessLog.One.Error("No asset was printed: give an asset's path, or its id as --id 300124.");
+            log.Error("No asset was printed: give an asset's path, or its id as --id 300124.");
 
             return null;
         }
@@ -52,7 +52,7 @@ internal static class AssetQuery
         if (found.Ok)
             return CommandLookups.DescribeAsset(found.Value);
 
-        ProcessLog.One.Error($"No asset was printed: {found.Error}");
+        log.Error($"No asset was printed: {found.Error}");
 
         return null;
     }

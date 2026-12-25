@@ -28,7 +28,8 @@ internal static class AssetCommand
         Assets assets,
         Threads threads,
         ITerminal terminal,
-        IProgress<LoadProgress> progress
+        IProgress<LoadProgress> progress,
+        Log log
     )
     {
         Argument<string> file = new("file")
@@ -45,7 +46,17 @@ internal static class AssetCommand
         };
         command.SetAction(
             (parsed, cancel) =>
-                CreateAssetAsync(app, files, json, assets, threads, terminal, progress, parsed.GetRequiredValue(file))
+                CreateAssetAsync(
+                    app,
+                    files,
+                    json,
+                    assets,
+                    threads,
+                    terminal,
+                    progress,
+                    parsed.GetRequiredValue(file),
+                    log
+                )
         );
 
         return command;
@@ -59,14 +70,15 @@ internal static class AssetCommand
         Threads threads,
         ITerminal terminal,
         IProgress<LoadProgress> progress,
-        string file
+        string file,
+        Log log
     )
     {
         // The export writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
         // that exists would take every value of it away.
         if (files.FileExists(file))
         {
-            ProcessLog.One.Error(
+            log.Error(
                 $"{file} was not made: there is a file there already. Name another file, or set the values of the "
                     + "asset that stands there."
             );
@@ -77,7 +89,7 @@ internal static class AssetCommand
         Result<IndexedFile> standard = assets.FindDefaultOf(file);
         if (!standard.Ok)
         {
-            ProcessLog.One.Error($"{file} was not made: {standard.Error}");
+            log.Error($"{file} was not made: {standard.Error}");
 
             return;
         }
@@ -90,7 +102,7 @@ internal static class AssetCommand
         // The .meta is written on the game thread, where the asset folders are read again.
         if (!written.Ok)
         {
-            ProcessLog.One.Error($"{file} was not made: {written.Error}");
+            log.Error($"{file} was not made: {written.Error}");
 
             return;
         }
@@ -99,6 +111,6 @@ internal static class AssetCommand
         if (made.Ok)
             CommandLookups.PrintAsset(terminal, json, made.Value);
         else
-            ProcessLog.One.Error($"{file} was written, and it is no asset: {made.Error}");
+            log.Error($"{file} was written, and it is no asset: {made.Error}");
     }
 }

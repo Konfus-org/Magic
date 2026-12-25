@@ -18,7 +18,7 @@ internal static class WaitCommand
     /// <summary>
     /// <c>wait</c>, which runs <see cref="WaitAsync"/>.
     /// </summary>
-    public static Command Create(World world, Threads threads, TimeProvider time)
+    public static Command Create(World world, Threads threads, TimeProvider time, Log log)
     {
         Argument<string> until = new("until")
         {
@@ -31,12 +31,12 @@ internal static class WaitCommand
         {
             until,
         };
-        command.SetAction((parsed, cancel) => WaitAsync(world, threads, time, parsed.GetRequiredValue(until)));
+        command.SetAction((parsed, cancel) => WaitAsync(world, threads, time, parsed.GetRequiredValue(until), log));
 
         return command;
     }
 
-    private static async Task WaitAsync(World world, Threads threads, TimeProvider time, string until)
+    private static async Task WaitAsync(World world, Threads threads, TimeProvider time, string until, Log log)
     {
         if (until == "loaded")
         {
@@ -52,7 +52,7 @@ internal static class WaitCommand
         string amount = isSeconds ? until[..^1] : until;
         if (!double.TryParse(amount, NumberStyles.Float, CultureInfo.InvariantCulture, out double count) || count < 0)
         {
-            ProcessLog.One.Error(
+            log.Error(
                 $"wait takes a number of frames, a number of seconds ending in s, loaded or drawn, not '{until}'."
             );
 
