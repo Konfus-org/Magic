@@ -11,7 +11,12 @@ namespace Magic.ProbeReflections;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides(static services => new Renderer(services.Get<Assets>(), services.Get<IEcs>()))
+        gem.Settings(Contracts.Default.ProbeReflectionsSettings, "Rendering.Reflections")
+            .Provides(static services => new Renderer(
+                services.Get<ProbeReflectionsSettings>(),
+                services.Get<Assets>(),
+                services.Get<IEcs>()
+            ))
             .DebugView(static _ => Renderer.FacesView)
             .LateUpdate(static services => services.Get<Renderer>().Publish)
             .Render<Renderer, GpuWorld, CaptureViews>(static part => part.RenderCaptures)
