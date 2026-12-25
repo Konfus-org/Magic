@@ -17,8 +17,8 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 /// <remarks>
 /// A subject is a command under it, as <c>query domain</c>. A first word that is no subject is a path: the key of a
-/// setting or a member of its value, the category of settings, a value of an entity or a value of an asset. A tool reads the JSON instead
-/// of working the values out again, and <c>--out</c> writes it to a file.
+/// setting or a member of its value, the category of settings, a value of an entity or a value of an asset. A tool reads
+/// the JSON instead of working the values out again, and <c>--out</c> writes it to a file.
 /// </remarks>
 internal static class QueryCommand
 {
@@ -75,21 +75,7 @@ internal static class QueryCommand
             // A setting's key or a member of its value first, as set finds a setting before an entity.
             if (SettingPaths.Find(settings, what) is { } found)
             {
-                Result<JsonNode?> value = SettingPaths.Read(json, found.Property, found.Members);
-                if (value.Ok)
-                {
-                    CommandLookups.Print(
-                        terminal,
-                        files,
-                        json,
-                        file,
-                        new JsonObject { ["path"] = what, ["value"] = value.Value },
-                        "The value is in",
-                        log
-                    );
-                }
-                else
-                    log.Error($"{what} was not read: {value.Error}");
+                PrintValue(what, SettingPaths.Read(json, found.Property, found.Members), file);
 
                 return;
             }
@@ -109,21 +95,7 @@ internal static class QueryCommand
             // Else a value of the asset that the path names before its members, in the order in which set looks.
             if (!read.Ok && CommandLookups.FindAssetPath(assets, what) is { } asset)
             {
-                Result<JsonNode?> value = await ReadAssetAsync(asset.Asset, asset.Members).ConfigureAwait(false);
-                if (value.Ok)
-                {
-                    CommandLookups.Print(
-                        terminal,
-                        files,
-                        json,
-                        file,
-                        new JsonObject { ["path"] = what, ["value"] = value.Value },
-                        "The value is in",
-                        log
-                    );
-                }
-                else
-                    log.Error($"{what} was not read: {value.Error}");
+                PrintValue(what, await ReadAssetAsync(asset.Asset, asset.Members).ConfigureAwait(false), file);
 
                 return;
             }
@@ -137,6 +109,19 @@ internal static class QueryCommand
 
             JsonObject values = new() { ["path"] = what, ["values"] = read.Value };
             CommandLookups.Print(terminal, files, json, file, values, "The values are in", log);
+        }
+
+        void PrintValue(string what, Result<JsonNode?> value, string? file)
+        {
+            if (!value.Ok)
+            {
+                log.Error($"{what} was not read: {value.Error}");
+
+                return;
+            }
+
+            JsonObject answer = new() { ["path"] = what, ["value"] = value.Value };
+            CommandLookups.Print(terminal, files, json, file, answer, "The value is in", log);
         }
 
         // Reads on the game thread, where set changes an asset.

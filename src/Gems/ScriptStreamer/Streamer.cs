@@ -114,8 +114,7 @@ internal sealed class Streamer(
         _attached.Clear();
     }
 
-    // The values that the slot of script holds in container, or none when no
-    // slot holds it.
+    // The values that the slot of script holds in container, or none when no slot holds it.
     private static ScriptValues GetValues(in ScriptContainer container, AssetHandle<Script> script)
     {
         foreach (ScriptSlot slot in container)

@@ -9,9 +9,9 @@ namespace Magic.CommandLine.Commands;
 /// <c>query settings</c>: prints the settings of each gem, of a category and the categories under it, or of one key.
 /// </summary>
 /// <remarks>
-/// Each holds its key, its value as the settings file holds it (null when JSON cannot hold it), its summary, whether a
-/// change restarts the run, whether only its gem changes it, and whether it is saved. <c>query</c> of a key or a
-/// category prints the same.
+/// Each holds its key, its value as the settings file holds it (null when JSON cannot hold it), whether a change
+/// restarts the run, whether only its gem changes it, and whether it is saved. <c>query</c> of a key or a category
+/// prints the same.
 /// </remarks>
 internal static class SettingsQuery
 {

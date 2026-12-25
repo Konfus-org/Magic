@@ -12,8 +12,8 @@ using Magic.Utils;
 namespace Magic.CommandLine.Commands;
 
 /// <summary>
-/// What several commands look up the same way: an asset by its path, its id or its file's name, and a position
-/// typed as x y z.
+/// What several commands do the same way: look up an asset by its path, its id or its file's name, read a position typed
+/// as x y z, and print an answer.
 /// </summary>
 internal static class CommandLookups
 {
@@ -129,8 +129,8 @@ internal static class CommandLookups
     }
 
     /// <summary>
-    /// The three numbers of <paramref name="xyz"/>, each written in <paramref name="style"/>, as a position, or why they
-    /// are not one.
+    /// The three numbers of <paramref name="xyz"/>, each written in <paramref name="style"/>, as a position, or why
+    /// they are not one.
     /// </summary>
     public static Result<Vector3> ParsePosition(ReadOnlySpan<string> xyz, NumberStyles style)
     {

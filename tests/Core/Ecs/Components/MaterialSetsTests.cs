@@ -84,7 +84,6 @@ public sealed class MaterialSetsTests
     public void AddThrowsForMoreSlotsThanTheCapacity()
     {
         MaterialSets sets = new();
-
         MaterialInstance[] slots = new MaterialInstance[MaterialSet.Capacity + 1];
         Array.Fill(slots, new MaterialInstance { Handle = new AssetHandle<Material>(22) });
 
@@ -134,7 +133,6 @@ public sealed class MaterialSetsTests
     public void WithThrowsForASlotOutsideTheCapacity(int slot)
     {
         MaterialSets sets = new();
-
         MaterialSet set = MaterialSet.Empty;
 
         Assert.Throws<ArgumentOutOfRangeException>(() => sets.With(set, slot, default));

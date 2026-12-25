@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Nodes;
 using Magic.Media;
 using Magic.Testing;
@@ -51,9 +50,7 @@ public sealed class ExportCommandTests
 
         cli.Enter("export Tests/Carpet.mat --defaults");
 
-        JsonNode? file = JsonNode.Parse(
-            Encoding.UTF8.GetString(cli.Run.Files.ReadBytes("Tests/Carpet.mat").Value ?? [])
-        );
+        JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Tests/Carpet.mat").Value);
         Assert.Equal("opaque", (string?)file?["transparency"]);
     }
 }

@@ -10,8 +10,6 @@ namespace Magic.Tests.Ecs.Components;
 /// </summary>
 public sealed class ScriptContainerTests
 {
-    private readonly ScriptValueSets _sets = new();
-
     [Fact]
     public void AddKeepsTheScript()
     {
@@ -81,12 +79,13 @@ public sealed class ScriptContainerTests
     [Fact]
     public void KeepMarksTheScriptAsStarted()
     {
+        ScriptValueSets sets = new();
         ScriptContainer scripts = default;
         scripts.Add(new AssetHandle<Script>(3));
 
         scripts.Keep(
             new AssetHandle<Script>(3),
-            _sets.AddState([KeyValuePair.Create("health", JsonElement.Parse("2"))])
+            sets.AddState([KeyValuePair.Create("health", JsonElement.Parse("2"))])
         );
 
         Assert.True(scripts[0].Started);
@@ -95,15 +94,16 @@ public sealed class ScriptContainerTests
     [Fact]
     public void KeepPutsTheStateInTheSlotOfTheScript()
     {
+        ScriptValueSets sets = new();
         ScriptContainer scripts = default;
         scripts.Add(new AssetHandle<Script>(3));
 
         scripts.Keep(
             new AssetHandle<Script>(3),
-            _sets.AddState([KeyValuePair.Create("health", JsonElement.Parse("2"))])
+            sets.AddState([KeyValuePair.Create("health", JsonElement.Parse("2"))])
         );
 
-        Assert.Equal("health", Assert.Single(_sets.Get(scripts[0].Values)).Key);
+        Assert.Equal("health", Assert.Single(sets.Get(scripts[0].Values)).Key);
     }
 
     [Fact]

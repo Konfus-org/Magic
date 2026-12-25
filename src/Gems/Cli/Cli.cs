@@ -174,9 +174,8 @@ internal sealed class Cli : Disposable
         return [.. words];
     }
 
-    // Puts command under parent.
-    // Two commands of one name join when at most one of them has an action, as the CLI's save settings
-    // joins the save of a gem: the one with the action takes the subcommands of the other.
+    // Puts command under parent. Two commands of one name join when at most one of them has an action, as the CLI's
+    // save settings joins the save of a gem: the one with the action takes the subcommands of the other.
     private void Place(Command parent, Command command)
     {
         Command? same = parent.Subcommands.FirstOrDefault(sub => sub.Name == command.Name);
