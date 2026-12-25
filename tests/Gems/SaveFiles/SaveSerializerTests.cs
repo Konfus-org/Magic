@@ -15,16 +15,13 @@ namespace Magic.SaveFiles.Tests;
 /// <summary>
 /// The serializer writes a save to bytes and reads it back, and refuses bytes that are not a save.
 /// </summary>
-public sealed class SaveSerializerTests : IDisposable
+public sealed class SaveSerializerTests
 {
-    private readonly TestRun _run = new();
-
-    public void Dispose() => _run.Dispose();
-
     [Fact]
     public void ReadGivesTheDomainsThatWereWritten()
     {
-        SaveSerializer serializer = new(_run.Get<JsonDialect>());
+        using TestRun run = new();
+        SaveSerializer serializer = new(run.Get<JsonDialect>());
         SaveData saved = Create([new AssetHandle<Domain>(2), new AssetHandle<Domain>(3)], isPaused: false);
 
         Result<SaveData> read = serializer.Read(serializer.Write(saved).Value);
@@ -37,7 +34,8 @@ public sealed class SaveSerializerTests : IDisposable
     [InlineData(false)]
     public void ReadGivesThePauseThatWasWritten(bool isPaused)
     {
-        SaveSerializer serializer = new(_run.Get<JsonDialect>());
+        using TestRun run = new();
+        SaveSerializer serializer = new(run.Get<JsonDialect>());
         SaveData saved = Create([], isPaused);
 
         Result<SaveData> read = serializer.Read(serializer.Write(saved).Value);
@@ -48,7 +46,8 @@ public sealed class SaveSerializerTests : IDisposable
     [Fact]
     public void ReadRefusesBytesThatAreNotASave()
     {
-        SaveSerializer serializer = new(_run.Get<JsonDialect>());
+        using TestRun run = new();
+        SaveSerializer serializer = new(run.Get<JsonDialect>());
 
         Result<SaveData> read = serializer.Read("not a save"u8);
 
@@ -58,7 +57,8 @@ public sealed class SaveSerializerTests : IDisposable
     [Fact]
     public void ReadRefusesNoBytes()
     {
-        SaveSerializer serializer = new(_run.Get<JsonDialect>());
+        using TestRun run = new();
+        SaveSerializer serializer = new(run.Get<JsonDialect>());
 
         Result<SaveData> read = serializer.Read([]);
 
@@ -68,7 +68,8 @@ public sealed class SaveSerializerTests : IDisposable
     [Fact]
     public void ReadRefusesASaveOfAnotherVersionOfTheFormat()
     {
-        SaveSerializer serializer = new(_run.Get<JsonDialect>());
+        using TestRun run = new();
+        SaveSerializer serializer = new(run.Get<JsonDialect>());
         byte[] bytes = serializer.Write(Create([], isPaused: false)).Value ?? [];
         bytes[4]++;
 
@@ -80,10 +81,11 @@ public sealed class SaveSerializerTests : IDisposable
     [Fact]
     public void AnotherRunReadsTheMaterialsThatWereWritten()
     {
+        using TestRun run = new();
         MaterialInstance stone = new() { Handle = new AssetHandle<Material>(4) };
         stone.Overrides["tint"] = new MaterialParam { X = 2 };
-        MaterialSet materials = _run.Get<World>().MaterialSets.Add(default, stone);
-        byte[] bytes = Write(new Renderer { Materials = materials });
+        MaterialSet materials = run.Get<World>().MaterialSets.Add(default, stone);
+        byte[] bytes = Write(run, new Renderer { Materials = materials });
         using TestRun next = new();
 
         Renderer read = ReadOne<Renderer>(next, bytes);
@@ -94,14 +96,15 @@ public sealed class SaveSerializerTests : IDisposable
     [Fact]
     public void AnotherRunReadsTheScriptValuesThatWereWritten()
     {
+        using TestRun run = new();
         AssetHandle<Script> glide = new(5);
         AssetHandle<Script> spin = new(6);
-        ScriptValueSets sets = _run.Get<World>().ScriptValueSets;
+        ScriptValueSets sets = run.Get<World>().ScriptValueSets;
         ScriptContainer scripts = default;
         scripts.Add(glide, sets.Add([KeyValuePair.Create("speed", JsonElement.Parse("2"))]));
         scripts.Add(spin);
         scripts.Keep(spin, sets.AddState([KeyValuePair.Create("angle", JsonElement.Parse("7"))]));
-        byte[] bytes = Write(scripts);
+        byte[] bytes = Write(run, scripts);
         using TestRun next = new();
 
         ScriptContainer read = ReadOne<ScriptContainer>(next, bytes);
@@ -147,14 +150,14 @@ public sealed class SaveSerializerTests : IDisposable
         );
 
     // A save of one entity that no domain placed, with this one component.
-    private byte[] Write(IComponent component)
+    private static byte[] Write(TestRun run, IComponent component)
     {
         SaveData saved = Create(
             [],
             isPaused: false,
             new Dictionary<string, IComponent> { [component.GetType().Name] = component }
         );
-        Result<byte[]> written = new SaveSerializer(_run.Get<JsonDialect>()).Write(saved);
+        Result<byte[]> written = new SaveSerializer(run.Get<JsonDialect>()).Write(saved);
 
         return written.Ok
             ? written.Value
