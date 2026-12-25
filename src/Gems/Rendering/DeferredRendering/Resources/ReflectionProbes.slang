@@ -22,7 +22,7 @@ import DeferredRendering.EnvironmentLight;
 public struct GpuReflectionProbe
 {
     // The point that the cube was drawn from.
-    public float3 centre;
+    public float3 center;
     // The constants of the probe's filtered light (EnvironmentLight.slang).
     public uint environment;
     // The turn of the probe's boxes in the world, as a quaternion.
@@ -54,7 +54,7 @@ public float get_probe_weight(GpuReflectionProbe probe, float3 world_position)
 {
     float4 light_from_world = float4(-probe.rotation.xyz, probe.rotation.w);
     float3 probe_space_pos =
-        quat_rotate(light_from_world, world_position - probe.centre) / (2.0 * probe.half_size);
+        quat_rotate(light_from_world, world_position - probe.center) / (2.0 * probe.half_size);
     // Avoid division by zero.
     float3 falloff = max(probe.falloff, float3(0.0001));
     // Calculate the per-axis weight by doing a linear ramp from 0.0 at the inside of the falloff region to 1.0 at the
@@ -81,7 +81,7 @@ float3 compute_cubemap_sample_dir(float3 world_ray_origin, float3 world_ray_dire
 {
     // Compute the direction of the ray bouncing off the surface, in light probe space.
     float4 light_from_world = float4(-probe.rotation.xyz, probe.rotation.w);
-    float3 ray_origin = quat_rotate(light_from_world, world_ray_origin - probe.centre);
+    float3 ray_origin = quat_rotate(light_from_world, world_ray_origin - probe.center);
     float3 ray_direction = quat_rotate(light_from_world, world_ray_direction);
 
     // Solve for the intersection of that ray with each side of the box.
