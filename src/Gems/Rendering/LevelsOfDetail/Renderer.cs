@@ -89,7 +89,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
         if (_meshesVersion != world.MeshesVersion)
         {
             _meshesVersion = world.MeshesVersion;
-            Follow(meshes);
+            FollowMeshes(meshes);
         }
 
         (GpuBuffer rows, bool isStale) = graph.GetKept(
@@ -105,7 +105,11 @@ internal sealed class Renderer : Disposable, IExtraGeometry
 
         // A new buffer, or one that lost what the frames before sent, gets every row.
         if (isStale)
-            MarkAllChanged();
+        {
+            _changed.Clear();
+            if (_versions.Count > 0)
+                _changed.Add((0, _versions.Count));
+        }
 
         // A failed upload has told the frame already. The rows of this frame's meshes must reach the GPU before the
         // culling reads them.
@@ -130,9 +134,35 @@ internal sealed class Renderer : Disposable, IExtraGeometry
         return levels.Ok ? levels.Value.CreateExtraGeometry(loaded) : Result.Failure(levels.Error);
     }
 
+    // Writes the rows of a mesh: level 0, which is its own range of the world's indices, then levels, whose indices
+    // follow it there. firstIndex is the index in the model's levels at which those of the mesh start.
+    private static void WriteLevels(
+        Span<GpuMeshLod> rows,
+        in WorldMesh mesh,
+        ReadOnlySpan<LevelRange> levels,
+        int firstIndex
+    )
+    {
+        rows[0] = new GpuMeshLod
+        {
+            FirstIndex = (uint)mesh.FirstIndex,
+            IndexCount = (uint)mesh.IndexCount,
+            LevelCount = (uint)mesh.LevelCount,
+        };
+        for (int i = 0; i < levels.Length; i++)
+        {
+            rows[i + 1] = new GpuMeshLod
+            {
+                FirstIndex = (uint)(mesh.FirstIndex + mesh.IndexCount + levels[i].FirstIndex - firstIndex),
+                IndexCount = (uint)levels[i].IndexCount,
+                Error = levels[i].Error,
+            };
+        }
+    }
+
     // Follows the meshes of the world. The rows of each index whose mesh changed are cleared, and a model that came
     // starts to load its levels.
-    private void Follow(ReadOnlySpan<WorldMesh> meshes)
+    private void FollowMeshes(ReadOnlySpan<WorldMesh> meshes)
     {
         int count = Math.Max(meshes.Length, _versions.Count);
         while (_versions.Count < count)
@@ -147,8 +177,12 @@ internal sealed class Renderer : Disposable, IExtraGeometry
             if (_versions[index] == mesh.Version)
                 continue;
 
+            // The cleared rows are sent, with those of the mesh before when they follow them.
             GetLevels(index).Clear();
-            MarkChanged(index);
+            if (_changed.Count > 0 && _changed[^1].First + _changed[^1].Count == index)
+                _changed[^1] = (_changed[^1].First, _changed[^1].Count + 1);
+            else
+                _changed.Add((index, 1));
 
             // A model's meshes come into the world together, its first mesh first.
             if (mesh.Version != 0 && mesh.Index == 0)
@@ -174,27 +208,10 @@ internal sealed class Renderer : Disposable, IExtraGeometry
     private Span<GpuMeshLod> GetLevels(int index) =>
         CollectionsMarshal.AsSpan(_rows).Slice(index * GpuWorld.MaxLevels, GpuWorld.MaxLevels);
 
-    // Marks the rows of the mesh at index to be sent.
-    private void MarkChanged(int index)
-    {
-        if (_changed.Count > 0 && _changed[^1].First + _changed[^1].Count == index)
-            _changed[^1] = (_changed[^1].First, _changed[^1].Count + 1);
-        else
-            _changed.Add((index, 1));
-    }
-
-    // Marks the rows of each mesh to be sent.
-    private void MarkAllChanged()
-    {
-        _changed.Clear();
-        if (_versions.Count > 0)
-            _changed.Add((0, _versions.Count));
-    }
-
-    // Adds the levels that loaded to their meshes' rows. A model whose levels were not made keeps level 0 alone. Level 0
-    // is the mesh's own range of the world's indices, and the indices of the other levels follow it there. A mesh takes
-    // its levels only when Core placed them all, so that its count of levels is the count of draws that Core gives each
-    // of its draw groups.
+    // Adds the levels that loaded to their meshes' rows. A model whose levels were not made keeps level 0 alone. Level
+    // 0 is the mesh's own range of the world's indices, and the indices of the other levels follow it there. A mesh
+    // takes its levels only when Core placed them all, so that its count of levels is the count of draws that Core
+    // gives each of its draw groups.
     private void AddLevels(ReadOnlySpan<WorldMesh> meshes, int count)
     {
         while (
@@ -234,26 +251,11 @@ internal sealed class Renderer : Disposable, IExtraGeometry
                     || mesh.ExtraIndexCount != indexCount
                     || mesh.ExtraVertexCount != made.VertexCounts[i]
                 )
+                {
                     continue;
-
-                Span<GpuMeshLod> levels = GetLevels(index);
-                levels[0] = new GpuMeshLod
-                {
-                    FirstIndex = (uint)mesh.FirstIndex,
-                    IndexCount = (uint)mesh.IndexCount,
-                    LevelCount = (uint)mesh.LevelCount,
-                };
-                int row = 1;
-                foreach (LevelRange level in made.GetLevels(i))
-                {
-                    levels[row++] = new GpuMeshLod
-                    {
-                        FirstIndex = (uint)(mesh.FirstIndex + mesh.IndexCount + level.FirstIndex - firstIndex),
-                        IndexCount = (uint)level.IndexCount,
-                        Error = level.Error,
-                    };
                 }
 
+                WriteLevels(GetLevels(index), mesh, made.GetLevels(i), firstIndex);
                 meshCount = i + 1;
             }
 
@@ -276,7 +278,9 @@ internal sealed class Renderer : Disposable, IExtraGeometry
                     (ulong)first * GpuWorld.MaxLevels * (ulong)_rowBytes
                 )
             )
+            {
                 return false;
+            }
 
             _changed.RemoveAt(_changed.Count - 1);
         }

@@ -5,13 +5,14 @@ using Magic.Graphics.Views;
 namespace Magic.ShadowMaps;
 
 /// <summary>
-/// The views of the point and spot lights that cast shadows: a port of the shadow views of <c>prepare_lights</c> in
-/// Bevy's <c>crates/bevy_pbr/src/render/light.rs</c> (the cube faces of <c>create_point_shadow_maps</c> and
-/// <c>create_spot_shadow_map</c>), with <c>spot_light_world_from_view</c> and <c>spot_light_clip_from_view</c> of
-/// <c>crates/bevy_light/src/spot_light.rs</c> and <c>orthonormalize</c> of <c>crates/bevy_render/src/maths.wesl</c>
-/// (its Rust twin in bevy_math), Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
+/// The views of the point and spot lights that cast shadows.
 /// </summary>
 /// <remarks>
+/// A port of the shadow views of <c>prepare_lights</c> in Bevy's <c>crates/bevy_pbr/src/render/light.rs</c> (the cube
+/// faces of <c>create_point_shadow_maps</c> and <c>create_spot_shadow_map</c>), with <c>spot_light_world_from_view</c>
+/// and <c>spot_light_clip_from_view</c> of <c>crates/bevy_light/src/spot_light.rs</c> and <c>orthonormalize</c> of
+/// <c>crates/bevy_render/src/maths.wesl</c> (its Rust twin in bevy_math), Bevy v0.20.1
+/// (https://github.com/bevyengine/bevy), MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
 /// Changes from the source:
 /// <list type="bullet">
 /// <item>The rotations of the cube faces (<c>CUBE_MAP_FACES</c> and <c>Transform::looking_at</c>) are
@@ -26,10 +27,12 @@ namespace Magic.ShadowMaps;
 internal static class LightViews
 {
     /// <summary>
-    /// The view of one face of the cube of a point light, or of a rect light from its centre. Its rotation ignores the
-    /// light's, so the faces align with the axes, and its scale, so that it does not scale the light's radius and
-    /// range.
+    /// Creates the view of one face of the cube of a point light, or of a rect light from its centre.
     /// </summary>
+    /// <remarks>
+    /// It ignores the rotation of the light, so the faces align with the axes, and its scale, so that it does not scale
+    /// the light's radius and range.
+    /// </remarks>
     public static (Matrix4x4 ViewFromWorld, Matrix4x4 ClipFromView) CreateCubeFaceView(Vector3 position, int face)
     {
         Matrix4x4 worldFromView = CubeFaces.GetRotation(face) with { Translation = position };
@@ -70,9 +73,23 @@ internal static class LightViews
         Vector3 xBasis = new(1 + (sign * zBasis.X * zBasis.X * a), sign * b, -sign * zBasis.X);
         Vector3 yBasis = new(b, sign + (zBasis.Y * zBasis.Y * a), -zBasis.Y);
 
-        return CreateRotation(xBasis, yBasis, zBasis);
+        return new Matrix4x4(
+            xBasis.X,
+            xBasis.Y,
+            xBasis.Z,
+            0,
+            yBasis.X,
+            yBasis.Y,
+            yBasis.Z,
+            0,
+            zBasis.X,
+            zBasis.Y,
+            zBasis.Z,
+            0,
+            0,
+            0,
+            0,
+            1
+        );
     }
-
-    private static Matrix4x4 CreateRotation(Vector3 x, Vector3 y, Vector3 z) =>
-        new(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1);
 }

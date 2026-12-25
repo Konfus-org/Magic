@@ -1,5 +1,5 @@
 // Ported from Bevy's crates/bevy_post_process/src/auto_exposure/ (settings.rs, buffers.rs, compensation_curve.rs),
-// Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
+// Bevy v0.20.1 (https://github.com/bevyengine/bevy), MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
 // - The values are those of AutoExposureEffect, Bevy's defaults where no volume sets them, read each frame, in place

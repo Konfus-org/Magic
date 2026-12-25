@@ -12,19 +12,24 @@ using Magic.Media;
 namespace Magic.AmbientOcclusion;
 
 /// <summary>
-/// The gem: it finds how much of the ambient light reaches each pixel of each view, with AMD's CACAO, and writes it at
-/// each surface into the renderer's <see cref="SurfaceImages.SurfaceOcclusion"/>, which its shading reads.
+/// The ambient occlusion of each view, from AMD's CACAO: how much of the ambient light reaches each surface.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The result goes into the renderer's <see cref="SurfaceImages.SurfaceOcclusion"/>, which its shading reads.
+/// </para>
+/// <para>
 /// A port of <c>cacaoDispatch</c> and <c>ffxCacaoUpdateConstants</c> in sdk/src/components/cacao/ffx_cacao.cpp of the
-/// FidelityFX SDK, version 1.1.4, commit c6efa6bf (CACAO 1.4), MIT (THIRD-PARTY-NOTICES.md). Its passes run in the
-/// lighting stage, after the prepass: the depths of four layers in 4 levels, the generation with quality level High,
-/// the blur that keeps to the edges, and the pass that puts the layers together. They run at half the view's size, as
-/// the source's downsampled mode. Changes from the source: the pass of the surfaces brings the result to each pixel,
-/// in place of the bilateral upscale, and the generation reads the normals of the prepass, so no pass prepares them.
-/// The sample pattern is the same in each frame, so the result does not need a temporal gem.
+/// FidelityFX SDK (https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), version 1.1.4, commit c6efa6bf (CACAO
+/// 1.4), MIT (THIRD-PARTY-NOTICES.md). Its passes run in the lighting stage, after the prepass: the depths of four
+/// layers in 4 levels, the generation with quality level High, the blur that keeps to the edges, and the pass that puts
+/// the layers together. They run at half the view's size, as the source's downsampled mode. Changes from the source:
+/// the pass of the surfaces brings the result to each pixel, in place of the bilateral upscale, and the generation
+/// reads the normals of the prepass, so no pass prepares them. The sample pattern is the same in each frame, so the
+/// result does not need a temporal gem.
+/// </para>
 /// </remarks>
-internal sealed class Renderer(Assets assets)
+internal sealed class Renderer
 {
     // The levels of the depth that the generation reads.
     private const int DepthMipLevels = 4;
@@ -65,23 +70,24 @@ internal sealed class Renderer(Assets assets)
     // blurPassCount: how many times the one dispatch of the blur blurs, as EdgeSensitiveBlur2.
     private const int BlurPassCount = 2;
 
-    private readonly ShaderEntry _prepareDepths = ShaderEntry.Create(
-        assets,
-        "AmbientOcclusion/CACAO",
-        "PrepareDownsampledDepthsAndMips"
-    );
+    private readonly ShaderEntry _prepareDepths;
 
-    private readonly ShaderEntry _generate = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "GenerateQ2");
+    private readonly ShaderEntry _generate;
 
-    private readonly ShaderEntry _blur = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "EdgeSensitiveBlur2");
+    private readonly ShaderEntry _blur;
 
-    private readonly ShaderEntry _apply = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "Apply");
+    private readonly ShaderEntry _apply;
 
-    private readonly ShaderEntry _surfaces = ShaderEntry.Create(
-        assets,
-        "AmbientOcclusion/Surfaces",
-        "WriteSurfaceOcclusion"
-    );
+    private readonly ShaderEntry _surfaces;
+
+    internal Renderer(Assets assets)
+    {
+        _prepareDepths = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "PrepareDownsampledDepthsAndMips");
+        _generate = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "GenerateQ2");
+        _blur = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "EdgeSensitiveBlur2");
+        _apply = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "Apply");
+        _surfaces = ShaderEntry.Create(assets, "AmbientOcclusion/Surfaces", "WriteSurfaceOcclusion");
+    }
 
     /// <summary>
     /// Records the view's ambient occlusion.
@@ -96,7 +102,9 @@ internal sealed class Renderer(Assets assets)
             gbuffer.View.CaptureOf is not null
             || !graph.IsReady(frame, _prepareDepths, _generate, _blur, _apply, _surfaces)
         )
+        {
             return;
+        }
 
         RenderView view = gbuffer.View;
 

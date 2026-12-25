@@ -13,13 +13,16 @@ using Magic.Media;
 namespace Magic.SkyOcclusion;
 
 /// <summary>
-/// The World Ambient Occlusion of Assassin's Creed (Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather and
-/// Atmospheric Effects", Ubisoft, 2014, slides 41 to 43; St-Amour, "Rendering Assassin's Creed III", GDC 2013): the
-/// depth of the world from above, blurred, gives the height of what covers each point, and the sky's light fades under
-/// it. The gem writes the part of the sky that each surface sees into the image
-/// <see cref="SurfaceImages.EnvironmentVisibility"/>, which the shading reads.
+/// The part of the sky that each surface sees, from the World Ambient Occlusion of Assassin's Creed.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The sources are the talks of Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather and Atmospheric Effects",
+/// Ubisoft, 2014, slides 41 to 43, and of St-Amour, "Rendering Assassin's Creed III", GDC 2013. The depth of the world
+/// from above, blurred, gives the height of what covers each point, and the sky's light fades under it. The gem writes
+/// the part of the sky into the image <see cref="SurfaceImages.EnvironmentVisibility"/>, which the shading reads.
+/// </para>
+/// <para>
 /// The talk renders the depth from above offline, for a static world. Here it is drawn around the camera, through the
 /// culling, as the sun's cascades are, and drawn again when the camera moves
 /// <see cref="SkyOcclusionSettings.RedrawDistance"/> from where
@@ -28,6 +31,7 @@ namespace Magic.SkyOcclusion;
 /// map keeps its heights, and the views step gives the culling no view. A redraw is whole only when each draw of the
 /// depths ran: a frame can leave one out, such as while its pipeline builds, and the map is then drawn again in the
 /// next frame. The talk gives no numbers, so they are Magic's, in <see cref="SkyOcclusionSettings"/>.
+/// </para>
 /// </remarks>
 internal sealed class Renderer
 {
@@ -94,9 +98,12 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The views step: the view from above, centred on the camera at whole texels so that the map does not swim as the
-    /// camera moves. With no view when the map keeps what it drew.
+    /// The views step: the view from above, centred on the camera at whole texels.
     /// </summary>
+    /// <remarks>
+    /// The whole texels keep the map from swimming as the camera moves.
+    /// </remarks>
+    /// <returns>The view, or none when the map keeps what it drew.</returns>
     public AuxiliaryViews? RenderTopView(in RenderFrame frame, RenderGraph graph, in SkyOcclusionViewInputs input)
     {
         // A capture view stands at its camera and reads the camera's map (the draw step).
@@ -148,10 +155,13 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The draw step: the depth from above, its heights blurred and their horizons, and the part of the sky that each
-    /// surface of the view sees, in the image that the shading reads. A capture view draws no map: it reads the map of
-    /// its camera's view, which drew before it.
+    /// The draw step: the maps of the heights from above, and the part of the sky that each surface of the view sees.
     /// </summary>
+    /// <remarks>
+    /// The maps are the depth from above, its heights blurred and their horizons. The part of the sky goes into the
+    /// image that the shading reads. A capture view draws no map: it reads the map of its camera's view, which drew
+    /// before it.
+    /// </remarks>
     public void RenderOcclusion(in RenderFrame frame, RenderGraph graph, in SkyOcclusionInputs input)
     {
         DrawShaders depthShaders = GetShaders(default);
@@ -169,7 +179,9 @@ internal sealed class Renderer
                 _skyVisibility
             )
         )
+        {
             return;
+        }
 
         if (owner is not null && state.MappedFrame != frame.Index)
             return;
@@ -312,9 +324,9 @@ internal sealed class Renderer
             // The heights of everything, and of the solid surfaces alone: a porous surface fades from the solid
             // surfaces to everything, and the march reads the solid surfaces before the blur.
             DrawHeights(graph, input, depth, viewRow, drawConstants, false);
-            Blur(graph, blurConstants, depth, across, maps.Heights, GpuTexture.None, size);
+            BlurHeights(graph, blurConstants, depth, across, maps.Heights, GpuTexture.None, size);
             DrawHeights(graph, input, solidDepth, viewRow, drawConstants, true);
-            Blur(graph, solidBlurConstants, solidDepth, across, maps.SolidHeights, maps.RawSolidHeights, size);
+            BlurHeights(graph, solidBlurConstants, solidDepth, across, maps.SolidHeights, maps.RawSolidHeights, size);
             // The horizons of each texel in the open, which a point in the open reads in place of a march of its own.
             // A map that is new or moved bakes them all now. The heights of a move of an instance leave them old, and
             // the strips below bake them again, one in each frame.
@@ -470,7 +482,7 @@ internal sealed class Renderer
 
     // Turns a depth from above into world heights, and blurs them along x and then along y. The pass along x also
     // keeps the heights as they are in raw, unless it is GpuTexture.None.
-    private void Blur(
+    private void BlurHeights(
         RenderGraph graph,
         GpuBuffer blurConstants,
         GpuTexture depth,
@@ -606,8 +618,8 @@ internal sealed class Renderer
         uint Recentres
     );
 
-    // The maps that stay between redraws, the two depths of a redraw, which are none between redraws, and whether one
-    // of them is stale.
+    // The maps that stay between redraws, whether one of them is stale, and whether one of the two maps of the horizons
+    // is, which bakes all the horizons again (AreHorizonsStale).
     private readonly record struct Maps(
         GpuTexture Heights,
         GpuTexture SolidHeights,
@@ -627,35 +639,22 @@ internal sealed class Renderer
 
         public readonly float[] TexelSizes = new float[1];
 
-        /// <summary>
-        /// What the views step made the map from this frame.
-        /// </summary>
+        // What the views step made the map from this frame.
         public DrawnMap Map;
 
-        /// <summary>
-        /// The frame in which the draw step last had its maps, which a capture view of the frame shares; none before.
-        /// </summary>
+        // The frame in which the draw step last had its maps, which a capture view of the frame shares; none before.
         public uint MappedFrame = uint.MaxValue;
 
-        /// <summary>
-        /// The camera's position when the views step last gave the view of a draw.
-        /// </summary>
+        // The camera's position when the views step last gave the view of a draw.
         public Vector3 DrawnCamera;
 
-        /// <summary>
-        /// Counts the times that the camera moved <see cref="SkyOcclusionSettings.RedrawDistance"/> from
-        /// <see cref="DrawnCamera"/>.
-        /// </summary>
+        // Counts the times that the camera moved SkyOcclusionSettings.RedrawDistance from DrawnCamera.
         public uint Recentres;
 
-        /// <summary>
-        /// The world's count of the frames in which an instance moved, as of the last frame.
-        /// </summary>
+        // The world's count of the frames in which an instance moved, as of the last frame.
         public uint MovedVersion;
 
-        /// <summary>
-        /// Counts the frames in which an instance moved within the map.
-        /// </summary>
+        // Counts the frames in which an instance moved within the map.
         public uint MovesInMap;
 
         // The strips of horizons that the heights of a move left old, and where the next frame looks for one to bake.
@@ -671,10 +670,13 @@ internal sealed class Renderer
 internal readonly record struct SkyOcclusionViewInputs(RenderView View, GpuWorld World);
 
 /// <summary>
-/// What the draw step takes for each view: the G-buffer of the view, which the renderer drew, with the transparency's
-/// layers, the world, the view from above, and the draws that the culling kept for it. The step takes the view so that
-/// it does not run in a frame whose views step did not.
+/// What the draw step takes for each view: its G-buffer, the world, the view from above, and the draws for that view.
 /// </summary>
+/// <remarks>
+/// The draws are those that the culling kept for the view from above. The renderer drew the G-buffer, with the
+/// transparency's layers. The step takes the view from above so that it does not run in a frame whose views step did
+/// not.
+/// </remarks>
 internal readonly record struct SkyOcclusionInputs(
     GBuffer GBuffer,
     GpuWorld World,

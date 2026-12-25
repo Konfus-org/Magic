@@ -38,7 +38,7 @@ namespace Magic.ProbeReflections;
 /// Render thread, but for <see cref="Publish"/>.
 /// </para>
 /// </remarks>
-internal sealed class Renderer(Assets assets, IEcs ecs)
+internal sealed class Renderer
 {
     /// <summary>
     /// The debug view of the probes: the six faces of the cube of the nearest probe that the view sees.
@@ -50,7 +50,7 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
     );
 
     // Texels along an edge of a face of a cube. 128 is the lower-end value of Godot's setting
-    // rendering/reflections/reflection_atlas/reflection_size (godotengine/godot, commit
+    // rendering/reflections/reflection_atlas/reflection_size (https://github.com/godotengine/godot, commit
     // 1c20993ef3873430525f437aba20de7a7996c312, servers/rendering/rendering_server.cpp: 256 on desktop, 128 on
     // mobile; MIT). Magic takes the lower value because the cost is six capture views of Supersampling
     // times this size, one a frame, and the filter's mip chain of the cube. The probes are for the rough reflection
@@ -73,9 +73,13 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
 
     private readonly Mailbox<List<WorldProbe>> _published = new();
 
-    private readonly ShaderEntry _copy = ShaderEntry.Create(assets, "ProbeReflections/ProbeFace", "CopyProbeFace");
+    private readonly Assets _assets;
 
-    private readonly ShaderEntry _show = ShaderEntry.Create(assets, "ProbeReflections/ProbeFace", "ShowProbeFaces");
+    private readonly IEcs _ecs;
+
+    private readonly ShaderEntry _copy;
+
+    private readonly ShaderEntry _show;
 
     // The cube of each probe for each camera's view that saw it.
     private readonly Dictionary<(int View, Entity Probe), ProbeCube> _cubes = [];
@@ -102,14 +106,25 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
 
     private int _cubeNames;
 
+    internal Renderer(Assets assets, IEcs ecs)
+    {
+        _assets = assets;
+        _ecs = ecs;
+        _copy = ShaderEntry.Create(assets, "ProbeReflections/ProbeFace", "CopyProbeFace");
+        _show = ShaderEntry.Create(assets, "ProbeReflections/ProbeFace", "ShowProbeFaces");
+    }
+
     /// <summary>
-    /// Gives the renderer the probes of the world. Game thread.
+    /// Gives the renderer the probes of the world.
     /// </summary>
+    /// <remarks>
+    /// Call it on the game thread.
+    /// </remarks>
     public void Publish()
     {
         List<WorldProbe> probes = _published.Back;
         probes.Clear();
-        foreach (EcsChunk<Transform, Reflection> chunk in ecs.Query<Transform, Reflection>())
+        foreach (EcsChunk<Transform, Reflection> chunk in _ecs.Query<Transform, Reflection>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
@@ -128,7 +143,7 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
     public CaptureViews? RenderCaptures(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         _probes = _published.TakeNewest();
-        Keep(frame, graph);
+        KeepCubes(frame, graph);
         if (!graph.IsReady(frame, _copy))
             return null;
 
@@ -138,24 +153,16 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
         // A cube draws one face a frame, so a sun that turns a texel costs a sixth of a cube in each of 6 frames, and
         // not a whole cube in one. The source of the method: Godot's reflection probe update, which runs one step of a
         // probe each frame, in RendererSceneCull::_render_reflection_probe_step and reflection_probe_render_list of
-        // servers/rendering/renderer_scene_cull.cpp (godotengine/godot, commit
+        // servers/rendering/renderer_scene_cull.cpp (https://github.com/godotengine/godot, commit
         // 1c20993ef3873430525f437aba20de7a7996c312, MIT). The order of the faces and the restart on a turn of the sun
         // are Magic's own.
-        if (_capturing is null)
+        if (_capturing is null && FindOldCube(frame.Index, sun, instances) is { } old)
         {
-            foreach (ProbeCube cube in _cubes.Values)
-            {
-                // A whole cube that the filter has not yet taken is not drawn over.
-                if (frame.Index - cube.SeenFrame <= SeenFrames && !cube.IsNew && IsOld(cube, sun, instances))
-                {
-                    cube.CaptureCentre = cube.Position;
-                    cube.CaptureSun = sun;
-                    cube.CaptureInstances = instances;
-                    cube.NextFace = 0;
-                    _capturing = cube;
-                    break;
-                }
-            }
+            old.CaptureCentre = old.Position;
+            old.CaptureSun = sun;
+            old.CaptureInstances = instances;
+            old.NextFace = 0;
+            _capturing = old;
         }
 
         if (_capturing is not { } capturing)
@@ -238,7 +245,7 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
             return null;
         }
 
-        FindInView(view, probes);
+        FindProbesInView(view, probes);
         GpuReflectionProbes rows = default;
         int count = 0;
         foreach ((_, int index) in _inView)
@@ -247,7 +254,15 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
                 break;
 
             WorldProbe probe = probes[index];
-            ProbeCube cube = GetCube(view.Index, probe);
+            // The cube of the probe for this view, made when it is new, at the probe's place.
+            if (!_cubes.TryGetValue((view.Index, probe.Entity), out ProbeCube? cube))
+            {
+                EnvironmentFilter filter = new(_assets, $"Probe {_cubeNames++}", CubeFaceSize, hasDiffuse: false);
+                cube = new ProbeCube(view.Index, filter);
+                _cubes.Add((view.Index, probe.Entity), cube);
+            }
+
+            cube.Position = probe.Position;
             cube.SeenFrame = frame.Index;
             if (!cube.HasCube || !cube.Filter.IsReady(frame, graph))
                 continue;
@@ -275,7 +290,19 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
             if (count == 0)
                 _nearest[view.Index] = cube;
 
-            rows[count] = CreateRow(cube, probe, filtered);
+            rows[count] = new GpuReflectionProbe
+            {
+                Center = cube.ShadedCentre,
+                Environment = filtered.Constants.Id,
+                Rotation = probe.Rotation,
+                HalfSize = probe.Probe.Size / 2,
+                Falloff = probe.Probe.Falloff,
+
+                // Bevy's ParallaxCorrection::Auto: with no size of its own, the reflected box is the box that the probe
+                // lights.
+                ReflectedHalfSize =
+                    (probe.Probe.ReflectedSize == Vector3.Zero ? probe.Probe.Size : probe.Probe.ReflectedSize) / 2,
+            };
             _linked[count] = filtered.Constants;
             count++;
         }
@@ -300,7 +327,7 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
     // Whether a probe draws its cube again: it has none, it moved, the world's instances were made again or changed
     // in count, its sun turned more than a texel of the cube (EnvironmentFilter.TexelAngleCosine), so
     // that the light and the shadows in the cube moved by a texel, or its sun changed in another way. It is the rule
-    // of the sky's light (SkyLight.GetFilteredSky of the Sky gem). The moon at midnight stands where the sun
+    // of the sky's light (SkyLight.Render of the Sky gem). The moon at midnight stands where the sun
     // stood at noon, so the direction alone does not tell a new light.
     private static bool IsOld(ProbeCube cube, Sun? sun, (int Count, uint Version) instances)
     {
@@ -319,26 +346,18 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
             || Vector3.Dot(now.DirectionToLight, drawn.DirectionToLight) < cube.Filter.TexelAngleCosine;
     }
 
-    private static GpuReflectionProbe CreateRow(ProbeCube cube, in WorldProbe probe, in EnvironmentLight light) =>
-        new()
+    // Finds the first cube of a probe in view that must be drawn again, or none. A whole cube that the filter has not
+    // yet taken is not drawn over.
+    private ProbeCube? FindOldCube(uint frameIndex, Sun? sun, (int Count, uint Version) instances)
+    {
+        foreach (ProbeCube cube in _cubes.Values)
         {
-            Center = cube.ShadedCentre,
-            Environment = light.Constants.Id,
-            Rotation = probe.Rotation,
-            HalfSize = probe.Probe.Size / 2,
-            Falloff = probe.Probe.Falloff,
-            // Bevy's ParallaxCorrection::Auto: with no size of its own, the reflected box is the box that the probe
-            // lights.
-            ReflectedHalfSize =
-                (probe.Probe.ReflectedSize == Vector3.Zero ? probe.Probe.Size : probe.Probe.ReflectedSize) / 2,
-        };
+            if (frameIndex - cube.SeenFrame <= SeenFrames && !cube.IsNew && IsOld(cube, sun, instances))
+                return cube;
+        }
 
-    // The radius of the sphere round the box that probe lights.
-    private static float GetRadius(in WorldProbe probe) => probe.Probe.Size.Length() / 2;
-
-    // The metres from point to the sphere round the box of probe: 0 inside it.
-    private static float GetDistanceToSphere(Vector3 point, in WorldProbe probe) =>
-        MathF.Max(Vector3.Distance(point, probe.Position) - GetRadius(probe), 0);
+        return null;
+    }
 
     // The debug view: the faces of the nearest probe's cube over the picture, or none while the view sees no probe.
     private Picture? ShowFaces(in RenderFrame frame, RenderGraph graph, in RenderView view, in Picture picture)
@@ -378,38 +397,28 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
 
     // Fills _inView with the probes whose boxes can meet the view's frustum, by the sphere round each
     // box, nearest the camera first.
-    private void FindInView(in RenderView view, List<WorldProbe> probes)
+    private void FindProbesInView(in RenderView view, List<WorldProbe> probes)
     {
         GpuFrustum frustum = GpuFrustum.FromClipFromWorld(view.Matrices.ClipFromWorld);
         _inView.Clear();
         for (int i = 0; i < probes.Count; i++)
         {
-            if (frustum.IntersectsSphere(probes[i].Position, GetRadius(probes[i])))
-                _inView.Add((GetDistanceToSphere(view.Matrices.Position, probes[i]), i));
+            WorldProbe probe = probes[i];
+            float radius = probe.Probe.Size.Length() / 2;
+            if (!frustum.IntersectsSphere(probe.Position, radius))
+                continue;
+
+            // The metres from the camera to the sphere: 0 inside it.
+            float distance = MathF.Max(Vector3.Distance(view.Matrices.Position, probe.Position) - radius, 0);
+            _inView.Add((distance, i));
         }
 
         _inView.Sort();
     }
 
-    // The cube of probe for the camera's view view, made when it is new, at the
-    // probe's place.
-    private ProbeCube GetCube(int view, in WorldProbe probe)
-    {
-        if (!_cubes.TryGetValue((view, probe.Entity), out ProbeCube? cube))
-        {
-            int name = _cubeNames++;
-            cube = new ProbeCube(view, new EnvironmentFilter(assets, $"Probe {name}", CubeFaceSize, hasDiffuse: false));
-            _cubes.Add((view, probe.Entity), cube);
-        }
-
-        cube.Position = probe.Position;
-
-        return cube;
-    }
-
     // Asks the graph for each cube and its light, so it keeps them while no view sees the probe, and draws a cube
     // again when the graph lost it. A probe that the world no longer holds loses its cube.
-    private void Keep(in RenderFrame frame, RenderGraph graph)
+    private void KeepCubes(in RenderFrame frame, RenderGraph graph)
     {
         _alive.Clear();
         foreach (WorldProbe probe in _probes ?? [])
@@ -423,6 +432,7 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
             if (!_alive.Contains(key.entity))
             {
                 _gone.Add(key);
+
                 continue;
             }
 
@@ -473,62 +483,40 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
     // The cube of one probe for one camera's view: where it was drawn from, and its light.
     private sealed class ProbeCube(int view, EnvironmentFilter filter)
     {
-        /// <summary>
-        /// The camera's view whose shadows and light the capture views use, and whose graph keeps the cube.
-        /// </summary>
+        // The camera's view whose shadows and light the capture views use, and whose graph keeps the cube.
         public int View { get; } = view;
 
         public EnvironmentFilter Filter { get; } = filter;
 
-        /// <summary>
-        /// The centre of the cube whose light the shading reads.
-        /// </summary>
+        // The centre of the cube whose light the shading reads.
         public Vector3 ShadedCentre { get; set; }
 
-        /// <summary>
-        /// Where the probe is.
-        /// </summary>
+        // Where the probe is.
         public Vector3 Position { get; set; }
 
-        /// <summary>
-        /// Where the probe was when its cube started to be drawn: the point that all its faces are drawn from.
-        /// </summary>
+        // Where the probe was when its cube started to be drawn: the point that all its faces are drawn from.
         public Vector3 CaptureCentre { get; set; }
 
-        /// <summary>
-        /// The sun when the cube started to be drawn, or none.
-        /// </summary>
+        // The sun when the cube started to be drawn, or none.
         public Sun? CaptureSun { get; set; }
 
-        /// <summary>
-        /// The count of the world's instances when the cube started to be drawn, and the count of the times that they
-        /// were made again.
-        /// </summary>
+        // The count of the world's instances when the cube started to be drawn, and the count of the times that they
+        // were made again.
         public (int Count, uint Version) CaptureInstances { get; set; }
 
-        /// <summary>
-        /// The face that the next capture view draws.
-        /// </summary>
+        // The face that the next capture view draws.
         public int NextFace { get; set; }
 
-        /// <summary>
-        /// Whether all six faces of a cube were drawn.
-        /// </summary>
+        // Whether all six faces of a cube were drawn.
         public bool HasCube { get; set; }
 
-        /// <summary>
-        /// Whether the cube is whole and not yet filtered.
-        /// </summary>
+        // Whether the cube is whole and not yet filtered.
         public bool IsNew { get; set; }
 
-        /// <summary>
-        /// Whether the filter made the light of a cube.
-        /// </summary>
+        // Whether the filter made the light of a cube.
         public bool IsLit { get; set; }
 
-        /// <summary>
-        /// The frame in which a view last saw the probe.
-        /// </summary>
+        // The frame in which a view last saw the probe.
         public uint SeenFrame { get; set; }
     }
 }

@@ -17,12 +17,14 @@ using Magic.Utils;
 namespace Magic.PostProcessing;
 
 /// <summary>
-/// The effects of the world's volumes for each view. For each view, it makes the <see cref="CameraView"/>: the pixel
-/// effects and the camera effects at its camera, and the point effects that it sees. Then it writes the gem's own
-/// point effect and Core's <see cref="Ambiance"/> components that have a <see cref="Volume"/> at each surface of the
-/// view into the images that the shading reads.
+/// The effects of the world's volumes for each view.
 /// </summary>
 /// <remarks>
+/// <para>
+/// For each view, it makes the <see cref="CameraView"/>: the pixel effects and the camera effects at its camera, and
+/// the point effects that it sees. Then it writes the gem's own point effect and Core's <see cref="Ambiance"/>
+/// components that have a <see cref="Volume"/> at each surface of the view into the images that the shading reads.
+/// </para>
 /// <para>
 /// An effect is a material of a <see cref="Ecs.Components.PostProcessing"/>. One whose shader implements
 /// <c>IPointEffect</c> is a point effect. Each other one holds at the camera: a pixel effect, whose shader implements
@@ -99,9 +101,11 @@ internal sealed class VolumeEffects
     }
 
     /// <summary>
-    /// The world step: takes the rows of the frame from Core's world on the GPU. An effect whose material still loads,
-    /// or whose contracts the compiler has not told yet, has none yet.
+    /// The world step: takes the rows of the frame from Core's world on the GPU.
     /// </summary>
+    /// <remarks>
+    /// An effect whose material still loads, or whose contracts the compiler has not told yet, has none yet.
+    /// </remarks>
     /// <returns>The effects, whose lists the next frame writes again.</returns>
     public WorldEffects? RenderWorld(in RenderFrame _, RenderGraph _1, in GpuWorld world)
     {
@@ -117,29 +121,14 @@ internal sealed class VolumeEffects
 
             foreach (MaterialInstance effect in effects.Effects)
             {
-                if (
-                    effect.Handle == AssetHandle<Material>.None
-                    || !_materials.TryGetParams(effect, out ShaderTypeArgument shader, out ReadOnlySpan<byte> packed)
-                    || !TryGetContracts(shader, out bool isPoint, out bool isPixel)
-                )
-                    continue;
-
-                Row row = new(shader.Module.Id, order++, volume, effect, isPixel, default);
-                if (!isPoint)
-                    _cameraRows.Add(row);
-                else if (packed.Length <= PointParamsBytes)
-                    _pointRows.Add(row);
-                else if (_tooLarge.Add(row.Shader))
-                    Log.Warn(
-                        $"A point effect has params of {packed.Length} bytes, more than the {PointParamsBytes} that "
-                            + "the contract allows; it does not apply."
-                    );
+                AddEffect(effect, volume, ref order);
             }
         }
 
         foreach ((Ambiance ambiance, Volume shape, Transform? transform) in world.Frame.Ambiances)
         {
             if (PostVolume.From(shape, transform) is { } volume)
+            {
                 _pointRows.Add(
                     new Row(
                         ViewPointEffects.AmbianceRows,
@@ -150,19 +139,24 @@ internal sealed class VolumeEffects
                         GpuAmbiance.Create(ambiance)
                     )
                 );
+            }
         }
 
-        _cameraRows.Sort(static (a, b) => (a.Volume.Priority, a.Order).CompareTo((b.Volume.Priority, b.Order)));
+        _cameraRows.Sort(
+            static (left, right) => (left.Volume.Priority, left.Order).CompareTo((right.Volume.Priority, right.Order))
+        );
         _pointRows.Sort(
-            static (a, b) => (a.Shader, a.Volume.Priority, a.Order).CompareTo((b.Shader, b.Volume.Priority, b.Order))
+            static (left, right) =>
+                (left.Shader, left.Volume.Priority, left.Order).CompareTo(
+                    (right.Shader, right.Volume.Priority, right.Order)
+                )
         );
 
         return new WorldEffects(_cameraRows, _pointRows);
     }
 
     /// <summary>
-    /// The view step: one of Core's views, with the pixel effects and the camera effects that hold at its camera, and
-    /// the point effects that it sees.
+    /// The view step: gives one of Core's views the effects that hold at its camera and those that it sees.
     /// </summary>
     /// <returns>The view with its effects, whose lists the next view writes again.</returns>
     public CameraView? RenderCameraView(in RenderFrame frame, RenderGraph graph, in CameraViewInputs input)
@@ -181,7 +175,9 @@ internal sealed class VolumeEffects
                 weight <= 0
                 || !_materials.TryGetParams(row.Effect, out ShaderTypeArgument shader, out ReadOnlySpan<byte> own)
             )
+            {
                 continue;
+            }
 
             // Each shader is in the list once at most.
             int index = list.Count - 1;
@@ -260,10 +256,12 @@ internal sealed class VolumeEffects
             _viewPointShaders.RemoveRange(firstOfShader, dropped);
             _viewPointRows.RemoveRange(firstOfShader * rowBytes, dropped * rowBytes);
             if (dropped > 0 && _warned.Add(row.Shader))
+            {
                 Log.Warn(
                     $"A view sees more than {MaxPointVolumes} volumes of one point effect; "
                         + $"only the {MaxPointVolumes} of the highest priority apply."
                 );
+            }
 
             firstOfShader = _viewPointShaders.Count;
         }
@@ -338,6 +336,33 @@ internal sealed class VolumeEffects
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
 
+    // Adds the row of one effect material of volume, and counts it in order. It adds none while the material loads or
+    // the compiler has not told the contracts of its shader.
+    private void AddEffect(MaterialInstance effect, in PostVolume volume, ref int order)
+    {
+        if (
+            effect.Handle == AssetHandle<Material>.None
+            || !_materials.TryGetParams(effect, out ShaderTypeArgument shader, out ReadOnlySpan<byte> packed)
+            || !TryGetContracts(shader, out bool isPoint, out bool isPixel)
+        )
+        {
+            return;
+        }
+
+        Row row = new(shader.Module.Id, order++, volume, effect, isPixel, default);
+        if (!isPoint)
+            _cameraRows.Add(row);
+        else if (packed.Length <= PointParamsBytes)
+            _pointRows.Add(row);
+        else if (_tooLarge.Add(row.Shader))
+        {
+            Log.Warn(
+                $"A point effect has params of {packed.Length} bytes, more than the {PointParamsBytes} that "
+                    + "the contract allows; it does not apply."
+            );
+        }
+    }
+
     // Gets whether shader implements the point effect contract and the pixel effect contract.
     // False until the compiler tells both. The first ask starts the questions.
     private bool TryGetContracts(ShaderTypeArgument shader, out bool isPoint, out bool isPixel)
@@ -375,6 +400,7 @@ internal sealed class VolumeEffects
         pointRow.Clear();
         MemoryMarshal.Write(pointRow, in volume);
         _viewPointShaders.Add(row.Shader);
+
         return pointRow[Unsafe.SizeOf<GpuVolume>()..];
     }
 
@@ -406,7 +432,10 @@ internal readonly record struct WorldEffects(List<VolumeEffects.Row> CameraRows,
 internal readonly record struct CameraViewInputs(RenderView View, WorldEffects Effects);
 
 /// <summary>
-/// What the surfaces step takes: the G-buffer of one of Core's views, which the renderer drew, with the transparency's
-/// layers, Core's world on the GPU this frame, for the world's light and ambiance, and the view's point effects.
+/// What the surfaces step takes: the G-buffer of one of Core's views, Core's world, and the view with its effects.
 /// </summary>
+/// <remarks>
+/// The renderer drew the G-buffer, with the transparency's layers. The world gives its light and its ambiance, and the
+/// step reads the point effects of the view.
+/// </remarks>
 internal readonly record struct VolumesViewInputs(GBuffer GBuffer, GpuWorld World, CameraView Camera);

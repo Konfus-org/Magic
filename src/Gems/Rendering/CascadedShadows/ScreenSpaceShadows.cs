@@ -9,19 +9,24 @@ using Magic.Graphics.Views;
 namespace Magic.CascadedShadows;
 
 /// <summary>
-/// The sun's screen-space shadow of a view: the passes of <c>CascadedShadows/ScreenSpaceShadows.slang</c>, and a port
-/// of <c>BuildDispatchList</c> in bend_sss_cpu.h of Bend Studio's screen-space shadows (THIRD-PARTY-NOTICES.md), which
-/// splits the view into up to eight dispatches around the sun's pixel. Render thread.
+/// The sun's screen-space shadow of a view, from the passes of <c>CascadedShadows/ScreenSpaceShadows.slang</c>.
 /// </summary>
+/// <remarks>
+/// A port of <c>BuildDispatchList</c> in bend_sss_cpu.h of Bend Studio's screen-space shadows
+/// (https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/, the download code_final_candidate.zip of 2
+/// August 2023, THIRD-PARTY-NOTICES.md), which splits the view into up to eight dispatches around the sun's pixel.
+/// Render thread.
+/// </remarks>
 internal static class ScreenSpaceShadows
 {
     // The threads of a wave, which march one ray: WAVE_SIZE of the shader.
     private const int WaveSize = 64;
 
     /// <summary>
-    /// Records the passes of <paramref name="shader"/> that write the sun's shadow at each pixel of <paramref name="gbuffer"/>'s view, from its
-    /// depth, and returns the texture that they write; none when the frame lacks it.
+    /// Records the passes that write the sun's shadow at each pixel of the view of <paramref name="gbuffer"/>, from its
+    /// depth.
     /// </summary>
+    /// <returns>The texture that the passes write, or none when the frame lacks it.</returns>
     public static GpuTexture Draw(
         in RenderFrame frame,
         RenderGraph graph,

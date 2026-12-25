@@ -14,12 +14,12 @@ using Magic.Media;
 namespace Magic.PostProcessing;
 
 /// <summary>
-/// The post effects of each view, as Bevy's post-process chain: the eye's adaptation, the bloom and the AgX tonemap,
-/// from the HDR picture to the picture for the display.
+/// The post effects of each view, from its HDR picture to its picture for the display.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The auto exposure meters the picture into a histogram and moves the view's exposure towards its target. The
+/// The chain is that of Bevy v0.20.1 (https://github.com/bevyengine/bevy): the eye's adaptation, the bloom and the AgX
+/// tonemap. The auto exposure meters the picture into a histogram and moves the view's exposure towards its target. The
 /// bloom downsamples the picture into a chain of levels and upsamples them back. The tonemap blends the bloom into
 /// the picture, applies the exposure and the AgX LUT, and writes the display picture.
 /// </para>
@@ -127,10 +127,12 @@ internal sealed class Renderer
             !TryGetDefaults(frame, _bloomEffect, out BloomEffect bloomDefaults)
             || !TryGetDefaults(frame, _autoExposureEffect, out AutoExposureEffect eyeDefaults)
         )
+        {
             return null;
+        }
 
-        BloomEffect bloomValues = Blend(camera, _bloomEffect, bloomDefaults);
-        AutoExposureEffect eye = Blend(camera, _autoExposureEffect, eyeDefaults);
+        BloomEffect bloomValues = BlendEffect(camera, _bloomEffect, bloomDefaults);
+        AutoExposureEffect eye = BlendEffect(camera, _autoExposureEffect, eyeDefaults);
 
         Size sourceSize = input.Picture.Size;
         if (RecordPixelEffects(graph, frame, camera, sourceSize, input.Picture.Hdr) is not { } source)
@@ -323,7 +325,7 @@ internal sealed class Renderer
     // The values defaults, each moved towards the value of the camera effect
     // effect by its weight at the camera of camera. T
     // holds only floats.
-    private static T Blend<T>(CameraView camera, AssetHandle<Shader> effect, T defaults)
+    private static T BlendEffect<T>(CameraView camera, AssetHandle<Shader> effect, T defaults)
         where T : unmanaged
     {
         if (!camera.CameraEffects.TryGet(effect, out T values, out float weight))

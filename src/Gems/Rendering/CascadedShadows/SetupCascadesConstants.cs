@@ -1,9 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.DeferredRendering;
-using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
-using Magic.Graphics.Graph;
 
 namespace Magic.CascadedShadows;
 
@@ -58,9 +55,11 @@ internal record struct SetupCascadesConstants
     public GpuBuffer KeptFits;
 
     /// <summary>
-    /// The rows of the sun's views that the surfaces step reads: the fitted rows of the first views, then the rows that
-    /// the kept maps were drawn with.
+    /// The rows of the sun's views that the surfaces step reads.
     /// </summary>
+    /// <remarks>
+    /// The fitted rows of the first views come first, then the rows that the kept maps were drawn with.
+    /// </remarks>
     public GpuBuffer ShadingRows;
 
     /// <summary>
@@ -77,60 +76,4 @@ internal record struct SetupCascadesConstants
     /// A bit for each kept map that lacks what it was drawn with, which draws it in this frame.
     /// </summary>
     public uint StaleKeptMaps;
-}
-
-/// <summary>
-/// The twin of <c>CascadeConstants</c> in <c>CascadedShadows/Cascades.slang</c>: what the pass of the sun's shadow
-/// reads of the cascades.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct CascadeConstants
-{
-    public CascadeMaps Cascades;
-    public GpuSampler Sampler;
-
-    /// <summary>
-    /// The <see cref="GpuCullView"/> rows of the sun's views: the rows fitted in this frame, then the rows that the
-    /// kept maps were drawn with, each with this frame's far bound in <see cref="GpuCullView.Extra"/>.
-    /// </summary>
-    public GpuBuffer FittedViews;
-
-    /// <summary>
-    /// How many rows <see cref="FittedViews"/> holds; 0 before the passes that fit them are ready, when the sun
-    /// casts no shadow.
-    /// </summary>
-    public uint FittedCount;
-}
-
-/// <summary>
-/// The twin of <c>SunShadowsConstants</c> in <c>CascadedShadows/SunShadows.slang</c>.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct SunShadowsConstants
-{
-    public uint View;
-    public uint Depth;
-    public uint Normal;
-    public uint Layers;
-    public uint Cascades;
-    public GpuDirectionalLight Sun;
-    public ImageRef DirectionalVisibility;
-
-    /// <summary>
-    /// The sun's screen-space shadow (<see cref="ScreenSpaceShadows"/>) at the opaque surfaces; 0 for none.
-    /// </summary>
-    public uint ScreenSpaceShadow;
-}
-
-/// <summary>
-/// The twin of <c>ScreenSpaceShadowsConstants</c> in <c>CascadedShadows/ScreenSpaceShadows.slang</c>.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct ScreenSpaceShadowsConstants
-{
-    public Vector4 LightCoordinate;
-    public uint Depth;
-    public uint Output;
-    public uint Width;
-    public uint Height;
 }

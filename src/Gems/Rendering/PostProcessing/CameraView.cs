@@ -3,8 +3,7 @@ using Magic.Graphics.Views;
 namespace Magic.PostProcessing;
 
 /// <summary>
-/// One of Core's views with the effects of the world's volumes: the pixel effects and the camera effects that hold at
-/// its camera, and the point effects that it sees.
+/// One of Core's views with the effects of the world's volumes.
 /// </summary>
 public readonly record struct CameraView
 {

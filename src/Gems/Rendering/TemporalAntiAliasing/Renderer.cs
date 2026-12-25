@@ -13,26 +13,35 @@ using Magic.Media;
 namespace Magic.TemporalAntiAliasing;
 
 /// <summary>
-/// Bevy's temporal anti-aliasing (<c>bevy_anti_alias/src/taa/mod.rs</c>): the jitter of each frame, and the resolve of
-/// each view's lit picture with its history, which upscales it to the output's size as Filament's TAA does.
+/// Bevy's temporal anti-aliasing: the jitter of each frame, and the resolve of each view's lit picture with its
+/// history.
 /// </summary>
 /// <remarks>
+/// <para>
+/// A port of <c>crates/bevy_anti_alias/src/taa/mod.rs</c> of Bevy v0.20.1 (https://github.com/bevyengine/bevy,
+/// THIRD-PARTY-NOTICES.md). The resolve also upscales the picture to the output's size, as the TAA of Filament does
+/// (https://github.com/google/filament, commit 56fd585c).
+/// </para>
+/// <para>
 /// The jitter step runs for each view, before the view is made, from the part of its output's size that Core draws it
 /// at (<see cref="RenderViews.RenderScale"/>). The resolve step runs for each view. It upscales at most
 /// <see cref="MaxUpscaling"/> times on each axis, and the output upscales the rest. It writes the view's history, and
 /// reads the history that the frame before wrote, which the render graph keeps. Render thread.
+/// </para>
 /// </remarks>
-internal sealed class Renderer(Assets assets)
+internal sealed class Renderer
 {
     // Bevy's MipBias default, which a camera with temporal anti-aliasing requires.
     private const float MipBias = -1;
 
-    // The most that the resolve upscales on each axis: Filament's TemporalAntiAliasingOptions.upscaling is 1
-    // to 2. The resolve makes the clip box of the history wider by the upscaling, as Filament does, so above this the
-    // box rejects no old history and the picture ghosts.
+    // The most that the resolve upscales on each axis: TemporalAntiAliasingOptions.upscaling of Filament
+    // (https://github.com/google/filament, commit 56fd585c) is 1 to 2. The resolve makes the clip box of the history
+    // wider by the upscaling, as Filament does, so above this the box rejects no old history and the picture ghosts.
     private const float MaxUpscaling = 2;
 
-    private readonly ShaderEntry _resolve = ShaderEntry.Create(assets, "TemporalAntiAliasing/Taa", "ResolveTaa");
+    private readonly ShaderEntry _resolve;
+
+    internal Renderer(Assets assets) => _resolve = ShaderEntry.Create(assets, "TemporalAntiAliasing/Taa", "ResolveTaa");
 
     /// <summary>
     /// The jitter step: Bevy's <c>prepare_taa_jitter</c>, the offset of this frame from the sequence.
@@ -48,7 +57,16 @@ internal sealed class Renderer(Assets assets)
 
         float upscaling = Math.Clamp(1 / views.RenderScale, 1, MaxUpscaling);
 
-        return new TemporalJitter(GetJitter(frame.Index, upscaling), MipBias - MathF.Log2(upscaling));
+        // The jitter in pixels: Filament's HALTON_23_SCALED pattern, the Halton sequence (2, 3) less 0.5 (Halton, "On
+        // the efficiency of certain quasi-random sequences of points in evaluating multi-dimensional integrals",
+        // Numerische Mathematik 2, 1960; the pattern is from Filament, https://github.com/google/filament,
+        // PostProcessManager.cpp, commit 56fd585c, as THIRD-PARTY-NOTICES.md lists). It starts again after 8 points for
+        // each pixel of the output in a pixel drawn, when a view draws upscaling times smaller than its output.
+        uint phaseCount = Math.Clamp((uint)MathF.Ceiling(8 * upscaling * upscaling), 8, 128);
+        uint point = (frame.Index % phaseCount) + 1;
+        Vector2 jitter = new(GetHalton(point, 2) - 0.5f, GetHalton(point, 3) - 0.5f);
+
+        return new TemporalJitter(jitter, MipBias - MathF.Log2(upscaling));
     }
 
     /// <summary>
@@ -125,19 +143,6 @@ internal sealed class Renderer(Assets assets)
             Hdr = output,
             Size = size,
         };
-    }
-
-    // The jitter of frame index in pixels: Filament's HALTON_23_SCALED pattern, the Halton sequence (2, 3) less 0.5
-    // (Halton, "On the efficiency of certain quasi-random sequences of points in evaluating multi-dimensional
-    // integrals", Numerische Mathematik 2, 1960; the pattern is from Filament, PostProcessManager.cpp, commit 56fd585c,
-    // as THIRD-PARTY-NOTICES.md lists), which starts again after 8 points for each pixel of the output in a pixel
-    // drawn, when a view draws upscaling times smaller than its output.
-    private static Vector2 GetJitter(uint index, float upscaling)
-    {
-        uint phaseCount = Math.Clamp((uint)MathF.Ceiling(8 * upscaling * upscaling), 8, 128);
-        uint point = (index % phaseCount) + 1;
-
-        return new Vector2(GetHalton(point, 2) - 0.5f, GetHalton(point, 3) - 0.5f);
     }
 
     // Point index of the Halton sequence of radix, 0 to 1.

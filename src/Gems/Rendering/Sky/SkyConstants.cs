@@ -53,7 +53,7 @@ internal record struct SkyConstants
     public float LuminanceMultiplier;
 
     /// <summary>
-    /// The environment that the filter reads. The sky cube is its level 0.
+    /// The environment that the filter reads, whose level 0 is the sky cube.
     /// </summary>
     public uint Cube;
 

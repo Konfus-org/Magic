@@ -6,14 +6,19 @@ using Magic.Ecs.Components;
 namespace Magic.Sky;
 
 /// <summary>
-/// The light that lights the world, as a tool reads it: the direction towards it, its colour times its lux, and what
-/// it is to the sky.
+/// The light that lights the world, as a tool reads it.
 /// </summary>
+/// <param name="Towards">The direction towards it.</param>
+/// <param name="Illuminance">Its colour times its lux.</param>
+/// <param name="Mode">What it is to the sky.</param>
 internal readonly record struct SunLight(Vector3 Towards, Vector3 Illuminance, DirectionalLightMode Mode);
 
 /// <summary>
-/// What the gem tells the CLI about the light of the world. Game thread.
+/// What the gem tells the CLI about the light of the world.
 /// </summary>
+/// <remarks>
+/// Game thread.
+/// </remarks>
 internal sealed class SkyState
 {
     private readonly IEcs _ecs;
@@ -21,9 +26,12 @@ internal sealed class SkyState
     internal SkyState(IEcs ecs) => _ecs = ecs;
 
     /// <summary>
-    /// The directional light that lights the world, as Core's world step picks it. A tool that lights the same scene
-    /// reads <c>query Sky.Sun</c>. With no directional light, it has no light and no direction.
+    /// The directional light that lights the world, as Core's world step picks it.
     /// </summary>
+    /// <remarks>
+    /// A tool that lights the same scene reads <c>query Sky.Sun</c>. With no directional light, it has no light and no
+    /// direction.
+    /// </remarks>
     public SunLight Sun
     {
         get
@@ -47,8 +55,10 @@ internal sealed class SkyState
     /// <summary>
     /// What the sky's light is multiplied by: the <see cref="Ecs.Components.Sky.Brightness"/> of the world's sky, or 1
     /// with no sky.
-    /// A tool reads <c>query Sky.Brightness</c>.
     /// </summary>
+    /// <remarks>
+    /// A tool reads <c>query Sky.Brightness</c>.
+    /// </remarks>
     public float Brightness
     {
         get
