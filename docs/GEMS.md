@@ -197,8 +197,7 @@ for the files of its extension, and the script that it makes gives each copy.
   updates each frame.
 - If a script cannot start, or a hook throws, the error goes to the log and the script leaves the entity. A script that
   no gem makes copies of goes to the log one time.
-- A save holds the values of each copy. A copy whose values are not C# properties, such as a table of another
-  language, gives them as an `IScriptPropertyTable`.
+- A save holds the values of each copy.
 
 ### DebuggerLog
 

@@ -62,17 +62,6 @@ public sealed partial class ScriptStateTests
     }
 
     [Fact]
-    public void ReadGivesWhatTheTableOfTheScriptReads()
-    {
-        using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
-
-        List<KeyValuePair<string, JsonElement>> read = state.Read(new Table { Level = 6 });
-
-        Assert.Equal(6, Assert.Single(read).Value.GetInt32());
-    }
-
-    [Fact]
     public void SetGivesAMemberTheValueWithItsName()
     {
         using TestRun run = CreateRun();
@@ -133,18 +122,6 @@ public sealed partial class ScriptStateTests
     }
 
     [Fact]
-    public void SetGivesTheTableOfTheScriptTheValues()
-    {
-        using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
-        Table table = new();
-
-        state.Set(ParseValues("""{ "level": 6 }"""), table, default);
-
-        Assert.Equal(6, table.Level);
-    }
-
-    [Fact]
     public void WhatReadGivesSetsAnotherCopyToTheSameState()
     {
         using TestRun run = CreateRun();
@@ -198,23 +175,6 @@ public sealed partial class ScriptStateTests
     private sealed class Unlisted : IScript
     {
         public int Range { get; set; }
-    }
-
-    // A script that reads and writes its own state.
-    private sealed class Table : IScript, IScriptPropertyTable
-    {
-        public int Level { get; set; }
-
-        public IReadOnlyList<KeyValuePair<string, JsonElement>> Read() =>
-            [
-                KeyValuePair.Create(
-                    "level",
-                    JsonElement.Parse(Level.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                ),
-            ];
-
-        public void Write(IReadOnlyList<KeyValuePair<string, JsonElement>> values) =>
-            Level = values.Single().Value.GetInt32();
     }
 
     [JsonSerializable(typeof(Turret))]
