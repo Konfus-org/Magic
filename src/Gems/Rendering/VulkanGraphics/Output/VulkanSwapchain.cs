@@ -63,9 +63,12 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
     private int _acquired = -1;
 
-    // The messages that the log has since the window last showed an image with no fault. A fault can stay for many
-    // frames, and each of them makes the images again, so each message is logged one time.
-    private readonly HashSet<string> _logged = [];
+    // The messages since the window last showed an image, and those between the two images before that. A fault can
+    // stay for many frames, and each of them can make the images again, also when the window shows them. So a message is
+    // logged again only after an image came with no such message.
+    private HashSet<string> _messages = [];
+
+    private HashSet<string> _messagesBefore = [];
 
     public VulkanSwapchain(VulkanDevice device, VulkanTextures textures, IWindow window)
     {
@@ -107,7 +110,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         if (result is not (VkResult.Success or VkResult.SuboptimalKHR))
         {
             string fault = $"The window gave no image to draw into: {result}.";
-            if (_logged.Add(fault))
+            if (IsNew(fault))
                 Log.Warn(fault);
 
             return GpuTexture.None;
@@ -131,12 +134,14 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
         VkResult result = _device.Api.vkQueuePresentKHR(_device.Queue, Rendered, _swapchain, (uint)_acquired);
         _acquired = -1;
-        if (result == VkResult.Success)
+        if (result is VkResult.Success or VkResult.SuboptimalKHR)
         {
-            _logged.Clear();
-
-            return;
+            (_messagesBefore, _messages) = (_messages, _messagesBefore);
+            _messages.Clear();
         }
+
+        if (result == VkResult.Success)
+            return;
 
         if (result is VkResult.ErrorOutOfDateKHR or VkResult.SuboptimalKHR)
         {
@@ -146,7 +151,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         }
 
         string fault = $"The window did not take its image: {result}.";
-        if (_logged.Add(fault))
+        if (IsNew(fault))
             Log.Warn(fault);
     }
 
@@ -201,7 +206,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
     }
 
     // Makes the swapchain from old, with a texture and a semaphore for each image. The swapchain is null and has no
-    // images when the window has no size. A message that is in logged is not logged again.
+    // images when the window has no size. A message is logged only when isNew says so.
     private static Result<(VkSwapchainKHR Swapchain, GpuTexture[] Targets, VkSemaphore[] Rendered)> Create(
         VulkanDevice device,
         VulkanTextures textures,
@@ -209,7 +214,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         int windowHeight,
         bool isVSyncOn,
         VkSwapchainKHR old,
-        HashSet<string> logged
+        Func<string, bool> isNew
     )
     {
         VkSurfaceKHR surface = device.Surface;
@@ -242,7 +247,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         if (width == 0 || height == 0)
             return Result.Success((VkSwapchainKHR.Null, Array.Empty<GpuTexture>(), Array.Empty<VkSemaphore>()));
 
-        VkSurfaceFormatKHR format = PickFormat(device, surface, logged);
+        VkSurfaceFormatKHR format = PickFormat(device, surface, isNew);
         result = device.InstanceApi.vkGetPhysicalDeviceSurfacePresentModesKHR(
             device.PhysicalDevice,
             surface,
@@ -260,7 +265,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         if (result != VkResult.Success)
         {
             string fault = $"The window's surface did not give its present modes: {result}.";
-            if (logged.Add(fault))
+            if (isNew(fault))
                 Log.Warn(fault);
 
             modes = [];
@@ -317,7 +322,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
         string summary =
             $"Window images: {imageCount} of {width}x{height}, {presentMode} of {string.Join(", ", modes)}.";
-        if (logged.Add(summary))
+        if (isNew(summary))
             Log.Info(summary);
 
         GpuTexture[] targets = new GpuTexture[imageCount];
@@ -354,7 +359,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
     }
 
     // Picks an sRGB 8-bit format that the surface has, else its first format.
-    private static VkSurfaceFormatKHR PickFormat(VulkanDevice device, VkSurfaceKHR surface, HashSet<string> logged)
+    private static VkSurfaceFormatKHR PickFormat(VulkanDevice device, VkSurfaceKHR surface, Func<string, bool> isNew)
     {
         VkResult result = device.InstanceApi.vkGetPhysicalDeviceSurfaceFormatsKHR(
             device.PhysicalDevice,
@@ -369,7 +374,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         if (result != VkResult.Success)
         {
             string fault = $"The window's surface did not give its formats: {result}.";
-            if (logged.Add(fault))
+            if (isNew(fault))
                 Log.Warn(fault);
 
             formats = [];
@@ -410,6 +415,9 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         return VkPresentModeKHR.Fifo;
     }
 
+    // Keeps message, and returns whether the log does not have it yet.
+    private bool IsNew(string message) => _messages.Add(message) && !_messagesBefore.Contains(message);
+
     // Makes the images again, from the swapchain before them, which is destroyed after, whether they are made or not.
     // The window then goes from the old images to the new ones with no gap, and the driver can use the memory of the
     // old images again.
@@ -429,11 +437,11 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             _height,
             isVSyncOn,
             old,
-            _logged
+            IsNew
         );
         if (made.Ok)
             (_swapchain, _targets, _rendered) = made.Value;
-        else if (_logged.Add(made.Error))
+        else if (IsNew(made.Error))
             Log.Error(made.Error);
 
         if (old.IsNotNull)
