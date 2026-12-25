@@ -14,7 +14,7 @@ namespace Magic.SaveFiles;
 /// of its components, and holds only the components that differ from what the files of the domains make. A file whose
 /// header does not say the version that this class reads is refused with the reason.
 /// </remarks>
-internal sealed class SaveSerializer : ISaveSerializer
+internal sealed class SaveSerializer(JsonDialect json) : ISaveSerializer
 {
     // The version that this class writes and reads. Change it when the JSON changes in a way that an older file does
     // not fit.
@@ -29,11 +29,11 @@ internal sealed class SaveSerializer : ISaveSerializer
     {
         try
         {
-            byte[] json = JsonSerializer.SerializeToUtf8Bytes(data, Json.Options);
-            byte[] bytes = new byte[_headerSize + json.Length];
+            byte[] body = JsonSerializer.SerializeToUtf8Bytes(data, json.Options);
+            byte[] bytes = new byte[_headerSize + body.Length];
             _magic.CopyTo(bytes, 0);
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(_magic.Length), Version);
-            json.CopyTo(bytes, _headerSize);
+            body.CopyTo(bytes, _headerSize);
 
             return Result.Success(bytes);
         }
@@ -58,6 +58,6 @@ internal sealed class SaveSerializer : ISaveSerializer
             );
         }
 
-        return Json.Read<SaveData>(bytes[_headerSize..]);
+        return json.Read<SaveData>(bytes[_headerSize..]);
     }
 }

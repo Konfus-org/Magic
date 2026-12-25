@@ -23,22 +23,22 @@ internal static class ComponentsQuery
     /// <summary>
     /// <c>query components</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal static CliQuery Create() =>
+    internal static CliQuery Create(JsonDialect json) =>
         new(
             "components",
             "Prints each component type that the run knows, and the material types, with each field's name, type and default value",
-            _ => Describe()
+            _ => Describe(json)
         );
 
-    private static JsonObject Describe() =>
+    private static JsonObject Describe(JsonDialect json) =>
         new()
         {
-            ["components"] = DescribeTypes(ComponentDefinitions.All.Select(component => component.Type)),
-            ["assets"] = DescribeTypes([typeof(Material), typeof(MaterialParam)]),
+            ["components"] = DescribeTypes(json, ComponentDefinitions.All.Select(component => component.Type)),
+            ["assets"] = DescribeTypes(json, [typeof(Material), typeof(MaterialParam)]),
         };
 
     // Each type of types: its name, and each field that a file can set.
-    private static JsonArray DescribeTypes(IEnumerable<Type> types)
+    private static JsonArray DescribeTypes(JsonDialect json, IEnumerable<Type> types)
     {
         JsonArray described = [];
         foreach (Type type in types)
@@ -48,7 +48,7 @@ internal static class ComponentsQuery
             Result<JsonNode?> written = contract switch
             {
                 { Ok: false } => Result.Failure(contract.Error),
-                { Value.CreateObject: { } create } => Json.WriteNode(create(), type),
+                { Value.CreateObject: { } create } => json.WriteNode(create(), type),
                 _ => Result.Failure($"a {type.Name} cannot be made without values."),
             };
             if (!written.Ok)

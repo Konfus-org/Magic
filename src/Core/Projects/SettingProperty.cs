@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
+using Magic.Files;
 using Magic.Utils;
 
 namespace Magic.Projects;
@@ -116,7 +117,7 @@ public sealed class SettingProperty
         if (IsReadOnly)
             return Result.Failure($"{Key} is read-only.");
 
-        Result<object> parsed = ValueText.Parse(Type, words);
+        Result<object> parsed = ValueText.Parse(Json.Dialect, Type, words);
         if (!parsed.Ok)
             return Result.Failure($"{Key} takes a {Type.Name}: {parsed.Error}");
 

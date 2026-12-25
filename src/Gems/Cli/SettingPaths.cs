@@ -63,7 +63,12 @@ internal static class SettingPaths
     /// Writes <paramref name="values"/> into <paramref name="property"/>, or into the member that
     /// <paramref name="members"/> name, or returns why not.
     /// </summary>
-    public static Result Write(SettingProperty property, string[] members, ReadOnlySpan<string> values)
+    public static Result Write(
+        JsonDialect json,
+        SettingProperty property,
+        string[] members,
+        ReadOnlySpan<string> values
+    )
     {
         if (members.Length == 0)
             return property.Set(values);
@@ -75,7 +80,7 @@ internal static class SettingPaths
         if (property.IsReadOnly && value.GetType().IsValueType)
             return Result.Failure($"{property.Key} is read-only.");
 
-        Result written = EntityPaths.WriteMembers(value, value.GetType(), members, values);
+        Result written = EntityPaths.WriteMembers(json, value, value.GetType(), members, values);
         if (written.Ok && !property.IsReadOnly)
             property.Value = value;
 

@@ -19,7 +19,7 @@ namespace Magic.PrefabImporter;
 /// it, which include a prefab that it places. A file is made from the prefabs that load as it is read, so it is read
 /// again when one of them changes.
 /// </remarks>
-internal sealed class Importer(Assets assets) : IAssetImporter<Prefab>
+internal sealed class Importer(Assets assets, JsonDialect json) : IAssetImporter<Prefab>
 {
     // A file with at least this many top entities reads them in parallel.
     private const int ParallelFrom = 64;
@@ -119,18 +119,14 @@ internal sealed class Importer(Assets assets) : IAssetImporter<Prefab>
 
     // The parts of the prefab that it places come first, before the parts under it. A component that no code declares,
     // or whose values do not fit it, logs an error, and the part goes without it.
-    private static Result<PrefabPart> ReadPart(
-        PrefabFileEntity entity,
-        AssetFile file,
-        Dictionary<ulong, Prefab> placed
-    )
+    private Result<PrefabPart> ReadPart(PrefabFileEntity entity, AssetFile file, Dictionary<ulong, Prefab> placed)
     {
         string name = entity.Name.Length > 0 ? entity.Name : "an entity";
         ImmutableArray<IComponent>.Builder components = ImmutableArray.CreateBuilder<IComponent>();
-        foreach ((string component, JsonElement json) in entity.Components)
+        foreach ((string component, JsonElement values) in entity.Components)
         {
             Result<ComponentDefinition> type = ComponentDefinitions.Find(component);
-            Result<object> read = type.Ok ? Json.Read(json, type.Value.Type) : Result.Failure(type.Error);
+            Result<object> read = type.Ok ? json.Read(values, type.Value.Type) : Result.Failure(type.Error);
             if (read is { Ok: true, Value: IComponent made })
                 components.Add(made);
             else

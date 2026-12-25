@@ -27,7 +27,7 @@ internal static class EntityPaths
     /// The value at <paramref name="path"/> on each entity it names, each as the entity's id and the value in JSON, or
     /// why there is none.
     /// </summary>
-    public static Result<JsonArray> Read(IEcs ecs, string path)
+    public static Result<JsonArray> Read(IEcs ecs, JsonDialect json, string path)
     {
         Result<ImmutableArray<(Entity Entity, IComponent Component)>> found = FindComponents(ecs, path);
         if (!found.Ok)
@@ -41,11 +41,11 @@ internal static class EntityPaths
             if (!value.Ok)
                 return Result.Failure(value.Error);
 
-            Result<JsonNode?> json = Json.WriteNode(value.Value.Value, value.Value.Type);
-            if (!json.Ok)
-                return Result.Failure(json.Error);
+            Result<JsonNode?> written = json.WriteNode(value.Value.Value, value.Value.Type);
+            if (!written.Ok)
+                return Result.Failure(written.Error);
 
-            values.Add(new JsonObject { ["entity"] = entity.Id, ["value"] = json.Value });
+            values.Add(new JsonObject { ["entity"] = entity.Id, ["value"] = written.Value });
         }
 
         return Result.Success(values);
@@ -59,7 +59,7 @@ internal static class EntityPaths
     /// A path that names a component and no member of it writes the whole component, as the JSON that
     /// <see cref="Read"/> prints. It returns how many it wrote, or why it wrote none.
     /// </remarks>
-    public static Result<int> Write(IEcs ecs, string path, ReadOnlySpan<string> values)
+    public static Result<int> Write(IEcs ecs, JsonDialect json, string path, ReadOnlySpan<string> values)
     {
         Result<ImmutableArray<(Entity Entity, IComponent Component)>> found = FindComponents(ecs, path);
         if (!found.Ok)
@@ -73,7 +73,7 @@ internal static class EntityPaths
             // A path that names no member names the whole component: the values give it as the JSON that query prints.
             if (members.Length == 0)
             {
-                Result<object> whole = ValueText.Parse(held.GetType(), values);
+                Result<object> whole = ValueText.Parse(json, held.GetType(), values);
                 if (!whole.Ok)
                     return Result.Failure($"{whole.Error} Put the component's JSON in single quotes.");
 
@@ -81,7 +81,7 @@ internal static class EntityPaths
             }
             else
             {
-                Result written = WriteMembers(held, held.GetType(), members, values);
+                Result written = WriteMembers(json, held, held.GetType(), members, values);
                 if (!written.Ok)
                     return Result.Failure(written.Error);
             }
@@ -121,6 +121,7 @@ internal static class EntityPaths
     /// <paramref name="type"/> is the type whose members the owner shows: its own, or an interface of it.
     /// </remarks>
     public static Result WriteMembers(
+        JsonDialect json,
         object owner,
         Type type,
         ReadOnlySpan<string> members,
@@ -133,7 +134,7 @@ internal static class EntityPaths
             && entries.KeyType == typeof(string)
         )
         {
-            return WriteEntry(owner, entries, members, values);
+            return WriteEntry(json, owner, entries, members, values);
         }
 
         if (FindMember(type, members[0]) is not { } member)
@@ -145,7 +146,7 @@ internal static class EntityPaths
 
         if (members.Length == 1)
         {
-            Result<object> parsed = ValueText.Parse(member.PropertyType, values);
+            Result<object> parsed = ValueText.Parse(json, member.PropertyType, values);
             if (!parsed.Ok)
                 return Result.Failure(parsed.Error);
 
@@ -157,7 +158,7 @@ internal static class EntityPaths
         if (member.Get?.Invoke(owner) is not { } child)
             return Result.Failure($"{type.Name}.{member.Name} is null.");
 
-        Result written = WriteMembers(child, child.GetType(), members[1..], values);
+        Result written = WriteMembers(json, child, child.GetType(), members[1..], values);
         if (!written.Ok)
             return written;
 
@@ -166,52 +167,11 @@ internal static class EntityPaths
         return Result.Success();
     }
 
-    // The member of the JSON contract of type that name names and that can be read: a public field, or a property
-    // with a public getter.
-    private static JsonPropertyInfo? FindMember(Type type, string name)
-    {
-        if (Json.FindContract(type) is not { Ok: true, Value.Kind: JsonTypeInfoKind.Object } contract)
-            return null;
-
-        JsonPropertyInfo[] members = [.. contract.Value.Properties.Where(static member => member.Get is not null)];
-        int index = FindName([.. members.Select(member => member.Name)], name);
-
-        return index < 0 ? null : members[index];
-    }
-
-    // The key is as the asset's file writes it, letter for letter, and a key that the dictionary does not have is
-    // added. An entry is written whole, because nothing changes a value such as a param of a material in its place.
-    private static Result WriteEntry(
-        object owner,
-        JsonTypeInfo entries,
-        ReadOnlySpan<string> members,
-        ReadOnlySpan<string> values
-    )
-    {
-        if (members.Length > 1)
-        {
-            return Result.Failure(
-                $"{members[0]} of a {entries.Type.Name} is set whole, so leave {string.Join('.', members[1..].ToArray())} out of the path and give the whole value in JSON."
-            );
-        }
-
-        if (owner is not IDictionary dictionary || dictionary.IsReadOnly)
-            return Result.Failure($"a {entries.Type.Name} cannot take an entry by a key.");
-
-        if (entries.ElementType is not { } element)
-            return Result.Failure($"a {entries.Type.Name} names no type of its entries.");
-
-        Result<object> parsed = ValueText.Parse(element, values);
-        if (!parsed.Ok)
-            return Result.Failure($"{parsed.Error} Put the value's JSON in single quotes.");
-
-        dictionary[members[0]] = parsed.Value;
-
-        return Result.Success();
-    }
-
-    // The component path names on each entity it names that has one, boxed copies to read or write.
-    private static Result<ImmutableArray<(Entity Entity, IComponent Component)>> FindComponents(IEcs ecs, string path)
+    /// <summary>
+    /// The component that <paramref name="path"/> names on each entity that it names and that has the component, boxed
+    /// copies to read or write; or why there is none.
+    /// </summary>
+    public static Result<ImmutableArray<(Entity Entity, IComponent Component)>> FindComponents(IEcs ecs, string path)
     {
         string[] parts = path.Split('.');
         if (parts.Length < 2 || parts[0].Length == 0)
@@ -233,6 +193,51 @@ internal static class EntityPaths
         return found.Count == 0
             ? Result.Failure($"no entity {parts[0]} names has a {parts[1]}.")
             : Result.Success(found.ToImmutable());
+    }
+
+    // The member of the JSON contract of type that name names and that can be read: a public field, or a property
+    // with a public getter.
+    private static JsonPropertyInfo? FindMember(Type type, string name)
+    {
+        if (Json.FindContract(type) is not { Ok: true, Value.Kind: JsonTypeInfoKind.Object } contract)
+            return null;
+
+        JsonPropertyInfo[] members = [.. contract.Value.Properties.Where(static member => member.Get is not null)];
+        int index = FindName([.. members.Select(member => member.Name)], name);
+
+        return index < 0 ? null : members[index];
+    }
+
+    // The key is as the asset's file writes it, letter for letter, and a key that the dictionary does not have is
+    // added. An entry is written whole, because nothing changes a value such as a param of a material in its place.
+    private static Result WriteEntry(
+        JsonDialect json,
+        object owner,
+        JsonTypeInfo entries,
+        ReadOnlySpan<string> members,
+        ReadOnlySpan<string> values
+    )
+    {
+        if (members.Length > 1)
+        {
+            return Result.Failure(
+                $"{members[0]} of a {entries.Type.Name} is set whole, so leave {string.Join('.', members[1..].ToArray())} out of the path and give the whole value in JSON."
+            );
+        }
+
+        if (owner is not IDictionary dictionary || dictionary.IsReadOnly)
+            return Result.Failure($"a {entries.Type.Name} cannot take an entry by a key.");
+
+        if (entries.ElementType is not { } element)
+            return Result.Failure($"a {entries.Type.Name} names no type of its entries.");
+
+        Result<object> parsed = ValueText.Parse(json, element, values);
+        if (!parsed.Ok)
+            return Result.Failure($"{parsed.Error} Put the value's JSON in single quotes.");
+
+        dictionary[members[0]] = parsed.Value;
+
+        return Result.Success();
     }
 
     // The entity numbered selector, or every entity tagged it.

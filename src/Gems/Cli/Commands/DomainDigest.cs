@@ -40,6 +40,7 @@ internal static class DomainDigest
         App app,
         IFileSystem files,
         Assets assets,
+        JsonDialect json,
         ImmutableArray<DomainQuery.Spawned> spawned
     )
     {
@@ -58,7 +59,9 @@ internal static class DomainDigest
             if (entity.Placed is not { } part)
                 continue;
 
-            rows.Add(await DescribeAsync(app, files, assets, part, assetDigests, models, read).ConfigureAwait(false));
+            rows.Add(
+                await DescribeAsync(app, files, assets, json, part, assetDigests, models, read).ConfigureAwait(false)
+            );
         }
 
         // By name and digest, not in the order of the world's storage, which a new component of one entity changes.
@@ -108,6 +111,7 @@ internal static class DomainDigest
         App app,
         IFileSystem files,
         Assets assets,
+        JsonDialect json,
         PlacedPart part,
         Dictionary<ulong, string> assetDigests,
         Dictionary<ulong, (Vector3 Centre, float Radius)?> models,
@@ -126,7 +130,7 @@ internal static class DomainDigest
         foreach (IComponent component in components.OrderBy(held => held.GetType().Name, StringComparer.Ordinal))
         {
             Type type = component.GetType();
-            Result<JsonElement> written = Json.Write(component, type, includesDefaults: false);
+            Result<JsonElement> written = json.Write(component, type, includesDefaults: false);
             if (!written.Ok)
             {
                 Log.Error($"A {type.Name} of {part.Part.Name} is left out of its digest: {written.Error}");

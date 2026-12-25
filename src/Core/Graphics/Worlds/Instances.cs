@@ -19,7 +19,13 @@ namespace Magic.Graphics.Worlds;
 /// the rows are made again. A renderer whose model changes draws the model that it drew before until the new one is
 /// ready, so a swap of models shows no hole. Render thread.
 /// </remarks>
-internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials materials, GpuFailures failures)
+internal sealed class Instances(
+    Assets assets,
+    MaterialSets materialSets,
+    GpuMeshes meshes,
+    GpuMaterials materials,
+    GpuFailures failures
+)
 {
     // Read one time: a default that is missing logs an error on each read.
     private readonly AssetHandle<Material> _defaultMaterial = assets.GetDefault<Material>();
@@ -353,7 +359,7 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
             failed = failed with { Failure = failures.Get(FailureKind.Model, path, modelError ?? "it did not load.") };
         }
 
-        MaterialSet set = renderer.Materials;
+        bool hasMaterials = !materialSets.Get(renderer.Materials).IsEmpty;
         _draws.Clear();
         for (int mesh = 0; mesh < model.Value.MaterialSlots.Length; mesh++)
         {
@@ -363,10 +369,9 @@ internal sealed class Instances(Assets assets, GpuMeshes meshes, GpuMaterials ma
             if (isFailed)
                 continue;
 
-            MaterialInstance instance =
-                set.Count == 0
-                    ? new MaterialInstance { Handle = _defaultMaterial }
-                    : set[model.Value.MaterialSlots[mesh]];
+            MaterialInstance instance = hasMaterials
+                ? materialSets.GetSlot(renderer.Materials, model.Value.MaterialSlots[mesh])
+                : new MaterialInstance { Handle = _defaultMaterial };
 
             // A mesh whose slot is empty, when the renderer has materials, does not draw.
             if (instance.Handle == AssetHandle<Material>.None)

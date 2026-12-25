@@ -1,6 +1,7 @@
 using System.CommandLine;
 using Magic.Debugging;
 using Magic.Events;
+using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Projects;
@@ -24,6 +25,7 @@ internal sealed class SetCommand(
     Settings settings,
     Assets assets,
     World world,
+    JsonDialect json,
     Threads threads,
     IProgress<LoadProgress> progress
 )
@@ -83,7 +85,7 @@ internal sealed class SetCommand(
         // A setting for its key, or a member of its value: the words read as the type it is declared as.
         if (SettingPaths.Find(settings, what) is { } found)
         {
-            Result set = SettingPaths.Write(found.Property, found.Members, values);
+            Result set = SettingPaths.Write(json, found.Property, found.Members, values);
             if (set.Ok)
                 Log.Info($"Set {what} to {string.Join(' ', values)}.");
             else
@@ -93,7 +95,7 @@ internal sealed class SetCommand(
         }
 
         // Else an entity's value, on each entity the path names that has the component.
-        Result<int> written = EntityPaths.Write(world, what, values);
+        Result<int> written = EntityPaths.Write(world, json, what, values);
         if (written.Ok)
         {
             Log.Info(
@@ -128,7 +130,7 @@ internal sealed class SetCommand(
             return;
         }
 
-        Result written = EntityPaths.WriteMembers(loaded.Value, loaded.Value.GetType(), asset.Members, values);
+        Result written = EntityPaths.WriteMembers(json, loaded.Value, loaded.Value.GetType(), asset.Members, values);
         if (!written.Ok)
         {
             Log.Error($"{path} was not set: {written.Error}");

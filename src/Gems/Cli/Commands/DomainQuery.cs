@@ -83,7 +83,14 @@ internal static class DomainQuery
     /// <summary>
     /// <c>query domain</c>, which prints what <see cref="DescribeAsync"/> gives.
     /// </summary>
-    internal static CliQuery Create(App app, Project project, IFileSystem files, Assets assets, World world)
+    internal static CliQuery Create(
+        App app,
+        Project project,
+        IFileSystem files,
+        Assets assets,
+        World world,
+        JsonDialect json
+    )
     {
         Option<string[]> names = new("--names")
         {
@@ -118,6 +125,7 @@ internal static class DomainQuery
                     files,
                     assets,
                     world,
+                    json,
                     parsed.GetRequiredValue(names),
                     parsed.GetRequiredValue(tags),
                     parsed.GetValue(placed),
@@ -148,9 +156,9 @@ internal static class DomainQuery
 
     // value as a JSON node of its own, with or without the defaults of its type as a file is
     // written, or none when JSON cannot hold it, which it logs.
-    private static JsonNode? WriteNode(object value, Type type, bool includesDefaults)
+    private static JsonNode? WriteNode(JsonDialect json, object value, Type type, bool includesDefaults)
     {
-        Result<JsonElement> written = Json.Write(value, type, includesDefaults);
+        Result<JsonElement> written = json.Write(value, type, includesDefaults);
         if (!written.Ok)
         {
             Log.Error($"A {type.Name} is left out: {written.Error}");
@@ -190,6 +198,7 @@ internal static class DomainQuery
         IFileSystem files,
         Assets assets,
         World world,
+        JsonDialect json,
         string[] named,
         string[] tagged,
         bool isPlaced,
@@ -199,13 +208,15 @@ internal static class DomainQuery
         // The ECS is read on this thread; the assets that name and resolve what it holds are loaded after.
         ImmutableArray<Spawned> spawned = ReadWorld(world);
         if (isDigest)
-            return await DomainDigest.DescribeAsync(app, files, assets, spawned).ConfigureAwait(false);
+            return await DomainDigest.DescribeAsync(app, files, assets, json, spawned).ConfigureAwait(false);
 
         // The entities come first: each material that a slot of theirs holds is resolved while they are walked,
         // and the materials block then holds each one time, however many entities draw with it.
         (JsonArray entities, Dictionary<ulong, Material> used, HashSet<ulong> drawn) = await DescribeEntitiesAsync(
                 app,
                 assets,
+                world.MaterialSets,
+                json,
                 spawned,
                 named,
                 tagged,
@@ -224,8 +235,8 @@ internal static class DomainQuery
                 ["domains"] = new JsonArray([.. world.Domains.Select(open => DescribeHandle(assets, open.Id))]),
             },
             ["entities"] = entities,
-            ["materials"] = DescribeMaterials(assets, used),
-            ["models"] = await DescribeModelsAsync(app, assets, drawn).ConfigureAwait(false),
+            ["materials"] = DescribeMaterials(assets, json, used),
+            ["models"] = await DescribeModelsAsync(app, assets, json, drawn).ConfigureAwait(false),
         };
     }
 
@@ -237,6 +248,8 @@ internal static class DomainQuery
     )> DescribeEntitiesAsync(
         App app,
         Assets assets,
+        MaterialSets materialSets,
+        JsonDialect json,
         ImmutableArray<Spawned> spawned,
         string[] named,
         string[] tagged,
@@ -276,12 +289,12 @@ internal static class DomainQuery
             {
                 ["id"] = entity.Id,
                 ["name"] = name,
-                ["components"] = DescribeComponents(assets, entity),
+                ["components"] = DescribeComponents(assets, json, entity),
             };
             if (DescribeTags(tags) is { Count: > 0 } tagNames)
                 described["tags"] = tagNames;
 
-            if (!isPlaced && part is { } placed && DescribeBase(assets, entity, placed) is { } held)
+            if (!isPlaced && part is { } placed && DescribeBase(assets, json, entity, placed) is { } held)
                 described["base"] = held;
 
             Renderer? renderer = entity
@@ -292,8 +305,10 @@ internal static class DomainQuery
                 drawn.Add(drawer.Model.Id);
 
             if (
-                renderer is { Materials.Count: > 0 } slotted
-                && await DescribeSlotsAsync(app, assets, slotted, used).ConfigureAwait(false) is { Count: > 0 } slots
+                renderer is { } slotted
+                && await DescribeSlotsAsync(app, assets, json, materialSets.Get(slotted.Materials), used)
+                    .ConfigureAwait(false)
+                    is { Count: > 0 } slots
             )
             {
                 described["slots"] = slots;
@@ -306,13 +321,13 @@ internal static class DomainQuery
     }
 
     // Each component of the entity, by its type's name, with only the fields that differ from the type's defaults.
-    private static JsonObject DescribeComponents(Assets assets, Spawned entity)
+    private static JsonObject DescribeComponents(Assets assets, JsonDialect json, Spawned entity)
     {
         JsonObject components = [];
         foreach (IComponent component in entity.Components)
         {
             Type type = component.GetType();
-            if (WriteNode(component, type, includesDefaults: false) is not { } set)
+            if (WriteNode(json, component, type, includesDefaults: false) is not { } set)
                 continue;
 
             components[type.Name] = set;
@@ -324,7 +339,7 @@ internal static class DomainQuery
 
     // What the prefab holds where the live world holds something else: only the fields that differ, by the type's
     // name. A script that moves a light or an entity shows here as the value it started from.
-    private static JsonObject? DescribeBase(Assets assets, Spawned entity, PlacedPart part)
+    private static JsonObject? DescribeBase(Assets assets, JsonDialect json, Spawned entity, PlacedPart part)
     {
         JsonObject held = [];
         foreach (IComponent component in part.Part.Components)
@@ -335,8 +350,8 @@ internal static class DomainQuery
             IComponent start = component is Transform ? part.At : component;
             if (
                 entity.Components.FirstOrDefault(live => live.GetType() == type) is not { } now
-                || WriteNode(start, type, includesDefaults: true) is not { } before
-                || WriteNode(now, type, includesDefaults: true) is not { } live
+                || WriteNode(json, start, type, includesDefaults: true) is not { } before
+                || WriteNode(json, now, type, includesDefaults: true) is not { } live
             )
             {
                 continue;
@@ -358,17 +373,18 @@ internal static class DomainQuery
     private static async Task<JsonArray> DescribeSlotsAsync(
         App app,
         Assets assets,
-        Renderer renderer,
+        JsonDialect json,
+        ImmutableArray<MaterialInstance> materials,
         Dictionary<ulong, Material> used
     )
     {
         JsonArray slots = [];
         int number = 0;
-        foreach (MaterialInstance slot in renderer.Materials.All)
+        foreach (MaterialInstance slot in materials)
         {
             await ReadMaterialAsync(app, assets, slot.Handle, used).ConfigureAwait(false);
 
-            if (WriteResolved(assets, slot.Overrides, typeof(MaterialOverrides)) is { } overrides)
+            if (WriteResolved(assets, json, slot.Overrides, typeof(MaterialOverrides)) is { } overrides)
                 slots.Add(new JsonObject { ["slot"] = number, ["overrides"] = overrides });
 
             number++;
@@ -397,12 +413,12 @@ internal static class DomainQuery
 
     // Each material that the world draws with, one time, by its handle: the shader, the transparency, the sides
     // and the params of its shader's struct that it sets.
-    private static JsonArray DescribeMaterials(Assets assets, Dictionary<ulong, Material> used)
+    private static JsonArray DescribeMaterials(Assets assets, JsonDialect json, Dictionary<ulong, Material> used)
     {
         JsonArray materials = [];
         foreach (KeyValuePair<ulong, Material> pair in used.OrderBy(pair => pair.Key))
         {
-            if (WriteResolved(assets, pair.Value, typeof(Material)) is not { } values)
+            if (WriteResolved(assets, json, pair.Value, typeof(Material)) is not { } values)
                 continue;
 
             materials.Add(new JsonObject { ["handle"] = DescribeHandle(assets, pair.Key), ["material"] = values });
@@ -414,7 +430,12 @@ internal static class DomainQuery
     // Each model that a printed renderer draws, one time: where its origin is, the box of its vertices in its own
     // space, and the material slot of each of its meshes, in the order that the model holds them. What the importer
     // did to the file's axes, units and texture coordinates is the importer's own, and its gem prints it.
-    private static async Task<JsonArray> DescribeModelsAsync(App app, Assets assets, HashSet<ulong> drawn)
+    private static async Task<JsonArray> DescribeModelsAsync(
+        App app,
+        Assets assets,
+        JsonDialect json,
+        HashSet<ulong> drawn
+    )
     {
         JsonArray models = [];
         foreach (ulong id in drawn.Order())
@@ -446,7 +467,7 @@ internal static class DomainQuery
                 new JsonObject
                 {
                     ["handle"] = DescribeHandle(assets, id),
-                    ["origin"] = WriteResolved(assets, loaded.Value.Origin, typeof(Vector3)),
+                    ["origin"] = WriteResolved(assets, json, loaded.Value.Origin, typeof(Vector3)),
                     ["bounds"] = GetBox(loaded.Value) is { } box
                         ? new JsonObject
                         {
@@ -464,9 +485,9 @@ internal static class DomainQuery
 
     // value as JSON with only what differs from the defaults of its type, and each handle in it resolved; null
     // when it holds nothing but defaults.
-    private static JsonNode? WriteResolved(Assets assets, object value, Type type)
+    private static JsonNode? WriteResolved(Assets assets, JsonDialect json, object value, Type type)
     {
-        if (WriteNode(value, type, includesDefaults: false) is not { } set || set is JsonObject { Count: 0 })
+        if (WriteNode(json, value, type, includesDefaults: false) is not { } set || set is JsonObject { Count: 0 })
             return null;
 
         Resolve(assets, set);

@@ -79,6 +79,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         EventCoordinator events,
         Threads threads,
         App app,
+        MaterialSets materialSets,
         IEcs? ecs,
         ISaveSerializer? serializer
     )
@@ -87,10 +88,16 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         _events = events;
         _threads = threads;
         _app = app;
+        MaterialSets = materialSets;
         _ecs = ecs;
         _serializer = serializer;
         _turn = Track(new SemaphoreSlim(1, 1));
     }
+
+    /// <summary>
+    /// The lists of materials that the renderers of the world name.
+    /// </summary>
+    public MaterialSets MaterialSets { get; }
 
     /// <summary>
     /// Whether a domain or a saved world replaces what is in the world, from the first fade until the last.
@@ -543,7 +550,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             ReopenAsync(changed, _app.Lifetime).FireAndForget();
 
         if (_ecs is { } ecs)
-            MaterialSet.SweepIfDue(ecs);
+            MaterialSets.SweepIfDue(ecs);
 
         // Let a replace waiting for this frame go on.
         _frame++;

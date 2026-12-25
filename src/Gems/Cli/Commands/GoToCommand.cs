@@ -156,6 +156,6 @@ internal static class GoToCommand
         }
 
         if (!isMoved)
-            Log.Error($"The player was not moved: {EntityPaths.Read(world, "player.transform").Error}");
+            Log.Error($"The player was not moved: {EntityPaths.FindComponents(world, "player.transform").Error}");
     }
 }

@@ -17,6 +17,10 @@ settings, components or assets, or that reads its own files as JSON, has one `Js
 `Component`, adds the context itself. When the gem's files hold a type that no such call names, name the context in
 `Register` with `gem.Json(Contracts.Default)`. A type that no context lists fails when Magic reads or writes it.
 
+`Json` reads and writes what needs no run, such as a settings file. A part that reads or writes components takes the
+`JsonDialect` of the run from the services in place of it. A `Renderer` holds only the number of its materials, and
+the run holds the materials, so `Json` refuses such a component.
+
 ## Gems that use other gems
 
 A gem can use the types of another gem:
