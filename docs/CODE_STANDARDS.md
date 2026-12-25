@@ -146,6 +146,7 @@ things:
   from any thread. Never report less than the last time for the same work.
 
 - A method that returns `Task` or `ValueTask` ends in `Async`, also a private method. No other method ends in `Async`.
+  A test is the exception: nothing calls it, and its name is a sentence ([Tests](TESTS.md)).
   Its synchronous twin drops the suffix and is written synchronously, never as a wait on the async one.
 - Every `await` has `.ConfigureAwait(false)`. The exceptions are `await threads.Enter(...)`, which has none, and the
   awaits in tests.
@@ -257,7 +258,7 @@ things:
   static `ImportSettings`. Each default is the initializer of its property and is nowhere else. Core reads the record
   from the `.meta`, and the importer takes it with `file.Import<TextureImport>()`. A key that the record does not have
   is an error.
-- A key that the file must have is `required { get; init; }`. One with a default is `{ get; set; }`, with the default
+- A key that the file must have is `required { get; init; }`. One with a default is `{ get; init; }`, with the default
   as its initializer and nowhere else. What code sets, not the file, has no public setter.
 - Read and write all JSON with Core's one dialect. No options for each type.
 - A default asset, when its type has one, is found by convention, never by a path in code or settings.
@@ -280,8 +281,9 @@ rules below that no built-in rule checks.
 
 - A method reads from top to bottom: guard clauses, setup with `using` declarations, the main path kept flat with
   early `continue` and `return`, the result, then local functions.
-- A method can be long when it is one flow. Split it into sections under short comments, not into methods with one
-  caller. A step becomes a method of its own when a second caller needs it. A method that is one big `switch` stays
+- A method can be long when it is one flow. Split it into sections under short comments, not into short methods
+  with one caller. A step becomes a method of its own when a second caller needs it, when its name tells the reader
+  what a long step does, or when it keeps the flow from nesting three deep. A method that is one big `switch` stays
   whole.
 - Nothing nests three deep: use a guard clause, an early `continue`, or a method named for the step.
 - Two values: `?:`. More: a switch expression or early returns. Never a `?:` inside a `?:`.
