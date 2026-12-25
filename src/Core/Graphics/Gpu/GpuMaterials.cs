@@ -34,6 +34,9 @@ public sealed class GpuMaterials
 
     private const int RowAlignment = 16;
 
+    // The transmission of a material that sets none. Each row reads it in each frame, so it is made one time.
+    private static readonly MaterialTransmission _noTransmission = new();
+
     private readonly Assets _assets;
 
     private readonly Resources _gpu;
@@ -270,7 +273,7 @@ public sealed class GpuMaterials
     // translucent material shader with no specular transmission of its own lets one less its alpha through.
     private static GpuMaterialProperties GetProperties(Material? material, AlphaMode alphaMode, bool isTranslucent)
     {
-        MaterialTransmission transmission = material?.Transmission ?? new MaterialTransmission();
+        MaterialTransmission transmission = material?.Transmission ?? _noTransmission;
         float specular = transmission.Specular ?? (isTranslucent ? -1 : 0);
 
         return new GpuMaterialProperties
@@ -372,11 +375,21 @@ public sealed class GpuMaterials
             return failure >= 0 || PointAtFailure(instance, row, FailureKind.MaterialShader, shader.Id);
         }
 
-        // A material or a shader that loaded again, or a texture that changed on the GPU, packs the row again.
-        long version = material?.Params.Version ?? 0;
+        // A material or a shader that loaded again, a value that was set in the material, or a texture that changed on
+        // the GPU, packs the row again. The values are read before the row is packed, so a set in between packs it again
+        // in the next frame.
+        AlphaMode alphaMode = GetAlphaMode(material);
+        GpuMaterialProperties properties = GetProperties(material, alphaMode, info.IsTranslucent);
+        MaterialValues values = new(
+            material?.Params,
+            material?.Params.Version ?? 0,
+            properties,
+            material?.CastsShadows,
+            material?.IsDoubleSided ?? false
+        );
         bool isPacked =
             row.Offset != uint.MaxValue
-            && row.Version == version
+            && row.Values == values
             && ReferenceEquals(row.Source, material)
             && ReferenceEquals(row.Defaults, info.Defaults)
             && row.TexturesReplaced == _textures.Replaced;
@@ -407,8 +420,6 @@ public sealed class GpuMaterials
             FailureColors.Slice(failure * 3, 3).CopyTo(color);
         }
 
-        AlphaMode alphaMode = GetAlphaMode(material);
-        GpuMaterialProperties properties = GetProperties(material, alphaMode, info.IsTranslucent);
         MemoryMarshal.Write(CollectionsMarshal.AsSpan(_pool)[((int)offset - PropertiesBytes)..], in properties);
         BatchPhase phase = GetPhase(alphaMode, properties.SpecularTransmission != 0);
         InstanceBits flags = info.IsPorous ? InstanceBits.Porous : InstanceBits.None;
@@ -424,12 +435,12 @@ public sealed class GpuMaterials
             );
         }
 
-        bool castsShadows = material?.CastsShadows ?? phase is BatchPhase.Opaque or BatchPhase.Masked;
+        bool castsShadows = values.CastsShadows ?? phase is BatchPhase.Opaque or BatchPhase.Masked;
         GpuMaterial gpuMaterial = new(
             info.Type,
             phase,
             alphaMode,
-            material?.IsDoubleSided ?? false,
+            values.IsDoubleSided,
             castsShadows,
             offset,
             flags,
@@ -443,7 +454,7 @@ public sealed class GpuMaterials
         CollectionsMarshal.GetValueRefOrNullRef(_rows, instance) = new RowEntry(
             offset,
             size,
-            version,
+            values,
             isWaiting,
             _textures.Version,
             gpuMaterial,
@@ -474,7 +485,6 @@ public sealed class GpuMaterials
             CollectionsMarshal.GetValueRefOrNullRef(_rows, instance) = RowEntry.None with
             {
                 Offset = material.Row,
-                Version = 0,
                 Material = material,
                 IsSent = true,
                 AskedSec = row.AskedSec,
@@ -704,15 +714,26 @@ public sealed class GpuMaterials
         return read.Ok ? read.Value.ToArray() : null;
     }
 
+    // What a row shows of its material beyond the reference, which the game thread can set while it is drawn. The
+    // params count their own changes. The properties are a copy, as the CLI also sets a member of the transmission in
+    // its place.
+    private readonly record struct MaterialValues(
+        MaterialParamDictionary? Params,
+        long ParamsVersion,
+        GpuMaterialProperties Properties,
+        bool? CastsShadows,
+        bool IsDoubleSided
+    );
+
     // A material's row: its byte offset in the pool, or none yet; its size, or 0 when it has no bytes of its own; the
-    // version of the material's params it holds, or -1 before it is packed; whether it waits for a texture, and the
+    // values of the material that it was packed from; whether it waits for a texture, and the
     // GpuTextures.Version it was packed at; its GpuMaterial; whether its bytes are on the
     // GPU; the texture params that it asks for; the time of the frame that last asked for it; and the material, the
     // default row of its shader and the GpuTextures.Replaced that it was packed from.
     private readonly record struct RowEntry(
         uint Offset,
         int Size,
-        long Version,
+        MaterialValues Values,
         bool IsWaiting,
         int TexturesVersion,
         GpuMaterial Material,
@@ -727,7 +748,7 @@ public sealed class GpuMaterials
         /// <summary>
         /// A row that is not packed yet.
         /// </summary>
-        public static RowEntry None => new(uint.MaxValue, 0, -1, false, 0, default, false, [], 0, null, null, 0);
+        public static RowEntry None => new(uint.MaxValue, 0, default, false, 0, default, false, [], 0, null, null, 0);
     }
 
     /// <summary>
