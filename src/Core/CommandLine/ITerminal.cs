@@ -5,25 +5,28 @@ namespace Magic.CommandLine;
 
 /// <summary>
 /// The terminal that Magic runs in, which outlasts the runs and the gems: the lines that come in, the results of the
-/// commands, and the progress of a command. Any thread.
+/// commands, and the progress of a command.
 /// </summary>
 /// <remarks>
-/// The host owns it, because one thread reads the input for the whole process. A gem that read it on a thread of its
-/// own would keep its code from unloading, and the next run would read beside it.
+/// Use it from any thread. The host owns it, because one thread reads the input for the whole process. A gem that read
+/// it on a thread of its own would keep its code from unloading, and the next run would read beside it.
 /// </remarks>
 public interface ITerminal
 {
     /// <summary>
-    /// The lines for the CLI: those that a person typed or that were piped in, and those that
-    /// <see cref="Enter"/> gave. When an owner holds the input (<see cref="App.Owner"/>), only <see cref="Enter"/>
-    /// gives lines.
+    /// The lines for the CLI: those that a person typed or that were piped in, and those that <see cref="Enter"/> gave.
     /// </summary>
+    /// <remarks>
+    /// When an owner holds the input (<see cref="App.Owner"/>), only <see cref="Enter"/> gives lines.
+    /// </remarks>
     ChannelReader<string> Lines { get; }
 
     /// <summary>
-    /// The lines of the input while an owner holds it, which are the owner's messages. It completes when the input
-    /// ends. With no owner, it stays empty.
+    /// The lines of the input while an owner holds it, which are the owner's messages.
     /// </summary>
+    /// <remarks>
+    /// It completes when the input ends. With no owner, it stays empty.
+    /// </remarks>
     ChannelReader<string> OwnerMessages { get; }
 
     /// <summary>

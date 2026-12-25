@@ -30,23 +30,23 @@ public interface IInput
     string Text { get; }
 
     /// <summary>
-    /// Whether a text field has the keyboard. While it is true, each control of a keyboard reads as up and at zero, so
-    /// what the user types does not also steer the game. <see cref="Text"/> does not change.
+    /// Whether a text field has the keyboard.
     /// </summary>
     /// <remarks>
-    /// A UI that has text fields sets it each frame. To read the keys itself, it sets it to false first.
-    /// A key that is down when this changes gets no press and no release for the change: it only reads as up, or as
-    /// down again.
+    /// While it is true, each control of a keyboard reads as up and at zero, so what the user types does not also steer
+    /// the game. <see cref="Text"/> does not change. A UI that has text fields sets it each frame. To read the keys
+    /// itself, it sets it to false first. A key that is down when this changes gets no press and no release for the
+    /// change: it only reads as up, or as down again.
     /// </remarks>
     bool IsKeyboardTaken { get; set; }
 
     /// <summary>
-    /// Whether every control of every device reads as up and at zero, for each reader, the UI too. Set it while the
-    /// game must not move, such as while an error report captures.
+    /// Whether every control of every device reads as up and at zero, for each reader, the UI too.
     /// </summary>
     /// <remarks>
-    /// <see cref="Text"/> does not change. A control that is down when this changes gets no press and no release for
-    /// the change: it only reads as up, or as down again.
+    /// Set it while the game must not move, such as while an error report captures. <see cref="Text"/> does not change.
+    /// A control that is down when this changes gets no press and no release for the change: it only reads as up, or as
+    /// down again.
     /// </remarks>
     bool IsBlocked { get; set; }
 

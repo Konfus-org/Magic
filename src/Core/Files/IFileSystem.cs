@@ -5,9 +5,11 @@ using Magic.Utils;
 namespace Magic.Files;
 
 /// <summary>
-/// The disk, as the one way the engine and its gems reach it. Work the disk can refuse returns a
-/// <see cref="Result"/> with the reason.
+/// The disk, as the one way the engine and its gems reach it.
 /// </summary>
+/// <remarks>
+/// Work the disk can refuse returns a <see cref="Result"/> with the reason.
+/// </remarks>
 public interface IFileSystem
 {
     [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "The one way to build a path.")]

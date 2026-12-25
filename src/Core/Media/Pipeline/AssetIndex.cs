@@ -74,43 +74,7 @@ internal sealed record AssetIndex
             bool isBuiltIn = string.Equals(directory.Folder, builtIn, StringComparison.OrdinalIgnoreCase);
             foreach (IndexedFile indexed in directory.Files)
             {
-                string path = indexed.Path;
-
-                // An id an earlier directory has already: at the same path, that directory's file overrides this one,
-                // and is the default when this one is. At another path, it is an error.
-                if (byId.TryGetValue(indexed.Id, out IndexedFile? other))
-                {
-                    if (!string.Equals(other.Path, path, StringComparison.OrdinalIgnoreCase))
-                    {
-                        Log.Error(
-                            $"{path} has the id {indexed.Id}, which {other.Path} has already; it is not an asset until "
-                                + "one of them has another."
-                        );
-                    }
-                    else if (isBuiltIn)
-                    {
-                        AddDefault(defaults, directory, other);
-                    }
-
-                    continue;
-                }
-
-                byId.Add(indexed.Id, indexed);
-                if (isBuiltIn)
-                    AddDefault(defaults, directory, indexed);
-
-                // The first directory to have a path wins it, and only that one's file is listed in its folder.
-                if (!byPath.TryAdd(path, indexed))
-                    continue;
-
-                string folder = GetFolder(path);
-                if (!byFolder.TryGetValue(folder, out List<string>? paths))
-                {
-                    paths = [];
-                    byFolder.Add(folder, paths);
-                }
-
-                paths.Add(path);
+                AddFile(directory, isBuiltIn, indexed);
             }
         }
 
@@ -126,6 +90,45 @@ internal sealed record AssetIndex
             ),
             Defaults = defaults.ToFrozenDictionary(StringComparer.Ordinal),
         };
+
+        void AddFile(AssetDirectory directory, bool isBuiltIn, IndexedFile indexed)
+        {
+            string path = indexed.Path;
+
+            // An id an earlier directory has already: at the same path, that directory's file overrides this one, and
+            // is the default when this one is. At another path, it is an error.
+            if (byId.TryGetValue(indexed.Id, out IndexedFile? other))
+            {
+                if (!string.Equals(other.Path, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    Log.Error(
+                        $"{path} has the id {indexed.Id}, which {other.Path} has already; it is not an asset until "
+                            + "one of them has another."
+                    );
+                }
+                else if (isBuiltIn)
+                    AddDefault(defaults, directory, other);
+
+                return;
+            }
+
+            byId.Add(indexed.Id, indexed);
+            if (isBuiltIn)
+                AddDefault(defaults, directory, indexed);
+
+            // The first directory to have a path wins it, and only that one's file is listed in its folder.
+            if (!byPath.TryAdd(path, indexed))
+                return;
+
+            string folder = GetFolder(path);
+            if (!byFolder.TryGetValue(folder, out List<string>? paths))
+            {
+                paths = [];
+                byFolder.Add(folder, paths);
+            }
+
+            paths.Add(path);
+        }
     }
 
     /// <summary>
@@ -172,8 +175,11 @@ internal sealed record AssetIndex
 
     /// <summary>
     /// The folder <paramref name="path"/> is in: <c>Magic/Materials</c> for <c>Magic/Materials/Default.mat</c>, empty
-    /// at the top. Each place that needs the folder of a path gets it here, so the folders match.
+    /// at the top.
     /// </summary>
+    /// <remarks>
+    /// Each place that needs the folder of a path gets it here, so the folders match.
+    /// </remarks>
     public static string GetFolder(string path)
     {
         int slash = path.LastIndexOf('/', StringComparison.Ordinal);
@@ -191,7 +197,7 @@ internal sealed record AssetIndex
     /// gem's folder in a project's folder. In an asset directory with no assets, the ids start at 1. It fails for a
     /// file that no asset directory of the run holds. This is the one rule that gives a new id.
     /// </remarks>
-    public Result<ulong> GetNextId(string file)
+    public Result<ulong> FindNextId(string file)
     {
         if (FindDirectory(file) is not { } directory)
             return Result.Failure($"{file} is in no folder that this run reads assets from.");
@@ -205,7 +211,9 @@ internal sealed record AssetIndex
                 .DefaultIfEmpty()
                 .Max() + 1;
         while (ById.ContainsKey(id))
+        {
             id++;
+        }
 
         return Result.Success(id);
     }
@@ -296,19 +304,21 @@ internal sealed record AssetIndex
     // found wins: in path order, Materials/Default.mat comes before Materials/Default/Default.mat.
     private static void AddDefault(Dictionary<string, IndexedFile> defaults, AssetDirectory directory, IndexedFile file)
     {
-        string name = WithoutExtension(file.Path[(directory.Root.Length + 1)..]);
+        string name = RemoveExtension(file.Path[(directory.Root.Length + 1)..]);
         string folder = $"{file.Type}s/Default";
         if (
             name.Equals(folder, StringComparison.OrdinalIgnoreCase)
             || name.Equals($"{folder}/Default", StringComparison.OrdinalIgnoreCase)
         )
+        {
             defaults.TryAdd(file.Type, file);
+        }
     }
 
     private static string ToSlashes(string path) => path.Replace('\\', '/');
 
     // Materials/Default for Materials/Default.mat.
-    private static string WithoutExtension(string path)
+    private static string RemoveExtension(string path)
     {
         int name = path.LastIndexOf('/', StringComparison.Ordinal) + 1;
         int dot = path.IndexOf('.', name, StringComparison.Ordinal);
@@ -324,11 +334,11 @@ internal sealed record AssetIndex
 /// Its id, the name of its type, and its path: its source's path, then <c>/</c>, its generator's tag when it has one,
 /// <c>/</c> and its name. Its file, settings and tags are its source's.
 /// </param>
-/// <param name="Make">Reads it from the cache, else makes it from its source and caches it.</param>
+/// <param name="Create">Reads it from the cache, else makes it from its source and caches it.</param>
 /// <param name="FindKnownVersion">
 /// Its version when it is known without a read of its source, else null.
 /// </param>
-internal sealed record GeneratedAsset(IndexedFile File, AssetImportRun Make, Func<ulong?> FindKnownVersion);
+internal sealed record GeneratedAsset(IndexedFile File, AssetImportRun Create, Func<ulong?> FindKnownVersion);
 
 /// <summary>
 /// A file with a sidecar under an asset directory.

@@ -77,8 +77,11 @@ public static class Metrics
 
     /// <summary>
     /// Writes <paramref name="value"/> in <paramref name="unit"/> as text: seconds as milliseconds and bytes as
-    /// megabytes. A count, whose unit is in braces, has no unit in the text.
+    /// megabytes.
     /// </summary>
+    /// <remarks>
+    /// A count, whose unit is in braces, has no unit in the text.
+    /// </remarks>
     internal static string Format(double value, string unit) =>
         unit switch
         {
@@ -88,7 +91,7 @@ public static class Metrics
             _ => string.Create(CultureInfo.InvariantCulture, $"{value:0.###} {unit}"),
         };
 
-    internal static string HookName(Hook hook) => _hookNames[(int)hook];
+    internal static string GetHookName(Hook hook) => _hookNames[(int)hook];
 
     internal enum Hook : byte
     {

@@ -52,9 +52,11 @@ internal sealed class MaterialSlotsJsonConverter : JsonConverter<MaterialSlots>
     public override MaterialSlots Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType != JsonTokenType.StartArray)
+        {
             throw new JsonException(
                 "Material slots are an array: a material's handle each, or its handle and overrides."
             );
+        }
 
         MaterialSlots slots = default;
         int slot = 0;
@@ -203,13 +205,7 @@ internal sealed class ScriptContainerJsonConverter : JsonConverter<ScriptContain
                 );
             }
 
-            // The values are every key but the two that the slot itself takes.
-            List<KeyValuePair<string, JsonElement>> held = [];
-            foreach (JsonProperty value in slot.EnumerateObject())
-            {
-                if (!value.NameEquals("id") && !value.NameEquals("started"))
-                    held.Add(KeyValuePair.Create(value.Name, value.Value));
-            }
+            List<KeyValuePair<string, JsonElement>> held = ReadValues(slot);
 
             // A save took the copy of this script after it started, so its keys are the state of that copy, which Keep
             // puts in the slot as a set of its own that the sweep frees once no slot holds it. The keys of a prefab are
@@ -250,5 +246,18 @@ internal sealed class ScriptContainerJsonConverter : JsonConverter<ScriptContain
         }
 
         writer.WriteEndArray();
+    }
+
+    // The values of a slot are every key but the two that the slot itself takes.
+    private static List<KeyValuePair<string, JsonElement>> ReadValues(JsonElement slot)
+    {
+        List<KeyValuePair<string, JsonElement>> values = [];
+        foreach (JsonProperty value in slot.EnumerateObject())
+        {
+            if (!value.NameEquals("id") && !value.NameEquals("started"))
+                values.Add(KeyValuePair.Create(value.Name, value.Value));
+        }
+
+        return values;
     }
 }

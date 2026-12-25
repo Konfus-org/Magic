@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.IO.Hashing;
 using System.Text;
 using System.Text.Json;
 using Magic.Files;
@@ -62,7 +61,7 @@ internal sealed class SourceVersions : Disposable
     /// </summary>
     public Lookup Find(string file, JsonElement settings, int importerVersion)
     {
-        ulong key = GetKey(settings, importerVersion);
+        ulong key = AssetIndex.ComputeVersion([], settings, importerVersion);
         Result<(long Length, long Ticks)> stamp = _files.ReadStamp(file);
         if (!stamp.Ok)
             return new Lookup(file, -1, 0, key, null);
@@ -110,15 +109,6 @@ internal sealed class SourceVersions : Disposable
             _ = Task.WhenAll(_saving, SaveAsync()).Wait(TimeSpan.FromSeconds(5));
     }
 
-    private static ulong GetKey(JsonElement settings, int importerVersion)
-    {
-        XxHash3 hash = new();
-        hash.Append(Encoding.UTF8.GetBytes(settings.GetRawText()));
-        hash.Append(BitConverter.GetBytes(importerVersion));
-
-        return hash.GetCurrentHashAsUInt64();
-    }
-
     private static ConcurrentDictionary<string, Entry> Load(BuildCache buildCache)
     {
         ConcurrentDictionary<string, Entry> entries = new(StringComparer.Ordinal);
@@ -164,7 +154,7 @@ internal sealed class SourceVersions : Disposable
         KeyValuePair<string, Entry>[] snapshot = _entries.Value.ToArray();
         // The dictionary's order changes with the threads that added to it: a sorted record is the same bytes for the
         // same entries, which lets the comparison below see that nothing changed.
-        Array.Sort(snapshot, (a, b) => string.CompareOrdinal(a.Key, b.Key));
+        Array.Sort(snapshot, (left, right) => string.CompareOrdinal(left.Key, right.Key));
         using MemoryStream stream = new();
         using (BinaryWriter writer = new(stream, Encoding.UTF8, leaveOpen: true))
         {
@@ -182,6 +172,7 @@ internal sealed class SourceVersions : Disposable
 
         // A record that is the same as the one on disk is not written again, so a run that changed nothing leaves it.
         byte[] bytes = stream.ToArray();
+
         return _buildCache.ReadRecord(RecordName) is { } saved && saved.AsSpan().SequenceEqual(bytes)
             ? Task.CompletedTask
             : _buildCache.WriteRecordAsync(RecordName, bytes);

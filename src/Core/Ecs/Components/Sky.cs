@@ -14,8 +14,11 @@ public record struct Sky : IComponent
 
     /// <summary>
     /// What the sky's light is multiplied by, from 0: the sky that is seen, the light it gives the surfaces and what
-    /// the haze scatters. 1 is the sky of the air itself. The sun and the moon keep their light.
+    /// the haze scatters.
     /// </summary>
+    /// <remarks>
+    /// 1 is the sky of the air itself. The sun and the moon keep their light.
+    /// </remarks>
     public float Brightness = 1;
 
     public Sky() { }

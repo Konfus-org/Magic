@@ -175,9 +175,11 @@ internal sealed record AssetLoads
     public AssetLoads AddMadeFrom(ulong id, ulong source) => Add(id, new AssetDependency(source, true));
 
     /// <summary>
-    /// These loads with asset <paramref name="id"/> holding a handle to each of <paramref name="handles"/>. One that
-    /// it is made from stays so.
+    /// These loads with asset <paramref name="id"/> holding a handle to each of <paramref name="handles"/>.
     /// </summary>
+    /// <remarks>
+    /// One that it is made from stays so.
+    /// </remarks>
     public AssetLoads AddHandles(ulong id, ImmutableArray<ulong> handles)
     {
         AssetLoads loads = this;
@@ -210,14 +212,8 @@ internal sealed record AssetLoads
 
         foreach ((ulong id, AssetEntry entry) in Entries)
         {
-            foreach (string folder in entry.Folders)
-            {
-                if (folders.Contains(folder))
-                {
-                    yield return id;
-                    break;
-                }
-            }
+            if (entry.Folders.Any(folders.Contains))
+                yield return id;
         }
     }
 
@@ -228,10 +224,9 @@ internal sealed record AssetLoads
         Stack<ulong> next = new(start);
         while (next.TryPop(out ulong id))
         {
-            foreach (ulong neighbour in neighbours(id))
+            foreach (ulong neighbour in neighbours(id).Where(found.Add))
             {
-                if (found.Add(neighbour))
-                    next.Push(neighbour);
+                next.Push(neighbour);
             }
         }
 

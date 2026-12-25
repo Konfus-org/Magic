@@ -68,18 +68,8 @@ internal sealed record AssetDirectory(string Folder, string Root)
         foreach (string path in touched)
         {
             // A path under another root is not in this directory.
-            if (FindFile(path) is not { } full)
-                continue;
-
-            if (files.FileExists(full + IndexedFile.Sidecar))
-            {
-                if (ReadOne(files, full + IndexedFile.Sidecar) is { } read)
-                    now.Add(read);
-            }
-            else if (files.DirectoryExists(full) && ReadUnder(files, full) is { Ok: true } read)
-            {
-                now.AddRange(read.Value);
-            }
+            if (FindFile(path) is { } full)
+                now.AddRange(ReadAt(files, full));
         }
 
         return this with
@@ -97,10 +87,13 @@ internal sealed record AssetDirectory(string Folder, string Root)
     /// <summary>
     /// The file or folder on disk at asset path <paramref name="path"/>, or null when the path is not under the root.
     /// </summary>
-    public string? FindFile(string path) =>
-        path.StartsWith(Root + "/", StringComparison.OrdinalIgnoreCase) ? $"{Folder}/{path[(Root.Length + 1)..]}"
-        : path.Equals(Root, StringComparison.OrdinalIgnoreCase) ? Folder
-        : null;
+    public string? FindFile(string path)
+    {
+        if (path.StartsWith(Root + "/", StringComparison.OrdinalIgnoreCase))
+            return $"{Folder}/{path[(Root.Length + 1)..]}";
+
+        return path.Equals(Root, StringComparison.OrdinalIgnoreCase) ? Folder : null;
+    }
 
     /// <summary>
     /// Whether <paramref name="file"/> is under <see cref="Folder"/>.
@@ -135,6 +128,16 @@ internal sealed record AssetDirectory(string Folder, string Root)
     private static ImmutableArray<IndexedFile> Sort(IEnumerable<IndexedFile> found) =>
         [.. found.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)];
 
+    // The assets at full on disk now: the file there when a sidecar makes it an asset, or those under the folder there.
+    private IndexedFile[] ReadAt(IFileSystem files, string full)
+    {
+        string sidecar = full + IndexedFile.Sidecar;
+        if (files.FileExists(sidecar))
+            return ReadOne(files, sidecar) is { } read ? [read] : [];
+
+        return files.DirectoryExists(full) && ReadUnder(files, full) is { Ok: true } under ? under.Value : [];
+    }
+
     // The assets that the sidecars under folder make, read in parallel, or why the folder could not be listed.
     private Result<IndexedFile[]> ReadUnder(IFileSystem files, string folder)
     {
@@ -156,6 +159,7 @@ internal sealed record AssetDirectory(string Folder, string Root)
         if (!files.FileExists(file))
         {
             Log.Warn($"{path}{IndexedFile.Sidecar} has no {path} beside it.");
+
             return null;
         }
 
@@ -163,6 +167,7 @@ internal sealed record AssetDirectory(string Folder, string Root)
         if (!read.Ok)
         {
             Log.Error($"{path}{IndexedFile.Sidecar} is not a sidecar, so {path} is not an asset: {read.Error}");
+
             return null;
         }
 

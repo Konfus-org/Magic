@@ -31,9 +31,11 @@ public record struct Vertex
     public Vector2 Uv;
 
     /// <summary>
-    /// The part of the sky that the rest of its mesh hides from the vertex, from 0 to 1: 0 sees all of it. An importer
-    /// leaves it 0, and Core bakes it on the GPU for a porous mesh.
+    /// The part of the sky that the rest of its mesh hides from the vertex, from 0 to 1: 0 sees all of it.
     /// </summary>
+    /// <remarks>
+    /// An importer leaves it 0, and Core bakes it on the GPU for a porous mesh.
+    /// </remarks>
     public float Occlusion;
 }
 
@@ -57,10 +59,12 @@ public sealed class Mesh
     /// <summary>
     /// The step along an axis of the grid that the renderer packs the positions of a mesh on, for a mesh that reaches
     /// <paramref name="halfExtent"/> metres from the middle of its box and whose farthest coordinate is
-    /// <paramref name="reach"/> metres from its origin. The step is a power of two, and a mesh with a smaller half
-    /// extent and a smaller reach never has a coarser step. So a vertex on the grid of this step is drawn at the same
-    /// place by each such mesh that holds it.
+    /// <paramref name="reach"/> metres from its origin.
     /// </summary>
+    /// <remarks>
+    /// The step is a power of two, and a mesh with a smaller half extent and a smaller reach never has a coarser step.
+    /// So a vertex on the grid of this step is drawn at the same place by each such mesh that holds it.
+    /// </remarks>
     public static float GetPositionStep(float halfExtent, float reach) => PositionGrid.GetStep(halfExtent, reach);
 }
 

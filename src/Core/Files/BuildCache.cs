@@ -124,10 +124,15 @@ public sealed class BuildCache
     /// <remarks>
     /// A record is one file that a part keeps for itself, beside the entries and swept with them.
     /// </remarks>
-    internal byte[]? ReadRecord(string name) =>
-        _project is null && _app.Project is null ? null
-        : _files.ReadBytes(IFileSystem.Combine(UserCacheFolder, name)) is { Ok: true, Value: { } bytes } ? bytes
-        : null;
+    internal byte[]? ReadRecord(string name)
+    {
+        if (_project is null && _app.Project is null)
+            return null;
+
+        Result<byte[]> read = _files.ReadBytes(IFileSystem.Combine(UserCacheFolder, name));
+
+        return read.Ok ? read.Value : null;
+    }
 
     /// <summary>
     /// Keeps <paramref name="bytes"/> as the record <paramref name="name"/>, in place of what was there.
@@ -179,6 +184,7 @@ public sealed class BuildCache
         if (!entries.Ok)
         {
             Log.Warn($"{_caches} could not be swept: {entries.Error}");
+
             return;
         }
 
@@ -196,12 +202,10 @@ public sealed class BuildCache
 
         foreach (string project in projects)
         {
-            if (_files.EnumerateDirectories(project) is { Ok: true, Value: { } types })
+            Result<string[]> types = _files.EnumerateDirectories(project);
+            foreach (string type in types.Ok ? types.Value : [])
             {
-                foreach (string type in types)
-                {
-                    _ = _files.Delete(type);
-                }
+                _ = _files.Delete(type);
             }
 
             _ = _files.Delete(project);

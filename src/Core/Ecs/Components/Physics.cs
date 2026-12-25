@@ -8,8 +8,11 @@ namespace Magic.Ecs.Components;
 public enum Motion : byte
 {
     /// <summary>
-    /// Never, of itself: ground and walls. Moving its transform moves it, at no cost while it stays.
+    /// A body that never moves of itself, such as the ground or a wall.
     /// </summary>
+    /// <remarks>
+    /// Moving its transform moves it, at no cost while it stays.
+    /// </remarks>
     Static,
 
     /// <summary>

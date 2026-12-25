@@ -513,7 +513,7 @@ public sealed class AssetsTests
             Assets = new Assets(files, new BuildCache(files, _app), Events, _app);
             Track(Assets);
             Track(
-                Assets.AddTypes(
+                Assets.RegisterTypes(
                     "Tests",
                     [
                         static assets => assets.CreateType<Note>(),

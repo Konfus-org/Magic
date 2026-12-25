@@ -35,13 +35,12 @@ public interface IAssetGenerator<T, TMade> : IAssetGenerator, ICache<TMade>
     where TMade : IAsset<TMade>
 {
     /// <summary>
-    /// The tag in the <c>.meta</c> of the assets that it makes assets from, such as <c>"tags": ["terrain"]</c>. Empty
-    /// when it makes one asset from each asset of the type.
+    /// The tag in the <c>.meta</c> of the assets that it makes assets from, such as <c>"tags": ["terrain"]</c>.
     /// </summary>
     /// <remarks>
-    /// The one asset of a generator with no tag is named for its type
-    /// (<see cref="Assets.GetGenerated{T, TMade}(AssetHandle{T})"/>). <see cref="Assets"/> has the generator make it as
-    /// its source is imported, so that a bake caches it.
+    /// It is empty when it makes one asset from each asset of the type. The one asset of a generator with no tag is
+    /// named for its type (<see cref="Assets.GetGenerated{T, TMade}(AssetHandle{T})"/>). <see cref="Assets"/> has the
+    /// generator make it as its source is imported, so that a bake caches it.
     /// </remarks>
     string Tag { get; }
 

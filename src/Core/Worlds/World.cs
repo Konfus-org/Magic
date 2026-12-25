@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -97,14 +98,19 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     public bool IsLoading { get; private set; }
 
     /// <summary>
-    /// The start of the run's world: the world that the last run saved, or the entry point. It ends when the first
-    /// domain is open, so a CLI can hold the typed lines until then.
+    /// The start of the run's world: the world that the last run saved, or the entry point.
     /// </summary>
+    /// <remarks>
+    /// It ends when the first domain is open, so a CLI can hold the typed lines until then.
+    /// </remarks>
     public Task Started { get; private set; } = Task.CompletedTask;
 
     /// <summary>
-    /// What the load that runs loads and does now, as a debug UI shows it; null while none runs. Any thread.
+    /// What the load that runs loads and does now, as a debug UI shows it; null while none runs.
     /// </summary>
+    /// <remarks>
+    /// Any thread can read it.
+    /// </remarks>
     public LoadingText? Loading => _loading;
 
     /// <summary>
@@ -151,30 +157,39 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     } = 120;
 
     /// <summary>
-    /// The domains open, in the order they came. It is empty while the loading screen shows.
+    /// The domains open, in the order they came.
     /// </summary>
+    /// <remarks>
+    /// It is empty while the loading screen shows.
+    /// </remarks>
     public ImmutableArray<AssetHandle<Domain>> Domains { get; private set; } = [];
 
-    /// <summary>
-    /// Whether the time of the world stands still in the next frame: while the world is hidden, and while it is paused
-    /// and no loading screen shows.
-    /// </summary>
     // The parts of the gems that hook into a save of the world, and into the loading of a domain. The gems of the run
     // give them one time, when all are made. Game thread.
     internal ImmutableArray<IHookIntoWorldSave> SaveHooks { get; set; } = [];
 
     internal ImmutableArray<IHookIntoDomainLoading> LoadingHooks { get; set; } = [];
 
+    /// <summary>
+    /// Whether the time of the world stands still in the next frame: while the world is hidden, and while it is paused
+    /// and no loading screen shows.
+    /// </summary>
     internal bool IsTimeStill => IsHidden || (IsPaused && !IsLoadingScreen);
 
     /// <summary>
-    /// How fast the time of the world runs in the next frame. While the loading screen shows, no domain is open, and
-    /// time runs as it is, however the world that it replaces was set.
+    /// How fast the time of the world runs in the next frame.
     /// </summary>
+    /// <remarks>
+    /// While the loading screen shows, no domain is open, and time runs as it is, however the world that it replaces
+    /// was set.
+    /// </remarks>
     internal float FrameTimeScale =>
-        IsTimeStill ? 0
-        : IsLoadingScreen ? 1
-        : TimeScale;
+        (IsTimeStill, IsLoadingScreen) switch
+        {
+            (true, _) => 0,
+            (_, true) => 1,
+            _ => TimeScale,
+        };
 
     // Whether a load hides what the world holds from the viewer, from when the gems hid it until they start to show
     // it. It is false outside a load. Any thread.
@@ -441,10 +456,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     /// <summary>
     /// The part that placed each entity of the open domains, as the files of its domain hold it and where they place
-    /// it, by the <see cref="Owner"/> of the entity. Call it on the game thread.
+    /// it, by the <see cref="Owner"/> of the entity.
     /// </summary>
     /// <remarks>
-    /// The entity itself can have moved or changed since its domain opened.
+    /// Call it on the game thread. The entity itself can have moved or changed since its domain opened.
     /// </remarks>
     public Dictionary<Owner, PlacedPart> GetPlaced() =>
         _read.Values.SelectMany(GetPlaced).ToDictionary(static placed => placed.Owner, static placed => placed.Part);
@@ -459,9 +474,11 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     internal Task<Result<byte[]>> StartSaveAsync()
     {
         if (IsLoading || Domains.IsEmpty)
+        {
             return Task.FromResult<Result<byte[]>>(
                 Result.Failure(IsLoading ? "the world is loading." : "no domain is open.")
             );
+        }
 
         if (_serializer is not { } serializer)
             return Task.FromResult<Result<byte[]>>(Result.Failure(NoSaveSerializer));
@@ -477,16 +494,13 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         ImmutableArray<IReadOnlyDictionary<string, IComponent>>.Builder made = ImmutableArray.CreateBuilder<
             IReadOnlyDictionary<string, IComponent>
         >();
-        foreach (EcsChunk chunk in Query())
+        foreach (Entity entity in ListEntities())
         {
-            foreach (Entity entity in chunk.Entities)
-            {
-                IReadOnlyDictionary<string, IComponent> components = ToByType(GetComponents(entity));
-                if (Has<Owner>(entity))
-                    placed[GetKey(Get<Owner>(entity))] = components;
-                else
-                    made.Add(components);
-            }
+            IReadOnlyDictionary<string, IComponent> components = ToByType(GetComponents(entity));
+            if (Has<Owner>(entity))
+                placed[GetKey(Get<Owner>(entity))] = components;
+            else
+                made.Add(components);
         }
 
         ImmutableArray<IReadOnlyDictionary<string, IComponent>> unowned = made.ToImmutable();
@@ -518,19 +532,15 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     internal void Pump()
     {
         // Open again what places a prefab or domain whose file changed. The load of each waits for the new asset.
-        ReadOnlySpan<AssetChanged> changedAssets = _events.GetTaken<AssetChanged>();
-        if (!changedAssets.IsEmpty)
+        HashSet<ulong>? changed = null;
+        foreach (AssetChanged asset in _events.GetTaken<AssetChanged>())
         {
-            HashSet<ulong> changed = [];
-            foreach (AssetChanged asset in changedAssets)
-            {
-                if (asset.Type == typeof(Prefab) || asset.Type == typeof(Domain))
-                    changed.Add(asset.Id);
-            }
-
-            if (changed.Count > 0)
-                ReopenAsync(changed, _app.Lifetime).FireAndForget();
+            if (asset.Type == typeof(Prefab) || asset.Type == typeof(Domain))
+                (changed ??= []).Add(asset.Id);
         }
+
+        if (changed is not null)
+            ReopenAsync(changed, _app.Lifetime).FireAndForget();
 
         if (_ecs is { } ecs)
             MaterialSet.SweepIfDue(ecs);
@@ -556,10 +566,11 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     }
 
     /// <summary>
-    /// Frees the script values that no entity holds. Any thread.
+    /// Frees the script values that no entity holds.
     /// </summary>
     /// <remarks>
-    /// It waits for a load or a save that runs, because no entity holds yet what a load brings.
+    /// Call it from any thread. It waits for a load or a save that runs, because no entity holds yet what a load
+    /// brings.
     /// </remarks>
     internal async Task FlushAsync(CancellationToken cancel)
     {
@@ -621,16 +632,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         foreach (PrefabPart part in parts)
         {
             // The part's transform under its parent's, or its parent's place when the part has none.
-            Transform at = parent;
-            foreach (IComponent component in part.Components)
-            {
-                if (component is Transform local)
-                {
-                    at = local.Under(parent);
-                    break;
-                }
-            }
-
+            Transform? own = part.Components.OfType<Transform>().Cast<Transform?>().FirstOrDefault();
+            Transform at = own is { } local ? local.Under(parent) : parent;
             placed.Add(new PlacedPart(part, at));
             AddPlaced(part.Children, at, placed);
         }
@@ -736,6 +739,18 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         });
     }
 
+    // A copy of the list of every entity, in the order of the chunks.
+    private List<Entity> ListEntities()
+    {
+        List<Entity> entities = [];
+        foreach (EcsChunk chunk in Query())
+        {
+            entities.AddRange(chunk.Entities);
+        }
+
+        return entities;
+    }
+
     private ImmutableArray<Entity> CreateEntities(ImmutableArray<ImmutableArray<IComponent>> entities)
     {
         Entity[] created = new Entity[entities.Length];
@@ -753,16 +768,21 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         HashSet<ScriptValues> held = [];
         foreach (EcsChunk<ScriptContainer> chunk in Query<ScriptContainer>())
         {
-            for (int i = 0; i < chunk.Entities.Length; i++)
+            foreach (ref readonly ScriptContainer scripts in chunk.First)
             {
-                foreach (ScriptSlot slot in chunk.First[i])
-                {
-                    held.Add(slot.Values);
-                }
+                AddValues(in scripts, held);
             }
         }
 
         ScriptValues.FreeUnheld(held);
+
+        static void AddValues(in ScriptContainer scripts, HashSet<ScriptValues> held)
+        {
+            foreach (ScriptSlot slot in scripts)
+            {
+                held.Add(slot.Values);
+            }
+        }
     }
 
     private void RunSaveHooks()
@@ -814,16 +834,13 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             await _threads.Enter(EngineThread.Game);
             List<Entity> leaving = [];
             List<Entity> staying = [];
-            foreach (EcsChunk chunk in Query())
+            foreach (Entity entity in ListEntities())
             {
-                foreach (Entity entity in chunk.Entities)
-                {
-                    bool isGlobal = Has<Tags>(entity) && Get<Tags>(entity).Has(Tag.Global);
-                    if (isClearingGlobals || !isGlobal)
-                        leaving.Add(entity);
-                    else
-                        staying.Add(entity);
-                }
+                bool isGlobal = Has<Tags>(entity) && Get<Tags>(entity).Has(Tag.Global);
+                if (isClearingGlobals || !isGlobal)
+                    leaving.Add(entity);
+                else
+                    staying.Add(entity);
             }
 
             Ecs.DestroyMany(CollectionsMarshal.AsSpan(leaving));
@@ -954,7 +971,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
         {
             Log.Warn(
-                $"The gems did not settle in {SettleLimitSec} s and {SettleLimitFrames} frames, so the world shows as it is."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The gems did not settle in {SettleLimitSec} s and {SettleLimitFrames} frames, so the world shows as it is."
+                )
             );
         }
     }
@@ -1049,14 +1069,12 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Dictionary<string, IReadOnlyDictionary<string, IComponent>> now = [];
         foreach (EcsChunk<Owner> chunk in Query<Owner>())
         {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                if (chunk.First[i].Domain != domain)
-                    continue;
+            AddOwned(chunk, domain, leaving);
+        }
 
-                leaving.Add(chunk.Entities[i]);
-                now[GetKey(chunk.First[i])] = ToByType(GetComponents(chunk.Entities[i]));
-            }
+        foreach (Entity entity in leaving)
+        {
+            now[GetKey(Get<Owner>(entity))] = ToByType(GetComponents(entity));
         }
 
         ImmutableArray<ImmutableArray<IComponent>> kept = WorldChanges.Between(wasPlaced, now).ApplyTo(filePlaced);
@@ -1064,6 +1082,15 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         ImmutableArray<Entity> made = CreateEntities(kept);
         _read[domain] = read.Value;
         Log.Info($"Opened {GetName(domain)} again: {made.Length} entities, with what changed in them kept.");
+
+        static void AddOwned(EcsChunk<Owner> chunk, AssetHandle<Domain> domain, List<Entity> owned)
+        {
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                if (chunk.First[i].Domain == domain)
+                    owned.Add(chunk.Entities[i]);
+            }
+        }
     }
 
     // The entities of the loading screen of the project, or else of the engine.

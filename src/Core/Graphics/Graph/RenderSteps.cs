@@ -77,7 +77,7 @@ internal sealed class RenderSteps(RenderState state)
             Metrics.HookDurations.Record(
                 (double)step.Ticks / Stopwatch.Frequency,
                 new KeyValuePair<string, object?>(Metrics.GemNameTag, step.Gem),
-                new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.HookName(Metrics.Hook.Render))
+                new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.GetHookName(Metrics.Hook.Render))
             );
             step.Ticks = 0;
         }

@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Magic.Media;
+using Magic.Utils;
 
 namespace Magic.Ecs.Components;
 
@@ -40,18 +41,9 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
 
     public override readonly bool Equals(object? obj) => obj is ScriptContainer other && Equals(other);
 
-    public override readonly int GetHashCode()
-    {
-        HashCode hash = default;
-        foreach (ScriptSlot slot in this)
-        {
-            hash.Add(slot);
-        }
+    public override readonly int GetHashCode() => SpanHash.Compute<ScriptSlot>(this);
 
-        return hash.ToHashCode();
-    }
-
-    public readonly bool Has(AssetHandle<Script> script) => script != AssetHandle<Script>.None && Slot(script) >= 0;
+    public readonly bool Has(AssetHandle<Script> script) => script != AssetHandle<Script>.None && FindSlot(script) >= 0;
 
     /// <summary>
     /// Adds <paramref name="script"/>, with <paramref name="values"/> for the gem of its language to set on it; false
@@ -62,7 +54,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
         Span<ScriptSlot> held = this;
 
         // A free slot holds no script.
-        int free = Slot(AssetHandle<Script>.None);
+        int free = FindSlot(AssetHandle<Script>.None);
         if (script == AssetHandle<Script>.None || Has(script) || free < 0)
             return false;
 
@@ -83,7 +75,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     public bool Keep(AssetHandle<Script> script, ReadOnlySpan<KeyValuePair<string, JsonElement>> state)
     {
         Span<ScriptSlot> held = this;
-        int slot = Slot(script);
+        int slot = FindSlot(script);
         if (script == AssetHandle<Script>.None || slot < 0)
             return false;
 
@@ -98,7 +90,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     public bool Remove(AssetHandle<Script> script)
     {
         Span<ScriptSlot> held = this;
-        int slot = Slot(script);
+        int slot = FindSlot(script);
         if (script == AssetHandle<Script>.None || slot < 0)
             return false;
 
@@ -108,7 +100,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     }
 
     // The slot that holds the script, or -1 when none does.
-    private readonly int Slot(AssetHandle<Script> script)
+    private readonly int FindSlot(AssetHandle<Script> script)
     {
         ReadOnlySpan<ScriptSlot> held = this;
         for (int slot = 0; slot < held.Length; slot++)

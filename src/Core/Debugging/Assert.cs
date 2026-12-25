@@ -19,11 +19,10 @@ public static class Assert
     private static int _crashing;
 
     /// <summary>
-    /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is false, a state that cannot be. Active in
-    /// each build.
+    /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is false, a state that cannot be.
     /// </summary>
     /// <remarks>
-    /// The message is the condition's source, then <paramref name="message"/>.
+    /// It is active in each build. The message is the condition's source, then <paramref name="message"/>.
     /// </remarks>
     public static void True(
         [DoesNotReturnIf(false)] bool condition,
@@ -55,13 +54,13 @@ public static class Assert
     }
 
     /// <summary>
-    /// Logs <paramref name="message"/> as <see cref="Log.Critical"/>, writes a crash file and ends the process. No gem
-    /// is disposed.
+    /// Logs <paramref name="message"/> as <see cref="Log.Critical"/>, writes a crash file and ends the process.
     /// </summary>
     /// <remarks>
-    /// The crash file is &lt;time&gt;.crash in <see cref="Folders.Crashes"/>, with the message, the calling stack and
-    /// the id of the process, which finds the log of the run when a gem writes one. The terminal shows its path. If the
-    /// file cannot be written, the same text goes to standard error. An attached debugger breaks first.
+    /// No gem is disposed. The crash file is &lt;time&gt;.crash in <see cref="Folders.Crashes"/>, with the message, the
+    /// calling stack and the id of the process, which finds the log of the run when a gem writes one. The terminal
+    /// shows its path. If the file cannot be written, the same text goes to standard error. An attached debugger breaks
+    /// first.
     /// </remarks>
     [DoesNotReturn]
     [SuppressMessage(
@@ -99,7 +98,7 @@ public static class Assert
         text.Append("\nProcess: ").Append(Environment.ProcessId).Append('\n');
 
         // Log.Critical has already written the message to the terminal.
-        string path = Path.Join(
+        string path = IFileSystem.Combine(
             Folders.Crashes,
             DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"
         );

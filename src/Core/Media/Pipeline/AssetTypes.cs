@@ -37,9 +37,12 @@ internal sealed record AssetType(Type Type, AssetImportRun Import, AssetExportRu
 internal sealed record AssetPart(Type Type, ImmutableArray<string> Extensions, object Part, bool Writes)
 {
     /// <summary>
-    /// Whether it reads, or writes, a file of <paramref name="type"/> at <paramref name="path"/>. The extension is
-    /// matched without case against the end of the path, so <c>.png</c> also matches <c>.normal.png</c>.
+    /// Whether it reads, or writes, a file of <paramref name="type"/> at <paramref name="path"/>.
     /// </summary>
+    /// <remarks>
+    /// The extension is matched without case against the end of the path, so <c>.png</c> also matches
+    /// <c>.normal.png</c>.
+    /// </remarks>
     public bool Takes(Type type, string path, bool writes) =>
         Type == type
         && Writes == writes
@@ -109,7 +112,7 @@ internal sealed record AssetTypes
     /// Why no part reads, or writes, <paramref name="file"/> as a <paramref name="type"/>: it does not end in an
     /// extension that a part of the type takes, or the type has no part.
     /// </summary>
-    public string WhyNoPart(Type type, string file, bool writes)
+    public string DescribeMissingPart(Type type, string file, bool writes)
     {
         string[] extensions =
         [

@@ -29,9 +29,12 @@ namespace Magic.Ecs.Components;
 public struct MaterialOverrides : IEquatable<MaterialOverrides>
 {
     /// <summary>
-    /// The most params that one sets: a tint and a texture. Each slot of each renderer carries the places for them,
-    /// so the limit is small. A material holds each param past the limit.
+    /// The most params that one sets: a tint and a texture.
     /// </summary>
+    /// <remarks>
+    /// Each slot of each renderer carries the places for them, so the limit is small. A material holds each param past
+    /// the limit.
+    /// </remarks>
     public const int Capacity = 2;
 
     private MaterialOverrideSlots _set;

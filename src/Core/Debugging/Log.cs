@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -32,8 +33,11 @@ public static class Log
     private static int _warningCount;
 
     /// <summary>
-    /// The lowest level that the log writes. A lower line is dropped, but a warning or an error is still counted.
+    /// The lowest level that the log writes.
     /// </summary>
+    /// <remarks>
+    /// A lower line is dropped, but a warning or an error is still counted.
+    /// </remarks>
     public static Level MinLevel { get; internal set; } = Level.Info;
 
     /// <summary>
@@ -111,8 +115,11 @@ public static class Log
     }
 
     /// <summary>
-    /// Something failed that the run cannot recover from. The caller decides what happens next.
+    /// Something failed that the run cannot recover from.
     /// </summary>
+    /// <remarks>
+    /// The caller decides what happens next.
+    /// </remarks>
     public static void Critical(
         string message,
         [CallerMemberName] string member = "",
@@ -145,7 +152,7 @@ public static class Log
         {
             foreach (Entry line in _kept ?? Enumerable.Empty<Entry>())
             {
-                if (TryWrite(sink, line) is { } failed)
+                if (WriteTo(sink, line) is { } failed)
                 {
                     Error($"The log sink {sink.GetType().FullName} threw and was not added: {failed}");
 
@@ -222,7 +229,7 @@ public static class Log
             for (int i = _sinks.Count - 1; i >= 0; i--)
             {
                 ILogSink sink = _sinks[i];
-                if (TryWrite(sink, logged) is { } failed)
+                if (WriteTo(sink, logged) is { } failed)
                 {
                     _sinks.RemoveAt(i);
                     Error($"The log sink {sink.GetType().FullName} threw and was removed: {failed}");
@@ -238,7 +245,7 @@ public static class Log
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a sink throws, it is logged and the sink is dropped; the log goes on."
     )]
-    private static Exception? TryWrite(ILogSink sink, in Entry line)
+    private static Exception? WriteTo(ILogSink sink, in Entry line)
     {
         try
         {
@@ -280,7 +287,9 @@ public static class Log
     )
     {
         public override string ToString() =>
-            $"[{Timestamp:HH:mm:ss.fff}] [{Level}] [thread {ThreadId}] {Message} "
-            + $"({Path.GetFileName(CallerFile)}:{CallerFileLineNumber} in {CallerMemberName})";
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"[{Timestamp:HH:mm:ss.fff}] [{Level}] [thread {ThreadId}] {Message} ({Path.GetFileName(CallerFile)}:{CallerFileLineNumber} in {CallerMemberName})"
+            );
     }
 }

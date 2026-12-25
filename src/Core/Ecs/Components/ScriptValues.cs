@@ -102,9 +102,12 @@ public readonly struct ScriptValues : IEquatable<ScriptValues>
     }
 
     /// <summary>
-    /// Frees each set that a save made and that <paramref name="held"/> does not hold, so the state of a copy that
-    /// went goes with it. Call it on the game thread, with the sets of every slot of the world.
+    /// Frees each set that a save made and that <paramref name="held"/> does not hold, so the state of a copy that went
+    /// goes with it.
     /// </summary>
+    /// <remarks>
+    /// Call it on the game thread, with the sets of every slot of the world.
+    /// </remarks>
     internal static void FreeUnheld(IReadOnlySet<ScriptValues> held)
     {
         foreach (int id in _ofSaves.Keys)

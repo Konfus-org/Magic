@@ -305,31 +305,31 @@ public sealed class AssetIndexTests
     }
 
     [Fact]
-    public void GetNextIdGivesTheIdAfterTheHighestOfTheDirectory()
+    public void FindNextIdGivesTheIdAfterTheHighestOfTheDirectory()
     {
         AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4), ("Project/Second.note", 9));
 
-        Result<ulong> next = index.GetNextId("Project/Third.note");
+        Result<ulong> next = index.FindNextId("Project/Third.note");
 
         Assert.Equal(10UL, next.Value);
     }
 
     [Fact]
-    public void GetNextIdSkipsAnIdThatAFileOfAnotherDirectoryHas()
+    public void FindNextIdSkipsAnIdThatAFileOfAnotherDirectoryHas()
     {
         AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4), ("Other/Second.note", 5));
 
-        Result<ulong> next = index.GetNextId("Project/Third.note");
+        Result<ulong> next = index.FindNextId("Project/Third.note");
 
         Assert.Equal(6UL, next.Value);
     }
 
     [Fact]
-    public void GetNextIdFailsForAFileThatNoDirectoryHolds()
+    public void FindNextIdFailsForAFileThatNoDirectoryHolds()
     {
         AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4));
 
-        Result<ulong> next = index.GetNextId("Elsewhere/Third.note");
+        Result<ulong> next = index.FindNextId("Elsewhere/Third.note");
 
         Assert.False(next.Ok);
     }

@@ -5,11 +5,11 @@ using System.Diagnostics.CodeAnalysis;
 namespace Magic.CommandLine;
 
 /// <summary>
-/// The CLI commands that Core and the gems add, for the gem that runs a CLI. Any thread.
+/// The CLI commands that Core and the gems add, for the gem that runs a CLI.
 /// </summary>
 /// <remarks>
-/// A <see cref="CliQuery"/> goes under <c>query</c>, and each other command at the top. A run with no Cli gem
-/// keeps them and runs none.
+/// Use it from any thread. A <see cref="CliQuery"/> goes under <c>query</c>, and each other command at the top. A run
+/// with no Cli gem keeps them and runs none.
 /// </remarks>
 public sealed class CliCommands
 {

@@ -49,10 +49,10 @@ public sealed record MeshParts(
         int triangleCount = indices.Length / 3;
         for (int triangle = 0; triangle < triangleCount; triangle++)
         {
-            int a = FindRoot(parents, positionIds[indices[triangle * 3]]);
-            int b = FindRoot(parents, positionIds[indices[(triangle * 3) + 1]]);
-            parents[b] = a;
-            parents[FindRoot(parents, positionIds[indices[(triangle * 3) + 2]])] = a;
+            int root = FindRoot(parents, positionIds[indices[triangle * 3]]);
+            int joined = FindRoot(parents, positionIds[indices[(triangle * 3) + 1]]);
+            parents[joined] = root;
+            parents[FindRoot(parents, positionIds[indices[(triangle * 3) + 2]])] = root;
         }
 
         int[] partOfRoot = new int[positionCount];

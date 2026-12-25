@@ -53,9 +53,11 @@ public sealed class Threads
     public ThreadEntry Enter(EngineThread thread) => new(this, thread);
 
     /// <summary>
-    /// What to await to go on on <paramref name="thread"/> the next time that it pumps, also when already on it. The
-    /// game thread pumps one time each frame, so a flow that awaits it again and again takes one frame each time.
+    /// What to await to go on on <paramref name="thread"/> the next time that it pumps, also when already on it.
     /// </summary>
+    /// <remarks>
+    /// The game thread pumps one time each frame, so a flow that awaits it again and again takes one frame each time.
+    /// </remarks>
     public ThreadEntry EnterNext(EngineThread thread) => new(this, thread, IsNext: true);
 
     // Runs the work on the thread when it next pumps.

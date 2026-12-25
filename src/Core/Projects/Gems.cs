@@ -88,6 +88,7 @@ internal sealed class Gems : Disposable
             if (FindClash(services, registered) is { } clash)
             {
                 Log.Error(clash);
+
                 continue;
             }
 
@@ -96,7 +97,7 @@ internal sealed class Gems : Disposable
             if (registered.Resources is not null)
                 assets.AddDirectory(registered.Resources, gem.Name);
 
-            Track(assets.AddTypes(gem.Name, gem.Given.AssetTypes));
+            Track(assets.RegisterTypes(gem.Name, gem.Given.AssetTypes));
 
             gem.Components = ComponentDefinitions.Register(gem.Name, gem.Given.Components);
             gems.Add(gem);
@@ -107,14 +108,14 @@ internal sealed class Gems : Disposable
 
         // A constructor may load an asset of a type that a part made after it reads.
         Subscription importersWait = assets.ExpectImporters();
-        Make(core);
+        CreateParts(core);
         foreach (LoadedGem gem in gems)
         {
-            Make(gem);
+            CreateParts(gem);
         }
 
         if (taken.Any(static part => part is IGraphicsApi))
-            Make(coreRendering);
+            CreateParts(coreRendering);
 
         importersWait.Dispose();
 
@@ -142,7 +143,7 @@ internal sealed class Gems : Disposable
         {
             foreach (ProvidedPart part in gem.Given.Parts)
             {
-                services.Add(part.Type, gem.Name, parts => MakePart(gem, part, parts));
+                services.Add(part.Type, gem.Name, parts => CreatePart(gem, part, parts));
             }
 
             foreach (StoredSettings stored in gem.Given.StoredSettings)
@@ -163,7 +164,7 @@ internal sealed class Gems : Disposable
 
         // Makes a part when it is first asked for, and gives Core what the part is. A part that cannot be made fails
         // its gem, and the part that asked for it.
-        object MakePart(LoadedGem gem, ProvidedPart part, Services parts)
+        object CreatePart(LoadedGem gem, ProvidedPart part, Services parts)
         {
             if (gem.HasFailed)
                 throw new InvalidOperationException($"it needs {gem.Name}, which was not made.");
@@ -171,7 +172,7 @@ internal sealed class Gems : Disposable
             object made;
             try
             {
-                made = part.Make(parts);
+                made = part.Create(parts);
             }
             catch (Exception ex)
             {
@@ -237,7 +238,7 @@ internal sealed class Gems : Disposable
         }
 
         // Makes each part of gem that no other part asked for yet, and sets up what the gem runs each frame.
-        void Make(LoadedGem gem)
+        void CreateParts(LoadedGem gem)
         {
             GemDescription given = gem.Given;
             try
@@ -258,7 +259,7 @@ internal sealed class Gems : Disposable
                 }
 
                 gem.Hooks = given
-                    .Hooks.GroupBy(static hook => hook.Kind, hook => hook.Make(services))
+                    .Hooks.GroupBy(static hook => hook.Kind, hook => hook.Create(services))
                     .ToDictionary(static kind => kind.Key, static kind => kind.ToImmutableArray());
                 gem.Steps = [.. given.Steps.Select(step => step(services))];
                 foreach (Func<Services, DebugView> view in given.DebugViews)
@@ -342,9 +343,7 @@ internal sealed class Gems : Disposable
         return null;
     }
 
-    /// <summary>
-    /// <c>query gems</c>, which prints each gem that the run started.
-    /// </summary>
+    // query gems, which prints each gem that the run started.
     private CliQuery CreateGemsQuery() =>
         new(
             "gems",
@@ -395,7 +394,7 @@ internal sealed class Gems : Disposable
             Metrics.HookDurations.RecordSince(
                 start,
                 new KeyValuePair<string, object?>(Metrics.GemNameTag, gem.Name),
-                new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.HookName(hook))
+                new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.GetHookName(hook))
             );
         }
     }

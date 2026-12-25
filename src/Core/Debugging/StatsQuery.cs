@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Magic.CommandLine;
@@ -17,16 +18,21 @@ internal static class StatsQuery
     // How long one print measures for, so rates have something to be rates of.
     private static readonly TimeSpan _sampleTime = TimeSpan.FromSeconds(1);
 
-    public static async Task<JsonObject?> DescribeAsync(string category, double? every)
+    public static async Task<JsonObject?> DescribeAsync(string category, double? everySec)
     {
-        if (every < 0)
+        if (everySec < 0)
         {
-            Log.Error($"--every takes a number of seconds, 0 to stop, not {every}.");
+            Log.Error(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"--every takes a number of seconds, 0 to stop, not {everySec}."
+                )
+            );
 
             return null;
         }
 
-        if (every is { } seconds)
+        if (everySec is { } seconds)
         {
             MetricsLog.Start(category, seconds);
 
@@ -61,6 +67,7 @@ internal static class StatsQuery
         {
             Description = "Log it every so many seconds, in place of one print; 0 stops the log",
         };
+
         return new CliQuery(
             "stats",
             "Prints what the meters measure over a second, or a category of it",
