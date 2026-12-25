@@ -72,7 +72,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     // Pump completes it when the next frame starts, and replaces it for the frame after. Game thread.
     private TaskCompletionSource _frameStarting = new();
 
-    // The write of the last save, which reads the script values of the world that it took. Game thread.
+    // The writes of the saves so far. Each reads the material sets and the script values of the world that it took. Game
+    // thread.
     private Task _saving = Task.CompletedTask;
 
     // Counts the frames of the game thread, for the settle limit. Game thread.

@@ -250,8 +250,8 @@ public sealed class Settings
         });
     }
 
-    // Gives the property its override and the value given at launch, which wins. An override that cannot be read is left
-    // out, with a warning, and goes from the table.
+    // Gives the property its override and the value given at launch, which wins. An override that cannot be read is
+    // left out, with a warning, and goes from the table.
     private void GiveValue(JsonDialect json, SettingProperty property, Dictionary<string, JsonElement> overrides)
     {
         if (property.IsReadOnly)

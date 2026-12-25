@@ -36,7 +36,6 @@ internal static class GemRegistry
         if (listed.Any())
             log.Info($"Loading {string.Join(", ", listed)}.");
 
-        // Add each listed gem's code before any loads, so a gem's code finds a gem it references in any list order.
         List<(string Name, string Wanted, string Path)> named = [];
         HashSet<string> names = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (string listing in listed)

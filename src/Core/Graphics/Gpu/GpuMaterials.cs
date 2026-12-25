@@ -378,8 +378,8 @@ public sealed class GpuMaterials
         }
 
         // A material or a shader that loaded again, a value that was set in the material, or a texture that changed on
-        // the GPU, packs the row again. The values are read before the row is packed, so a set in between packs it again
-        // in the next frame.
+        // the GPU, packs the row again. The values are read before the row is packed, so a set in between packs it
+        // again in the next frame.
         AlphaMode alphaMode = GetAlphaMode(material);
         GpuMaterialProperties properties = GetProperties(material, alphaMode, info.IsTranslucent);
         MaterialValues values = new(

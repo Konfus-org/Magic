@@ -12,7 +12,8 @@ public static class TaskExtensions
         /// Lets <paramref name="task"/> run on without waiting for it.
         /// </summary>
         /// <remarks>
-        /// If it faults, <paramref name="log"/> gets the exception as an error at the call site; if it is cancelled, nothing is.
+        /// If it faults, <paramref name="log"/> gets the exception as an error at the call site. If it is cancelled, the
+        /// log gets nothing.
         /// </remarks>
         [SuppressMessage(
             "Design",
