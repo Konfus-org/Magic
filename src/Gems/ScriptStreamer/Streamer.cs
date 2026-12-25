@@ -236,14 +236,14 @@ internal sealed class Streamer(
     private void Forget(AssetHandle<Script> script)
     {
         _loaded.TryRemove(script, out _);
-        for (int i = _attached.Count - 1; i >= 0; i--)
+        for (int i = 0; i < _attached.Count; i++)
         {
             ((Entity entity, AssetHandle<Script> attached), Copy copy) = _attached.GetAt(i);
             if (attached != script)
                 continue;
 
             End(entity, copy.Script);
-            _attached.RemoveAt(i);
+            _attached.RemoveAt(i--);
         }
     }
 
@@ -322,8 +322,7 @@ internal sealed class Streamer(
             catch (Exception ex)
             {
                 End(entity, copy.Script);
-                _attached.RemoveAt(i);
-                i--;
+                _attached.RemoveAt(i--);
                 TakeOff(entity, script, $"threw in {hook} and ends: {ex}");
             }
         }
