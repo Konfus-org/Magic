@@ -23,7 +23,7 @@ internal static class AssetQuery
         Argument<string?> path = new("path")
         {
             Description =
-                "The path of an asset under its project, gem or Magic, as Materials/Carpet.mat, or its file's name",
+                "The path of an asset from the name of its project, its gem or Magic, as Samples/Materials/Carpet.mat, or its file's name",
             Arity = ArgumentArity.ZeroOrOne,
         };
         Option<string?> id = new("--id") { Description = "An asset's id, which gives its path and its type" };
