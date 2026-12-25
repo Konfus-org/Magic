@@ -97,6 +97,8 @@ if ($Headless) {
     # The window opens on -Display, behind the window that has the focus, so that it does not interrupt the user's work.
     # SDL reads the hint from the environment, and Magic inherits it.
     $Configure += "Window.Display=$Display"
+    # A window that a person looks at keeps its title bar and leaves the terminal in reach.
+    if (-not ($Configure -match '^Window\.Mode=')) { $Configure += 'Window.Mode=Maximized' }
     $env:SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0'
 }
 if ($Verbosity) { $arguments += @('--verbosity', $Verbosity) }

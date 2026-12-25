@@ -31,7 +31,7 @@ The first build also builds the native libraries, so it takes some minutes. The 
 1. Open a project with the built program. This command opens a sample:
 
    ```powershell
-   Build/bin/Debug/Magic open samples/Samples.magic
+   Build/bin/Debug/Magic open samples/Samples.magic --configure Window.Mode=Maximized
    ```
 
    A window shows the project.
