@@ -44,7 +44,7 @@ internal static class GoToCommand
     {
         if (place.Length == 3)
         {
-            Result<Vector3> position = CommandLookups.ParsePosition(place);
+            Result<Vector3> position = CommandLookups.ParsePosition(place, NumberStyles.Float);
             if (!position.Ok)
             {
                 Log.Error($"go-to: {position.Error}");
@@ -58,7 +58,9 @@ internal static class GoToCommand
             return;
         }
 
-        if (place.Length == 4 && CommandLookups.ParsePosition(place.AsSpan(1)) is { Ok: true } there)
+        // After a domain, a number can have a group separator, as 1,000.
+        const NumberStyles Grouped = NumberStyles.Float | NumberStyles.AllowThousands;
+        if (place.Length == 4 && CommandLookups.ParsePosition(place.AsSpan(1), Grouped) is { Ok: true } there)
         {
             AssetHandle<Domain> named = CommandLookups.FindAsset<Domain>(assets, place[0]);
             if (named == AssetHandle<Domain>.None)
@@ -154,6 +156,6 @@ internal static class GoToCommand
         }
 
         if (!isMoved)
-            Log.Error("The player was not moved: no entity is tagged or numbered player.");
+            Log.Error($"The player was not moved: {EntityPaths.Read(world, "player.transform").Error}");
     }
 }

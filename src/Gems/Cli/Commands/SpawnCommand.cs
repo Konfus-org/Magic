@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.CommandLine;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Text.Json.Nodes;
@@ -64,7 +65,8 @@ internal static class SpawnCommand
         if (where.Length == 0 && world.FindPlayer() is { } player)
             ahead = player.Position + (Vector3.Transform(Vector3.UnitZ, player.Rotation) * SpawnAheadMetres);
 
-        Result<Vector3> position = where.Length == 0 ? Result.Success(ahead) : CommandLookups.ParsePosition(where);
+        Result<Vector3> position =
+            where.Length == 0 ? Result.Success(ahead) : CommandLookups.ParsePosition(where, NumberStyles.Float);
         if (!position.Ok)
         {
             Log.Error($"spawn {name}: {position.Error}");

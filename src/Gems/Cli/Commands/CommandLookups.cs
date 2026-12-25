@@ -120,9 +120,10 @@ internal static class CommandLookups
     }
 
     /// <summary>
-    /// The three numbers of <paramref name="xyz"/> as a position, or why they are not one.
+    /// The three numbers of <paramref name="xyz"/>, each written in <paramref name="style"/>, as a position, or why they
+    /// are not one.
     /// </summary>
-    public static Result<Vector3> ParsePosition(ReadOnlySpan<string> xyz)
+    public static Result<Vector3> ParsePosition(ReadOnlySpan<string> xyz, NumberStyles style)
     {
         if (xyz.Length != 3)
             return Result.Failure($"a position is three numbers, x y z, not {xyz.Length}.");
@@ -130,7 +131,7 @@ internal static class CommandLookups
         Span<float> numbers = stackalloc float[3];
         for (int i = 0; i < 3; i++)
         {
-            if (!float.TryParse(xyz[i], NumberStyles.Float, CultureInfo.InvariantCulture, out numbers[i]))
+            if (!float.TryParse(xyz[i], style, CultureInfo.InvariantCulture, out numbers[i]))
                 return Result.Failure($"'{xyz[i]}' is not a number.");
         }
 
