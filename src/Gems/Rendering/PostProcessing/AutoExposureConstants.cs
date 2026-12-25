@@ -25,5 +25,5 @@ internal record struct AutoExposureConstants
     public float CurveInvLogLumRange;
     public float MinCompensation;
     public float CompensationRange;
-    public float DeltaTime;
+    public float DeltaTimeSec;
 }

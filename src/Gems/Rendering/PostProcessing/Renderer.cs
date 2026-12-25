@@ -198,7 +198,7 @@ internal sealed class Renderer
             Compensation = compensation.Id,
             Histogram = histogram.Id,
             Exposure = exposure.Id,
-            DeltaTime = (float)frame.AppDeltaSec,
+            DeltaTimeSec = (float)frame.AppDeltaSec,
         };
         BloomConstants bloomRow = new()
         {

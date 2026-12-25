@@ -60,7 +60,7 @@ public struct AutoExposureConstants
     public float min_compensation;
     public float compensation_range;
     // Seconds since the last frame.
-    public float delta_time;
+    public float delta_time_sec;
 }
 
 groupshared uint histogram_shared[64];
@@ -179,13 +179,13 @@ public void ComputeAverage()
     float delta = target_exposure - exposure;
     if (target_exposure > exposure)
     {
-        float speed_down = settings.speed_down * settings.delta_time;
+        float speed_down = settings.speed_down * settings.delta_time_sec;
         float exp_down = speed_down / settings.exponential_transition_distance;
         exposure = exposure + min(speed_down, delta * min(exp_down, 1.0));
     }
     else
     {
-        float speed_up = settings.speed_up * settings.delta_time;
+        float speed_up = settings.speed_up * settings.delta_time_sec;
         float exp_up = speed_up / settings.exponential_transition_distance;
         exposure = exposure + max(-speed_up, delta * min(exp_up, 1.0));
     }
