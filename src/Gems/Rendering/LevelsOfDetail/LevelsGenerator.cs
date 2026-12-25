@@ -64,7 +64,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 
     public string Tag => string.Empty;
 
-    public Result<ModelLevels> Generate(Model source, string name)
+    public Result<ModelLevels> Generate(Model source, string sourceName, string name)
     {
         List<LevelRange> levels = [];
         List<uint> indices = [];
@@ -98,7 +98,14 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         for (int mesh = 0; mesh < source.Meshes.Length; mesh++)
         {
             int before = levels.Count;
-            (uint[] last, float error) = AddLevels(source.Meshes[mesh], mesh, isJoined[mesh], levels, indices);
+            (uint[] last, float error) = AddLevels(
+                source.Meshes[mesh],
+                sourceName,
+                mesh,
+                isJoined[mesh],
+                levels,
+                indices
+            );
             if (isJoined[mesh])
             {
                 joined++;
@@ -123,7 +130,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         if (joined > 0)
         {
             Log.Info(
-                $"{joined} of the model's {source.Meshes.Length} meshes share their border, and each of their {joinedLevels} levels kept it."
+                $"{joined} of the {source.Meshes.Length} meshes of {sourceName} share their border, and each of their {joinedLevels} levels kept it."
             );
         }
 
@@ -255,6 +262,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
     // mesh's metres.
     private static unsafe (uint[] Indices, float Error) AddLevels(
         Mesh mesh,
+        string model,
         int index,
         bool isJoined,
         List<LevelRange> levels,
@@ -319,7 +327,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
                 if (isJoined && !GetEdges(next.AsSpan(0, made), positionIds, isBorderOnly: false).IsSupersetOf(border))
                 {
                     Log.Warn(
-                        $"Level {level} of mesh {index} lost an edge of the border that it shares with another mesh, so its chain stops at level {level - 1}."
+                        $"Level {level} of mesh {index} of {model} lost an edge of the border that it shares with another mesh, so its chain stops at level {level - 1}."
                     );
 
                     return (previous[..count], error * scale);
