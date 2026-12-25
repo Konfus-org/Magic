@@ -365,6 +365,16 @@ public sealed partial class GemsTests
         Assert.Contains(Marker, lines.Messages);
     }
 
+    [Fact]
+    public void QueryGemsPrintsEachGemThatTheRunStarted()
+    {
+        using CliRun cli = new();
+
+        cli.Enter("query gems");
+
+        Assert.NotEmpty(cli.LastResult?["gems"]?.AsArray() ?? []);
+    }
+
     // What the host adds before the parts of a run: the application, its settings and the file system.
     private static Services CreateServices(App app)
     {
@@ -391,19 +401,16 @@ public sealed partial class GemsTests
             SimDeltaSec = 0,
         };
 
-    // A part that takes nothing, and adds its name to the list that it gets when it is made.
     private sealed class Lender
     {
         public Lender(List<string> made) => made.Add(nameof(Lender));
     }
 
-    // A second part that takes nothing.
     private sealed class Keeper
     {
         public Keeper(List<string> made) => made.Add(nameof(Keeper));
     }
 
-    // A part that takes a Lender.
     private sealed class Borrower
     {
         public Borrower(Lender lender, List<string> made)
@@ -415,7 +422,6 @@ public sealed partial class GemsTests
         public Lender Lender { get; }
     }
 
-    // A part that adds name to ended when it ends.
     private sealed class Ender(string name, List<string> ended) : IDisposable
     {
         public void Dispose() => ended.Add(name);
@@ -435,7 +441,6 @@ public sealed partial class GemsTests
         public void Write(in Log.Entry line) => Messages.Add(line.Message);
     }
 
-    // A log sink that adds "sink" to ended when it ends.
     private sealed class EndingSink(List<string> ended) : ILogSink, IDisposable
     {
         public void Dispose() => ended.Add("sink");
@@ -443,7 +448,6 @@ public sealed partial class GemsTests
         public void Write(in Log.Entry line) { }
     }
 
-    // A script that does nothing.
     private sealed class Greeter : IScript;
 
     [JsonSerializable(typeof(GemsTestsMark))]

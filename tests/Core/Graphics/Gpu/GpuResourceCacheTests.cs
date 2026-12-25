@@ -7,9 +7,12 @@ using Xunit;
 namespace Magic.Tests.Graphics.Gpu;
 
 /// <summary>
-/// The assets of one type on the GPU: an asset loads at its first ask, goes on the GPU in the update after it loaded,
-/// and unloads when no frame asks for it. A reload keeps what is on the GPU in use until the new value is there.
+/// The assets of one type on the GPU, from their first ask until no frame asks for them.
 /// </summary>
+/// <remarks>
+/// An asset loads at its first ask, goes on the GPU in the update after it loaded, and unloads when no frame asks for
+/// it. A reload keeps what is on the GPU in use until the new value is there.
+/// </remarks>
 public sealed class GpuResourceCacheTests
 {
     private const ulong Asset = 7;
@@ -44,6 +47,16 @@ public sealed class GpuResourceCacheTests
         cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal(GpuState.Failed, cache.Get(Asset).State);
+    }
+
+    [Fact]
+    public void AnAssetThatDidNotLoadHasAnError()
+    {
+        GpuResourceCache<string, int> cache = new(new Uploader { Fails = true });
+        cache.Get(Asset);
+
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
         Assert.NotNull(cache.GetError(Asset));
     }
 
@@ -85,6 +98,19 @@ public sealed class GpuResourceCacheTests
         cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal([old], uploader.Freed);
+    }
+
+    [Fact]
+    public void AReloadGivesTheNewValueWhenItIsThere()
+    {
+        GpuResourceCache<string, int> cache = new(new Uploader());
+        cache.Get(Asset);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+        int old = cache.Get(Asset).Value;
+        cache.Reload(Asset);
+
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
         Assert.NotEqual(old, cache.Get(Asset).Value);
     }
 
@@ -117,6 +143,20 @@ public sealed class GpuResourceCacheTests
         cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal(GpuState.Ready, cache.Get(Asset).State);
+    }
+
+    [Fact]
+    public void AReloadThatWorksAfterAFailureCountsAsReplaced()
+    {
+        Uploader uploader = new() { Fails = true };
+        GpuResourceCache<string, int> cache = new(uploader);
+        cache.Get(Asset);
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+        uploader.Fails = false;
+        cache.Reload(Asset);
+
+        cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
         Assert.Equal(1, cache.Replaced);
     }
 

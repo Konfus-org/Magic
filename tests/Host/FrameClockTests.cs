@@ -4,9 +4,12 @@ using Xunit;
 namespace Magic.Host.Tests;
 
 /// <summary>
-/// The frames of a thread: each has the next index, the real time since the one before, and a simulation time that
-/// moves by the real time, times the time scale.
+/// The frames of a thread, with their index and their times.
 /// </summary>
+/// <remarks>
+/// Each frame has the next index and the real time since the one before. Its simulation time moves by the real time,
+/// times the time scale.
+/// </remarks>
 public sealed class FrameClockTests
 {
     [Fact]

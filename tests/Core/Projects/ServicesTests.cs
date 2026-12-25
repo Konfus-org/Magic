@@ -85,12 +85,21 @@ public sealed class ServicesTests
     }
 
     [Fact]
+    public void GetThrowsWhatAPartThrowsAsItIsMade()
+    {
+        Services services = new();
+        services.Add(typeof(Wheel), "Cart", _ => throw new FormatException());
+
+        Assert.Throws<FormatException>(services.Get<Wheel>);
+    }
+
+    [Fact]
     public void APartThatFailedIsMadeAgainAtTheNextAsk()
     {
         int tries = 0;
         Services services = new();
         services.Add(typeof(Wheel), "Cart", _ => ++tries == 1 ? throw new FormatException() : new Wheel());
-        Assert.Throws<FormatException>(services.Get<Wheel>);
+        _ = Record.Exception(services.Get<Wheel>);
 
         Wheel? found = services.Find<Wheel>();
 

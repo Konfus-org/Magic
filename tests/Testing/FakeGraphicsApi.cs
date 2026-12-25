@@ -5,12 +5,11 @@ using Magic.Utils;
 namespace Magic.Testing;
 
 /// <summary>
-/// A GPU in memory, so that a test needs no device: it gives each texture, buffer and sampler an id, and keeps what a
-/// test checks.
+/// A GPU in memory, so that a test needs no device.
 /// </summary>
 /// <remarks>
-/// It draws nothing. A test sets what the GPU answers, such as <see cref="ShaderState"/>, before the code that it
-/// tests asks.
+/// It gives each texture, buffer and sampler an id, keeps what a test checks, and draws nothing. A test sets what the
+/// GPU answers, such as <see cref="ShaderState"/>, before the code that it tests asks.
 /// </remarks>
 public sealed class FakeGraphicsApi : IGraphicsApi
 {

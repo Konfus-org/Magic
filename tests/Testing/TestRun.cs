@@ -13,13 +13,13 @@ using Magic.Worlds;
 namespace Magic.Testing;
 
 /// <summary>
-/// One run of Magic for a test: Core's parts and the parts of the gems that the test gives, made as a run makes
-/// them, over a file system in memory and with no GPU.
+/// One run of Magic for a test, over a file system in memory and with no GPU.
 /// </summary>
 /// <remarks>
-/// A test of a gem cannot make Core's objects, as only Core can. Each object here is the real one. The thread that
-/// makes the run is each engine thread, so a test that uses the world stays on that thread: it does not await, and
-/// it waits for a task with <see cref="Wait{T}"/>. Dispose the run at the end of the test.
+/// It holds Core's parts and the parts of the gems that the test gives, made as a run makes them. A test of a gem
+/// cannot make Core's objects, as only Core can. Each object here is the real one. The thread that makes the run is
+/// each engine thread, so a test that uses the world stays on that thread: it does not await, and it waits for a task
+/// with <see cref="Wait{T}"/>. Dispose the run at the end of the test.
 /// </remarks>
 public sealed class TestRun : Disposable
 {

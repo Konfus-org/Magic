@@ -6,9 +6,11 @@ using Magic.Utils;
 namespace Magic.Testing;
 
 /// <summary>
-/// Gives one asset for each file of its extension, as an importer gem gives what it reads. A test registers it as a
-/// part of a gem, so that the run has that asset with no file format.
+/// Gives one asset for each file of its extension, as an importer gem gives what it reads.
 /// </summary>
+/// <remarks>
+/// A test registers it as a part of a gem, so that the run has that asset with no file format.
+/// </remarks>
 public sealed class FixedImporter<T>(string extension, T asset) : IAssetImporter<T>
     where T : IAsset<T>
 {

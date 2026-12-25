@@ -7,11 +7,11 @@ using Magic.Utils;
 namespace Magic.Testing;
 
 /// <summary>
-/// A file system in memory, so that a test reads and writes no disk. Any thread.
+/// A file system in memory, so that a test reads and writes no disk.
 /// </summary>
 /// <remarks>
-/// A folder exists when it was created or when a file is in it. The time of a write is a count of the writes, not the
-/// clock, so each write gives its file a newer stamp. A path is the same with either separator.
+/// Any thread can use it. A folder exists when it was created or when a file is in it. The time of a write is a count
+/// of the writes, not the clock, so each write gives its file a newer stamp. A path is the same with either separator.
 /// </remarks>
 public sealed class MemoryFileSystem : IFileSystem
 {
@@ -49,7 +49,7 @@ public sealed class MemoryFileSystem : IFileSystem
 
     /// <inheritdoc/>
     public Result<(long Length, long Ticks)> ReadStamp(string path) =>
-        Find(path) is { } entry ? Result.Success(((long)entry.Bytes.Length, entry.Ticks)) : Missing(path);
+        Find(path) is { } entry ? Result.Success(((long)entry.Bytes.Length, entry.Ticks)) : CreateMissing(path);
 
     /// <inheritdoc/>
     public Result Touch(string path)
@@ -58,9 +58,9 @@ public sealed class MemoryFileSystem : IFileSystem
         {
             string key = Normalize(path);
             if (!_files.TryGetValue(key, out Entry entry))
-                return Missing(path);
+                return CreateMissing(path);
 
-            _files[key] = entry with { Ticks = NextTicks() };
+            _files[key] = entry with { Ticks = GetNextTicks() };
         }
 
         return Result.Success();
@@ -84,7 +84,7 @@ public sealed class MemoryFileSystem : IFileSystem
         lock (_lock)
         {
             if (!HasFolder(folder))
-                return Missing(path);
+                return CreateMissing(path);
 
             return Result.Success<string[]>([
                 .. _files
@@ -105,7 +105,7 @@ public sealed class MemoryFileSystem : IFileSystem
         lock (_lock)
         {
             if (!HasFolder(folder))
-                return Missing(path);
+                return CreateMissing(path);
 
             // Each folder that was created, and each folder that a file is in, when it is one level under the path.
             IEnumerable<string> known = _folders.Concat(_files.Keys.Select(GetParent));
@@ -142,7 +142,9 @@ public sealed class MemoryFileSystem : IFileSystem
 
     /// <inheritdoc/>
     public Result<byte[]> ReadBytes(string path, int count) =>
-        Find(path) is { } entry ? Result.Success(entry.Bytes[..Math.Min(count, entry.Bytes.Length)]) : Missing(path);
+        Find(path) is { } entry
+            ? Result.Success(entry.Bytes[..Math.Min(count, entry.Bytes.Length)])
+            : CreateMissing(path);
 
     /// <inheritdoc/>
     public Task<Result<byte[]>> ReadBytesAsync(string path, CancellationToken cancel) =>
@@ -163,7 +165,7 @@ public sealed class MemoryFileSystem : IFileSystem
     {
         lock (_lock)
         {
-            _files[Normalize(path)] = new Entry(path, bytes, NextTicks());
+            _files[Normalize(path)] = new Entry(path, bytes, GetNextTicks());
         }
     }
 
@@ -203,14 +205,14 @@ public sealed class MemoryFileSystem : IFileSystem
     public Result Copy(string sourceFile, string destinationFile)
     {
         if (Find(sourceFile) is not { } source)
-            return Missing(sourceFile);
+            return CreateMissing(sourceFile);
 
         Write(destinationFile, source.Bytes);
 
         return Result.Success();
     }
 
-    private static Failure Missing(string path) => Result.Failure($"{path} does not exist.");
+    private static Failure CreateMissing(string path) => Result.Failure($"{path} does not exist.");
 
     private static string Normalize(string path) => path.Replace('\\', '/').TrimEnd('/');
 
@@ -236,11 +238,10 @@ public sealed class MemoryFileSystem : IFileSystem
             ? name.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase)
             : name.Equals(pattern, StringComparison.OrdinalIgnoreCase);
 
-    // The text of the file at path.
     private Result<string> ReadText(string path)
     {
         if (Find(path) is not { } entry)
-            return Missing(path);
+            return CreateMissing(path);
 
         // A file that an editor wrote can start with a byte order mark, which is not text.
         ReadOnlySpan<byte> bytes = entry.Bytes;
@@ -262,7 +263,7 @@ public sealed class MemoryFileSystem : IFileSystem
         || _folders.Any(known => IsUnder(known, folder))
         || _files.Keys.Any(file => IsUnder(file, folder));
 
-    private long NextTicks() => _firstWrite.Ticks + (++_writes * TimeSpan.TicksPerSecond);
+    private long GetNextTicks() => _firstWrite.Ticks + (++_writes * TimeSpan.TicksPerSecond);
 
     // A file: its path as it was written, its bytes and the time of its last write.
     private readonly record struct Entry(string Path, byte[] Bytes, long Ticks);

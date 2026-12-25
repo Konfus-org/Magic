@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
+using System.Text.Json;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
@@ -13,9 +14,13 @@ using Xunit;
 namespace Magic.Tests.Worlds;
 
 /// <summary>
-/// The world opens a domain: each part of each prefab that the domain places becomes an entity, with the owner that
-/// names its part.
+/// The world: how it opens a domain, saves, restores and flushes.
 /// </summary>
+/// <remarks>
+/// Each part of each prefab that a domain places becomes an entity, with the owner that names its part. A flush frees
+/// the script state that a save kept and that no entity holds. It waits for a load that runs, and it leaves the state
+/// that a save still writes.
+/// </remarks>
 public sealed class WorldTests
 {
     private const float ChunkSize = 16;
@@ -23,10 +28,15 @@ public sealed class WorldTests
     // A second domain file, which the same importer reads as the yard.
     private const ulong FieldId = 3;
 
+    private const ulong ScriptId = 9;
+
     [Fact]
     public void OpenMakesAnEntityForEachPartThatTheDomainPlaces()
     {
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))));
+        using TestRun run = CreateRun(
+            CreateTree(),
+            CreateYard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId)))
+        );
 
         Open(run);
 
@@ -36,7 +46,10 @@ public sealed class WorldTests
     [Fact]
     public void OpenListsTheDomain()
     {
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))));
+        using TestRun run = CreateRun(
+            CreateTree(),
+            CreateYard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId)))
+        );
 
         AssetHandle<Domain> yard = Open(run);
 
@@ -46,7 +59,10 @@ public sealed class WorldTests
     [Fact]
     public void OpenTakesThePlaceOfTheOpenDomain()
     {
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))));
+        using TestRun run = CreateRun(
+            CreateTree(),
+            CreateYard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId)))
+        );
         Open(run);
         AssetHandle<Domain> field = new(FieldId);
 
@@ -60,8 +76,8 @@ public sealed class WorldTests
     {
         List<string> steps = [];
         using TestRun run = CreateRun(
-            Tree(),
-            Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))),
+            CreateTree(),
+            CreateYard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))),
             gem => gem.Provides(_ => new Listener(steps))
         );
 
@@ -75,7 +91,7 @@ public sealed class WorldTests
     public void APrefabPlacedTwoTimesGivesEachEntityItsOwnPart()
     {
         AssetHandle<Prefab> tree = new(1);
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, tree), new Chunk(1, 0, 0, tree)));
+        using TestRun run = CreateRun(CreateTree(), CreateYard(new Chunk(0, 0, 0, tree), new Chunk(1, 0, 0, tree)));
         Open(run);
         World world = run.Get<World>();
 
@@ -88,7 +104,7 @@ public sealed class WorldTests
     public void APartOfAPrefabPlacedTwoTimesIsWhereItsOwnChunkIs()
     {
         AssetHandle<Prefab> tree = new(1);
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, tree), new Chunk(1, 0, 0, tree)));
+        using TestRun run = CreateRun(CreateTree(), CreateYard(new Chunk(0, 0, 0, tree), new Chunk(1, 0, 0, tree)));
         Open(run);
         World world = run.Get<World>();
 
@@ -104,7 +120,7 @@ public sealed class WorldTests
     public void EachEntityOfAnOpenDomainHasAPlacedPart()
     {
         AssetHandle<Prefab> tree = new(1);
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, tree), new Chunk(1, 0, 0, tree)));
+        using TestRun run = CreateRun(CreateTree(), CreateYard(new Chunk(0, 0, 0, tree), new Chunk(1, 0, 0, tree)));
         Open(run);
         World world = run.Get<World>();
         List<Owner> owners = [];
@@ -121,7 +137,10 @@ public sealed class WorldTests
     [Fact]
     public void SaveGivesAFailureWhenNoGemGivesASerializer()
     {
-        using TestRun run = CreateRun(Tree(), Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))));
+        using TestRun run = CreateRun(
+            CreateTree(),
+            CreateYard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId)))
+        );
         Open(run);
 
         Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
@@ -215,8 +234,71 @@ public sealed class WorldTests
         Assert.True(world.IsPaused);
     }
 
+    [Fact]
+    public void AFlushFreesTheStateOfASaveThatNoEntityHolds()
+    {
+        using TestRun run = CreateSceneRun();
+        ScriptValues state = ScriptValues.OfSave([CreateValue("health", "3")]);
+
+        Flush(run);
+
+        Assert.Empty(state.All);
+    }
+
+    [Fact]
+    public void AFlushKeepsTheStateOfASaveThatAnEntityHolds()
+    {
+        using TestRun run = CreateSceneRun();
+        AssetHandle<Script> script = new(ScriptId);
+        ScriptContainer scripts = default;
+        scripts.Add(script);
+        scripts.Keep(script, [CreateValue("health", "4")]);
+        ScriptValues state = scripts[0].Values;
+        run.Get<World>().Create([scripts]);
+
+        Flush(run);
+
+        Assert.Single(state.All);
+    }
+
+    [Fact]
+    public void AFlushThatStartsDuringAnOpenDoesNotEndBeforeTheDomainArrived()
+    {
+        Arrival arrival = new();
+        using TestRun run = CreateSceneRun(gem => gem.Provides(_ => arrival));
+        World world = run.Get<World>();
+        Task<Result> open = world.OpenAsync(new AssetHandle<Domain>(Scene.YardId), null, CancellationToken.None);
+
+        Task flush = world.FlushAsync(CancellationToken.None);
+        arrival.Flush = flush;
+        run.UpdateUntil(() => open.IsCompleted && flush.IsCompleted);
+
+        Assert.Equal([false], arrival.WasFlushDone);
+    }
+
+    [Fact]
+    public void AFlushLeavesTheStateWhileASaveStillWrites()
+    {
+        SlowSerializer serializer = new();
+        using TestRun run = CreateSceneRun(gem => gem.Provides<ISaveSerializer>(_ => serializer));
+        World world = run.Get<World>();
+        Task<Result> open = world.OpenAsync(new AssetHandle<Domain>(Scene.YardId), null, CancellationToken.None);
+        run.UpdateUntil(() => open.IsCompleted);
+        Task<Result<byte[]>> saving = world.SaveAsync(CancellationToken.None);
+        run.UpdateUntil(() => serializer.IsWriting);
+        ScriptValues state = ScriptValues.OfSave([CreateValue("health", "5")]);
+
+        Flush(run);
+
+        // The write ends before the check, so that a check that fails leaves no thread that waits.
+        bool isKept = !state.All.IsEmpty;
+        serializer.Release();
+        run.Wait(saving);
+        Assert.True(isKept);
+    }
+
     // A prefab of two parts: a trunk and its crown above it.
-    private static Prefab Tree() =>
+    private static Prefab CreateTree() =>
         new()
         {
             Parts =
@@ -226,7 +308,11 @@ public sealed class WorldTests
             ],
         };
 
-    private static Domain Yard(params ImmutableArray<Chunk> chunks) => new() { ChunkSize = ChunkSize, Chunks = chunks };
+    private static KeyValuePair<string, JsonElement> CreateValue(string name, string json) =>
+        KeyValuePair.Create(name, JsonElement.Parse(json));
+
+    private static Domain CreateYard(params ImmutableArray<Chunk> chunks) =>
+        new() { ChunkSize = ChunkSize, Chunks = chunks };
 
     // A run with the ECS, whose project holds the files of the scene and a second domain file.
     private static TestRun CreateRun(Prefab tree, Domain yard, params ReadOnlySpan<Action<GemDescription>> gems) =>
@@ -241,11 +327,15 @@ public sealed class WorldTests
             ]
         );
 
+    // A run with the ECS, whose project holds the files of the scene.
+    private static TestRun CreateSceneRun(params ReadOnlySpan<Action<GemDescription>> gems) =>
+        new(Scene.Assets, [ArchEcs.Registration.Register, Scene.Register, .. gems]);
+
     // A run that can save, with the tree in one chunk of the yard.
     private static TestRun CreateSaveRun() =>
         CreateRun(
-            Tree(),
-            Yard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))),
+            CreateTree(),
+            CreateYard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))),
             gem => gem.Provides<ISaveSerializer>(_ => new Kept())
         );
 
@@ -262,13 +352,21 @@ public sealed class WorldTests
     private static byte[] Save(TestRun run)
     {
         Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
-        Assert.True(saved.Ok);
 
-        return saved.Value;
+        return saved.Ok ? saved.Value : throw new InvalidOperationException($"The save failed: {saved.Error}");
     }
 
     private static void Restore(TestRun run, byte[] saved) =>
         Finish(run, run.Get<World>().RestoreAsync(saved, null, CancellationToken.None));
+
+    // Runs the frames of the world until a flush ends. A flush that failed fails the test here.
+    private static void Flush(TestRun run)
+    {
+        Task flush = run.Get<World>().FlushAsync(CancellationToken.None);
+        run.UpdateUntil(() => flush.IsCompleted);
+        if (!flush.IsCompletedSuccessfully)
+            throw new InvalidOperationException("The flush failed.", flush.Exception);
+    }
 
     // Runs the frames of the world until the task ends, and gives its result.
     private static T Finish<T>(TestRun run, Task<T> task)
@@ -323,5 +421,43 @@ public sealed class WorldTests
         }
 
         public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => Result.Success(_saves[bytes[0]]);
+    }
+
+    // Keeps whether the flush had ended each time that a domain arrived. A domain that arrives before the test gave
+    // the flush counts as ended, so that the test fails.
+    private sealed class Arrival : IHookIntoDomainLoading
+    {
+        public Task? Flush { get; set; }
+
+        public List<bool> WasFlushDone { get; } = [];
+
+        public Task OnDomainArrivedAsync(CancellationToken cancel)
+        {
+            WasFlushDone.Add(Flush is null || Flush.IsCompleted);
+
+            return Task.CompletedTask;
+        }
+    }
+
+    // Writes a save only after the test lets it, so that the test acts while the save still writes.
+    private sealed class SlowSerializer : ISaveSerializer
+    {
+        private bool _isWriting;
+
+        private bool _isReleased;
+
+        public bool IsWriting => Volatile.Read(ref _isWriting);
+
+        public void Release() => Volatile.Write(ref _isReleased, true);
+
+        public Result<byte[]> Write(SaveData data)
+        {
+            Volatile.Write(ref _isWriting, true);
+            SpinWait.SpinUntil(() => Volatile.Read(ref _isReleased));
+
+            return Result.Success<byte[]>([]);
+        }
+
+        public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => Result.Failure("The test reads no save.");
     }
 }

@@ -358,7 +358,6 @@ public sealed partial class StreamerTests
         }
     }
 
-    // A system that counts its runs.
     private sealed class Sweeper : ISystem
     {
         public int Runs { get; private set; }

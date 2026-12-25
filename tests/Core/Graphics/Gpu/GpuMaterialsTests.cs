@@ -16,9 +16,12 @@ using Xunit;
 namespace Magic.Tests.Graphics.Gpu;
 
 /// <summary>
-/// The materials on the GPU: a material is there when it and its shader loaded and its row is packed, a material
-/// that did not load draws with the row of a failure, and a row unloads when no frame asks for it.
+/// The materials on the GPU, from their first ask until no frame asks for them.
 /// </summary>
+/// <remarks>
+/// A material is there when it and its shader loaded and its row is packed. A material that did not load draws with the
+/// row of a failure. A row unloads when no frame asks for it.
+/// </remarks>
 public sealed class GpuMaterialsTests
 {
     private const ulong PaintId = 7;
@@ -35,7 +38,7 @@ public sealed class GpuMaterialsTests
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
 
-        bool isThere = materials.TryGet(Instance(PaintId), out _);
+        bool isThere = materials.TryGet(CreateInstance(PaintId), out _);
 
         Assert.False(isThere);
     }
@@ -45,7 +48,7 @@ public sealed class GpuMaterialsTests
     {
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi { ShaderState = GpuState.Loading });
-        materials.TryGet(Instance(PaintId), out _);
+        materials.TryGet(CreateInstance(PaintId), out _);
 
         materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
@@ -58,7 +61,7 @@ public sealed class GpuMaterialsTests
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
 
-        GpuMaterial paint = Settle(run, materials, Instance(PaintId));
+        GpuMaterial paint = Settle(run, materials, CreateInstance(PaintId));
 
         Assert.Equal(0u, paint.Failure);
     }
@@ -68,9 +71,9 @@ public sealed class GpuMaterialsTests
     {
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
-        Settle(run, materials, Instance(PaintId));
+        Settle(run, materials, CreateInstance(PaintId));
 
-        materials.TryGetParams(Instance(PaintId), out _, out ReadOnlySpan<byte> row);
+        materials.TryGetParams(CreateInstance(PaintId), out _, out ReadOnlySpan<byte> row);
 
         Assert.Equal([0.25f, 0.5f, 0.75f, 1], MemoryMarshal.Cast<byte, float>(row).ToArray());
     }
@@ -81,7 +84,7 @@ public sealed class GpuMaterialsTests
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
 
-        GpuMaterial missing = Settle(run, materials, Instance(MissingId));
+        GpuMaterial missing = Settle(run, materials, CreateInstance(MissingId));
 
         materials.TryGetFailure(FailureKind.Material, out GpuMaterial failure);
         Assert.Equal(failure.Row, missing.Row);
@@ -93,7 +96,7 @@ public sealed class GpuMaterialsTests
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
 
-        GpuMaterial missing = Settle(run, materials, Instance(MissingId));
+        GpuMaterial missing = Settle(run, materials, CreateInstance(MissingId));
 
         Assert.NotEqual(0u, missing.Failure);
     }
@@ -103,11 +106,11 @@ public sealed class GpuMaterialsTests
     {
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
-        Settle(run, materials, Instance(PaintId));
+        Settle(run, materials, CreateInstance(PaintId));
 
         materials.Update(TestGpu.CreateFrame(20), keepSinceSec: 10);
 
-        Assert.False(materials.TryGet(Instance(PaintId), out _));
+        Assert.False(materials.TryGet(CreateInstance(PaintId), out _));
     }
 
     [Fact]
@@ -115,13 +118,13 @@ public sealed class GpuMaterialsTests
     {
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
-        Settle(run, materials, Instance(PaintId));
+        Settle(run, materials, CreateInstance(PaintId));
         materials.Update(TestGpu.CreateFrame(15), keepSinceSec: 0);
-        materials.TryGet(Instance(PaintId), out _);
+        materials.TryGet(CreateInstance(PaintId), out _);
 
         materials.Update(TestGpu.CreateFrame(20), keepSinceSec: 10);
 
-        Assert.True(materials.TryGet(Instance(PaintId), out _));
+        Assert.True(materials.TryGet(CreateInstance(PaintId), out _));
     }
 
     // A run whose project holds the file of the paint: a material that sets the tint of its shader.
@@ -156,7 +159,8 @@ public sealed class GpuMaterialsTests
         );
     }
 
-    private static MaterialInstance Instance(ulong material) => new() { Handle = new AssetHandle<Material>(material) };
+    private static MaterialInstance CreateInstance(ulong material) =>
+        new() { Handle = new AssetHandle<Material>(material) };
 
     // Asks for the material in each frame until it is there, and gives it then. Workers load the file and reflect
     // the shader, so the material has no frame in which it must arrive.

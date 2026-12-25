@@ -8,9 +8,12 @@ using Xunit;
 namespace Magic.Tests.Media.Pipeline;
 
 /// <summary>
-/// The asset directories and the files with a sidecar under them: which of them are assets, where each is, what
-/// changed between two indexes, and the version of what a file makes.
+/// The index of the asset directories and of the files with a sidecar under them.
 /// </summary>
+/// <remarks>
+/// The tests check which files are assets, where each is, what changed between two indexes, and the version of what a
+/// file makes.
+/// </remarks>
 public sealed class AssetIndexTests
 {
     private const string BuiltIn = "Built";
@@ -168,15 +171,32 @@ public sealed class AssetIndexTests
         Assert.Equal(first, second);
     }
 
-    [Theory]
-    [InlineData(new byte[] { 1, 2, 4 }, """{ "size": 1 }""", 1)]
-    [InlineData(new byte[] { 1, 2, 3 }, """{ "size": 2 }""", 1)]
-    [InlineData(new byte[] { 1, 2, 3 }, """{ "size": 1 }""", 2)]
-    public void ComputeVersionChangesWithTheBytesTheSettingsAndTheImporter(byte[] bytes, string settings, int importer)
+    [Fact]
+    public void ComputeVersionChangesWithTheBytes()
     {
         ulong before = AssetIndex.ComputeVersion([1, 2, 3], JsonElement.Parse("""{ "size": 1 }"""), 1);
 
-        ulong now = AssetIndex.ComputeVersion(bytes, JsonElement.Parse(settings), importer);
+        ulong now = AssetIndex.ComputeVersion([1, 2, 4], JsonElement.Parse("""{ "size": 1 }"""), 1);
+
+        Assert.NotEqual(before, now);
+    }
+
+    [Fact]
+    public void ComputeVersionChangesWithTheSettings()
+    {
+        ulong before = AssetIndex.ComputeVersion([1, 2, 3], JsonElement.Parse("""{ "size": 1 }"""), 1);
+
+        ulong now = AssetIndex.ComputeVersion([1, 2, 3], JsonElement.Parse("""{ "size": 2 }"""), 1);
+
+        Assert.NotEqual(before, now);
+    }
+
+    [Fact]
+    public void ComputeVersionChangesWithTheImporter()
+    {
+        ulong before = AssetIndex.ComputeVersion([1, 2, 3], JsonElement.Parse("""{ "size": 1 }"""), 1);
+
+        ulong now = AssetIndex.ComputeVersion([1, 2, 3], JsonElement.Parse("""{ "size": 1 }"""), 2);
 
         Assert.NotEqual(before, now);
     }
@@ -221,14 +241,25 @@ public sealed class AssetIndexTests
     }
 
     [Fact]
-    public void ReadSidecarLeavesTheIdAndTheTypeOutOfTheImportSettings()
+    public void ReadSidecarLeavesTheIdOutOfTheImportSettings()
     {
         MemoryFileSystem files = new();
         files.Write("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
 
-        Assert.Equal(1, read.Value?.Settings.GetPropertyCount());
+        Assert.False(read.Value?.Settings.TryGetProperty("id", out _));
+    }
+
+    [Fact]
+    public void ReadSidecarLeavesTheTypeOutOfTheImportSettings()
+    {
+        MemoryFileSystem files = new();
+        files.Write("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
+
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
+
+        Assert.False(read.Value?.Settings.TryGetProperty("type", out _));
     }
 
     [Fact]
