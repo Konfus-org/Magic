@@ -85,6 +85,44 @@ public sealed class GoToCommandTests
         Assert.Equal(Vector3.Zero, world.Get<Transform>(player).Position);
     }
 
+    [Fact]
+    public void GoToWithADomainAndAPositionOpensTheDomain()
+    {
+        using CliRun cli = new(Scene.Assets, Scene.Register);
+
+        cli.Enter("go-to Yard 1 2 3");
+
+        Assert.Equal([new AssetHandle<Domain>(Scene.YardId)], cli.Run.Get<World>().Domains);
+    }
+
+    [Fact]
+    public void GoToMovesThePlayerToTheEntityWithTheId()
+    {
+        using CliRun cli = new();
+        World world = cli.Run.Get<World>();
+        Entity player = CreatePlayer(world);
+        Entity other = world.Create([new Transform { Position = new Vector3(1, 2, 3) }]);
+
+        cli.Enter($"go-to {other.Id}");
+
+        Assert.Equal(new Vector3(1, 2, 3), world.Get<Transform>(player).Position);
+    }
+
+    [Fact]
+    public void GoToMovesThePlayerToThePartOfThatName()
+    {
+        using CliRun cli = new(Scene.Assets, Scene.Register);
+        cli.Enter("open Yard");
+        World world = cli.Run.Get<World>();
+        Entity crown = cli.Run.GetEntities()[1];
+        world.Mutate<Transform>(crown).Position = new Vector3(1, 2, 3);
+        Entity player = CreatePlayer(world);
+
+        cli.Enter("go-to Crown");
+
+        Assert.Equal(new Vector3(1, 2, 3), world.Get<Transform>(player).Position);
+    }
+
     private static Entity CreatePlayer(World world)
     {
         Tags tags = default;
