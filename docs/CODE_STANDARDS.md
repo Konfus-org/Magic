@@ -161,7 +161,8 @@ things:
   The render thread never waits for the game thread. The platform thread waits on the OS for its next event.
 - A worker gives an engine thread data: a message, a `Channel<T>` or a value written whole. No locks on collections
   that two threads share.
-- Background work is a task. `Threads` is for the engine's own threads.
+- Background work is a task. `Threads` is for the engine's own threads. A part can own a thread only when a native
+  library ties its state to the thread that made it: a task can run on any thread, where that state is not valid.
 - A timeout is the caller's, through a linked token source.
 
 ## Failures and null
