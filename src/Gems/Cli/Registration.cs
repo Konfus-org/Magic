@@ -150,6 +150,7 @@ public static class Registration
             )
             .Command(static services => CreateExitCommand(services.Get<App>(), services.Get<Log>()))
             .Command(static services => CreateRestartCommand(services.Get<App>(), services.Get<Log>()))
+            .Command(static services => GemsQuery.CreateCommand(services.Get<Gems>()))
             .Command(static services =>
                 DomainQuery.CreateCommand(
                     services.Get<App>(),

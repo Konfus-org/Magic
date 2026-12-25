@@ -399,16 +399,6 @@ public sealed partial class GemsTests
         Assert.Contains(Marker, lines.Messages);
     }
 
-    [Fact]
-    public void QueryGemsPrintsEachGemThatTheRunStarted()
-    {
-        using CliRun cli = new();
-
-        cli.Enter("query gems");
-
-        Assert.NotEmpty(cli.LastResult?["gems"]?.AsArray() ?? []);
-    }
-
     // What the host adds before the parts of a run: the log, the application, its settings, the file system and the
     // clock.
     private static Services CreateServices(App app, Log? log = null)

@@ -2,8 +2,6 @@ using System.Collections.Immutable;
 using System.CommandLine;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Text.Json.Nodes;
-using Magic.CommandLine;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
@@ -20,6 +18,11 @@ using Magic.Utils;
 using Magic.Worlds;
 
 namespace Magic.Gem;
+
+/// <summary>
+/// A gem that the run started, with the names of the types that it provides.
+/// </summary>
+public sealed record StartedGem(string Name, Version Version, string Author, ImmutableArray<string> Provides);
 
 /// <summary>
 /// The gems of a run: it makes them in their order, runs their hooks each frame, and ends them when it is disposed.
@@ -43,7 +46,7 @@ public sealed class Gems : Disposable
 
     private readonly Log _log;
 
-    private readonly List<Command> _commands;
+    private readonly List<Command> _commands = [];
 
     // The gems are made in the order of the list. A part that another part takes is made before it.
     [SuppressMessage(
@@ -81,8 +84,6 @@ public sealed class Gems : Disposable
         _renderSteps = new(services.Get<RenderState>(), _metrics);
         ComponentDefinitions components = services.Get<ComponentDefinitions>();
         Scripts scripts = services.Get<Scripts>();
-
-        _commands = [CreateGemsQuery()];
 
         // For a gem that reads what the others gave, as the Cli gem does.
         services.Add(this);
@@ -150,6 +151,16 @@ public sealed class Gems : Disposable
             .. _loaded
                 .Where(static gem => !gem.Steps.Any(static step => step.Missing is not null))
                 .SelectMany(static gem => gem.LoadingHooks),
+        ];
+
+        All =
+        [
+            .. _loaded.Select(static gem => new StartedGem(
+                gem.Name,
+                gem.Registered.Version,
+                gem.Registered.Author,
+                [.. gem.Given.Parts.Select(static part => Services.FormatName(part.Type))]
+            )),
         ];
 
         // Each sink of the gems has the lines from before it was made.
@@ -321,6 +332,14 @@ public sealed class Gems : Disposable
     }
 
     /// <summary>
+    /// Each gem that the run started, in the order that the gems were made.
+    /// </summary>
+    /// <remarks>
+    /// The list is whole when each gem is made, so read it in a hook and not in a constructor.
+    /// </remarks>
+    public ImmutableArray<StartedGem> All { get; private set; } = [];
+
+    /// <summary>
     /// The CLI commands that the gems gave, in the order that the gems were made.
     /// </summary>
     /// <remarks>
@@ -368,27 +387,6 @@ public sealed class Gems : Disposable
 
         return null;
     }
-
-    // query gems, which prints each gem that the run started.
-    private CliQuery CreateGemsQuery() =>
-        new(
-            "gems",
-            "Prints each gem that the run started, with its version, its author and what it provides",
-            _ => new JsonObject
-            {
-                ["gems"] = new JsonArray([
-                    .. _loaded.Select(gem => new JsonObject
-                    {
-                        ["name"] = gem.Name,
-                        ["version"] = gem.Registered.Version.ToString(3),
-                        ["author"] = gem.Registered.Author,
-                        ["provides"] = new JsonArray([
-                            .. gem.Given.Parts.Select(part => JsonValue.Create(Services.FormatName(part.Type))),
-                        ]),
-                    }),
-                ]),
-            }
-        );
 
     // Runs the hook on each gem still in the frame. A gem that throws leaves the frame.
     [SuppressMessage(
