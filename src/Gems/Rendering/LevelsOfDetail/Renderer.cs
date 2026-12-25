@@ -71,7 +71,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
     // Stops the loads of the levels when the gem goes.
     private readonly CancellationTokenSource _stop = new();
 
-    public Renderer(Assets assets, Log log)
+    internal Renderer(Assets assets, Log log)
     {
         _assets = assets;
         _log = log;
