@@ -45,9 +45,9 @@ void store_point(SurfaceOcclusionConstants constants, GpuView view, uint2 pixel,
     {
         uint2 tap = uint2(taps.pixels[i]);
         float tap_depth = LoadHalfSizeDepth(constants.deinterleaved_depth, constants.layer_stride, tap);
-        float w = GetHalfSizeWeight(taps.bilinear[i], view_depth, tap_depth);
-        visibility += constants.occlusion.Load(tap, 0).x * w;
-        total += w;
+        float weight = GetHalfSizeWeight(taps.bilinear[i], view_depth, tap_depth);
+        visibility += constants.occlusion.Load(tap, 0).x * weight;
+        total += weight;
     }
 
     constants.surface_occlusion.Store(pixel, layer, float4(N, visibility / total));

@@ -1,6 +1,10 @@
 // What the renderer's passes that shade a surface read, and the surface of a fragment of a mesh from its material with
 // the renderer's specular anti-aliasing: a port of parts of Bevy's crates/bevy_pbr/src/prepass/prepass.wesl, Bevy
 // v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md). Core's Surface/MaterialSurface.slang evaluates the material.
+//
+// Changes from the source:
+// - The constants of a view come through the heap (ShadingConstants), where Bevy has bindings.
+// - The roughness of a surface grows by the geometric specular anti-aliasing of Filament (SpecularAntiAliasing.slang).
 module "DeferredRendering/Shading";
 import Magic.Core.Heap;
 import Magic.Core.Pass;

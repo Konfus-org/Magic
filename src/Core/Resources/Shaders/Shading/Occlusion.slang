@@ -1,7 +1,8 @@
 // The occlusion of each vertex of a porous mesh, such as a tree's crown: the ambient occlusion bake of BNAO (Felix
-// Westin, MIT, THIRD-PARTY-NOTICES.md), Assets/BNAO/Editor/BNAO.cs and Assets/BNAO/Shaders/BNAO.shader. The mesh is
-// drawn into an orthographic depth view from each of many directions over the whole sphere. Each vertex then counts the
-// directions of its half sphere in which no other surface is in front of it.
+// Westin, commit bb5dc55f, MIT, THIRD-PARTY-NOTICES.md), Assets/BNAO/Editor/BNAO.cs and
+// Assets/BNAO/Shaders/BNAO.shader. The mesh is drawn into an orthographic depth view from each of many directions over
+// the whole sphere. Each vertex then counts the directions of its half sphere in which no other surface is in front of
+// it.
 //
 // Changes from the source:
 // - BNAO bakes into a texture over the mesh's UVs, one direction at a time. Here all the views are tiles of one depth
@@ -73,14 +74,13 @@ public struct OcclusionVaryings
     public float2 uv : TEXCOORD0;
 }
 
-// The point p, from the centre of the mesh's box, in the view of direction dir: its place in the view, from 0 to 1, in
+// The point, from the centre of the mesh's box, in the view of direction dir: its place in the view, from 0 to 1, in
 // xy, and its depth in z, more for a point nearer the camera.
-float3 get_view_point(float3 p, float3 dir, float radius)
+float3 get_view_point(float3 point, float3 dir, float radius)
 {
-    float3 x;
-    float3 y;
-    get_frame_basis(dir, x, y);
-    return float3(float2(dot(p, x), dot(p, y)) / radius * 0.5 + 0.5, 0.5 + dot(p, dir) / (2.0 * radius));
+    FrameBasis basis = get_frame_basis(dir);
+    float2 place = float2(dot(point, basis.x), dot(point, basis.y)) / radius * 0.5 + 0.5;
+    return float3(place, 0.5 + dot(point, dir) / (2.0 * radius));
 }
 
 // The vertex of the mesh in the view of the direction in the pass header's y: BNAO's camera at the centre plus the
@@ -93,7 +93,7 @@ public OcclusionVaryings BakeOcclusionVertex(uint vertex_index : SV_VulkanVertex
     WorldConstants world = LoadConstants<WorldConstants>(constants.world);
     GpuInstance instance = world.instances[constants.instance];
     GpuMesh mesh = world.meshes[instance.mesh];
-    Vertex vertex = unpack_vertex(world.vertices[uint(int(vertex_index) + mesh.vertex_offset)], mesh);
+    Vertex vertex = decode_vertex(world.vertices[uint(int(vertex_index) + mesh.vertex_offset)], mesh);
 
     uint direction = GetPassHeader().y;
     float3 dir = points_on_sphere(direction, constants.sides * constants.sides);
@@ -157,14 +157,14 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
 
     uint index = uint(mesh.vertex_offset) + id.x;
     GpuVertex packed = world.vertices[index];
-    Vertex vertex = unpack_vertex(packed, mesh);
+    Vertex vertex = decode_vertex(packed, mesh);
     TextureRef depth = { constants.depth };
     float radius = max(length(mesh.aabb_half_extents), 1e-6);
     float bias = SHADOW_BIAS_TEXELS * 2.0 * radius / float(constants.view_texels);
-    float3 p = vertex.position - mesh.aabb_center;
+    float3 from_center = vertex.position - mesh.aabb_center;
     float3 normal = normalize(vertex.normal);
     // BNAO's normal offset: the point moves out along its normal.
-    float3 offset = p + normal * bias;
+    float3 offset = from_center + normal * bias;
 
     uint count = constants.sides * constants.sides;
     float visible = 0.0;
@@ -184,5 +184,5 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
             visible += 1.0;
     }
 
-    world.vertices[index] = with_occlusion(packed, 1.0 - saturate(visible / float(count) / AO_BIAS));
+    world.vertices[index] = create_vertex_with_occlusion(packed, 1.0 - saturate(visible / float(count) / AO_BIAS));
 }

@@ -42,7 +42,10 @@ public struct GpuLight
     public float shadow_map_near_z;
     public uint pad0;
     public float range;
+}
 
+public extension GpuLight
+{
     // A spot light's unit direction, from its x and z and the sign of its y in the flags.
     public float3 get_spot_direction()
     {

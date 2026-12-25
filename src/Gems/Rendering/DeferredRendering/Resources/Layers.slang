@@ -57,9 +57,9 @@ public uint DecodeRowMeshFlags(uint flags)
 
 // A unit normal from its octahedral encoding in two 12-bit parts (Cigolle et al. 2014, "A Survey of Efficient
 // Representations for Independent Unit Vectors").
-public float3 DecodeNormal(uint p)
+public float3 DecodeNormal(uint packed)
 {
-    float2 e = float2(p & 4095u, (p >> 12u) & 4095u) / 4095.0 * 2.0 - 1.0;
+    float2 e = float2(packed & 4095u, (packed >> 12u) & 4095u) / 4095.0 * 2.0 - 1.0;
     float3 n = float3(e, 1.0 - abs(e.x) - abs(e.y));
     float t = saturate(-n.z);
     n.xy += select(n.xy >= 0.0, -t, t);

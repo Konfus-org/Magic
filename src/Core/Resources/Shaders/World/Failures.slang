@@ -113,7 +113,7 @@ public void ApplyFailure(GpuView view, WorldConstants world, GpuInstance instanc
     // behind the camera, it is the screen's top left, with blocks a whole copy wide repeating across.
     GpuMesh mesh = world.meshes[instance.mesh];
     uint period = failure.length + FailureCopyGap;
-    float4 clip = mul(float4(instance.world_from_local[3], 1.0), view.clip_from_world);
+    float4 clip = view.position_world_to_clip(instance.world_from_local[3]);
     float near = view.perspective_camera_near();
     float2 anchor = float2(0.0);
     uint columns = period;

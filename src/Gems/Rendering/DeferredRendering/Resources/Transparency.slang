@@ -49,22 +49,22 @@ static const uint ROW_ATTENUATION_BIT = 1u << 3u;
 // common transparent solid, such as glass at 1.5 and diamond at 2.42.
 static const float MAX_IOR = 3.0;
 
-uint PackUnorm4(float4 v)
+uint EncodeUnorm4(float4 values)
 {
-    uint4 u = uint4(round(saturate(v) * 255.0));
-    return u.x | (u.y << 8u) | (u.z << 16u) | (u.w << 24u);
+    uint4 bits = uint4(round(saturate(values) * 255.0));
+    return bits.x | (bits.y << 8u) | (bits.z << 16u) | (bits.w << 24u);
 }
 
-float4 UnpackUnorm4(uint p)
+float4 DecodeUnorm4(uint packed)
 {
-    return float4(p & 255u, (p >> 8u) & 255u, (p >> 16u) & 255u, p >> 24u) / 255.0;
+    return float4(packed & 255u, (packed >> 8u) & 255u, (packed >> 16u) & 255u, packed >> 24u) / 255.0;
 }
 
 // A colour in the shared-exponent RGB9E5 form of Vulkan's E5B9G9R9_UFLOAT_PACK32, with 32-bit bit math.
-uint PackRgb9e5(float3 rgb)
+uint EncodeRgb9e5(float3 rgb)
 {
-    float3 c = clamp(rgb, 0.0, 65408.0);
-    float largest = max(c.r, max(c.g, c.b));
+    float3 color = clamp(rgb, 0.0, 65408.0);
+    float largest = max(color.r, max(color.g, color.b));
     int exponent = max(-16, int(floor(log2(max(largest, 1e-30))))) + 16;
     float scale = exp2(float(exponent - 24));
     if (uint(round(largest / scale)) == 512u)
@@ -73,35 +73,41 @@ uint PackRgb9e5(float3 rgb)
         scale *= 2.0;
     }
 
-    uint3 m = min(uint3(round(c / scale)), uint3(511u));
-    return m.r | (m.g << 9u) | (m.b << 18u) | (uint(exponent) << 27u);
+    uint3 mantissa = min(uint3(round(color / scale)), uint3(511u));
+    return mantissa.r | (mantissa.g << 9u) | (mantissa.b << 18u) | (uint(exponent) << 27u);
 }
 
-float3 UnpackRgb9e5(uint p)
+float3 DecodeRgb9e5(uint packed)
 {
-    float scale = exp2(float(int(p >> 27u) - 24));
-    return float3(p & 511u, (p >> 9u) & 511u, (p >> 18u) & 511u) * scale;
+    float scale = exp2(float(int(packed >> 27u) - 24));
+    return float3(packed & 511u, (packed >> 9u) & 511u, (packed >> 18u) & 511u) * scale;
 }
 
 // The octahedral encoding of a unit normal in two 12-bit parts, as DecodeNormal of DeferredRendering/Layers.slang reads
 // it.
-uint EncodeNormal(float3 n)
+uint EncodeNormal(float3 normal)
 {
-    n /= abs(n.x) + abs(n.y) + abs(n.z);
-    float2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * select(n.xy >= 0.0, 1.0, -1.0);
-    uint2 u = uint2(round(saturate(e * 0.5 + 0.5) * 4095.0));
-    return u.x | (u.y << 12u);
+    normal /= abs(normal.x) + abs(normal.y) + abs(normal.z);
+    float2 e = normal.z >= 0.0 ? normal.xy : (1.0 - abs(normal.yx)) * select(normal.xy >= 0.0, 1.0, -1.0);
+    uint2 bits = uint2(round(saturate(e * 0.5 + 0.5) * 4095.0));
+    return bits.x | (bits.y << 12u);
 }
 
 // The top 16 bits of a 32-bit float, bfloat16, with 32-bit bit math.
-uint PackTop16(float v) { return asuint(v) >> 16u; }
+uint PackTop16(float value) { return asuint(value) >> 16u; }
 
-float UnpackTop16(uint p) { return asfloat((p & 65535u) << 16u); }
+float UnpackTop16(uint packed) { return asfloat((packed & 65535u) << 16u); }
 
-// The row of a surface that a material gave at a fragment, as the light of its layer reads it: its first four words and
-// the next three. LoadLayerPoint of DeferredRendering/Layers.slang reads the depth, the normal and the mesh flags of
-// the first four.
-void PackRow(float depth, MaterialSurface surface, uint mesh_flags, out uint4 first, out uint3 second)
+// The seven words of a surface in its row. The last word of the row is the next row of the pixel's list.
+struct LayerRow
+{
+    uint4 first;
+    uint3 second;
+}
+
+// The row of a surface that a material gave at a fragment, as the light of its layer reads it. LoadLayerPoint of
+// DeferredRendering/Layers.slang reads the depth, the normal and the mesh flags from its first four words.
+LayerRow EncodeRow(float depth, MaterialSurface surface, uint mesh_flags)
 {
     StandardMaterial material = surface.material;
     uint flags = (material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS) >> 29u;
@@ -112,50 +118,59 @@ void PackRow(float depth, MaterialSurface surface, uint mesh_flags, out uint4 fi
 
     uint ior = uint(round(saturate((material.ior - 1.0) / (MAX_IOR - 1.0)) * 255.0));
     uint3 attenuation = uint3(round(saturate(material.attenuation_color.rgb) * float3(31.0, 63.0, 31.0)));
-    first = uint4(
+    LayerRow row;
+    row.first = uint4(
         asuint(depth),
-        PackUnorm4(float4(EncodeGamma(material.base_color.rgb), material.base_color.a)),
+        EncodeUnorm4(float4(EncodeGamma(material.base_color.rgb), material.base_color.a)),
         EncodeNormal(surface.N) | (ior << 24u),
-        PackUnorm4(float4(material.perceptual_roughness, material.metallic, material.reflectance.r, 0.0))
+        EncodeUnorm4(float4(material.perceptual_roughness, material.metallic, material.reflectance.r, 0.0))
             | (flags << 24u));
-    second = uint3(
-        PackRgb9e5(material.emissive.rgb),
+    row.second = uint3(
+        EncodeRgb9e5(material.emissive.rgb),
         uint(round(saturate(material.specular_transmission) * 255.0))
             | (uint(round(saturate(material.diffuse_transmission) * 255.0)) << 8u)
             | (attenuation.r << 16u) | (attenuation.g << 21u) | (attenuation.b << 27u),
         PackTop16(material.thickness) | (PackTop16(material.attenuation_distance) << 16u));
+    return row;
+}
+
+// The surface of a layer and its depth.
+struct LayerSurface
+{
+    MaterialSurface surface;
+    float depth;
 }
 
 // The surface of a layer's row, with its depth. head is the row as index + 1, not 0.
-MaterialSurface LoadLayerRow(TransparencyConstants list, uint head, out float depth)
+LayerSurface LoadLayerRow(TransparencyConstants list, uint head)
 {
     uint4 first = list.rows.Load<uint4>((head - 1u) * ROW_BYTES);
     uint4 second = list.rows.Load<uint4>((head - 1u) * ROW_BYTES + 16u);
-    depth = asfloat(first.x);
-    float4 base = UnpackUnorm4(first.y);
-    float4 props = UnpackUnorm4(first.w);
+    LayerSurface layer;
+    layer.depth = asfloat(first.x);
+    float4 base = DecodeUnorm4(first.y);
+    float4 props = DecodeUnorm4(first.w);
     uint flags = first.w >> 24u;
-    MaterialSurface surface;
-    surface.material = standard_material_new();
-    surface.material.base_color = float4(DecodeGamma(base.rgb), base.a);
-    surface.material.perceptual_roughness = props.r;
-    surface.material.metallic = props.g;
-    surface.material.reflectance = float3(props.b);
-    surface.material.ior = 1.0 + float(first.z >> 24u) / 255.0 * (MAX_IOR - 1.0);
-    surface.material.emissive = float4(UnpackRgb9e5(second.x), 1.0);
-    surface.material.specular_transmission = float(second.y & 255u) / 255.0;
-    surface.material.diffuse_transmission = float((second.y >> 8u) & 255u) / 255.0;
-    surface.material.attenuation_color = float4(
+    layer.surface.material = standard_material_new();
+    layer.surface.material.base_color = float4(DecodeGamma(base.rgb), base.a);
+    layer.surface.material.perceptual_roughness = props.r;
+    layer.surface.material.metallic = props.g;
+    layer.surface.material.reflectance = float3(props.b);
+    layer.surface.material.ior = 1.0 + float(first.z >> 24u) / 255.0 * (MAX_IOR - 1.0);
+    layer.surface.material.emissive = float4(DecodeRgb9e5(second.x), 1.0);
+    layer.surface.material.specular_transmission = float(second.y & 255u) / 255.0;
+    layer.surface.material.diffuse_transmission = float((second.y >> 8u) & 255u) / 255.0;
+    layer.surface.material.attenuation_color = float4(
         float3((second.y >> 16u) & 31u, (second.y >> 21u) & 63u, second.y >> 27u) / float3(31.0, 63.0, 31.0), 1.0);
-    surface.material.thickness = UnpackTop16(second.z);
-    surface.material.attenuation_distance = UnpackTop16(second.z >> 16u);
-    surface.material.flags = (flags & 7u) << 29u;
+    layer.surface.material.thickness = UnpackTop16(second.z);
+    layer.surface.material.attenuation_distance = UnpackTop16(second.z >> 16u);
+    layer.surface.material.flags = (flags & 7u) << 29u;
     if ((flags & ROW_ATTENUATION_BIT) != 0u)
-        surface.material.flags |= STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT;
+        layer.surface.material.flags |= STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT;
     // A glass's occlusion is not in the row.
-    surface.occlusion = 1.0;
-    surface.N = DecodeNormal(first.z);
-    return surface;
+    layer.surface.occlusion = 1.0;
+    layer.surface.N = DecodeNormal(first.z);
+    return layer;
 }
 
 // Appends the row of a transmissive or transparent fragment to its pixel's list. The header's x is the view's draw
@@ -188,11 +203,9 @@ public void DrawTransparencyPixel<TMaterial : IMaterial>(MeshVaryings in, bool i
 
     uint2 pixel = uint2(in.position.xy);
     uint next = list.heads.InterlockedExchange((pixel.y * list.width + pixel.x) * 4u, row + 1u);
-    uint4 first;
-    uint3 second;
-    PackRow(in.position.z, surface, instance.flags, first, second);
-    list.rows.Store<uint4>(row * ROW_BYTES, first);
-    list.rows.Store<uint4>(row * ROW_BYTES + 16u, uint4(second, next));
+    LayerRow encoded = EncodeRow(in.position.z, surface, instance.flags);
+    list.rows.Store<uint4>(row * ROW_BYTES, encoded.first);
+    list.rows.Store<uint4>(row * ROW_BYTES + 16u, uint4(encoded.second, next));
 
     // The first row of a tile's first pixel puts the tile in the list.
     if (next != 0u)
@@ -337,18 +350,18 @@ public float4 DrawLayerPixel(float4 position : SV_Position) : SV_Target0
     if (head == 0u)
         discard;
 
-    float depth;
-    MaterialSurface surface = LoadLayerRow(list, head, depth);
+    LayerSurface layer = LoadLayerRow(list, head);
     GpuView view = LoadView(constants.draw);
     GpuLights lights = LoadLights(constants);
-    float4 frag_coord = float4(position.xy, depth, 1.0);
-    float3 world_position = get_world_position(view, int2(pixel), depth);
-    float4 color = ShadePoint(constants, view, lights, frag_coord, world_position, surface, GetPassHeader().z + 1u);
+    float4 frag_coord = float4(position.xy, layer.depth, 1.0);
+    float3 world_position = get_world_position(view, int2(pixel), layer.depth);
+    float4 color =
+        ShadePoint(constants, view, lights, frag_coord, world_position, layer.surface, GetPassHeader().z + 1u);
 
     // The blend that the sorted pass's pipeline gave each alpha mode, on ShadePoint's premultiplied colour: none for an
     // opaque one, the multiply, or the premultiplied blend.
     float3 behind = constants.features.transmission.background.Load(int2(pixel), 0).rgb;
-    uint alpha_mode = surface.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;
+    uint alpha_mode = layer.surface.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;
     if (alpha_mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MULTIPLY)
         return float4(color.rgb * behind + (1.0 - color.a) * behind, 1.0);
     if (alpha_mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE || alpha_mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MASK)

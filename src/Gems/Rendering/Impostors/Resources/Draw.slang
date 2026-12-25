@@ -1,7 +1,7 @@
 // The draw of the impostor quads that the culling kept: a port of vertex(), blendedColor() and fragment() of
-// addons/octahedral_impostors/materials/shaders/ImpostorShader.shader of Godot-Octahedral-Impostors (wojtekpil and
-// K. S. Ernest (iFire) Lee, MIT, THIRD-PARTY-NOTICES.md), with its uniforms' defaults: alpha_clamp 0.5, scale the
-// radius of the bounds' sphere and positionOffset the bounds' centre.
+// addons/octahedral_impostors/materials/shaders/ImpostorShader.shader of Godot-Octahedral-Impostors (wojtekpil and K.
+// S. Ernest (iFire) Lee, commit 6e3bb2c6, MIT, THIRD-PARTY-NOTICES.md), with its uniforms' defaults: alpha_clamp 0.5,
+// scale the radius of the bounds' sphere and positionOffset the bounds' centre.
 //
 // Changes from the source:
 // - Each impostor shows one view of the grid (get_shown_view), in place of the blend of the three views nearest the
@@ -53,7 +53,7 @@ public struct GpuImpostor
 {
     // The colour of each view, with its coverage in a.
     public TextureRef albedo;
-    // The normal of each view in its own frame, in x and y: its z is the rest of the length (view_normal).
+    // The normal of each view in its own frame, in x and y: its z is the rest of the length (decode_view_normal).
     public TextureRef normal;
     // The occlusion and the roughness of each view.
     public TextureRef orm;
@@ -100,12 +100,10 @@ float3 to_local_direction(GpuInstance instance, float3 world)
 
 // The half extents of the mesh's box in a view from direction ray, along the view's x and y (get_frame_basis). The
 // pivot is the box's centre, so the box covers the same distance on each side of it.
-float2 box_half_extents(float3 ray, GpuMesh mesh)
+float2 get_box_half_extents(float3 ray, GpuMesh mesh)
 {
-    float3 x;
-    float3 y;
-    get_frame_basis(ray, x, y);
-    return float2(dot(abs(x), mesh.aabb_half_extents), dot(abs(y), mesh.aabb_half_extents));
+    FrameBasis basis = get_frame_basis(ray);
+    return float2(dot(abs(basis.x), mesh.aabb_half_extents), dot(abs(basis.y), mesh.aabb_half_extents));
 }
 
 // The coarsest level of the atlases that the draw reads: the levels stop at 4 texels on a view's side (Mips.slang).
@@ -164,7 +162,7 @@ public ImpostorVaryings DrawImpostorVertex(uint vertex_index : SV_VulkanVertexID
     // averages the level above it, and the filter mixes the texels within one texel of a point. So a coverage that the
     // draw keeps (ALPHA_CLAMP) reaches at most half a texel of the level that a pixel reads past the box. get_level
     // reads at most get_max_level, so the quad grows by half a texel of that level on each side, and not past the view.
-    float2 box = box_half_extents(frame_xy_to_ray(grid, frames_minus_one), mesh) / radius;
+    float2 box = get_box_half_extents(frame_xy_to_ray(grid, frames_minus_one), mesh) / radius;
     box = min(box + exp2(get_max_level(impostor)) / impostor.frame_texels, float2(1.0));
     float2 uv = 0.5 + (corners[vertex_index % 6u] - 0.5) * box;
     // The quad stands at the front of the bounds' sphere, so the depth that a pixel writes is never nearer than the
@@ -188,8 +186,7 @@ public ImpostorVaryings DrawImpostorVertex(uint vertex_index : SV_VulkanVertexID
     out.local_position = local;
     out.uv = uv;
     out.grid = grid;
-    float3 quad_y;
-    get_frame_basis(pivot_to_camera_ray, out.quad_x, quad_y);
+    out.quad_x = get_frame_basis(pivot_to_camera_ray).x;
     out.quad_z = pivot_to_camera_ray;
     out.instance_index = instance_index;
     out.fade = GetInstanceFade(constants.draw, instance_id);
@@ -232,13 +229,13 @@ PickedView get_picked_view(GpuImpostor impostor, ImpostorVaryings in)
 // mixes with the empty texels around it, keeps the value of the part that it covers. A value divided by its coverage
 // is the value of what the texel covers. Each caller cuts out a coverage under ALPHA_CLAMP first, so the coverage is
 // never 0.
-float4 covered(float4 value, float coverage)
+float4 get_covered_value(float4 value, float coverage)
 {
     return value / coverage;
 }
 
 // The normal of one view's texel, decoded in the view's own basis, in the mesh's space, times the texel's coverage.
-float3 view_normal(float2 encoded, float coverage, float3 ray)
+float3 decode_view_normal(float2 encoded, float coverage, float3 ray)
 {
     // The bake's NORMAL * vec3(-1.0, 1.0, -1.0) * 0.5 + 0.5, in Godot's view space with y up, times the coverage. The
     // atlas holds x and y (BC5): z is what is left of the length, which is the coverage here, and the encoded z
@@ -246,37 +243,37 @@ float3 view_normal(float2 encoded, float coverage, float3 ray)
     float3 decoded = float3(encoded * 2.0 - coverage, 0.0);
     decoded.z = -sqrt(max(coverage * coverage - dot(decoded.xy, decoded.xy), 0.0));
     float3 godot_view_normal = decoded * float3(-1.0, 1.0, -1.0);
-    float3 x;
-    float3 y;
-    get_frame_basis(ray, x, y);
-    return godot_view_normal.x * x - godot_view_normal.y * y + godot_view_normal.z * ray;
+    FrameBasis basis = get_frame_basis(ray);
+    return godot_view_normal.x * basis.x - godot_view_normal.y * basis.y + godot_view_normal.z * ray;
 }
 
 // The point of the mesh that the atlas's depth at uv places along the quad's view, behind the quad at the front of the
 // bounds' sphere: the bake's depth is 0.5 plus the point's distance towards the camera over 2 times the radius.
-float3 depth_offset_position(ImpostorVaryings in, GpuMesh mesh, float depth)
+float3 get_depth_offset_position(ImpostorVaryings in, GpuMesh mesh, float depth)
 {
     float radius = length(mesh.aabb_half_extents);
     return in.local_position + in.quad_z * min((depth - 0.5) * 2.0 * radius - radius, 0.0);
 }
 
-// The depth that a point of the mesh's space writes in the view.
-float write_depth(GpuView view, GpuInstance instance, float3 local)
+// The depth of a point of the mesh's space in the view, which the pixel writes.
+float get_ndc_depth(GpuView view, GpuInstance instance, float3 local)
 {
     float4 clip = view.position_world_to_clip(mul(float4(local, 1.0), instance.world_from_local).xyz);
     return clip.z / clip.w;
 }
 
-// fragment(): the surface of the impostor at the pixel, or a discard where the picked view sees nothing. Also the
-// mesh's varyings, as the renderer's prepass and lighting take them, at the point that the depth places, and that point
-// in the mesh's space.
-MaterialSurface impostor_surface(
-    ImpostorVaryings in,
-    WorldConstants world,
-    GpuInstance instance,
-    GpuMesh gpu_mesh,
-    out MeshVaryings mesh,
-    out float3 local)
+// What a pixel of an impostor shows.
+struct ImpostorSurface
+{
+    MaterialSurface surface;
+    // The mesh's varyings, as the renderer's prepass and lighting take them, at the point that the depth places.
+    MeshVaryings mesh;
+    // That point, in the mesh's space.
+    float3 local;
+}
+
+// fragment(): what the impostor shows at the pixel, or a discard where the picked view sees nothing.
+ImpostorSurface get_impostor_surface(ImpostorVaryings in, WorldConstants world, GpuInstance instance, GpuMesh gpu_mesh)
 {
     if (IsFadedOut(in.position.xy, in.fade))
         discard;
@@ -292,30 +289,30 @@ MaterialSurface impostor_surface(
 
     float2 encoded_normal = impostor.normal.SampleLevel(impostor.sampler, picked.uv, level).xy;
     float atlas_depth = impostor.depth.SampleLevel(impostor.sampler, picked.uv, level).x;
-    float4 orm = covered(impostor.orm.SampleLevel(impostor.sampler, picked.uv, level), coverage);
-    float3 local_normal = view_normal(encoded_normal, coverage, picked.ray);
+    float4 orm = get_covered_value(impostor.orm.SampleLevel(impostor.sampler, picked.uv, level), coverage);
+    float3 local_normal = decode_view_normal(encoded_normal, coverage, picked.ray);
     float3 world_normal = normalize(mul(local_normal, instance.local_from_world_transpose));
 
-    local = depth_offset_position(in, gpu_mesh, atlas_depth / coverage);
-    mesh.position = in.position;
-    mesh.world_position = mul(float4(local, 1.0), instance.world_from_local).xyz;
-    mesh.previous_world_position = mul(float4(local, 1.0), instance.previous_world_from_local).xyz;
-    mesh.world_normal = world_normal;
-    mesh.world_tangent = float4(normalize(mul(float4(in.quad_x, 0.0), instance.world_from_local).xyz), 1.0);
-    mesh.uv = in.uv;
-    mesh.occlusion = 0.0;
-    mesh.instance_index = in.instance_index;
-    mesh.fade = in.fade;
+    ImpostorSurface shown;
+    shown.local = get_depth_offset_position(in, gpu_mesh, atlas_depth / coverage);
+    shown.mesh.position = in.position;
+    shown.mesh.world_position = mul(float4(shown.local, 1.0), instance.world_from_local).xyz;
+    shown.mesh.previous_world_position = mul(float4(shown.local, 1.0), instance.previous_world_from_local).xyz;
+    shown.mesh.world_normal = world_normal;
+    shown.mesh.world_tangent = float4(normalize(mul(float4(in.quad_x, 0.0), instance.world_from_local).xyz), 1.0);
+    shown.mesh.uv = in.uv;
+    shown.mesh.occlusion = 0.0;
+    shown.mesh.instance_index = in.instance_index;
+    shown.mesh.fade = in.fade;
 
-    MaterialSurface surface;
-    surface.material = standard_material_new();
-    surface.material.base_color = float4(pow(covered(albedo, coverage).rgb, ALBEDO_GAMMA), 1.0);
-    surface.material.perceptual_roughness = orm.g;
-    surface.N = world_normal;
-    surface.occlusion = orm.r;
-    surface.material.diffuse_transmission =
+    shown.surface.material = standard_material_new();
+    shown.surface.material.base_color = float4(DecodeGamma(get_covered_value(albedo, coverage).rgb), 1.0);
+    shown.surface.material.perceptual_roughness = orm.g;
+    shown.surface.N = world_normal;
+    shown.surface.occlusion = orm.r;
+    shown.surface.material.diffuse_transmission =
         world.materials.Load<GpuMaterialProperties>(instance.material - MATERIAL_PROPERTIES_BYTES).diffuse_transmission;
-    return surface;
+    return shown;
 }
 
 public struct ImpostorPrepassTargets
@@ -331,15 +328,12 @@ public ImpostorPrepassTargets DrawImpostorPrepassPixel(ImpostorVaryings in)
     GpuView view = LoadView(constants.draw);
     WorldConstants world = LoadWorld(constants.draw);
     GpuInstance instance = world.instances[in.instance_index];
-    MeshVaryings mesh;
-    float3 local;
-    GpuMesh gpu_mesh = world.meshes[instance.mesh];
-    MaterialSurface surface = impostor_surface(in, world, instance, gpu_mesh, mesh, local);
+    ImpostorSurface shown = get_impostor_surface(in, world, instance, world.meshes[instance.mesh]);
     ImpostorPrepassTargets out;
-    out.prepass = WritePrepass(constants, view, world, instance, mesh, surface);
+    out.prepass = CreatePrepassTargets(constants, view, world, instance, shown.mesh, shown.surface);
     // An impostor is a stand-in, not solid in the depths (the flags of DeferredRendering/GBuffer.slang).
     out.prepass.normal.a += NORMAL_FLAG_STAND_IN;
-    out.depth = write_depth(view, instance, local);
+    out.depth = get_ndc_depth(view, instance, shown.local);
     return out;
 }
 
@@ -362,5 +356,5 @@ public float DrawImpostorDepthPixel(ImpostorVaryings in) : SV_DepthLessEqual
         discard;
 
     float depth = impostor.depth.SampleLevel(impostor.sampler, picked.uv, level).x / coverage;
-    return write_depth(view, instance, depth_offset_position(in, world.meshes[instance.mesh], depth));
+    return get_ndc_depth(view, instance, get_depth_offset_position(in, world.meshes[instance.mesh], depth));
 }

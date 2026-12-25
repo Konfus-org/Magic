@@ -4,11 +4,11 @@ using System.Runtime.InteropServices;
 namespace Magic.Graphics.Views;
 
 /// <summary>
-/// Six planes of a frustum, each as its normal into the frustum and its distance.
+/// Six planes of a frustum, each as its normal into the frustum and its distance: the twin of <c>GpuFrustum</c> in
+/// <c>DeferredRendering/Culling/Cull.slang</c>.
 /// </summary>
 /// <remarks>
-/// A shader reads them as six <c>float4</c> in this order, as <c>GpuFrustum</c> in <c>Culling/Cull.slang</c>. Source of
-/// the methods named for Bevy: <c>Frustum</c> and <c>HalfSpace</c>, Bevy v0.20.1
+/// A shader reads them as six <c>float4</c> in this order. Source of the methods named for Bevy: <c>Frustum</c> and <c>HalfSpace</c>, Bevy v0.20.1
 /// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_camera/src/primitives.rs).
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]

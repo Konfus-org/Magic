@@ -36,7 +36,7 @@ public float4 DrawDeferredLightingPixel(float4 position : SV_Position) : SV_Targ
 
     GpuView view = LoadView(constants.draw);
     GpuLights lights = LoadLights(constants);
-    MaterialSurface surface = ReadGBuffer(constants.albedo, constants.metallic, constants.normal, pixel);
+    MaterialSurface surface = LoadGBuffer(constants.albedo, constants.metallic, constants.normal, pixel);
     float3 world_position = get_world_position(view, pixel, frag_coord.z);
     float4 color = ShadePoint(constants, view, lights, frag_coord, world_position, surface, 0u);
 
@@ -96,7 +96,7 @@ public float4 ShadePoint(
         color = float4(pbr_input.diffuse_occlusion, 1.0);
         break;
     case DebugView.IndirectDiffuse:
-        color = float4(indirect_diffuse_light(view, lights, constants.features, pbr_input), 1.0);
+        color = float4(get_indirect_diffuse_light(view, lights, constants.features, pbr_input), 1.0);
         break;
     case DebugView.Emissive:
         color = float4(surface.material.emissive.rgb, 1.0);

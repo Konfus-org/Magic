@@ -1,9 +1,17 @@
 // The G-buffer of a view, as a renderer's prepass writes it and the passes after it read it: the targets of each
 // surface, and the debug views of the shading. A port of the fragment of Bevy's
 // crates/bevy_pbr/src/prepass/prepass.wesl and deferred_gbuffer_from_pbr_input of
-// crates/bevy_pbr/src/deferred/functions.wesl, Bevy v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md). Bevy's Rec.
-// 709 coefficients and its gamma of 2.2 for the base colour are GetLuminance, EncodeGamma and DecodeGamma of
-// Core/Math.slang.
+// crates/bevy_pbr/src/deferred/functions.wesl, Bevy v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md).
+//
+// Changes from the source:
+// - The words of Bevy's deferred gbuffer are targets of floats, with the diffuse transmission, which Bevy's does not
+//   hold.
+// - The alpha of the normal target holds the flags: porous, and a stand-in that is not solid in the depths.
+// - The emission target holds what the debug view shows of the emissive light: the light with the exposure, the
+//   emissive colour alone, or none.
+// - A failure of the instance's model, material or texture flashes over its surface (ApplyFailure).
+// - Bevy's Rec. 709 coefficients and its gamma of 2.2 for the base colour are GetLuminance, EncodeGamma and DecodeGamma
+//   of Core/Math.slang.
 module "DeferredRendering/GBuffer";
 import Magic.Core.Heap;
 import Magic.Core.Math;
@@ -86,7 +94,7 @@ public float3 DecodeNormal(float3 encoded)
 
 // The prepass targets of a surface that a material gave at a fragment. A gem that draws its own surfaces, such as
 // proxies, calls it with the surface that it found.
-public PrepassTargets WritePrepass(
+public PrepassTargets CreatePrepassTargets(
     ShadingConstants constants,
     GpuView view,
     WorldConstants world,
@@ -132,10 +140,10 @@ public PrepassTargets WritePrepass(
     return out;
 }
 
-// Reads the surface that the prepass wrote at a pixel from the G-buffer's targets: what WritePrepass keeps of it, as
-// Bevy's pbr_input_from_deferred_gbuffer reads it back. The material has no emissive light, as the prepass wrote it
-// into the emission target. N is the normal of the normal map, in the world.
-public MaterialSurface ReadGBuffer(TextureRef albedo, TextureRef metallic, TextureRef normal, int2 pixel)
+// Reads the surface that the prepass wrote at a pixel from the G-buffer's targets: what CreatePrepassTargets keeps of
+// it, as Bevy's pbr_input_from_deferred_gbuffer reads it back. The material has no emissive light, as the prepass wrote
+// it into the emission target. N is the normal of the normal map, in the world.
+public MaterialSurface LoadGBuffer(TextureRef albedo, TextureRef metallic, TextureRef normal, int2 pixel)
 {
     float4 base_rough = albedo.Load(pixel, 0);
     float4 props = metallic.Load(pixel, 0);

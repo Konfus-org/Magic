@@ -26,7 +26,10 @@ public struct GpuVolume
     public float4 halfSizeAndBlend;
     // 0 everywhere, otherwise 1 plus the VolumeShape of Core: 1 a box, 2 a sphere.
     public uint shape;
+}
 
+public extension GpuVolume
+{
     // The weight of the volume at a point: 1 at the blend distance or more inside, down to 0 at the surface. The same
     // as Volume.GetWeight of Core.
     public float GetWeight(float3 worldPosition)
@@ -72,10 +75,10 @@ public struct PointEffect<T>
 // VolumeEffects.cs.
 struct PointEffectParams
 {
-    float4 a;
-    float4 b;
-    float4 c;
-    float4 d;
+    float4 first;
+    float4 second;
+    float4 third;
+    float4 fourth;
 }
 
 // The effect at a point after the volumes of the view: each moves the params towards its own by its weight, in order,
@@ -97,10 +100,10 @@ public PointEffect<T> GetPointEffect<T : IPointEffect>(GpuPointEffects effects, 
         PointEffectParams own = rows.Load<PointEffectParams>(offset + sizeof(GpuVolume));
         total += weight * (1.0 - total);
         float part = weight / total;
-        blended.a = lerp(blended.a, own.a, part);
-        blended.b = lerp(blended.b, own.b, part);
-        blended.c = lerp(blended.c, own.c, part);
-        blended.d = lerp(blended.d, own.d, part);
+        blended.first = lerp(blended.first, own.first, part);
+        blended.second = lerp(blended.second, own.second, part);
+        blended.third = lerp(blended.third, own.third, part);
+        blended.fourth = lerp(blended.fourth, own.fourth, part);
     }
 
     PointEffect<T> effect;

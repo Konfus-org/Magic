@@ -1,7 +1,13 @@
 // Numbers that many modules need: the constants of a circle, guarded normalisation, the luminance and the curves of a
 // colour, the view z of a depth, an orthonormal basis, the basis of an orthographic view, the rotation of a quaternion,
 // and the texel of a downsample thread. GetOrthonormalBasis, quat_rotate and GetDownsampleTexel are ports of Bevy
-// v0.20.1, used under MIT, and get_frame_basis is a port of Godot-Octahedral-Impostors, MIT (THIRD-PARTY-NOTICES.md).
+// v0.20.1, used under MIT, and get_frame_basis is a port of Godot-Octahedral-Impostors, commit 2275417f, MIT
+// (THIRD-PARTY-NOTICES.md).
+//
+// Changes from the sources:
+// - GetOrthonormalBasis gives the basis as the rows of its matrix, where Bevy's has it as columns.
+// - GetDownsampleTexel adds the offset of each 8 by 8 quarter, which the callers of Bevy's function add.
+// - get_frame_basis is the part of SpriteProjection that makes the basis, with a case for a view from straight above.
 module "Magic/Core/Math";
 
 public static const float Pi = 3.14159265358979f;
@@ -67,26 +73,36 @@ public float3x3 GetOrthonormalBasis(float3 z)
     return float3x3(x, y, z);
 }
 
+// The right and the down of an orthographic view.
+public struct FrameBasis
+{
+    public float3 x;
+    public float3 y;
+}
+
 // The right (x) and the down (y) of an orthographic view whose direction from its centre to its camera is z: the basis
 // of SpriteProjection of Godot-Octahedral-Impostors (addons/octahedral_impostors/materials/shaders/
 // ImpostorShader.shader, MIT), with a case for a view from straight above as the source's for one from straight below.
 // The occlusion bake (Shading/Occlusion.slang) and an octahedral impostor draw their views in it.
-public void get_frame_basis(float3 z, out float3 x, out float3 y)
+public FrameBasis get_frame_basis(float3 z)
 {
-    x = normalize(cross(float3(0.0, 1.0, 0.0), z));
-    y = normalize(cross(x, z));
+    FrameBasis basis;
+    basis.x = normalize(cross(float3(0.0, 1.0, 0.0), z));
+    basis.y = normalize(cross(basis.x, z));
     // cross product doesnt work if we look directly from bottom
     if (z.y < -0.9999)
     {
-        x = float3(1.0, 0.0, 0.0);
-        y = float3(0.0, 0.0, -1.0);
+        basis.x = float3(1.0, 0.0, 0.0);
+        basis.y = float3(0.0, 0.0, -1.0);
     }
     // Nor from the top.
     if (z.y > 0.9999)
     {
-        x = float3(1.0, 0.0, 0.0);
-        y = float3(0.0, 0.0, 1.0);
+        basis.x = float3(1.0, 0.0, 0.0);
+        basis.y = float3(0.0, 0.0, 1.0);
     }
+
+    return basis;
 }
 
 // Bevy's quat_rotate of crates/bevy_render/src/maths.wesl (v0.20.1, MIT or Apache-2.0, used under MIT): rotates a

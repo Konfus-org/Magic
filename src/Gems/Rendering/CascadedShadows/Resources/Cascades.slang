@@ -19,6 +19,7 @@ module "CascadedShadows/Cascades";
 import Magic.Core.Noise;
 import Magic.Core.Math;
 import Magic.Core.Heap;
+import Magic.Core.Pass;
 import DeferredRendering.Lights;
 import DeferredRendering.ShadowSampling;
 import DeferredRendering.Culling.CullView;
@@ -47,12 +48,6 @@ public struct CascadeConstants
     // kept maps were drawn with, each with this frame's far bound in extra; none when fitted_count is 0.
     public ArrayRef<GpuCullView> fitted;
     public uint fitted_count;
-}
-
-CascadeConstants load_cascade_constants(CascadesRef cascades)
-{
-    BufferRef buffer = { cascades.id };
-    return buffer.Load<CascadeConstants>(0u);
 }
 
 // The depth map of a cascade of the sun. It picks one item of the array that the shader holds by value, with a loop
@@ -86,7 +81,7 @@ public static const float CASCADE_OVERLAY_ALPHA = 0.95;
 public float3 cascade_debug_visualization(float3 output_color, CascadesRef cascades, float view_z)
 {
     float overlay_alpha = CASCADE_OVERLAY_ALPHA;
-    uint cascade_index = cascades.id == 0u ? 0u : get_cascade_index(load_cascade_constants(cascades), view_z);
+    uint cascade_index = cascades.id == 0u ? 0u : get_cascade_index(LoadConstants<CascadeConstants>(cascades.id), view_z);
     float3 cascade_color_hsv = float3(float(cascade_index) / float(MAX_CASCADES_PER_LIGHT + 1u) * Pi * 2.0, 1.0, 0.5);
     float3 cascade_color = hsv_to_rgb(cascade_color_hsv);
     return (1.0 - overlay_alpha) * output_color + overlay_alpha * cascade_color;
@@ -157,7 +152,7 @@ public float fetch_directional_shadow(
     CascadesRef cascades, GpuDirectionalLight light, float4 frag_position, float3 surface_normal, float view_z,
     float2 frag_coord_xy, uint frame)
 {
-    CascadeConstants constants = load_cascade_constants(cascades);
+    CascadeConstants constants = LoadConstants<CascadeConstants>(cascades.id);
     uint count = get_cascade_count(constants);
     uint cascade_index = get_cascade_index(constants, view_z);
     if (cascade_index >= count)

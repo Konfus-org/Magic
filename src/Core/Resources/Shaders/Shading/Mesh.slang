@@ -112,7 +112,7 @@ public MeshVaryings GetMeshVaryings(uint vertex_index, uint instance_id)
     GpuView view = LoadView(constants);
     WorldConstants world = LoadWorld(constants);
     GpuInstance instance = world.instances[instance_index];
-    Vertex vertex = unpack_vertex(world.vertices[vertex_index], world.meshes[instance.mesh]);
+    Vertex vertex = decode_vertex(world.vertices[vertex_index], world.meshes[instance.mesh]);
 
     MeshVaryings out;
     float4x3 world_from_local = instance.world_from_local;

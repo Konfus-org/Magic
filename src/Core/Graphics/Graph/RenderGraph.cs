@@ -1167,12 +1167,12 @@ public sealed class RenderGraph
 }
 
 /// <summary>
-/// The row of an image in the render graph's table, as <c>ImageRef</c> of <c>Core/Heap.slang</c> reads it.
+/// The row of an image in the render graph's table: the twin of <c>ImageRow</c> in <c>Core/Heap.slang</c>.
 /// </summary>
 /// <param name="Default">What a read gives when <paramref name="Texture"/> is 0.</param>
 /// <param name="Texture">The image's texture, or 0 when no pass writes it in the frame.</param>
 /// <param name="FirstWrite">The number of the write that runs first, which overwrites the image.</param>
 /// <param name="Layers">The image's layers. More than one is a 3D texture.</param>
 /// <param name="Earlier">A bit for each write, by its number, that runs after the write that runs first.</param>
-[StructLayout(LayoutKind.Sequential, Size = 32)]
+[StructLayout(LayoutKind.Sequential, Pack = 4, Size = 32)]
 internal readonly record struct ImageRow(Vector4 Default, uint Texture, uint FirstWrite, uint Layers, uint Earlier);

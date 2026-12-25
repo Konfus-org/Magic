@@ -197,7 +197,7 @@ void add_radiance_sample(
 }
 
 // The filtered radiance from the sums of the samples: their radiance over their weight.
-float3 resolve_radiance(float3 radiance, float total_weight)
+float3 get_mean_radiance(float3 radiance, float total_weight)
 {
     // Normalize by total weight
     return total_weight > 0.0 ? radiance / total_weight : float3(0.0);
@@ -240,7 +240,7 @@ void GenerateRadianceMap(uint3 global_id : SV_DispatchThreadID)
         add_radiance_sample(constants, normal, roughness, noise, i, radiance, total_weight);
 
     // Write result to output texture
-    store_output(constants, coords, face, resolve_radiance(radiance, total_weight));
+    store_output(constants, coords, face, get_mean_radiance(radiance, total_weight));
 }
 
 // The threads of a group of GenerateRadianceMapSplit.
@@ -279,7 +279,7 @@ void GenerateRadianceMapSplit(uint3 group_id : SV_GroupID, uint lane : SV_GroupI
     }
 
     if (lane == 0u)
-        store_output(constants, coords, face, resolve_radiance(s_radiance_sums[0].xyz, s_radiance_sums[0].w));
+        store_output(constants, coords, face, get_mean_radiance(s_radiance_sums[0].xyz, s_radiance_sums[0].w));
 }
 
 // Sample `i` of Bevy's generate_irradiance_map around `normal`, for texel `coords` of `face`.

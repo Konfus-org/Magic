@@ -48,6 +48,7 @@ module "ShadowMaps/Shadows";
 import Magic.Core.Noise;
 import Magic.Core.Math;
 import Magic.Core.Heap;
+import Magic.Core.Pass;
 import DeferredRendering.Lights;
 import DeferredRendering.ShadowSampling;
 
@@ -92,12 +93,6 @@ struct CubeFaceUv
 {
     uint face;
     float2 uv;
-}
-
-ShadowConstants load_shadow_constants(ShadowsRef shadows)
-{
-    BufferRef buffer = { shadows.id };
-    return buffer.Load<ShadowConstants>(0u);
 }
 
 // The depth map of a face of a point light's cube. It picks one item of the array that the shader holds by value, with
@@ -294,7 +289,7 @@ public float fetch_point_shadow(ShadowsRef shadows, uint light_id, GpuLight ligh
     if (shadows.id == 0u)
         return 1.0;
 
-    ShadowConstants constants = load_shadow_constants(shadows);
+    ShadowConstants constants = LoadConstants<ShadowConstants>(shadows.id);
     GpuShadowLight maps = constants.lights[light_id];
     if (maps.faces[0].id == 0u)
         return 1.0;
@@ -341,7 +336,7 @@ public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, GpuLight light
     if (shadows.id == 0u)
         return 1.0;
 
-    ShadowConstants constants = load_shadow_constants(shadows);
+    ShadowConstants constants = LoadConstants<ShadowConstants>(shadows.id);
     TextureRef shadow_map = constants.lights[light_id].faces[0];
     if (shadow_map.id == 0u)
         return 1.0;
