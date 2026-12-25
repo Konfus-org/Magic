@@ -2,7 +2,6 @@ using Magic.Utils;
 using Xunit;
 using ILogSink = Magic.Debugging.ILogSink;
 using Log = Magic.Debugging.Log;
-using ProcessLog = Magic.Debugging.ProcessLog;
 
 namespace Magic.Tests.Debugging;
 
@@ -15,10 +14,11 @@ public sealed class LogTests
     public void ASinkThatThrowsGetsNoMoreLines()
     {
         ThrowingSink sink = new();
-        using Subscription registered = ProcessLog.One.Register(sink);
-        ProcessLog.One.Info("The first line, which the sink throws on.");
+        Log log = new();
+        using Subscription registered = log.Register(sink);
+        log.Info("The first line, which the sink throws on.");
 
-        ProcessLog.One.Info("A line after the sink threw.");
+        log.Info("A line after the sink threw.");
 
         Assert.Equal(1, sink.Count);
     }

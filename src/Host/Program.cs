@@ -13,7 +13,7 @@ internal static class Program
     {
         // The log and the crash are first, so that each fault from here on is told. An exception nothing caught, on any
         // thread, crashes, leaving a crash file.
-        Log log = ProcessLog.One;
+        Log log = new();
         Assert assert = new(log);
         AppDomain.CurrentDomain.UnhandledException += (_, crash) =>
             assert.Now($"Unhandled exception: {crash.ExceptionObject}");
