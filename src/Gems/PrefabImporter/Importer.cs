@@ -19,7 +19,7 @@ namespace Magic.PrefabImporter;
 /// it, which include a prefab that it places. A file is made from the prefabs that load as it is read, so it is read
 /// again when one of them changes.
 /// </remarks>
-internal sealed class Importer(Assets assets, JsonDialect json, ComponentDefinitions definitions)
+internal sealed class Importer(Assets assets, JsonDialect json, ComponentDefinitions definitions, TagNames tagNames)
     : IAssetImporter<Prefab>
 {
     // A file with at least this many top entities reads them in parallel.
@@ -140,7 +140,7 @@ internal sealed class Importer(Assets assets, JsonDialect json, ComponentDefinit
             Tags tags = default;
             foreach (string tag in entity.Tags.Distinct(StringComparer.Ordinal))
             {
-                if (!string.IsNullOrEmpty(tag) && tags.Add(Tag.From(tag)))
+                if (!string.IsNullOrEmpty(tag) && tags.Add(tagNames.Add(tag)))
                     continue;
 
                 Log.Warn(

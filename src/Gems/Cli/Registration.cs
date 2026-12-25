@@ -2,6 +2,7 @@ using System.CommandLine;
 using Magic.CommandLine.Commands;
 using Magic.Debugging;
 using Magic.Ecs;
+using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
 using Magic.Graphics.Shaders;
@@ -119,7 +120,8 @@ public static class Registration
                     services.Get<IFileSystem>(),
                     services.Get<Assets>(),
                     services.Get<World>(),
-                    services.Get<JsonDialect>()
+                    services.Get<JsonDialect>(),
+                    services.Get<TagNames>()
                 )
             )
             .Command(static services =>

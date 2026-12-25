@@ -78,6 +78,7 @@ internal static class Registration
             ))
             .Provides(static _ => new HandleRecords())
             .Provides(static _ => new ComponentDefinitions())
+            .Provides(static _ => new TagNames())
             .Provides(static _ => new MaterialSets())
             .Provides(static _ => new ScriptValueSets())
             .Provides(static services => new JsonDialect(

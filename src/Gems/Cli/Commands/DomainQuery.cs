@@ -89,7 +89,8 @@ internal static class DomainQuery
         IFileSystem files,
         Assets assets,
         World world,
-        JsonDialect json
+        JsonDialect json,
+        TagNames tagNames
     )
     {
         Option<string[]> names = new("--names")
@@ -126,6 +127,7 @@ internal static class DomainQuery
                     assets,
                     world,
                     json,
+                    tagNames,
                     parsed.GetRequiredValue(names),
                     parsed.GetRequiredValue(tags),
                     parsed.GetValue(placed),
@@ -142,12 +144,12 @@ internal static class DomainQuery
 
     // The name of each tag of the entity that this run knows, so a tool reads a tag without the hash. A tag that
     // only a saved world holds has no name and is left out; its id stays in the Tags component.
-    private static JsonArray DescribeTags(Tags tags)
+    private static JsonArray DescribeTags(TagNames tagNames, Tags tags)
     {
         JsonArray names = [];
         foreach (Tag tag in tags)
         {
-            if (tag.GetName() is { } name)
+            if (tagNames.Find(tag) is { } name)
                 names.Add(name);
         }
 
@@ -199,6 +201,7 @@ internal static class DomainQuery
         Assets assets,
         World world,
         JsonDialect json,
+        TagNames tagNames,
         string[] named,
         string[] tagged,
         bool isPlaced,
@@ -217,6 +220,7 @@ internal static class DomainQuery
                 assets,
                 world.MaterialSets,
                 json,
+                tagNames,
                 spawned,
                 named,
                 tagged,
@@ -250,6 +254,7 @@ internal static class DomainQuery
         Assets assets,
         MaterialSets materialSets,
         JsonDialect json,
+        TagNames tagNames,
         ImmutableArray<Spawned> spawned,
         string[] named,
         string[] tagged,
@@ -260,7 +265,7 @@ internal static class DomainQuery
         HashSet<ulong> drawn = [];
 
         // The engine hashes each name asked for, so no caller holds a hash of its own.
-        Tag[] asked = [.. tagged.Where(tag => tag.Length > 0).Select(Tag.From)];
+        Tag[] asked = [.. tagged.Where(tag => tag.Length > 0).Select(tagNames.Add)];
         JsonArray entities = [];
         foreach (Spawned live in spawned)
         {
@@ -291,8 +296,8 @@ internal static class DomainQuery
                 ["name"] = name,
                 ["components"] = DescribeComponents(assets, json, entity),
             };
-            if (DescribeTags(tags) is { Count: > 0 } tagNames)
-                described["tags"] = tagNames;
+            if (DescribeTags(tagNames, tags) is { Count: > 0 } known)
+                described["tags"] = known;
 
             if (!isPlaced && part is { } placed && DescribeBase(assets, json, entity, placed) is { } held)
                 described["base"] = held;

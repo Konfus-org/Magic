@@ -24,6 +24,9 @@ the run has, so a run does not know the types of a gem of another run. Do not ke
 A part that finds a component type by its name, or by its struct, takes the `ComponentDefinitions` of the run the
 same way.
 
+A tag is only the hash of its name. A part that reads tags from a file, or tags entities in code, makes each one with
+`Add` of the run's `TagNames`, so that an export and `query domain` can write the name.
+
 A `Renderer` holds only the number of its materials, and a `ScriptContainer` the numbers of the values of its
 scripts. The run holds the materials and the values, in `world.MaterialSets` and `world.ScriptValueSets`. So only the
 dialect of the same run reads and writes such a component.
