@@ -889,7 +889,7 @@ public sealed class RenderGraph
         {
             Result<GpuBuffer> table = Gpu is { } gpu
                 ? gpu.GetBuffer(
-                    new BufferDescription(Resources.Buffers.ImageTable, TableRows * Unsafe.SizeOf<ImageRow>())
+                    new BufferDescription(Resources.Buffers.ImageTable, TableRows * Unsafe.SizeOf<GpuImage>())
                 )
                 : Result.Failure(NoProvider);
             if (!table.Ok)
@@ -963,13 +963,13 @@ public sealed class RenderGraph
         _openUses = _uses.Count;
 
         // The rows go in before every other pass of the view, as a pass of any stage can read them.
-        int rowBytes = Unsafe.SizeOf<ImageRow>();
+        int rowBytes = Unsafe.SizeOf<GpuImage>();
         int bytes = _images.Count * rowBytes;
         GpuUpload upload = Gpu is { } gpu ? gpu.Stage(_table, bytes) : default;
         if (upload.Buffer.IsNone)
             return;
 
-        Span<ImageRow> rows = MemoryMarshal.Cast<byte, ImageRow>(upload.Bytes[..bytes]);
+        Span<GpuImage> rows = MemoryMarshal.Cast<byte, GpuImage>(upload.Bytes[..bytes]);
         for (int i = 0; i < rows.Length; i++)
         {
             Image image = _images[i];
@@ -1167,7 +1167,7 @@ public sealed class RenderGraph
 }
 
 /// <summary>
-/// The row of an image in the render graph's table: the twin of <c>ImageRow</c> in <c>Core/Heap.slang</c>.
+/// The row of an image in the render graph's table: the twin of <c>GpuImage</c> in <c>Core/Heap.slang</c>.
 /// </summary>
 /// <param name="Default">What a read gives when <paramref name="Texture"/> is 0.</param>
 /// <param name="Texture">The image's texture, or 0 when no pass writes it in the frame.</param>
@@ -1175,4 +1175,4 @@ public sealed class RenderGraph
 /// <param name="Layers">The image's layers. More than one is a 3D texture.</param>
 /// <param name="Earlier">A bit for each write, by its number, that runs after the write that runs first.</param>
 [StructLayout(LayoutKind.Sequential, Pack = 4, Size = 32)]
-internal readonly record struct ImageRow(Vector4 Default, uint Texture, uint FirstWrite, uint Layers, uint Earlier);
+internal readonly record struct GpuImage(Vector4 Default, uint Texture, uint FirstWrite, uint Layers, uint Earlier);
