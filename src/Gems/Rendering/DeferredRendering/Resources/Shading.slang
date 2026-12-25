@@ -44,7 +44,8 @@ public GpuLights LoadLights(ShadingConstants constants) { return LoadConstants<G
 
 // Evaluates the instance's material at a fragment (EvaluateMaterialSurface in Surface/MaterialSurface.slang), with the
 // roughness of the geometric specular anti-aliasing.
-public MaterialSurface EvaluateMaterial<TMaterial : IMaterial>(GpuView view, WorldConstants world, GpuInstance instance, MeshVaryings in, bool is_front)
+public MaterialSurface EvaluateMaterial<TMaterial : IMaterial>(
+    GpuView view, WorldConstants world, GpuInstance instance, MeshVaryings in, bool is_front)
 {
     MaterialSurface surface = EvaluateMaterialSurface<TMaterial>(view, world, instance, in, is_front);
 

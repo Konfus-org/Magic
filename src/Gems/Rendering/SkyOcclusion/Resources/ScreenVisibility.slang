@@ -104,7 +104,8 @@ struct SkyVisibilityWriter : ISurfaceWriter
             float alpha = constants.normal.Load(pixel, 0).a;
             bool is_stand_in = is_stand_in_normal_flag(alpha);
             bool is_porous = is_stand_in || is_porous_normal_flag(alpha);
-            float3 N = is_stand_in ? get_stand_in_normal() : get_depth_normal(view, constants.depth, int2(pixel), depth);
+            float3 N = is_stand_in ? get_stand_in_normal()
+                : get_depth_normal(view, constants.depth, int2(pixel), depth);
             visibility = get_sky_occlusion(occlusion, world_position, N, is_porous, float2(pixel) + 0.5,
                 view.depth_ndc_to_view_z(depth));
         }

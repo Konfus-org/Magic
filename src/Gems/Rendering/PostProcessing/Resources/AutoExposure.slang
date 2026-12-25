@@ -85,7 +85,8 @@ uint color_to_bin(AutoExposureConstants settings, float3 hdr)
 // Bevy's compute_histogram.
 [shader("compute")]
 [numthreads(16, 16, 1)]
-public void ComputeHistogram(uint3 global_invocation_id : SV_DispatchThreadID, uint local_invocation_index : SV_GroupIndex)
+public void ComputeHistogram(
+    uint3 global_invocation_id : SV_DispatchThreadID, uint local_invocation_index : SV_GroupIndex)
 {
     AutoExposureConstants settings = LoadConstants<AutoExposureConstants>();
 

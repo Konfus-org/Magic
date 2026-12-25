@@ -36,7 +36,8 @@ public float3 get_diffuse_transmitted_light(
 
     // Diffuse transmissive strength is inversely related to metallicity and specular transmission, but directly related
     // to diffuse transmission
-    float3 diffuse_transmissive_color = material.base_color.rgb * (1.0 - material.metallic) * (1.0 - material.specular_transmission) * diffuse_transmission;
+    float3 diffuse_transmissive_color = material.base_color.rgb * (1.0 - material.metallic)
+        * (1.0 - material.specular_transmission) * diffuse_transmission;
 
     float3 transmitted_light = float3(0.0);
 
@@ -71,7 +72,8 @@ public float3 get_diffuse_transmitted_light(
         transmissive_lighting_input.F0_metallic = float3(0.0);
         transmissive_lighting_input.F_ab = float2(0.1);
 
-        float3 transmitted_light_contrib = directional_light(lights.directional_lights[0], transmissive_lighting_input, true);
+        float3 transmitted_light_contrib = directional_light(
+            lights.directional_lights[0], transmissive_lighting_input, true);
         transmitted_light += transmitted_light_contrib * directional_visibility;
     }
 

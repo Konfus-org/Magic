@@ -16,7 +16,8 @@ public float2 get_aabb_size_in_pixels(float4 aabb, TextureRef depth_pyramid)
     return float2(aabb_width_pixels, aabb_height_pixels);
 }
 
-public float get_occluder_depth(float4 aabb, float2 aabb_pixel_size, TextureRef depth_pyramid, uint depth_pyramid_levels)
+public float get_occluder_depth(
+    float4 aabb, float2 aabb_pixel_size, TextureRef depth_pyramid, uint depth_pyramid_levels)
 {
     float aabb_width_pixels = aabb_pixel_size.x;
     float aabb_height_pixels = aabb_pixel_size.y;

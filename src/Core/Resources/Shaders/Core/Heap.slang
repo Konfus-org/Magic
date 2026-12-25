@@ -25,7 +25,10 @@ public static const uint LevelsPerTexture = 16u;
 uint GetClampedBufferId(uint id) { return min(id, HeapBuffers - 1u); }
 uint GetClampedTextureId(uint id) { return min(id, HeapTextures - 1u); }
 uint GetClampedSamplerId(uint id) { return min(id, HeapSamplers - 1u); }
-uint GetStorageSlot(uint id, uint level) { return (GetClampedTextureId(id) * LevelsPerTexture) + min(level, LevelsPerTexture - 1u); }
+uint GetStorageSlot(uint id, uint level)
+{
+    return (GetClampedTextureId(id) * LevelsPerTexture) + min(level, LevelsPerTexture - 1u);
+}
 
 // A buffer of bytes, read and written at byte offsets: what holds words of more than one kind, as counts and the
 // arguments of indirect passes do.
@@ -91,7 +94,10 @@ public struct ArrayRef<T>
     public __subscript(uint index) -> T
     {
         get { return heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].Load<T>(index * sizeof(T)); }
-        [nonmutating] set { heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].Store<T>(index * sizeof(T), newValue); }
+        [nonmutating] set
+        {
+            heapBuffers[NonUniformResourceIndex(GetClampedBufferId(id))].Store<T>(index * sizeof(T), newValue);
+        }
     }
 }
 

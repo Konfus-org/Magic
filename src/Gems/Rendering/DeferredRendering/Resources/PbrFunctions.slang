@@ -195,7 +195,8 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     float3 R = reflect(-in.V, in.N);
 
     // Diffuse strength is inversely related to metallicity, specular and diffuse transmission
-    float3 diffuse_color = output_color.rgb * (1.0 - metallic) * (1.0 - specular_transmission) * (1.0 - diffuse_transmission);
+    float3 diffuse_color = output_color.rgb * (1.0 - metallic) * (1.0 - specular_transmission)
+        * (1.0 - diffuse_transmission);
 
     // Remapping [0,1] reflectance to F0
     // See https://google.github.io/filament/Filament.md.html#materialsystem/parameterization/remapping
@@ -220,8 +221,10 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     lighting_input.F_ab = F_ab;
 
     float view_z = view.position_world_to_view(in.world_position.xyz).z;
-    uint cluster_index = lights.view_fragment_cluster_index(in.frag_coord.xy, view.viewport, view_z, in.is_orthographic);
-    ClusterableObjectIndexRanges clusterable_object_index_ranges = lights.unpack_clusterable_object_index_ranges(cluster_index);
+    uint cluster_index = lights.view_fragment_cluster_index(
+        in.frag_coord.xy, view.viewport, view_z, in.is_orthographic);
+    ClusterableObjectIndexRanges clusterable_object_index_ranges = lights.unpack_clusterable_object_index_ranges(
+        cluster_index);
 
     // The shadows of the LocalLightVisibility image: each shadowed point, spot or rect light whose range holds the
     // point takes the next channel of the mask (LightVisibility.slang), whether it lights the point or not.
@@ -342,7 +345,8 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     // See: https://google.github.io/filament/Filament.md.html#specularocclusion
     float3 diffuse_ambient = EnvBRDFApprox(diffuse_color, F_AB(1.0, NdotV));
     float3 ambient_diffuse = diffuse_ambient * ambient.color * diffuse_occlusion;
-    indirect_light += (diffuse_ambient + specular_ambient * ambient_specular_occlusion) * ambient.color * diffuse_occlusion;
+    indirect_light += (diffuse_ambient + specular_ambient * ambient_specular_occlusion) * ambient.color
+        * diffuse_occlusion;
 
     // The ambient floor: the diffuse indirect light, with the ambient light's diffuse part, is at least the diffuse
     // colour times the floor's light. As the Source engine's env_ambient_light, it lifts only what is darker than it.
@@ -396,7 +400,8 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     }
 
     // Total light
-    output_color = float4(view.exposure * (transmitted_light + direct_light + indirect_light) + emissive_light, output_color.a);
+    output_color = float4(
+        view.exposure * (transmitted_light + direct_light + indirect_light) + emissive_light, output_color.a);
     return output_color;
 }
 

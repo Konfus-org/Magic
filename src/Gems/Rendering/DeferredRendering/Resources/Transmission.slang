@@ -85,7 +85,8 @@ public float3 specular_transmissive_light(
     }
     else
     {
-        background_color = fetch_transmissive_background(view, inputs, offset_position, frag_coord, view_z, transmission_roughness);
+        background_color = fetch_transmissive_background(
+            view, inputs, offset_position, frag_coord, view_z, transmission_roughness);
     }
 
     // Compensate for exposure, since the background color is coming from an already exposure-adjusted texture
@@ -100,7 +101,8 @@ public float3 specular_transmissive_light(
 
     // Calculate final color by applying fresnel multiplied specular transmissive color to a mix of background color and
     // transmitted specular environment light
-    return F * specular_transmissive_color * lerp(transmitted_environment_light_specular, background_color.rgb, background_color.a);
+    return F * specular_transmissive_color
+        * lerp(transmitted_environment_light_specular, background_color.rgb, background_color.a);
 }
 
 // Whether the prepass holds something nearer than the fragment at uv: Bevy's prepass_utils::prepass_depth test.
@@ -110,7 +112,8 @@ bool is_in_front(GpuView view, TransmissionInputs inputs, float2 uv, float frag_
     return inputs.depth.Load(texel, 0).r > frag_depth;
 }
 
-public float4 fetch_transmissive_background_non_rough(GpuView view, TransmissionInputs inputs, float2 offset_position, float3 frag_coord)
+public float4 fetch_transmissive_background_non_rough(
+    GpuView view, TransmissionInputs inputs, float2 offset_position, float3 frag_coord)
 {
     float4 background_color = inputs.background.SampleLevel(inputs.sampler, offset_position, 0.0);
 
@@ -121,7 +124,9 @@ public float4 fetch_transmissive_background_non_rough(GpuView view, Transmission
     return background_color;
 }
 
-public float4 fetch_transmissive_background(GpuView view, TransmissionInputs inputs, float2 offset_position, float3 frag_coord, float view_z, float transmission_roughness)
+public float4 fetch_transmissive_background(
+    GpuView view, TransmissionInputs inputs, float2 offset_position, float3 frag_coord, float view_z,
+    float transmission_roughness)
 {
     // Calculate view aspect ratio, used to scale offset so that it's proportionate
     float aspect = view.viewport.z / view.viewport.w;
@@ -158,7 +163,8 @@ public float4 fetch_transmissive_background(GpuView view, TransmissionInputs inp
         float2 rotated_spiral_offset = mul(spiral_offset, rotation_matrix) * float2(1.0, aspect);
 
         // Calculate final offset position, with blur and spiral offset
-        float2 modified_offset_position = offset_position + rotated_spiral_offset * blur_intensity * (1.0 - float(pixel_checkboard) * 0.1);
+        float2 modified_offset_position = offset_position
+            + rotated_spiral_offset * blur_intensity * (1.0 - float(pixel_checkboard) * 0.1);
 
         // Sample the view transmission texture at the offset position + noise offset, to get the background color
         float4 sample = inputs.background.SampleLevel(inputs.sampler, modified_offset_position, 0.0);
@@ -233,7 +239,8 @@ public float3 apply_specular_transmission(
 
     // we'll use the specular component of the transmitted environment light in the call to
     // `specular_transmissive_light()` below
-    float3 specular_transmitted_environment_light = transmitted_sky_light * specular_transmissive_color * sky_visibility;
+    float3 specular_transmitted_environment_light = transmitted_sky_light * specular_transmissive_color
+        * sky_visibility;
 
     transmitted_light += specular_transmissive_light(
         view,
@@ -250,7 +257,8 @@ public float3 apply_specular_transmission(
         specular_transmissive_color,
         specular_transmitted_environment_light);
 
-    if ((material.flags & STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT) != 0u && material.attenuation_distance != 0.0)
+    if ((material.flags & STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT) != 0u
+        && material.attenuation_distance != 0.0)
     {
         // We reuse the `atmospheric_fog()` function here, as it's fundamentally equivalent to the attenuation
         // that takes place inside the material volume, and will allow us to eventually hook up subsurface
