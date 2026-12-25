@@ -11,6 +11,9 @@ namespace Magic.Projects;
 /// </summary>
 public readonly record struct Project
 {
+    // A struct whose properties have defaults must declare it.
+    public Project() { }
+
     public required string Name { get; init; }
 
     public required ImmutableArray<string> Gems { get; init; }
@@ -21,9 +24,12 @@ public readonly record struct Project
     public AssetHandle<Domain> EntryPoint { get; init; }
 
     /// <summary>
-    /// What shows while a domain replaces the world; none shows the engine's.
+    /// What shows while a domain replaces the world: the engine's own, or none for an empty world.
     /// </summary>
-    public AssetHandle<Domain> LoadingScreen { get; init; }
+    /// <remarks>
+    /// The default is <c>Magic/Domains/Loading/Loading.domain</c>, by the id in its sidecar.
+    /// </remarks>
+    public AssetHandle<Domain> LoadingScreen { get; init; } = new(700);
 
     /// <summary>
     /// What is put at a domain's spawn as it replaces the world; none puts nothing.
@@ -34,7 +40,7 @@ public readonly record struct Project
     /// The <c>.magic</c> file that the project was read from.
     /// </summary>
     [JsonIgnore]
-    public string Path { get; init; }
+    public string Path { get; init; } = string.Empty;
 
     /// <summary>
     /// Reads the project in the <c>.magic</c> file at <paramref name="path"/>, or returns why it does not open.

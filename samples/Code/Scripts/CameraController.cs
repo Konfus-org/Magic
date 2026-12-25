@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Input;
@@ -15,11 +14,17 @@ namespace Magic.Samples.Code.Scripts;
 /// </summary>
 /// <remarks>
 /// W, A, S and D move the camera, and Left Shift moves it faster. Mouse motion with the right button down turns it.
-/// At the first input, it takes the <see cref="Spin"/> off its entity.
+/// At the first input, it takes the script in <see cref="Spin"/> off its entity.
 /// </remarks>
 public sealed class CameraController : IBehavior
 {
     private IInput? _input;
+
+    /// <summary>
+    /// The script that the first input takes off the entity, so that it does not turn the camera too; none for no
+    /// script.
+    /// </summary>
+    public AssetHandle<Script> Spin { get; set; }
 
     /// <summary>
     /// How fast the camera moves, in metres a second.
@@ -36,15 +41,7 @@ public sealed class CameraController : IBehavior
     /// </summary>
     public float DegreesPerPixel { get; set; } = 0.15f;
 
-    // The spin that the first input takes off the entity.
-    [JsonInclude]
-    private AssetHandle<Script> Spin { get; set; }
-
-    public void Start(Entity owner, World world, Services services)
-    {
-        _input = services.Find<IInput>();
-        Spin = services.Get<Assets>().Find<Script>("Samples/Code/Scripts/Spin.cs");
-    }
+    public void Start(Entity owner, World world, Services services) => _input = services.Find<IInput>();
 
     public void Update(in Frame frame, Entity owner, World world)
     {
