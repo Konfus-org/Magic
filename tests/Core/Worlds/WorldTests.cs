@@ -21,6 +21,7 @@ namespace Magic.Tests.Worlds;
 /// the script state that a save kept and that no entity holds. It waits for a load that runs, and it leaves the state
 /// that a save still writes.
 /// </remarks>
+[Collection<ArchWorlds>]
 public sealed class WorldTests
 {
     private const float ChunkSize = 16;

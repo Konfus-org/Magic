@@ -6,6 +6,7 @@ namespace Magic.Tests.Debugging;
 /// <summary>
 /// <c>query stats</c> prints what the meters measure over the next second.
 /// </summary>
+[Collection<ArchWorlds>]
 public sealed class StatsQueryTests
 {
     [Fact]

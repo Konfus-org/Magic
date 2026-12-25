@@ -17,8 +17,10 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 - A gem gets a test project only when it has types with behaviour.
 - `tests/Testing` holds what the test files share, and no tests: the fakes of the edges that a test must not
   use, such as the disk and the GPU, and Core's objects for the test of a gem, which only Core can make.
-- A test project whose tests start a run of Magic runs its tests one at a time (`Serial.cs`). The log
-  is one for the whole process, so two runs at one time see the lines of each other.
+- The test classes of a project run at the same time. The tests that make a world with the ArchEcs gem, such as each
+  test with a `CliRun`, are the exception: Arch keeps its worlds and its component types in static tables, and only
+  one thread at a time can change them. Give their classes `[Collection<ArchWorlds>]`. A project where each test
+  makes such a world turns the parallel run off (`Serial.cs`).
 - A test project references the project that it tests with a plain `<ProjectReference>`.
 - The tests must pass on all supported operating systems ([Cross platform](CODE_STANDARDS.md#cross-platform)).
 
@@ -36,7 +38,9 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
   test can get to it.
 - **Our code only:** Do not test framework code or third-party code. Test the code that we wrote on top of it.
 - **No shared state:** Do not use static mutable state. A test must not leave state for the next test. A test must not
-  depend on the test order.
+  depend on the test order, because the test classes run at the same time.
+- **Its own log:** A test that checks the log makes its own `Log`, or takes the one of its run from `TestRun.Get`, and
+  gives it a sink or reads its counts.
 
 ## How to write a test
 

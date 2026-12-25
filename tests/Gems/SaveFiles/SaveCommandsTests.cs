@@ -8,6 +8,7 @@ namespace Magic.SaveFiles.Tests;
 /// <summary>
 /// <c>save</c> writes the game to a file by its name, and <c>load</c> puts the game back as that file holds it.
 /// </summary>
+[Collection<ArchWorlds>]
 public sealed class SaveCommandsTests
 {
     [Fact]

@@ -11,6 +11,7 @@ namespace Magic.CSharpScripting.Tests;
 /// <summary>
 /// A system that the ECS runs over the chunks of its components on more than one thread.
 /// </summary>
+[Collection<ArchWorlds>]
 public sealed class IParallelSystemTests
 {
     [Fact]
