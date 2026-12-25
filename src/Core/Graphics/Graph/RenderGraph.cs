@@ -68,6 +68,9 @@ public sealed class RenderGraph
     // The names of the passes that WarnIfWritesNothing warned about, so each warns one time.
     private readonly HashSet<string> _warnedWritesNothing = [];
 
+    // The names of the passes that a gem never ended, so each logs its error one time.
+    private readonly HashSet<string> _loggedNeverEnded = [];
+
     // The images of this view, in the order of their first use, and the index of each by its key's name.
     private readonly List<Image> _images = [];
 
@@ -1044,7 +1047,9 @@ public sealed class RenderGraph
         }
 
         // The gem forgot to end the pass: the other gems' passes still draw.
-        Log.Error($"The pass {_pass.Name} was never ended, so it is left out of the frame.");
+        if (_loggedNeverEnded.Add(_pass.Name))
+            Log.Error($"The pass {_pass.Name} was never ended, so it is left out of the frame.");
+
         LeaveOutOpenPass();
     }
 

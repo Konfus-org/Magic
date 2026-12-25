@@ -5,18 +5,6 @@ using Magic.Graphics.Steps;
 namespace Magic.Graphics.Graph;
 
 /// <summary>
-/// A step that makes a <typeparamref name="T"/> for the steps after it.
-/// </summary>
-internal interface IMakes<T>
-    where T : struct
-{
-    /// <summary>
-    /// What it made this frame, or null.
-    /// </summary>
-    T? Made { get; }
-}
-
-/// <summary>
 /// One render form of a part of a gem, as the gem's registration gives it: what it takes, what it makes, and how it
 /// runs.
 /// </summary>
@@ -157,6 +145,22 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
 }
 
 /// <summary>
+/// A <see cref="RenderStep"/> that makes a <typeparamref name="TOutput"/> for the steps after it.
+/// </summary>
+internal abstract class RenderStep<TOutput>(object part, string gem, StepInputs inputs) : RenderStep(part, gem, inputs)
+    where TOutput : struct
+{
+    public override Type? Output => typeof(TOutput) == typeof(None) ? null : typeof(TOutput);
+
+    /// <summary>
+    /// What it made this frame, or null.
+    /// </summary>
+    public TOutput? Made { get; protected set; }
+
+    protected override void ForgetMade() => Made = null;
+}
+
+/// <summary>
 /// A <see cref="RenderStep"/> that takes a <typeparamref name="TInput"/> and makes a <typeparamref name="TOutput"/>.
 /// </summary>
 internal sealed class RenderStep<TInput, TOutput>(
@@ -164,20 +168,14 @@ internal sealed class RenderStep<TInput, TOutput>(
     string gem,
     Renders<TInput, TOutput> render,
     Func<StepInputs, TInput> take
-) : RenderStep(part, gem, StepInputs.Learn(take)), IMakes<TOutput>
+) : RenderStep<TOutput>(part, gem, StepInputs.Learn(take))
     where TInput : struct
     where TOutput : struct
 {
-    public override Type? Output => typeof(TOutput) == typeof(None) ? null : typeof(TOutput);
-
-    public TOutput? Made { get; private set; }
-
     public override void Run(in RenderFrame frame, RenderGraph graph)
     {
         Made = null;
         if (StepInputs.TryBuild(take, out TInput input))
             Made = render(frame, graph, input);
     }
-
-    protected override void ForgetMade() => Made = null;
 }
