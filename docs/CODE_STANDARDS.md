@@ -25,6 +25,8 @@ things:
   Call a thing by its name, so that go-to-definition and a stack trace lead to it. No events that fire into handlers
   that fire more events.
 - **Stateless by default.** A function takes what it needs and returns a result.
+- **No static mutable state.** What a run holds is a part of the run. What the process holds is made one time by the
+  host and passed down. A static field holds only a value that nothing changes after its initializer.
 - **Functions over objects.** Records, plain data and static functions. No objects that guard their own fields.
 - **Composition over inheritance.** If you use inheritance, keep it shallow.
 - **Shallow.** Flat methods, flat folders, short call chains.
