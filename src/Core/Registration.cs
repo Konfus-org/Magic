@@ -69,7 +69,7 @@ internal static class Registration
             ))
             .Provides(static _ => new EventCoordinator())
             .Provides(static services => new Threads(services.Get<Log>()))
-            .Provides(static services => new BuildCache(
+            .Provides(static services => new AssetCache(
                 services.Get<IFileSystem>(),
                 services.Get<App>(),
                 services.Get<Log>()
@@ -78,7 +78,7 @@ internal static class Registration
                 services.Get<IFileSystem>(),
                 services.Get<JsonDialect>(),
                 services.Get<HandleRecords>(),
-                services.Get<BuildCache>(),
+                services.Get<AssetCache>(),
                 services.Get<EventCoordinator>(),
                 services.Get<Metrics>(),
                 services.Get<App>(),

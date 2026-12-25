@@ -510,7 +510,7 @@ public sealed class AssetsTests
         public Library(MemoryFileSystem files)
         {
             _files = files;
-            // The build cache keeps what a generator makes for one project.
+            // The asset cache keeps what a generator makes for one project.
             Log log = new();
             _app = new App(log)
             {
@@ -531,7 +531,7 @@ public sealed class AssetsTests
                 files,
                 new JsonDialect(Registration.Core.Given.Contexts, Handles),
                 Handles,
-                new BuildCache(files, _app, log),
+                new AssetCache(files, _app, log),
                 Events,
                 Metrics,
                 _app,

@@ -40,7 +40,7 @@ internal sealed class SourceVersions : Disposable
 
     private readonly IFileSystem _files;
 
-    private readonly BuildCache _buildCache;
+    private readonly AssetCache _assetCache;
 
     private readonly Lazy<ConcurrentDictionary<string, Entry>> _entries;
 
@@ -48,11 +48,11 @@ internal sealed class SourceVersions : Disposable
     // stopped.
     private Task _saving = Task.CompletedTask;
 
-    public SourceVersions(IFileSystem files, BuildCache buildCache, Log log)
+    public SourceVersions(IFileSystem files, AssetCache assetCache, Log log)
     {
         _files = files;
-        _buildCache = buildCache;
-        _entries = new(() => Load(buildCache, log));
+        _assetCache = assetCache;
+        _entries = new(() => Load(assetCache, log));
         _save = new Timer(_ => _saving = SaveAsync(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -110,10 +110,10 @@ internal sealed class SourceVersions : Disposable
             _ = Task.WhenAll(_saving, SaveAsync()).Wait(TimeSpan.FromSeconds(5));
     }
 
-    private static ConcurrentDictionary<string, Entry> Load(BuildCache buildCache, Log log)
+    private static ConcurrentDictionary<string, Entry> Load(AssetCache assetCache, Log log)
     {
         ConcurrentDictionary<string, Entry> entries = new(StringComparer.Ordinal);
-        if (buildCache.ReadRecord(RecordName) is not { } bytes)
+        if (assetCache.ReadRecord(RecordName) is not { } bytes)
             return entries;
 
         try
@@ -175,9 +175,9 @@ internal sealed class SourceVersions : Disposable
         // A record that is the same as the one on disk is not written again, so a run that changed nothing leaves it.
         byte[] bytes = stream.ToArray();
 
-        return _buildCache.ReadRecord(RecordName) is { } saved && saved.AsSpan().SequenceEqual(bytes)
+        return _assetCache.ReadRecord(RecordName) is { } saved && saved.AsSpan().SequenceEqual(bytes)
             ? Task.CompletedTask
-            : _buildCache.WriteRecordAsync(RecordName, bytes);
+            : _assetCache.WriteRecordAsync(RecordName, bytes);
     }
 
     /// <summary>

@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.SdlBindings;
@@ -24,10 +23,10 @@ namespace Magic.SdlTextureImporter;
 /// Each mip level is half the one above, made with SDL's linear scaling. A texture with an alpha cutoff keeps the
 /// coverage of its cut-out in each level (<see cref="TextureImport.AlphaCutoff"/>). Every level is packed into BC7
 /// blocks unless its <c>.meta</c> says otherwise, in sRGB for colour and linear for normals and masks. As an
-/// <see cref="ICache{T}"/>, it makes an image once for each change. SDL_image needs no SDL started, so files load on
-/// any worker, several at once.
+/// <see cref="IAssetCacheFormat{T}"/>, it makes an image once for each change. SDL_image needs no SDL started, so files
+/// load on any worker, several at once.
 /// </remarks>
-internal sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
+internal sealed unsafe class Importer : IAssetImporter<Texture>, IAssetCacheFormat<Texture>
 {
     /// <summary>
     /// The bytes of one RGBA8 texel.

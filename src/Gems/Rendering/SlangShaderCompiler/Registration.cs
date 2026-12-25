@@ -1,5 +1,4 @@
 using Magic.Debugging;
-using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics.Shaders;
 using Magic.Media;
@@ -13,7 +12,7 @@ public static class Registration
             .Provides<IShaderCompiler>(static services => new ShaderCompiler(
                 services.Get<App>(),
                 services.Get<Assets>(),
-                services.Get<BuildCache>(),
+                services.Get<AssetCache>(),
                 services.Get<Metrics>(),
                 services.Get<SlangShaderCompilerSettings>(),
                 services.Get<Log>()

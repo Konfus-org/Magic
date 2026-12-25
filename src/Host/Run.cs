@@ -6,6 +6,7 @@ using Magic.Events;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics;
+using Magic.Media;
 using Magic.Setting;
 using Magic.Threading;
 using Magic.Utils;
@@ -79,7 +80,7 @@ internal static class Run
         {
             using Gems gems = new(registered, services);
             settings.ReportUnknownKeys();
-            Task.Run(services.Get<BuildCache>().Sweep).FireAndForget(log);
+            Task.Run(services.Get<AssetCache>().Sweep).FireAndForget(log);
 
             // A run with a window needs a gem that provides the window.
             if (!app.IsHeadless && app.Window is null)

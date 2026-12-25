@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Magic.Debugging;
-using Magic.Files;
 using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Utils;
@@ -20,7 +19,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
 {
     private readonly Assets _assets;
 
-    private readonly BuildCache _buildCache;
+    private readonly AssetCache _assetCache;
 
     private readonly SlangShaderCompilerSettings _settings;
 
@@ -35,14 +34,14 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
     internal ShaderCompiler(
         App app,
         Assets assets,
-        BuildCache buildCache,
+        AssetCache assetCache,
         Metrics metrics,
         SlangShaderCompilerSettings settings,
         Log log
     )
     {
         _assets = assets;
-        _buildCache = buildCache;
+        _assetCache = assetCache;
         _settings = settings;
         _log = log;
         _modules = new ShaderModules(assets);
@@ -75,7 +74,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         ShaderOptimization optimization = _settings.ShaderOptimization;
         ulong key = ShaderCache.GetKey(entryPath, entry, typeArguments, optimization);
         ulong version = ShaderCache.GetVersion(modules.Value);
-        Result<CompiledShader> cached = await _buildCache
+        Result<CompiledShader> cached = await _assetCache
             .ReadAsync<CompiledShader>(key, version, _cache, cancel)
             .ConfigureAwait(false);
         if (cached.Ok)
@@ -100,7 +99,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         _log.Verbose(
             $"Shader compiled: {entryPath}: {entry.Name}, in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms."
         );
-        await _buildCache.WriteAsync(key, version, compiled.Value, _cache, cancel).ConfigureAwait(false);
+        await _assetCache.WriteAsync(key, version, compiled.Value, _cache, cancel).ConfigureAwait(false);
 
         return compiled;
     }
@@ -182,7 +181,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
 
         ulong key = ShaderCache.GetReflectionKey(path, type.Type, constant);
         ulong version = ShaderCache.GetVersion(modules.Value);
-        Result<Reflection> cached = await _buildCache
+        Result<Reflection> cached = await _assetCache
             .ReadAsync<Reflection>(key, version, _cache, cancel)
             .ConfigureAwait(false);
         if (cached.Ok)
@@ -199,7 +198,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
             )
             .ConfigureAwait(false);
         if (reflected.Ok)
-            await _buildCache.WriteAsync(key, version, reflected.Value, _cache, cancel).ConfigureAwait(false);
+            await _assetCache.WriteAsync(key, version, reflected.Value, _cache, cancel).ConfigureAwait(false);
 
         return reflected;
     }

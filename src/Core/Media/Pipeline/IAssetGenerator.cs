@@ -1,4 +1,3 @@
-using Magic.Files;
 using Magic.Utils;
 
 namespace Magic.Media.Pipeline;
@@ -26,11 +25,11 @@ public interface IAssetGenerator
 /// part is made, and removes it when the run ends. A generated asset is named by its source, the generator's tag and a
 /// name that the generator reads (<see cref="Assets.GetGenerated{T, TMade}(AssetHandle{T}, string, string)"/>), and
 /// loads as any asset does. It has its source's tags, so a generator can make assets from another generator's assets.
-/// <see cref="Assets"/> keeps it in <see cref="BuildCache"/> under its own id and a version made from its source's
-/// version and <see cref="ICache{T}.Version"/>, so a load reads it there and the generator runs only when that is
-/// dirty.
+/// <see cref="Assets"/> keeps it in <see cref="AssetCache"/> under its own id and a version made from its source's
+/// version and <see cref="IAssetCacheFormat{T}.Version"/>, so a load reads it there and the generator runs only when
+/// that is dirty.
 /// </remarks>
-public interface IAssetGenerator<T, TMade> : IAssetGenerator, ICache<TMade>
+public interface IAssetGenerator<T, TMade> : IAssetGenerator, IAssetCacheFormat<TMade>
     where T : IAsset<T>
     where TMade : IAsset<TMade>
 {

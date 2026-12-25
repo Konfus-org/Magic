@@ -4,21 +4,21 @@ using System.Collections.Immutable;
 using System.IO.Hashing;
 using System.Runtime.InteropServices;
 using System.Text;
-using Magic.Files;
 using Magic.Graphics.Shaders;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
 
 /// <summary>
-/// What the gem keeps in <see cref="BuildCache"/>: the key and the version of each compiled shader and each reflection,
+/// What the gem keeps in <see cref="AssetCache"/>: the key and the version of each compiled shader and each reflection,
 /// and their bytes.
 /// </summary>
 /// <remarks>
 /// A key names what was asked. A version is a hash of the compiler's tag and of the text of each module that the answer
 /// was made from, so an entry is dirty after an edit of one of its modules and after a build with a new compiler.
 /// </remarks>
-internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
+internal sealed class ShaderCache : IAssetCacheFormat<CompiledShader>, IAssetCacheFormat<Reflection>
 {
     /// <summary>
     /// Raised when the bytes written change shape, and when the compiler's options change.
@@ -151,7 +151,7 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
         return text;
     }
 
-    void ICache<Reflection>.Write(Reflection value, IBufferWriter<byte> bytes)
+    void IAssetCacheFormat<Reflection>.Write(Reflection value, IBufferWriter<byte> bytes)
     {
         // Whether the constant is declared and its value, the number of fields, then each field.
         Span<byte> header = bytes.GetSpan(13);
@@ -170,7 +170,7 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
         }
     }
 
-    Result<Reflection> ICache<Reflection>.Read(ReadOnlySpan<byte> bytes)
+    Result<Reflection> IAssetCacheFormat<Reflection>.Read(ReadOnlySpan<byte> bytes)
     {
         // Bytes cut short throw from a slice, which the caches take as a dirty entry.
         long? constant = bytes[0] == 0 ? null : BinaryPrimitives.ReadInt64LittleEndian(bytes[1..]);

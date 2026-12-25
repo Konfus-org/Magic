@@ -254,7 +254,7 @@ things:
   known about an asset, also its sidecar, is Core's.
 - What a gem makes from each asset of a type, such as the levels of detail of a model, is an
   `IAssetGenerator<T, TMade>` with no tag, which the gem provides as a part. It runs when the asset is imported, so
-  `bake` runs every one on every asset. What it made is an asset in `BuildCache`, which the gem loads with
+  `bake` runs every one on every asset. What it made is an asset in `AssetCache`, which the gem loads with
   `Assets.GetGenerated(source)`.
 - Assets that a gem makes from a source asset and that other things refer to, such as the sections of a terrain, come
   from an `IAssetGenerator<T, TMade>` that the gem provides as a part. It makes them from each asset whose `.meta`
