@@ -57,7 +57,7 @@ internal sealed class GpuFailures(Resources gpu, Log log)
     /// The path of the asset with <paramref name="id"/>, or its id where it has no file: what a failure names.
     /// </summary>
     public static string GetName(Assets assets, ulong id) =>
-        assets.GetPath(new AssetHandle<Material>(id)) ?? id.ToString(CultureInfo.InvariantCulture);
+        assets.GetPath(id) ?? id.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The row of a failure of <paramref name="kind"/> of <paramref name="what"/>, which the first ask makes and logs.
