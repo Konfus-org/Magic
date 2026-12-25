@@ -11,7 +11,7 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 internal static class WaitDrawnCommand
 {
-    public static Command Create(RenderGraph graph, FrameHandoff frames, Log log)
+    public static Command CreateCommand(RenderGraph graph, FrameHandoff frames, Log log)
     {
         Command drawn = new("drawn", "Waits until a frame of the world as it is now is drawn");
         drawn.SetAction(

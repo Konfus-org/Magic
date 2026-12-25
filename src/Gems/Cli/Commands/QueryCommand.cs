@@ -32,7 +32,7 @@ internal static class QueryCommand
             Recursive = true,
         };
 
-    public static Command Create(
+    public static Command CreateCommand(
         Settings settings,
         IFileSystem files,
         World world,

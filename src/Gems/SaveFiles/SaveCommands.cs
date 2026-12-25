@@ -21,7 +21,7 @@ internal static class SaveCommands
     /// <summary>
     /// <c>save</c>, which runs <see cref="SaveAsync"/>.
     /// </summary>
-    internal static Command CreateSave(Project project, World world, IFileSystem files, Log log)
+    internal static Command CreateSaveCommand(Project project, World world, IFileSystem files, Log log)
     {
         Argument<string> name = new("name") { Description = "The save's name" };
         Command command = new(
@@ -39,7 +39,7 @@ internal static class SaveCommands
     /// <summary>
     /// <c>load</c>, which runs <see cref="LoadAsync"/>.
     /// </summary>
-    internal static Command CreateLoad(
+    internal static Command CreateLoadCommand(
         Project project,
         World world,
         IFileSystem files,

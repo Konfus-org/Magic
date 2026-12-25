@@ -25,7 +25,7 @@ internal static class ImportCommand
     /// <summary>
     /// <c>import</c>, which runs <see cref="ImportAsync"/>.
     /// </summary>
-    public static Command Create(
+    public static Command CreateCommand(
         App app,
         Project project,
         IFileSystem files,

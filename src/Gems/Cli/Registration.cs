@@ -56,7 +56,7 @@ public static class Registration
             ))
             .Update(static services => services.Get<SetCommand>().Update)
             .Command(static services =>
-                OpenCommand.Create(
+                OpenCommand.CreateCommand(
                     services.Get<App>(),
                     services.Get<IFileSystem>(),
                     services.Get<JsonDialect>(),
@@ -68,7 +68,7 @@ public static class Registration
             )
             .Command(static services => new Command("new", "Makes the file of an asset")
             {
-                AssetCommand.Create(
+                AssetCommand.CreateCommand(
                     services.Get<App>(),
                     services.Get<IFileSystem>(),
                     services.Get<JsonDialect>(),
@@ -79,10 +79,10 @@ public static class Registration
                     services.Get<Log>()
                 ),
             })
-            .Command(static services => services.Get<ScreenshotCommand>().Create())
-            .Command(static services => CreateSave(services.Get<Settings>()))
+            .Command(static services => services.Get<ScreenshotCommand>().CreateCommand())
+            .Command(static services => CreateSaveCommand(services.Get<Settings>()))
             .Command(static services =>
-                BakeCommand.Create(
+                BakeCommand.CreateCommand(
                     services.Get<App>(),
                     services.Get<Assets>(),
                     GetProgress(services),
@@ -90,7 +90,7 @@ public static class Registration
                 )
             )
             .Command(static services =>
-                ImportCommand.Create(
+                ImportCommand.CreateCommand(
                     services.Get<App>(),
                     GetProject(services),
                     services.Get<IFileSystem>(),
@@ -102,19 +102,19 @@ public static class Registration
                 )
             )
             .Command(static services =>
-                ExportCommand.Create(
+                ExportCommand.CreateCommand(
                     services.Get<App>(),
                     services.Get<Assets>(),
                     GetProgress(services),
                     services.Get<Log>()
                 )
             )
-            .Command(static services => services.Get<SetCommand>().Create())
+            .Command(static services => services.Get<SetCommand>().CreateCommand())
             .Command(static services =>
-                ResetCommand.Create(services.Get<Settings>(), services.Get<JsonDialect>(), services.Get<Log>())
+                ResetCommand.CreateCommand(services.Get<Settings>(), services.Get<JsonDialect>(), services.Get<Log>())
             )
             .Command(static services =>
-                SpawnCommand.Create(
+                SpawnCommand.CreateCommand(
                     services.Get<World>(),
                     services.Get<Assets>(),
                     services.Get<JsonDialect>(),
@@ -123,7 +123,7 @@ public static class Registration
                 )
             )
             .Command(static services =>
-                WaitCommand.Create(
+                WaitCommand.CreateCommand(
                     services.Get<World>(),
                     services.Get<Threads>(),
                     services.Get<TimeProvider>(),
@@ -133,7 +133,7 @@ public static class Registration
                 )
             )
             .Command(static services =>
-                GoToCommand.Create(
+                GoToCommand.CreateCommand(
                     services.Get<Assets>(),
                     services.Get<World>(),
                     services.Get<Threads>(),
@@ -142,12 +142,16 @@ public static class Registration
                 )
             )
             .Command(static services =>
-                FlushCommand.Create(services.Get<RenderGraph>(), services.Get<World>(), services.Get<FrameHandoff>())
+                FlushCommand.CreateCommand(
+                    services.Get<RenderGraph>(),
+                    services.Get<World>(),
+                    services.Get<FrameHandoff>()
+                )
             )
-            .Command(static services => CreateExit(services.Get<App>(), services.Get<Log>()))
-            .Command(static services => CreateRestart(services.Get<App>(), services.Get<Log>()))
+            .Command(static services => CreateExitCommand(services.Get<App>(), services.Get<Log>()))
+            .Command(static services => CreateRestartCommand(services.Get<App>(), services.Get<Log>()))
             .Command(static services =>
-                DomainQuery.Create(
+                DomainQuery.CreateCommand(
                     services.Get<App>(),
                     GetProject(services),
                     services.Get<IFileSystem>(),
@@ -159,23 +163,29 @@ public static class Registration
                 )
             )
             .Command(static services =>
-                ComponentsQuery.Create(
+                ComponentsQuery.CreateCommand(
                     services.Get<JsonDialect>(),
                     services.Get<ComponentDefinitions>(),
                     services.Get<Log>()
                 )
             )
-            .Command(static services => AssetQuery.Create(services.Get<Assets>(), services.Get<Log>()))
-            .Command(static services => SettingsQuery.Create(services.Get<Settings>(), services.Get<JsonDialect>()))
-            .Command(static services => WorldQuery.Create(services.Get<Assets>(), services.Get<World>()))
-            .Command(static services => MetricsQuery.Create(services.Get<MetricsSampler>(), services.Get<Log>()))
+            .Command(static services => AssetQuery.CreateCommand(services.Get<Assets>(), services.Get<Log>()))
             .Command(static services =>
-                ResourcesQuery.Create(services.Get<RenderGraph>(), services.Get<Log>(), services.Get<App>().Lifetime)
+                SettingsQuery.CreateCommand(services.Get<Settings>(), services.Get<JsonDialect>())
+            )
+            .Command(static services => WorldQuery.CreateCommand(services.Get<Assets>(), services.Get<World>()))
+            .Command(static services => MetricsQuery.CreateCommand(services.Get<MetricsSampler>(), services.Get<Log>()))
+            .Command(static services =>
+                ResourcesQuery.CreateCommand(
+                    services.Get<RenderGraph>(),
+                    services.Get<Log>(),
+                    services.Get<App>().Lifetime
+                )
             );
 
     // save settings: saves the settings that differ from their defaults for this user and project, which opens with
     // them from then on. It is a subcommand of save, which a gem can give an argument for the saves of the game.
-    private static Command CreateSave(Settings settings)
+    private static Command CreateSaveCommand(Settings settings)
     {
         Command command = new(
             "settings",
@@ -187,7 +197,7 @@ public static class Registration
     }
 
     // exit: ends the run and exits; with --now, exits the process at once, without ending the run.
-    private static Command CreateExit(App app, Log log)
+    private static Command CreateExitCommand(App app, Log log)
     {
         Option<bool> now = new("--now") { Description = "Exit at once, without ending the run" };
         Command command = new("exit", "Ends the run and exits") { now };
@@ -207,7 +217,7 @@ public static class Registration
 
     // restart: a build of a gem or of the project's code changes nothing in a run, so this is how the new build
     // starts. The world stays where it was.
-    private static Command CreateRestart(App app, Log log)
+    private static Command CreateRestartCommand(App app, Log log)
     {
         Command command = new("restart", "Ends the run and runs the project again on the code that is built now");
         command.SetAction(_ =>

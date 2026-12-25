@@ -58,7 +58,7 @@ internal sealed class SetCommand(
     /// <summary>
     /// <c>set</c>, which runs <see cref="SetAsync"/>.
     /// </summary>
-    internal Command Create()
+    internal Command CreateCommand()
     {
         Argument<string> what = new("setting")
         {

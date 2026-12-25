@@ -69,7 +69,7 @@ internal sealed class Cli : Disposable
         _world = world;
         _terminal = terminal;
         _log = log;
-        _query = QueryCommand.Create(settings, files, world, json, app, assets, threads, _output, terminal, log);
+        _query = QueryCommand.CreateCommand(settings, files, world, json, app, assets, threads, _output, terminal, log);
 
         // The root holds the commands that others go under. A typed line can give an option of the root, as help,
         // without its leading --.

@@ -19,7 +19,7 @@ internal static class WorldQuery
     /// <summary>
     /// <c>query world</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    public static CliQuery Create(Assets assets, World world) =>
+    public static CliQuery CreateCommand(Assets assets, World world) =>
         new("world", "Prints the world's domains and how many entities it holds", _ => Describe(assets, world));
 
     private static JsonObject Describe(Assets assets, World world)

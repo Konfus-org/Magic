@@ -23,7 +23,7 @@ internal static class ComponentsQuery
     /// <summary>
     /// <c>query components</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal static CliQuery Create(JsonDialect json, ComponentDefinitions definitions, Log log) =>
+    internal static CliQuery CreateCommand(JsonDialect json, ComponentDefinitions definitions, Log log) =>
         new(
             "components",
             "Prints each component type that the run knows, and the material types, with each field's name, type and default value",

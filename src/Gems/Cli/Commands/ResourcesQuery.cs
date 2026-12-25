@@ -19,7 +19,7 @@ internal static class ResourcesQuery
     /// <param name="graph">The render graph, which has the resources.</param>
     /// <param name="log">Where the query says why it has no answer.</param>
     /// <param name="lifetime">The token of the run.</param>
-    public static CliQuery Create(RenderGraph graph, Log log, CancellationToken lifetime) =>
+    public static CliQuery CreateCommand(RenderGraph graph, Log log, CancellationToken lifetime) =>
         new(
             "resources",
             "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history",

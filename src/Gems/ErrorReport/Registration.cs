@@ -41,5 +41,5 @@ public static class Registration
             ))
             .Update(static services => services.Get<ErrorReportWriter>().Update)
             .Update(static services => services.Get<ReportWindow>().Update)
-            .Command(static services => services.Get<ReportWindow>().Create());
+            .Command(static services => services.Get<ReportWindow>().CreateCommand());
 }

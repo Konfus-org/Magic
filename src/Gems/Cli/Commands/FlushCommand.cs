@@ -10,7 +10,7 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 internal static class FlushCommand
 {
-    public static Command Create(RenderGraph graph, World world, FrameHandoff frames)
+    public static Command CreateCommand(RenderGraph graph, World world, FrameHandoff frames)
     {
         Command command = new(
             "flush",

@@ -15,7 +15,7 @@ namespace Magic.CommandLine;
 /// </remarks>
 internal static class NewCommand
 {
-    public static Command Create(Log log)
+    public static Command CreateCommand(Log log)
     {
         Argument<string> template = new("template") { Description = "Which template: X in dotnet new magic-X" };
         Argument<string> name = new("name") { Description = "What to call it" };

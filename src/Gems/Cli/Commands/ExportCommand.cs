@@ -20,7 +20,7 @@ internal static class ExportCommand
     /// <summary>
     /// <c>export</c>, which runs <see cref="WriteAsync"/>.
     /// </summary>
-    public static Command Create(App app, Assets assets, IProgress<LoadProgress> progress, Log log)
+    public static Command CreateCommand(App app, Assets assets, IProgress<LoadProgress> progress, Log log)
     {
         Argument<string> asset = new("asset")
         {

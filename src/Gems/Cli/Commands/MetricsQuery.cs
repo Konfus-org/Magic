@@ -21,7 +21,7 @@ internal static class MetricsQuery
     /// <summary>
     /// <c>query metrics</c>, which prints what <see cref="DescribeAsync"/> gives.
     /// </summary>
-    public static CliQuery Create(MetricsSampler sampler, Log log)
+    public static CliQuery CreateCommand(MetricsSampler sampler, Log log)
     {
         Argument<string> category = new("category")
         {
