@@ -83,6 +83,9 @@ internal sealed class Renderer : Disposable, IExtraGeometry
     {
         ReadOnlySpan<WorldMesh> meshes = world.MeshList.Span;
 
+        // Levels that land while the step runs wait for the next frame: the rows of their meshes are sent first, and a
+        // second copy to the same rows in one frame has no order.
+        int loaded = _loaded.Count;
         if (_meshesVersion != world.MeshesVersion)
         {
             _meshesVersion = world.MeshesVersion;
@@ -110,7 +113,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
             return null;
 
         // A row that is not sent here keeps its old levels on the GPU, which still hold, and is sent next frame.
-        AddLevels(meshes);
+        AddLevels(meshes, loaded);
         SendRows(graph, rows);
 
         return new MeshLods(rows);
@@ -192,10 +195,11 @@ internal sealed class Renderer : Disposable, IExtraGeometry
     // is the mesh's own range of the world's indices, and the indices of the other levels follow it there. A mesh takes
     // its levels only when Core placed them all, so that its count of levels is the count of draws that Core gives each
     // of its draw groups.
-    private void AddLevels(ReadOnlySpan<WorldMesh> meshes)
+    private void AddLevels(ReadOnlySpan<WorldMesh> meshes, int count)
     {
         while (
-            _loaded.TryDequeue(
+            count-- > 0
+            && _loaded.TryDequeue(
                 out (AssetHandle<Model> Model, int FirstMesh, uint Version, Result<ModelLevels> Levels) next
             )
         )

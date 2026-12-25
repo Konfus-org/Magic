@@ -550,9 +550,16 @@ internal readonly record struct ShadowInputs(
 );
 
 /// <summary>
-/// What the draw step takes: the view, the world, its lights, and the draws that the culling kept for each view of them.
+/// What the draw step takes: the view, the world, its lights, their views, and the draws that the culling kept for
+/// each. The step takes the views so that it does not run in a frame whose views step did not.
 /// </summary>
-internal readonly record struct ShadowDrawInputs(RenderView View, GpuWorld World, WorldLights Lights, DrawLists Draws);
+internal readonly record struct ShadowDrawInputs(
+    RenderView View,
+    GpuWorld World,
+    WorldLights Lights,
+    CasterViews Views,
+    DrawLists Draws
+);
 
 /// <summary>
 /// What the surfaces step takes: the G-buffer of the view, which the renderer drew, the world's lights, and the maps,

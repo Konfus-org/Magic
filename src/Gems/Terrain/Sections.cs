@@ -217,11 +217,15 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
         ReadOnlySpan<uint> indices = mesh.Indices.Span;
         Vector3 corner = new Vector3(section.X, 0, section.Z) * size;
-        if (!_buckets.TryGetValue(mesh, out SectionBuckets? buckets) || buckets.Size != size)
+        SectionBuckets? buckets;
+        // One thread sorts a mesh and the others wait, so that the sort's memory is used one time.
+        lock (mesh)
         {
-            // Two threads can sort the same mesh at one time: each uses its own result.
-            buckets = CreateBuckets(mesh, size);
-            _buckets.AddOrUpdate(mesh, buckets);
+            if (!_buckets.TryGetValue(mesh, out buckets) || buckets.Size != size)
+            {
+                buckets = CreateBuckets(mesh, size);
+                _buckets.AddOrUpdate(mesh, buckets);
+            }
         }
 
         if (!buckets.Triangles.TryGetValue(section, out List<int>? own))

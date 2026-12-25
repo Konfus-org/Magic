@@ -672,6 +672,12 @@ internal readonly record struct SkyOcclusionViewInputs(RenderView View, GpuWorld
 
 /// <summary>
 /// What the draw step takes for each view: the G-buffer of the view, which the renderer drew, with the transparency's
-/// layers, the world, and the draws that the culling kept for the view from above.
+/// layers, the world, the view from above, and the draws that the culling kept for it. The step takes the view so that
+/// it does not run in a frame whose views step did not.
 /// </summary>
-internal readonly record struct SkyOcclusionInputs(GBuffer GBuffer, GpuWorld World, DrawLists Draws);
+internal readonly record struct SkyOcclusionInputs(
+    GBuffer GBuffer,
+    GpuWorld World,
+    AuxiliaryViews Views,
+    DrawLists Draws
+);
