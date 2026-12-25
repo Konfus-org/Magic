@@ -152,8 +152,8 @@ things:
   Its synchronous twin drops the suffix and is written synchronously, never as a wait on the async one.
 - Every `await` has `.ConfigureAwait(false)`. The exceptions are `await threads.Enter(...)`, which has none, and the
   awaits in tests.
-- Await every task, keep it to check later, or call `.FireAndForget()`. Never drop it or discard it with `_ =`. No
-  `async void`.
+- Await every task, keep it to check later, or call `.FireAndForget(log)`, which logs its failure. Never drop it or
+  discard it with `_ =`. No `async void`.
 - Cancellation ends the task with `OperationCanceledException`, never a failed `Result`.
 - Nothing blocks the game or render thread: no `.Result`, `.Wait()` or `.GetAwaiter().GetResult()`, and no wait on
   the other engine thread. Two waits are permitted, each with a comment that says so:
@@ -170,8 +170,11 @@ things:
 ## Failures and null
 
 - Return a `Result` for anything that content or the machine can break: I/O, import, compile, readback.
-- Broken content logs `Log.Error` and shows a visible stand-in. It never stops the frame. What still works, but
-  worse, logs `Log.Warn`.
+- The host makes the one `Log`. A class that logs takes it in its constructor, a gem's part from
+  `services.Get<Log>()`, and a static function takes it as its last parameter. No static field or property gives it.
+  When a small function would take it only to say that it failed, return a `Result`, and let the caller log it.
+- Broken content logs with `log.Error` and shows a visible stand-in. It never stops the frame. What still works, but
+  worse, logs with `log.Warn`.
 - A step of `Render` that can't draw returns for this frame and tries again in the next. It reports only a failure
   of its own, never logs the failure itself and never stops for the run
   ([Failures](DEBUGGING.md#report-a-failure-from-a-gem)).
@@ -181,9 +184,9 @@ things:
 - Never catch and drop. Log what you catch with what failed and on what, or `throw;`. Catch `Exception` only where one
   failure must not stop the run (a gem's hook, an importer, a forgotten task). In other places, catch what you expect
   or filter with `when`.
-- A log line says what happened and to what, once. Anything that repeats every frame is `Log.Verbose` or a metric.
-- `Assert` is for impossible state and ends the process with a crash file, or with the crash on standard error when
-  the file cannot be written.
+- A log line says what happened and to what, once. Anything that repeats every frame is `log.Verbose` or a metric.
+- `Assert` is for impossible state. The host makes it, and a class takes it as it takes the log. It ends the
+  process with a crash file, or with the crash on standard error when the file cannot be written.
 - No null-forgiving `!` (MG0002). It and every nullable warning fail the build. Do not make a value nullable when it is
   always there: pass it in, make it `required`, or group the optional parts into one object.
 - Handle a missing value where you read it, with a guard clause, `is not { } value`, `??` or a `throw` that says what
