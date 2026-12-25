@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Magic.Debugging;
 using Magic.Graphics.Api;
@@ -58,7 +59,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
             layout = heap.PipelineLayout,
         };
         VkPipeline pipeline;
-        long buildStart = _buildDuration.Start();
+        long buildStart = Stopwatch.GetTimestamp();
         VkResult result = device.Api.vkCreateComputePipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
         _buildDuration.RecordSince(buildStart, new KeyValuePair<string, object?>(Metrics.PhaseTag, "compute"));
         device.Api.vkDestroyShaderModule(module.Value);
@@ -171,7 +172,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
             layout = heap.PipelineLayout,
         };
         VkPipeline pipeline;
-        long buildStart = _buildDuration.Start();
+        long buildStart = Stopwatch.GetTimestamp();
         VkResult result = device.Api.vkCreateGraphicsPipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
         _buildDuration.RecordSince(buildStart, new KeyValuePair<string, object?>(Metrics.PhaseTag, "graphics"));
         device.Api.vkDestroyShaderModule(vertexModule.Value);
