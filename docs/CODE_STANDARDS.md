@@ -287,8 +287,9 @@ rules below that no built-in rule checks.
   whole.
 - Nothing nests three deep: use a guard clause, an early `continue`, or a method named for the step.
 - Two values: `?:`. More: a switch expression or early returns. Never a `?:` inside a `?:`.
-- A one-statement body uses `=>`, which ends its line when the body wraps. A primary constructor only keeps its
-  parameters. A constructor that does work is explicit.
+- A one-statement body uses `=>`, which ends its line when the body wraps. Use a primary
+  constructor also when a field initializer computes a value from its parameters. A constructor is explicit only when
+  its body must run statements, such as a check or a call.
 - One-statement `if` and `else` bodies have no braces and go on the line below. Longer bodies, wrapped conditions
   and every loop have braces. Each branch decides for itself. A blank line goes before `return`, `continue`, `break`
   or `throw`, unless it opens its block.
