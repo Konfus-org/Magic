@@ -3,6 +3,7 @@ using System.Text.Json;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 using Xunit;
 
@@ -98,6 +99,9 @@ public sealed class MaterialSetJsonConverterTests
     {
         MaterialSets sets = new();
 
-        return (sets, new JsonDialect(Registration.Core.Given.Contexts, new MaterialSetJsonConverter(sets)));
+        return (
+            sets,
+            new JsonDialect(Registration.Core.Given.Contexts, new HandleRecords(), new MaterialSetJsonConverter(sets))
+        );
     }
 }

@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 
 namespace Magic.Files;
@@ -42,9 +44,14 @@ public sealed class JsonDialect
     /// Makes the dialect of the types of <paramref name="contexts"/>.
     /// </summary>
     /// <remarks>
-    /// Each of <paramref name="converters"/> goes before the converter that its type names.
+    /// Each asset handle that it reads goes into <paramref name="handles"/>. Each of <paramref name="converters"/> goes
+    /// before the converter that its type names.
     /// </remarks>
-    internal JsonDialect(IEnumerable<JsonSerializerContext> contexts, params ReadOnlySpan<JsonConverter> converters)
+    internal JsonDialect(
+        IEnumerable<JsonSerializerContext> contexts,
+        HandleRecords handles,
+        params ReadOnlySpan<JsonConverter> converters
+    )
     {
         Options = new JsonSerializerOptions
         {
@@ -58,7 +65,10 @@ public sealed class JsonDialect
             IgnoreReadOnlyProperties = true,
             NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
             Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
-            TypeInfoResolver = JsonTypeInfoResolver.Combine([.. contexts]).WithAddedModifier(OrderAsDeclared),
+            TypeInfoResolver = JsonTypeInfoResolver
+                .Combine([.. contexts])
+                .WithAddedModifier(OrderAsDeclared)
+                .WithAddedModifier(RecordHandles),
         };
         foreach (JsonConverter converter in converters)
         {
@@ -78,6 +88,12 @@ public sealed class JsonDialect
 
         _members = new JsonSerializerOptions(Options) { PropertyNamingPolicy = null };
         _members.MakeReadOnly();
+
+        void RecordHandles(JsonTypeInfo contract)
+        {
+            if (contract.Type.IsAssignableTo(typeof(IAssetHandle)))
+                contract.OnDeserialized = handle => handles.Add(((IAssetHandle)handle).Id);
+        }
     }
 
     /// <summary>
@@ -185,7 +201,7 @@ public sealed class JsonDialect
     /// It refuses a component by its name, and one whose value a run holds. Code of a run takes the dialect that the
     /// services give.
     /// </remarks>
-    internal static JsonDialect CreateCore() => new(Registration.Core.Given.Contexts);
+    internal static JsonDialect CreateCore() => new(Registration.Core.Given.Contexts, new HandleRecords());
 
     // The generator lists the properties of a type from a compiled library by name, not in the order that the type
     // declares them, so a size has its height first. The CLI reads and writes the parts of a value in contract

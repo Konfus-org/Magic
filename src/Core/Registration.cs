@@ -68,15 +68,18 @@ internal static class Registration
             .Provides(static services => new Assets(
                 services.Get<IFileSystem>(),
                 services.Get<JsonDialect>(),
+                services.Get<HandleRecords>(),
                 services.Get<BuildCache>(),
                 services.Get<EventCoordinator>(),
                 services.Get<App>()
             ))
+            .Provides(static _ => new HandleRecords())
             .Provides(static _ => new ComponentDefinitions())
             .Provides(static _ => new MaterialSets())
             .Provides(static _ => new ScriptValueSets())
             .Provides(static services => new JsonDialect(
                 services.Get<JsonContexts>().All,
+                services.Get<HandleRecords>(),
                 new ComponentJsonConverter(services.Get<ComponentDefinitions>()),
                 new MaterialSetJsonConverter(services.Get<MaterialSets>()),
                 new ScriptContainerJsonConverter(services.Get<ScriptValueSets>())

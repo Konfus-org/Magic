@@ -183,7 +183,7 @@ public sealed class AssetsTests
     {
         using Library library = new();
         AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
-        PageFile pages = new(library.Assets, note, isMadeFromNote: true);
+        PageFile pages = new(library.Assets, library.Handles, note, isMadeFromNote: true);
         using Subscription registered = library.Assets.RegisterImporter(pages);
         AssetHandle<Page> page = library.Write<Page>("First.page", 2, "paper");
         Result<Page> held = await library.Assets.LoadAsync(page, null, TestContext.Current.CancellationToken);
@@ -200,7 +200,7 @@ public sealed class AssetsTests
     {
         using Library library = new();
         AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
-        PageFile pages = new(library.Assets, note, isMadeFromNote: false);
+        PageFile pages = new(library.Assets, library.Handles, note, isMadeFromNote: false);
         using Subscription registered = library.Assets.RegisterImporter(pages);
         AssetHandle<Page> page = library.Write<Page>("First.page", 2, "paper");
         Result<Page> held = await library.Assets.LoadAsync(page, null, TestContext.Current.CancellationToken);
@@ -216,7 +216,7 @@ public sealed class AssetsTests
     {
         using Library library = new();
         AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
-        PageFile pages = new(library.Assets, note, isMadeFromNote: false);
+        PageFile pages = new(library.Assets, library.Handles, note, isMadeFromNote: false);
         using Subscription registered = library.Assets.RegisterImporter(pages);
         AssetHandle<Page> page = library.Write<Page>("First.page", 2, "paper");
         Result<Page> held = await library.Assets.LoadAsync(page, null, TestContext.Current.CancellationToken);
@@ -523,7 +523,14 @@ public sealed class AssetsTests
             // A new project ends the run that was. The next run starts here, as the host starts it.
             _app.Start();
             files.CreateDirectory(Folder);
-            Assets = new Assets(files, JsonDialect.CreateCore(), new BuildCache(files, _app), Events, _app);
+            Assets = new Assets(
+                files,
+                new JsonDialect(Registration.Core.Given.Contexts, Handles),
+                Handles,
+                new BuildCache(files, _app),
+                Events,
+                _app
+            );
             Track(Assets);
             Track(
                 Assets.RegisterTypes(
@@ -540,6 +547,8 @@ public sealed class AssetsTests
         }
 
         public EventCoordinator Events { get; } = new();
+
+        public HandleRecords Handles { get; } = new();
 
         public NoteFile Notes { get; } = new();
 
@@ -624,7 +633,8 @@ public sealed class AssetsTests
 
     // Makes a page with the text of a note. It loads the note as what the page is made from, or only records that
     // the page refers to it.
-    private sealed class PageFile(Assets assets, AssetHandle<Note> note, bool isMadeFromNote) : IAssetImporter<Page>
+    private sealed class PageFile(Assets assets, HandleRecords handles, AssetHandle<Note> note, bool isMadeFromNote)
+        : IAssetImporter<Page>
     {
         public int Version => 1;
 
@@ -638,7 +648,7 @@ public sealed class AssetsTests
         {
             if (!isMadeFromNote)
             {
-                HandleRecord.Add(note.Id);
+                handles.Add(note.Id);
 
                 return Result.Success(new Page(string.Empty));
             }

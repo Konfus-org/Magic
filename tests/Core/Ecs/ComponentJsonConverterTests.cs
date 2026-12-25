@@ -3,6 +3,7 @@ using System.Text.Json;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 using Xunit;
 
@@ -52,5 +53,9 @@ public sealed class ComponentJsonConverterTests
 
     // As a run makes it, over Core's own components.
     private static JsonDialect CreateDialect() =>
-        new(Registration.Core.Given.Contexts, new ComponentJsonConverter(new ComponentDefinitions()));
+        new(
+            Registration.Core.Given.Contexts,
+            new HandleRecords(),
+            new ComponentJsonConverter(new ComponentDefinitions())
+        );
 }
