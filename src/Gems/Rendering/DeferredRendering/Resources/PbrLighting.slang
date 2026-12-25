@@ -84,7 +84,8 @@ public float getRangeFalloff(float distanceSquare, float inverseRangeSquared)
     return smoothFactor * smoothFactor;
 }
 
-// Normal distribution function (specular D). Based on https://google.github.io/filament/Filament.md.html#citation-walter07
+// Normal distribution function (specular D). Based on
+// https://google.github.io/filament/Filament.md.html#citation-walter07
 // D_GGX(h,α) = α^2 / { π ((n⋅h)^2 (α2−1) + 1)^2 }
 public float D_GGX(float roughness, float NdotH)
 {
@@ -279,6 +280,12 @@ public float3 point_light(GpuLight light, LightingInput input, bool enable_diffu
     float distance = sqrt(distance_square);
     float rangeAttenuation = getDistanceAttenuation(distance_square, light.color_inverse_square_range.w);
 
+    // Magic: a point out of the range of the light takes none of its light: the result is a product with the range
+    // attenuation, which is 0 there. A cluster holds each light that reaches a part of it, so many of its points are
+    // out of the range.
+    if (rangeAttenuation == 0.0)
+        return float3(0.0);
+
     // Base layer
     float a = input.layers[LAYER_BASE].roughness;
     float4 specular_L_a_prime = compute_specular_layer_values_for_point_light(
@@ -314,7 +321,8 @@ public float3 point_light(GpuLight light, LightingInput input, bool enable_diffu
     // where
     // f(v,l) = (f_d(v,l) + f_r(v,l)) * light_color
     // Φ is luminous power in lumens
-    // our rangeAttenuation = 1 / d^2 multiplied with an attenuation factor for smoothing at the edge of the non-physical maximum light radius
+    // our rangeAttenuation = 1 / d^2 multiplied with an attenuation factor for smoothing at the edge of the
+    // non-physical maximum light radius
     float3 color_times_NdotL = diffuse * derived_input.NdotL + specular_light * specular_derived_input.NdotL;
 
     return color_times_NdotL * light.color_inverse_square_range.rgb * rangeAttenuation;
@@ -322,13 +330,18 @@ public float3 point_light(GpuLight light, LightingInput input, bool enable_diffu
 
 public float3 spot_light(GpuLight light, LightingInput input, bool enable_diffuse)
 {
-    // reuse the point light calculations
-    float3 point_light_color = point_light(light, input, enable_diffuse);
-
-    // calculate attenuation based on filament formula https://google.github.io/filament/Filament.html#listing_glslpunctuallight
+    // calculate attenuation based on filament formula
+    // https://google.github.io/filament/Filament.html#listing_glslpunctuallight
     float3 light_to_frag = light.position_radius.xyz - input.P.xyz;
     float attenuation = light.get_spot_cone(light_to_frag);
     float spot_attenuation = attenuation * attenuation;
+
+    // Magic: the attenuation comes before the point light, so that a point out of the cone pays for no point light.
+    if (attenuation == 0.0)
+        return float3(0.0);
+
+    // reuse the point light calculations
+    float3 point_light_color = point_light(light, input, enable_diffuse);
 
     return point_light_color * spot_attenuation;
 }
@@ -358,7 +371,8 @@ public float3 directional_light(GpuDirectionalLight light, LightingInput input, 
 // Based on: Heitz et al. 2016, "Real-Time Polygonal-Light Shading with Linearly Transformed Cosines"
 //
 // Integrate one edge of the spherical polygon formed by the LTC-transformed quad.
-// Implements Eq. 11 using a polynomial approximation based on https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf
+// Implements Eq. 11 using a polynomial approximation based on
+// https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf
 // Using the equation as-is produces visible artifacts.
 public float ltc_integrate_edge(float3 v1, float3 v2)
 {
@@ -388,7 +402,8 @@ public float ltc_integrate_quad(float3 N, float3 V, float3 P, float3x3 Minv, flo
 
     // Clip against z >= 0 hemisphere (at most 5 verts output for a quad)
 
-    // TODO: clipping could be made cheaper with a spherical proxy, see https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf slides 87-102
+    // TODO: clipping could be made cheaper with a spherical proxy, see
+    // https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf slides 87-102
     float3 clipped[5];
     int n_clipped = 0;
 
@@ -459,6 +474,10 @@ public float3 rect_light(
     float distance_square = dot(light_to_frag, light_to_frag);
     float inverse_range_squared = 1.0 / max(light.range * light.range, 0.0001);
     float range_falloff = getRangeFalloff(distance_square, inverse_range_squared);
+
+    // Magic: a point out of the range of the light takes none of its light, as in point_light.
+    if (range_falloff == 0.0)
+        return float3(0.0);
 
     float3 light_normal = cross(light.up, light.right);
     float3 hw = light.right * light.width * 0.5;

@@ -37,28 +37,17 @@ public sealed class Window : IWindow
 
     private string _title;
 
-    /// <summary>
-    /// What the window was last given, to show a change of the settings.
-    /// </summary>
+    // What the window was last given, to show a change of the settings.
     private Placement _shown;
 
-    /// <summary>
-    /// When the last frame the frame cap held back was let go, 0 before the first.
-    /// </summary>
+    // When the last frame the frame cap held back was let go, 0 before the first.
     private long _pacedTimestamp;
 
-    internal unsafe Window(
-        SdlWindow sdl,
-        SdlPlatformSettings settings,
-        string title,
-        App app,
-        Threads threads,
-        Assets assets
-    )
+    internal unsafe Window(SdlWindow sdl, SdlPlatformSettings settings, App app, Threads threads, Assets assets)
     {
         _sdl = sdl;
         _settings = settings;
-        _title = title;
+        _title = app.Name;
         _app = app;
         _threads = threads;
         _assets = assets;
@@ -131,8 +120,8 @@ public sealed class Window : IWindow
 
         _shown = settings;
 
-        // The frame is held back until a frame at the cap's rate is due after the last one held back, so frames start no
-        // faster than the cap; a frame already late is let go at once, and the next is due a whole frame after it.
+        // The frame is held back until a frame at the cap's rate is due after the last one held back, so frames start
+        // no faster than the cap; a frame already late is let go at once, and the next is due a whole frame after it.
         int framesPerSecond = _sdl.IsFocused ? _settings.MaxFrameRate : _settings.UnfocusedMaxFrameRate;
         if (framesPerSecond <= 0)
             return;
@@ -145,9 +134,7 @@ public sealed class Window : IWindow
         _pacedTimestamp = Math.Max(due, now);
     }
 
-    /// <summary>
-    /// Gets the named pointer in a window's <paramref name="properties"/>; 0 when there is none.
-    /// </summary>
+    // Gets the named pointer in a window's properties; 0 when there is none.
     private static unsafe nint GetPointer(uint properties, ReadOnlySpan<byte> name)
     {
         fixed (byte* key = name)
@@ -156,14 +143,10 @@ public sealed class Window : IWindow
         }
     }
 
-    /// <summary>
-    /// Loads <paramref name="icon"/> and its image on workers, then gives the image's first level to the window on the
-    /// platform thread.
-    /// </summary>
-    /// <remarks>
-    /// SDL copies the image. It does nothing if the run ended or another icon was set meanwhile. If the icon does not
-    /// load or is compressed, it logs a warning, and the window keeps its icon.
-    /// </remarks>
+    // Loads icon and its image on workers, then gives the image's first level to the window on the
+    // platform thread.
+    // SDL copies the image. It does nothing if the run ended or another icon was set meanwhile. If the icon does not
+    // load or is compressed, it logs a warning, and the window keeps its icon.
     private async Task ShowIconAsync(AssetHandle<Icon> icon)
     {
         if (icon == AssetHandle<Icon>.None)
@@ -211,10 +194,8 @@ public sealed class Window : IWindow
         }
     }
 
-    /// <summary>
-    /// Gives the window the display, mode and resizability <paramref name="settings"/> change from
-    /// <paramref name="old"/>, on the platform thread, unless the run ended meanwhile.
-    /// </summary>
+    // Gives the window the display, mode and resizability settings change from
+    // old, on the platform thread, unless the run ended meanwhile.
     private async Task ShowWindowAsync(Placement old, Placement settings)
     {
         CancellationToken lifetime = _app.Lifetime;
@@ -243,13 +224,9 @@ public sealed class Window : IWindow
         }
     }
 
-    /// <summary>
-    /// Sets the window's mode.
-    /// </summary>
-    /// <remarks>
-    /// Fullscreen fills the display without a border. Maximized and windowed leave fullscreen first, because a
-    /// fullscreen window neither maximizes nor restores. Windowed returns the window to its last size.
-    /// </remarks>
+    // Sets the window's mode.
+    // Fullscreen fills the display without a border. Maximized and windowed leave fullscreen first, because a
+    // fullscreen window neither maximizes nor restores. Windowed returns the window to its last size.
     private unsafe void SetMode(WindowMode mode)
     {
         SDL_SetWindowFullscreen(_sdl.Pointer, mode == WindowMode.Fullscreen);
@@ -259,9 +236,7 @@ public sealed class Window : IWindow
             SDL_RestoreWindow(_sdl.Pointer);
     }
 
-    /// <summary>
-    /// Reads what the OS knows the window by, from SDL's properties.
-    /// </summary>
+    // Reads what the OS knows the window by, from SDL's properties.
     private unsafe WindowHandle ReadHandle()
     {
         if (OperatingSystem.IsMacOS())
@@ -296,8 +271,6 @@ public sealed class Window : IWindow
         }
     }
 
-    /// <summary>
-    /// The window's mode, display and resizability, as its settings give them.
-    /// </summary>
+    // The window's mode, display and resizability, as its settings give them.
     private readonly record struct Placement(WindowMode Mode, int Display, bool IsResizable);
 }

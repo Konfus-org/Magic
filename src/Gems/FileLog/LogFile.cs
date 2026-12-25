@@ -1,0 +1,110 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Magic.Debugging;
+using Magic.Files;
+using Magic.Utils;
+
+namespace Magic.FileLog;
+
+/// <summary>
+/// Writes the log of this process to a file of its own in <c>Logs/</c> beside Magic, where a crash file also goes.
+/// </summary>
+/// <remarks>
+/// The file holds each line at or above <see cref="Log.MinLevel"/>, from the start of the process: the log keeps the
+/// lines from before the gem is made. Each line is on disk as soon as it is logged, so a run that is killed keeps its
+/// log. Each run of the process writes on in the same file. The folder keeps the files of the last processes, and the
+/// oldest go as a new one is made.
+/// </remarks>
+public sealed class LogFile : Disposable, ILogSink
+{
+    private const int KeptFiles = 20;
+
+    private static readonly string _folder = Folders.RelativeToInstall("Logs");
+
+    private readonly StreamWriter? _writer;
+
+    private LogFile(string? path, StreamWriter? writer)
+    {
+        Path = path;
+        _writer = writer;
+        if (writer is not null)
+            Track(writer);
+    }
+
+    /// <summary>
+    /// The path of the file, or null when it could not be made.
+    /// </summary>
+    /// <remarks>
+    /// The start of the process and its id name the file, so that each run of the process writes on in it, the names
+    /// sort by age, and two processes that start together stay apart.
+    /// </remarks>
+    public string? Path { get; }
+
+    public void Write(in Log.Entry line) => _writer?.WriteLine(line.ToString());
+
+    // Without a file that it can write, it logs a warning, and the run goes on with no log file.
+    [SuppressMessage(
+        "ApiDesign",
+        "RS0030:Do not use banned APIs",
+        Justification = "The file system has no file that stays open, and a log line must be on disk as it is logged."
+    )]
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "The log file that it returns disposes the writer."
+    )]
+    internal static LogFile Open(IFileSystem files)
+    {
+        string path = IFileSystem.Combine(_folder, NameFile());
+        Result made = files.CreateDirectory(_folder);
+        if (!made.Ok)
+            return Without(path, made.Error);
+
+        if (!files.FileExists(path))
+            DeleteOldest(files);
+
+        try
+        {
+            // Another process can read the file while this one writes it.
+            FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read);
+
+            return new LogFile(path, new StreamWriter(stream) { AutoFlush = true });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Without(path, ex.Message);
+        }
+    }
+
+    // Deletes the oldest files, so that the folder keeps KeptFiles with the new one. A file that another process
+    // still writes cannot be deleted, and stays.
+    private static void DeleteOldest(IFileSystem files)
+    {
+        Result<string[]> logs = files.EnumerateFiles(_folder, "*.log", false);
+        foreach (string old in logs.Ok ? logs.Value.OrderDescending().Skip(KeptFiles - 1) : [])
+        {
+            Result deleted = files.Delete(old);
+            if (!deleted.Ok)
+                Log.Verbose($"The old log file {old} was not deleted: {deleted.Error}");
+        }
+    }
+
+    private static LogFile Without(string path, string why)
+    {
+        Log.Warn($"The log file {path} could not be made, so this run has none: {why}");
+
+        return new LogFile(null, null);
+    }
+
+    private static string NameFile()
+    {
+        using Process self = Process.GetCurrentProcess();
+
+        string started = self.StartTime.ToString("yyyy-MM-dd_HH-mm-ss.fff", CultureInfo.InvariantCulture);
+
+        return $"{started}_{Environment.ProcessId}.log";
+    }
+}

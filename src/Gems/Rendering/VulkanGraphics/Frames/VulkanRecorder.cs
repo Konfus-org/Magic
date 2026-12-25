@@ -430,7 +430,8 @@ internal sealed unsafe class VulkanRecorder(
         return true;
     }
 
-    // False when a target is gone or the targets cannot be drawn into: the caller then runs none of the pass's commands.
+    // False when a target is gone or the targets cannot be drawn into: the caller then runs none of the pass's
+    // commands.
     private bool BeginRendering(VkCommandBuffer cmd, in GpuPass pass)
     {
         GpuRenderTargets targets = pass.Targets;

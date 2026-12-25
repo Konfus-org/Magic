@@ -6,7 +6,7 @@ using Magic.Utils;
 namespace Magic.LevelsOfDetail;
 
 /// <summary>
-/// The levels of detail of a model's meshes after level 0, as <see cref="LevelsPreprocessor"/> makes them.
+/// The levels of detail of a model's meshes after level 0, as <see cref="LevelsGenerator"/> makes them.
 /// </summary>
 /// <param name="Levels">Each level, by mesh and then from fine to coarse.</param>
 /// <param name="Indices">The indices of all the levels, three for each triangle, into the vertices of their mesh and
@@ -16,17 +16,16 @@ namespace Magic.LevelsOfDetail;
 /// levels, each a copy of a vertex of the mesh at a new position.</param>
 /// <param name="VertexCounts">How many of <paramref name="Vertices"/> each mesh has, by the mesh's index.</param>
 internal sealed record ModelLevels(LevelRange[] Levels, uint[] Indices, ExtraVertex[] Vertices, int[] VertexCounts)
+    : IAsset<ModelLevels>
 {
-    /// <summary>
-    /// The index in <see cref="Levels"/> of the first level of each mesh, by the mesh's index, and the count of the
-    /// levels at the end: the levels of a mesh are in a row, so a mesh finds them without a walk over each level.
-    /// </summary>
+    // The index in Levels of the first level of each mesh, by the mesh's index, and the count of the
+    // levels at the end: the levels of a mesh are in a row, so a mesh finds them without a walk over each level.
     private readonly int[] _meshStarts = CreateMeshStarts(Levels, VertexCounts.Length);
 
     /// <summary>
-    /// The extra geometry of each mesh of <paramref name="model"/>, by the mesh's index: its extra vertices, each a copy
-    /// of the vertex of the mesh that it names at its own position, and the indices of its levels. Or why they do not
-    /// fit the model.
+    /// The extra geometry of each mesh of <paramref name="model"/>, by the mesh's index: its extra vertices, each a
+    /// copy of the vertex of the mesh that it names at its own position, and the indices of its levels. Or why they do
+    /// not fit the model.
     /// </summary>
     public Result<ImmutableArray<ExtraGeometry>> CreateExtraGeometry(Model model)
     {
@@ -80,10 +79,8 @@ internal sealed record ModelLevels(LevelRange[] Levels, uint[] Indices, ExtraVer
         return (first, levels[^1].FirstIndex + levels[^1].IndexCount - first, levels.Length);
     }
 
-    /// <summary>
-    /// The first level of each of <paramref name="meshCount"/> meshes in <paramref name="levels"/>, which are by mesh,
-    /// and the count of the levels at the end. A level of a mesh past the count is for no mesh.
-    /// </summary>
+    // The first level of each of meshCount meshes in levels, which are by mesh,
+    // and the count of the levels at the end. A level of a mesh past the count is for no mesh.
     private static int[] CreateMeshStarts(LevelRange[] levels, int meshCount)
     {
         int[] starts = new int[meshCount + 1];

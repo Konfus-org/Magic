@@ -167,6 +167,12 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         return _transients.Get(description, frame.Index, frame.Serial, frame.Trash);
     }
 
+    public void Reload(ulong asset)
+    {
+        ThrowIfNotOnRender();
+        _shaders.Reload(asset);
+    }
+
     public bool IsLeftOut(in GpuPass pass)
     {
         ThrowIfNotOnRender();
@@ -256,7 +262,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
     /// <summary>
     /// <c>query vram</c>, which prints what <see cref="DescribeMemory"/> gives.
     /// </summary>
-    internal ConsoleQuery CreateVram() =>
+    internal CliQuery CreateVram() =>
         new(
             "vram",
             "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
@@ -266,7 +272,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
     /// <summary>
     /// <c>query gpu</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal ConsoleQuery CreateGpu() =>
+    internal CliQuery CreateGpu() =>
         new(
             "gpu",
             "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates",
@@ -323,10 +329,8 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         return described;
     }
 
-    /// <summary>
-    /// Logs the passes of the first frame that the GPU refused, one time: with the frames before it, which the GPU
-    /// still drew, they are where to look for the cause.
-    /// </summary>
+    // Logs the passes of the first frame that the GPU refused, one time: with the frames before it, which the GPU
+    // still drew, they are where to look for the cause.
     private void ReportRefused(ulong serial, in GpuCommands commands, ReadOnlySpan<Recording> recordings)
     {
         if (_isRefusalReported)

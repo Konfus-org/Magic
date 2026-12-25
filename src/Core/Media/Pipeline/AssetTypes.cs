@@ -1,16 +1,17 @@
 using System.Collections.Immutable;
+using System.Linq;
 using Magic.Utils;
 
 namespace Magic.Media.Pipeline;
 
 /// <summary>
-/// Puts what one preprocessor makes of asset <paramref name="id"/> at <paramref name="version"/> in the cache, unless
-/// the cache has it already.
+/// Has a generator with no tag cache what it makes of <paramref name="asset"/>, which is asset <paramref name="id"/> at
+/// <paramref name="version"/>, unless the cache has it already.
 /// </summary>
 /// <remarks>
 /// It runs on a worker thread.
 /// </remarks>
-internal delegate Task AssetPreprocessRun(ulong id, ulong version, object asset, CancellationToken cancel);
+internal delegate Task AssetGenerateRun(ulong id, ulong version, object asset, CancellationToken cancel);
 
 /// <summary>
 /// Loads asset <paramref name="id"/> as its type and writes it to <paramref name="file"/>, a path on the machine, or
@@ -25,13 +26,48 @@ internal delegate Task<Result> AssetExportRun(
 );
 
 /// <summary>
-/// An asset type, as a <c>.meta</c>'s <c>"type"</c> names it: the type, and how its files are read and written. Core
-/// reads and writes the files itself in <paramref name="Format"/>, and a gem does when it is null.
+/// An asset type, as a <c>.meta</c>'s <c>"type"</c> names it: the type, and how its files are read and written.
 /// </summary>
-internal sealed record AssetType(Type Type, AssetFileFormat? Format, AssetImportRun Import, AssetExportRun Export);
+internal sealed record AssetType(Type Type, AssetImportRun Import, AssetExportRun Export);
 
 /// <summary>
-/// The asset types that Magic and the gems hold, and what reads, writes and preprocesses each.
+/// A part that reads the files of <paramref name="Type"/> that end in one of <paramref name="Extensions"/>, or writes
+/// them when <paramref name="Writes"/> says so.
+/// </summary>
+internal sealed record AssetPart(Type Type, ImmutableArray<string> Extensions, object Part, bool Writes)
+{
+    /// <summary>
+    /// Whether it reads, or writes, a file of <paramref name="type"/> at <paramref name="path"/>. The extension is
+    /// matched without case against the end of the path, so <c>.png</c> also matches <c>.normal.png</c>.
+    /// </summary>
+    public bool Takes(Type type, string path, bool writes) =>
+        Type == type
+        && Writes == writes
+        && Extensions.Any(extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Whether <paramref name="other"/> does the same with a file that this one takes.
+    /// </summary>
+    public bool ClashesWith(AssetPart other) =>
+        Type == other.Type
+        && Writes == other.Writes
+        && Extensions.Intersect(other.Extensions, StringComparer.OrdinalIgnoreCase).Any();
+}
+
+/// <summary>
+/// A generator: its tag, the types that it makes <paramref name="Made"/> assets from, and for one with no tag
+/// <paramref name="RunOnEach"/>, which makes its asset of each <paramref name="Source"/> that is imported.
+/// </summary>
+internal sealed record AssetGenerator(string Tag, Type Source, Type Made, object Generator, AssetGenerateRun RunOnEach)
+{
+    /// <summary>
+    /// Whether <paramref name="other"/> makes the same assets.
+    /// </summary>
+    public bool ClashesWith(AssetGenerator other) => Tag == other.Tag && Source == other.Source && Made == other.Made;
+}
+
+/// <summary>
+/// What reads and writes the asset types that Magic and the gems hold, and what generates assets from them.
 /// </summary>
 /// <remarks>
 /// It is a value: it is replaced whole under the assets' lock, and any thread can read it.
@@ -41,39 +77,47 @@ internal sealed record AssetTypes
     public static AssetTypes Empty { get; } = new();
 
     /// <summary>
-    /// Every asset type Magic and the gems hold, by the name a <c>.meta</c> gives it.
+    /// The importers and the exporters, each for the files of its type that end in its extensions.
     /// </summary>
-    public ImmutableDictionary<string, AssetType> ByName { get; init; } = [];
+    public ImmutableArray<AssetPart> Parts { get; init; } = [];
 
     /// <summary>
-    /// The gem that reads each asset type.
+    /// The generators, which make assets from the assets of their type.
     /// </summary>
-    public ImmutableDictionary<Type, object> Importers { get; init; } = [];
+    public ImmutableArray<AssetGenerator> Generators { get; init; } = [];
 
     /// <summary>
-    /// The gem that writes each asset type.
+    /// Whether the gems are still being made: a load of a type that no part reads yet waits for them.
     /// </summary>
-    public ImmutableDictionary<Type, object> Exporters { get; init; } = [];
+    public bool IsWaitingForGems { get; init; }
 
     /// <summary>
-    /// What each asset type's load runs after the import, a run for each preprocessor registered for it.
+    /// The importer that reads the file of a <paramref name="type"/> at <paramref name="path"/>, or null when none
+    /// does.
     /// </summary>
-    public ImmutableDictionary<Type, ImmutableArray<AssetPreprocessRun>> Preprocessors { get; init; } = [];
+    public object? FindImporter(Type type, string path) =>
+        Parts.FirstOrDefault(part => part.Takes(type, path, false))?.Part;
 
     /// <summary>
-    /// The generator registered for each tag (<see cref="IAssetGenerator{T, TMade}.Tag"/>), which makes assets from the
-    /// assets whose <c>.meta</c> has the tag.
+    /// The exporter that writes a <paramref name="type"/> to the file at <paramref name="path"/>, or null when none
+    /// does.
     /// </summary>
-    public ImmutableDictionary<string, object> Generators { get; init; } = [];
+    public object? FindExporter(Type type, string path) =>
+        Parts.FirstOrDefault(part => part.Takes(type, path, true))?.Part;
 
     /// <summary>
-    /// The asset types each gem not made yet will read, by the gem's name: a load of one waits for it.
+    /// Why no part reads, or writes, <paramref name="file"/> as a <paramref name="type"/>: it does not end in an
+    /// extension that a part of the type takes, or the type has no part.
     /// </summary>
-    public ImmutableDictionary<string, ImmutableArray<Type>> Expected { get; init; } = [];
+    public string WhyNoPart(Type type, string file, bool writes)
+    {
+        string[] extensions =
+        [
+            .. Parts.Where(part => part.Type == type && part.Writes == writes).SelectMany(part => part.Extensions),
+        ];
 
-    /// <summary>
-    /// The format in which Core reads and writes <paramref name="type"/>'s files itself, or null when a gem does.
-    /// </summary>
-    public AssetFileFormat? FindFormat(Type type) =>
-        ByName.GetValueOrDefault(type.Name) is { } held && held.Type == type ? held.Format : null;
+        return extensions.Length == 0
+            ? $"no gem the project lists {(writes ? "writes" : "reads")} {type.Name}s."
+            : $"a {type.Name}'s file ends in one of {string.Join(", ", extensions)}, not {file}.";
+    }
 }

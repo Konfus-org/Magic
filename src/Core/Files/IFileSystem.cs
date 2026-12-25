@@ -40,12 +40,6 @@ public interface IFileSystem
     Result<string[]> EnumerateDirectories(string path);
     Result<string[]> ReadLines(string path);
 
-    Task<Result<string[]>> ReadLinesAsync(string path, CancellationToken cancel);
-
-    Result<string> ReadText(string path);
-
-    Task<Result<string>> ReadTextAsync(string path, CancellationToken cancel);
-
     Result<byte[]> ReadBytes(string path);
 
     /// <summary>

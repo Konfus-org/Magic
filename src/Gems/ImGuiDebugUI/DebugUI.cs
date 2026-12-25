@@ -41,51 +41,33 @@ public sealed class DebugUI : Disposable, IDebugUI
 
     private const int TextAreaBytes = 8192;
 
-    /// <summary>
-    /// The height of a line of text before the UI's scale, which every widget is sized around.
-    /// </summary>
+    // The height of a line of text before the UI's scale, which every widget is sized around.
     private const float FontSize = 20;
 
-    /// <summary>
-    /// How wide a window that fits what is in it is at least, in font sizes.
-    /// </summary>
+    // How wide a window that fits what is in it is at least, in font sizes.
     private const float FittedWindowWidth = 16;
 
-    /// <summary>
-    /// How big a window the user sizes opens, in font sizes.
-    /// </summary>
+    // How big a window the user sizes opens, in font sizes.
     private const float ScrollableWindowWidth = 32;
 
     private const float ScrollableWindowHeight = 18;
 
-    /// <summary>
-    /// How far a new window opens from the edges of the screen, in font sizes.
-    /// </summary>
+    // How far a new window opens from the edges of the screen, in font sizes.
     private const float WindowMargin = 2;
 
-    /// <summary>
-    /// ImGui's -FLT_MIN width: up to the right edge of whatever the field is in.
-    /// </summary>
+    // ImGui's -FLT_MIN width: up to the right edge of whatever the field is in.
     private const float Stretch = -1.17549435E-38f;
 
-    /// <summary>
-    /// How dark the plate behind a line on screen is, from 0, clear, to 1, black.
-    /// </summary>
+    // How dark the plate behind a line on screen is, from 0, clear, to 1, black.
     private const float PlateOpacity = 0.75f;
 
-    /// <summary>
-    /// Metres from the camera beyond which text in the world is not shown.
-    /// </summary>
+    // Metres from the camera beyond which text in the world is not shown.
     private const float WorldTextDistance = 50;
 
-    /// <summary>
-    /// The size ImGui lays out in without a window, the one the renderer then draws.
-    /// </summary>
+    // The size ImGui lays out in without a window, the one the renderer then draws.
     private static readonly Vector2 _windowlessSize = new(1280, 720);
 
-    /// <summary>
-    /// How far the dark plate behind a line on screen reaches past the text, before the UI's scale.
-    /// </summary>
+    // How far the dark plate behind a line on screen reaches past the text, before the UI's scale.
     private static readonly Vector2 _platePadding = new(4, 2);
     private static readonly Vector2 _linesMargin = new(8, 8);
 
@@ -97,54 +79,36 @@ public sealed class DebugUI : Disposable, IDebugUI
     private readonly IClipboard? _clipboard;
     private readonly unsafe ImGuiContext_t* _context;
 
-    /// <summary>
-    /// The engine's style at a scale of 1, which each change of the UI's scale starts again from.
-    /// </summary>
+    // The engine's style at a scale of 1, which each change of the UI's scale starts again from.
     private readonly ImGuiStyle_t _style;
 
-    /// <summary>
-    /// What ImGui is told this frame, as the C strings it reads: labels, the text of fields and lines.
-    /// </summary>
+    // What ImGui is told this frame, as the C strings it reads: labels, the text of fields and lines.
     private readonly TextArena _text = new();
     private readonly List<TextLine> _lines = [];
     private readonly List<WorldText> _inWorld = [];
 
-    /// <summary>
-    /// The cameras that draw into the window in this frame, each with where it stands and its part of the window, in
-    /// the order that the renderer draws them.
-    /// </summary>
+    // The cameras that draw into the window in this frame, each with where it stands and its part of the window, in
+    // the order that the renderer draws them.
     private readonly List<(Transform Eye, Camera Camera, Rectangle Part)> _windowCameras = [];
 
-    /// <summary>
-    /// The one-line field's text as the NUL-terminated UTF-8 ImGui edits.
-    /// </summary>
+    // The one-line field's text as the NUL-terminated UTF-8 ImGui edits.
     private readonly byte[] _typed = new byte[InputBytes];
 
-    /// <summary>
-    /// The text area's text as the NUL-terminated UTF-8 ImGui edits.
-    /// </summary>
+    // The text area's text as the NUL-terminated UTF-8 ImGui edits.
     private readonly byte[] _typedArea = new byte[TextAreaBytes];
 
-    /// <summary>
-    /// This UI, for ImGui's clipboard callbacks.
-    /// </summary>
+    // This UI, for ImGui's clipboard callbacks.
     private readonly GCHandle<DebugUI> _self;
 
-    /// <summary>
-    /// How far from the side of its corner the next new window at each <see cref="WindowPosition"/> goes, in font sizes.
-    /// </summary>
+    // How far from the side of its corner the next new window at each WindowPosition goes, in font sizes.
     private readonly float[] _nextWindowInsets = new float[Enum.GetValues<WindowPosition>().Length];
 
     private bool _isWindowOpen;
 
-    /// <summary>
-    /// How many steps the open window's last header indented what follows it.
-    /// </summary>
+    // How many steps the open window's last header indented what follows it.
     private int _headerDepth;
 
-    /// <summary>
-    /// Whether ImGui shows the table open; rows go nowhere while it does not.
-    /// </summary>
+    // Whether ImGui shows the table open; rows go nowhere while it does not.
     private bool _isTableShown;
 
     internal unsafe DebugUI(
@@ -163,8 +127,8 @@ public sealed class DebugUI : Disposable, IDebugUI
         _input = input;
         _clipboard = clipboard;
 
-        // ImGui writes no ini file, and is told the renderer takes the textures it makes and changes, and draws by vertex
-        // offset; it takes the engine's style, scaled each frame (BeginFrame).
+        // ImGui writes no ini file, and is told the renderer takes the textures it makes and changes, and draws by
+        // vertex offset; it takes the engine's style, scaled each frame (BeginFrame).
         _context = ImGui_CreateContext(null);
         ImGui_SetCurrentContext(_context);
         ImGuiIO_t* io = ImGui_GetIO();
@@ -501,8 +465,8 @@ public sealed class DebugUI : Disposable, IDebugUI
             ImGui_TextUnformatted(_text.Add(cells[i]));
         }
 
-        // The first cell last, spanning the row, so the row is the item a tooltip after it rests on. Rows may start with
-        // the same text, so the row's index, not its text, is its id.
+        // The first cell last, spanning the row, so the row is the item a tooltip after it rests on. Rows may start
+        // with the same text, so the row's index, not its text, is its id.
         if (cells.Length == 0)
             return;
 
@@ -537,7 +501,8 @@ public sealed class DebugUI : Disposable, IDebugUI
         ImGuiIO_t* io = ImGui_GetIO();
         if (!IsEnabled)
         {
-            // Hidden, ImGui lets go of the keys and buttons it holds and sees no mouse, so no widget answers to a click.
+            // Hidden, ImGui lets go of the keys and buttons it holds and sees no mouse, so no widget answers to a
+            // click.
             ImGuiIO_AddFocusEvent(io, false);
             ImGuiIO_AddMousePosEvent(io, -float.MaxValue, -float.MaxValue);
             _input?.IsKeyboardTaken = false;
@@ -549,8 +514,8 @@ public sealed class DebugUI : Disposable, IDebugUI
             ImGuiInput.Feed(io, input, _text);
         }
 
-        // The style at the UI's scale and font size, made again from scale 1 only when either changed. ImGui scales the font
-        // by FontScaleMain itself, and its spacing only by ScaleAllSizes.
+        // The style at the UI's scale and font size, made again from scale 1 only when either changed. ImGui scales the
+        // font by FontScaleMain itself, and its spacing only by ScaleAllSizes.
         ImGuiStyle_t* style = ImGui_GetStyle();
         float scale = _settings.UiScale > 0 ? _settings.UiScale : (_app.Window?.DisplayScale ?? 1);
         if (style->FontScaleMain != scale || style->FontSizeBase != FontSize)
@@ -594,10 +559,8 @@ public sealed class DebugUI : Disposable, IDebugUI
         ImGui_Render();
     }
 
-    /// <summary>
-    /// A linear colour as ImGui packs one, encoded to sRGB as the target wants: alpha, blue, green, red from the top byte
-    /// down.
-    /// </summary>
+    // A linear colour as ImGui packs one, encoded to sRGB as the target wants: alpha, blue, green, red from the top
+    // byte down.
     private static uint PackColor(Color color)
     {
         return (Byte(color.A) << 24)
@@ -612,9 +575,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         static uint Byte(float value) => (uint)MathF.Round(Math.Clamp(value, 0, 1) * 255);
     }
 
-    /// <summary>
-    /// The UI ImGui's clipboard callbacks are for: the one the platform's user data names, set as the context is made.
-    /// </summary>
+    // The UI ImGui's clipboard callbacks are for: the one the platform's user data names, set as the context is made.
     private static unsafe DebugUI GetSelf() =>
         GCHandle<DebugUI>.FromIntPtr((nint)ImGui_GetPlatformIO()->Platform_ClipboardUserData).Target;
 
@@ -625,9 +586,8 @@ public sealed class DebugUI : Disposable, IDebugUI
             clipboard.Text = CString.Read(text);
     }
 
-    /// <summary>
-    /// The clipboard's text from the frame's arena: ImGui copies it within the call, which a widget makes during the frame.
-    /// </summary>
+    // The clipboard's text from the frame's arena: ImGui copies it within the call, which a widget makes during the
+    // frame.
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static unsafe byte* GetClipboard(ImGuiContext_t* context)
     {
@@ -636,16 +596,12 @@ public sealed class DebugUI : Disposable, IDebugUI
         return ui._clipboard is { } clipboard ? ui._text.Add(clipboard.Text) : null;
     }
 
-    /// <summary>
-    /// The window's size in pixels, which ImGui lays out in and the renderer draws the UI over.
-    /// </summary>
+    // The window's size in pixels, which ImGui lays out in and the renderer draws the UI over.
     private Vector2 GetDisplaySize() =>
         _app.Window is { Width: > 0, Height: > 0 } window ? new Vector2(window.Width, window.Height) : _windowlessSize;
 
-    /// <summary>
-    /// Lays out a field: its label, up to any <c>##</c>, on the left, then the field stretched to the right edge.
-    /// </summary>
-    /// <returns>The field's hidden ImGui id: the whole label, so fields that show the same text stay apart.</returns>
+    // Lays out a field: its label, up to any ##, on the left, then the field stretched to the right edge.
+    // Returns: The field's hidden ImGui id: the whole label, so fields that show the same text stay apart.
     private unsafe byte* LabelField(string label)
     {
         int hidden = label.IndexOf("##", StringComparison.Ordinal);
@@ -662,9 +618,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         return _text.Add("##", label);
     }
 
-    /// <summary>
-    /// The text of a tooltip begun, wrapped to a readable width, and the tooltip ended.
-    /// </summary>
+    // The text of a tooltip begun, wrapped to a readable width, and the tooltip ended.
     private unsafe void WriteTooltip(string text)
     {
         ImGui_PushTextWrapPos(ImGui_GetFontSize() * 30f);
@@ -673,9 +627,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         ImGui_EndTooltip();
     }
 
-    /// <summary>
-    /// Throws when no ImGui frame is open, because ImGui stops the process for a widget called outside its frame.
-    /// </summary>
+    // Throws when no ImGui frame is open, because ImGui stops the process for a widget called outside its frame.
     private unsafe void ThrowIfOutsideFrame()
     {
         if (_context->WithinFrameScope)
@@ -686,15 +638,11 @@ public sealed class DebugUI : Disposable, IDebugUI
         );
     }
 
-    /// <summary>
-    /// Draws each text over the game on a dark plate: text in the world, and the lines down the right of the picture.
-    /// </summary>
-    /// <remarks>
-    /// Text in the world shows where each camera of the window sees it within <see cref="WorldTextDistance"/>, in the
-    /// camera's part of the window, and shows its tooltip while the mouse rests on its plate and on no window. The lines
-    /// show oldest first, as many of the last as fit. ImGui draws its background under every window, so the windows
-    /// stay readable over the text.
-    /// </remarks>
+    // Draws each text over the game on a dark plate: text in the world, and the lines down the right of the picture.
+    // Text in the world shows where each camera of the window sees it within WorldTextDistance, in the
+    // camera's part of the window, and shows its tooltip while the mouse rests on its plate and on no window. The lines
+    // show oldest first, as many of the last as fit. ImGui draws its background under every window, so the windows
+    // stay readable over the text.
     private unsafe void DrawText()
     {
         ImDrawList_t* under = ImGui_GetBackgroundDrawList();
@@ -786,10 +734,8 @@ public sealed class DebugUI : Disposable, IDebugUI
         }
     }
 
-    /// <summary>
-    /// Finds the cameras that draw into the window, whose size is <paramref name="window"/>: the full window first, so
-    /// a part of the window draws over it, as the renderer draws them.
-    /// </summary>
+    // Finds the cameras that draw into the window, whose size is window: the full window first, so
+    // a part of the window draws over it, as the renderer draws them.
     private void FindWindowCameras(Size window)
     {
         _windowCameras.Clear();
@@ -811,10 +757,8 @@ public sealed class DebugUI : Disposable, IDebugUI
         }
     }
 
-    /// <summary>
-    /// Whether a camera that draws after the camera <paramref name="view"/> of <see cref="_windowCameras"/> draws over
-    /// <paramref name="pixel"/>.
-    /// </summary>
+    // Whether a camera that draws after the camera view of _windowCameras draws over
+    // pixel.
     private bool IsCovered(int view, Vector2 pixel)
     {
         for (int i = view + 1; i < _windowCameras.Count; i++)

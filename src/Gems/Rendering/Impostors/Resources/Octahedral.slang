@@ -16,8 +16,9 @@
 module "Impostors/Octahedral";
 import Magic.Core.Math;
 
-// The gamma that the albedo atlas holds its colours at, as the G-buffer keeps the albedo (DeferredRendering/GBuffer.slang):
-// an 8-bit channel then has about 4 times the steps for a dark colour. The source stores the albedo linear.
+// The gamma that the albedo atlas holds its colours at, as the G-buffer keeps the albedo
+// (DeferredRendering/GBuffer.slang): an 8-bit channel then has about 4 times the steps for a dark colour. The source
+// stores the albedo linear.
 public static const float ALBEDO_GAMMA = 2.2;
 
 // Godot's VecToSphereOct: a unit direction to the octahedron over the whole sphere, in [-1, 1]^2. The lower half folds

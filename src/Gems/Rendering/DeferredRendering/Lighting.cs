@@ -19,11 +19,9 @@ namespace Magic.DeferredRendering;
 /// </remarks>
 internal sealed class Lighting(Assets assets)
 {
-    /// <summary>
-    /// The table that the rect lights read: Bevy's <c>area_light_luts</c>. Its first layer holds the inverse matrix
-    /// of the linearly transformed cosine that fits the GGX lobe, and its second the size of the lobe and its Fresnel
-    /// term. x is the perceptual roughness and y is the square root of 1 - n·v.
-    /// </summary>
+    // The table that the rect lights read: Bevy's area_light_luts. Its first layer holds the inverse matrix
+    // of the linearly transformed cosine that fits the GGX lobe, and its second the size of the lobe and its Fresnel
+    // term. x is the perceptual roughness and y is the square root of 1 - n·v.
     private readonly GpuLookupTable _areaLightTable = new(
         assets,
         "DeferredRendering/Luts/ltc.ktx2",

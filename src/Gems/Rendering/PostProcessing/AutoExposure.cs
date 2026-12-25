@@ -29,11 +29,9 @@ internal static class AutoExposure
     /// </summary>
     public const int HistogramBinCount = 64;
 
-    /// <summary>
-    /// The compensation curve: x is the average log luminance, y the compensation in stops. It adds -2.5 stops at each
-    /// light: the mean light becomes 0.18, the middle grey that a camera's light meter is set to and that AgX keeps
-    /// in the middle of the display.
-    /// </summary>
+    // The compensation curve: x is the average log luminance, y the compensation in stops. It adds -2.5 stops at each
+    // light: the mean light becomes 0.18, the middle grey that a camera's light meter is set to and that AgX keeps
+    // in the middle of the display.
     private static readonly CompensationCurve _compensation = CreateCompensationCurve([new(-8, -2.5f), new(8, -2.5f)]);
 
     /// <summary>
@@ -75,11 +73,9 @@ internal static class AutoExposure
         };
     }
 
-    /// <summary>
-    /// Bevy's <c>AutoExposureCompensationCurve::from_curve</c> for a curve of straight lines between
-    /// <paramref name="keys"/>: x is the average log luminance, y the compensation in stops. Each entry of its table
-    /// is 0 at the least compensation and 255 at the most.
-    /// </summary>
+    // Bevy's AutoExposureCompensationCurve::from_curve for a curve of straight lines between
+    // keys: x is the average log luminance, y the compensation in stops. Each entry of its table
+    // is 0 at the least compensation and 255 at the most.
     private static CompensationCurve CreateCompensationCurve(ReadOnlySpan<CurveKey> keys)
     {
         float minLogLum = keys[0].At;
@@ -125,10 +121,8 @@ internal static class AutoExposure
         return new CompensationCurve(minLogLum, maxLogLum, minCompensation, maxCompensation, lut);
     }
 
-    /// <summary>
-    /// A compensation curve, as Bevy's <c>AutoExposureCompensationCurve</c>: its least and most log luminance, its
-    /// least and most compensation, and its table.
-    /// </summary>
+    // A compensation curve, as Bevy's AutoExposureCompensationCurve: its least and most log luminance, its
+    // least and most compensation, and its table.
     private readonly record struct CompensationCurve(
         float MinLogLum,
         float MaxLogLum,

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading.Channels;
 using Magic.Debugging;
@@ -20,6 +21,9 @@ public sealed class Threads
 
     private readonly Channel<Action>[] _posted;
 
+    // By EngineThread: what waits for the next pump of the thread.
+    private readonly ConcurrentQueue<Action>[] _next;
+
     // By EngineThread: the thread that Start made for it, until its subscription ends.
     private readonly Thread?[] _running;
 
@@ -32,8 +36,10 @@ public sealed class Threads
         Array.Fill(_threadIds, Environment.CurrentManagedThreadId);
         _running = new Thread?[count];
         _posted = new Channel<Action>[count];
+        _next = new ConcurrentQueue<Action>[count];
         for (int i = 0; i < count; i++)
         {
+            _next[i] = new ConcurrentQueue<Action>();
             _posted[i] = Channel.CreateUnbounded<Action>(new UnboundedChannelOptions { SingleReader = true });
         }
     }
@@ -46,8 +52,17 @@ public sealed class Threads
     /// </summary>
     public ThreadEntry Enter(EngineThread thread) => new(this, thread);
 
+    /// <summary>
+    /// What to await to go on on <paramref name="thread"/> the next time that it pumps, also when already on it. The
+    /// game thread pumps one time each frame, so a flow that awaits it again and again takes one frame each time.
+    /// </summary>
+    public ThreadEntry EnterNext(EngineThread thread) => new(this, thread, IsNext: true);
+
     // Runs the work on the thread when it next pumps.
     internal void Post(EngineThread thread, Action work) => _posted[(int)thread].Writer.TryWrite(work);
+
+    // Runs the work on the thread in a pump that starts after this call.
+    internal void PostNext(EngineThread thread, Action work) => _next[(int)thread].Enqueue(work);
 
     // Makes a new thread that pumps, then runs the frame, again and again until the subscription ends.
     internal Subscription Start(EngineThread thread, Action frame)
@@ -81,7 +96,19 @@ public sealed class Threads
     )]
     internal void Pump(EngineThread thread)
     {
+        // Only what waited before this pump: what that work makes wait runs in the next pump.
+        ConcurrentQueue<Action> next = _next[(int)thread];
+        for (int left = next.Count; left > 0 && next.TryDequeue(out Action? waiting); left--)
+        {
+            Run(waiting);
+        }
+
         while (_posted[(int)thread].Reader.TryRead(out Action? work))
+        {
+            Run(work);
+        }
+
+        void Run(Action work)
         {
             try
             {

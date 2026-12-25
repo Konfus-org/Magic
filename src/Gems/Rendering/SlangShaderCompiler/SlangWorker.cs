@@ -20,22 +20,16 @@ internal sealed class SlangWorker : Disposable
 
     private readonly Thread _thread;
 
-    /// <summary>
-    /// Released one time for each piece of work put in <see cref="_work"/>, and one time to stop.
-    /// </summary>
+    // Released one time for each piece of work put in _work, and one time to stop.
     private readonly SemaphoreSlim _posted = new(0);
 
-    /// <summary>
-    /// The next piece of work, until the thread takes it. The pool gives a worker one piece of work at a time.
-    /// </summary>
+    // The next piece of work, until the thread takes it. The pool gives a worker one piece of work at a time.
     private Action? _work;
 
     private volatile bool _isStopping;
 
-    /// <summary>
-    /// The global session, made on the thread by the first work. Zero until then, and while the compiler does not
-    /// start.
-    /// </summary>
+    // The global session, made on the thread by the first work. Zero until then, and while the compiler does not
+    // start.
     private nint _globalSession;
 
     /// <summary>
@@ -146,14 +140,10 @@ internal sealed class SlangWorker : Disposable
         _thread.Join();
     }
 
-    /// <summary>
-    /// Creates a session over <paramref name="globalSession"/> at <paramref name="optimization"/>.
-    /// </summary>
-    /// <remarks>
-    /// The session uses SPIR-V 1.6, row-major matrices, kept entry names, warnings as errors, and scalar buffer layout,
-    /// because C# packs a struct and the heap reads one that way. A change here, other than to the level, must raise
-    /// <see cref="ShaderCache.Version"/>.
-    /// </remarks>
+    // Creates a session over globalSession at optimization.
+    // The session uses SPIR-V 1.6, row-major matrices, kept entry names, warnings as errors, and scalar buffer layout,
+    // because C# packs a struct and the heap reads one that way. A change here, other than to the level, must raise
+    // ShaderCache.Version.
     private static unsafe Result<nint> CreateSession(void* globalSession, ShaderOptimization optimization)
     {
         int result;
@@ -214,19 +204,15 @@ internal sealed class SlangWorker : Disposable
             Value = new Slang.CompilerOptionValue { Kind = Slang.Target.OptionKindString, StringValue0 = value },
         };
 
-    /// <summary>
-    /// Releases the session at <paramref name="optimization"/>, so that the next compile at that level makes a new
-    /// one.
-    /// </summary>
+    // Releases the session at optimization, so that the next compile at that level makes a new
+    // one.
     private unsafe void Drop(ShaderOptimization optimization)
     {
         if (_sessions.Remove(optimization, out LoadedSession? dropped))
             Slang.Release((void*)dropped.Handle);
     }
 
-    /// <summary>
-    /// The thread's loop: it runs each piece of work as it comes. When the worker stops, it releases what Slang made.
-    /// </summary>
+    // The thread's loop: it runs each piece of work as it comes. When the worker stops, it releases what Slang made.
     private unsafe void Serve()
     {
         while (true)

@@ -1,7 +1,7 @@
 // The camera effect that sets the eye's adaptation inside a volume, by the weight of the effect at the camera. The
-// defaults hold outside the volumes: the initializers below, which PostProcessing/Renderer.cs reads from the material rows;
-// they are the values of Bevy's AutoExposure::default() (bevy_post_process, v0.20.1). A volume
-// with minEv equal to maxEv holds the exposure at one value.
+// defaults hold outside the volumes: the initializers below, which PostProcessing/Renderer.cs reads from the material
+// rows; they are the values of Bevy's AutoExposure::default() (bevy_post_process, v0.20.1). A volume with minEv equal
+// to maxEv holds the exposure at one value.
 module "PostProcessing/AutoExposureEffect";
 import PostProcessing.Effect.ICameraEffect;
 

@@ -51,8 +51,8 @@ public interface IDebugUI
     void Text(string text, Color? color = null);
 
     /// <summary>
-    /// Shows <paramref name="text"/> in a box in the middle of the screen in the next frame drawn. Call it in each frame
-    /// that it shows, in Update and outside a window.
+    /// Shows <paramref name="text"/> in a box in the middle of the screen in the next frame drawn. Call it in each
+    /// frame that it shows, in Update and outside a window.
     /// </summary>
     /// <remarks>
     /// It is for a few words that the user waits on, such as "Please wait". It takes no input.
@@ -60,8 +60,8 @@ public interface IDebugUI
     void Notice(string text);
 
     /// <summary>
-    /// Opens a movable window titled <paramref name="title"/> that holds what is drawn until <see cref="EndWindow"/>. Its
-    /// close button sets <paramref name="isOpen"/> to false.
+    /// Opens a movable window titled <paramref name="title"/> that holds what is drawn until <see cref="EndWindow"/>.
+    /// Its close button sets <paramref name="isOpen"/> to false.
     /// </summary>
     /// <remarks>
     /// <para>

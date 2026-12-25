@@ -11,8 +11,8 @@ using Magic.Utils;
 namespace Magic.ScriptStreamer;
 
 /// <summary>
-/// The values of a copy of a script as JSON by name, both ways: out of a copy for a save, and into a copy from a file or
-/// a save.
+/// The values of a copy of a script as JSON by name, both ways: out of a copy for a save, and into a copy from a file
+/// or a save.
 /// </summary>
 /// <remarks>
 /// A copy that is an <see cref="IScriptPropertyTable"/> reads and sets its own values. Of any other copy, it reads and
@@ -22,15 +22,11 @@ namespace Magic.ScriptStreamer;
 /// </remarks>
 internal sealed class ScriptState
 {
-    /// <summary>
-    /// The members that did not go into a save or come back out of one, as <c>Class.member</c>, each logged one time.
-    /// </summary>
+    // The members that did not go into a save or come back out of one, as Class.member, each logged one time.
     private readonly HashSet<string> _logged = [with(StringComparer.Ordinal)];
 
-    /// <summary>
-    /// The members of each script class by name, whatever the case of its first letter, found the first time a copy
-    /// of it is read or set.
-    /// </summary>
+    // The members of each script class by name, whatever the case of its first letter, found the first time a copy
+    // of it is read or set.
     private readonly Dictionary<Type, Dictionary<string, Member>> _members = [];
 
     /// <summary>
@@ -108,10 +104,8 @@ internal sealed class ScriptState
         }
     }
 
-    /// <summary>
-    /// The members of the script class <paramref name="type"/> that a save keeps: found the first time, and the same
-    /// ones for every copy after.
-    /// </summary>
+    // The members of the script class type that a save keeps: found the first time, and the same
+    // ones for every copy after.
     private Dictionary<string, Member> GetMembers(Type type)
     {
         if (_members.TryGetValue(type, out Dictionary<string, Member>? found))
@@ -142,10 +136,8 @@ internal sealed class ScriptState
         return members;
     }
 
-    /// <summary>
-    /// Adds <paramref name="value"/>, the value of <paramref name="member"/> of <paramref name="type"/>, to
-    /// <paramref name="state"/> as JSON; one that JSON cannot hold goes to the log one time and is left out.
-    /// </summary>
+    // Adds value, the value of member of type, to
+    // state as JSON; one that JSON cannot hold goes to the log one time and is left out.
     private void Add(List<KeyValuePair<string, JsonElement>> state, Type type, Member member, object? value)
     {
         string name = member.Name;
@@ -164,10 +156,8 @@ internal sealed class ScriptState
         );
     }
 
-    /// <summary>
-    /// Reads <paramref name="json"/>, the saved member <paramref name="name"/> of <paramref name="type"/>, as
-    /// <paramref name="memberType"/>; false, logged one time, when it no longer fits.
-    /// </summary>
+    // Reads json, the saved member name of type, as
+    // memberType; false, logged one time, when it no longer fits.
     private bool TryRead(Type type, string name, JsonElement json, Type memberType, out object? value)
     {
         // A reference that the copy held none of: what it is set back to.
@@ -192,23 +182,17 @@ internal sealed class ScriptState
         return false;
     }
 
-    /// <summary>
-    /// Logs <paramref name="message"/> about the member <paramref name="name"/> of <paramref name="type"/>, the first
-    /// time only, as the hook that finds it runs each save or each start.
-    /// </summary>
+    // Logs message about the member name of type, the first
+    // time only, as the hook that finds it runs each save or each start.
     private void LogOnce(Type type, string name, string message)
     {
         if (IsFirst(type, name))
             Log.Error(message);
     }
 
-    /// <summary>
-    /// Whether the member <paramref name="name"/> of <paramref name="type"/> is told of for the first time.
-    /// </summary>
+    // Whether the member name of type is told of for the first time.
     private bool IsFirst(Type type, string name) => _logged.Add($"{type.FullName}.{name}");
 
-    /// <summary>
-    /// A member that a save keeps: the name it is saved as, the type it holds, and how to read and set it on a copy.
-    /// </summary>
+    // A member that a save keeps: the name it is saved as, the type it holds, and how to read and set it on a copy.
     private sealed record Member(string Name, Type Type, Func<object, object?> Get, Action<object, object?> Set);
 }

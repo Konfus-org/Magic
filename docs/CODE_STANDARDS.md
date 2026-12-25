@@ -2,7 +2,9 @@
 
 The rules for C# and build files in Magic. [Shader Standards](SHADER_STANDARDS.md) has the rules for Slang.
 `.editorconfig` and the `BannedSymbols` files enforce the rules that a tool can check. `BannedSymbols.Reflection.txt`
-holds Core and the gems to no reflection, with the development loader as the one exception. This page has the other rules. New
+holds Core, the gems and project code to no reflection. The host's development loader and the tests are the
+exceptions. A value that the build knows, such as a folder or a version tag, comes as a constant in `BuildInfo`
+(`MagicBuildInfo` items), not from an assembly's attributes. This page has the other rules. New
 code follows these rules. Old code changes to follow them when you change it.
 
 Each warning fails the build. The exceptions are the warnings of unused code and of unreachable code, which stay
@@ -48,46 +50,41 @@ things:
 
 ## Gems, hooks and services
 
-- A gem is a `public static class Gem` in the namespace of its folder, with `Register(GemBuilder gem)`, and its parts.
-  The build finds it by its name and writes the code that calls it.
-- `Register` says in plain code what the gem adds. A published game is one program that cannot search its gems, so
-  nothing is found by reflection:
-  - `Json`, `Settings<T>(keys)`, `Asset`, `Component` and `Script` give data, and need no object.
-  - `EntryPoint` makes the gem's object from what it takes, with `services.Get<T>()`, or `services.Find<T>()` for an
-    optional part. The calls on what it returns name the object's parts: `Provides<T>` gives a part to Core and to the
-    other gems, and the other calls say what Core does with a part. It renders, reads or writes assets, makes script
-    copies, has console commands, writes the log, or hooks into a save or a change of the world.
-- The object is a `public sealed class EntryPoint` at the gem's root, which derives from `Disposable`. Its only state is
-  its parts. It makes each part with `new` in its constructor, tracks each disposable part with `Track` when it makes
-  it, and exports the part as a public get-only property. It implements `IGem` only for its hooks, which call its
-  parts.
-- A gem whose `EntryPoint` would only make one part makes that part itself, which keeps its name, such as `Renderer`.
-- A part is a class that does one job. Name a part for its interface: `Renderer`, `Ecs`, `Window`, `Input`,
-  `Clipboard`, `Platform`, `GraphicsApi`, `ShaderCompiler`, `DebugUI`, `Importer`, `Exporter`. Declare its property
-  as its class, not as an interface. Its constructor is `internal`. Parts that share native state take one shared
-  object from `EntryPoint`.
-- The constructor of `EntryPoint` takes everything that the gem depends on: Core's services and the parts of other
-  gems. Gems are made in the order that the project lists them. A gem that takes a part of another gem is made after
-  that gem. They are disposed in the reverse order.
-- The hooks `Update`, `FixedUpdate` and `LateUpdate` of `IGem` run in that order over the gems, on the game thread.
-  The render steps run on the render thread, each after the steps that make its inputs.
+- A gem is a `public static class Registration` in the namespace of its folder, in `Registration.cs`, with
+  `Register(GemDescription gem)`, and its parts. The build finds it by its name and writes the code that calls it.
+- `Register` says in plain code what the gem adds. It only describes: it holds no state, and nothing makes it. A
+  published game is one program that cannot search its gems, so nothing is found by reflection:
+  - `Json`, `Settings`, `Asset`, `Component` and `Script` give data, and need no part.
+  - `Provides<T>` makes a part from what it takes, with `services.Get<T>()`, or `services.Find<T>()` for an optional
+    part. Core and the other gems get the part as `T`. Core also uses a part for what it is: it reads or writes
+    assets, writes the log, or hooks into a save or a change of the world.
+  - `Update`, `FixedUpdate`, `LateUpdate` and `Render` name what runs each frame. `Command` gives a CLI command,
+    and `DebugView` gives a debug view.
+- A part is a class that does one job, and it holds the gem's state for one run. Core makes it one time, after the
+  parts that it asks for, and disposes the parts in the reverse order at the end of the run. A gem that keeps
+  nothing gives a static method to a hook, and has no part.
+- Name a part for its interface: `Renderer`, `Ecs`, `Window`, `Input`, `Clipboard`, `Platform`, `GraphicsApi`,
+  `ShaderCompiler`, `DebugUI`, `Importer`, `Exporter`. Its constructor is `internal`, and it takes everything that
+  the part depends on: Core's services and other parts. Provide a part as its class, and also as an interface when
+  Core or another gem uses it through one. Parts that share native state take one shared part from the services.
+- The hooks `Update`, `FixedUpdate` and `LateUpdate` run in that order on the game thread. The hooks of one kind run
+  over the gems in the order that the project lists them, and in a gem in the order of its calls. The render steps
+  run on the render thread, each after the steps that make its inputs.
 - The platform thread is the first thread of the process. The part that implements `IPlatform` gets the events of
   the OS on it, and gives the game thread the input from them as data.
-- A gem's `Renderer` records its passes into the render graph of the frame ([Rendering](RENDERING.md#steps)). It uses
-  the form that fits it:
-  - `IRender` takes nothing from other gems and makes nothing for them.
-  - `IRenderFrom<TInput>` takes their output.
-  - `IRenderInto<TOutput>` makes its own output.
-  - `IRender<TInput, TOutput>` does both.
-- A `Renderer` with more than one step in the frame implements a form for each step. The entry point registers
-  each step with `Step`, `StepFrom` or `StepInto` on what `gem.EntryPoint` returns. An input is one output of another gem, or a record
-  of such outputs that the registration builds from `StepInputs`, so Core binds no step by reflection. An output is
-  one type, made for the gems that take it.
+- A gem's `Renderer` records its passes into the render graph of the frame ([Rendering](RENDERING.md#steps)). Each
+  of its steps is a method with a name for what the step does. The method has the form that fits the step:
+  - `Renders` takes nothing from other gems and makes nothing for them.
+  - `RendersFrom<TInput>` takes their output.
+  - `RendersInto<TOutput>` makes its own output.
+  - `Renders<TInput, TOutput>` does both.
+- `Register` names each step with one `Render` call, which gives the method: `static part => part.RenderLight`. An
+  input is one output of another gem, or a record of such outputs that the call builds from `StepInputs`, so Core
+  binds no step by reflection. An output is one type, made for the gems that take it.
 - Gems pass what they draw to one another as the data of these steps. They never pass it through a gem in a
   constructor.
 - A step that runs one time for each view keeps what it holds for a view by the view of its frame.
-- `EntryPoint.LateUpdate` calls a method of `Renderer` that publishes what `Render` draws, as data. `Renderer` owns
-  the hand-off. The newest value goes through a `Mailbox<T>`, and what must not be lost goes through a `Channel<T>`.
+- A `LateUpdate` hook of `Renderer` publishes what `Render` draws, as data. `Renderer` owns the hand-off. The newest value goes through a `Mailbox<T>`, and what must not be lost goes through a `Channel<T>`.
 - `Render` reads the gem's settings directly. Core writes them one member at a time, so a frame can see one old
   member and one new member.
 - A gem implements the hooks that it needs. If a gem throws in `Update`, `FixedUpdate` or `LateUpdate`, Core logs it,
@@ -98,7 +95,7 @@ things:
 - A gem that keeps something for each entity compares what it holds with the entities each frame. It adds what came
   and drops what went, as the renderer does. A gem can also need to do work when the world is replaced: drop what it
   built up, make ready what comes, or settle what it draws of the new world. Such a gem has a part that implements
-  `IHookIntoDomainLoading`, and registers it with `HookIntoDomainLoading`. The world awaits that part while the
+  `IHookIntoDomainLoading`, and gives it with `Provides`. The world awaits that part while the
   loading screen or the cover shows.
 - `Program` is the frame loop and the entry point of a run: start there to read the order of a frame. What a run
   makes is new for that run. A restart keeps only the world and the settings of the gems.
@@ -115,13 +112,13 @@ things:
 - `Dispose` frees what the gem started, when none of its work still runs on a worker.
 - A gem's csproj states its `Description`, `Version` and `Authors`. Nothing else does.
 - A value that a player, game or developer would tune is a member of its gem's settings. It is never a const, a
-  `#if DEBUG` choice, a toggle on a key or a console string. The settings are a `sealed class` that implements
-  `ISettings`, with settable properties, and a default and a doc comment for each property. `Register` provides them
-  with `Settings<T>(keys)`, where the `SettingsKeys` give the category, the properties that require a restart and
-  those that are not saved. `EntryPoint` takes the settings in its constructor, exports them as a public property,
-  and gives them to the parts that read them. Core changes a member on that same object. Game code takes the settings
-  class of the gem, or gets it from `Settings` by type, and sets its properties. The console and tools use the key,
-  as `Rendering.DetailTolerance`.
+  `#if DEBUG` choice, a toggle on a key or a CLI string. The settings are a `sealed class` with settable
+  properties, and a default and a doc comment for each property. `[Restart]` marks a property that the gem reads only
+  when it is made, and `[NotSaved]` marks one that the settings file does not keep. `Register` provides the settings
+  and gives the category of their keys, with `Settings(Contracts.Default.GemSettings, "Category")`: the generated
+  contract is the declaration, so a type that the JSON context does not list does not compile. A part takes the
+  settings in its constructor. Core changes a member on that same object. Game code takes the settings class of the
+  gem from the services, and sets its properties. The CLI and tools use the key, as `Rendering.DetailTolerance`.
 - The category of a setting is its subject, not its gem: `Rendering`, `Window`, `Input`, `World` or `Debug`. A
   group of settings about one feature has a category under its subject, as `Rendering.Shadows`, and a property does
   not repeat the words of its category.
@@ -131,7 +128,8 @@ things:
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
   A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from
-  those fields. A gem declares each of its components with `Component<T>()` in `Register`, so that a file can name it.
+  those fields. A gem declares each of its components with `Component(Contracts.Default.Spin)` in `Register`, so that a file can
+  name it.
 - Work over many entities is a system: a function over chunks that a gem calls from a hook, on its own thread. It
   reads through `IEcs.Query` and writes through `IEcs.Mutate`.
 - A game is its assets and scripts, never a gem.
@@ -180,7 +178,8 @@ things:
   failure must not stop the run (a gem's hook, an importer, a forgotten task). In other places, catch what you expect
   or filter with `when`.
 - A log line says what happened and to what, once. Anything that repeats every frame is `Log.Verbose` or a metric.
-- `Assert` is for impossible state and ends the process with a crash file.
+- `Assert` is for impossible state and ends the process with a crash file, or with the crash on standard error when
+  the file cannot be written.
 - No null-forgiving `!` (MG0002). It and every nullable warning fail the build. Do not make a value nullable when it is
   always there: pass it in, make it `required`, or group the optional parts into one object.
 - Handle a missing value where you read it, with a guard clause, `is not { } value`, `??` or a `throw` that says what
@@ -243,17 +242,21 @@ things:
   with `Asset<T>()`.
 - To read a file format is the one job of its importer, and to write one is the one job of its exporter. Anything else
   known about an asset, also its sidecar, is Core's.
-- What a gem makes from an asset, such as a renderer's clusters of a model, is an `IAssetPreprocessor<T, TMade>` that
-  the gem registers with `Assets`. It runs when the asset loads. What it made is in `BuildCache`, under the asset's
-  id and version, for the gem to read. `bake` runs every one on every asset.
+- What a gem makes from each asset of a type, such as the levels of detail of a model, is an
+  `IAssetGenerator<T, TMade>` with no tag, which the gem provides as a part. It runs when the asset is imported, so
+  `bake` runs every one on every asset. What it made is an asset in `BuildCache`, which the gem loads with
+  `Assets.GetGenerated(source)`.
 - Assets that a gem makes from a source asset and that other things refer to, such as the sections of a terrain, come
-  from an `IAssetGenerator<T, TMade>` that the gem registers with `Assets`. It makes them from each asset whose `.meta`
+  from an `IAssetGenerator<T, TMade>` that the gem provides as a part. It makes them from each asset whose `.meta`
   has its tag, as in `"tags": ["terrain"]`. `Assets.GetGenerated` gives the handle of one, by its source, the tag and
   a name. It loads, is cached and is let go as any asset. A generated asset has its source's tags, so it can be the
-  source of another one. Never register a made asset from memory to keep it.
+  source of another one.
 - When two gems share generated assets, Core holds the tag and the form of the name, so that neither gem knows the
   other.
-- An import setting is a property of the asset type, declared as one, never a settings type beside it.
+- The import settings of an asset type are one `sealed record`, such as `TextureImport`, that the type names in its
+  static `ImportSettings`. Each default is the initializer of its property and is nowhere else. Core reads the record
+  from the `.meta`, and the importer takes it with `file.Import<TextureImport>()`. A key that the record does not have
+  is an error.
 - A key that the file must have is `required { get; init; }`. One with a default is `{ get; set; }`, with the default
   as its initializer and nowhere else. What code sets, not the file, has no public setter.
 - Read and write all JSON with Core's one dialect. No options for each type.

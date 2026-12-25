@@ -1,5 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
-using Magic.Media;
 
 namespace Magic.Ecs;
 
@@ -12,14 +12,9 @@ namespace Magic.Ecs;
 /// their defaults. Do not use <c>default</c>, which sets every field to zero.
 /// </remarks>
 [JsonConverter(typeof(ComponentJsonConverter))]
-public interface IComponent
-{
-    /// <summary>
-    /// Adds the id of each <see cref="AssetHandle{T}"/> that it holds, at any depth, to <paramref name="ids"/>: for the
-    /// <see cref="IAsset{TSelf}.AddHandles"/> of a prefab that holds it.
-    /// </summary>
-    /// <remarks>
-    /// A component that holds a handle adds it, so that a change of the asset that it names reaches the prefab.
-    /// </remarks>
-    void AddHandles(ISet<ulong> ids) { }
-}
+[SuppressMessage(
+    "Design",
+    "CA1040:Avoid empty interfaces",
+    Justification = "A marker: what makes a struct a component, which the ECS and the component JSON take."
+)]
+public interface IComponent;

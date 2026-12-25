@@ -246,9 +246,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
         }
     }
 
-    /// <summary>
-    /// Records a pipeline's build of <paramref name="kind"/>, which started at <paramref name="startTimestamp"/>.
-    /// </summary>
+    // Records a pipeline's build of kind, which started at startTimestamp.
     private void RecordBuild(long startTimestamp, string kind) =>
         _buildDuration.Record(
             Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds,

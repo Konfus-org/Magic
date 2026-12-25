@@ -30,9 +30,7 @@ internal sealed class Prepass(Assets assets)
     private readonly Dictionary<(ShaderTypeArgument, BatchPhase, bool), (DrawShaders Shaders, string Name)> _shaders =
     [];
 
-    /// <summary>
-    /// The shaders of the pass that only clears the prepass targets.
-    /// </summary>
+    // The shaders of the pass that only clears the prepass targets.
     private readonly DrawShaders _clear = DrawShaders.CreateFullscreen(
         assets,
         "Magic/Core/Output",
@@ -85,7 +83,7 @@ internal sealed class Prepass(Assets assets)
                 if (state == GpuState.Failed)
                     frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its prepass shader was not built.");
 
-                if (state != GpuState.Ready)
+                if (!state.IsUsable)
                     continue;
 
                 graph
@@ -115,10 +113,8 @@ internal sealed class Prepass(Assets assets)
         return buffer;
     }
 
-    /// <summary>
-    /// The prepass shaders of a batch, Bevy's prepass pipeline for its phase and its sides, and the name of its pass,
-    /// which names its material so that the GPU time of each batch shows on its own.
-    /// </summary>
+    // The prepass shaders of a batch, Bevy's prepass pipeline for its phase and its sides, and the name of its pass,
+    // which names its material so that the GPU time of each batch shows on its own.
     private (DrawShaders Shaders, string Name) GetShaders(in DrawBatch batch)
     {
         (ShaderTypeArgument, BatchPhase, bool) key = (batch.Material, batch.Phase, batch.IsDoubleSided);

@@ -6,10 +6,8 @@ module "ShadowMaps/SurfaceShadows";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 import Magic.View.View;
-import Magic.World.World;
 import DeferredRendering.Lights;
 import DeferredRendering.DepthNormal;
-import DeferredRendering.PbrFunctions;
 import DeferredRendering.PbrLighting;
 import DeferredRendering.LightVisibility;
 import DeferredRendering.Layers;
@@ -69,17 +67,20 @@ bool can_light(GpuLight light, bool is_spot, float3 world_position, float3 N)
 }
 
 // Writes the shadows of the lights at a surface into the image, at the layer of the pixel. N is the normal that lights
-// the surface, world_normal the normal of the surface itself, which the shadow bias takes.
+// the surface.
 void store_shadows(
     SurfaceShadowsConstants constants,
     GpuView view,
     uint2 pixel,
     uint layer,
     float depth,
-    float3 N,
-    float3 world_normal)
+    float3 N)
 {
     float3 world_position = get_world_position(view, int2(pixel), depth);
+    // The normal of the surface itself, which the shadow bias takes. An opaque surface has it from the depths, which
+    // costs reads of the depth: the first light that reads a shadow works it out.
+    float3 world_normal = N;
+    bool has_world_normal = layer != 0u;
     float4 frag_position = float4(world_position, 1.0);
     float2 frag_coord = float2(pixel) + 0.5;
     float4 mask = float4(1.0);
@@ -88,7 +89,7 @@ void store_shadows(
     {
         uint light_id = constants.shadowed_lights[i];
         GpuLight light = constants.lights[light_id];
-        if (!takes_shadow_channel(light, world_position))
+        if (!has_shadow_channel(light, world_position))
             continue;
 
         uint taken = channel++;
@@ -96,6 +97,12 @@ void store_shadows(
         bool is_spot = i >= constants.shadowed_points && (light.flags & POINT_LIGHT_FLAGS_RECT_LIGHT_BIT) == 0u;
         if (!can_light(light, is_spot, world_position, N))
             continue;
+
+        if (!has_world_normal)
+        {
+            world_normal = get_depth_normal(view, constants.depth, int2(pixel), depth);
+            has_world_normal = true;
+        }
 
         mask[taken] = is_spot
             ? fetch_spot_shadow(constants.shadows, light_id, light, frag_position, world_normal,
@@ -113,8 +120,7 @@ extension SurfaceShadowsConstants : ISurfaceWriter
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
         float3 N = DecodeNormal(normal.Load(int2(pixel), 0).xyz);
-        float3 world_normal = get_depth_normal(view, this.depth, int2(pixel), depth);
-        store_shadows(this, view, pixel, 0u, depth, N, world_normal);
+        store_shadows(this, view, pixel, 0u, depth, N);
     }
 
     // Where no surface is, no light is shadowed.
@@ -122,7 +128,7 @@ extension SurfaceShadowsConstants : ISurfaceWriter
 
     void StoreLayer(GpuView view, uint2 pixel, uint layer, float depth, float3 N, uint mesh_flags)
     {
-        store_shadows(this, view, pixel, layer, depth, N, N);
+        store_shadows(this, view, pixel, layer, depth, N);
     }
 }
 

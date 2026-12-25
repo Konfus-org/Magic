@@ -25,13 +25,11 @@ public sealed unsafe class Exporter : IAssetExporter<Texture>
         CancellationToken cancel
     ) => Task.FromResult(Export(asset));
 
-    /// <summary>
-    /// Exports the top level of <paramref name="texture"/> as a PNG file's bytes; why not for a block-compressed
-    /// texture, whose texels are not there to write.
-    /// </summary>
+    // Exports the top level of texture as a PNG file's bytes; why not for a block-compressed
+    // texture, whose texels are not there to write.
     private static Result<ReadOnlyMemory<byte>> Export(Texture texture)
     {
-        if (texture.IsCompressed)
+        if (texture.Import.IsCompressed)
             return Result.Failure("A block-compressed texture is not written as a PNG.");
 
         // Written to a stream in memory, then read back out of it.

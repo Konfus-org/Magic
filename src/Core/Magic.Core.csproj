@@ -10,19 +10,20 @@
     <!-- The host starts the run through Core's own members. -->
     <InternalsVisibleTo Include="Magic" />
     <!-- The tests drive the render steps' order directly. -->
-    <InternalsVisibleTo Include="Magic.Core.Tests" />
+    <InternalsVisibleTo Include="Core.Tests" />
+    <!-- The test support makes Core's objects for the test of a gem, which cannot make them. -->
+    <InternalsVisibleTo Include="Testing" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The failure banner's shader and its font, at their asset paths: a file at that path in a project replaces it. -->
-    <EmbeddedResource Include="Resources/Shaders/FailureBanner.slang" LogicalName="Magic/Shaders/FailureBanner.slang" />
-    <EmbeddedResource Include="Resources/Shaders/Core/Font.slang" LogicalName="Magic/Shaders/Core/Font.slang" />
+    <!-- Where Magic's own assets are in the source, so that a development run reads them there. Empty in a release. -->
+    <MagicBuildInfo Include="Resources" Value="$(MagicResourcesPath)" />
   </ItemGroup>
   <ItemGroup>
     <!-- Magic's own: no gem compiles against them or inherits them. The host carries them. -->
     <PackageReference Include="System.IO.Hashing" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The gems build their console commands with it, so it flows to them. -->
+    <!-- The gems build their CLI commands with it, so it flows to them. -->
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 </Project>

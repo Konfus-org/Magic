@@ -17,7 +17,7 @@ internal record struct OutputConstants
     public uint ColorBits;
     public uint IsDithered;
     public uint PaletteCount;
-    public uint Padding;
+    public float PaletteStep;
     public PaletteColors Palette;
 }
 

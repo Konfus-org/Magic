@@ -1,12 +1,11 @@
 using System.Drawing;
-using Magic.Projects;
 
 namespace Magic.Graphics.Views;
 
 /// <summary>
 /// The size that the world draws at, and the camera's exposure, which the renderer reads. Game thread.
 /// </summary>
-public sealed class ViewSettings : ISettings
+public sealed class ViewSettings
 {
     /// <summary>
     /// The size that the world draws at, in pixels. At 0 0, it is the size of the picture. With the upscaling on, the

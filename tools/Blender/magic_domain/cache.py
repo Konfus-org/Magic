@@ -27,7 +27,7 @@ APPENDED_COST = 120
 
 def user_folder():
     """The folder that the engine keeps for this user, which holds the caches and the settings of each project
-    (Files/UserFolders.cs)."""
+    (Files/Folders.cs)."""
     local = os.environ.get('LOCALAPPDATA') or os.path.join(os.path.expanduser('~'), '.cache')
     return os.path.join(local, 'Magic')
 

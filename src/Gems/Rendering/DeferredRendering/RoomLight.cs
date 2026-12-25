@@ -18,9 +18,7 @@ namespace Magic.DeferredRendering;
 /// </remarks>
 internal sealed class RoomLight(Assets assets)
 {
-    /// <summary>
-    /// The threads of the pass along each edge: one group.
-    /// </summary>
+    // The threads of the pass along each edge: one group.
     private const int GroupSize = 16;
 
     private static readonly TextureDescription _description = new(
@@ -74,9 +72,7 @@ internal sealed class RoomLight(Assets assets)
             .DispatchOver(GroupSize, GroupSize);
     }
 
-    /// <summary>
-    /// The twin of <c>RoomLightConstants</c> in <c>DeferredRendering/RoomLight.slang</c>.
-    /// </summary>
+    // The twin of RoomLightConstants in DeferredRendering/RoomLight.slang.
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     private record struct RoomLightConstants
     {

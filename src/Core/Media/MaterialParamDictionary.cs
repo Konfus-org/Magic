@@ -86,12 +86,8 @@ public sealed class MaterialParamDictionary
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    /// <summary>
-    /// Takes <paramref name="values"/> in place of the snapshot, then counts the change, unless nothing changed.
-    /// </summary>
-    /// <remarks>
-    /// Only the game thread calls it, so it is enough to write the count after the values.
-    /// </remarks>
+    // Takes values in place of the snapshot, then counts the change, unless nothing changed.
+    // Only the game thread calls it, so it is enough to write the count after the values.
     private void Change(ImmutableDictionary<string, MaterialParam> values)
     {
         if (ReferenceEquals(values, _values))

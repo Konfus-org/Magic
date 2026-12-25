@@ -33,24 +33,18 @@ namespace Magic.DeferredRendering;
 /// </remarks>
 public sealed class EnvironmentFilter
 {
-    /// <summary>
-    /// The texels along an edge of a face of Bevy's diffuse map.
-    /// </summary>
+    // The texels along an edge of a face of Bevy's diffuse map.
     private const int DiffuseFaceSize = 32;
 
-    /// <summary>
-    /// Bevy's samples for each texel of the diffuse map: "32 phi, 32 theta = 1024 samples total".
-    /// </summary>
+    // Bevy's samples for each texel of the diffuse map: "32 phi, 32 theta = 1024 samples total".
     private const uint IrradianceSampleCount = 1024;
 
     private const GpuFormat Format = GpuFormat.R16G16B16A16Sfloat;
 
     private const int FaceCount = 6;
 
-    /// <summary>
-    /// Texels along an edge of the largest face of the specular map that <see cref="_radianceSplit"/> filters. A level
-    /// this small has too few texels for a thread each to fill the GPU, and its samples are the most.
-    /// </summary>
+    // Texels along an edge of the largest face of the specular map that _radianceSplit filters. A level
+    // this small has too few texels for a thread each to fill the GPU, and its samples are the most.
     private const int SplitFaceSize = 16;
 
     private readonly ShaderEntry _downsampleFirst;
@@ -75,14 +69,10 @@ public sealed class EnvironmentFilter
 
     private readonly ResourceHandle<GpuBuffer> _constants;
 
-    /// <summary>
-    /// The textures of the specular map's levels, made once so that a frame formats no string.
-    /// </summary>
+    // The textures of the specular map's levels, made once so that a frame formats no string.
     private readonly ResourceHandle<GpuTexture>[] _specular;
 
-    /// <summary>
-    /// The rows of the filter's constants: one for each level of the specular map, then the diffuse map's.
-    /// </summary>
+    // The rows of the filter's constants: one for each level of the specular map, then the diffuse map's.
     private readonly FilteringConstants[] _rows;
 
     private readonly FilterPart[] _whole;
@@ -246,11 +236,9 @@ public sealed class EnvironmentFilter
         return new EnvironmentLight(constants);
     }
 
-    /// <summary>
-    /// Gets the maps of the light for the frame's view into <paramref name="maps"/>, in the order of the rows: each
-    /// level of the specular map, then the diffuse map, or none.
-    /// </summary>
-    /// <returns>Whether one of them is stale.</returns>
+    // Gets the maps of the light for the frame's view into maps, in the order of the rows: each
+    // level of the specular map, then the diffuse map, or none.
+    // Returns: Whether one of them is stale.
     private bool GetMaps(in RenderFrame frame, RenderGraph graph, Span<GpuTexture> maps)
     {
         bool isStale = false;
@@ -272,10 +260,8 @@ public sealed class EnvironmentFilter
     private TextureDescription DescribeEnvironment() =>
         new(_environment, 6 * _faceSize, _faceSize, Format, Levels: Levels);
 
-    /// <summary>
-    /// A row of the filter that reads <paramref name="environment"/> and writes <paramref name="output"/>, whose faces
-    /// are <paramref name="outputFaceSize"/> texels without their border.
-    /// </summary>
+    // A row of the filter that reads environment and writes output, whose faces
+    // are outputFaceSize texels without their border.
     private FilteringConstants CreateRow(
         GpuTexture environment,
         GpuSampler sampler,
@@ -292,10 +278,8 @@ public sealed class EnvironmentFilter
             OutputFaceSize = (uint)outputFaceSize,
         };
 
-    /// <summary>
-    /// Sets the rows of the filter that reads <paramref name="environment"/>: one for each level of the specular map,
-    /// then one for the diffuse map.
-    /// </summary>
+    // Sets the rows of the filter that reads environment: one for each level of the specular map,
+    // then one for the diffuse map.
     private void FillRows(GpuTexture environment, ReadOnlySpan<GpuTexture> maps, GpuSampler sampler)
     {
         // prepare_generated_environment_map_bind_groups: the roughness of each level goes from 0 at level 0 to 1 at the
@@ -317,9 +301,8 @@ public sealed class EnvironmentFilter
         };
     }
 
-    /// <summary> Records Bevy's <c>downsampling_system</c> for <paramref name="environment"/>, whose level 0 the gem
-    /// wrote. Bevy's mips is the count of levels after level 0.
-    /// </summary>
+    // Records Bevy's downsampling_system for environment, whose level 0 the gem
+    // wrote. Bevy's mips is the count of levels after level 0.
     private void Downsample(RenderGraph graph, GpuTexture environment, RenderStage stage)
     {
         GpuConstants downsampling = new(environment.Id, (uint)(Levels - 1), (uint)_faceSize);
@@ -349,10 +332,8 @@ public sealed class EnvironmentFilter
         second.Dispatch(secondGroups, secondGroups, FaceCount);
     }
 
-    /// <summary>
-    /// Records a part of Bevy's <c>filtering_system</c>: the radiance of some faces of a level of the specular map, or
-    /// the irradiance of some faces of the diffuse map. A part outside the maps records nothing.
-    /// </summary>
+    // Records a part of Bevy's filtering_system: the radiance of some faces of a level of the specular map, or
+    // the irradiance of some faces of the diffuse map. A part outside the maps records nothing.
     private void RecordPart(
         RenderGraph graph,
         GpuTexture environment,

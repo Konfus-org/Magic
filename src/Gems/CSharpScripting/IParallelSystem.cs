@@ -18,9 +18,7 @@ namespace Magic.CSharpScripting;
 public interface IParallelSystem<T1> : ISystem
     where T1 : unmanaged, IComponent
 {
-    /// <summary>
-    /// The delegate that <see cref="IEcs.MutateParallel{TState, T1}"/> gets, made once for the whole interface.
-    /// </summary>
+    // The delegate that IEcs.MutateParallel<TState, T1> gets, made once for the whole interface.
     private static readonly EcsChunkRun<Work, EcsMutableChunk<T1>> _runChunk = static (
         in Work work,
         EcsMutableChunk<T1> chunk
@@ -33,9 +31,7 @@ public interface IParallelSystem<T1> : ISystem
 
     void ISystem.Run(in Frame frame, World world) => world.MutateParallel(new Work(frame, this), _runChunk);
 
-    /// <summary>
-    /// What each chunk's thread needs: the frame, and the copy whose <see cref="Run"/> to call.
-    /// </summary>
+    // What each chunk's thread needs: the frame, and the copy whose Run to call.
     private readonly record struct Work(Frame Frame, IParallelSystem<T1> System);
 }
 
@@ -47,9 +43,7 @@ public interface IParallelSystem<T1, T2> : ISystem
     where T1 : unmanaged, IComponent
     where T2 : unmanaged, IComponent
 {
-    /// <summary>
-    /// The delegate that <see cref="IEcs.MutateParallel{TState, T1, T2}"/> gets, made once for the whole interface.
-    /// </summary>
+    // The delegate that IEcs.MutateParallel<TState, T1, T2> gets, made once for the whole interface.
     private static readonly EcsChunkRun<Work, EcsMutableChunk<T1, T2>> _runChunk = static (
         in Work work,
         EcsMutableChunk<T1, T2> chunk
@@ -62,8 +56,6 @@ public interface IParallelSystem<T1, T2> : ISystem
 
     void ISystem.Run(in Frame frame, World world) => world.MutateParallel(new Work(frame, this), _runChunk);
 
-    /// <summary>
-    /// What each chunk's thread needs: the frame, and the copy whose <see cref="Run"/> to call.
-    /// </summary>
+    // What each chunk's thread needs: the frame, and the copy whose Run to call.
     private readonly record struct Work(Frame Frame, IParallelSystem<T1, T2> System);
 }

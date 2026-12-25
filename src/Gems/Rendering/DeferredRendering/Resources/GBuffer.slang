@@ -1,8 +1,9 @@
 // The G-buffer of a view, as a renderer's prepass writes it and the passes after it read it: the targets of each
-// surface, and the debug views of the shading. A port of the fragment of Bevy's crates/bevy_pbr/src/prepass/prepass.wesl
-// and deferred_gbuffer_from_pbr_input of crates/bevy_pbr/src/deferred/functions.wesl, Bevy v0.20.1, MIT or Apache-2.0
-// (THIRD-PARTY-NOTICES.md). Bevy's Rec. 709 coefficients and its gamma of 2.2 for the base colour are GetLuminance,
-// EncodeGamma and DecodeGamma of Core/Math.slang.
+// surface, and the debug views of the shading. A port of the fragment of Bevy's
+// crates/bevy_pbr/src/prepass/prepass.wesl and deferred_gbuffer_from_pbr_input of
+// crates/bevy_pbr/src/deferred/functions.wesl, Bevy v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md). Bevy's Rec.
+// 709 coefficients and its gamma of 2.2 for the base colour are GetLuminance, EncodeGamma and DecodeGamma of
+// Core/Math.slang.
 module "DeferredRendering/GBuffer";
 import Magic.Core.Heap;
 import Magic.Core.Math;

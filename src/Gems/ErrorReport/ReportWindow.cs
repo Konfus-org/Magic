@@ -1,3 +1,4 @@
+using System.CommandLine;
 using Magic.Debugging;
 using Magic.Input;
 using Magic.Threading;
@@ -21,38 +22,29 @@ internal sealed class ReportWindow(
     App app,
     World world,
     IDebugUI? ui,
-    IInput? input,
-    CancellationToken cancel
-)
+    IInput? input
+) : Disposable
 {
     private const string WaitNotice = "Please wait, capturing bug...";
 
+    private readonly CancellationTokenSource _cancel = new();
+
     private Step _step;
 
-    /// <summary>
-    /// The report of the open window: the write's task once the capture starts, or a completed task when the window
-    /// closes with no report.
-    /// </summary>
+    // The report of the open window: the write's task once the capture starts, or a completed task when the window
+    // closes with no report.
     private TaskCompletionSource<Task> _report = new();
 
-    /// <summary>
-    /// The capture, from its start until it ends; null at other times.
-    /// </summary>
+    // The capture, from its start until it ends; null at other times.
     private Task<Result<ReportContents>>? _capture;
 
-    /// <summary>
-    /// What is wrong, in one line.
-    /// </summary>
+    // What is wrong, in one line.
     private string _summary = string.Empty;
 
-    /// <summary>
-    /// What happened, in as many lines as the user needs.
-    /// </summary>
+    // What happened, in as many lines as the user needs.
     private string _description = string.Empty;
 
-    /// <summary>
-    /// Whether the world was paused before the report paused it, which it goes back to when the capture ends.
-    /// </summary>
+    // Whether the world was paused before the report paused it, which it goes back to when the capture ends.
     private bool _wasPaused;
 
     /// <summary>
@@ -108,15 +100,48 @@ internal sealed class ReportWindow(
     }
 
     /// <summary>
-    /// Ends a report that the gem's end cuts off: the input and the world go back as they were.
+    /// <c>report</c>, which starts a report with the summary that the line gives.
     /// </summary>
-    public void End()
+    internal Command Create()
     {
-        if (_step == Step.Closed)
-            return;
+        Argument<string[]> summary = new("summary")
+        {
+            Description =
+                "What went wrong, in one line; when left out, the report window asks for a summary and a description",
+            Arity = ArgumentArity.ZeroOrMore,
+            DefaultValueFactory = _ => [],
+        };
+        Command command = new(
+            "report",
+            "Writes an error report zip with screenshots, the log, the state and what is wrong"
+        )
+        {
+            summary,
+        };
+        command.SetAction(
+            (parsed, cancel) =>
+            {
+                string[] words = parsed.GetRequiredValue(summary);
 
-        _report.TrySetCanceled(cancel);
-        Close();
+                return OpenAsync(words.Length > 0 ? string.Join(' ', words) : null);
+            }
+        );
+
+        return command;
+    }
+
+    protected override void OnDispose()
+    {
+        _cancel.Cancel();
+
+        // The gem's end cuts off an open report: the input and the world go back as they were.
+        if (_step != Step.Closed)
+        {
+            _report.TrySetCanceled(_cancel.Token);
+            Close();
+        }
+
+        _cancel.Dispose();
     }
 
     private void Ask(IDebugUI shown)
@@ -146,16 +171,14 @@ internal sealed class ReportWindow(
         _report.SetResult(CaptureAndWriteAsync($"Summary: {_summary}\n\nDescription:\n{_description}\n"));
     }
 
-    /// <summary>
-    /// Captures the report and writes its zip, and Magic does not close until both are done. Starts on the game thread,
-    /// which the capture reads the state on.
-    /// </summary>
+    // Captures the report and writes its zip, and Magic does not close until both are done. Starts on the game thread,
+    // which the capture reads the state on.
     private async Task CaptureAndWriteAsync(string note)
     {
         // The capture and the zip take a few seconds. A minute also lets a few screenshots wait their 15 s and fail,
         // and a close does not wait longer than a user does.
         using MustFinish finish = new(app, "the error report", TimeSpan.FromMinutes(1));
-        _capture = writer.CaptureAsync(cancel);
+        _capture = writer.CaptureAsync(_cancel.Token);
         Result<ReportContents> captured = await _capture.ConfigureAwait(false);
         if (!captured.Ok)
         {
@@ -164,7 +187,7 @@ internal sealed class ReportWindow(
             return;
         }
 
-        await writer.WriteAsync(captured.Value, note, cancel).ConfigureAwait(false);
+        await writer.WriteAsync(captured.Value, note, _cancel.Token).ConfigureAwait(false);
     }
 
     private void Close()

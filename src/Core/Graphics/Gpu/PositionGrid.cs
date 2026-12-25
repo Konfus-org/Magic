@@ -28,25 +28,17 @@ namespace Magic.Graphics.Gpu;
 /// the low byte up: what the mesh's row gives the shader.</param>
 internal readonly record struct PositionGrid(Vector3 Center, Vector3 HalfExtents, Vector3 Steps, uint Exponents)
 {
-    /// <summary>
-    /// The count that packs the centre: the middle of 16 bits.
-    /// </summary>
+    // The count that packs the centre: the middle of 16 bits.
     private const int CenterCount = 32768;
 
-    /// <summary>
-    /// What <see cref="Exponents"/> adds to a power of two, so that it is a byte.
-    /// </summary>
+    // What Exponents adds to a power of two, so that it is a byte.
     private const int ExponentBias = 128;
 
-    /// <summary>
-    /// The most steps from the centre to a face of the box before the centre moves to a grid point. The move is at
-    /// most half a step, so a position stays within 32767 steps of the centre.
-    /// </summary>
+    // The most steps from the centre to a face of the box before the centre moves to a grid point. The move is at
+    // most half a step, so a position stays within 32767 steps of the centre.
     private const float StepsToFace = 32766;
 
-    /// <summary>
-    /// The bits of a float's fraction less one: a coordinate of that many steps and each smaller one is a float.
-    /// </summary>
+    // The bits of a float's fraction less one: a coordinate of that many steps and each smaller one is a float.
     private const int ExactBits = 22;
 
     private const int LeastExponent = -100;

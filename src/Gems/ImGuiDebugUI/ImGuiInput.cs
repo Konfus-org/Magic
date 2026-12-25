@@ -13,9 +13,7 @@ namespace Magic.ImGuiDebugUI;
 /// </remarks>
 internal static unsafe class ImGuiInput
 {
-    /// <summary>
-    /// Each keyboard control beside the ImGui key it is: one by one, then the runs that both number alike.
-    /// </summary>
+    // Each keyboard control beside the ImGui key it is: one by one, then the runs that both number alike.
     private static readonly (Control Control, int Key)[] _keys =
     [
         (Control.KeyEnter, ImGuiKey_Enter),
@@ -109,9 +107,7 @@ internal static unsafe class ImGuiInput
             ImGuiIO_AddInputCharactersUTF8(io, text.Add(input.Text));
     }
 
-    /// <summary>
-    /// A key's state, with a tap that went down and up between two frames told as both.
-    /// </summary>
+    // A key's state, with a tap that went down and up between two frames told as both.
     private static void FeedKey(ImGuiIO_t* io, int key, ControlState state)
     {
         if (state.WasPressed && !state.IsDown)
@@ -128,10 +124,8 @@ internal static unsafe class ImGuiInput
         ImGuiIO_AddMouseButtonEvent(io, button, state.IsDown);
     }
 
-    /// <summary>
-    /// <paramref name="count"/> controls from <paramref name="control"/> beside the keys from <paramref name="key"/>, the
-    /// two numbered alike.
-    /// </summary>
+    // count controls from control beside the keys from key, the
+    // two numbered alike.
     private static IEnumerable<(Control Control, int Key)> GetRun(Control control, int key, int count) =>
         Enumerable.Range(0, count).Select(i => (control + i, key + i));
 }

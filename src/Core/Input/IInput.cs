@@ -9,7 +9,7 @@ namespace Magic.Input;
 /// key, a trigger and a stick axis read the same, and an action can bind to any of them by name.
 /// </para>
 /// <para>
-/// The provider updates it in its <see cref="Projects.IGem.Update"/>, before the gems that use it, because they are
+/// The provider updates it in its update hook, before the gems that use it, because they are
 /// made after it. It does not change for the rest of the frame. Read it only on the game thread, in Update, FixedUpdate
 /// or LateUpdate. Copy what Render needs.
 /// </para>

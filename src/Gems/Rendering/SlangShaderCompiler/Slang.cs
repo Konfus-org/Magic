@@ -14,15 +14,11 @@ internal static unsafe partial class Slang
 {
     private const string Library = "slang-compiler";
 
-    /// <summary>
-    /// SLANG_API_VERSION.
-    /// </summary>
+    // SLANG_API_VERSION.
     private const long ApiVersion = 0;
 
-    /// <summary>
-    /// The variable that tells the compiler's allocator, mimalloc, how many milliseconds it waits to give freed memory
-    /// back to the system.
-    /// </summary>
+    // The variable that tells the compiler's allocator, mimalloc, how many milliseconds it waits to give freed memory
+    // back to the system.
     private const string PurgeDelayVariable = "MIMALLOC_PURGE_DELAY";
 
     /// <summary>

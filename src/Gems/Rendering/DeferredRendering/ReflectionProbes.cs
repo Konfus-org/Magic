@@ -15,8 +15,8 @@ namespace Magic.DeferredRendering;
 public readonly record struct ReflectionProbes(GpuBuffer Constants);
 
 /// <summary>
-/// The twin of <c>GpuReflectionProbe</c> in <c>DeferredRendering/PbrFunctions.slang</c>: one probe's place, boxes and
-/// light.
+/// The twin of <c>GpuReflectionProbe</c> in <c>DeferredRendering/ReflectionProbes.slang</c>: one probe's place, boxes
+/// and light.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public record struct GpuReflectionProbe
@@ -56,7 +56,7 @@ public record struct GpuReflectionProbe
 
 /// <summary>
 /// The probes of a view, nearest the camera first, which <c>get_probe_specular</c> in
-/// <c>DeferredRendering/PbrFunctions.slang</c> reads as rows of <c>GpuReflectionProbe</c>. The first row whose
+/// <c>DeferredRendering/ReflectionProbes.slang</c> reads as rows of <c>GpuReflectionProbe</c>. The first row whose
 /// <see cref="GpuReflectionProbe.Environment"/> is 0 ends the list.
 /// </summary>
 [InlineArray(MaxCount)]

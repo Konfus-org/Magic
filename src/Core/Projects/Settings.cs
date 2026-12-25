@@ -1,5 +1,4 @@
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
@@ -14,20 +13,29 @@ namespace Magic.Projects;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A gem's settings are a class that it takes in its constructor (<see cref="ISettings"/>). Code that changes a setting
-/// writes the property of that class, which <see cref="Get{TSettings}"/> also gives. The console and
-/// <c>--configure</c> reach each property by its key (<see cref="SettingsKeys"/>) through <see cref="All"/>. The
-/// properties are those of the type's JSON contract, so the type must be in the JSON context of its assembly.
+/// A gem's settings are a <c>sealed class</c> of settable properties, each with its default and a doc comment. The gem
+/// names the type's JSON contract and the category of its keys in its registration, as
+/// <c>gem.Settings(Contracts.Default.GemSettings, "Rendering.Shadows")</c>, and its parts take the settings from the
+/// services. Code that changes a setting writes the property of that class. The CLI and <c>--configure</c> reach
+/// each property by its key, the category and the name, through <see cref="All"/>. The properties are those of the JSON
+/// contract, so the type must be in the JSON context of its assembly. <see cref="RestartAttribute"/> and
+/// <see cref="NotSavedAttribute"/> mark a property.
 /// </para>
 /// <para>
 /// The store keeps one table of overrides for each project: each value that differs from its default, by key. A gem is
 /// made with its defaults, then the overrides. When a gem ends, its values go back into the table, so a gem made again
 /// after a restart runs with what it ran with. <see cref="SaveAsync"/> writes the table, less
 /// the properties that are not saved (<see cref="SettingProperty.IsSaved"/>), to <c>Settings.json</c> in the user's
-/// folder of the project (<see cref="UserFolders"/>), and the next run reads it.
+/// folder of the project (<see cref="Folders.RelativeToUser"/>), and the next run reads it.
 /// </para>
 /// <para>
-/// Use it on the game thread, or while no frame runs.
+/// A part that the gem makes itself, such as the window, is only listed: the gem names the type whose properties the
+/// console reaches. Its properties with no public setter are read-only, and none of its values is saved. When the run
+/// restarts, the part gets the values that the last run left after it is made, so read them in a hook.
+/// </para>
+/// <para>
+/// A change is written on the same object, one property at a time, on the game thread. The render thread can read one
+/// old value and one new value. Use the store on the game thread, or while no frame runs.
 /// </para>
 /// </remarks>
 public sealed class Settings
@@ -36,7 +44,7 @@ public sealed class Settings
 
     private readonly IFileSystem _files;
 
-    private readonly List<Registration> _registered = [];
+    private readonly List<Registered> _registered = [];
 
     private readonly List<SettingProperty> _all = [];
 
@@ -45,9 +53,6 @@ public sealed class Settings
 
     // Each value of --configure given before a project opened, until a gem with the key is made.
     private readonly Dictionary<string, string> _givenAtLaunch = [with(StringComparer.OrdinalIgnoreCase)];
-
-    // The settings that Get made and no gem has registered yet, each with how to make its defaults.
-    private readonly ConditionalWeakTable<object, Func<ISettings>> _made = [];
 
     // The keys that are not saved: the table keeps them, but the file does not.
     private readonly HashSet<string> _notSaved = [with(StringComparer.OrdinalIgnoreCase)];
@@ -64,28 +69,6 @@ public sealed class Settings
     public IReadOnlyList<SettingProperty> All => _all;
 
     /// <summary>
-    /// The settings that the gem with <typeparamref name="TSettings"/> runs with; with no such gem, new settings with
-    /// the defaults, then the overrides, then the values given at launch.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">If no JSON context has <typeparamref name="TSettings"/>.</exception>
-    public TSettings Get<TSettings>(SettingsKeys keys)
-        where TSettings : class, ISettings, new()
-    {
-        if (_registered.Find(static registered => registered.Part is TSettings) is { } running)
-            return (TSettings)running.Part;
-
-        TSettings settings = new();
-        Result<List<SettingProperty>> properties = ListProperties<TSettings>(settings, keys, isMade: true);
-        if (!properties.Ok)
-            throw new InvalidOperationException(properties.Error);
-
-        Apply(properties.Value, GetOverrides());
-        _made.Add(settings, static () => new TSettings());
-
-        return settings;
-    }
-
-    /// <summary>
     /// Writes the overrides of the open project, less the properties that are not saved, to its settings file, and
     /// logs the outcome. A project with no overrides has no file.
     /// </summary>
@@ -99,7 +82,7 @@ public sealed class Settings
         }
 
         // Taken on the game thread, before the write leaves it.
-        foreach (Registration registered in _registered)
+        foreach (Registered registered in _registered)
             Capture(registered);
 
         SortedDictionary<string, JsonElement> saved = [with(StringComparer.Ordinal)];
@@ -125,58 +108,14 @@ public sealed class Settings
         return written;
     }
 
-    internal SettingProperty? Find(string key) => _all.Find(property => IsKey(property, key));
+    /// <summary>
+    /// The setting with the key <paramref name="key"/>, such as <c>Rendering.Gpu</c>, in any case; null when there is
+    /// none.
+    /// </summary>
+    public SettingProperty? Find(string key) => _all.Find(property => IsKey(property, key));
 
-    internal Result Set(string key, ReadOnlySpan<string> words)
-    {
-        if (Find(key) is not { } property)
-            return Result.Failure($"no gem has the setting {key}; query settings lists them.");
-
-        if (property.IsReadOnly)
-            return Result.Failure($"{property.Key} is read-only.");
-
-        Result<object> parsed = ValueText.Parse(property.Type, words);
-        if (!parsed.Ok)
-            return Result.Failure($"{key} takes a {property.Type.Name}: {parsed.Error}");
-
-        property.Value = parsed.Value;
-
-        return Result.Success();
-    }
-
-    // Puts the property back at the default of its class. Only settings that the store made have one.
-    internal Result Reset(SettingProperty property)
-    {
-        if (property.IsReadOnly)
-            return Result.Failure($"{property.Key} is read-only.");
-
-        if (
-            _registered.Find(registered => registered.Properties.Contains(property))
-            is not { CreateDefaults: { } create }
-        )
-        {
-            return Result.Failure($"{property.Key} has no default: its gem makes it and sets it.");
-        }
-
-        property.Value = property.Read(create());
-
-        return Result.Success();
-    }
-
-    // Before a project opens, no gem runs, so a value that no part has yet waits for the gem with the key.
-    internal void Configure(string key, string text)
-    {
-        if (_app.Project is null && Find(key) is null)
-        {
-            _givenAtLaunch[key] = text;
-
-            return;
-        }
-
-        Result set = Set(key, ValueText.Split(text));
-        if (!set.Ok)
-            Log.Error($"--configure {key}={text} was not set: {set.Error}");
-    }
+    // The command line gives its values before a project opens, when no gem runs: each waits for the gem with its key.
+    internal void Configure(string key, string text) => _givenAtLaunch[key] = text;
 
     // Call it after the gems are made.
     internal void ReportUnknownKeys()
@@ -187,60 +126,30 @@ public sealed class Settings
         _givenAtLaunch.Clear();
     }
 
-    // A part that Get did not make, such as the window, gets its values now and is never saved. The properties are
-    // those of TSettings, which may be an interface of the part.
-    internal Subscription Register<TSettings>(TSettings part, SettingsKeys keys)
-        where TSettings : class, ISettings
+    // Settings that the store makes: the defaults, then the overrides, then the values given at launch. The
+    // subscription ends them: their values go back into the table.
+    internal (TSettings Settings, Subscription Registered) Register<TSettings>(
+        JsonTypeInfo<TSettings> contract,
+        string category
+    )
+        where TSettings : class, new()
     {
-        Type type = part.GetType();
-        Func<ISettings>? createDefaults = _made.TryGetValue(part, out Func<ISettings>? create) ? create : null;
-        _made.Remove(part);
-        Result<List<SettingProperty>> listed = ListProperties<TSettings>(part, keys, createDefaults is not null);
-        if (!listed.Ok)
-        {
-            Log.Error($"{GemRegistry.GetGemName(type)}'s {type.Name} cannot be reached: {listed.Error}");
+        TSettings settings = new();
 
-            return new Subscription(() => { });
-        }
-
-        List<SettingProperty> properties = listed.Value;
-        foreach (Registration other in _registered)
-        {
-            if (other.Properties.Find(property => properties.Exists(mine => IsKey(mine, property.Key))) is { } clash)
-            {
-                Log.Error(
-                    $"{GemRegistry.GetGemName(other.Part.GetType())} and {GemRegistry.GetGemName(type)} both have the setting {clash.Key}, so {type.Name} cannot be reached."
-                );
-
-                return new Subscription(() => { });
-            }
-        }
-
-        // The table is taken now, as the project may change before the gem ends.
-        Dictionary<string, JsonElement> overrides = GetOverrides();
-        if (createDefaults is null)
-            Apply(properties, overrides);
-
-        Registration registered = new(part, properties, overrides, createDefaults);
-        _registered.Add(registered);
-        _all.AddRange(properties);
-        _notSaved.UnionWith(properties.Where(property => !property.IsSaved).Select(property => property.Key));
-
-        return new Subscription(() =>
-        {
-            Capture(registered);
-            _registered.Remove(registered);
-            _all.RemoveAll(properties.Contains);
-        });
+        return (settings, Add(settings, new TSettings(), contract, category));
     }
+
+    // A part that its gem makes, such as the window: it gets the values that the last run left, and none is saved. The
+    // properties are those of the contract of TSettings, which may be an interface of the part.
+    internal Subscription Register<TSettings>(TSettings part, JsonTypeInfo<TSettings> contract, string category)
+        where TSettings : class => Add(part, defaults: null, contract, category);
 
     private static bool IsKey(SettingProperty property, string key) =>
         property.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
 
     // For settings that the store made, it keeps only each value that differs from its default.
-    private static void Capture(Registration registered)
+    private static void Capture(Registered registered)
     {
-        object? defaults = registered.CreateDefaults?.Invoke();
         foreach (SettingProperty property in registered.Properties)
         {
             if (property.IsReadOnly)
@@ -254,8 +163,8 @@ public sealed class Settings
             }
 
             if (
-                defaults is not null
-                && Json.Write(property.Read(defaults), property.Type) is { Ok: true } fallback
+                property.HasDefault
+                && Json.Write(property.Default, property.Type) is { Ok: true } fallback
                 && JsonElement.DeepEquals(value.Value, fallback.Value)
             )
             {
@@ -268,8 +177,46 @@ public sealed class Settings
         }
     }
 
-    private static string GetFile(Project project) =>
-        IFileSystem.Combine(UserFolders.GetProjectFolder(project), "Settings.json");
+    private static string GetFile(Project project) => Folders.RelativeToUser(project.Name, "Settings.json");
+
+    // Lists the members of the contract that can be read, each under its key, and gives them their values.
+    private Subscription Add(object part, object? defaults, JsonTypeInfo contract, string category)
+    {
+        Type type = part.GetType();
+        List<SettingProperty> properties =
+        [
+            .. contract
+                .Properties.Where(member => member.Get is not null)
+                .Select(member => new SettingProperty(_app, part, defaults, member, category)),
+        ];
+        foreach (Registered other in _registered)
+        {
+            if (other.Properties.Find(property => properties.Exists(mine => IsKey(mine, property.Key))) is { } clash)
+            {
+                Log.Error(
+                    $"{GemName.Of(other.Part)} and {GemName.Of(type)} both have the setting {clash.Key}, so {type.Name} cannot be reached."
+                );
+
+                return new Subscription(() => { });
+            }
+        }
+
+        // The table is taken now, as the project may change before the gem ends.
+        Dictionary<string, JsonElement> overrides = GetOverrides();
+        Apply(properties, overrides);
+
+        Registered registered = new(type, properties, overrides);
+        _registered.Add(registered);
+        _all.AddRange(properties);
+        _notSaved.UnionWith(properties.Where(property => !property.IsSaved).Select(property => property.Key));
+
+        return new Subscription(() =>
+        {
+            Capture(registered);
+            _registered.Remove(registered);
+            _all.RemoveAll(properties.Contains);
+        });
+    }
 
     // A value that cannot be read is left out, with a warning, and goes from the table.
     private void Apply(List<SettingProperty> properties, Dictionary<string, JsonElement> overrides)
@@ -309,26 +256,6 @@ public sealed class Settings
         }
     }
 
-    // The members of the contract of TSettings that can be read, each under its key.
-    private Result<List<SettingProperty>> ListProperties<TSettings>(ISettings part, SettingsKeys keys, bool isMade)
-    {
-        Result<JsonTypeInfo> contract = Json.FindContract(typeof(TSettings));
-        if (!contract.Ok)
-            return Result.Failure(contract.Error);
-
-        return Result.Success<List<SettingProperty>>([
-            .. contract
-                .Value.Properties.Where(member => member.Get is not null)
-                .Select(member => new SettingProperty(
-                    _app,
-                    part,
-                    member,
-                    keys,
-                    isMade && !keys.NotSaved.Contains(member.Name)
-                )),
-        ]);
-    }
-
     // Reads the settings file of the open project the first time. A file that cannot be read gives none.
     private Dictionary<string, JsonElement> GetOverrides()
     {
@@ -362,11 +289,9 @@ public sealed class Settings
         return overrides;
     }
 
-    // A part that the store made has defaults to reset to and compare with.
-    private sealed record Registration(
-        ISettings Part,
+    private sealed record Registered(
+        Type Part,
         List<SettingProperty> Properties,
-        Dictionary<string, JsonElement> Overrides,
-        Func<ISettings>? CreateDefaults
+        Dictionary<string, JsonElement> Overrides
     );
 }

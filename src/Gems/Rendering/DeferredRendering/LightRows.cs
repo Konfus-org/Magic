@@ -16,7 +16,7 @@ namespace Magic.DeferredRendering;
 /// and a rect light faces the +Z of its entity. A rect light casts a shadow, which Bevy's does not: that part of its
 /// row is Magic's own.
 /// </remarks>
-internal sealed class LightRows(DeferredRenderingSettings settings)
+internal sealed class LightRows(LightShadowSettings settings)
 {
     // Bevy's PointLight::DEFAULT_SHADOW_DEPTH_BIAS and DEFAULT_SHADOW_NORMAL_BIAS.
     private const float PointShadowDepthBias = 0.08f;
@@ -40,8 +40,8 @@ internal sealed class LightRows(DeferredRenderingSettings settings)
         if (_rows.Length < count)
             _rows = new GpuLight[(int)BitOperations.RoundUpToPowerOf2((uint)count)];
 
-        // Bevy's point_light_shadow_maps_count and spot_light_shadow_maps_count: only the first lights of each kind that
-        // cast shadows have a map, so only they have the shadow flag. A rect light counts as a point light.
+        // Bevy's point_light_shadow_maps_count and spot_light_shadow_maps_count: only the first lights of each kind
+        // that cast shadows have a map, so only they have the shadow flag. A rect light counts as a point light.
         int next = 0;
         int mapped = 0;
         foreach ((Transform transform, PointLight light) in world.PointLights)
@@ -66,9 +66,7 @@ internal sealed class LightRows(DeferredRenderingSettings settings)
         return _rows.AsMemory(0, count);
     }
 
-    /// <summary>
-    /// Counts a light that casts shadows against the count of maps, and clears the shadow flag of a light past it.
-    /// </summary>
+    // Counts a light that casts shadows against the count of maps, and clears the shadow flag of a light past it.
     private static void SetMapped(ref GpuLight row, ref int mapped, int max)
     {
         if (!row.CastsShadows)
@@ -80,9 +78,7 @@ internal sealed class LightRows(DeferredRenderingSettings settings)
             mapped++;
     }
 
-    /// <summary>
-    /// The row of a point light.
-    /// </summary>
+    // The row of a point light.
     private static GpuLight ToPoint(in Transform transform, in PointLight light)
     {
         float range = light.Reach;
@@ -109,9 +105,7 @@ internal sealed class LightRows(DeferredRenderingSettings settings)
         };
     }
 
-    /// <summary>
-    /// The row of a spot light.
-    /// </summary>
+    // The row of a spot light.
     private static GpuLight ToSpot(in Transform transform, in SpotLight light)
     {
         float range = light.Reach;
@@ -146,9 +140,7 @@ internal sealed class LightRows(DeferredRenderingSettings settings)
         };
     }
 
-    /// <summary>
-    /// The row of a rect light.
-    /// </summary>
+    // The row of a rect light.
     private static GpuLight ToRect(in Transform transform, in RectLight light)
     {
         // The scale of the entity changes the size of the rectangle: Bevy's effective_width and effective_height.

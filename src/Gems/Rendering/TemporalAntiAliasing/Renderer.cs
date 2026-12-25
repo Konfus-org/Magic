@@ -22,18 +22,14 @@ namespace Magic.TemporalAntiAliasing;
 /// <see cref="MaxUpscaling"/> times on each axis, and the output upscales the rest. It writes the view's history, and
 /// reads the history that the frame before wrote, which the render graph keeps. Render thread.
 /// </remarks>
-public sealed class Renderer(Assets assets) : IRender<JitterInputs, TemporalJitter>, IRender<TaaInputs, Picture>
+public sealed class Renderer(Assets assets)
 {
-    /// <summary>
-    /// Bevy's <c>MipBias</c> default, which a camera with temporal anti-aliasing requires.
-    /// </summary>
+    // Bevy's MipBias default, which a camera with temporal anti-aliasing requires.
     private const float MipBias = -1;
 
-    /// <summary>
-    /// The most that the resolve upscales on each axis: Filament's <c>TemporalAntiAliasingOptions.upscaling</c> is 1
-    /// to 2. The resolve makes the clip box of the history wider by the upscaling, as Filament does, so above this the
-    /// box rejects no old history and the picture ghosts.
-    /// </summary>
+    // The most that the resolve upscales on each axis: Filament's TemporalAntiAliasingOptions.upscaling is 1
+    // to 2. The resolve makes the clip box of the history wider by the upscaling, as Filament does, so above this the
+    // box rejects no old history and the picture ghosts.
     private const float MaxUpscaling = 2;
 
     private readonly ShaderEntry _resolve = ShaderEntry.Create(assets, "TemporalAntiAliasing/Taa", "ResolveTaa");
@@ -44,7 +40,7 @@ public sealed class Renderer(Assets assets) : IRender<JitterInputs, TemporalJitt
     /// <remarks>
     /// Bevy's offset moves the picture right and down for a positive offset, as Magic's views apply it.
     /// </remarks>
-    public TemporalJitter? Render(in RenderFrame frame, RenderGraph graph, in JitterInputs input)
+    public static TemporalJitter? RenderJitter(in RenderFrame frame, RenderGraph _, in JitterInputs input)
     {
         // Hard pixels: no jitter, and the resolve step leaves the picture.
         if (input.Views.Filter == UpscalingFilter.Nearest)
@@ -62,7 +58,7 @@ public sealed class Renderer(Assets assets) : IRender<JitterInputs, TemporalJitt
     /// The resolved picture, or none while the shader builds, when it failed, or when what the pass reads or writes is
     /// not made. Then the steps that take it use the lit picture.
     /// </returns>
-    public Picture? Render(in RenderFrame frame, RenderGraph graph, in TaaInputs input)
+    public Picture? RenderResolve(in RenderFrame frame, RenderGraph graph, in TaaInputs input)
     {
         // A capture view has no jitter, and the gem that asked for it keeps its picture as it is.
         if (
@@ -131,13 +127,11 @@ public sealed class Renderer(Assets assets) : IRender<JitterInputs, TemporalJitt
         };
     }
 
-    /// <summary>
-    /// The jitter of frame <paramref name="index"/> in pixels: Filament's <c>HALTON_23_SCALED</c> pattern, the Halton
-    /// sequence (2, 3) less 0.5 (Halton, "On the efficiency of certain quasi-random sequences of points in evaluating
-    /// multi-dimensional integrals", Numerische Mathematik 2, 1960; the pattern is from Filament,
-    /// <c>PostProcessManager.cpp</c>, commit 56fd585c, as THIRD-PARTY-NOTICES.md lists), which starts again after 8 points for each pixel of the output in a pixel drawn, when
-    /// a view draws <paramref name="upscaling"/> times smaller than its output.
-    /// </summary>
+    // The jitter of frame index in pixels: Filament's HALTON_23_SCALED pattern, the Halton sequence (2, 3) less 0.5
+    // (Halton, "On the efficiency of certain quasi-random sequences of points in evaluating multi-dimensional
+    // integrals", Numerische Mathematik 2, 1960; the pattern is from Filament, PostProcessManager.cpp, commit 56fd585c,
+    // as THIRD-PARTY-NOTICES.md lists), which starts again after 8 points for each pixel of the output in a pixel
+    // drawn, when a view draws upscaling times smaller than its output.
     private static Vector2 GetJitter(uint index, float upscaling)
     {
         uint phaseCount = Math.Clamp((uint)MathF.Ceiling(8 * upscaling * upscaling), 8, 128);
@@ -146,9 +140,7 @@ public sealed class Renderer(Assets assets) : IRender<JitterInputs, TemporalJitt
         return new Vector2(GetHalton(point, 2) - 0.5f, GetHalton(point, 3) - 0.5f);
     }
 
-    /// <summary>
-    /// Point <paramref name="index"/> of the Halton sequence of <paramref name="radix"/>, 0 to 1.
-    /// </summary>
+    // Point index of the Halton sequence of radix, 0 to 1.
     private static float GetHalton(uint index, uint radix)
     {
         float part = 1;

@@ -22,9 +22,7 @@ namespace Magic.DeferredRendering;
 /// </param>
 public sealed class GpuLookupTable(Assets assets, string path, ResourceHandle<GpuTexture> id, string failure)
 {
-    /// <summary>
-    /// The load of the table: the table, or why it did not load.
-    /// </summary>
+    // The load of the table: the table, or why it did not load.
     private readonly Task<Result<LookupTable>> _table = assets.LoadAsync(
         assets.Find<LookupTable>(path),
         null,

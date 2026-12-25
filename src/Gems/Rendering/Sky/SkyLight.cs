@@ -24,19 +24,15 @@ namespace Magic.Sky;
 /// </remarks>
 internal sealed class SkyLight(Assets assets)
 {
-    /// <summary>
-    /// Texels along an edge of a face of the sky cube. The sky's light is filtered from it, so a larger cube costs
-    /// more each time the sky changes. It must be a power of two, from 2 to 4096 (<see cref="EnvironmentFilter"/>).
-    /// </summary>
+    // Texels along an edge of a face of the sky cube. The sky's light is filtered from it, so a larger cube costs
+    // more each time the sky changes. It must be a power of two, from 2 to 4096 (EnvironmentFilter).
     private const int CubeFaceSize = 256;
 
     private readonly ShaderEntry _renderCube = ShaderEntry.Create(assets, "Sky/ProceduralSky", "RenderSkyCube");
 
     private readonly EnvironmentFilter _filter = new(assets, "Sky light", CubeFaceSize, true);
 
-    /// <summary>
-    /// The sky's constants that the cube was last drawn from, or null before the first.
-    /// </summary>
+    // The sky's constants that the cube was last drawn from, or null before the first.
     private SkyConstants? _filtered;
 
     /// <summary>
@@ -78,11 +74,9 @@ internal sealed class SkyLight(Assets assets)
         return _filter.Render(frame, graph, environment, isStale, isStale ? _filter.Whole : [], DeferredStage.Lighting);
     }
 
-    /// <summary>
-    /// The constants to draw and filter the cube from: those of the last filter while the sun turned less than a texel
-    /// of the cube from them and nothing else changed, else <paramref name="sky"/>. So a day that moves the sun
-    /// filters again when the sky in the cube moves by a texel, not in each frame.
-    /// </summary>
+    // The constants to draw and filter the cube from: those of the last filter while the sun turned less than a texel
+    // of the cube from them and nothing else changed, else sky. So a day that moves the sun
+    // filters again when the sky in the cube moves by a texel, not in each frame.
     private SkyConstants GetFilteredSky(SkyConstants sky)
     {
         if (

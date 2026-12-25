@@ -18,9 +18,9 @@ namespace Magic.Graphics.Graph;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Core holds one graph. <c>Gems.Render</c> schedules Core and gem render steps, which record passes into the graph. The
-/// result of <see cref="Finish"/> goes to <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears, blits and
-/// readbacks.
+/// Core holds one graph. <c>Gems.Render</c> schedules Core and gem render steps, which record passes into the graph.
+/// The result of <see cref="Finish"/> goes to <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears, blits
+/// and readbacks.
 /// </para>
 /// <para>
 /// A gem shares an image of each view with other gems through an <see cref="ImageKey"/>: <see cref="Write"/> and
@@ -342,8 +342,8 @@ public sealed class RenderGraph
         where T : unmanaged => TryGetGpu(frame, out Resources? gpu) ? gpu.GetRows(frame, id, rows) : default;
 
     /// <summary>
-    /// Gets the state of all <paramref name="shaders"/>: failed if any failed, loading while any loads, else ready.
-    /// Without a GPU provider, they are failed.
+    /// Gets the state of all <paramref name="shaders"/>: failed if any failed, else loading while any loads, else
+    /// reloading while any is built again, else ready. Without a GPU provider, they are failed.
     /// </summary>
     /// <remarks>
     /// Each is asked, so the first ask starts all of their builds.
@@ -1118,10 +1118,8 @@ public sealed class RenderGraph
         _view++;
     }
 
-    /// <summary>
-    /// An image of the view: its key, its texture once a pass is given it to write, how many writes were given, and
-    /// the write that runs first with its index in the view's passes.
-    /// </summary>
+    // An image of the view: its key, its texture once a pass is given it to write, how many writes were given, and
+    // the write that runs first with its index in the view's passes.
     private readonly record struct Image(ImageKey Key)
     {
         public GpuTexture Texture { get; init; }

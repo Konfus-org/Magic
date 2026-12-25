@@ -21,9 +21,6 @@ namespace Magic.DeferredRendering;
 /// <see cref="SurfaceDebugView"/>. The steps run on the render thread.
 /// </remarks>
 public sealed class Renderer
-    : IRender<GpuWorld, WorldLights>,
-        IRender<DrawInputs, GBuffer>,
-        IRender<LightInputs, Picture>
 {
     /// <summary>
     /// What a frame lacks when the shader of a material's batch failed: the line of the failure banner.
@@ -42,7 +39,7 @@ public sealed class Renderer
 
     private readonly TargetLists _targetLists = new();
 
-    internal Renderer(DeferredRenderingSettings settings, Assets assets)
+    internal Renderer(LightShadowSettings settings, Assets assets)
     {
         _roomLight = new RoomLight(assets);
         _lightRows = new LightRows(settings);
@@ -54,7 +51,7 @@ public sealed class Renderer
     /// <summary>
     /// The light rows step, once a frame: a row for each point, spot and rect light of the world.
     /// </summary>
-    public WorldLights? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public WorldLights? RenderLightRows(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         ReadOnlyMemory<GpuLight> rows = _lightRows.Fill(world.Frame);
 
@@ -73,7 +70,7 @@ public sealed class Renderer
     /// The draw step: the images of one of Core's views, at its size, and its prepass, which draws its surfaces into
     /// the G-buffer.
     /// </summary>
-    public GBuffer? Render(in RenderFrame frame, RenderGraph graph, in DrawInputs input)
+    public GBuffer? RenderSurfaces(in RenderFrame frame, RenderGraph graph, in DrawInputs input)
     {
         RenderView view = input.View;
         TextureDescription target = new(
@@ -153,7 +150,7 @@ public sealed class Renderer
     /// <remarks>
     /// While the shader of the light is not built, the lit picture is black and has no layers.
     /// </remarks>
-    public Picture? Render(in RenderFrame frame, RenderGraph graph, in LightInputs input)
+    public Picture? RenderLight(in RenderFrame frame, RenderGraph graph, in LightInputs input)
     {
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
@@ -197,9 +194,7 @@ public sealed class Renderer
         };
     }
 
-    /// <summary>
-    /// The constants of the view that each pass of the shading reads; a pass sets its own fields over them.
-    /// </summary>
+    // The constants of the view that each pass of the shading reads; a pass sets its own fields over them.
     private static ShadingConstants GetConstants(
         in RenderFrame frame,
         in RenderView view,

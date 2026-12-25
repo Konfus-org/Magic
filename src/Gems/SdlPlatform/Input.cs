@@ -29,16 +29,12 @@ namespace Magic.SdlPlatform;
 /// </remarks>
 public sealed class Input : Disposable, IInput
 {
-    /// <summary>
-    /// How far a control moves before it counts as pressed, as a part of its full travel: a stick or trigger part of
-    /// the way, a key or button all of it.
-    /// </summary>
+    // How far a control moves before it counts as pressed, as a part of its full travel: a stick or trigger part of
+    // the way, a key or button all of it.
     private const float PressThreshold = 0.5f;
 
-    /// <summary>
-    /// Each stick and trigger: the control it sets, SDL's axis it is read from, and the sign the value takes. SDL's
-    /// stick y grows downward; Magic's is up positive.
-    /// </summary>
+    // Each stick and trigger: the control it sets, SDL's axis it is read from, and the sign the value takes. SDL's
+    // stick y grows downward; Magic's is up positive.
     private static readonly (Control Control, SDL_GamepadAxis Axis, float Sign)[] _axes =
     [
         (Control.GamepadLeftX, SDL_GAMEPAD_AXIS_LEFTX, 1),
@@ -51,27 +47,35 @@ public sealed class Input : Disposable, IInput
 
     private readonly SdlWindow _sdl;
 
-    private readonly SdlPlatformSettings _settings;
+    private readonly SdlPlatformSettings _windowSettings;
+
+    private readonly InputSettings _settings;
 
     private readonly App _app;
 
     private readonly World _world;
 
-    /// <summary>
-    /// The devices as of this frame, and their controls by <see cref="ControlExtensions"/>' Index, at the same indexes.
-    /// </summary>
+    // The devices as of this frame, and their controls by ControlExtensions' Index, at the same indexes.
     private readonly List<InputDevice> _devices = [];
 
     private readonly List<ControlState[]> _controls = [];
 
-    /// <summary>
-    /// The open gamepads, by SDL's id.
-    /// </summary>
+    // The open gamepads, by SDL's id.
     private readonly Dictionary<uint, nint> _gamepads = [];
 
-    internal unsafe Input(SdlWindow sdl, SdlPlatformSettings settings, App app, World world)
+    // Whether the world is paused because the window lost the focus.
+    private bool _isPausedByFocus;
+
+    internal unsafe Input(
+        SdlWindow sdl,
+        SdlPlatformSettings windowSettings,
+        InputSettings settings,
+        App app,
+        World world
+    )
     {
         _sdl = sdl;
+        _windowSettings = windowSettings;
         _settings = settings;
         _app = app;
         _world = world;
@@ -157,8 +161,8 @@ public sealed class Input : Disposable, IInput
     internal unsafe void Update(in Frame frame)
     {
         // What happened last frame is over: pressed and released clear, and a mouse's wheel goes back to 0. Its motion
-        // eases: it keeps what the frame's share of new motion leaves of last frame's, all of it gone with no smoothing.
-        // The share grows with the frame's length, so the ease is the same at any frame rate.
+        // eases: it keeps what the frame's share of new motion leaves of last frame's, all of it gone with no
+        // smoothing. The share grows with the frame's length, so the ease is the same at any frame rate.
         float smoothingSec = _settings.MouseSmoothing;
         float motionShare = smoothingSec > 0 ? 1 - MathF.Exp(-(float)frame.AppDeltaSec / smoothingSec) : 1;
         for (int i = 0; i < _devices.Count; i++)
@@ -205,12 +209,8 @@ public sealed class Input : Disposable, IInput
         }
     }
 
-    /// <summary>
-    /// Gives a control a new value, and with it whether it went down or came up.
-    /// </summary>
-    /// <remarks>
-    /// Pressed and released only turn on within a frame, so a tap between two frames shows as both.
-    /// </remarks>
+    // Gives a control a new value, and with it whether it went down or came up.
+    // Pressed and released only turn on within a frame, so a tap between two frames shows as both.
     private static void SetState(ControlState[] states, Control control, float value)
     {
         ref ControlState state = ref states[control.Index];
@@ -223,10 +223,8 @@ public sealed class Input : Disposable, IInput
         );
     }
 
-    /// <summary>
-    /// Whether <paramref name="control"/> reads as up and at zero now: all input is blocked, or it is a key that a text
-    /// field has.
-    /// </summary>
+    // Whether control reads as up and at zero now: all input is blocked, or it is a key that a text
+    // field has.
     private bool IsHidden(Control control) =>
         IsBlocked || (IsKeyboardTaken && control.DeviceKind == DeviceKind.Keyboard);
 
@@ -256,9 +254,17 @@ public sealed class Input : Disposable, IInput
                 case SDL_EVENT_WINDOW_FOCUS_LOST:
                     _sdl.IsFocused = (SDL_EventType)sdlEvent.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
 
-                    // PROTO: coming back resumes a world the game had paused itself, until a game's menu owns the pause.
-                    if (_settings.IsPausedWhenUnfocused)
-                        _world.IsPaused = !_sdl.IsFocused;
+                    // The window ends only the pause that it made, so a world that the game paused stays paused.
+                    if (!_sdl.IsFocused && _windowSettings.IsPausedWhenUnfocused && !_world.IsPaused)
+                    {
+                        _world.IsPaused = true;
+                        _isPausedByFocus = true;
+                    }
+                    else if (_sdl.IsFocused && _isPausedByFocus)
+                    {
+                        _world.IsPaused = false;
+                        _isPausedByFocus = false;
+                    }
 
                     break;
                 case SDL_EVENT_KEYBOARD_ADDED:
@@ -372,12 +378,8 @@ public sealed class Input : Disposable, IInput
         return -1;
     }
 
-    /// <summary>
-    /// Gets the controls of a keyboard or mouse, and adds it as <paramref name="name"/> the first time it is heard of.
-    /// </summary>
-    /// <remarks>
-    /// Input can arrive before its device does, unnamed, and some input comes from no device (id 0).
-    /// </remarks>
+    // Gets the controls of a keyboard or mouse, and adds it as name the first time it is heard of.
+    // Input can arrive before its device does, unnamed, and some input comes from no device (id 0).
     private ControlState[] GetOrAddDevice(DeviceKind kind, uint id, string name)
     {
         int index = FindIndex(kind, id);
@@ -385,12 +387,8 @@ public sealed class Input : Disposable, IInput
         return index >= 0 ? _controls[index] : AddDevice(kind, id, name);
     }
 
-    /// <summary>
-    /// Adds a device and its controls, in its kind's block of 256, at the index of each control.
-    /// </summary>
-    /// <remarks>
-    /// A device that gives no name is shown by its kind.
-    /// </remarks>
+    // Adds a device and its controls, in its kind's block of 256, at the index of each control.
+    // A device that gives no name is shown by its kind.
     private ControlState[] AddDevice(DeviceKind kind, uint id, string name)
     {
         _devices.Add(new InputDevice(kind, id, string.IsNullOrEmpty(name) ? kind.ToString() : name));

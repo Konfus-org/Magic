@@ -28,9 +28,7 @@ public sealed class Importer : IAssetImporter<LookupTable>
         CancellationToken cancel
     ) => Task.FromResult(Import(file.Bytes.Span, file.Path));
 
-    /// <summary>
-    /// The table in <paramref name="file"/>, after the KTX2 header.
-    /// </summary>
+    // The table in file, after the KTX2 header.
     private static Result<LookupTable> Import(ReadOnlySpan<byte> file, string path)
     {
         Result<Ktx2Header> read = Ktx2Header.Read(file, path);

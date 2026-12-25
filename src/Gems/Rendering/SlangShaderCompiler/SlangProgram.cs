@@ -10,15 +10,13 @@ namespace Magic.SlangShaderCompiler;
 /// </summary>
 internal static class SlangProgram
 {
-    /// <summary>
-    /// The most objects that one compile makes and releases: the entry point, the program, the specialised program,
-    /// the linked program and the code.
-    /// </summary>
+    // The most objects that one compile makes and releases: the entry point, the program, the specialised program,
+    // the linked program and the code.
     private const int MaxOwned = 5;
 
     /// <summary>
-    /// Compiles one entry to SPIR-V in the worker's session at <paramref name="optimization"/>, and releases all but the
-    /// session and its modules after.
+    /// Compiles one entry to SPIR-V in the worker's session at <paramref name="optimization"/>, and releases all but
+    /// the session and its modules after.
     /// </summary>
     /// <remarks>
     /// It loads the modules into the session in dependency order, then finds, specialises and links the entry. It is
@@ -164,9 +162,7 @@ internal static class SlangProgram
         }
     }
 
-    /// <summary>
-    /// Whether the module at <paramref name="path"/> declares one of <paramref name="typeArguments"/>.
-    /// </summary>
+    // Whether the module at path declares one of typeArguments.
     private static bool IsTypeArgumentOf(List<(string Path, string Type)> typeArguments, string path)
     {
         foreach ((string argumentPath, _) in typeArguments)

@@ -52,10 +52,8 @@ public sealed class Exporter : IAssetExporter<Prefab>
         return Result.Success<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(file.ToString()));
     }
 
-    /// <summary>
-    /// The entity of a file that <paramref name="part"/> is read from: its name, the prefab that it places, its tags,
-    /// its components and the entities under it.
-    /// </summary>
+    // The entity of a file that part is read from: its name, the prefab that it places, its tags,
+    // its components and the entities under it.
     private async Task<Result<JsonObject>> WritePartAsync(
         PrefabPart part,
         bool includesDefaults,

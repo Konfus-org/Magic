@@ -8,10 +8,10 @@
 // bin/Data/bc4.glsl for the block of one channel, whose own source is Rich Geldreich's and Fabian Giesen's work that
 // they name. BC3 is a BC4 block of the alpha and a BC1 block of the colour, and BC5 is two BC4 blocks.
 //
-// Changes from the source: a thread encodes a whole block (the source's BC4 gives 4 threads to a block, which merge their
-// minima, maxima and masks in shared memory); the BC1 dither and the STB_DXT rounding bias are left out; the number of
-// refinements of a colour block is 2; the tables are in BcTables.slang; the blocks go to a buffer at the byte offset
-// that the pass header gives, not to an image; and the source texels come from a storage image of the atlas.
+// Changes from the source: a thread encodes a whole block (the source's BC4 gives 4 threads to a block, which merge
+// their minima, maxima and masks in shared memory); the BC1 dither and the STB_DXT rounding bias are left out; the
+// number of refinements of a colour block is 2; the tables are in BcTables.slang; the blocks go to a buffer at the byte
+// offset that the pass header gives, not to an image; and the source texels come from a storage image of the atlas.
 module "Impostors/Compress";
 import Magic.Core.Heap;
 import Magic.Core.Pass;

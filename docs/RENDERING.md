@@ -25,7 +25,7 @@ Each arrow is a reference. A second renderer brings its own records, and the gem
 
 ## Steps
 
-A render step is a method that takes records and gives a record. Start at `IRender` and `RenderGraph`.
+A render step is a method that takes records and gives a record. Start at `Renders` and `RenderGraph`.
 
 - A step runs after the steps that make its inputs. A step that takes the views, or the output of such a step, runs
   one time for each view.
@@ -136,7 +136,8 @@ Each gem registers the debug views of its own data with Core's `DebugViews`, eac
 `query DebugViews.All` lists them. `set DebugViews.Shown <key>` shows one in place of the picture, and `Final` shows
 the finished frame.
 
-- Each view has a summary, which `query DebugViews.All` gives. The debug UI names the view while it shows.
+- Each view has a summary, which `query DebugViews.All` gives. The gem of the debug lines names the view while it
+  shows ([DebugTools](DEBUGGING.md#debugtools)).
 - A step does work for its own views only while one shows.
 - A Data view shows as it is. A Light view goes through the temporal gem and the post effects as the picture does.
 
@@ -159,7 +160,7 @@ no gem holds a texture, a buffer or a sampler from frame to frame.
   - A texture of this frame keeps nothing from the frame before. Its first use in each frame writes all of it.
   - A previous texture is what the frame before wrote under the same name, or none.
   - A kept resource stays, and tells when it is stale. The step fills it in each frame that gives it as stale.
-- **A flush** makes each previous texture none and each kept resource stale: the console command `flush`, a
+- **A flush** makes each previous texture none and each kept resource stale: the CLI command `flush`, a
   replaced world, and a frame that left out the pass that writes the resource or a pass that makes what its writer
   reads.
 - **Ask for an asset in each frame that draws with it.** A model, a texture or a material that no frame asked for in

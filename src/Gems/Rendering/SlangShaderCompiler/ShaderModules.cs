@@ -11,16 +11,14 @@ namespace Magic.SlangShaderCompiler;
 /// Reads the modules that a compile is made from: <see cref="Shader"/> assets and all that they import.
 /// </summary>
 /// <remarks>
-/// <c>import R.A.B;</c> names the shader that <see cref="Shader.FindModule"/> finds for <c>R/A/B</c>. Any thread.
+/// <c>import R.A.B;</c> names the shader that <see cref="Shader.FindModule"/> finds for <c>R/A/B</c>. A shader is
+/// recorded as made from each shader that it imports, so a change to a module tells of a change to each shader that
+/// imports it, however far up. Any thread.
 /// </remarks>
 internal sealed partial class ShaderModules(Assets assets)
 {
-    /// <summary>
-    /// The asset paths that each shader imports, kept while the asset lives (a cache).
-    /// </summary>
-    /// <remarks>
-    /// Many entries import the same modules, so the text of a module is searched one time, not one time for each entry.
-    /// </remarks>
+    // The asset paths that each shader imports, kept while the asset lives (a cache).
+    // Many entries import the same modules, so the text of a module is searched one time, not one time for each entry.
     private readonly ConditionalWeakTable<Shader, string[]> _imports = [];
 
     /// <summary>
@@ -39,8 +37,11 @@ internal sealed partial class ShaderModules(Assets assets)
         List<(string Path, string ImportedBy)> level = [.. roots.Distinct().Select(root => (root, string.Empty))];
         while (level.Count > 0)
         {
-            Result<Shader>[] shaders = await Task.WhenAll(level.Select(module => LoadShaderAsync(module.Path, cancel)))
+            Result<Shader>[] shaders = await Task.WhenAll(
+                    level.Select(module => LoadShaderAsync(module.Path, module.ImportedBy, cancel))
+                )
                 .ConfigureAwait(false);
+            List<(string Path, string ImportedBy)> next = [];
             for (int i = 0; i < level.Count; i++)
             {
                 (string path, string importedBy) = level[i];
@@ -52,15 +53,14 @@ internal sealed partial class ShaderModules(Assets assets)
                     );
                 }
 
-                read[path] = (shader.Value.Text, _imports.GetValue(shader.Value, FindImports));
-            }
-
-            List<(string Path, string ImportedBy)> next = [];
-            foreach ((string path, _) in level)
-            {
-                foreach (string import in read[path].Imports)
+                // The first read of a shader since it loaded records what it is made from: each import is asked for
+                // it, also one that is read already.
+                bool isRecorded = _imports.TryGetValue(shader.Value, out string[]? imports);
+                imports ??= _imports.GetValue(shader.Value, FindImports);
+                read[path] = (shader.Value.Text, imports);
+                foreach (string import in imports)
                 {
-                    if (!read.ContainsKey(import) && !next.Exists(module => module.Path == import))
+                    if (!isRecorded || (!read.ContainsKey(import) && !next.Exists(module => module.Path == import)))
                         next.Add((import, path));
                 }
             }
@@ -96,10 +96,8 @@ internal sealed partial class ShaderModules(Assets assets)
     [GeneratedRegex(@"^\s*(?:__exported\s+)?import\s+([A-Za-z_][\w.]*)\s*;", RegexOptions.Multiline)]
     private static partial Regex ImportLine();
 
-    /// <summary>
-    /// Finds the asset path of each module that the text of <paramref name="shader"/> imports, in the order of the
-    /// text.
-    /// </summary>
+    // Finds the asset path of each module that the text of shader imports, in the order of the
+    // text.
     private string[] FindImports(Shader shader)
     {
         MatchCollection lines = ImportLine().Matches(shader.Text);
@@ -112,16 +110,16 @@ internal sealed partial class ShaderModules(Assets assets)
         return imports;
     }
 
-    /// <summary>
-    /// Loads the <see cref="Shader"/> asset at <paramref name="path"/>, or why not.
-    /// </summary>
-    private async Task<Result<Shader>> LoadShaderAsync(string path, CancellationToken cancel)
+    // Loads the Shader asset at path, or why not. The shader at
+    // importedBy, when there is one, is recorded as made from it.
+    private async Task<Result<Shader>> LoadShaderAsync(string path, string importedBy, CancellationToken cancel)
     {
         AssetHandle<Shader> handle = assets.Find<Shader>(path);
         if (handle == AssetHandle<Shader>.None)
             return Result.Failure($"there is no {path}.");
 
-        Result<Shader> loaded = await assets.LoadAsync(handle, null, cancel).ConfigureAwait(false);
+        ulong dependent = importedBy.Length == 0 ? 0 : assets.Find<Shader>(importedBy).Id;
+        Result<Shader> loaded = await assets.LoadAsync(handle, dependent, null, cancel).ConfigureAwait(false);
 
         return loaded.Ok ? loaded : Result.Failure($"{path} could not be read: {loaded.Error}");
     }

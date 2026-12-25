@@ -139,7 +139,7 @@ public void ReduceReceivers(uint3 group : SV_GroupID, uint3 local : SV_GroupThre
 // Whether a caster whose light-space rectangle runs from uv_min to uv_max can shadow a visible surface in the mask of
 // light_view: the rectangle, grown by a texel for the filter of the lookup and the bias, tested at the level where it
 // spans at most two texels, as a hierarchical occlusion test.
-public bool covers_receivers(ArrayRef<uint> masks, uint light_view, float2 uv_min, float2 uv_max)
+public bool has_receivers(ArrayRef<uint> masks, uint light_view, float2 uv_min, float2 uv_max)
 {
     int2 low = clamp(int2(floor(saturate(uv_min) * float(MASK_SIZE))) - 1, 0, int(MASK_SIZE) - 1);
     int2 high = clamp(int2(floor(saturate(uv_max) * float(MASK_SIZE))) + 1, 0, int(MASK_SIZE) - 1);

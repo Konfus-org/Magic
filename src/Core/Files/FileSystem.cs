@@ -58,14 +58,6 @@ internal sealed class FileSystem : IFileSystem
 
     public Result<string[]> ReadLines(string path) => Run(() => File.ReadAllLines(path));
 
-    public Task<Result<string[]>> ReadLinesAsync(string path, CancellationToken cancel) =>
-        RunAsync(() => File.ReadAllLinesAsync(path, cancel));
-
-    public Result<string> ReadText(string path) => Run(() => File.ReadAllText(path));
-
-    public Task<Result<string>> ReadTextAsync(string path, CancellationToken cancel) =>
-        RunAsync(() => File.ReadAllTextAsync(path, cancel));
-
     public Result<byte[]> ReadBytes(string path) => ReadBytes(path, Array.MaxLength);
 
     public Result<byte[]> ReadBytes(string path, int count) =>

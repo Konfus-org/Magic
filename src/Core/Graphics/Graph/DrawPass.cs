@@ -146,10 +146,8 @@ public readonly ref struct DrawPass
         _graph.Record(null, endPass: true);
     }
 
-    /// <summary>
-    /// Clips the draws after it to <paramref name="scissor"/>. False for a scissor with no pixels: its draw is left
-    /// out, as a negative size would wrap round to a huge one.
-    /// </summary>
+    // Clips the draws after it to scissor. False for a scissor with no pixels: its draw is left
+    // out, as a negative size would wrap round to a huge one.
     private bool SetScissor(Rectangle scissor)
     {
         if (scissor.Width <= 0 || scissor.Height <= 0)

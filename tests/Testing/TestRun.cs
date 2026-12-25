@@ -1,0 +1,240 @@
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+using Magic.Ecs;
+using Magic.Events;
+using Magic.Files;
+using Magic.Media;
+using Magic.Media.Pipeline;
+using Magic.Projects;
+using Magic.Threading;
+using Magic.Utils;
+using Magic.Worlds;
+
+namespace Magic.Testing;
+
+/// <summary>
+/// One run of Magic for a test: Core's parts and the parts of the gems that the test gives, made as a run makes
+/// them, over a file system in memory and with no GPU.
+/// </summary>
+/// <remarks>
+/// A test of a gem cannot make Core's objects, as only Core can. Each object here is the real one. The thread that
+/// makes the run is each engine thread, so a test that uses the world stays on that thread: it does not await, and
+/// it waits for a task with <see cref="Wait{T}"/>. Dispose the run at the end of the test.
+/// </remarks>
+public sealed class TestRun : Disposable
+{
+    /// <summary>
+    /// The folder of the project of the run, which holds its assets.
+    /// </summary>
+    public const string ProjectFolder = "Tests";
+
+    // More frames than work on another thread needs to end on any machine, and few enough that a fault shows soon.
+    private const int FrameLimit = 10_000;
+
+    private readonly App _app;
+
+    private readonly Gems _gems;
+
+    private uint _frameIndex;
+
+    /// <summary>
+    /// Starts a run with the gems that <paramref name="gems"/> register, in that order.
+    /// </summary>
+    public TestRun(params ReadOnlySpan<Action<GemDescription>> gems)
+        : this([], gems) { }
+
+    /// <summary>
+    /// Starts a run whose project holds <paramref name="assets"/>, with the gems that <paramref name="gems"/>
+    /// register, in that order.
+    /// </summary>
+    /// <remarks>
+    /// The files are there before the run indexes its project, as the files of a project are on the disk before a run
+    /// starts. So they are no change, as a file of <see cref="WriteAsset{T}(string, ulong, string)"/> is.
+    /// </remarks>
+    public TestRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemDescription>> gems)
+    {
+        Files.CreateDirectory(ProjectFolder);
+        foreach (TestAsset asset in assets)
+        {
+            Write(asset.Name, asset.Id, asset.Type, string.Empty);
+        }
+
+        _app = new App
+        {
+            Project = new Project
+            {
+                Name = ProjectFolder,
+                Gems = [],
+                Path = IFileSystem.Combine(ProjectFolder, "Tests.magic"),
+            },
+        };
+        Track(_app);
+
+        // A new project ends the run that was. The next run starts here, as the host starts it.
+        _app.Start();
+        Services.Add(_app);
+        Services.Add(new Settings(_app, Files));
+        Services.Add<IFileSystem>(Files);
+        List<RegisteredGem> registered = [];
+        foreach (Action<GemDescription> register in gems)
+        {
+            string name = $"Gem{registered.Count + 1}";
+            registered.Add(
+                new RegisteredGem(
+                    name,
+                    "Tests",
+                    string.Empty,
+                    new Version(1, 0, 0),
+                    GemDescription.Describe(name, register),
+                    [],
+                    null
+                )
+            );
+        }
+
+        _gems = new Gems(registered, Services);
+        Track(_gems);
+    }
+
+    /// <summary>
+    /// The disk of the run.
+    /// </summary>
+    public MemoryFileSystem Files { get; } = new();
+
+    /// <summary>
+    /// The services of the run: Core's parts and the parts of the gems.
+    /// </summary>
+    public Services Services { get; } = new();
+
+    /// <summary>
+    /// The part or the service of the type <typeparamref name="T"/>.
+    /// </summary>
+    public T Get<T>()
+        where T : class => Services.Get<T>();
+
+    /// <summary>
+    /// The next frame, <paramref name="deltaSec"/> after the one before it, with the events that were published
+    /// since then.
+    /// </summary>
+    public Frame NextFrame(double deltaSec = 0)
+    {
+        uint index = _frameIndex++;
+
+        return new Frame
+        {
+            Index = index,
+            AppSec = index * deltaSec,
+            AppDeltaSec = deltaSec,
+            SimSec = index * deltaSec,
+            SimDeltaSec = deltaSec,
+            Events = Get<EventCoordinator>().Take(),
+        };
+    }
+
+    /// <summary>
+    /// Runs the update hooks of the gems.
+    /// </summary>
+    public void Update(in Frame frame) => _gems.Update(frame);
+
+    /// <summary>
+    /// Runs frames of the update hooks, and what is posted to the engine threads between them, until
+    /// <paramref name="done"/> holds.
+    /// </summary>
+    /// <remarks>
+    /// Work that another thread ends, such as a load, has no frame in which it must arrive. A test waits for its
+    /// result with this method, and not for a count of frames.
+    /// </remarks>
+    public void UpdateUntil(Func<bool> done)
+    {
+        ArgumentNullException.ThrowIfNull(done);
+        SpinWait spin = default;
+        for (int frame = 0; !done(); frame++)
+        {
+            if (frame == FrameLimit)
+                throw new TimeoutException($"What the test waits for did not come in {FrameLimit} frames.");
+
+            Pump();
+
+            // As the host does when a frame starts, so that a load of the world goes on.
+            Get<World>().Pump();
+            Update(NextFrame());
+            spin.SpinOnce();
+        }
+    }
+
+    /// <summary>
+    /// Each entity of the world.
+    /// </summary>
+    public ImmutableArray<Entity> GetEntities()
+    {
+        ImmutableArray<Entity>.Builder entities = ImmutableArray.CreateBuilder<Entity>();
+        foreach (EcsChunk chunk in Get<World>().Query())
+        {
+            entities.AddRange(chunk.Entities);
+        }
+
+        return entities.ToImmutable();
+    }
+
+    /// <summary>
+    /// Runs the hooks of the fixed step of the gems.
+    /// </summary>
+    public void FixedUpdate(in Frame frame) => _gems.FixedUpdate(frame);
+
+    /// <summary>
+    /// Runs the late update hooks of the gems.
+    /// </summary>
+    public void LateUpdate(in Frame frame) => _gems.LateUpdate(frame);
+
+    /// <summary>
+    /// Writes an asset file with its sidecar into the project of the run, and tells the assets that it changed.
+    /// </summary>
+    public AssetHandle<T> WriteAsset<T>(string name, ulong id, string text)
+        where T : IAsset<T>
+    {
+        Get<Assets>().Reload([Write(name, id, typeof(T).Name, text)]);
+
+        return new AssetHandle<T>(id);
+    }
+
+    /// <summary>
+    /// Runs what is posted to the engine threads until <paramref name="task"/> ends, as the main loop does between
+    /// the frames, and gives its result.
+    /// </summary>
+    [SuppressMessage(
+        "Usage",
+        "VSTHRD002:Avoid problematic synchronous waits",
+        Justification = "The task has ended when its result is read, so the call waits for nothing."
+    )]
+    public T Wait<T>(Task<T> task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        SpinWait spin = default;
+        while (!task.IsCompleted)
+        {
+            Pump();
+            spin.SpinOnce();
+        }
+
+        return task.GetAwaiter().GetResult();
+    }
+
+    private void Pump()
+    {
+        Threads threads = Get<Threads>();
+        foreach (EngineThread thread in Enum.GetValues<EngineThread>())
+        {
+            threads.Pump(thread);
+        }
+    }
+
+    // Writes an asset file with its sidecar into the project of the run, and gives the path of the file.
+    private string Write(string name, ulong id, string type, string text)
+    {
+        string file = IFileSystem.Combine(ProjectFolder, name);
+        Files.Write(file, text);
+        Files.Write(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{type}}" }""");
+
+        return file;
+    }
+}

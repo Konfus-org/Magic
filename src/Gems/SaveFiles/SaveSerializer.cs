@@ -16,10 +16,8 @@ namespace Magic.SaveFiles;
 /// </remarks>
 public sealed class SaveSerializer : ISaveSerializer
 {
-    /// <summary>
-    /// The version that this class writes and reads. Change it when the JSON changes in a way that an older file does
-    /// not fit.
-    /// </summary>
+    // The version that this class writes and reads. Change it when the JSON changes in a way that an older file does
+    // not fit.
     private const int Version = 1;
 
     private static readonly byte[] _magic = "MSAV"u8.ToArray();

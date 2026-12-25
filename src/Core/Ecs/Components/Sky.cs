@@ -19,6 +19,4 @@ public record struct Sky : IComponent
     public float Brightness = 1;
 
     public Sky() { }
-
-    public readonly void AddHandles(ISet<ulong> ids) => Material.AddTo(ids);
 }

@@ -1,11 +1,9 @@
-using Magic.Projects;
-
 namespace Magic.ShadowMaps;
 
 /// <summary>
 /// The sizes of the shadow maps of the point, spot and rect lights of the maps.
 /// </summary>
-public sealed class ShadowMapsSettings : ISettings
+public sealed class ShadowMapsSettings
 {
     /// <summary>
     /// Texels along an edge of each spot light's map. Bevy's spot lights take the size of
