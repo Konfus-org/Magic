@@ -9,11 +9,11 @@ namespace Magic.Tests.Media.Pipeline;
 public sealed class AssetDirectoryTests
 {
     [Theory]
-    [InlineData("C:/Project/Notes/First.note")]
-    [InlineData("C:\\Project\\Notes\\First.note")]
+    [InlineData("Work/Project/Notes/First.note")]
+    [InlineData("Work\\Project\\Notes\\First.note")]
     public void GetPathGivesThePathUnderTheRootWithSlashes(string file)
     {
-        AssetDirectory directory = new("C:/Project", "Tests");
+        AssetDirectory directory = new("Work/Project", "Tests");
 
         string path = directory.GetPath(file);
 
@@ -23,27 +23,27 @@ public sealed class AssetDirectoryTests
     [Fact]
     public void FindFileGivesTheFileOfAPathUnderTheRoot()
     {
-        AssetDirectory directory = new("C:/Project", "Tests");
+        AssetDirectory directory = new("Work/Project", "Tests");
 
         string? file = directory.FindFile("Tests/Notes/First.note");
 
-        Assert.Equal("C:/Project/Notes/First.note", file);
+        Assert.Equal("Work/Project/Notes/First.note", file);
     }
 
     [Fact]
     public void FindFileGivesTheFolderForTheRoot()
     {
-        AssetDirectory directory = new("C:/Project", "Tests");
+        AssetDirectory directory = new("Work/Project", "Tests");
 
         string? file = directory.FindFile("Tests");
 
-        Assert.Equal("C:/Project", file);
+        Assert.Equal("Work/Project", file);
     }
 
     [Fact]
     public void FindFileGivesNullForAPathUnderAnotherRoot()
     {
-        AssetDirectory directory = new("C:/Project", "Tests");
+        AssetDirectory directory = new("Work/Project", "Tests");
 
         string? file = directory.FindFile("TestsOfAnother/First.note");
 
@@ -51,14 +51,14 @@ public sealed class AssetDirectoryTests
     }
 
     [Theory]
-    [InlineData("C:/Project/First.note", true)]
-    [InlineData("C:\\Project\\Notes\\First.note", true)]
-    [InlineData("c:/project/First.note", true)]
-    [InlineData("C:/ProjectOfAnother/First.note", false)]
-    [InlineData("C:/Project", false)]
+    [InlineData("Work/Project/First.note", true)]
+    [InlineData("Work\\Project\\Notes\\First.note", true)]
+    [InlineData("work/project/First.note", true)]
+    [InlineData("Work/ProjectOfAnother/First.note", false)]
+    [InlineData("Work/Project", false)]
     public void HoldsIsTrueOnlyForAFileUnderTheFolder(string file, bool expected)
     {
-        AssetDirectory directory = new("C:/Project", "Tests");
+        AssetDirectory directory = new("Work/Project", "Tests");
 
         bool holds = directory.Holds(file);
 
