@@ -47,7 +47,7 @@ public sealed class GpuMaterialsTests
         GpuMaterials materials = Create(run, new FakeGraphicsApi { ShaderState = GpuState.Loading });
         materials.TryGet(Instance(PaintId), out _);
 
-        materials.Update(TestGpu.At(0), keepSinceSec: 0);
+        materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.NotEqual(0, materials.PendingCount);
     }
@@ -105,7 +105,7 @@ public sealed class GpuMaterialsTests
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
         Settle(run, materials, Instance(PaintId));
 
-        materials.Update(TestGpu.At(20), keepSinceSec: 10);
+        materials.Update(TestGpu.CreateFrame(20), keepSinceSec: 10);
 
         Assert.False(materials.TryGet(Instance(PaintId), out _));
     }
@@ -116,10 +116,10 @@ public sealed class GpuMaterialsTests
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
         Settle(run, materials, Instance(PaintId));
-        materials.Update(TestGpu.At(15), keepSinceSec: 0);
+        materials.Update(TestGpu.CreateFrame(15), keepSinceSec: 0);
         materials.TryGet(Instance(PaintId), out _);
 
-        materials.Update(TestGpu.At(20), keepSinceSec: 10);
+        materials.Update(TestGpu.CreateFrame(20), keepSinceSec: 10);
 
         Assert.True(materials.TryGet(Instance(PaintId), out _));
     }
@@ -165,7 +165,7 @@ public sealed class GpuMaterialsTests
         GpuMaterial material = default;
         run.UpdateUntil(() =>
         {
-            materials.Update(TestGpu.At(0), keepSinceSec: 0);
+            materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
             return materials.TryGet(instance, out material);
         });

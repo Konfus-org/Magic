@@ -30,5 +30,5 @@ public readonly record struct GpuRenderTargets
     /// <summary>
     /// The colour target at <paramref name="index"/>, below <see cref="ColorCount"/>.
     /// </summary>
-    public GpuTarget ColorAt(int index) => Color is { } only ? only : Colors[index];
+    public GpuTarget GetColorTarget(int index) => Color is { } only ? only : Colors[index];
 }

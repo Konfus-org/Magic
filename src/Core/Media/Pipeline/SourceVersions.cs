@@ -63,7 +63,7 @@ internal sealed class SourceVersions : Disposable
     public Lookup Find(string file, JsonElement settings, int importerVersion)
     {
         ulong key = GetKey(settings, importerVersion);
-        Result<(long Length, long Ticks)> stamp = _files.GetStamp(file);
+        Result<(long Length, long Ticks)> stamp = _files.ReadStamp(file);
         if (!stamp.Ok)
             return new Lookup(file, -1, 0, key, null);
 

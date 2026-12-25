@@ -92,7 +92,7 @@ public interface IDebugUI
     /// <summary>
     /// True when clicked.
     /// </summary>
-    bool Button(string label);
+    bool DrawButton(string label);
 
     /// <summary>
     /// Draws a one-line text field that edits <paramref name="text"/>. True when Enter was pressed in it.
@@ -102,7 +102,7 @@ public interface IDebugUI
     /// after Enter. <paramref name="hint"/> shows grey in the empty field, to say what a field with a hidden label
     /// takes.
     /// </remarks>
-    bool Input(string label, ref string text, string? hint = null, bool focus = false);
+    bool DrawInput(string label, ref string text, string? hint = null, bool focus = false);
 
     /// <summary>
     /// Draws a text field of <paramref name="lines"/> lines that edits <paramref name="text"/>, where Enter starts a
@@ -114,22 +114,22 @@ public interface IDebugUI
     /// field fills the height that is left in its window, less one row for a button under it, and grows as the user
     /// sizes a scrollable window.
     /// </remarks>
-    bool TextArea(string label, ref string text, int lines, bool focus = false);
+    bool DrawTextArea(string label, ref string text, int lines, bool focus = false);
 
     /// <summary>
     /// True when changed.
     /// </summary>
-    bool Checkbox(string label, ref bool value);
+    bool DrawCheckbox(string label, ref bool value);
 
     /// <summary>
     /// Draws a number to drag left and right, or to type after a double-click. True when changed.
     /// </summary>
-    bool Number(string label, ref float value);
+    bool DrawNumber(string label, ref float value);
 
     /// <summary>
     /// One of <paramref name="options"/>, by index. True when changed.
     /// </summary>
-    bool Choice(string label, ref int index, ReadOnlySpan<string> options);
+    bool DrawChoice(string label, ref int index, ReadOnlySpan<string> options);
 
     /// <summary>
     /// Draws a header that folds away what is under it. True while open: draw what is under it only then.
@@ -138,7 +138,7 @@ public interface IDebugUI
     /// It starts open as <paramref name="isOpenAtStart"/> says, then toggles on a click. <paramref name="depth"/> nests
     /// it under the headers before it: it and what follows are indented one step for each, until the next header.
     /// </remarks>
-    bool Header(string label, bool isOpenAtStart = true, int depth = 0);
+    bool DrawHeader(string label, bool isOpenAtStart = true, int depth = 0);
 
     /// <summary>
     /// Opens a table headed by <paramref name="columns"/>. Draw rows with <see cref="Row"/>, then call

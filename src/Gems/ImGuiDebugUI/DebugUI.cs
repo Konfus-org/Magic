@@ -277,14 +277,14 @@ internal sealed class DebugUI : Disposable, IDebugUI
         ImGui_TextUnformatted(_text.Add(text));
     }
 
-    public unsafe bool Button(string label)
+    public unsafe bool DrawButton(string label)
     {
         ThrowIfOutsideFrame();
 
         return ImGui_Button(_text.Add(label));
     }
 
-    public unsafe bool Input(string label, ref string text, string? hint = null, bool focus = false)
+    public unsafe bool DrawInput(string label, ref string text, string? hint = null, bool focus = false)
     {
         ThrowIfOutsideFrame();
         if (focus && ImGui_IsWindowAppearing())
@@ -318,7 +318,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         return isEntered;
     }
 
-    public unsafe bool TextArea(string label, ref string text, int lines, bool focus = false)
+    public unsafe bool DrawTextArea(string label, ref string text, int lines, bool focus = false)
     {
         ThrowIfOutsideFrame();
         if (focus && ImGui_IsWindowAppearing())
@@ -355,7 +355,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         return true;
     }
 
-    public unsafe bool Checkbox(string label, ref bool value)
+    public unsafe bool DrawCheckbox(string label, ref bool value)
     {
         ThrowIfOutsideFrame();
         fixed (bool* flag = &value)
@@ -364,7 +364,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         }
     }
 
-    public unsafe bool Number(string label, ref float value)
+    public unsafe bool DrawNumber(string label, ref float value)
     {
         ThrowIfOutsideFrame();
 
@@ -385,7 +385,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         }
     }
 
-    public unsafe bool Choice(string label, ref int index, ReadOnlySpan<string> options)
+    public unsafe bool DrawChoice(string label, ref int index, ReadOnlySpan<string> options)
     {
         ThrowIfOutsideFrame();
         byte* id = LabelField(label);
@@ -416,7 +416,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         return true;
     }
 
-    public unsafe bool Header(string label, bool isOpenAtStart = true, int depth = 0)
+    public unsafe bool DrawHeader(string label, bool isOpenAtStart = true, int depth = 0)
     {
         ThrowIfOutsideFrame();
 
@@ -564,13 +564,9 @@ internal sealed class DebugUI : Disposable, IDebugUI
     private static uint PackColor(Color color)
     {
         return (Byte(color.A) << 24)
-            | (Byte(Encode(color.B)) << 16)
-            | (Byte(Encode(color.G)) << 8)
-            | Byte(Encode(color.R));
-
-        // The sRGB curve and its constants: IEC 61966-2-1:1999, "Default RGB colour space - sRGB".
-        static float Encode(float linear) =>
-            linear <= 0.0031308f ? linear * 12.92f : (1.055f * MathF.Pow(linear, 1 / 2.4f)) - 0.055f;
+            | (Byte(Color.EncodeSrgb(color.B)) << 16)
+            | (Byte(Color.EncodeSrgb(color.G)) << 8)
+            | Byte(Color.EncodeSrgb(color.R));
 
         static uint Byte(float value) => (uint)MathF.Round(Math.Clamp(value, 0, 1) * 255);
     }

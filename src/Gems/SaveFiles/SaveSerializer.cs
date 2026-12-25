@@ -14,7 +14,7 @@ namespace Magic.SaveFiles;
 /// of its components, and holds only the components that differ from what the files of the domains make. A file whose
 /// header does not say the version that this class reads is refused with the reason.
 /// </remarks>
-public sealed class SaveSerializer : ISaveSerializer
+internal sealed class SaveSerializer : ISaveSerializer
 {
     // The version that this class writes and reads. Change it when the JSON changes in a way that an older file does
     // not fit.

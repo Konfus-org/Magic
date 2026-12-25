@@ -23,8 +23,9 @@ public readonly record struct ShaderEntry
     public ImmutableArray<ShaderTypeArgument> TypeArguments { get; init; } = [];
 
     /// <summary>
-    /// The entry <paramref name="name"/> of <paramref name="module"/>, a module name as <see cref="Shader.FindModule"/>
-    /// takes it, such as <c>Magic/Core/Output</c> or <c>DeferredRendering/Prepass</c>.
+    /// The entry <paramref name="name"/> of <paramref name="module"/>, a module name as
+    /// <see cref="ShaderModuleNames.FindModule"/> takes it, such as <c>Magic/Core/Output</c> or
+    /// <c>DeferredRendering/Prepass</c>.
     /// </summary>
     public static ShaderEntry Create(
         Assets assets,
@@ -34,7 +35,7 @@ public readonly record struct ShaderEntry
     ) =>
         new()
         {
-            Module = assets.Find<Shader>(Shader.FindModule(assets, module)),
+            Module = assets.Find<Shader>(ShaderModuleNames.FindModule(assets, module)),
             Name = name,
             Stage = stage,
         };

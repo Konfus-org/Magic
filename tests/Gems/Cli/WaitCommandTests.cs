@@ -13,11 +13,11 @@ public sealed class WaitCommandTests
     public void WaitLetsTheNumberOfFramesPassBeforeTheNextLineRuns()
     {
         using CliRun cli = new();
-        uint before = cli.Run.NextFrame().Index;
+        uint before = cli.Run.CreateNextFrame().Index;
 
         cli.Enter("wait 5");
 
-        Assert.True(cli.Run.NextFrame().Index - before > 5);
+        Assert.True(cli.Run.CreateNextFrame().Index - before > 5);
     }
 
     [Fact]

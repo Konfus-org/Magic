@@ -41,7 +41,7 @@ public sealed class GpuMeshesTests
         GpuMeshes meshes = Create(run, new FakeGraphicsApi { IsUploadFull = true });
         meshes.Get(new AssetHandle<Model>(CrateId));
 
-        meshes.Update(TestGpu.At(0), keepSinceSec: 0);
+        meshes.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal(1, meshes.PendingCount);
     }
@@ -101,7 +101,7 @@ public sealed class GpuMeshesTests
         GpuMeshes meshes = Create(run, new FakeGraphicsApi());
         Settle(run, meshes, new AssetHandle<Model>(CrateId));
 
-        meshes.Update(TestGpu.At(20), keepSinceSec: 10);
+        meshes.Update(TestGpu.CreateFrame(20), keepSinceSec: 10);
 
         Assert.True(meshes.MeshList.IsEmpty);
     }
@@ -143,7 +143,7 @@ public sealed class GpuMeshesTests
         GpuResource<GpuModel> asked = default;
         run.UpdateUntil(() =>
         {
-            meshes.Update(TestGpu.At(0), keepSinceSec: 0);
+            meshes.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
             asked = meshes.Get(model);
 
             return asked.State != GpuState.Loading;

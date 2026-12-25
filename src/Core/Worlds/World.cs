@@ -601,9 +601,44 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     // The key of a placed entity, the same in each run.
     private static string GetKey(Owner owner) => $"{owner.Domain.Id}/{owner.Prefab.Id}/{owner.Index}";
 
-    // One entity for each part of the prefab, as Prefab.Place orders and places them.
+    // Each part of the prefab put at the transform at, with its transform in the world: a part before the parts under
+    // it. It is the order in which the world spawns the parts, so a part's place in the list is the Owner.Index of the
+    // entity that it spawns as.
+    private static ImmutableArray<PlacedPart> PlaceParts(Prefab prefab, Transform at)
+    {
+        ImmutableArray<PlacedPart>.Builder placed = ImmutableArray.CreateBuilder<PlacedPart>();
+        AddPlaced(prefab.Parts, at, placed);
+
+        return placed.ToImmutable();
+    }
+
+    private static void AddPlaced(
+        ImmutableArray<PrefabPart> parts,
+        Transform parent,
+        ImmutableArray<PlacedPart>.Builder placed
+    )
+    {
+        foreach (PrefabPart part in parts)
+        {
+            // The part's transform under its parent's, or its parent's place when the part has none.
+            Transform at = parent;
+            foreach (IComponent component in part.Components)
+            {
+                if (component is Transform local)
+                {
+                    at = local.Under(parent);
+                    break;
+                }
+            }
+
+            placed.Add(new PlacedPart(part, at));
+            AddPlaced(part.Children, at, placed);
+        }
+    }
+
+    // One entity for each part of the prefab, as PlaceParts orders and places them.
     private static ImmutableArray<ImmutableArray<IComponent>> GetEntities(Prefab prefab, Transform at) =>
-        ImmutableArray.CreateRange(prefab.Place(at), ToComponents);
+        ImmutableArray.CreateRange(PlaceParts(prefab, at), ToComponents);
 
     // The components of the entity of a placed part: those of the part, with its transform where it is placed.
     private static ImmutableArray<IComponent> ToComponents(PlacedPart placed) =>
@@ -633,7 +668,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Dictionary<AssetHandle<Prefab>, int> counts = [];
         foreach (PlacedPrefab prefab in domain.Prefabs)
         {
-            foreach (PlacedPart part in prefab.Prefab.Place(prefab.At))
+            foreach (PlacedPart part in PlaceParts(prefab.Prefab, prefab.At))
             {
                 int index = counts.GetValueOrDefault(prefab.Handle);
                 counts[prefab.Handle] = index + 1;

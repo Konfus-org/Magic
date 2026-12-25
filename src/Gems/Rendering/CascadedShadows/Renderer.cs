@@ -257,7 +257,7 @@ internal sealed class Renderer
             Normal = gbuffer.Normal.Id,
             Layers = gbuffer.Layers.Id,
             Cascades = drawn.Constants.Id,
-            Sun = GpuDirectionalLight.From(sun),
+            Sun = GpuDirectionalLight.Create(sun),
             DirectionalVisibility = directionalVisibility,
             ScreenSpaceShadow = screenSpace.Id,
         };

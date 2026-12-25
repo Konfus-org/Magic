@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Utils;
 
@@ -11,9 +12,9 @@ namespace Magic.SlangShaderCompiler;
 /// Reads the modules that a compile is made from: <see cref="Shader"/> assets and all that they import.
 /// </summary>
 /// <remarks>
-/// <c>import R.A.B;</c> names the shader that <see cref="Shader.FindModule"/> finds for <c>R/A/B</c>. A shader is
-/// recorded as made from each shader that it imports, so a change to a module tells of a change to each shader that
-/// imports it, however far up. Any thread.
+/// <c>import R.A.B;</c> names the shader that <see cref="ShaderModuleNames.FindModule"/> finds for <c>R/A/B</c>. A
+/// shader is recorded as made from each shader that it imports, so a change to a module tells of a change to each
+/// shader that imports it, however far up. Any thread.
 /// </remarks>
 internal sealed partial class ShaderModules(Assets assets)
 {
@@ -89,7 +90,7 @@ internal sealed partial class ShaderModules(Assets assets)
 
             // Magic/Shaders/Core/Heap.slang as the compiler names it, Magic/Core/Heap, which is what
             // import Magic.Core.Heap; asks for.
-            ordered.Add(new SlangModule(Shader.GetModuleName(path), path, read[path].Text));
+            ordered.Add(new SlangModule(ShaderModuleNames.GetModuleName(path), path, read[path].Text));
         }
     }
 
@@ -104,7 +105,7 @@ internal sealed partial class ShaderModules(Assets assets)
         string[] imports = new string[lines.Count];
         for (int i = 0; i < imports.Length; i++)
         {
-            imports[i] = Shader.FindModule(assets, lines[i].Groups[1].Value);
+            imports[i] = ShaderModuleNames.FindModule(assets, lines[i].Groups[1].Value);
         }
 
         return imports;

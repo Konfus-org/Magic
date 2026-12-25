@@ -9,12 +9,12 @@ namespace Magic.Sky;
 /// The light that lights the world, as a tool reads it: the direction towards it, its colour times its lux, and what
 /// it is to the sky.
 /// </summary>
-public readonly record struct SunLight(Vector3 Towards, Vector3 Illuminance, DirectionalLightMode Mode);
+internal readonly record struct SunLight(Vector3 Towards, Vector3 Illuminance, DirectionalLightMode Mode);
 
 /// <summary>
 /// What the gem tells the CLI about the light of the world. Game thread.
 /// </summary>
-public sealed class SkyState
+internal sealed class SkyState
 {
     private readonly IEcs _ecs;
 

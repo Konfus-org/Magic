@@ -322,7 +322,7 @@ internal sealed class Renderer(Assets assets, IEcs ecs)
     private static GpuReflectionProbe CreateRow(ProbeCube cube, in WorldProbe probe, in EnvironmentLight light) =>
         new()
         {
-            Centre = cube.ShadedCentre,
+            Center = cube.ShadedCentre,
             Environment = light.Constants.Id,
             Rotation = probe.Rotation,
             HalfSize = probe.Probe.Size / 2,

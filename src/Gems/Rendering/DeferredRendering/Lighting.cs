@@ -119,7 +119,7 @@ internal sealed class Lighting(Assets assets)
         };
         if (world.Sun is { } sun)
         {
-            lightsRow.DirectionalLight = GpuDirectionalLight.From(sun);
+            lightsRow.DirectionalLight = GpuDirectionalLight.Create(sun);
             lightsRow.DirectionalLightCount = 1;
         }
 

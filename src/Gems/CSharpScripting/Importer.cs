@@ -29,6 +29,6 @@ internal sealed class Importer(Scripts scripts) : IAssetImporter<Script>
 
     private sealed class CSharpScript(Scripts scripts, string name) : Script
     {
-        public override Result<IScript> Create() => scripts.Make(name);
+        public override Result<IScript> Create() => scripts.Create(name);
     }
 }

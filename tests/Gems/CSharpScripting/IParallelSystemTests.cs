@@ -22,7 +22,7 @@ public sealed class IParallelSystemTests
         Entity second = world.Create([new Transform(), new Tags()]);
         Magic.Scripting.ISystem system = new Lift();
 
-        system.Run(run.NextFrame(), world);
+        system.Run(run.CreateNextFrame(), world);
 
         Assert.Equal((1, 1), (world.Get<Transform>(first).Position.Y, world.Get<Transform>(second).Position.Y));
     }
@@ -36,7 +36,7 @@ public sealed class IParallelSystemTests
         world.Create([new Transform(), new Tags()]);
         Magic.Scripting.ISystem system = new LiftTagged();
 
-        system.Run(run.NextFrame(), world);
+        system.Run(run.CreateNextFrame(), world);
 
         Assert.Equal(0, world.Get<Transform>(plain).Position.Y);
     }
@@ -49,7 +49,7 @@ public sealed class IParallelSystemTests
         Entity tagged = world.Create([new Transform(), new Tags()]);
         Magic.Scripting.ISystem system = new LiftTagged();
 
-        system.Run(run.NextFrame(), world);
+        system.Run(run.CreateNextFrame(), world);
 
         Assert.Equal(1, world.Get<Transform>(tagged).Position.Y);
     }

@@ -116,7 +116,7 @@ public sealed class TestRun : Disposable
     /// The next frame, <paramref name="deltaSec"/> after the one before it, with the events that were published
     /// since then.
     /// </summary>
-    public Frame NextFrame(double deltaSec = 0)
+    public Frame CreateNextFrame(double deltaSec = 0)
     {
         uint index = _frameIndex++;
 
@@ -157,7 +157,7 @@ public sealed class TestRun : Disposable
 
             // As the host does when a frame starts, so that a load of the world goes on.
             Get<World>().Pump();
-            Update(NextFrame());
+            Update(CreateNextFrame());
             spin.SpinOnce();
         }
     }

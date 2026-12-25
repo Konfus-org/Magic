@@ -60,7 +60,7 @@ public sealed partial class StreamerTests
         Attach(run, script);
         int before = counter.Updates;
 
-        run.Update(run.NextFrame());
+        run.Update(run.CreateNextFrame());
 
         Assert.Equal(before + 1, counter.Updates);
         GC.KeepAlive(held);
@@ -74,7 +74,7 @@ public sealed partial class StreamerTests
         AssetHandle<Script> script = LoadScript(run, out Result<Script> held);
         Attach(run, script);
 
-        run.FixedUpdate(run.NextFrame());
+        run.FixedUpdate(run.CreateNextFrame());
 
         Assert.Equal(1, counter.FixedUpdates);
         GC.KeepAlive(held);
@@ -88,7 +88,7 @@ public sealed partial class StreamerTests
         AssetHandle<Script> script = LoadScript(run, out Result<Script> held);
         Attach(run, script);
 
-        run.LateUpdate(run.NextFrame());
+        run.LateUpdate(run.CreateNextFrame());
 
         Assert.Equal(1, counter.LateUpdates);
         GC.KeepAlive(held);
@@ -103,7 +103,7 @@ public sealed partial class StreamerTests
         Attach(run, script);
         int before = sweeper.Runs;
 
-        run.Update(run.NextFrame());
+        run.Update(run.CreateNextFrame());
 
         Assert.Equal(before + 1, sweeper.Runs);
         GC.KeepAlive(held);
@@ -118,7 +118,7 @@ public sealed partial class StreamerTests
         Entity entity = Attach(run, script);
         run.Get<World>().Destroy(entity);
 
-        run.Update(run.NextFrame());
+        run.Update(run.CreateNextFrame());
 
         Assert.Equal(1, counter.Stops);
         GC.KeepAlive(held);
@@ -133,7 +133,7 @@ public sealed partial class StreamerTests
         Entity entity = Attach(run, script);
         run.Get<World>().Mutate<ScriptContainer>(entity).Remove(script);
 
-        run.Update(run.NextFrame());
+        run.Update(run.CreateNextFrame());
 
         Assert.Equal(1, counter.Stops);
         GC.KeepAlive(held);
@@ -162,7 +162,7 @@ public sealed partial class StreamerTests
         Attach(run, script);
         run.WriteAsset<Script>("Counter.script", script.Id, "changed");
 
-        run.Update(run.NextFrame());
+        run.Update(run.CreateNextFrame());
 
         Assert.Equal(1, counter.Stops);
         GC.KeepAlive(held);
@@ -204,7 +204,7 @@ public sealed partial class StreamerTests
         scripts.Remove(script);
         scripts.Add(script, ScriptValues.Of([KeyValuePair.Create("step", JsonElement.Parse("7"))]));
 
-        run.Update(run.NextFrame());
+        run.Update(run.CreateNextFrame());
 
         Assert.Equal(7, Assert.Single(made).Step);
         GC.KeepAlive(held);
@@ -275,12 +275,12 @@ public sealed partial class StreamerTests
         world.Create([new Transform(), new Camera()]);
         Entity entity = Attach(run, script);
         world.Set(entity, new Transform { Position = new Vector3(640, 0, 0) });
-        run.Update(run.NextFrame());
+        run.Update(run.CreateNextFrame());
         int before = counter.Updates;
 
         for (int frame = 0; frame < 10; frame++)
         {
-            run.Update(run.NextFrame());
+            run.Update(run.CreateNextFrame());
         }
 
         Assert.Equal(before + 1, counter.Updates);
@@ -300,7 +300,7 @@ public sealed partial class StreamerTests
 
         for (int frame = 0; frame < 30; frame++)
         {
-            Frame next = run.NextFrame(deltaSec: 0.5);
+            Frame next = run.CreateNextFrame(deltaSec: 0.5);
             run.Update(next);
             run.LateUpdate(next);
         }
@@ -333,8 +333,8 @@ public sealed partial class StreamerTests
         ScriptContainer scripts = default;
         scripts.Add(script, values);
         Entity entity = run.Get<World>().Create([scripts]);
-        run.Update(run.NextFrame());
-        run.Update(run.NextFrame());
+        run.Update(run.CreateNextFrame());
+        run.Update(run.CreateNextFrame());
 
         return entity;
     }
