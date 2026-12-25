@@ -54,7 +54,7 @@ internal static class ScreenSpaceShadows
             view.Size.Height,
             out Vector4 coordinate
         );
-        ScreenSpaceShadowsConstants constants = new()
+        WriteScreenSpaceShadowConstants constants = new()
         {
             LightCoordinate = coordinate,
             Depth = gbuffer.Depth.Id,

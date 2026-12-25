@@ -18,8 +18,8 @@ struct AmbianceEffect : IPointEffect
     GpuAmbiance ambiance = GpuAmbiance();
 }
 
-// The twin of SurfaceVolumesConstants in SurfaceVolumesConstants.cs.
-public struct SurfaceVolumesConstants
+// The twin of WriteSurfaceVolumesConstants in WriteSurfaceVolumesConstants.cs.
+public struct WriteSurfaceVolumesConstants
 {
     public ViewRef view;
     // The depth of the prepass.
@@ -54,7 +54,7 @@ GpuAmbiance get_blended_ambiance(GpuAmbiance a, GpuAmbiance b, float weight)
 }
 
 // Writes the effects of the volumes at a point into each image, at the layer of the pixel.
-void store_point(SurfaceVolumesConstants constants, uint2 pixel, uint layer, float3 world_position)
+void store_point(WriteSurfaceVolumesConstants constants, uint2 pixel, uint layer, float3 world_position)
 {
     if (constants.environment_visibility.table != 0u)
     {
@@ -84,7 +84,7 @@ void store_point(SurfaceVolumesConstants constants, uint2 pixel, uint layer, flo
 }
 
 // Writes the images where no surface is: each one as no volume changes it.
-void store_none(SurfaceVolumesConstants constants, uint2 pixel)
+void store_none(WriteSurfaceVolumesConstants constants, uint2 pixel)
 {
     if (constants.environment_visibility.table != 0u)
         constants.environment_visibility.Store(pixel, 0u, float4(1.0));
@@ -97,7 +97,7 @@ void store_none(SurfaceVolumesConstants constants, uint2 pixel)
 }
 
 // What WriteSurfaceLayers writes at each layer of a pixel: the effects at the point of the surface.
-extension SurfaceVolumesConstants : ISurfaceWriter
+extension WriteSurfaceVolumesConstants : ISurfaceWriter
 {
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
@@ -118,7 +118,7 @@ extension SurfaceVolumesConstants : ISurfaceWriter
 [numthreads(8, 8, 1)]
 public void WriteSurfaceVolumes(uint3 id : SV_DispatchThreadID)
 {
-    SurfaceVolumesConstants constants = LoadConstants<SurfaceVolumesConstants>();
+    WriteSurfaceVolumesConstants constants = LoadConstants<WriteSurfaceVolumesConstants>();
     GpuView view = LoadConstants<GpuView>(constants.view.id);
     WriteSurfaceLayers(constants, view, constants.depth, constants.layers, id.xy);
 }

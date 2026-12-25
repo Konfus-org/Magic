@@ -65,7 +65,7 @@ internal static class DeferredRenderingResources
 
     public static readonly ResourceHandle<GpuBuffer> ReceiverMasks = new("Receiver masks");
 
-    public static readonly ResourceHandle<GpuBuffer> RoomLightConstants = new("Room light constants");
+    public static readonly ResourceHandle<GpuBuffer> MeasureRoomLightConstants = new("Measure room light constants");
 
     public static readonly ResourceHandle<GpuTexture> TransmissionBackground = new("Transmission background");
 

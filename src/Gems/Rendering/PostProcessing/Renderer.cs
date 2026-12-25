@@ -209,7 +209,7 @@ internal sealed class Renderer
             Exposure = exposure.Id,
         };
         float bloomConstant = hasBloom ? Bloom.ComputeBlendFactor(bloomValues, 0, bloomLevels - 1) : 0;
-        TonemappingConstants tonemapRow = new()
+        TonemapConstants tonemapRow = new()
         {
             Source = source.Id,
             Sampler = sampler.Id,
@@ -225,11 +225,7 @@ internal sealed class Renderer
             exposureRow
         );
         GpuBuffer bloomConstants = graph.GetConstants(frame, PostProcessingResources.BloomConstants, bloomRow);
-        GpuBuffer tonemapConstants = graph.GetConstants(
-            frame,
-            PostProcessingResources.TonemappingConstants,
-            tonemapRow
-        );
+        GpuBuffer tonemapConstants = graph.GetConstants(frame, PostProcessingResources.TonemapConstants, tonemapRow);
         if (frame.LacksResource)
             return null;
 
@@ -430,11 +426,14 @@ internal sealed class Renderer
         GpuBuffer constants = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(
-                PostProcessingResources.PixelEffectConstants,
-                (long)_pixelEffectPasses.Count * Unsafe.SizeOf<PixelEffectConstants>()
+                PostProcessingResources.ApplyPixelEffectConstants,
+                (long)_pixelEffectPasses.Count * Unsafe.SizeOf<ApplyPixelEffectConstants>()
             )
         );
-        Span<PixelEffectConstants> rows = graph.Upload<PixelEffectConstants>(constants, _pixelEffectPasses.Count);
+        Span<ApplyPixelEffectConstants> rows = graph.Upload<ApplyPixelEffectConstants>(
+            constants,
+            _pixelEffectPasses.Count
+        );
         if (frame.LacksResource)
             return null;
 
@@ -442,7 +441,7 @@ internal sealed class Renderer
         {
             (ShaderEntry entry, CameraEffect effect) = _pixelEffectPasses[i];
             GpuTexture written = pictures[i % 2];
-            rows[i] = new PixelEffectConstants
+            rows[i] = new ApplyPixelEffectConstants
             {
                 Source = picture.Id,
                 Sampler = sampler.Id,

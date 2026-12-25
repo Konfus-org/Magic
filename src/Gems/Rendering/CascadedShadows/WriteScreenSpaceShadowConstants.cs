@@ -4,10 +4,10 @@ using System.Runtime.InteropServices;
 namespace Magic.CascadedShadows;
 
 /// <summary>
-/// The twin of <c>ScreenSpaceShadowsConstants</c> in <c>CascadedShadows/ScreenSpaceShadows.slang</c>.
+/// The twin of <c>WriteScreenSpaceShadowConstants</c> in <c>CascadedShadows/ScreenSpaceShadows.slang</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct ScreenSpaceShadowsConstants
+internal record struct WriteScreenSpaceShadowConstants
 {
     public Vector4 LightCoordinate;
     public uint Depth;

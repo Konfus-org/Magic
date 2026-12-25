@@ -5,10 +5,10 @@ using Magic.Graphics.Api;
 namespace Magic.TemporalAntiAliasing;
 
 /// <summary>
-/// The twin of <c>TaaConstants</c> in <c>TemporalAntiAliasing/Taa.slang</c>: the bindings of Bevy's pass.
+/// The twin of <c>ResolveTaaConstants</c> in <c>TemporalAntiAliasing/Taa.slang</c>: the bindings of Bevy's pass.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct TaaConstants
+internal record struct ResolveTaaConstants
 {
     public GpuTexture ViewTarget;
     public GpuTexture History;

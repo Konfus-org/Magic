@@ -1058,7 +1058,7 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         /// </summary>
         internal static readonly ResourceHandle<GpuBuffer> World = new("World");
 
-        internal static readonly ResourceHandle<GpuBuffer> OutputConstants = new("Output constants");
+        internal static readonly ResourceHandle<GpuBuffer> EncodeOutputConstants = new("Encode output constants");
 
         internal static readonly ResourceHandle<GpuBuffer> Cover = new("Cover");
 

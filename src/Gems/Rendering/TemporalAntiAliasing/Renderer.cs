@@ -115,7 +115,7 @@ internal sealed class Renderer
             }
         );
 
-        TaaConstants constants = new()
+        ResolveTaaConstants constants = new()
         {
             ViewTarget = input.Picture.Hdr,
             History = read,
@@ -129,7 +129,7 @@ internal sealed class Renderer
             Jitter = view.Matrices.Jitter,
             Scale = size.Width / (float)view.Size.Width,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, TemporalAntiAliasingResources.TaaConstants, constants);
+        GpuBuffer buffer = graph.GetConstants(frame, TemporalAntiAliasingResources.ResolveTaaConstants, constants);
         if (frame.LacksResource)
             return null;
 

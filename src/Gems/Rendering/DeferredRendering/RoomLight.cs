@@ -53,8 +53,8 @@ internal static class RoomLight
 
         GpuBuffer constants = graph.GetConstants(
             frame,
-            DeferredRenderingResources.RoomLightConstants,
-            new RoomLightConstants
+            DeferredRenderingResources.MeasureRoomLightConstants,
+            new MeasureRoomLightConstants
             {
                 Picture = picture.Id,
                 Room = room.Id,
@@ -71,9 +71,9 @@ internal static class RoomLight
             .DispatchOver(GroupSize, GroupSize);
     }
 
-    // The twin of RoomLightConstants in DeferredRendering/RoomLight.slang.
+    // The twin of MeasureRoomLightConstants in DeferredRendering/RoomLight.slang.
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
-    private record struct RoomLightConstants
+    private record struct MeasureRoomLightConstants
     {
         public uint Picture;
 

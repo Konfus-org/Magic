@@ -17,5 +17,7 @@ internal static class AmbientOcclusionResources
 
     public static readonly ResourceHandle<GpuTexture> CacaoSsaoPong = new("CACAO SSAO pong");
 
-    public static readonly ResourceHandle<GpuBuffer> SurfaceOcclusionConstants = new("Surface occlusion constants");
+    public static readonly ResourceHandle<GpuBuffer> WriteSurfaceOcclusionConstants = new(
+        "Write surface occlusion constants"
+    );
 }

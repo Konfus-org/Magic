@@ -310,7 +310,7 @@ internal sealed class VolumeEffects
                 ambientLight = ambientFloor = ImageRef.None;
         }
 
-        SurfaceVolumesConstants constants = new()
+        WriteSurfaceVolumesConstants constants = new()
         {
             View = view.Row.Id,
             Depth = input.GBuffer.Depth.Id,
@@ -323,7 +323,7 @@ internal sealed class VolumeEffects
             WorldAmbiance = GpuAmbiance.Create(input.World.Frame.Ambiance),
             WorldIlluminance = input.World.Illuminance,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, PostProcessingResources.SurfaceVolumesConstants, constants);
+        GpuBuffer buffer = graph.GetConstants(frame, PostProcessingResources.WriteSurfaceVolumesConstants, constants);
         if (frame.LacksResource)
             return;
 

@@ -5,8 +5,8 @@ module "DeferredRendering/RoomLight";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 
-// The twin of RoomLightConstants in RoomLight.cs.
-struct RoomLightConstants
+// The twin of MeasureRoomLightConstants in RoomLight.cs.
+struct MeasureRoomLightConstants
 {
     TextureRef picture;
     uint room;
@@ -21,7 +21,7 @@ static const uint HALF_CELLS = GROUP_SIZE * GROUP_SIZE / 2u;
 groupshared float3 g_sums[GROUP_SIZE * GROUP_SIZE];
 
 // The texel of the picture of sample (x, y) of the thread's cell.
-float3 load_sample(RoomLightConstants constants, uint2 thread, uint x, uint y, float2 size)
+float3 load_sample(MeasureRoomLightConstants constants, uint2 thread, uint x, uint y, float2 size)
 {
     float2 at = (float2(thread * SAMPLES + uint2(x, y)) + 0.5) / float(GROUP_SIZE * SAMPLES);
     return max(constants.picture.Load(uint2(at * size), 0u).rgb, float3(0.0));
@@ -44,7 +44,7 @@ float3 get_half_sum(uint index)
 [numthreads(GROUP_SIZE, GROUP_SIZE, 1)]
 public void MeasureRoomLight(uint3 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
-    RoomLightConstants constants = LoadConstants<RoomLightConstants>();
+    MeasureRoomLightConstants constants = LoadConstants<MeasureRoomLightConstants>();
     float2 size = float2(constants.picture.GetSize(0u));
     float3 sum = float3(0.0);
     for (uint y = 0u; y < SAMPLES; y++)

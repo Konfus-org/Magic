@@ -14,8 +14,8 @@ import DeferredRendering.GBuffer;
 import DeferredRendering.HalfSize;
 import DeferredRendering.Layers;
 
-// The twin of SurfaceOcclusionConstants in SurfaceOcclusionConstants.cs.
-public struct SurfaceOcclusionConstants
+// The twin of WriteSurfaceOcclusionConstants in WriteSurfaceOcclusionConstants.cs.
+public struct WriteSurfaceOcclusionConstants
 {
     public ViewRef view;
     // The depth and the world normal of the prepass.
@@ -35,7 +35,7 @@ public struct SurfaceOcclusionConstants
 }
 
 // Writes the occlusion of the surface with the normal N at the depth into the image, at the layer of the pixel.
-void store_point(SurfaceOcclusionConstants constants, GpuView view, uint2 pixel, uint layer, float depth, float3 N)
+void store_point(WriteSurfaceOcclusionConstants constants, GpuView view, uint2 pixel, uint layer, float depth, float3 N)
 {
     float view_depth = view.depth_ndc_to_view_z(depth);
     HalfSizeTaps taps = GetHalfSizeTaps(int2(pixel), int2(constants.occlusion_size));
@@ -54,7 +54,7 @@ void store_point(SurfaceOcclusionConstants constants, GpuView view, uint2 pixel,
 }
 
 // What WriteSurfaceLayers writes at each layer of a pixel: the occlusion of the surface, and none where no surface is.
-extension SurfaceOcclusionConstants : ISurfaceWriter
+extension WriteSurfaceOcclusionConstants : ISurfaceWriter
 {
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
@@ -75,7 +75,7 @@ extension SurfaceOcclusionConstants : ISurfaceWriter
 [numthreads(8, 8, 1)]
 public void WriteSurfaceOcclusion(uint3 id : SV_DispatchThreadID)
 {
-    SurfaceOcclusionConstants constants = LoadConstants<SurfaceOcclusionConstants>();
+    WriteSurfaceOcclusionConstants constants = LoadConstants<WriteSurfaceOcclusionConstants>();
     GpuView view = LoadConstants<GpuView>(constants.view.id);
     WriteSurfaceLayers(constants, view, constants.depth, constants.layers, id.xy);
 }

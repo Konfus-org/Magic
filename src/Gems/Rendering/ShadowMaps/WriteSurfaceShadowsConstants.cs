@@ -5,10 +5,10 @@ using Magic.Graphics.Graph;
 namespace Magic.ShadowMaps;
 
 /// <summary>
-/// The twin of <c>SurfaceShadowsConstants</c> in <c>ShadowMaps/SurfaceShadows.slang</c>.
+/// The twin of <c>WriteSurfaceShadowsConstants</c> in <c>ShadowMaps/SurfaceShadows.slang</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct SurfaceShadowsConstants
+internal record struct WriteSurfaceShadowsConstants
 {
     public uint View;
     public uint Depth;

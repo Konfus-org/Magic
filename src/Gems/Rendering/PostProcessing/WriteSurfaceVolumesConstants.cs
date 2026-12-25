@@ -5,10 +5,10 @@ using Magic.Graphics.Graph;
 namespace Magic.PostProcessing;
 
 /// <summary>
-/// The twin of <c>SurfaceVolumesConstants</c> in <c>PostProcessing/Surfaces.slang</c>.
+/// The twin of <c>WriteSurfaceVolumesConstants</c> in <c>PostProcessing/Surfaces.slang</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct SurfaceVolumesConstants
+internal record struct WriteSurfaceVolumesConstants
 {
     public uint View;
     public uint Depth;
