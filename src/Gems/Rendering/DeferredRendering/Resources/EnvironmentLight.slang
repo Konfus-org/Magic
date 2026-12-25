@@ -41,7 +41,7 @@ public struct EnvironmentMapRef
     public uint id;
 }
 
-// The twin of EnvironmentLightConstants in Constants.cs: Bevy's light_probes fields of the view's
+// The twin of EnvironmentLightConstants in ShadingConstants.cs: Bevy's light_probes fields of the view's
 // environment map, and its maps.
 public struct EnvironmentLightConstants
 {

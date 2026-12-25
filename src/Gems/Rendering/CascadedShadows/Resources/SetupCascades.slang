@@ -85,7 +85,7 @@ struct ViewRows
     GpuView view;
 }
 
-// The twin of SetupCascadesConstants in Constants.cs, at the heap id of the pass header's x.
+// The twin of SetupCascadesConstants in SetupCascadesConstants.cs, at the heap id of the pass header's x.
 struct SetupCascadesConstants
 {
     // The row of each cascade, with its far bound in extra.

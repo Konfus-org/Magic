@@ -14,7 +14,7 @@ import DeferredRendering.Layers;
 import DeferredRendering.GBuffer;
 import ShadowMaps.Shadows;
 
-// The twin of SurfaceShadowsConstants in Constants.cs.
+// The twin of SurfaceShadowsConstants in SurfaceShadowsConstants.cs.
 public struct SurfaceShadowsConstants
 {
     public ViewRef view;

@@ -14,7 +14,7 @@ module "SkyOcclusion/BlurHeights";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 
-// The twin of BlurHeightsConstants in Constants.cs.
+// The twin of BlurHeightsConstants in BlurHeightsConstants.cs.
 public struct BlurHeightsConstants
 {
     // The depth from above, reversed: 1 at the top of the view, 0 at its bottom.

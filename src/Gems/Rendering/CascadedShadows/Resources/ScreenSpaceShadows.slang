@@ -12,7 +12,7 @@ module "CascadedShadows/ScreenSpaceShadows";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 
-// The twin of ScreenSpaceShadowsConstants in Constants.cs.
+// The twin of ScreenSpaceShadowsConstants in ScreenSpaceShadowsConstants.cs.
 public struct ScreenSpaceShadowsConstants
 {
     // Bend's LightCoordinate: the sun's pixel, its depth, and the direction of the rays.

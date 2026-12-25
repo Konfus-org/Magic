@@ -17,7 +17,7 @@ public static const uint TILE_SIZE = 8u;
 // The bytes of a row in the pool: seven words of the surface and the next row.
 public static const uint ROW_BYTES = 32u;
 
-// The twin of TransparencyConstants in Constants.cs.
+// The twin of TransparencyConstants in ShadingConstants.cs.
 public struct TransparencyConstants
 {
     public uint width;

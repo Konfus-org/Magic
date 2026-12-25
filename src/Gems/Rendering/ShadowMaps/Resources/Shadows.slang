@@ -66,7 +66,7 @@ public struct GpuShadowLight
     public TextureRef faces[6];
 }
 
-// The twin of ShadowConstants in Constants.cs: what the pass of the surfaces' shadows reads of the shadow maps.
+// The twin of ShadowConstants in ShadowConstants.cs: what the pass of the surfaces' shadows reads of the shadow maps.
 public struct ShadowConstants
 {
     // Linear and clamped: the gathers of the comparisons and the depth of the blocker search.

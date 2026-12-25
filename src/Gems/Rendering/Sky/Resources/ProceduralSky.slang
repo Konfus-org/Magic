@@ -25,7 +25,7 @@ import Magic.Core.Heap;
 import Magic.Core.Pass;
 import DeferredRendering.CubeFaces;
 
-// The twin of SkyConstants in Constants.cs: Godot's uniforms of the material, the light, and the cube.
+// The twin of SkyConstants in SkyConstants.cs: Godot's uniforms of the material, the light, and the cube.
 public struct SkyConstants
 {
     // Godot's sky_top_color: the colour times skyEnergyMultiplier, linear.

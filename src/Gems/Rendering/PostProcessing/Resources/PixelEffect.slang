@@ -5,7 +5,7 @@ import Magic.Core.Heap;
 import Magic.Core.Pass;
 import PostProcessing.Effect.IPixelEffect;
 
-// The twin of PixelEffectConstants in Constants.cs. The pass header's x is the buffer of these rows, and
+// The twin of PixelEffectConstants in PixelEffectConstants.cs. The pass header's x is the buffer of these rows, and
 // its y the row of this pass.
 public struct PixelEffectConstants
 {

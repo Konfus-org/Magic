@@ -40,7 +40,7 @@ import Magic.Core.Math;
 import Magic.Core.Heap;
 import DeferredRendering.HalfSize;
 
-// The twin of SkyOcclusionConstants in Constants.cs.
+// The twin of SkyOcclusionConstants in SkyOcclusionConstants.cs.
 public struct SkyOcclusionConstants
 {
     // The height in metres of the highest surface over each texel, blurred.
