@@ -84,26 +84,21 @@ internal sealed class Link : Disposable, ILogSink
         {
             return message.Params?.Deserialize(contract);
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            Log.Warn($"The params of the owner's message {message.Method} were not read: {ex.Message}");
+
             return null;
         }
     }
 
     private async Task ReadAsync(AppOwner owner, CancellationToken ending)
     {
-        try
+        // When the run ends, the cancellation leaves this method here, and the next run's link reads on.
+        await foreach (string line in _terminal.OwnerMessages.ReadAllAsync(ending).ConfigureAwait(false))
         {
-            await foreach (string line in _terminal.OwnerMessages.ReadAllAsync(ending).ConfigureAwait(false))
-            {
-                if (line.Length > 0)
-                    Answer(owner, line);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // The run ends, and the next run's link reads on.
-            return;
+            if (line.Length > 0)
+                Answer(owner, line);
         }
 
         // The owner stopped or closed the input: the protocol asks the engine to exit.
@@ -187,10 +182,9 @@ internal sealed class Link : Disposable, ILogSink
             takesPixels = true;
         }
 
-        string version = typeof(Link).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
         InitializeResult result = new(
             1,
-            new EngineInfo("Magic", version),
+            new EngineInfo("Magic", BuildInfo.Version),
             new Capabilities(takesPixels ? new FrameCapability("pixels") : null)
         );
         Send(new Reply<InitializeResult>(message.Id, result), Contracts.Default.ReplyInitializeResult);

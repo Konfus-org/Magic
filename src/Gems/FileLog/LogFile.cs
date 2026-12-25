@@ -73,7 +73,7 @@ public sealed class LogFile : Disposable, ILogSink
             // Another process can read the file while this one writes it.
             FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read);
 
-            return new LogFile(path, new StreamWriter(stream) { AutoFlush = true });
+            return new LogFile(path, new StreamWriter(stream) { AutoFlush = true, NewLine = "\n" });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -123,16 +123,13 @@ internal sealed class Frames(App app) : Disposable
             // A write that started is not stopped: a part of a frame would put the owner's reads out of step.
             await pipe.WriteAsync(_message).ConfigureAwait(false);
         }
-        catch (IOException)
+        catch (IOException ex)
         {
             // The owner closed the pipe. The next frame connects again.
+            Log.Verbose($"A frame did not reach {owner.Name} on the pipe {name}: {ex.Message}");
             if (owner.Frames is { } closed)
                 await closed.DisposeAsync().ConfigureAwait(false);
             owner.Frames = null;
-        }
-        catch (OperationCanceledException)
-        {
-            // The gem ends.
         }
     }
 }
