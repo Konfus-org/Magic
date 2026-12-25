@@ -551,6 +551,10 @@ internal sealed class VulkanTransients(
         if (place == offset)
         {
             Array.Fill(texture.Accesses, GpuAccess.None);
+            // The placement left the offset that failed. At that offset the other frame in flight can still fail, so a
+            // reset there would log the failure again every second frame.
+            if (transient.FailedOffset != offset)
+                transient.FailedOffset = null;
 
             return true;
         }
@@ -560,10 +564,10 @@ internal sealed class VulkanTransients(
         Result<VulkanTexture> placed = textures.CreateAliasing(block, offset, transient.Description);
         if (!placed.Ok)
         {
-            if (!transient.HasLoggedNoPlace)
+            if (transient.FailedOffset is null)
                 Log.Error($"The {transient.Description.Name} is not placed: {placed.Error}");
 
-            transient.HasLoggedNoPlace = true;
+            transient.FailedOffset = offset;
 
             return false;
         }
@@ -572,7 +576,7 @@ internal sealed class VulkanTransients(
         textures.Replace(id, placed.Value);
         heap.WriteTexture(id, transient.Description, placed.Value.View, placed.Value.LevelViews);
         place = offset;
-        transient.HasLoggedNoPlace = false;
+        transient.FailedOffset = null;
 
         return true;
     }
@@ -642,7 +646,7 @@ internal sealed class VulkanTransients(
 
         public (VkPipelineStageFlags2 Stages, VkAccessFlags2 Access) LastUse { get; set; }
 
-        // Whether the log has the failure to place the texture, until it is placed.
-        public bool HasLoggedNoPlace { get; set; }
+        // The offset of the last failure to place the texture, which the log has; null after the texture is placed.
+        public ulong? FailedOffset { get; set; }
     }
 }
