@@ -24,6 +24,9 @@ the run has, so a run does not know the types of a gem of another run. Do not ke
 A part that finds a component type by its name, or by its struct, takes the `ComponentDefinitions` of the run the
 same way.
 
+A part that logs takes the `Log` the same way. The host makes it one time for the process, so its lines and its counts
+of errors go on after a restart. A part that is an `ILogSink` gets each line, with the lines from before it was made.
+
 A tag is only the hash of its name. A part that reads tags from a file, or tags entities in code, makes each one with
 `Add` of the run's `TagNames`, so that an export and `query domain` can write the name.
 
@@ -176,8 +179,9 @@ Makes the copies of the C# scripts of the entities. It needs ScriptStreamer, whi
    each one on the public settable property of that name.
 
 - A script has no constructor. Each entity gets its own copy, and `Start` gives the copy its entity, the world and
-  the services, from which it takes what it needs. Each frame hook of `IBehavior` gets the frame, the entity and the
-  world, so a copy does not keep them.
+  the services, from which it takes what it needs, such as the log with
+  `services.Get<Log>()`. Each frame hook of `IBehavior` gets the frame, the entity and the world, so a copy does not
+  keep them.
 - Each private property marked `[JsonInclude]` is data of the copy's own, which a save keeps. A copy from a save gets
   `Start` too, after its values are set, so a first-time job checks that its data is not there yet.
 - `Stop` undoes what `Start` made, such as a subscription to an event.
