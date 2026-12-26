@@ -24,7 +24,7 @@ namespace Magic.CommandLine;
 /// </remarks>
 internal sealed class Cli : Disposable
 {
-    private readonly Gems _gems;
+    private readonly StartedGems _gems;
 
     private readonly IFileSystem _files;
 
@@ -51,7 +51,7 @@ internal sealed class Cli : Disposable
     private string _runningLine = string.Empty;
 
     internal Cli(
-        Gems gems,
+        StartedGems gems,
         Settings settings,
         IFileSystem files,
         World world,

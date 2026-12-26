@@ -20,19 +20,14 @@ using Magic.Worlds;
 namespace Magic.Gem;
 
 /// <summary>
-/// A gem that the run started, with the names of the types that it provides.
-/// </summary>
-public sealed record StartedGem(string Name, Version Version, string Author, ImmutableArray<string> Provides);
-
-/// <summary>
 /// The gems of a run: it makes them in their order, runs their hooks each frame, and ends them when it is disposed.
 /// </summary>
 /// <remarks>
 /// A gem that cannot be made is logged, and the others go on without it. A gem that throws in a hook leaves the frame.
-/// Core is made as the first gem, and the run does not start without it. The host disposes it at the end of the run. A
-/// gem only reads it.
+/// Core is made as the first gem, and the run does not start without it. A gem reads what the run started from
+/// <see cref="StartedGems"/>.
 /// </remarks>
-public sealed class Gems : Disposable
+internal sealed class Gems : Disposable
 {
     // In the order that they were made.
     private readonly List<LoadedGem> _loaded = [];
@@ -48,6 +43,8 @@ public sealed class Gems : Disposable
     private readonly Log _log;
 
     private readonly List<Command> _commands = [];
+
+    private readonly StartedGems _started;
 
     // The gems are made in the order of the list. A part that another part takes is made before it.
     [SuppressMessage(
@@ -87,7 +84,8 @@ public sealed class Gems : Disposable
         Scripts scripts = services.Get<Scripts>();
 
         // For a gem that reads what the others gave, as the Cli gem does.
-        services.Add(this);
+        _started = new(_commands);
+        services.Add(_started);
 
         List<LoadedGem> gems = [];
         foreach (RegisteredGem registered in registeredGems)
@@ -154,7 +152,7 @@ public sealed class Gems : Disposable
                 .SelectMany(static gem => gem.LoadingHooks),
         ];
 
-        All =
+        _started.All =
         [
             .. _loaded.Select(static gem => new StartedGem(
                 gem.Name,
@@ -331,24 +329,6 @@ public sealed class Gems : Disposable
             _log.Info($"Gem {gem.Name} {registered.Version.ToString(3)} by {registered.Author} started{what}");
         }
     }
-
-    /// <summary>
-    /// Each gem that the run started, in the order that the gems were made.
-    /// </summary>
-    /// <remarks>
-    /// The list is whole when each gem is made, so read it in a hook and not in a constructor. It does not change after
-    /// that, so any thread can read it.
-    /// </remarks>
-    public ImmutableArray<StartedGem> All { get; private set; } = [];
-
-    /// <summary>
-    /// The CLI commands that the gems gave, in the order that the gems were made.
-    /// </summary>
-    /// <remarks>
-    /// The list is whole when each gem is made, so read it in a hook and not in a constructor. Only the game thread
-    /// uses the commands. A run with no Cli gem keeps them and runs none.
-    /// </remarks>
-    public IReadOnlyList<Command> Commands => _commands;
 
     // Pumps the OS events on the platform thread while the run lasts, or null when no gem provides it.
     internal IPlatform? Platform { get; private set; }
