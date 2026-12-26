@@ -9,7 +9,7 @@ namespace Magic.CommandLine.Commands;
 /// </summary>
 internal static class GemsQuery
 {
-    public static CliQuery CreateCommand(Gems gems) =>
+    public static CliQuery CreateCommand(StartedGems gems) =>
         new(
             "gems",
             "Prints each gem that the run started, with its version, its author and what it provides",

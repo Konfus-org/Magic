@@ -26,7 +26,7 @@ public static class Registration
 {
     public static void Register(GemDescription gem) =>
         gem.Provides(static services => new Cli(
-                services.Get<Gems>(),
+                services.Get<StartedGems>(),
                 services.Get<Settings>(),
                 services.Get<IFileSystem>(),
                 services.Get<World>(),
@@ -150,7 +150,7 @@ public static class Registration
             )
             .Command(static services => CreateExitCommand(services.Get<App>(), services.Get<Log>()))
             .Command(static services => CreateRestartCommand(services.Get<App>(), services.Get<Log>()))
-            .Command(static services => GemsQuery.CreateCommand(services.Get<Gems>()))
+            .Command(static services => GemsQuery.CreateCommand(services.Get<StartedGems>()))
             .Command(static services =>
                 DomainQuery.CreateCommand(
                     services.Get<App>(),
