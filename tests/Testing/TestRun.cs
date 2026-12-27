@@ -6,6 +6,7 @@ using Magic.Ecs;
 using Magic.Events;
 using Magic.Files;
 using Magic.Gem;
+using Magic.Graphics;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Projects;
@@ -69,7 +70,12 @@ public sealed class TestRun : Disposable
         Files.CreateDirectory(ProjectFolder);
         foreach (TestAsset asset in project.Assets)
         {
-            Write(asset.Name, asset.Id, asset.Type, string.Empty);
+            Write(ProjectFolder, asset);
+        }
+
+        foreach (TestAsset asset in project.BuiltIn)
+        {
+            Write(Folders.Resources, asset);
         }
 
         Log log = new(Time);
@@ -220,7 +226,9 @@ public sealed class TestRun : Disposable
 
             // As the host does when a frame starts, so that a load of the world goes on.
             Get<World>().Pump();
-            Update(CreateNextFrame());
+            Frame next = CreateNextFrame();
+            Update(next);
+            Draw(next);
             spin.SpinOnce();
         }
     }
@@ -255,7 +263,7 @@ public sealed class TestRun : Disposable
     public AssetHandle<T> WriteAsset<T>(string name, ulong id, string text)
         where T : IAsset<T>
     {
-        Get<Assets>().Reload([Write(name, id, typeof(T).Name, text)]);
+        Get<Assets>().Reload([Write(ProjectFolder, new TestAsset(name, id, typeof(T).Name, text))]);
 
         return new AssetHandle<T>(id);
     }
@@ -282,6 +290,15 @@ public sealed class TestRun : Disposable
         return task.GetAwaiter().GetResult();
     }
 
+    // Hands the frame to the thread that draws, which this thread is too. With no GPU, nothing is drawn.
+    private void Draw(in Frame frame)
+    {
+        FrameHandoff frames = Get<FrameHandoff>();
+        frames.Publish(frame.Index);
+        frames.Take();
+        frames.MarkDrawn();
+    }
+
     private void Pump()
     {
         Threads threads = Get<Threads>();
@@ -291,12 +308,12 @@ public sealed class TestRun : Disposable
         }
     }
 
-    // Writes an asset file with its sidecar into the project of the run, and gives the path of the file.
-    private string Write(string name, ulong id, string type, string text)
+    // Writes an asset file with its sidecar into the folder, and gives the path of the file.
+    private string Write(string folder, TestAsset asset)
     {
-        string file = IFileSystem.Combine(ProjectFolder, name);
-        Files.WriteText(file, text);
-        Files.WriteText(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{type}}" }""");
+        string file = IFileSystem.Combine(folder, asset.Name);
+        Files.WriteText(file, asset.Text);
+        Files.WriteText(file + IndexedFile.Sidecar, $$"""{ "id": {{asset.Id}}, "type": "{{asset.Type}}" }""");
 
         return file;
     }

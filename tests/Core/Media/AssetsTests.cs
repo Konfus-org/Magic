@@ -1,7 +1,10 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json.Nodes;
 using Magic.Events;
 using Magic.Files;
 using Magic.Media;
@@ -457,6 +460,243 @@ public sealed class AssetsTests
         Assert.Equal(AssetHandle<Length>.None, length);
     }
 
+    [Fact]
+    public void GetDefaultGivesTheBuiltInAssetOfTheType()
+    {
+        using TestRun run = CreateRunWithADefaultCurve();
+
+        AssetHandle<Curve> found = run.Get<Assets>().GetDefault<Curve>();
+
+        Assert.Equal(new AssetHandle<Curve>(50), found);
+    }
+
+    [Fact]
+    public void GetDefaultOfATypeWithNoBuiltInAssetLogsTheType()
+    {
+        using TestRun run = CreateRunWithADefaultCurve();
+
+        run.Get<Assets>().GetDefault<Material>();
+
+        Assert.Contains(nameof(Material), Assert.Single(run.Logged.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FindDefaultGivesTheBuiltInAssetOfTheTypeOfTheExtension()
+    {
+        using TestRun run = CreateRunWithADefaultCurve();
+
+        Result<IndexedFile> found = run.Get<Assets>().FindDefault("Tests/New.curve");
+
+        Assert.Equal(50UL, found.Value?.Id);
+    }
+
+    [Fact]
+    public void FindDefaultFailsForAnExtensionThatNoAssetHas()
+    {
+        using TestRun run = CreateRunWithADefaultCurve();
+
+        Result<IndexedFile> found = run.Get<Assets>().FindDefault("Tests/New.blob");
+
+        Assert.Contains("Tests/New.blob", found.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetPathGivesThePathOfTheAsset()
+    {
+        using TestRun run = new();
+        AssetHandle<Curve> ramp = run.WriteAsset<Curve>("Curves/Ramp.curve", 7, "{}");
+
+        string? path = run.Get<Assets>().GetPath(ramp);
+
+        Assert.Equal("Tests/Curves/Ramp.curve", path);
+    }
+
+    [Fact]
+    public void DirectoryFoldersAreTheFoldersThatTheRunReadsItsAssetsFrom()
+    {
+        using TestRun run = CreateRunWithADefaultCurve();
+
+        IEnumerable<string> folders = run.Get<Assets>().DirectoryFolders;
+
+        Assert.Equal(["Magic/Resources", "Tests"], folders.Order());
+    }
+
+    [Fact]
+    public void ALoadByAnIdGivesTheAssetOfItsType()
+    {
+        using TestRun run = new();
+        AssetHandle<Curve> ramp = run.WriteAsset<Curve>("Ramp.curve", 7, """{"keys":[{"at":1,"value":2}]}""");
+
+        Result<object> loaded = run.Wait(run.Get<Assets>().LoadAsync(ramp.Id, null, CancellationToken.None));
+
+        Assert.Equal([new CurveKey(1, 2)], Assert.IsType<Curve>(loaded.Value).Keys);
+    }
+
+    [Fact]
+    public void AnExportOfAnAssetWritesItWithNoSidecar()
+    {
+        using TestRun run = new();
+        Curve ramp = new() { Keys = [new CurveKey(1, 2)] };
+
+        run.Wait(
+            run.Get<Assets>().ExportAsync(ramp, "Out/Ramp.curve", includesDefaults: false, null, CancellationToken.None)
+        );
+
+        string[] written = run.Files.EnumerateFiles("Out", "*", recursive: true).Value ?? [];
+        Assert.Equal(["Out/Ramp.curve"], written);
+    }
+
+    [Fact]
+    public void AnExportToAnExtensionThatNothingWritesFailsWithThePath()
+    {
+        using TestRun run = new();
+
+        Result written = run.Wait(
+            run.Get<Assets>()
+                .ExportAsync(new Curve(), "Out/Ramp.blob", includesDefaults: false, null, CancellationToken.None)
+        );
+
+        Assert.Contains("Out/Ramp.blob", written.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABakeGivesTheIdsOfTheAssetsThatItLoaded()
+    {
+        using TestRun run = new();
+        run.WriteAsset<Curve>("Ramp.curve", 7, "{}");
+        run.WriteAsset<Curve>("Curves/Wave.curve", 8, "{}");
+
+        Result<ImmutableArray<ulong>> baked = run.Wait(
+            run.Get<Assets>().BakeAsync(progress: null, CancellationToken.None)
+        );
+
+        Assert.Equal([7UL, 8UL], baked.Value.Order());
+    }
+
+    [Fact]
+    public void ABakeOfAFolderLoadsTheAssetsUnderIt()
+    {
+        using TestRun run = new();
+        run.WriteAsset<Curve>("Ramp.curve", 7, "{}");
+        run.WriteAsset<Curve>("Curves/Slow/Wave.curve", 8, "{}");
+
+        Result<ImmutableArray<ulong>> baked = run.Wait(
+            run.Get<Assets>().BakeAsync("Tests/Curves", null, CancellationToken.None)
+        );
+
+        Assert.Equal([8], baked.Value);
+    }
+
+    [Fact]
+    public void ABakeOfAnAssetThatDoesNotLoadFailsWithItsPath()
+    {
+        using TestRun run = new();
+        run.WriteAsset<Curve>("Ramp.curve", 7, "no curve");
+
+        Result<ImmutableArray<ulong>> baked = run.Wait(
+            run.Get<Assets>().BakeAsync(progress: null, CancellationToken.None)
+        );
+
+        Assert.Contains("Tests/Ramp.curve", baked.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CreateSidecarMakesAFileAnAssetWithTheNextId()
+    {
+        using TestRun run = new();
+        run.WriteAsset<Curve>("Ramp.curve", 7, "{}");
+        run.Files.WriteText("Tests/Wave.curve", "{}");
+
+        run.Get<Assets>().CreateSidecar("Tests/Wave.curve", []);
+
+        Assert.Equal(new AssetHandle<Curve>(8), run.Get<Assets>().Find<Curve>("Tests/Wave.curve"));
+    }
+
+    [Fact]
+    public void CreateSidecarFailsForAFileThatIsNotThere()
+    {
+        using TestRun run = new();
+        run.WriteAsset<Curve>("Ramp.curve", 7, "{}");
+
+        Result<IndexedFile> made = run.Get<Assets>().CreateSidecar("Tests/Wave.curve", []);
+
+        Assert.Contains("Tests/Wave.curve", made.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CreateSidecarFailsForAnExtensionThatNoAssetHas()
+    {
+        using TestRun run = new();
+        run.Files.WriteText("Tests/Wave.blob", "{}");
+
+        Result<IndexedFile> made = run.Get<Assets>().CreateSidecar("Tests/Wave.blob", []);
+
+        Assert.Contains("extension", made.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CreateSidecarWritesNoSettingsOverThoseOfAnAsset()
+    {
+        using TestRun run = new();
+        run.WriteAsset<Curve>("Ramp.curve", 7, "{}");
+
+        Result<IndexedFile> made = run.Get<Assets>()
+            .CreateSidecar("Tests/Ramp.curve", new JsonObject { ["usage"] = "mask" });
+
+        Assert.Contains("Tests/Ramp.curve.meta", made.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALoadWithAnImportSettingThatTheTypeDoesNotTakeFailsWithTheSettingsThatItTakes()
+    {
+        using TestRun run = new(static gem =>
+            gem.Provides(static _ => new FixedImporter<Model>(".obj", new Model { Meshes = [] }))
+        );
+        AssetHandle<Model> tree = run.WriteAsset<Model>("Tree.obj", 7, string.Empty);
+        run.Files.WriteText("Tests/Tree.obj.meta", """{ "id": 7, "type": "Model", "orgin": {} }""");
+        run.Get<Assets>().Reload(["Tests/Tree.obj.meta"]);
+
+        Result<Model> loaded = run.Wait(run.Get<Assets>().LoadAsync(tree, null, CancellationToken.None));
+
+        Assert.Contains("Origin", loaded.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASecondImporterOfAnExtensionIsAnErrorWithTheExtension()
+    {
+        using TestRun run = new(
+            static gem => gem.Provides(static _ => new FixedImporter<Model>(".obj", new Model { Meshes = [] })),
+            static gem =>
+                gem.Provides<IAssetImporter<Model>>(static _ => new FixedImporter<Model>(
+                    ".obj",
+                    new Model { Meshes = [] }
+                ))
+        );
+
+        IReadOnlyList<string> errors = run.Logged.Errors;
+
+        Assert.Contains(".obj", Assert.Single(errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAssetThatAskedForItsNeighborsIsMadeAgainWhenOneIsAdded()
+    {
+        ConcurrentQueue<ImmutableArray<string>> seen = [];
+        using TestRun run = new(gem => gem.Provides(services => new NeighborImporter(services.Get<Assets>(), seen)));
+        AssetHandle<Model> tree = run.WriteAsset<Model>("Trees/Oak.obj", 7, string.Empty);
+        Result<Model> held = run.Wait(run.Get<Assets>().LoadAsync(tree, null, CancellationToken.None));
+
+        run.WriteAsset<Curve>("Trees/Sway.curve", 8, "{}");
+        run.UpdateUntil(() => seen.Count == 2);
+
+        Assert.Equal(["Tests/Trees/Oak.obj", "Tests/Trees/Sway.curve"], seen.Last().Order());
+        GC.KeepAlive(held);
+    }
+
+    // A run whose Magic has a curve as the default one, and no other default asset.
+    private static TestRun CreateRunWithADefaultCurve() =>
+        new(new TestProject { BuiltIn = [new TestAsset("Curves/Default.curve", 50, nameof(Curve), "{}")] });
+
     // Each AssetChanged that was published, taken as a frame takes it.
     private static AssetChanged[] TakeChanged(EventCoordinator events)
     {
@@ -491,6 +731,26 @@ public sealed class AssetsTests
 
         if (held.IsAlive)
             throw new InvalidOperationException("The asset was not collected.");
+    }
+
+    // Reads a model, and keeps the assets that were in its folder at each import.
+    private sealed class NeighborImporter(Assets assets, ConcurrentQueue<ImmutableArray<string>> seen)
+        : IAssetImporter<Model>
+    {
+        public int Version => 1;
+
+        public ImmutableArray<string> Extensions { get; } = [".obj"];
+
+        public Task<Result<Model>> ImportAsync(
+            AssetFile file,
+            IProgress<LoadProgress>? progress,
+            CancellationToken cancel
+        )
+        {
+            seen.Enqueue(assets.GetNeighbors(file));
+
+            return Task.FromResult(Result.Success(new Model { Meshes = [] }));
+        }
     }
 
     // The assets over one folder of a file system in memory, with the note, page and length types and the importer

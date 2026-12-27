@@ -14,6 +14,11 @@ public sealed record TestProject
     public ImmutableArray<TestAsset> Assets { get; init; } = [];
 
     /// <summary>
+    /// The asset files of Magic's own, such as the default asset of a type.
+    /// </summary>
+    public ImmutableArray<TestAsset> BuiltIn { get; init; } = [];
+
+    /// <summary>
     /// The disk. Give a run the disk of the run before it, for what the one leaves to the other.
     /// </summary>
     public MemoryFileSystem Files { get; init; } = new();

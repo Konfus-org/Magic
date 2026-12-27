@@ -6,4 +6,5 @@ namespace Magic.Testing;
 /// <param name="Name">The name of the file.</param>
 /// <param name="Id">The id in its sidecar.</param>
 /// <param name="Type">The name of its asset type.</param>
-public readonly record struct TestAsset(string Name, ulong Id, string Type);
+/// <param name="Text">What the file holds.</param>
+public readonly record struct TestAsset(string Name, ulong Id, string Type, string Text = "");
