@@ -1205,6 +1205,30 @@ public sealed class WorldTests
     }
 
     [Fact]
+    public void AWorldWithoutAnEntityOfAPrefabSaves()
+    {
+        using TestRun run = CreateJsonRun(bush: "7");
+        Open(run);
+
+        Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
+
+        Assert.True(saved.Ok, saved.Error);
+    }
+
+    [Fact]
+    public void AnEmptyOpenDomainTakesThePrefabThatIsAddedToItsFile()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
+        Open(run);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Yard.domain", "4");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Assert.Equal([7], GetHeights(run));
+    }
+
+    [Fact]
     public void SaveFailsWhenNoDomainIsOpen()
     {
         using TestRun run = CreateSaveRun();

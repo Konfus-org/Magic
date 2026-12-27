@@ -59,17 +59,21 @@ public sealed record WorldChanges(
     {
         KeyValuePair<string, IReadOnlyDictionary<string, IComponent>>[] entities = [.. now];
         EntityChange?[] changes = new EntityChange?[entities.Length];
-        Parallel.ForEach(
-            Partitioner.Create(0, entities.Length),
-            range =>
-            {
-                for (int i = range.Item1; i < range.Item2; i++)
+        // The partitioner takes no empty range.
+        if (entities.Length > 0)
+        {
+            Parallel.ForEach(
+                Partitioner.Create(0, entities.Length),
+                range =>
                 {
-                    if (was.TryGetValue(entities[i].Key, out IReadOnlyDictionary<string, IComponent>? before))
-                        changes[i] = Compare(before, entities[i].Value);
+                    for (int i = range.Item1; i < range.Item2; i++)
+                    {
+                        if (was.TryGetValue(entities[i].Key, out IReadOnlyDictionary<string, IComponent>? before))
+                            changes[i] = Compare(before, entities[i].Value);
+                    }
                 }
-            }
-        );
+            );
+        }
 
         Dictionary<string, EntityChange> changed = [];
         Dictionary<string, IReadOnlyDictionary<string, IComponent>> added = [];
