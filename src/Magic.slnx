@@ -71,6 +71,7 @@
     <Project Path="../tests/Gems/ImGuiDebugUI/ImGuiDebugUI.Tests.csproj" />
     <Project Path="../tests/Gems/PrefabImporter/PrefabImporter.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/DeferredRendering/DeferredRendering.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/PostProcessing/PostProcessing.Tests.csproj" />
     <Project Path="../tests/Gems/SaveFiles/SaveFiles.Tests.csproj" />
     <Project Path="../tests/Gems/ScriptStreamer/ScriptStreamer.Tests.csproj" />
     <Project Path="../tests/Gems/SdlPlatform/SdlPlatform.Tests.csproj" />

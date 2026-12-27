@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using Magic.CLI;
 using Magic.Debugging;
 using Magic.Ecs;
@@ -70,7 +71,7 @@ public sealed class TestRun : Disposable
         Files.CreateDirectory(ProjectFolder);
         foreach (TestAsset asset in project.Assets)
         {
-            Write(ProjectFolder, asset);
+            Write(asset.Gem ?? ProjectFolder, asset);
         }
 
         foreach (TestAsset asset in project.BuiltIn)
@@ -106,6 +107,21 @@ public sealed class TestRun : Disposable
         Services.Add<TimeProvider>(Time);
         Services.Add<ITerminal>(Terminal);
         List<RegisteredGem> registered = [];
+        foreach (string gem in assets.Select(static asset => asset.Gem).OfType<string>().Distinct())
+        {
+            registered.Add(
+                new RegisteredGem(
+                    gem,
+                    "Tests",
+                    string.Empty,
+                    new Version(1, 0, 0),
+                    GemDescription.Describe(gem, static _ => { }),
+                    [],
+                    gem
+                )
+            );
+        }
+
         foreach (Action<GemDescription> register in gems)
         {
             string name = $"Gem{registered.Count + 1}";

@@ -7,5 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
+    <!-- For SurfaceInputs: what the rendering gems take from the renderer gem. -->
+    <ProjectReference Include="$(MagicRoot)src/Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
   </ItemGroup>
 </Project>

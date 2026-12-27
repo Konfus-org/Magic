@@ -7,4 +7,5 @@ namespace Magic.Testing;
 /// <param name="Id">The id in its sidecar.</param>
 /// <param name="Type">The name of its asset type.</param>
 /// <param name="Text">What the file holds.</param>
-public readonly record struct TestAsset(string Name, ulong Id, string Type, string Text = "");
+/// <param name="Gem">The gem whose own assets the file is one of; null for a file of the project.</param>
+public readonly record struct TestAsset(string Name, ulong Id, string Type, string Text = "", string? Gem = null);

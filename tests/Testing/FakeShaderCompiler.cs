@@ -5,25 +5,43 @@ using Magic.Utils;
 namespace Magic.Testing;
 
 /// <summary>
-/// A shader compiler that reflects each material shader as a struct with one field: a color named <c>Tint</c>.
+/// A shader compiler that reflects each material shader as a struct with one field: a color named <c>Tint</c>, or as
+/// the test says in <see cref="Fields"/>.
 /// </summary>
 /// <remarks>
 /// The failures draw with a color too, so the struct has room for it. It compiles no shader.
 /// </remarks>
 public sealed class FakeShaderCompiler : IShaderCompiler
 {
+    /// <summary>
+    /// The fields of the structs that are not a color, by the name of the struct.
+    /// </summary>
+    public Dictionary<string, ImmutableArray<ShaderField>> Fields { get; } = [];
+
+    /// <summary>
+    /// The contract that a struct implements, or why the compiler cannot tell, by the name of the struct. The others
+    /// implement none.
+    /// </summary>
+    public Dictionary<string, Result<string>> Contracts { get; } = [];
+
     public Task<Result<CompiledShader>> CompileAsync(ShaderEntry entry, CancellationToken cancel) =>
         Task.FromResult<Result<CompiledShader>>(Result.Failure("The test compiles no shader."));
 
     public Task<Result<ImmutableArray<ShaderField>>> ReflectAsync(ShaderTypeArgument type, CancellationToken cancel) =>
-        Task.FromResult(Result.Success<ImmutableArray<ShaderField>>([new ShaderField("Tint", 0, 16, "float4")]));
+        Task.FromResult(
+            Result.Success(Fields.GetValueOrDefault(type.Type, [new ShaderField("Tint", 0, 16, "float4")]))
+        );
 
     public Task<Result<long>> ReflectConstantAsync(ShaderTypeArgument type, string name, CancellationToken cancel) =>
         Task.FromResult<Result<long>>(Result.Failure("The struct has no such constant."));
 
-    public Task<Result<bool>> ReflectConformsAsync(
-        ShaderTypeArgument type,
-        string contract,
-        CancellationToken cancel
-    ) => Task.FromResult(Result.Success(false));
+    public Task<Result<bool>> ReflectConformsAsync(ShaderTypeArgument type, string contract, CancellationToken cancel)
+    {
+        if (!Contracts.TryGetValue(type.Type, out Result<string> implemented))
+            return Task.FromResult(Result.Success(false));
+
+        return Task.FromResult(
+            implemented.Ok ? Result.Success(implemented.Value == contract) : Result.Failure(implemented.Error)
+        );
+    }
 }

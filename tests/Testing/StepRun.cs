@@ -5,6 +5,7 @@ using Magic.Debugging;
 using Magic.Gem;
 using Magic.Graphics;
 using Magic.Graphics.Api;
+using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
@@ -47,12 +48,7 @@ public sealed class StepRun : Disposable
     {
         _run = new TestRun(
             assets,
-            [
-                gem =>
-                    gem.Provides<IGraphicsApi>(_ => Api)
-                        .Provides<IShaderCompiler>(static _ => new FakeShaderCompiler()),
-                .. gems,
-            ]
+            [gem => gem.Provides<IGraphicsApi>(_ => Api).Provides<IShaderCompiler>(_ => Compiler), .. gems]
         );
         Track(_run);
         _state = _run.Get<RenderState>();
@@ -63,6 +59,16 @@ public sealed class StepRun : Disposable
     /// The GPU of the run.
     /// </summary>
     public FakeGraphicsApi Api { get; } = new() { Window = new(64, 32) };
+
+    /// <summary>
+    /// The compiler of the run, which tells the params of the material shaders.
+    /// </summary>
+    public FakeShaderCompiler Compiler { get; } = new();
+
+    /// <summary>
+    /// The materials of the run, which <see cref="UpdateMaterials"/> takes in.
+    /// </summary>
+    public GpuMaterials Materials => _run.Get<GpuMaterials>();
 
     /// <summary>
     /// The graph that a step records into.
@@ -121,6 +127,11 @@ public sealed class StepRun : Disposable
 
         return new RenderFrame(frame, view, debugView, _state);
     }
+
+    /// <summary>
+    /// Takes in the materials that loaded, as Core does in each frame before the steps run.
+    /// </summary>
+    public void UpdateMaterials(in RenderFrame frame) => Materials.Update(frame, keepSinceSec: 0);
 
     /// <summary>
     /// Presents the passes that were recorded since the last frame, and gives them in the order that they run.
