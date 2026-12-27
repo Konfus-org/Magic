@@ -20,6 +20,8 @@ public sealed class RenderGraphTests
 
     private static readonly RenderStage _late = new(20);
 
+    private static readonly BufferDescription _rows = new(new ResourceHandle<GpuBuffer>("Rows"), 64);
+
     [Fact]
     public void APassHasItsNameAndItsConstants()
     {
@@ -145,6 +147,34 @@ public sealed class RenderGraphTests
         GpuTexture second = run.Graph.GetKept(frame.ForView(1), description).Resource;
 
         Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public void AFlushMakesABufferThatAPassWroteOverItsUploadStale()
+    {
+        using StepRun run = new();
+        RenderFrame frame = run.BeginFrame();
+        GpuBuffer rows = run.Graph.GetKept(frame, _rows).Resource;
+        run.Graph.Upload<uint>(frame, rows, [1, 2]);
+        AddPass(run, "Fill", _early, rows);
+        run.Present();
+
+        run.Flush();
+
+        Assert.True(run.Graph.GetKept(run.BeginFrame(), _rows).IsStale);
+    }
+
+    [Fact]
+    public void AFlushLeavesABufferThatOnlyAnUploadFilled()
+    {
+        using StepRun run = new();
+        RenderFrame frame = run.BeginFrame();
+        run.Graph.Upload<uint>(frame, run.Graph.GetKept(frame, _rows).Resource, [1, 2]);
+        run.Present();
+
+        run.Flush();
+
+        Assert.False(run.Graph.GetKept(run.BeginFrame(), _rows).IsStale);
     }
 
     [Fact]

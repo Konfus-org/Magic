@@ -727,7 +727,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         if (fill.View is { } view && view < _viewFlushFrames.Length)
             flushed = Math.Max(flushed, _viewFlushFrames[view]);
 
-        return written < flushed && fill.Uploaded != written;
+        return written < flushed && (fill.Uploaded != written || !fill.IsWrittenByUpload);
     }
 
     // Keeps this frame as the last upload into the kept resource. The copy of the upload is a pass of the frame, so
@@ -814,12 +814,14 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         {
             ReadOnlySpan<GpuUse> uses = passes[i].Uses.Span;
             bool isIncomplete = isLeftOut[i] || ReadsIncomplete(uses);
+            // The copies of the uploads are in the transfers of the stage that prepares.
+            bool isUpload = passes[i].Kind == GpuPassKind.Transfer && passes[i].Stage == RenderStage.Prepare;
             foreach (GpuUse use in uses)
             {
                 if (!use.Access.IsWrite())
                     continue;
 
-                KeepWrite(use.IsTexture ? _fills : _bufferFills, use.Id, isIncomplete);
+                KeepWrite(use.IsTexture ? _fills : _bufferFills, use.Id, isIncomplete, isUpload);
                 if (!isIncomplete)
                     continue;
 
@@ -843,7 +845,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return false;
     }
 
-    private void KeepWrite(Dictionary<uint, Fill> fills, uint id, bool isLeftOut)
+    private void KeepWrite(Dictionary<uint, Fill> fills, uint id, bool isLeftOut, bool isUpload)
     {
         ref Fill fill = ref CollectionsMarshal.GetValueRefOrNullRef(fills, id);
         if (Unsafe.IsNullRef(ref fill))
@@ -852,7 +854,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         if (isLeftOut)
             fill.Missed = Frame;
         else
-            fill.Written = Frame;
+            fill = fill with { Written = Frame, IsWrittenByUpload = isUpload };
     }
 
     // Gets the history of the description's resource, made on the first ask or when the description changes. The
@@ -1019,15 +1021,16 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // What a texture or a buffer that outlives its frame holds: the view that it is of, or null when the views share
     // it, and for a kept one, what its step said that it is made from. Then the last frame in which a pass that ran
-    // wrote it, or null when none did since that changed, the last frame that left out a pass that writes it, and the
-    // last frame that uploaded into it.
+    // wrote it, or null when none did since that changed, the last frame that left out a pass that writes it, the last
+    // frame that uploaded into it, and whether the last pass that wrote it copied uploads.
     private record struct Fill(
         string Name,
         int? View,
         object? From = null,
         ulong? Written = null,
         ulong? Missed = null,
-        ulong? Uploaded = null
+        ulong? Uploaded = null,
+        bool IsWrittenByUpload = false
     );
 
     // A texture that a step writes in one frame and reads in the next: the texture of the frame that asked last, the
