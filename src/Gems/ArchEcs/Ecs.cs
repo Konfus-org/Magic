@@ -321,7 +321,8 @@ internal sealed class Ecs : Disposable, IEcs
         if (!declared.Ok)
         {
             throw new InvalidOperationException(
-                $"{type.Name} is not a declared component: declare it in its gem with Component<{type.Name}>()."
+                $"{type.Name} is not a declared component: declare it in Register of its gem with "
+                    + $"Component(JsonTypes.Default.{type.Name})."
             );
         }
 

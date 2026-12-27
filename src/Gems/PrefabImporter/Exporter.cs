@@ -59,7 +59,7 @@ internal sealed class Exporter(Assets assets, JsonDialect json, TagNames tagName
                 continue;
 
             if (tagNames.Find(tag) is not { } name)
-                return Result.Failure($"The tag {tag.Id} has no name in this run. Add its name to the tag names.");
+                return Result.Failure($"the tag {tag.Id} has no name in this run. Add its name to the tag names.");
 
             names.Add(name);
         }

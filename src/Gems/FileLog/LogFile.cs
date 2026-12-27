@@ -35,7 +35,7 @@ public sealed class LogFile : Disposable, ILogSink
     }
 
     /// <summary>
-    /// The path of the file, or null when it could not be made.
+    /// The path of the file, or null when it was not made.
     /// </summary>
     /// <remarks>
     /// The start of the process and its id name the file, so that each run of the process writes on in it, the names
@@ -97,7 +97,7 @@ public sealed class LogFile : Disposable, ILogSink
 
     private static LogFile CreateWithoutFile(string path, string why, Log log)
     {
-        log.Warn($"The log file {path} could not be made, so this run has none: {why}");
+        log.Warn($"The log file {path} was not made, so this run has none: {why}");
 
         return new LogFile(null, null);
     }

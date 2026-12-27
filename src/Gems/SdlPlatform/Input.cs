@@ -420,7 +420,7 @@ internal sealed class Input : Disposable, IInput
         SDL_Gamepad* gamepad = SDL_OpenGamepad(id);
         if (gamepad == null)
         {
-            _log.Warn($"A gamepad was connected but could not be opened: {Sdl.Error}");
+            _log.Warn($"SDL did not open a gamepad that was connected: {Sdl.Error}");
 
             return;
         }

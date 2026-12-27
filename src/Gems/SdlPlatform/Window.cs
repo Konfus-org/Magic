@@ -168,7 +168,7 @@ internal sealed class Window : IWindow
             : Result.Failure(loaded.Error);
         if (!image.Ok)
         {
-            _log.Warn($"The window's icon is not shown: {image.Error}");
+            _log.Warn($"The window's icon was not shown: {image.Error}");
 
             return;
         }
@@ -180,7 +180,7 @@ internal sealed class Window : IWindow
         Texture texture = image.Value;
         if (texture.Format is not (TextureFormat.Rgba8Srgb or TextureFormat.Rgba8Unorm))
         {
-            _log.Warn($"The window's icon is not shown: its image is {texture.Format}, not uncompressed.");
+            _log.Warn($"The window's icon was not shown: its image is {texture.Format}, not uncompressed.");
 
             return;
         }
@@ -197,7 +197,7 @@ internal sealed class Window : IWindow
                 top.Width * 4
             );
             if (surface == null || !SDL_SetWindowIcon(_sdl.Pointer, surface))
-                _log.Warn($"The window's icon is not shown: {Sdl.Error}");
+                _log.Warn($"The window's icon was not shown: {Sdl.Error}");
 
             SDL_DestroySurface(surface);
         }

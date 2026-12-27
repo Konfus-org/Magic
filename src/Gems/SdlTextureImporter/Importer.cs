@@ -130,7 +130,7 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, IAssetCacheForm
         {
             SDL_IOStream* io = SDL_IOFromConstMem(bytes, (nuint)file.Bytes.Length);
             if (io == null)
-                return Result.Failure($"{file.Path} did not decode: {Sdl.Error}");
+                return Result.Failure($"it did not decode: {Sdl.Error}");
 
             if (file.Path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
             {
@@ -149,13 +149,13 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, IAssetCacheForm
         }
 
         if (decoded == null)
-            return Result.Failure($"{file.Path} did not decode: {Sdl.Error}");
+            return Result.Failure($"it did not decode: {Sdl.Error}");
 
         // R, G, B, A bytes in memory whatever the machine's byte order: what the formats below are.
         SDL_Surface* surface = SDL_ConvertSurface(decoded, SDL_PIXELFORMAT_RGBA32);
         SDL_DestroySurface(decoded);
         if (surface == null)
-            return Result.Failure($"{file.Path} did not convert to RGBA8: {Sdl.Error}");
+            return Result.Failure($"it did not convert to RGBA8: {Sdl.Error}");
 
         // Where each level goes: half the one above, down to one texel.
         int count = hasMipmaps ? 1 + BitOperations.Log2((uint)Math.Max(surface->w, surface->h)) : 1;
@@ -192,7 +192,7 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, IAssetCacheForm
                 {
                     DestroyAll(surfaces);
 
-                    return Result.Failure($"{file.Path} did not scale to mip {i}: {Sdl.Error}");
+                    return Result.Failure($"it did not scale to mip {i}: {Sdl.Error}");
                 }
             }
 

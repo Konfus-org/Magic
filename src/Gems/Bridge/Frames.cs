@@ -101,7 +101,7 @@ internal sealed class Frames(App app, Log log) : Disposable
                 .ConfigureAwait(false);
             if (!pixels.Ok)
             {
-                log.Warn($"A frame for the owner could not be read back: {pixels.Error}");
+                log.Warn($"A frame for the owner was not read back: {pixels.Error}");
 
                 return;
             }

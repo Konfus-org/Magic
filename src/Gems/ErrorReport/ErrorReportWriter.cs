@@ -122,7 +122,7 @@ internal sealed class ErrorReportWriter(
         string work = contents.WorkFolder;
         Result created = files.CreateDirectory(work);
         if (!created.Ok)
-            return Result.Failure($"the folder {work} could not be made: {created.Error}");
+            return Result.Failure($"the folder {work} was not made: {created.Error}");
 
         // The frame as it shows comes first, then each other view, the finished picture among them.
         string shown = debugViews.Shown;
@@ -271,7 +271,7 @@ internal sealed class ErrorReportWriter(
         {
             Result<byte[]> read = await files.ReadBytesAsync(logPath, cancel).ConfigureAwait(false);
             if (!read.Ok)
-                return Result.Failure($"the log {logPath} could not be read: {read.Error}");
+                return Result.Failure($"the log {logPath} was not read: {read.Error}");
 
             runLog = (Path.GetFileName(logPath), read.Value);
         }
@@ -289,7 +289,7 @@ internal sealed class ErrorReportWriter(
             {
                 Result<byte[]> shot = await files.ReadBytesAsync(screenshot.Path, cancel).ConfigureAwait(false);
                 if (!shot.Ok)
-                    return Result.Failure($"the screenshot {screenshot.Path} could not be read: {shot.Error}");
+                    return Result.Failure($"the screenshot {screenshot.Path} was not read: {shot.Error}");
 
                 await AddAsync(archive, screenshot.Entry, shot.Value, cancel).ConfigureAwait(false);
             }

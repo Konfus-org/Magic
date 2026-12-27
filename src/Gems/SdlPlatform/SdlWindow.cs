@@ -80,7 +80,7 @@ internal sealed unsafe class SdlWindow : Disposable
     {
         uint systems = isHeadless ? SDL_INIT_GAMEPAD : SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
         if (!SDL_Init(systems))
-            throw new InvalidOperationException($"SDL could not start: {Sdl.Error}");
+            throw new InvalidOperationException($"SDL did not start: {Sdl.Error}");
 
         // Tracked in creation order, so on disposal the Metal view goes first, then the window, then SDL.
         Track(SDL_Quit);
@@ -129,7 +129,7 @@ internal sealed unsafe class SdlWindow : Disposable
             string error = Sdl.Error;
             SDL_Quit();
 
-            throw new InvalidOperationException($"SDL could not open a window: {error}");
+            throw new InvalidOperationException($"SDL did not open a window: {error}");
         }
 
         Track(() => SDL_DestroyWindow(Pointer));

@@ -138,7 +138,7 @@ internal sealed class ScriptState(JsonDialect json, Log log)
         LogOnce(
             type,
             name,
-            $"Script {type.Name}'s {name} is not saved, so a copy from the save starts over without it: {written.Error}"
+            $"Script {type.Name}'s {name} was not saved, so a copy from the save starts over without it: {written.Error}"
         );
     }
 
@@ -161,7 +161,7 @@ internal sealed class ScriptState(JsonDialect json, Log log)
             return true;
         }
 
-        LogOnce(type, name, $"Script {type.Name} cannot read {held} as its {name}: {read.Error}");
+        LogOnce(type, name, $"Script {type.Name}'s {name} was not read from {held}: {read.Error}");
         value = null;
 
         return false;

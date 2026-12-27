@@ -30,12 +30,12 @@ internal sealed unsafe class Exporter : IAssetExporter<Texture>
     private static Result<ReadOnlyMemory<byte>> Export(Texture texture)
     {
         if (texture.Import.IsCompressed)
-            return Result.Failure("A block-compressed texture is not written as a PNG.");
+            return Result.Failure("a block-compressed texture is not written as a PNG.");
 
         // Written to a stream in memory, then read back out of it.
         SDL_IOStream* io = SDL_IOFromDynamicMem();
         if (io == null)
-            return Result.Failure($"No memory stream was made: {Sdl.Error}");
+            return Result.Failure($"no memory stream was made: {Sdl.Error}");
 
         TextureLevel top = texture.Levels[0];
         bool saved;
@@ -57,7 +57,7 @@ internal sealed unsafe class Exporter : IAssetExporter<Texture>
             string error = Sdl.Error;
             SDL_CloseIO(io);
 
-            return Result.Failure($"The PNG was not written: {error}");
+            return Result.Failure($"the PNG was not written: {error}");
         }
 
         byte[] file = GC.AllocateUninitializedArray<byte>((int)SDL_GetIOSize(io));

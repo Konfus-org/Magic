@@ -189,7 +189,7 @@ internal sealed class OwnerOutput : Disposable
                 // The output failed, and the log cannot say so through this same output. The end of the input ends the
                 // run.
                 if (!hasFailed)
-                    _errors.WriteLine($"The messages to {_owner.Name} are not written: {ex.Message}");
+                    _errors.WriteLine($"The messages to {_owner.Name} were not written: {ex.Message}");
 
                 hasFailed = true;
             }
