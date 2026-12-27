@@ -312,6 +312,41 @@ public sealed class GpuMaterialsTests
     }
 
     [Fact]
+    public void AnOverrideThatIsSetAfterAChangeGivesNoNewLook()
+    {
+        using TestRun run = CreateRun();
+        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        materials.Reload(PaintId);
+        GpuMaterial before = Settle(run, materials, CreateTinted(0.5f));
+
+        GpuMaterial after = Settle(run, materials, CreateTinted(1));
+
+        Assert.Equal(before.Look, after.Look);
+    }
+
+    [Fact]
+    public void AnOverrideThatIsSetAfterTheChangeLandedHasANewerLookThanOneBeforeIt()
+    {
+        FakeGraphicsApi api = new() { ReadBackBytes = CreateDefaults(gloss: 0.25f) };
+        using TestRun run = CreateRun();
+        FakeShaderCompiler compiler = new();
+        compiler.Fields[ShaderStruct] = [new("Tint", 0, 16, "float4"), new("Gloss", 16, 4, "")];
+        GpuMaterials materials = Create(run, api, compiler, out _);
+        Settle(run, materials, CreateInstance(PaintId));
+        api.ReadBackBytes = CreateDefaults(gloss: 0.75f);
+        api.ShaderState = GpuState.Loading;
+        materials.Reload(ShaderId);
+        // The new defaults are not read yet, so this one shows the shader as it was.
+        GpuMaterial before = Settle(run, materials, CreateTinted(0.5f));
+        api.ShaderState = GpuState.Ready;
+        UpdateUntil(run, materials, () => GetRow(materials, CreateInstance(PaintId))[4] != 0.25f);
+
+        GpuMaterial after = Settle(run, materials, CreateTinted(1));
+
+        Assert.True(after.Look > before.Look);
+    }
+
+    [Fact]
     public void ATextureThatLoadedAgainIsInTheRowOfEachMaterialThatUsesIt()
     {
         using TestRun run = CreateRun();
@@ -464,6 +499,13 @@ public sealed class GpuMaterialsTests
 
     private static MaterialInstance CreateInstance(ulong material) =>
         new() { Handle = new AssetHandle<Material>(material) };
+
+    // The paint with an override of its tint, as a game that animates the tint sets one.
+    private static MaterialInstance CreateTinted(float red) =>
+        CreateInstance(PaintId) with
+        {
+            Overrides = new() { ["Tint"] = new Color(red, 0, 0) },
+        };
 
     // The paint that the assets of the run hold, which the materials draw.
     private static Material LoadPaint(TestRun run) =>

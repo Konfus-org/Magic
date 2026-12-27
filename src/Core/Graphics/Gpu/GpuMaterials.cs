@@ -71,8 +71,10 @@ public sealed class GpuMaterials
     // The texture params that the row that is packed now asked for, and the heap id that each one got.
     private readonly List<(MaterialParam Param, uint Id)> _packedTextures = [];
 
-    // The assets whose files changed in this run. A row that unloaded does not know what its material was before.
-    private readonly HashSet<ulong> _changedAssets = [];
+    // The look of the last change of each asset whose file changed in this run. A new row does not know what its
+    // material was before, and takes its look from here: the number is of the change and not of the row, as each value
+    // that a game sets in a slot is a new row.
+    private readonly Dictionary<ulong, int> _changedAssets = [];
 
     // The number of the last look that a material got (GpuMaterial.Look). A material has 1 when it is new and none of
     // its files changed.
@@ -179,7 +181,7 @@ public sealed class GpuMaterials
     /// </summary>
     internal void Reload(ulong id)
     {
-        _changedAssets.Add(id);
+        _changedAssets[id] = ++_lastLook;
         _materials.Reload(id);
         _shaders.Reload(id);
     }
@@ -451,13 +453,19 @@ public sealed class GpuMaterials
             );
         }
 
-        // A row with no look yet is new, or its material was unloaded and its files can have changed since.
-        int look = row.Material.Look switch
+        int look = row.Material.Look;
+        if (look == 0)
         {
-            0 => HasChangedAsset(instance.Handle, shader) ? ++_lastLook : 1,
-            _ when isRemade => ++_lastLook,
-            var held => held,
-        };
+            // The row is new, or its material was unloaded and its files can have changed since.
+            look = GetChangedLook(instance.Handle, shader);
+        }
+        else if (isRemade)
+        {
+            // The rows that come later take this look too. One that came while the change still loaded has a lower
+            // look, and shows the file as it was.
+            look = ++_lastLook;
+            _changedAssets[instance.Handle.Id] = look;
+        }
 
         bool castsShadows = values.CastsShadows ?? phase is BatchPhase.Opaque or BatchPhase.Masked;
         GpuMaterial gpuMaterial = new(
@@ -496,20 +504,20 @@ public sealed class GpuMaterials
         return !isWaiting;
     }
 
-    // Whether the file of the material, of its shader or of a texture of the row that was packed now changed in this
-    // run. What is kept from the look of a mesh can then show the material as it was before its row unloaded.
-    private bool HasChangedAsset(AssetHandle<Material> material, AssetHandle<Shader> shader)
+    // The look of the last change of the material, of its shader or of a texture of the row that was packed now, or 1
+    // when none changed in this run. What is kept from the look of a mesh can show the material as it was before.
+    private int GetChangedLook(AssetHandle<Material> material, AssetHandle<Shader> shader)
     {
-        if (_changedAssets.Contains(material.Id) || _changedAssets.Contains(shader.Id))
-            return true;
-
+        int look = Math.Max(
+            _changedAssets.GetValueOrDefault(material.Id, 1),
+            _changedAssets.GetValueOrDefault(shader.Id, 1)
+        );
         foreach ((MaterialParam param, _) in _packedTextures)
         {
-            if (_changedAssets.Contains(param.Texture.Id))
-                return true;
+            look = Math.Max(look, _changedAssets.GetValueOrDefault(param.Texture.Id, 1));
         }
 
-        return false;
+        return look;
     }
 
     // Whether a texture that row was packed with is another one on the GPU now.

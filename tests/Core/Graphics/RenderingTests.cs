@@ -393,6 +393,27 @@ public sealed class RenderingTests
     }
 
     [Fact]
+    public void AnOverrideThatTheGameAnimatesAfterAChangeKeepsTheVersionOfTheMesh()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32) };
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(api, painter);
+        RenderUntil(run, () => painter.World is { InstanceCount: 1 });
+        uint first = GetMeshVersion(painter);
+        run.WriteAsset<Material>("Paint.paint", PaintId, "0.75");
+        RenderUntil(run, () => GetMeshVersion(painter) != first);
+        World world = run.Get<World>();
+        Entity crate = CreateCrate(world, CreateTinted(0.5f));
+        RenderUntil(run, () => HasTint(api, painter, 0.5f));
+        uint before = GetMeshVersion(painter);
+        world.Mutate<Renderer>(crate).Materials = world.MaterialSets.Add(CreateTinted(1));
+
+        RenderUntil(run, () => HasTint(api, painter, 1));
+
+        Assert.Equal(before, GetMeshVersion(painter));
+    }
+
+    [Fact]
     public void APorousMeshWhoseTextureChangedGetsItsOcclusionAgain()
     {
         FakeGraphicsApi api = new() { Window = new(64, 32) };
@@ -480,15 +501,24 @@ public sealed class RenderingTests
                     .Provides(static _ => new TextImporter<Texture>(".tex", ReadTexture)),
             painter.Register
         );
-        World world = run.Get<World>();
-        MaterialInstance paint = new() { Handle = new AssetHandle<Material>(PaintId) };
-        world.Create([
-            new Transform(),
-            new Renderer { Model = new AssetHandle<Model>(CrateId), Materials = world.MaterialSets.Add(paint) },
-        ]);
+        CreateCrate(run.Get<World>(), new MaterialInstance { Handle = new AssetHandle<Material>(PaintId) });
 
         return run;
     }
+
+    private static Entity CreateCrate(World world, MaterialInstance material) =>
+        world.Create([
+            new Transform(),
+            new Renderer { Model = new AssetHandle<Model>(CrateId), Materials = world.MaterialSets.Add(material) },
+        ]);
+
+    // The paint with an override of its tint.
+    private static MaterialInstance CreateTinted(float red) =>
+        new()
+        {
+            Handle = new AssetHandle<Material>(PaintId),
+            Overrides = new() { ["Tint"] = new Color(red, 0, 0) },
+        };
 
     private static Result<Model> ReadModel(string text)
     {
@@ -527,6 +557,19 @@ public sealed class RenderingTests
     // The tint in the material's row of the one instance of the crate.
     private static Vector4 GetTint(FakeGraphicsApi api, FakeRenderer painter) =>
         MemoryMarshal.Read<Vector4>(GetMaterialRow(api, painter));
+
+    // Whether an instance draws with the tint of CreateTinted.
+    private static bool HasTint(FakeGraphicsApi api, FakeRenderer painter, float red)
+    {
+        if (painter.World is not { } world)
+            return false;
+
+        byte[] materials = api.GetRows<byte>(world.Materials.Id);
+
+        return api.GetRows<GpuInstance>(world.Instances.Id)
+            .Take(world.InstanceCount)
+            .Any(row => MemoryMarshal.Read<Vector4>(materials.AsSpan((int)row.Material)) == new Vector4(red, 0, 0, 1));
+    }
 
     // The texture in that row, whose heap id is after the tint.
     private static GpuTexture GetMap(FakeGraphicsApi api, FakeRenderer painter) =>
