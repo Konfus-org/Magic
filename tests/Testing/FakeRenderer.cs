@@ -24,6 +24,11 @@ public sealed class FakeRenderer
     public IReadOnlyList<RenderView> Views => _views;
 
     /// <summary>
+    /// The world on the GPU that the renderer got last; null before the first frame.
+    /// </summary>
+    public GpuWorld? World { get; private set; }
+
+    /// <summary>
     /// The view that the renderer asks for in each frame beside the views of the cameras; null for none.
     /// </summary>
     public CaptureView? Capture { get; init; }
@@ -36,8 +41,12 @@ public sealed class FakeRenderer
             .Render<FakeRenderer, GpuWorld, CaptureViews>(static part => part.AskForCapture)
             .Render<FakeRenderer, RenderView, Picture>(static part => part.Paint);
 
-    private CaptureViews? AskForCapture(in RenderFrame frame, RenderGraph graph, in GpuWorld world) =>
-        Capture is { } capture ? new CaptureViews(new[] { capture }) : null;
+    private CaptureViews? AskForCapture(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    {
+        World = world;
+
+        return Capture is { } capture ? new CaptureViews(new[] { capture }) : null;
+    }
 
     private Picture? Paint(in RenderFrame frame, RenderGraph graph, in RenderView view)
     {

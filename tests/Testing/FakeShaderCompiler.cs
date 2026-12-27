@@ -26,6 +26,11 @@ public sealed class FakeShaderCompiler : IShaderCompiler
     public HashSet<string> Broken { get; } = [];
 
     /// <summary>
+    /// The constants that the structs declare, by the name of the struct and of the constant. The others declare none.
+    /// </summary>
+    public Dictionary<(string Struct, string Constant), long> Constants { get; } = [];
+
+    /// <summary>
     /// The contract that a struct implements, or why the compiler cannot tell, by the name of the struct. The others
     /// implement none.
     /// </summary>
@@ -64,7 +69,11 @@ public sealed class FakeShaderCompiler : IShaderCompiler
         );
 
     public Task<Result<long>> ReflectConstantAsync(ShaderTypeArgument type, string name, CancellationToken cancel) =>
-        Task.FromResult<Result<long>>(Result.Failure("The struct has no such constant."));
+        Task.FromResult<Result<long>>(
+            Constants.TryGetValue((type.Type, name), out long value)
+                ? Result.Success(value)
+                : Result.Failure("The struct has no such constant.")
+        );
 
     public Task<Result<bool>> ReflectConformsAsync(ShaderTypeArgument type, string contract, CancellationToken cancel)
     {

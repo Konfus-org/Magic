@@ -1,17 +1,23 @@
 using System.Collections.Immutable;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Views;
+using Magic.Graphics.Worlds;
+using Magic.Media;
 using Magic.Testing;
+using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
+using Color = Magic.Media.Color;
 
 namespace Magic.Tests.Graphics;
 
@@ -25,6 +31,18 @@ namespace Magic.Tests.Graphics;
 /// </remarks>
 public sealed class RenderingTests
 {
+    // The files of the crate that some tests draw: its model, its material and the texture of its material.
+    private const ulong CrateId = 7;
+
+    private const ulong PaintId = 8;
+
+    private const ulong WallId = 9;
+
+    // The module of the shader of the paint, which has no file, so its struct has no name.
+    private const ulong ShaderId = 10;
+
+    private const string ShaderStruct = "";
+
     [Fact]
     public void EachCameraDrawsItsPartOfTheWindow()
     {
@@ -222,6 +240,79 @@ public sealed class RenderingTests
         Assert.Empty(run.CreateNextFrame().Events.Get<ScreenshotFailed>().ToArray());
     }
 
+    [Fact]
+    public void AnAssetThatChangedIsLoadedAgainByTheGpuProvider()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32) };
+        using TestRun run = CreateRun(api, new FakeRenderer());
+        AssetHandle<Texture> wall = run.WriteAsset<Texture>("Wall.tex", WallId, "abcd");
+
+        Render(run);
+
+        Assert.Equal([wall.Id], api.Reloaded);
+    }
+
+    [Fact]
+    public void AModelThatChangedDrawsItsNewMeshes()
+    {
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(new FakeGraphicsApi { Window = new(64, 32) }, painter);
+        RenderUntil(run, () => painter.World is { InstanceCount: 1 });
+        run.WriteAsset<Model>("Crate.mesh", CrateId, "2");
+
+        RenderUntil(run, () => painter.World is not { InstanceCount: 1 });
+
+        Assert.Equal(2, painter.World?.InstanceCount);
+    }
+
+    [Fact]
+    public void AMaterialThatChangedDrawsWithItsNewParams()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32) };
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(api, painter);
+        RenderUntil(run, () => painter.World is { InstanceCount: 1 });
+        run.WriteAsset<Material>("Paint.paint", PaintId, "0.75");
+
+        RenderUntil(run, () => GetTint(api, painter).X != 0.25f);
+
+        Assert.Equal(new Vector4(0.75f, 0.5f, 0.25f, 1), GetTint(api, painter));
+    }
+
+    [Fact]
+    public void ATextureThatChangedDrawsWithItsNewPixels()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32) };
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(api, painter);
+        RenderUntil(run, () => painter.World is { InstanceCount: 1 });
+        GpuTexture before = GetMap(api, painter);
+        run.WriteAsset<Texture>("Wall.tex", WallId, "dcba");
+
+        RenderUntil(run, () => GetMap(api, painter) != before);
+
+        Assert.Equal(Encoding.UTF8.GetBytes("dcba"), api.GetPixels(GetMap(api, painter)));
+    }
+
+    [Fact]
+    public void APorousMeshThatLoadedAgainGetsItsOcclusionAgain()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32) };
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(api, painter, isPorous: true);
+        RenderUntil(run, () => HasOcclusionBake(api));
+        uint first = GetMeshVersion(painter);
+        run.WriteAsset<Model>("Crate.mesh", CrateId, "1");
+        RenderUntil(run, () => GetMeshVersion(painter) != first);
+        uint second = GetMeshVersion(painter);
+        run.WriteAsset<Model>("Crate.mesh", CrateId, "1");
+
+        // The third load is at the index of the first one, whose occlusion was baked.
+        RenderUntil(run, () => GetMeshVersion(painter) != second);
+
+        Assert.True(HasOcclusionBake(api));
+    }
+
     private static TestRun CreateRun(FakeGraphicsApi api, FakeRenderer painter)
     {
         TestRun run = new(
@@ -234,6 +325,98 @@ public sealed class RenderingTests
 
         return run;
     }
+
+    // A run whose world holds a crate, which draws a mesh for each count in the text of its model, with a material
+    // whose text is the red of its tint and a texture whose text is its texel.
+    private static TestRun CreateCrateRun(FakeGraphicsApi api, FakeRenderer painter, bool isPorous = false)
+    {
+        FakeShaderCompiler compiler = new();
+        compiler.Fields[ShaderStruct] = [new("Tint", 0, 16, "float4"), new("Map", 16, 4, "TextureRef")];
+        if (isPorous)
+            compiler.Constants[(ShaderStruct, "Porous")] = 1;
+
+        TestRun run = new(
+            [
+                new TestAsset("Crate.mesh", CrateId, nameof(Model), "1"),
+                new TestAsset("Paint.paint", PaintId, nameof(Material), "0.25"),
+                new TestAsset("Wall.tex", WallId, nameof(Texture), "abcd"),
+            ],
+            FakeEcs.Register,
+            gem => gem.Provides<IGraphicsApi>(_ => api).Provides<IShaderCompiler>(_ => compiler),
+            static gem =>
+                gem.Provides(static _ => new TextImporter<Model>(".mesh", ReadModel))
+                    .Provides(static _ => new TextImporter<Material>(".paint", ReadPaint))
+                    .Provides(static _ => new TextImporter<Texture>(".tex", ReadTexture)),
+            painter.Register
+        );
+        World world = run.Get<World>();
+        MaterialInstance paint = new() { Handle = new AssetHandle<Material>(PaintId) };
+        world.Create([
+            new Transform(),
+            new Renderer { Model = new AssetHandle<Model>(CrateId), Materials = world.MaterialSets.Add(paint) },
+        ]);
+
+        return run;
+    }
+
+    private static Result<Model> ReadModel(string text)
+    {
+        Mesh mesh = new() { Vertices = new Vertex[3], Indices = new uint[] { 0, 1, 2 } };
+
+        return Result.Success(
+            new Model { Meshes = [.. Enumerable.Repeat(mesh, int.Parse(text, CultureInfo.InvariantCulture))] }
+        );
+    }
+
+    private static Result<Material> ReadPaint(string text) =>
+        Result.Success(
+            new Material
+            {
+                Shader = new AssetHandle<Shader>(ShaderId),
+                Params =
+                {
+                    ["Tint"] = new Color(float.Parse(text, CultureInfo.InvariantCulture), 0.5f, 0.25f),
+                    ["Map"] = new MaterialParam { Texture = new AssetHandle<Texture>(WallId) },
+                },
+            }
+        );
+
+    private static Result<Texture> ReadTexture(string text) =>
+        Result.Success(
+            new Texture
+            {
+                Width = 1,
+                Height = 1,
+                Format = TextureFormat.Rgba8Unorm,
+                Pixels = Encoding.UTF8.GetBytes(text),
+                Levels = [new TextureLevel(1, 1, 0, 4)],
+            }
+        );
+
+    // The tint in the material's row of the one instance of the crate.
+    private static Vector4 GetTint(FakeGraphicsApi api, FakeRenderer painter) =>
+        MemoryMarshal.Read<Vector4>(GetMaterialRow(api, painter));
+
+    // The texture in that row, whose heap id is after the tint.
+    private static GpuTexture GetMap(FakeGraphicsApi api, FakeRenderer painter) =>
+        new(MemoryMarshal.Read<uint>(GetMaterialRow(api, painter)[16..]));
+
+    private static ReadOnlySpan<byte> GetMaterialRow(FakeGraphicsApi api, FakeRenderer painter)
+    {
+        GpuWorld world = painter.World ?? throw new InvalidOperationException("The renderer got no world.");
+        uint row = api.GetRows<GpuInstance>(world.Instances.Id)[0].Material;
+
+        return api.GetRows<byte>(world.Materials.Id).AsSpan((int)row);
+    }
+
+    // The version of the mesh of the first instance of the crate; 0 while the crate does not draw.
+    private static uint GetMeshVersion(FakeRenderer painter) =>
+        painter.World is { InstanceCount: > 0 } world
+            ? world.MeshList.ToArray().First(static mesh => mesh.Version != 0).Version
+            : 0;
+
+    private static bool HasOcclusionBake(FakeGraphicsApi api) =>
+        api.Passes.Any(static pass => pass.Name == "Occlusion bake");
 
     private static Entity CreateCamera(TestRun run, Vector3 position, ScreenSection section = ScreenSection.Full) =>
         run.Get<World>()
@@ -248,6 +431,21 @@ public sealed class RenderingTests
         Frame frame = run.CreateNextFrame();
         run.LateUpdate(frame);
         run.Render(frame);
+    }
+
+    // Draws frames until done holds, as workers load the assets. The first frame takes the changes that the test made.
+    private static void RenderUntil(TestRun run, Func<bool> done)
+    {
+        Render(run);
+        run.UpdateUntil(() =>
+        {
+            if (done())
+                return true;
+
+            Render(run);
+
+            return false;
+        });
     }
 
     private static GpuView GetRow(FakeGraphicsApi api, RenderView view) => api.GetRows<GpuView>(view.Row.Id)[0];
