@@ -164,7 +164,7 @@ def kill_tree(process):
 
 
 def run_magic(project_path, lines, seconds=600, magic=None):
-    """Runs Magic on the project with no window and gives it the console lines. The run ends at the first error that
+    """Runs Magic on the project with no window and gives it the CLI lines. The run ends at the first error that
     Magic logs, and that is an error here too. A line that needs an answer writes it to a file with --out. A run still
     going at the time limit is killed."""
     arguments = [magic_path(magic), 'open', os.path.abspath(project_path), '--headless', 'true', '--fail-on-error']
@@ -257,7 +257,7 @@ def write_answers(entry, answers):
 
 
 def run_queries(project_path, steps):
-    """What each query of Magic answers, in the order asked. A step is the console lines to run and the query to
+    """What each query of Magic answers, in the order asked. A step is the CLI lines to run and the query to
     answer, as ('query components',) or ('set Day.Hour 12', 'wait 2s', 'query Sky.Sun'). One headless
     run of Magic answers every step: each query writes its JSON to a file with --out, and this reads it back. The
     answers are kept, so the same steps on a project that nothing changed start Magic no second time."""

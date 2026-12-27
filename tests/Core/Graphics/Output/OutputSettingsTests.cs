@@ -31,7 +31,7 @@ public sealed class OutputSettingsTests
     }
 
     [Fact]
-    public void APaletteKeepsNoMoreColoursThanItsLimit()
+    public void APaletteKeepsNoMoreColorsThanItsLimit()
     {
         OutputSettings output = new(new Log())
         {
@@ -50,7 +50,7 @@ public sealed class OutputSettingsTests
     }
 
     [Fact]
-    public void TheStepOfAPaletteIsTheDistanceBetweenItsColours()
+    public void TheStepOfAPaletteIsTheDistanceBetweenItsColors()
     {
         OutputSettings output = new(new Log()) { Palette = [new Color(0, 0, 0), new Color(1, 0, 0)] };
 
@@ -58,7 +58,7 @@ public sealed class OutputSettingsTests
     }
 
     [Fact]
-    public void APaletteOfOneColourHasNoStep()
+    public void APaletteOfOneColorHasNoStep()
     {
         OutputSettings output = new(new Log()) { Palette = [new Color(0, 0, 0), new Color(1, 0, 0)] };
 

@@ -160,7 +160,7 @@ internal sealed class Ecs : Disposable, IEcs
 
     public bool IsAlive(Entity entity)
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
 
         return _world.IsAlive(Unsafe.BitCast<Entity, ArchEntity>(entity));
     }
@@ -168,7 +168,7 @@ internal sealed class Ecs : Disposable, IEcs
     public void Set<T>(Entity entity, in T component)
         where T : unmanaged, IComponent
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ArchEntity alive = GetAlive(entity);
         ref T existing = ref _world.TryGetRef<T>(alive, out bool has);
         if (has)
@@ -188,7 +188,7 @@ internal sealed class Ecs : Disposable, IEcs
 
     public void Set(Entity entity, ReadOnlySpan<IComponent> components)
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ArchEntity alive = GetAlive(entity);
         Stamp(alive);
         foreach (IComponent component in components)
@@ -212,7 +212,7 @@ internal sealed class Ecs : Disposable, IEcs
     public ref readonly T Get<T>(Entity entity)
         where T : unmanaged, IComponent
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ref T component = ref _world.TryGetRef<T>(GetAlive(entity), out bool has);
         if (!has)
             throw new InvalidOperationException($"{entity} has no {typeof(T).Name}.");
@@ -223,7 +223,7 @@ internal sealed class Ecs : Disposable, IEcs
     public ref T Mutate<T>(Entity entity)
         where T : unmanaged, IComponent
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ArchEntity alive = GetAlive(entity);
         ref T component = ref _world.TryGetRef<T>(alive, out bool has);
         if (!has)
@@ -240,7 +240,7 @@ internal sealed class Ecs : Disposable, IEcs
     public void Remove<T>(Entity entity)
         where T : unmanaged, IComponent
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ArchEntity alive = GetAlive(entity);
         if (!_world.Has<T>(alive))
             return;
@@ -376,7 +376,7 @@ internal sealed class Ecs : Disposable, IEcs
     private IEnumerable<TChunk> GetWalk<TChunk>(in QueryDescription description, Func<Chunk, long, TChunk> cut)
         where TChunk : allows ref struct
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ref object? walk = ref CollectionsMarshal.GetValueRefOrAddDefault(_queryWalks, typeof(TChunk), out _);
         walk ??= new Walk<TChunk>(this, description, cut);
 
@@ -393,7 +393,7 @@ internal sealed class Ecs : Disposable, IEcs
     )
         where TChunk : allows ref struct
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         if (_openLoops != 0)
         {
             throw new InvalidOperationException(
@@ -472,7 +472,7 @@ internal sealed class Ecs : Disposable, IEcs
         return arch;
     }
 
-    private void ThrowIfNotWorldThread()
+    private void ThrowIfNotOnGame()
     {
         if (_threads.IsCurrent(EngineThread.Game))
             return;
@@ -486,7 +486,7 @@ internal sealed class Ecs : Disposable, IEcs
     // Only the world's thread can change them, and never while a loop is open.
     private void ThrowIfCannotChange()
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         if (_openLoops == 0)
             return;
 

@@ -57,7 +57,7 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void ABehaviourRunsInTheUpdate()
+    public void ABehaviorRunsInTheUpdate()
     {
         Counter counter = new();
         using TestRun run = CreateRun(() => counter);
@@ -72,7 +72,7 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void ABehaviourRunsInTheFixedStep()
+    public void ABehaviorRunsInTheFixedStep()
     {
         Counter counter = new();
         using TestRun run = CreateRun(() => counter);
@@ -86,7 +86,7 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void ABehaviourRunsInTheLateUpdate()
+    public void ABehaviorRunsInTheLateUpdate()
     {
         Counter counter = new();
         using TestRun run = CreateRun(() => counter);
@@ -277,7 +277,7 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void ABehaviourFarFromTheCameraRunsLessOften()
+    public void ABehaviorFarFromTheCameraRunsLessOften()
     {
         Counter counter = new();
         using TestRun run = CreateRun(() => counter);
@@ -299,7 +299,7 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void ABehaviourThatRunsLessOftenGetsTheTimeSinceItsLastCall()
+    public void ABehaviorThatRunsLessOftenGetsTheTimeSinceItsLastCall()
     {
         Counter counter = new();
         using TestRun run = CreateRun(() => counter);

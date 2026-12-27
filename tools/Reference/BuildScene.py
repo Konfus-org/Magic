@@ -52,7 +52,7 @@ def project_path(view):
 
 
 def opened_domain(view):
-    """The console lines that open the domain of a view in a run of Magic: none for a view that names no domain, which
+    """The CLI lines that open the domain of a view in a run of Magic: none for a view that names no domain, which
     is in the domain that its project opens first."""
     return [f"open {view['domain']}", 'wait loaded'] if view.get('domain') else []
 

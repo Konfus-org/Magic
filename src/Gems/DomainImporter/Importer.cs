@@ -25,9 +25,9 @@ internal sealed class Importer(Assets assets, JsonDialect json) : IAssetImporter
         AssetFile file,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
-    ) => Task.FromResult(Read(file));
+    ) => Task.FromResult(Import(file));
 
-    private Result<Domain> Read(AssetFile file)
+    private Result<Domain> Import(AssetFile file)
     {
         Result<Domain> settings = json.Read<Domain>(file.Bytes.Span);
         if (!settings.Ok)

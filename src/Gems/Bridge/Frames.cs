@@ -35,7 +35,7 @@ internal sealed class Frames(App app, Log log) : Disposable
     private static readonly ResourceHandle<GpuTexture> _copyHandle = new("Bridge frame");
     private static readonly ResourceHandle<GpuBuffer> _readbackHandle = new("Bridge readback");
 
-    private readonly CancellationTokenSource _stopping = new();
+    private readonly CancellationTokenSource _stop = new();
     private uint? _lastFrame;
     private byte[] _message = [];
 
@@ -85,19 +85,19 @@ internal sealed class Frames(App app, Log log) : Disposable
     protected override void OnDispose()
     {
         // The pipe stays open for the next run's frames.
-        _stopping.Cancel();
-        _stopping.Dispose();
+        _stop.Cancel();
+        _stop.Dispose();
     }
 
     // Sends the frame once the GPU has drawn it, and connects to the pipe first when it is not yet connected.
     private async Task SendAsync(RenderGraph graph, AppOwner owner, string name, GpuBuffer readback, Size size)
     {
-        CancellationToken stopping = _stopping.Token;
+        CancellationToken cancel = _stop.Token;
         try
         {
             int pixelBytes = size.Width * size.Height * 4;
             Result<ReadOnlyMemory<byte>> pixels = await graph
-                .ReadBackAsync(readback, 0, pixelBytes, stopping)
+                .ReadBackAsync(readback, 0, pixelBytes, cancel)
                 .ConfigureAwait(false);
             if (!pixels.Ok)
             {
@@ -109,7 +109,7 @@ internal sealed class Frames(App app, Log log) : Disposable
             if (owner.Frames is not { } pipe)
             {
                 NamedPipeClientStream made = new(".", name, PipeDirection.Out, PipeOptions.Asynchronous);
-                await made.ConnectAsync(stopping).ConfigureAwait(false);
+                await made.ConnectAsync(cancel).ConfigureAwait(false);
                 owner.Frames = pipe = made;
             }
 

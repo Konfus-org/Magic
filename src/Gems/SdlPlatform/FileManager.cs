@@ -6,7 +6,7 @@ using Magic.Debugging;
 namespace Magic.SdlPlatform;
 
 /// <summary>
-/// Shows a file in the OS's file manager: selected in Explorer on Windows and in Finder on macOS, and its folder
+/// Reveals a file in the OS's file manager: selected in Explorer on Windows and in Finder on macOS, and its folder
 /// through <c>xdg-open</c> on Linux.
 /// </summary>
 /// <remarks>
@@ -29,9 +29,9 @@ internal static unsafe partial class FileManager
     private const string LongPathPrefix = @"\\?\";
 
     /// <summary>
-    /// Shows <paramref name="file"/> in the file manager; a warning when the file manager does not start.
+    /// Reveals <paramref name="file"/> in the file manager; a warning when the file manager does not start.
     /// </summary>
-    public static void Show(string file, string folder, Log log)
+    public static void Reveal(string file, string folder, Log log)
     {
         // Explorer reads its own command line: the path goes in quotes after "/select,", not as an argument quoted
         // whole, which is how ArgumentList would quote it.
@@ -49,7 +49,7 @@ internal static unsafe partial class FileManager
         }
         catch (Win32Exception ex)
         {
-            log.Warn($"The file manager did not show {file} through {start.FileName}: {ex.Message}");
+            log.Warn($"The file manager did not reveal {file} through {start.FileName}: {ex.Message}");
         }
     }
 

@@ -46,7 +46,7 @@ internal sealed class Input : Disposable, IInput
 
     private readonly SdlWindow _sdl;
 
-    private readonly SdlPlatformSettings _windowSettings;
+    private readonly WindowSettings _windowSettings;
 
     private readonly InputSettings _settings;
 
@@ -69,7 +69,7 @@ internal sealed class Input : Disposable, IInput
 
     internal unsafe Input(
         SdlWindow sdl,
-        SdlPlatformSettings windowSettings,
+        WindowSettings windowSettings,
         InputSettings settings,
         App app,
         World world,

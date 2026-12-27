@@ -10,7 +10,7 @@ namespace Magic.ScriptStreamer.Tests;
 public sealed class PacingTests
 {
     [Fact]
-    public void ABehaviourRunsEachFrameWhenThereIsNoCamera()
+    public void ABehaviorRunsEachFrameWhenThereIsNoCamera()
     {
         int interval = Pacing.GetIntervalFrames(new Vector3(1000, 0, 0), [], new PacingSettings());
 

@@ -76,7 +76,7 @@ internal sealed unsafe class SdlWindow : Disposable
     /// </remarks>
     public bool IsFocused = true;
 
-    public SdlWindow(SdlPlatformSettings settings, string title, bool isHeadless, Log log)
+    public SdlWindow(WindowSettings settings, string title, bool isHeadless, Log log)
     {
         uint systems = isHeadless ? SDL_INIT_GAMEPAD : SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
         if (!SDL_Init(systems))

@@ -28,7 +28,7 @@ internal sealed class Link : Disposable, ILogSink
     private readonly App _app;
     private readonly ITerminal _terminal;
     private readonly Log _log;
-    private readonly CancellationTokenSource _ending = new();
+    private readonly CancellationTokenSource _stop = new();
 
     // Set when the owner's messages are no longer read, and the last one that was read has its answer.
     private readonly ManualResetEventSlim _answered = new(initialState: true);
@@ -47,7 +47,7 @@ internal sealed class Link : Disposable, ILogSink
 
         _output = new OwnerOutput(owner, Console.OpenStandardOutput(), Console.Error, log);
         _answered.Reset();
-        ReadAsync(owner, _output, _ending.Token).FireAndForget(_log);
+        ReadAsync(owner, _output, _stop.Token).FireAndForget(_log);
     }
 
     public void Write(in Log.Entry line) => _output?.Write(line);
@@ -56,11 +56,11 @@ internal sealed class Link : Disposable, ILogSink
     {
         // A wait at a boundary: the answer to a message that was read still goes to the owner, and the next run's link
         // reads the messages after it. The game and the render thread have ended.
-        _ending.Cancel();
+        _stop.Cancel();
         _answered.Wait();
         _output?.Dispose();
         _answered.Dispose();
-        _ending.Dispose();
+        _stop.Dispose();
     }
 
     private static void Fail(OwnerOutput output, JsonElement? id, int code, string text) =>
@@ -101,12 +101,12 @@ internal sealed class Link : Disposable, ILogSink
         output.Send(new Reply<InitializeResult>(message.Id, result), JsonTypes.Default.ReplyInitializeResult);
     }
 
-    private async Task ReadAsync(AppOwner owner, OwnerOutput output, CancellationToken ending)
+    private async Task ReadAsync(AppOwner owner, OwnerOutput output, CancellationToken cancel)
     {
         try
         {
             // When the run ends, the cancellation leaves this method here, and the next run's link reads on.
-            await foreach (string line in _terminal.OwnerMessages.ReadAllAsync(ending).ConfigureAwait(false))
+            await foreach (string line in _terminal.OwnerMessages.ReadAllAsync(cancel).ConfigureAwait(false))
             {
                 if (line.Length > 0)
                     Answer(owner, output, line);

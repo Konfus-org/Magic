@@ -47,13 +47,13 @@ internal sealed class ScriptState(JsonDialect json, Log log)
             {
                 value = member.Get(script);
             }
-            catch (Exception exception)
+            catch (Exception ex)
             {
                 if (IsFirst(type, member.Name))
                 {
                     log.Warn(
                         $"Script {type.Name}'s {member.Name} threw when the save read it, so it is left out: "
-                            + exception.Message
+                            + ex.Message
                     );
                 }
 

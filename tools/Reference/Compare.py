@@ -100,7 +100,7 @@ def angle_lights(view, pose, frames, width, height):
 def angle_rows(view, angles, at_the_view, scale, width, height):
     """One row for each point: how far its light moves over the camera angles the view is measured at. A point on a
     surface that the renderer lights the same way from each side holds still. The capture turns the camera to make
-    its console lines, so it is the one owner of the turn: each angle comes in with its own pose and frames. The
+    its CLI lines, so it is the one owner of the turn: each angle comes in with its own pose and frames. The
     light at the view has Magic's exposure taken out, so `scale` takes it out of each angle's light too."""
     by_angle = []
     for angle in angles:

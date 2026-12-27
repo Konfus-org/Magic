@@ -9,7 +9,7 @@ using Magic.Utils;
 namespace Magic.AssetWatcher;
 
 /// <summary>
-/// The gem: it watches the folder of each asset directory, and gives what changes to <see cref="Assets.Reload"/> once
+/// Watches the folder of each asset directory, and gives what changes to <see cref="Assets.Reload"/> once
 /// the files settle.
 /// </summary>
 /// <remarks>
@@ -33,7 +33,7 @@ internal sealed class Watcher : Disposable
         new UnboundedChannelOptions { SingleReader = true }
     );
 
-    private readonly CancellationTokenSource _ending = new();
+    private readonly CancellationTokenSource _stop = new();
 
     internal Watcher(Assets assets, Log log)
     {
@@ -44,13 +44,13 @@ internal sealed class Watcher : Disposable
             Watch(folder);
         }
 
-        ReadOnceSettledAsync(_ending.Token).FireAndForget(_log);
+        ReadOnceSettledAsync(_stop.Token).FireAndForget(_log);
     }
 
     protected override void OnDispose()
     {
-        _ending.Cancel();
-        _ending.Dispose();
+        _stop.Cancel();
+        _stop.Dispose();
         foreach (FileSystemWatcher watch in _watches)
         {
             watch.Dispose();
@@ -88,9 +88,9 @@ internal sealed class Watcher : Disposable
 
     // Gives the changed paths to the assets once the watches see no change for _settleTime, again and again until the
     // watcher ends.
-    private async Task ReadOnceSettledAsync(CancellationToken ending)
+    private async Task ReadOnceSettledAsync(CancellationToken cancel)
     {
-        while (await _changes.Reader.WaitToReadAsync(ending).ConfigureAwait(false))
+        while (await _changes.Reader.WaitToReadAsync(cancel).ConfigureAwait(false))
         {
             HashSet<string> touched = [with(StringComparer.OrdinalIgnoreCase)];
             TimeSpan left;
@@ -104,11 +104,11 @@ internal sealed class Watcher : Disposable
                 }
 
                 if (left > TimeSpan.Zero)
-                    await Task.Delay(left, ending).ConfigureAwait(false);
+                    await Task.Delay(left, cancel).ConfigureAwait(false);
             } while (left > TimeSpan.Zero);
 
             // A task of its own, so that a reload that throws is logged and the next changes are still read.
-            Task reload = Task.Run(() => _assets.Reload(touched), ending);
+            Task reload = Task.Run(() => _assets.Reload(touched), cancel);
             reload.FireAndForget(_log);
             await reload.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }

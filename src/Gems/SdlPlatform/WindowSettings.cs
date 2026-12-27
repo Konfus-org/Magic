@@ -6,7 +6,7 @@ namespace Magic.SdlPlatform;
 /// <summary>
 /// The window's settings, with the frames' pace and the pause while the window has no focus.
 /// </summary>
-public sealed class SdlPlatformSettings
+public sealed class WindowSettings
 {
     /// <summary>
     /// How the window shows: fullscreen fills the display without a border, maximized fills it as a window, and

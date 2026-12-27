@@ -27,7 +27,7 @@ internal sealed class Window : IWindow
 {
     private readonly SdlWindow _sdl;
 
-    private readonly SdlPlatformSettings _settings;
+    private readonly WindowSettings _settings;
 
     private readonly App _app;
 
@@ -46,14 +46,7 @@ internal sealed class Window : IWindow
     // When the last frame the frame cap held back was let go, 0 before the first.
     private long _pacedTimestamp;
 
-    internal unsafe Window(
-        SdlWindow sdl,
-        SdlPlatformSettings settings,
-        App app,
-        Threads threads,
-        Assets assets,
-        Log log
-    )
+    internal unsafe Window(SdlWindow sdl, WindowSettings settings, App app, Threads threads, Assets assets, Log log)
     {
         _sdl = sdl;
         _settings = settings;

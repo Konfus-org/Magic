@@ -44,7 +44,7 @@ public sealed class SaveSerializerTests
     }
 
     [Fact]
-    public void ReadRefusesBytesThatAreNotASave()
+    public void ReadFailsForBytesThatAreNotASave()
     {
         using TestRun run = new();
         SaveSerializer serializer = new(run.Get<JsonDialect>());
@@ -55,7 +55,7 @@ public sealed class SaveSerializerTests
     }
 
     [Fact]
-    public void ReadRefusesNoBytes()
+    public void ReadFailsForNoBytes()
     {
         using TestRun run = new();
         SaveSerializer serializer = new(run.Get<JsonDialect>());
@@ -66,7 +66,7 @@ public sealed class SaveSerializerTests
     }
 
     [Fact]
-    public void ReadRefusesASaveOfAnotherVersionOfTheFormat()
+    public void ReadFailsForASaveOfAnotherVersionOfTheFormat()
     {
         using TestRun run = new();
         SaveSerializer serializer = new(run.Get<JsonDialect>());
