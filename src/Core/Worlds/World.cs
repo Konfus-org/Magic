@@ -584,7 +584,14 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         float timeScale = TimeScale;
         Task<Result<byte[]>> saving = Task.Run(() =>
         {
-            WorldChanges changes = WorldChanges.Compare(GetPlacedByKey(domains, spawns, isForSave: true), placed) with
+            Dictionary<string, IReadOnlyDictionary<string, IComponent>> files = GetPlacedByKey(domains, []);
+            foreach ((string key, IReadOnlyDictionary<string, IComponent> components) in GetPlacedByKey([], spawns))
+            {
+                // Without its SpawnedPart, so that the save holds the part of each: no file says what the game spawned.
+                files.Add(key, ToByType(components.Values.Where(static component => component is not SpawnedPart)));
+            }
+
+            WorldChanges changes = WorldChanges.Compare(files, placed) with
             {
                 Made = unowned,
                 IsPaused = isPaused,
@@ -643,12 +650,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Started.FireAndForget(_log);
     }
 
-    // The entities that the files of the domains and of the spawned prefabs make, by their keys. For a save, a spawned
-    // one goes without its SpawnedPart, so that the save holds the part of each: no file says what the game spawned.
+    // The entities that the files of the domains and of the spawned prefabs make, by their keys.
     private static Dictionary<string, IReadOnlyDictionary<string, IComponent>> GetPlacedByKey(
         ImmutableArray<DomainRead> domains,
-        ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)> spawns,
-        bool isForSave = false
+        ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)> spawns
     )
     {
         ImmutableArray<IComponent>[] entities =
@@ -662,18 +667,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         >[entities.Length];
 
         // GetEntities puts the owner or the spawned part of each entity last.
-        Parallel.For(
-            0,
-            entities.Length,
-            i =>
-            {
-                Dictionary<string, IComponent> components = ToByType(entities[i]);
-                if (isForSave)
-                    components.Remove(nameof(SpawnedPart));
-
-                placed[i] = new(GetKey(entities[i][^1]), components);
-            }
-        );
+        Parallel.For(0, entities.Length, i => placed[i] = new(GetKey(entities[i][^1]), ToByType(entities[i])));
 
         return [with(placed)];
     }
