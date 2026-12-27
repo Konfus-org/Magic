@@ -96,9 +96,9 @@ public sealed record WorldChanges(
     /// </summary>
     /// <remarks>
     /// A component that the files no longer make goes, also when it changed. The scripts of an entity take the values of
-    /// the files in the same way, value by value. The fields are the members of the JSON type
-    /// of the component, so one that a converter of its own reads, such as the tags, keeps its change as a whole. It
-    /// writes to the components of these changes.
+    /// the files in the same way, value by value. The fields are the members of the
+    /// JSON type of the component, so one that a converter of its own reads, such as the tags, keeps its change as a
+    /// whole. It writes to the components of these changes.
     /// </remarks>
     internal WorldChanges TakeFrom(
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> was,

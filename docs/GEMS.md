@@ -192,7 +192,8 @@ runs them. To write a script:
   them too, with the frame, so a copy does not keep them.
 - Each private property marked `[JsonInclude]` is data of the copy's own, which a save keeps. A copy from a save gets
   `Start` too, after its values are set, so a first-time job checks that its data is not there yet.
-- `Stop` undoes what `Start` made, such as a subscription to an event.
+- `Stop` undoes what `Start` made, such as a subscription to an event. It is also called when `Start` throws, so it
+  must not assume that `Start` ended.
 
 ### ScriptStreamer
 
