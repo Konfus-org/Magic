@@ -36,7 +36,7 @@ public static class TestGpu
     /// </summary>
     public static RenderGraph CreateGraph(IGraphicsApi api)
     {
-        Log log = new();
+        Log log = new(new FakeTime());
         RenderGraph graph = new(new RenderState(log), log);
         graph.Gpu = new GpuResources(api, new Threads(log), graph);
 
