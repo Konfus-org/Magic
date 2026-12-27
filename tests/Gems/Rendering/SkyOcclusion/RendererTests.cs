@@ -105,6 +105,38 @@ public sealed class RendererTests
         Assert.Equal(32, run.Api.GetDescription(heights).Width);
     }
 
+    [Theory]
+    [InlineData(0, 8)]
+    [InlineData(-4, 8)]
+    [InlineData(100, 128)]
+    [InlineData(int.MaxValue, 8192)]
+    public void TheSizeOfTheMapIsAPowerOfTwoThatTheGpuCanMake(int asked, int size)
+    {
+        using StepRun run = new();
+        SkyOcclusionSettings settings = CreateSettings();
+        settings.Size = asked;
+
+        Render(run, new Renderer(settings, run.Assets), CreateWorld(run));
+
+        GpuPass bake = Assert.Single(run.Api.Passes, static pass => pass.Name == "Bake horizons");
+        Assert.Equal(size, run.Api.GetDescription(GetConstants(run, bake).Heights).Width);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void AMapWithNoExtentCoversAMetre(float extent)
+    {
+        using StepRun run = new();
+        SkyOcclusionSettings settings = CreateSettings();
+        settings.Extent = extent;
+
+        Render(run, new Renderer(settings, run.Assets), CreateWorld(run));
+
+        GpuPass bake = Assert.Single(run.Api.Passes, static pass => pass.Name == "Bake horizons");
+        Assert.Equal(1, GetConstants(run, bake).InverseExtent);
+    }
+
     [Fact]
     public void ACaptureViewDrawsNoMapOfItsOwn()
     {

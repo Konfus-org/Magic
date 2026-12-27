@@ -44,6 +44,12 @@ internal sealed class Renderer
 
     private const int BakeStripsPerFrame = 1;
 
+    // The least texels along a side of the map, so that each strip has a row. A power of two, as the size is.
+    private const int MinSize = 8;
+
+    // The most texels along a side of the map. Magic's own value: a map of that size takes over 1 GB.
+    private const int MaxSize = 8192;
+
     // The stage of the passes that write the sky's visibility of the surfaces: after
     // DeferredStage.Lighting, where the other gems write the image, and before the light pass. So the
     // gem reads their writes, in any order of the gems.
@@ -134,8 +140,8 @@ internal sealed class Renderer
             state.Recenters++;
 
         state.Map = new MapKey(
-            _settings.Size,
-            _settings.Extent,
+            (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(_settings.Size, MinSize, MaxSize)),
+            Math.Max(_settings.Extent, 1),
             world.InstanceCount,
             world.InstancesVersion,
             state.Moves,

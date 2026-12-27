@@ -14,14 +14,15 @@ public sealed class SkyOcclusionSettings
     /// The metres that the map covers along x and along z, centered on the camera.
     /// </summary>
     /// <remarks>
-    /// Past it, every point sees the sky.
+    /// Past it, every point sees the sky. Less than 1 counts as 1.
     /// </remarks>
     public float Extent { get; set; } = 128;
 
     /// <summary>
-    /// The texels along each side of the map, a power of two.
+    /// The texels along each side of the map, a power of two from 8 to 8192.
     /// </summary>
     /// <remarks>
+    /// Another number is rounded up to the next power of two in that range.
     /// At 1024 over 128 m a texel is 0.125 m, so the talk's 7x7 blur reaches 0.375 m: a roof over a room of 2 m still
     /// covers its walls, where 512 blurred the roof's height down at the walls and let the sky in.
     /// </remarks>
