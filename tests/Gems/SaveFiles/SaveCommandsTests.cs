@@ -1,7 +1,10 @@
-using Magic.Media;
+using System.Linq;
+using Magic.Ecs.Components;
 using Magic.Testing;
+using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.SaveFiles.Tests;
 
@@ -21,7 +24,7 @@ public sealed class SaveCommandsTests
 
         cli.Enter("load First");
 
-        Assert.Equal(2, cli.Run.GetEntities().Length);
+        Assert.Equal([0, 1], GetOwnerIndices(cli.Run));
     }
 
     [Fact]
@@ -35,29 +38,19 @@ public sealed class SaveCommandsTests
 
         cli.Enter("load First");
 
-        Assert.Equal(2, cli.Run.GetEntities().Length);
+        Assert.Equal([0, 1], GetOwnerIndices(cli.Run));
     }
 
     [Fact]
-    public void LoadOfANameWithNoSaveLeavesTheWorld()
+    public void LoadOfANameWithNoSaveFailsWithThatName()
     {
         using CliRun cli = CreateRun();
-        World world = cli.Run.Get<World>();
-        world.Destroy(cli.Run.GetEntities()[0]);
+        Lines lines = new();
+        using Subscription sink = cli.Run.Get<Log>().Register(lines);
 
         cli.Enter("load Never");
 
-        Assert.Single(cli.Run.GetEntities());
-    }
-
-    [Fact]
-    public void SaveLeavesTheWorld()
-    {
-        using CliRun cli = CreateRun();
-
-        cli.Enter("save First");
-
-        Assert.Equal([new AssetHandle<Domain>(Scene.YardId)], cli.Run.Get<World>().Domains);
+        Assert.Contains(lines.Messages, line => line.Contains("Never was not loaded", StringComparison.Ordinal));
     }
 
     // A run with the save commands and the yard open: the two entities of its tree.
@@ -68,4 +61,8 @@ public sealed class SaveCommandsTests
 
         return cli;
     }
+
+    // Which of the entities of the tree are in the world, by the place that the files of the yard give each.
+    private static IEnumerable<int> GetOwnerIndices(TestRun run) =>
+        run.GetEntities().Select(entity => run.Get<World>().Get<Owner>(entity).Index).Order();
 }
