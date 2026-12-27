@@ -39,6 +39,11 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     public bool IsUploadFull { get; set; }
 
     /// <summary>
+    /// What each readback gives, or null for bytes of zero.
+    /// </summary>
+    public Task<Result<ReadOnlyMemory<byte>>>? ReadBack { get; set; }
+
+    /// <summary>
     /// The textures that were created and not destroyed.
     /// </summary>
     public IReadOnlyCollection<GpuTexture> Textures => _textures.Keys;
@@ -131,7 +136,7 @@ public sealed class FakeGraphicsApi : IGraphicsApi
         long offset,
         int bytes,
         CancellationToken cancel
-    ) => Task.FromResult(Result.Success<ReadOnlyMemory<byte>>(new byte[bytes]));
+    ) => ReadBack ?? Task.FromResult(Result.Success<ReadOnlyMemory<byte>>(new byte[bytes]));
 
     /// <inheritdoc/>
     public void Present(in GpuCommands commands, Span<bool> isLeftOut) => PresentCount++;

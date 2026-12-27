@@ -143,6 +143,11 @@ public sealed class TestRun : Disposable
         where T : class => Services.Get<T>();
 
     /// <summary>
+    /// Makes <paramref name="owner"/> the app that started the run, as <c>--owner</c> on the command line does.
+    /// </summary>
+    public void SetOwner(AppOwner owner) => _app.Owner = owner;
+
+    /// <summary>
     /// The next frame, <paramref name="deltaSec"/> after the one before it, with the events that were published
     /// since then.
     /// </summary>

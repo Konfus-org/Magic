@@ -19,10 +19,8 @@ namespace Magic.Bridge;
 /// </remarks>
 internal sealed class OwnerOutput : Disposable
 {
-    /// <summary>
-    /// The lines kept until the owner is ready for them. The oldest go first past the limit.
-    /// </summary>
-    internal const int EarlyLimit = 1000;
+    // The lines kept until the owner is ready for them. The oldest go first past the limit.
+    private const int EarlyLimit = 1000;
 
     // How long an exit or a crash waits for an owner that does not read. The owner stops an engine after 3 s.
     private static readonly TimeSpan _exitLimit = TimeSpan.FromSeconds(2);

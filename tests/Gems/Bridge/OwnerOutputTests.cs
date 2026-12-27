@@ -47,21 +47,41 @@ public sealed class OwnerOutputTests
     }
 
     [Fact]
-    public void TheOldestLinesGoWhenTooManyWaitForTheOwner()
+    public void OnlyTheNewestThousandLinesWaitForTheOwner()
     {
         using TestRun run = new();
         using MemoryStream stream = new();
-        using (OwnerOutput output = new(new AppOwner("Editor"), stream, TextWriter.Null, run.Get<Log>()))
-        {
-            for (int i = 0; i <= OwnerOutput.EarlyLimit; i++)
-            {
-                output.Write(CreateLine($"line {i}"));
-            }
+        using OwnerOutput output = new(new AppOwner("Editor"), stream, TextWriter.Null, run.Get<Log>());
+        WriteLines(output, 1002);
 
-            output.StartLog();
-        }
+        output.StartLog();
+        output.Dispose();
 
-        Assert.Equal("line 1", ReadMessages(stream)[0]);
+        Assert.Equal(Enumerable.Range(2, 1000).Select(static line => $"line {line}"), ReadMessages(stream));
+    }
+
+    [Theory]
+    [InlineData(Log.Level.Verbose, "debug")]
+    [InlineData(Log.Level.Info, "info")]
+    [InlineData(Log.Level.Warn, "warning")]
+    [InlineData(Log.Level.Error, "error")]
+    [InlineData(Log.Level.Critical, "error")]
+    public void ALineGoesOutWithTheNameThatTheProtocolGivesItsLevel(Log.Level level, string expected)
+    {
+        using TestRun run = new();
+        using MemoryStream stream = new();
+        using OwnerOutput output = new(
+            new AppOwner("Editor") { IsReady = true },
+            stream,
+            TextWriter.Null,
+            run.Get<Log>()
+        );
+
+        output.Write(CreateLine("line", level));
+        output.Dispose();
+
+        JsonElement message = JsonElement.Parse(stream.ToArray());
+        Assert.Equal(expected, message.GetProperty("params").GetProperty("level").GetString());
     }
 
     [Fact]
@@ -118,6 +138,14 @@ public sealed class OwnerOutputTests
 
     private static Log.Entry CreateLine(string message, Log.Level level = Log.Level.Info) =>
         new(DateTime.UnixEpoch, level, message, 1, "Test.cs", 1, "Test", false, null);
+
+    private static void WriteLines(OwnerOutput output, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            output.Write(CreateLine($"line {i}"));
+        }
+    }
 
     private static void SendAnswer(OwnerOutput output) =>
         output.Send(new Reply<Done>(null, new Done()), JsonTypes.Default.ReplyDone);
