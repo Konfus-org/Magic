@@ -10,10 +10,11 @@ namespace Magic.Graphics.Gpu;
 /// row of the failure table that it shows, or 0, and the number of its look.
 /// </summary>
 /// <remarks>
-/// The look is 1 when the material is new, and gets a number above each one before when a file that it is
-/// made from changed: the material's, its shader's or a texture's. So a picture that was kept of what it draws, such as
-/// an impostor, is seen to be old. A param that the game sets gives no new look: a game sets one in each frame of an
-/// animation, and each kept picture would then be drawn again in each frame.
+/// The look is 1 until a file that the material is made from changes in the run: the material's, its shader's or a
+/// texture's. Each change gives it a number above each one before, also when the material was unloaded then. So a
+/// picture that was kept of what it draws, such as an impostor, is seen to be old. A param that the game sets gives no
+/// new look: a game sets one in each frame of an animation, and each kept picture would then be drawn again in each
+/// frame.
 /// </remarks>
 internal readonly record struct GpuMaterial(
     ShaderTypeArgument Type,

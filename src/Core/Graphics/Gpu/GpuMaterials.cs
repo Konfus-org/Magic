@@ -114,7 +114,7 @@ public sealed class GpuMaterials
     internal GpuBuffer Rows { get; private set; }
 
     /// <summary>
-    /// Counts the changes of a <see cref="GpuMaterial"/>: its shader, its row or its flags.
+    /// Counts the changes of a <see cref="GpuMaterial"/>: its shader, its row, its flags or its look.
     /// </summary>
     internal int Version { get; private set; }
 
@@ -451,11 +451,13 @@ public sealed class GpuMaterials
             );
         }
 
-        int look = row.Material.Look;
-        if (look == 0 ? HasChangedAsset(instance.Handle, shader) : isRemade)
-            look = ++_lastLook;
-        else if (look == 0)
-            look = 1;
+        // A row with no look yet is new, or its material was unloaded and its files can have changed since.
+        int look = row.Material.Look switch
+        {
+            0 => HasChangedAsset(instance.Handle, shader) ? ++_lastLook : 1,
+            _ when isRemade => ++_lastLook,
+            var held => held,
+        };
 
         bool castsShadows = values.CastsShadows ?? phase is BatchPhase.Opaque or BatchPhase.Masked;
         GpuMaterial gpuMaterial = new(
