@@ -20,9 +20,12 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 - `tests/Testing` holds what the test files share, and no tests: the fakes of the edges that a test must not
   use, such as the disk and the GPU, and Core's objects for the test of a gem, which only Core can make.
 - The test classes of a project run at the same time. Give a run the world in memory of `FakeEcs`, as a `CliRun` does.
-  The tests that make a world with the ArchEcs gem are the exception: Arch keeps its worlds and its component types in
-  static tables, and only one thread at a time can change them. Give their classes `[Collection<ArchWorlds>]`. A
-  project where each test makes such a world turns the parallel run off (`Serial.cs`).
+  Two kinds of tests are the exception:
+  - The tests that make a world with the ArchEcs gem: Arch keeps its worlds and its component types in static tables,
+    and only one thread at a time can change them. Give their classes `[Collection<ArchWorlds>]`. A project where each
+    test makes such a world turns the parallel run off (`Serial.cs`).
+  - The tests that make a context of Dear ImGui: it keeps the one that its calls use in a static pointer. Give their
+    classes `[Collection<ImGuiContexts>]`.
 - A test project references the project that it tests with a plain `<ProjectReference>`.
 - The tests must pass on all supported operating systems ([Cross platform](CODE_STANDARDS.md#cross-platform)).
 
