@@ -66,6 +66,12 @@
       >$([System.IO.Path]::GetFullPath('$(MagicResources)'))</MagicResourcesPath>
   </PropertyGroup>
 
+  <!-- The folder of the shaders in a folder of assets that holds more types: the one source of its name, for Core and
+       for the gem that compiles the shaders. -->
+  <PropertyGroup>
+    <MagicShadersFolder>Shaders</MagicShadersFolder>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(Configuration)' == 'Release'">
     <Content
       Include="$(MagicResources)/**"

@@ -136,7 +136,7 @@ internal sealed partial class ShaderModules(Assets assets)
         int slash = path.IndexOf('/', StringComparison.Ordinal);
         if (slash > 0)
         {
-            string inShaders = $"{path[..slash]}/Shaders{path[slash..]}";
+            string inShaders = $"{path[..slash]}/{BuildInfo.ShadersFolder}{path[slash..]}";
             _ = assets.GetNeighbors(new AssetFile(dependent, inShaders, default, null));
         }
     }

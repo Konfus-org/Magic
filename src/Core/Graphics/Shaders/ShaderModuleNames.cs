@@ -7,9 +7,6 @@ namespace Magic.Graphics.Shaders;
 /// </summary>
 public static class ShaderModuleNames
 {
-    // The folder of the shaders in an asset directory that holds more types, such as Magic's built-in one.
-    private const string ShadersFolder = "Shaders";
-
     private const string Extension = ".slang";
 
     /// <summary>
@@ -27,7 +24,7 @@ public static class ShaderModuleNames
         int slash = name.IndexOf('/', StringComparison.Ordinal);
         if (slash > 0)
         {
-            string inShaders = $"{name[..slash]}/{ShadersFolder}/{name[(slash + 1)..]}{Extension}";
+            string inShaders = $"{name[..slash]}/{BuildInfo.ShadersFolder}/{name[(slash + 1)..]}{Extension}";
             if (assets.Find<Shader>(inShaders) != AssetHandle<Shader>.None)
                 return inShaders;
         }
@@ -46,7 +43,7 @@ public static class ShaderModuleNames
     {
         string name = path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase) ? path[..^Extension.Length] : path;
         int slash = name.IndexOf('/', StringComparison.Ordinal);
-        string inShaders = $"/{ShadersFolder}/";
+        string inShaders = $"/{BuildInfo.ShadersFolder}/";
 
         return slash > 0 && name.AsSpan(slash).StartsWith(inShaders, StringComparison.Ordinal)
             ? name[..slash] + name[(slash + inShaders.Length - 1)..]

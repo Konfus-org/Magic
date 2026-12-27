@@ -19,6 +19,7 @@
   <ItemGroup>
     <!-- Where Magic's own assets are in the source, so that a development run reads them there. Empty in a release. -->
     <MagicBuildInfo Include="Resources" Value="$(MagicResourcesPath)" />
+    <MagicBuildInfo Include="ShadersFolder" Value="$(MagicShadersFolder)" />
   </ItemGroup>
   <ItemGroup>
     <!-- Magic's own: no gem compiles against them or inherits them. The host carries them. -->
