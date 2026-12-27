@@ -145,6 +145,32 @@ public sealed partial class SettingPropertyTests
     }
 
     [Fact]
+    public void ASavedSettingThatNoGemHasNowDoesNotStopTheOthers()
+    {
+        MemoryFileSystem files = new();
+        files.WriteText(GetFile(), """{ "Lamp.Oil": 7, "Lamp.Watts": 60 }""");
+
+        using TestRun run = new(new TestProject { Files = files }, RegisterLamp);
+
+        Assert.Equal(60, run.Get<Lamp>().Watts);
+    }
+
+    [Fact]
+    public void ASavedSettingOfAGemThatIsNotInARunIsKeptForTheRunAfterIt()
+    {
+        MemoryFileSystem files = new();
+        files.WriteText(GetFile(), """{ "Lamp.Watts": 60 }""");
+        using (TestRun without = new(new TestProject { Files = files }, RegisterLantern))
+        {
+            Save(without);
+        }
+
+        using TestRun with = new(new TestProject { Files = files }, RegisterLamp);
+
+        Assert.Equal(60, with.Get<Lamp>().Watts);
+    }
+
+    [Fact]
     public void AFileOfSettingsThatDoesNotReadIsReportedWithItsPath()
     {
         MemoryFileSystem files = new();
