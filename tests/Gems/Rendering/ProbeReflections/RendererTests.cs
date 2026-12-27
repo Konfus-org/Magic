@@ -135,6 +135,21 @@ public sealed class RendererTests
         );
     }
 
+    [Fact]
+    public void InstancesThatWereMadeAgainDrawTheCubeAgain()
+    {
+        using StepRun run = CreateRun();
+        Renderer renderer = Create(run);
+        CreateProbe(run, new Vector3(0, 0, 10));
+        GpuWorld world = run.CreateWorld();
+        RenderFrames(run, renderer, world, FramesToLight);
+
+        // A model, or the file of a material or a texture that the instances draw with, changed.
+        CaptureView? capture = Render(run, renderer, world with { InstancesVersion = 1 }).Capture;
+
+        Assert.Equal(Quaternion.CreateFromRotationMatrix(CubeFaces.GetRotation(0)), capture?.Rotation);
+    }
+
     [Theory]
     [InlineData(0.01f, false)]
     [InlineData(0.1f, true)]

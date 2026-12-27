@@ -89,6 +89,20 @@ public sealed class RendererTests
     }
 
     [Fact]
+    public void AMapDrawsAgainWhenTheInstancesWereMadeAgain()
+    {
+        using StepRun run = new();
+        Renderer renderer = Create(run);
+        GpuWorld world = CreateWorld(run);
+        Render(run, renderer, world);
+
+        // A model, or the file of a material or a texture that the instances draw with, changed.
+        AuxiliaryViews? views = Render(run, renderer, world with { InstancesVersion = 1 });
+
+        Assert.Equal(1, views?.ClipFromWorld.Length);
+    }
+
+    [Fact]
     public void AMapDrawsAgainAtANewSize()
     {
         using StepRun run = new();

@@ -159,6 +159,20 @@ public sealed class RendererTests
     }
 
     [Fact]
+    public void AMeshThatGotANewVersionIsBakedAgain()
+    {
+        using StepRun run = new();
+        Renderer renderer = Create(run);
+        GpuWorld world = CreateWorld(run, 100);
+        Render(run, renderer, world);
+
+        // The model loaded again, or the file of a material that draws it changed.
+        Render(run, renderer, world with { MeshList = new[] { CreateMesh(0) with { Version = 2 } } });
+
+        Assert.Contains("Bake impostor", run.Api.Passes.GetNames());
+    }
+
+    [Fact]
     public void AFrameWithNoChangeSendsAndBakesNothing()
     {
         using StepRun run = new();

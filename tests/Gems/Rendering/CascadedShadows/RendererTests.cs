@@ -128,6 +128,22 @@ public sealed class RendererTests
         Assert.Equal(0u, GetSetup(run).StaleKeptMaps);
     }
 
+    // The setup draws each kept map again in its turn, by the count of the frame, so a map shows a changed model,
+    // material or texture with no other sign.
+    [Fact]
+    public void TheTurnOfAKeptMapGoesOnInEachFrame()
+    {
+        using StepRun run = new();
+        Renderer renderer = Create(run);
+        GpuWorld world = CreateWorld(run);
+        RenderCascades(run, renderer, world);
+        uint before = GetSetup(run).FrameCount;
+
+        RenderCascades(run, renderer, world);
+
+        Assert.Equal(before + 1, GetSetup(run).FrameCount);
+    }
+
     [Fact]
     public void AKeptMapIsStaleAfterAFlush()
     {

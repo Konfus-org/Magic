@@ -157,6 +157,20 @@ public sealed class RendererTests
     }
 
     [Fact]
+    public void AMapDrawsAgainWhenTheInstancesWereMadeAgain()
+    {
+        using StepRun run = new();
+        Renderer renderer = Create(run);
+        GpuWorld world = CreateWorld(run);
+        Render(run, renderer, world, [CreateSpot()]);
+
+        // A model, or the file of a material or a texture that the instances draw with, changed.
+        Render(run, renderer, world with { InstancesVersion = 1 }, [CreateSpot()]);
+
+        Assert.Single(GetMapDraws(run));
+    }
+
+    [Fact]
     public void AMapDrawsAgainAfterAFlush()
     {
         using StepRun run = new();
