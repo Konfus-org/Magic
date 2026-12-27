@@ -1,16 +1,24 @@
+using System.Text;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Threading;
+using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
 namespace Magic.SdlPlatform.Tests;
 
 /// <summary>
-/// The pace of the frames and the title, with no window of SDL. The wait only keeps how long it was asked to wait.
+/// The pace of the frames, the title and the icon, with no window of SDL. The wait only keeps how long it was asked to wait.
 /// </summary>
 public sealed class WindowTests
 {
+    private const ulong CabinId = 1;
+
+    private const ulong RedId = 2;
+
+    private const ulong BlueId = 3;
+
     [Fact]
     public void AFrameThatEndsEarlyWaitsForTheRestOfItsTime()
     {
@@ -134,6 +142,49 @@ public sealed class WindowTests
 
         Assert.Equal((1920, 1080, 1.5f), (window.Width, window.Height, window.DisplayScale));
     }
+
+    [Fact]
+    public void TheImageOfANewIconGoesToThePlatformThread()
+    {
+        using TestRun run = CreateRunOfIcons();
+        WindowHandoff handoff = new(true);
+        Window window = CreateWindow(run, handoff, new WindowSettings(), []);
+
+        window.Icon = new AssetHandle<Icon>(CabinId);
+        run.UpdateUntil(() => handoff.IconToShow is not null);
+
+        Assert.Equal("red!", GetPixels(handoff.IconToShow));
+    }
+
+    // A run whose project holds an icon and its image of one texel, whose bytes are the text of its file.
+    private static TestRun CreateRunOfIcons() =>
+        new(
+            [
+                new TestAsset("Cabin.icon", CabinId, nameof(Icon), GetIconText(RedId)),
+                new TestAsset("Red.texel", RedId, nameof(Texture), "red!"),
+                new TestAsset("Blue.texel", BlueId, nameof(Texture), "blue"),
+            ],
+            static gem =>
+                gem.Provides(static _ => new TextImporter<Texture>(
+                    ".texel",
+                    static text =>
+                        Result.Success(
+                            new Texture
+                            {
+                                Width = 1,
+                                Height = 1,
+                                Format = TextureFormat.Rgba8Srgb,
+                                Pixels = Encoding.UTF8.GetBytes(text),
+                                Levels = [new TextureLevel(1, 1, 0, 4)],
+                            }
+                        )
+                ))
+        );
+
+    private static string GetIconText(ulong image) => $$"""{ "image": { "id": {{image}} } }""";
+
+    private static string GetPixels(Texture? image) =>
+        image is null ? string.Empty : Encoding.UTF8.GetString(image.Pixels.Span);
 
     private static Window CreateWindow(
         TestRun run,

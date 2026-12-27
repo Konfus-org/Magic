@@ -1,11 +1,8 @@
-using System.Buffers;
 using Magic.Debugging;
 using Magic.Media;
 using Magic.Platform;
-using Magic.SdlBindings;
 using Magic.Threading;
 using Magic.Utils;
-using static Magic.SdlBindings.SDL_PixelFormat;
 using static Magic.SdlBindings.SDL3;
 
 namespace Magic.SdlPlatform;
@@ -113,8 +110,8 @@ internal sealed class Window : IWindow
         {
             WindowHandoff.ThrowIfNotOnGame(_threads);
             field = value;
-            if (_sdl is { } sdl)
-                ShowIconAsync(sdl, value).FireAndForget(_log);
+            if (_handoff.HasWindow)
+                ShowIconAsync(value).FireAndForget(_log);
         }
     }
 
@@ -222,7 +219,7 @@ internal sealed class Window : IWindow
 
     // It does nothing if the run ended or another icon was set meanwhile. If the icon does not load or is compressed,
     // it logs a warning, and the window keeps its icon.
-    private async Task ShowIconAsync(SdlWindow sdl, AssetHandle<Icon> icon)
+    private async Task ShowIconAsync(AssetHandle<Icon> icon)
     {
         if (icon == AssetHandle<Icon>.None)
             return;
@@ -239,7 +236,7 @@ internal sealed class Window : IWindow
             return;
         }
 
-        await _threads.Enter(EngineThread.Platform);
+        await _threads.Enter(EngineThread.Game);
         if (lifetime.IsCancellationRequested || Icon != icon)
             return;
 
@@ -251,22 +248,7 @@ internal sealed class Window : IWindow
             return;
         }
 
-        TextureLevel top = texture.Levels[0];
-        using MemoryHandle pixels = texture.Pixels.Pin();
-        unsafe
-        {
-            SDL_Surface* surface = SDL_CreateSurfaceFrom(
-                top.Width,
-                top.Height,
-                SDL_PIXELFORMAT_RGBA32,
-                pixels.Pointer,
-                top.Width * 4
-            );
-            if (surface == null || !SDL_SetWindowIcon(sdl.Pointer, surface))
-                _log.Warn($"The window's icon was not shown: {Sdl.Error}");
-
-            SDL_DestroySurface(surface);
-        }
+        Volatile.Write(ref _handoff.IconToShow, texture);
     }
 
     // Gives the window the display, mode and resizability settings change from

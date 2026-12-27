@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Magic.Media;
 using Magic.SdlBindings;
 using Magic.Threading;
 
@@ -27,6 +28,11 @@ internal sealed class WindowHandoff(bool hasWindow)
     /// pump; null once taken.
     /// </summary>
     public string? TitleToShow;
+
+    /// <summary>
+    /// The image of the window's icon, uncompressed; null once taken.
+    /// </summary>
+    public Texture? IconToShow;
 
     public string? ClipboardToSet;
 

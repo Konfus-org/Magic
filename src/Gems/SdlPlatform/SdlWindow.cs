@@ -1,6 +1,9 @@
+using System.Buffers;
 using Magic.Debugging;
+using Magic.Media;
 using Magic.SdlBindings;
 using Magic.Utils;
+using static Magic.SdlBindings.SDL_PixelFormat;
 using static Magic.SdlBindings.SDL3;
 
 namespace Magic.SdlPlatform;
@@ -143,6 +146,29 @@ internal sealed unsafe class SdlWindow : Disposable
         Volatile.Write(ref _handoff.Width, width);
         Volatile.Write(ref _handoff.Height, height);
         Volatile.Write(ref _handoff.DisplayScale, SDL_GetWindowDisplayScale(Pointer));
+    }
+
+    /// <summary>
+    /// Shows <paramref name="image"/>, which is uncompressed, as the window's icon.
+    /// </summary>
+    /// <remarks>
+    /// Call it only on the platform thread.
+    /// </remarks>
+    public void ShowIcon(Texture image, Log log)
+    {
+        TextureLevel top = image.Levels[0];
+        using MemoryHandle pixels = image.Pixels.Pin();
+        SDL_Surface* surface = SDL_CreateSurfaceFrom(
+            top.Width,
+            top.Height,
+            SDL_PIXELFORMAT_RGBA32,
+            pixels.Pointer,
+            top.Width * 4
+        );
+        if (surface == null || !SDL_SetWindowIcon(Pointer, surface))
+            log.Warn($"The window's icon was not shown: {Sdl.Error}");
+
+        SDL_DestroySurface(surface);
     }
 
     // Sets the named number in properties.

@@ -67,6 +67,9 @@ internal sealed class Platform : Disposable, IPlatform
                 }
             }
 
+            if (Interlocked.Exchange(ref _handoff.IconToShow, null) is { } icon)
+                _sdl.ShowIcon(icon, _log);
+
             if (Interlocked.Exchange(ref _handoff.ClipboardToSet, null) is { } clipboard)
             {
                 fixed (byte* text = CString.ToBytes(clipboard))
