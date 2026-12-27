@@ -1276,14 +1276,15 @@ public sealed class Assets : Disposable
     {
         string path = Index.GetName(id);
         string type = typeof(TMade).Name;
-        if (Index.FindFile(source.Id) is not { } file || FindGenerator<T, TMade>(file, tag) is not { } generator)
-            return Fail($"{path} was not made: no generator of the tag \"{tag}\" makes a {type} from it.");
-
-        // It is made from its source, so a change to the source makes it again, also when it is read from the cache.
+        // It is made from its source, so a change to the source makes it again, also when it is read from the cache, and
+        // when the source is gone now and comes back.
         lock (_gate)
         {
             Loads = Loads.AddMadeFrom(id, source.Id);
         }
+
+        if (Index.FindFile(source.Id) is not { } file || FindGenerator<T, TMade>(file, tag) is not { } generator)
+            return Fail($"{path} was not made: no generator of the tag \"{tag}\" makes a {type} from it.");
 
         // The version of a source that is as it was is known without a load of it. The cache then gives what was made
         // of it, and the source does not load.

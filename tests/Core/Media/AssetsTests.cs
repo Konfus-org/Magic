@@ -398,6 +398,25 @@ public sealed class AssetsTests
     }
 
     [Fact]
+    public async Task AGeneratedAssetIsMadeAgainWhenItsDeletedSourceComesBack()
+    {
+        using Library library = new();
+        using Subscription registered = library.Assets.RegisterGenerator(new Lengths());
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
+        AssetHandle<Length> length = library.Assets.GetGenerated<Note, Length>(note);
+        Result<Length> held = await library.Assets.LoadAsync(length, null, TestContext.Current.CancellationToken);
+        library.Delete("First.note");
+        // The load that the delete started ends first.
+        _ = await library.Assets.LoadAsync(length, null, TestContext.Current.CancellationToken);
+        library.Write<Note>("First.note", 1, "more ink");
+
+        Result<Length> loaded = await library.Assets.LoadAsync(length, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(8, loaded.Value?.Count);
+        GC.KeepAlive(held);
+    }
+
+    [Fact]
     public async Task AGeneratedAssetIsTheSameInTheNextRun()
     {
         MemoryFileSystem files = new();
