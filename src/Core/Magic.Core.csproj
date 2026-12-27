@@ -20,10 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Magic's own: no gem compiles against them or inherits them. The host carries them. -->
+    <PackageReference Include="System.CommandLine" PrivateAssets="all" />
     <PackageReference Include="System.IO.Hashing" PrivateAssets="all" />
-  </ItemGroup>
-  <ItemGroup>
-    <!-- The gems build their CLI commands with it, so it flows to them. -->
-    <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 </Project>

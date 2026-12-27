@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.CommandLine;
 
 namespace Magic.Gem;
 
@@ -11,7 +10,7 @@ namespace Magic.Gem;
 /// </remarks>
 public sealed class StartedGems
 {
-    internal StartedGems(IReadOnlyList<Command> commands) => Commands = commands;
+    internal StartedGems() { }
 
     /// <summary>
     /// Each gem that the run started, in the order that the gems were made.
@@ -20,12 +19,4 @@ public sealed class StartedGems
     /// It does not change after each gem is made, so any thread can read it.
     /// </remarks>
     public ImmutableArray<StartedGem> All { get; internal set; } = [];
-
-    /// <summary>
-    /// The CLI commands that the gems gave, in the order that the gems were made.
-    /// </summary>
-    /// <remarks>
-    /// Only the game thread uses the commands.
-    /// </remarks>
-    public IReadOnlyList<Command> Commands { get; }
 }

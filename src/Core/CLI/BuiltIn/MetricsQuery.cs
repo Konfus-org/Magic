@@ -1,8 +1,8 @@
-using System.CommandLine;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Magic.Debugging;
+using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
@@ -21,54 +21,50 @@ internal static class MetricsQuery
     /// <summary>
     /// <c>query metrics</c>, which prints what <see cref="DescribeAsync"/> gives.
     /// </summary>
-    public static CliQuery CreateCommand(MetricsSampler sampler, Log log)
+    public static Command CreateCommand(MetricsSampler sampler)
     {
-        Argument<string> category = new("category")
-        {
-            Description = "A part of the instruments' names, such as gpu; all when left out",
-            Arity = ArgumentArity.ZeroOrOne,
-            DefaultValueFactory = _ => MetricsSampler.All,
-        };
-        Option<double?> every = new("--every")
-        {
-            Description = "Log it every so many seconds, in place of one print; 0 stops the log",
-        };
+        Parameter<string> category = new(
+            "category",
+            "A part of the instruments' names, such as gpu; all when left out",
+            MetricsSampler.All
+        );
+        Parameter<double?> every = new(
+            "--every",
+            "Log it every so many seconds, in place of one print; 0 stops the log",
+            null
+        );
 
-        return new CliQuery(
-            "metrics",
+        return new Command(
+            "query metrics",
             "Prints what the meters measure over a second, or a category of it",
-            (parsed, _) => DescribeAsync(sampler, parsed.GetRequiredValue(category), parsed.GetValue(every), log)
+            (arguments, _) => DescribeAsync(sampler, arguments.Get(category), arguments.Get(every))
         )
         {
-            category,
-            every,
+            Parameters = [category, every],
         };
     }
 
-    private static async Task<JsonObject?> DescribeAsync(
+    private static async Task<Result<JsonObject?>> DescribeAsync(
         MetricsSampler sampler,
         string category,
-        double? everySec,
-        Log log
+        double? everySec
     )
     {
         if (everySec < 0)
         {
-            log.Error(
+            return Result.Failure(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"--every takes a number of seconds, 0 to stop, not {everySec}."
                 )
             );
-
-            return null;
         }
 
         if (everySec is { } seconds)
         {
             sampler.Start(category, seconds);
 
-            return null;
+            return Command.Done;
         }
 
         // The lines after it wait for the second that it measures, so an exit does not leave before it prints.
@@ -76,11 +72,13 @@ internal static class MetricsQuery
             .SampleAsync(category, _sampleTime, CancellationToken.None)
             .ConfigureAwait(false);
 
-        return new JsonObject
-        {
-            ["category"] = category,
-            ["seconds"] = _sampleTime.TotalSeconds,
-            ["metrics"] = new JsonArray([.. metrics.Select(line => JsonValue.Create(line))]),
-        };
+        return Result.Success<JsonObject?>(
+            new JsonObject
+            {
+                ["category"] = category,
+                ["seconds"] = _sampleTime.TotalSeconds,
+                ["metrics"] = new JsonArray([.. metrics.Select(line => JsonValue.Create(line))]),
+            }
+        );
     }
 }

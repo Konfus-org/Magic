@@ -1,7 +1,6 @@
-using System.CommandLine;
-using Magic.Debugging;
 using Magic.Graphics;
 using Magic.Graphics.Graph;
+using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
@@ -11,18 +10,14 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 internal static class WaitDrawnCommand
 {
-    public static Command CreateCommand(RenderGraph graph, FrameHandoff frames, Log log)
-    {
-        Command drawn = new("drawn", "Waits until a frame of the world as it is now is drawn");
-        drawn.SetAction(
+    public static Command CreateCommand(RenderGraph graph, FrameHandoff frames) =>
+        new(
+            "wait drawn",
+            "Waits until a frame of the world as it is now is drawn",
             async (_, cancel) =>
             {
                 if (graph.IsBuildingShaders is null)
-                {
-                    log.Error("wait drawn cannot finish: this run has no GPU provider.");
-
-                    return;
-                }
+                    return Result.Failure("wait drawn cannot finish: this run has no GPU provider.");
 
                 // A step leaves its passes out while a shader of it is built for the first time, so such a frame
                 // does not show the world as it is. A shader that fails is an error of the frame, and ends the wait.
@@ -30,9 +25,8 @@ internal static class WaitDrawnCommand
                 {
                     await frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
                 } while (graph.IsBuildingShaders is true);
+
+                return Command.Done;
             }
         );
-
-        return drawn;
-    }
 }

@@ -1,7 +1,7 @@
-using System.CommandLine;
 using System.Text.Json.Nodes;
 using Magic.Files;
 using Magic.Setting;
+using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
@@ -18,21 +18,21 @@ internal static class SettingsQuery
     /// <summary>
     /// <c>query settings</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    public static CliQuery CreateCommand(Settings settings, JsonDialect json)
+    public static Command CreateCommand(Settings settings, JsonDialect json)
     {
-        Argument<string?> named = new("category-or-key")
-        {
-            Description = "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
-            Arity = ArgumentArity.ZeroOrOne,
-        };
+        Parameter<string?> named = new(
+            "category-or-key",
+            "A setting's category, as Rendering, or its key, as Rendering.Resolution; all when left out",
+            null
+        );
 
-        return new CliQuery(
-            "settings",
+        return new Command(
+            "query settings",
             "Prints the settings, a category's or one, each with its value",
-            parsed => Describe(settings, json, parsed.GetValue(named))
+            arguments => Result.Success<JsonObject?>(Describe(settings, json, arguments.Get(named)))
         )
         {
-            named,
+            Parameters = [named],
         };
     }
 

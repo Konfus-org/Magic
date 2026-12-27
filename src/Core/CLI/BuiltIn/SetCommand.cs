@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using System.CommandLine;
 using System.Linq;
+using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
@@ -60,43 +60,38 @@ internal sealed class SetCommand(
     /// </summary>
     internal Command CreateCommand()
     {
-        Argument<string> what = new("setting")
-        {
-            Description =
-                "A setting's key, as Rendering.Resolution, then its members; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members",
-        };
-        Argument<string[]> values = new("value")
-        {
-            Description =
-                "The value in JSON, in single quotes so that it keeps its double quotes, or one per field, as 1 2 3 for a position",
-            Arity = ArgumentArity.ZeroOrMore,
-            DefaultValueFactory = _ => [],
-        };
-        Command command = new(
+        Parameter<string> what = new(
+            "setting",
+            "A setting's key, as Rendering.Resolution, then its members; or the path to an entity's value or to a whole component: the entity a tag or an id, each part its name or initials; or the path to a value of an asset: the asset its path or its id, then its members"
+        );
+        Parameter<string[]> values = new(
+            "value",
+            "The value in JSON, in single quotes so that it keeps its double quotes, or one per field, as 1 2 3 for a position",
+            []
+        );
+
+        return new Command(
             "set",
-            "Sets a setting, as Rendering.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Samples/Materials/Carpet.mat.params.color then its JSON in single quotes"
+            "Sets a setting, as Rendering.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Samples/Materials/Carpet.mat.params.color then its JSON in single quotes",
+            (arguments, _) => SetAsync(arguments.Get(what), arguments.Get(values))
         )
         {
-            what,
-            values,
+            Parameters = [what, values],
         };
-        command.SetAction((parsed, cancel) => SetAsync(parsed.GetRequiredValue(what), parsed.GetRequiredValue(values)));
-
-        return command;
     }
 
-    private async Task SetAsync(string what, string[] values)
+    private async Task<Result<JsonObject?>> SetAsync(string what, string[] values)
     {
         // A setting for its key, or a member of its value: the words read as the type it is declared as.
         if (SettingPaths.Find(settings, what) is { } found)
         {
             Result set = SettingPaths.Write(json, found.Property, found.Members, values);
-            if (set.Ok)
-                log.Info($"Set {what} to {string.Join(' ', values)}.");
-            else
-                log.Error($"{what} was not set: {set.Error}");
+            if (!set.Ok)
+                return Result.Failure($"{what} was not set: {set.Error}");
 
-            return;
+            log.Info($"Set {what} to {string.Join(' ', values)}.");
+
+            return Command.Done;
         }
 
         // Else an entity's value, on each entity the path names that has the component.
@@ -107,22 +102,17 @@ internal sealed class SetCommand(
                 $"Set {what} to {string.Join(' ', values)} on {written.Value} {(written.Value == 1 ? "entity" : "entities")}."
             );
 
-            return;
+            return Command.Done;
         }
 
         // Else a value of the asset that the path names before its members.
-        if (CommandLookups.FindAssetPath(assets, what) is { } asset)
-        {
-            await SetAssetAsync(asset, values).ConfigureAwait(false);
-
-            return;
-        }
-
-        log.Error($"{what} was not set: {written.Error}");
+        return CommandLookups.FindAssetPath(assets, what) is { } asset
+            ? await SetAssetAsync(asset, values).ConfigureAwait(false)
+            : Result.Failure($"{what} was not set: {written.Error}");
     }
 
     // Loads the asset, then writes the values into it on the game thread, where an asset is changed.
-    private async Task SetAssetAsync((IndexedFile Asset, string[] Members) asset, string[] values)
+    private async Task<Result<JsonObject?>> SetAssetAsync((IndexedFile Asset, string[] Members) asset, string[] values)
     {
         Result<object> loaded = await assets.LoadAsync(asset.Asset.Id, progress, app.Lifetime).ConfigureAwait(false);
         Result named = loaded.Ok
@@ -132,22 +122,16 @@ internal sealed class SetCommand(
 
         string path = $"{asset.Asset.Path}.{string.Join('.', asset.Members)}";
         if (!named.Ok || !loaded.Ok)
-        {
-            log.Error($"{path} was not set: {named.Error}");
-
-            return;
-        }
+            return Result.Failure($"{path} was not set: {named.Error}");
 
         Result written = EntityPaths.WriteMembers(json, loaded.Value, loaded.Value.GetType(), asset.Members, values);
         if (!written.Ok)
-        {
-            log.Error($"{path} was not set: {written.Error}");
-
-            return;
-        }
+            return Result.Failure($"{path} was not set: {written.Error}");
 
         _changed[asset.Asset.Id] = loaded.Value;
         log.Info($"Set {path} to {string.Join(' ', values)}.");
+
+        return Command.Done;
     }
 
     // Fails when members name a param that the shader of the material does not have, which nothing would read. A run

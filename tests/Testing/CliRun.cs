@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using System.CommandLine;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Magic.CLI;
 using Magic.Gem;
 using Magic.Utils;
 
@@ -68,11 +68,15 @@ public sealed class CliRun : Disposable
     public ImmutableArray<string> GetColumn(string rows, string column) =>
         [.. (LastResult?[rows] as JsonArray ?? []).Select(row => (string?)row?[column] ?? string.Empty)];
 
-    private Command CreateDone()
-    {
-        Command done = new("done", "Tells the test that the line before it ended");
-        done.SetAction(_ => Volatile.Write(ref _isDone, true));
+    private Command CreateDone() =>
+        new(
+            "done",
+            "Tells the test that the line before it ended",
+            _ =>
+            {
+                Volatile.Write(ref _isDone, true);
 
-        return done;
-    }
+                return Command.Done;
+            }
+        );
 }

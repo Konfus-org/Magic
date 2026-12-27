@@ -3,6 +3,7 @@ using Magic.CLI;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Gem;
+using Magic.Utils;
 
 namespace Magic.FileLog;
 
@@ -16,15 +17,18 @@ public static class Registration
             .Command(static services => CreateLogQuery(services.Get<LogFile>(), services.Get<Log>()));
 
     // query log: the log file of this process, and how many warnings and errors were logged.
-    private static CliQuery CreateLogQuery(LogFile file, Log log) =>
+    private static Command CreateLogQuery(LogFile file, Log log) =>
         new(
-            "log",
+            "query log",
             "Prints the path of the log file of this process, and how many warnings and errors were logged",
-            _ => new JsonObject
-            {
-                ["path"] = file.Path,
-                ["warnings"] = log.WarningCount,
-                ["errors"] = log.ErrorCount,
-            }
+            _ =>
+                Result.Success<JsonObject?>(
+                    new JsonObject
+                    {
+                        ["path"] = file.Path,
+                        ["warnings"] = log.WarningCount,
+                        ["errors"] = log.ErrorCount,
+                    }
+                )
         );
 }

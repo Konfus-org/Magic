@@ -1,5 +1,4 @@
-using System.CommandLine;
-using Magic.Debugging;
+using System.Text.Json.Nodes;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
@@ -24,75 +23,48 @@ internal static class AssetCommand
     public static Command CreateCommand(
         App app,
         IFileSystem files,
-        JsonDialect json,
         Assets assets,
         Threads threads,
-        ITerminal terminal,
-        IProgress<LoadProgress> progress,
-        Log log
+        IProgress<LoadProgress> progress
     )
     {
-        Argument<string> file = new("file")
-        {
-            Description =
-                "The file to make, in a folder that this run reads assets from, as Materials/Spruce.mat: it gets the values of Magic's default asset of that extension's type and the next id free in its folder",
-        };
-        Command command = new(
-            "asset",
-            "Makes a new asset file with the values of Magic's default asset of its type, and prints the id, the path and the type of the asset"
-        )
-        {
-            file,
-        };
-        command.SetAction(
-            (parsed, cancel) =>
-                CreateAssetAsync(
-                    app,
-                    files,
-                    json,
-                    assets,
-                    threads,
-                    terminal,
-                    progress,
-                    parsed.GetRequiredValue(file),
-                    log
-                )
+        Parameter<string> file = new(
+            "file",
+            "The file to make, in a folder that this run reads assets from, as Materials/Spruce.mat: it gets the values of Magic's default asset of that extension's type and the next id free in its folder"
         );
 
-        return command;
+        return new Command(
+            "new asset",
+            "Makes a new asset file with the values of Magic's default asset of its type, and prints the id, the path and the type of the asset",
+            (arguments, _) => CreateAssetAsync(app, files, assets, threads, progress, arguments.Get(file))
+        )
+        {
+            Parameters = [file],
+        };
     }
 
-    private static async Task CreateAssetAsync(
+    private static async Task<Result<JsonObject?>> CreateAssetAsync(
         App app,
         IFileSystem files,
-        JsonDialect json,
         Assets assets,
         Threads threads,
-        ITerminal terminal,
         IProgress<LoadProgress> progress,
-        string file,
-        Log log
+        string file
     )
     {
         // The export writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
         // that exists would take every value of it away.
         if (files.FileExists(file))
         {
-            log.Error(
+            return Result.Failure(
                 $"{file} was not made: there is a file there already. Name another file, or set the values of the "
                     + "asset that stands there."
             );
-
-            return;
         }
 
         Result<IndexedFile> standard = assets.FindDefaultOf(file);
         if (!standard.Ok)
-        {
-            log.Error($"{file} was not made: {standard.Error}");
-
-            return;
-        }
+            return Result.Failure($"{file} was not made: {standard.Error}");
 
         Result written = await assets
             .ExportAsync(standard.Value.Id, file, includesDefaults: false, progress, app.Lifetime)
@@ -101,16 +73,12 @@ internal static class AssetCommand
 
         // The .meta is written on the game thread, where the asset folders are read again.
         if (!written.Ok)
-        {
-            log.Error($"{file} was not made: {written.Error}");
-
-            return;
-        }
+            return Result.Failure($"{file} was not made: {written.Error}");
 
         Result<IndexedFile> made = assets.CreateSidecar(file, []);
-        if (made.Ok)
-            AssetQuery.PrintAsset(terminal, json, made.Value);
-        else
-            log.Error($"{file} was written, and it is no asset: {made.Error}");
+
+        return made.Ok
+            ? Result.Success<JsonObject?>(AssetQuery.Describe(made.Value))
+            : Result.Failure($"{file} was written, and it is no asset: {made.Error}");
     }
 }

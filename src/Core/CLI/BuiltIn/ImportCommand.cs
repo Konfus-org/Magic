@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.CommandLine;
 using System.IO;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -31,69 +30,59 @@ internal static class ImportCommand
         IFileSystem files,
         JsonDialect json,
         Assets assets,
-        ITerminal terminal,
         IProgress<LoadProgress> progress,
         Log log
     )
     {
-        Argument<string> file = new("file")
-        {
-            Description =
-                "The file to copy into the project; one that the project holds already gets its .meta where it stands",
-        };
-        Argument<string?> folder = new("folder")
-        {
-            Description = "The folder under the project that takes it, as Textures; the project's folder when left out",
-            Arity = ArgumentArity.ZeroOrOne,
-        };
-        Option<bool> replace = new("--replace")
-        {
-            Description =
-                "Write over the asset of that name in the folder, which keeps its .meta and so its id; without it, a file of that name stops the import",
-        };
-        Option<string?> meta = new("--meta")
-        {
-            Description =
-                "The import settings that the new asset's .meta sets, as the JSON of that .meta, as {\"usage\": \"mask\"} for a texture of data; a file that is an asset already keeps the .meta it has, and this stops the import",
-        };
-        Command command = new(
+        Parameter<string> file = new(
+            "file",
+            "The file to copy into the project; one that the project holds already gets its .meta where it stands"
+        );
+        Parameter<string?> folder = new(
+            "folder",
+            "The folder under the project that takes it, as Textures; the project's folder when left out",
+            null
+        );
+        Parameter<bool> replace = new(
+            "--replace",
+            "Write over the asset of that name in the folder, which keeps its .meta and so its id; without it, a file of that name stops the import",
+            false
+        );
+        Parameter<string?> meta = new(
+            "--meta",
+            "The import settings that the new asset's .meta sets, as the JSON of that .meta, as {\"usage\": \"mask\"} for a texture of data; a file that is an asset already keeps the .meta it has, and this stops the import",
+            null
+        );
+
+        return new Command(
             "import",
-            "Copies a file into the project as an asset, and prints the id, the path and the type of the asset"
-        )
-        {
-            file,
-            folder,
-            replace,
-            meta,
-        };
-        command.SetAction(
-            (parsed, cancel) =>
+            "Copies a file into the project as an asset, and prints the id, the path and the type of the asset",
+            (arguments, _) =>
                 ImportAsync(
                     app,
                     project,
                     files,
                     json,
                     assets,
-                    terminal,
                     progress,
-                    parsed.GetRequiredValue(file),
-                    parsed.GetValue(folder),
-                    parsed.GetValue(replace),
-                    parsed.GetValue(meta),
+                    arguments.Get(file),
+                    arguments.Get(folder),
+                    arguments.Get(replace),
+                    arguments.Get(meta),
                     log
                 )
-        );
-
-        return command;
+        )
+        {
+            Parameters = [file, folder, replace, meta],
+        };
     }
 
-    private static async Task ImportAsync(
+    private static async Task<Result<JsonObject?>> ImportAsync(
         App app,
         Project project,
         IFileSystem files,
         JsonDialect json,
         Assets assets,
-        ITerminal terminal,
         IProgress<LoadProgress> progress,
         string file,
         string? folder,
@@ -107,11 +96,7 @@ internal static class ImportCommand
             ? Result.Success(new JsonObject())
             : json.Read<JsonObject>(Encoding.UTF8.GetBytes(meta));
         if (!settings.Ok)
-        {
-            log.Error($"{file} was not imported: --meta is no JSON object: {settings.Error}");
-
-            return;
-        }
+            return Result.Failure($"{file} was not imported: --meta is no JSON object: {settings.Error}");
 
         // A file in the project gets its .meta where it stands, so the asset keeps the path that other files name. Its
         // path is joined to the project's folder, because a path relative to the terminal's folder names no asset.
@@ -134,11 +119,7 @@ internal static class ImportCommand
         }
 
         if (!made.Ok)
-        {
-            log.Error($"{file} was not imported: {made.Error}");
-
-            return;
-        }
+            return Result.Failure($"{file} was not imported: {made.Error}");
 
         // Loads the new asset one time.
         Result<ImmutableArray<ulong>> loaded = await assets
@@ -147,7 +128,7 @@ internal static class ImportCommand
         if (!loaded.Ok)
             log.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
 
-        AssetQuery.PrintAsset(terminal, json, made.Value);
+        return Result.Success<JsonObject?>(AssetQuery.Describe(made.Value));
     }
 
     // Copies the file in as an asset of its own and writes its .meta. A copy that gets no .meta is deleted again,

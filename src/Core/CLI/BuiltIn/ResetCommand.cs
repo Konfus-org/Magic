@@ -1,5 +1,5 @@
-using System.CommandLine;
 using System.Linq;
+using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Setting;
@@ -22,39 +22,46 @@ internal static class ResetCommand
     /// </summary>
     public static Command CreateCommand(Settings settings, JsonDialect json, Log log)
     {
-        Argument<string> named = new("category-or-key")
-        {
-            Description = "A setting's key, as Rendering.Output.Palette, or a category, as Rendering.Output",
-        };
-        Command command = new("reset", "Puts a setting, or each setting of a category, back at its default") { named };
-        command.SetAction(parsed => Reset(settings, json, parsed.GetRequiredValue(named), log));
+        Parameter<string> named = new(
+            "category-or-key",
+            "A setting's key, as Rendering.Output.Palette, or a category, as Rendering.Output"
+        );
 
-        return command;
+        return new Command(
+            "reset",
+            "Puts a setting, or each setting of a category, back at its default",
+            arguments => Reset(settings, json, arguments.Get(named), log)
+        )
+        {
+            Parameters = [named],
+        };
     }
 
-    private static void Reset(Settings settings, JsonDialect json, string named, Log log)
+    private static Result<JsonObject?> Reset(Settings settings, JsonDialect json, string named, Log log)
     {
         if (settings.Find(named) is { } one)
         {
             Result reset = one.Reset();
-            if (reset.Ok)
-                log.Info($"Reset {one.Key} to {ValueText.Format(json, one.Value ?? "null")}.");
-            else
-                log.Error($"{one.Key} was not reset: {reset.Error}");
+            if (!reset.Ok)
+                return Result.Failure($"{one.Key} was not reset: {reset.Error}");
 
-            return;
+            log.Info($"Reset {one.Key} to {ValueText.Format(json, one.Value ?? "null")}.");
+
+            return Command.Done;
         }
 
         // Taken first: a reset of a setting that restarts the run ends the gems, which empties the list.
         SettingProperty[] found = [.. settings.All.Where(property => SettingPaths.IsIn(property.Category, named))];
         if (found.Length == 0)
         {
-            log.Error($"{named} was not reset: no gem has that setting or category; query settings lists them.");
-
-            return;
+            return Result.Failure(
+                $"{named} was not reset: no gem has that setting or category; query settings lists them."
+            );
         }
 
         int count = found.Count(property => property.Reset().Ok);
         log.Info($"Reset {count} of the {found.Length} settings of {named}.");
+
+        return Command.Done;
     }
 }

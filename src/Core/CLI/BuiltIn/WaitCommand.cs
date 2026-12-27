@@ -1,9 +1,7 @@
-using System.CommandLine;
 using System.Globalization;
-using Magic.Debugging;
-using Magic.Graphics;
-using Magic.Graphics.Graph;
+using System.Text.Json.Nodes;
 using Magic.Threading;
+using Magic.Utils;
 using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
@@ -20,33 +18,26 @@ internal static class WaitCommand
     /// <summary>
     /// <c>wait</c>, which runs <see cref="WaitAsync"/>.
     /// </summary>
-    public static Command CreateCommand(
+    public static Command CreateCommand(World world, Threads threads, TimeProvider time)
+    {
+        Parameter<string> until = new("until", "How many frames pass first, or seconds as 10s, or loaded");
+
+        return new Command(
+            "wait",
+            "Waits for a number of frames, seconds ending in s, a loaded world or the first drawn frame",
+            (arguments, _) => WaitAsync(world, threads, time, arguments.Get(until))
+        )
+        {
+            Parameters = [until],
+        };
+    }
+
+    private static async Task<Result<JsonObject?>> WaitAsync(
         World world,
         Threads threads,
         TimeProvider time,
-        RenderGraph graph,
-        FrameHandoff frames,
-        Log log
+        string until
     )
-    {
-        Argument<string> until = new("until")
-        {
-            Description = "How many frames pass first, or seconds as 10s, or loaded",
-        };
-        Command command = new(
-            "wait",
-            "Waits for a number of frames, seconds ending in s, a loaded world or the first drawn frame"
-        )
-        {
-            until,
-            WaitDrawnCommand.CreateCommand(graph, frames, log),
-        };
-        command.SetAction((parsed, cancel) => WaitAsync(world, threads, time, parsed.GetRequiredValue(until), log));
-
-        return command;
-    }
-
-    private static async Task WaitAsync(World world, Threads threads, TimeProvider time, string until, Log log)
     {
         if (until == "loaded")
         {
@@ -55,18 +46,16 @@ internal static class WaitCommand
                 await threads.EnterNext(EngineThread.Game);
             }
 
-            return;
+            return Command.Done;
         }
 
         bool isSeconds = until.EndsWith('s', StringComparison.Ordinal);
         string amount = isSeconds ? until[..^1] : until;
         if (!double.TryParse(amount, NumberStyles.Float, CultureInfo.InvariantCulture, out double count) || count < 0)
         {
-            log.Error(
+            return Result.Failure(
                 $"wait takes a number of frames, a number of seconds ending in s, loaded or drawn, not '{until}'."
             );
-
-            return;
         }
 
         if (isSeconds)
@@ -85,5 +74,7 @@ internal static class WaitCommand
                 await threads.EnterNext(EngineThread.Game);
             }
         }
+
+        return Command.Done;
     }
 }

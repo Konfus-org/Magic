@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using System.CommandLine;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
@@ -41,8 +41,6 @@ internal sealed class Gems : Disposable
     private readonly Metrics _metrics;
 
     private readonly Log _log;
-
-    private readonly List<Command> _commands = [];
 
     private readonly StartedGems _started;
 
@@ -86,7 +84,7 @@ internal sealed class Gems : Disposable
         Scripts scripts = services.Get<Scripts>();
 
         // For the CLI, which reads what the gems gave.
-        _started = new(_commands);
+        _started = new();
         services.Add(_started);
 
         List<LoadedGem> gems = [];
@@ -299,7 +297,7 @@ internal sealed class Gems : Disposable
 
                 foreach (Func<Services, Command> make in given.Commands)
                 {
-                    _commands.Add(make(services));
+                    services.Get<Commands>().Add(make(services));
                 }
             }
             catch (Exception ex)

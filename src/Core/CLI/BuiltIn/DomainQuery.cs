@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.CommandLine;
 using System.Linq;
 using System.Numerics;
 using System.Text.Json;
@@ -83,7 +82,7 @@ internal static class DomainQuery
     /// <summary>
     /// <c>query domain</c>, which prints what <see cref="DescribeAsync"/> gives.
     /// </summary>
-    internal static CliQuery CreateCommand(
+    internal static Command CreateCommand(
         App app,
         Project project,
         IFileSystem files,
@@ -94,53 +93,51 @@ internal static class DomainQuery
         Log log
     )
     {
-        Option<string[]> names = new("--names")
-        {
-            Description = "Only the entities whose name starts with one of these, as --names ReferenceView Cabin",
-            AllowMultipleArgumentsPerToken = true,
-            DefaultValueFactory = _ => [],
-        };
-        Option<string[]> tags = new("--tags")
-        {
-            Description = "Only the entities that hold one of these tags, as --tags render-reference spawn",
-            AllowMultipleArgumentsPerToken = true,
-            DefaultValueFactory = _ => [],
-        };
-        Option<bool> placed = new("--placed")
-        {
-            Description =
-                "Each entity as the domain's files placed it, not as the live world holds it, and only those entities",
-        };
-        Option<bool> digest = new("--digest")
-        {
-            Description =
-                "One short row for each entity that the domain's files place: its kind, a sphere around it and a digest of what draws it",
-        };
+        Parameter<string[]> names = new(
+            "--names",
+            "Only the entities whose name starts with one of these, as --names ReferenceView Cabin",
+            []
+        );
+        Parameter<string[]> tags = new(
+            "--tags",
+            "Only the entities that hold one of these tags, as --tags render-reference spawn",
+            []
+        );
+        Parameter<bool> placed = new(
+            "--placed",
+            "Each entity as the domain's files placed it, not as the live world holds it, and only those entities",
+            false
+        );
+        Parameter<bool> digest = new(
+            "--digest",
+            "One short row for each entity that the domain's files place: its kind, a sphere around it and a digest of what draws it",
+            false
+        );
 
-        return new CliQuery(
-            "domain",
+        return new Command(
+            "query domain",
             "Prints the open domain as the engine resolves it, as JSON: the project, and every entity with its world transform, components and materials",
-            (parsed, _) =>
-                DescribeAsync(
-                    app,
-                    project,
-                    files,
-                    assets,
-                    world,
-                    json,
-                    tagNames,
-                    parsed.GetRequiredValue(names),
-                    parsed.GetRequiredValue(tags),
-                    parsed.GetValue(placed),
-                    parsed.GetValue(digest),
-                    log
+            async (arguments, _) =>
+                Result.Success<JsonObject?>(
+                    await DescribeAsync(
+                            app,
+                            project,
+                            files,
+                            assets,
+                            world,
+                            json,
+                            tagNames,
+                            arguments.Get(names),
+                            arguments.Get(tags),
+                            arguments.Get(placed),
+                            arguments.Get(digest),
+                            log
+                        )
+                        .ConfigureAwait(false)
                 )
         )
         {
-            names,
-            tags,
-            placed,
-            digest,
+            Parameters = [names, tags, placed, digest],
         };
     }
 
@@ -196,7 +193,7 @@ internal static class DomainQuery
         return left.Count > 0 ? left : null;
     }
 
-    private static async Task<JsonObject?> DescribeAsync(
+    private static async Task<JsonObject> DescribeAsync(
         App app,
         Project project,
         IFileSystem files,

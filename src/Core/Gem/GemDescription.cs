@@ -1,4 +1,3 @@
-using System.CommandLine;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Magic.CLI;
@@ -217,9 +216,11 @@ public sealed class GemDescription
     }
 
     /// <summary>
-    /// Adds the CLI command that <paramref name="make"/> builds, or a <see cref="CliQuery"/> under
-    /// <c>query</c>, for the rest of the run.
+    /// Adds the CLI command that <paramref name="make"/> gives, for the rest of the run.
     /// </summary>
+    /// <remarks>
+    /// The first command of a name keeps it. The commands of Core come after those of the gems.
+    /// </remarks>
     public GemDescription Command(Func<Services, Command> make)
     {
         Commands.Add(make);

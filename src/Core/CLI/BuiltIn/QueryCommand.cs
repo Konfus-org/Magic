@@ -1,4 +1,3 @@
-using System.CommandLine;
 using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Files;
@@ -23,13 +22,12 @@ namespace Magic.CLI.BuiltIn;
 internal static class QueryCommand
 {
     /// <summary>
-    /// The <c>--out</c> option of <c>query</c>, which each subject under it reads.
+    /// The file that gets the answer in place of the terminal, which each command under <c>query</c> takes too.
     /// </summary>
-    public static Option<string> CreateOutput() =>
-        new("--out")
+    public static Parameter<string?> Output { get; } =
+        new("--out", "Write the JSON to this file; without it, the JSON goes to standard output", null)
         {
-            Description = "Write the JSON to this file; without it, the JSON goes to standard output",
-            Recursive = true,
+            IsShared = true,
         };
 
     public static Command CreateCommand(
@@ -40,96 +38,78 @@ internal static class QueryCommand
         App app,
         Assets assets,
         Threads threads,
-        Option<string> output,
-        ITerminal terminal,
+        IProgress<LoadProgress> progress,
         Log log
     )
     {
-        Argument<string?> path = new("path")
-        {
-            Description =
-                "A path that set takes: a setting's key, as Window.Title, then its members; or a category of settings, as Rendering; or the entity a tag or an id, then the component and its members; or the asset its path or its id, then its members",
-            Arity = ArgumentArity.ZeroOrOne,
-        };
-        Command query = new(
+        Parameter<string?> path = new(
+            "path",
+            "A path that set takes: a setting's key, as Window.Title, then its members; or a category of settings, as Rendering; or the entity a tag or an id, then the component and its members; or the asset its path or its id, then its members",
+            null
+        );
+
+        return new Command(
             "query",
-            "Prints what the run knows about a subject, or the value at a path that set takes, as JSON"
+            "Prints what the run knows about a subject, or the value at a path that set takes, as JSON",
+            (arguments, _) => ReadAsync(arguments.Get(path), arguments.Get(Output))
         )
         {
-            path,
-            output,
+            Parameters = [path, Output],
         };
-        query.SetAction((parsed, cancel) => ReadAsync(parsed.GetValue(path), parsed.GetValue(output)));
 
-        return query;
-
-        async Task ReadAsync(string? what, string? file)
+        async Task<Result<JsonObject?>> ReadAsync(string? what, string? file)
         {
             if (what is null)
             {
-                log.Error("query takes a subject, as query domain, or a path that set takes, as query Rendering.");
-
-                return;
+                return Result.Failure(
+                    "query takes a subject, as query domain, or a path that set takes, as query Rendering."
+                );
             }
 
             // A setting's key or a member of its value first, as set finds a setting before an entity.
             if (SettingPaths.Find(settings, what) is { } found)
-            {
-                PrintValue(what, SettingPaths.Read(json, found.Property, found.Members), file);
-
-                return;
-            }
+                return AnswerValue(what, SettingPaths.Read(json, found.Property, found.Members), file);
 
             // Else each setting of a category.
             JsonObject rows = SettingsQuery.Describe(settings, json, what);
             if (rows["settings"] is JsonArray { Count: > 0 })
-            {
-                PrintAnswer(terminal, files, json, file, rows, "The settings are in", log);
-
-                return;
-            }
+                return Answer(rows, "The settings are in", file);
 
             // Else the value at the path on each entity it names, or why there is none.
             Result<JsonArray> read = EntityPaths.Read(world, json, what);
 
             // Else a value of the asset that the path names before its members, in the order in which set looks.
             if (!read.Ok && CommandLookups.FindAssetPath(assets, what) is { } asset)
-            {
-                PrintValue(what, await ReadAssetAsync(asset.Asset, asset.Members).ConfigureAwait(false), file);
-
-                return;
-            }
+                return AnswerValue(what, await ReadAssetAsync(asset.Asset, asset.Members).ConfigureAwait(false), file);
 
             if (!read.Ok)
-            {
-                log.Error($"{what} was not read: {read.Error}");
-
-                return;
-            }
+                return Result.Failure($"{what} was not read: {read.Error}");
 
             JsonObject values = new() { ["path"] = what, ["values"] = read.Value };
-            PrintAnswer(terminal, files, json, file, values, "The values are in", log);
+
+            return Answer(values, "The values are in", file);
         }
 
-        void PrintValue(string what, Result<JsonNode?> value, string? file)
+        Result<JsonObject?> AnswerValue(string what, Result<JsonNode?> value, string? file) =>
+            value.Ok
+                ? Answer(new() { ["path"] = what, ["value"] = value.Value }, "The value is in", file)
+                : Result.Failure($"{what} was not read: {value.Error}");
+
+        // The answer, or none when it goes to a file.
+        Result<JsonObject?> Answer(JsonObject answer, string what, string? file)
         {
-            if (!value.Ok)
-            {
-                log.Error($"{what} was not read: {value.Error}");
+            if (file is null)
+                return Result.Success<JsonObject?>(answer);
 
-                return;
-            }
+            Result written = WriteAnswer(files, json, file, answer, what, log);
 
-            JsonObject answer = new() { ["path"] = what, ["value"] = value.Value };
-            PrintAnswer(terminal, files, json, file, answer, "The value is in", log);
+            return written.Ok ? Command.Done : Result.Failure(written.Error);
         }
 
         // Reads on the game thread, where set changes an asset.
         async Task<Result<JsonNode?>> ReadAssetAsync(IndexedFile asset, string[] members)
         {
-            Result<object> loaded = await assets
-                .LoadAsync(asset.Id, terminal.Progress, app.Lifetime)
-                .ConfigureAwait(false);
+            Result<object> loaded = await assets.LoadAsync(asset.Id, progress, app.Lifetime).ConfigureAwait(false);
             await threads.Enter(EngineThread.Game);
             if (!loaded.Ok)
                 return Result.Failure(loaded.Error);
@@ -146,33 +126,24 @@ internal static class QueryCommand
     }
 
     /// <summary>
-    /// Writes <paramref name="answer"/> to <paramref name="file"/>, or to standard output when no file is named.
+    /// Writes <paramref name="answer"/> to <paramref name="file"/>, indented for a person to read, or gives why it was
+    /// not written. <paramref name="what"/> says in the log what is in the file.
     /// </summary>
-    /// <remarks>
-    /// A file gets the JSON indented, for a person to read, and <paramref name="what"/> says in the log what is in it.
-    /// </remarks>
-    public static void PrintAnswer(
-        ITerminal terminal,
+    public static Result WriteAnswer(
         IFileSystem files,
         JsonDialect json,
-        string? file,
+        string file,
         JsonObject answer,
         string what,
         Log log
     )
     {
-        string text = answer.ToJsonString(json.Indented);
-        if (file is null)
-        {
-            terminal.WriteResult(text);
+        Result written = files.Write(file, answer.ToJsonString(json.Indented));
+        if (!written.Ok)
+            return Result.Failure($"{file} was not written: {written.Error}");
 
-            return;
-        }
+        log.Info($"{what} {file}.");
 
-        Result written = files.Write(file, text);
-        if (written.Ok)
-            log.Info($"{what} {file}.");
-        else
-            log.Error($"{file} was not written: {written.Error}");
+        return Result.Success();
     }
 }

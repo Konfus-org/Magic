@@ -1,4 +1,5 @@
-using System.CommandLine;
+using System.Text.Json.Nodes;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Projects;
@@ -23,17 +24,16 @@ internal static class SaveCommands
     /// </summary>
     internal static Command CreateSaveCommand(Project project, World world, IFileSystem files, Log log)
     {
-        Argument<string> name = new("name") { Description = "The save's name" };
-        Command command = new(
+        Parameter<string> name = new("name", "The save's name");
+
+        return new Command(
             "save",
-            "Saves the game as Magic/<project>/Saves/<name>.save in the user's local application data"
+            "Saves the game as Magic/<project>/Saves/<name>.save in the user's local application data",
+            (arguments, _) => SaveAsync(project, world, files, arguments.Get(name), log)
         )
         {
-            name,
+            Parameters = [name],
         };
-        command.SetAction((parsed, cancel) => SaveAsync(project, world, files, parsed.GetRequiredValue(name), log));
-
-        return command;
     }
 
     /// <summary>
@@ -43,39 +43,48 @@ internal static class SaveCommands
         Project project,
         World world,
         IFileSystem files,
-        IProgress<LoadProgress> progress,
-        Log log
+        IProgress<LoadProgress> progress
     )
     {
-        Argument<string> name = new("name") { Description = "The save's name" };
-        Command command = new("load", "Puts the game back as the save named <name> holds it") { name };
-        command.SetAction(
-            (parsed, cancel) => LoadAsync(project, world, files, progress, parsed.GetRequiredValue(name), log)
-        );
+        Parameter<string> name = new("name", "The save's name");
 
-        return command;
+        return new Command(
+            "load",
+            "Puts the game back as the save named <name> holds it",
+            (arguments, _) => LoadAsync(project, world, files, progress, arguments.Get(name))
+        )
+        {
+            Parameters = [name],
+        };
     }
 
-    private static async Task SaveAsync(Project project, World world, IFileSystem files, string name, Log log)
+    private static async Task<Result<JsonObject?>> SaveAsync(
+        Project project,
+        World world,
+        IFileSystem files,
+        string name,
+        Log log
+    )
     {
         string path = GetPath(project, name);
         Result<byte[]> bytes = await world.SaveAsync(CancellationToken.None).ConfigureAwait(false);
         Result saved = bytes.Ok
             ? await files.WriteAsync(path, bytes.Value, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
-        if (saved.Ok)
-            log.Info($"Saved the game as {name}.");
-        else
-            log.Error($"The game was not saved as {name}: {saved.Error}");
+        if (!saved.Ok)
+            return Result.Failure($"The game was not saved as {name}: {saved.Error}");
+
+        log.Info($"Saved the game as {name}.");
+
+        return Command.Done;
     }
 
-    private static async Task LoadAsync(
+    private static async Task<Result<JsonObject?>> LoadAsync(
         Project project,
         World world,
         IFileSystem files,
         IProgress<LoadProgress> progress,
-        string name,
-        Log log
+        string name
     )
     {
         Result<byte[]> bytes = await files
@@ -84,8 +93,8 @@ internal static class SaveCommands
         Result loaded = bytes.Ok
             ? await world.RestoreAsync(bytes.Value, progress, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
-        if (!loaded.Ok)
-            log.Error($"The save {name} was not loaded: {loaded.Error}");
+
+        return loaded.Ok ? Command.Done : Result.Failure($"The save {name} was not loaded: {loaded.Error}");
     }
 
     private static string GetPath(Project project, string name) =>

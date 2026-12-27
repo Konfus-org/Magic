@@ -1,5 +1,6 @@
-using System.CommandLine;
 using System.Globalization;
+using System.Text.Json.Nodes;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Utils;
@@ -57,52 +58,43 @@ internal sealed class Captures
     /// </summary>
     internal Command CreateCommand()
     {
-        Option<int> frames = new("--frames")
-        {
-            Description = "How many frames in a row the capture holds",
-            DefaultValueFactory = _ => 1,
-        };
-        Command command = new(
+        Parameter<int> frames = new("--frames", "How many frames in a row the capture holds", 1);
+
+        return new Command(
             "render-doc",
-            "Captures the next frames with RenderDoc, when RenderDoc started Magic, into Captures/ beside Magic"
+            "Captures the next frames with RenderDoc, when RenderDoc started Magic, into Captures/ beside Magic",
+            arguments => Capture(arguments.Get(frames))
         )
         {
-            frames,
+            Parameters = [frames],
         };
-        command.SetAction(parsed => Capture(parsed.GetRequiredValue(frames)));
-
-        return command;
     }
 
-    // Asks RenderDoc to capture the next frames frames that the window presents, or logs why it
+    // Asks RenderDoc to capture the next frames frames that the window presents, or says why it
     // cannot.
-    private void Capture(int frames)
+    private Result<JsonObject?> Capture(int frames)
     {
         if (_api is null)
         {
             _log.Info("RenderDoc is not attached, so nothing was captured: start Magic from RenderDoc to capture.");
 
-            return;
+            return Command.Done;
         }
 
         if (!_hasWindow)
         {
-            _log.Error(
+            return Result.Failure(
                 "render-doc captured nothing: RenderDoc captures the frames that a window presents, and this run has none."
             );
-
-            return;
         }
 
         if (frames < 1)
-        {
-            _log.Error($"render-doc --frames {frames} took nothing: give 1 or more frames.");
-
-            return;
-        }
+            return Result.Failure($"render-doc --frames {frames} took nothing: give 1 or more frames.");
 
         // RenderDoc makes the folder when it writes the capture.
         string name = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
         _api.Capture(Folders.RelativeToInstall("Captures", name), frames);
+
+        return Command.Done;
     }
 }

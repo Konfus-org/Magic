@@ -1,4 +1,4 @@
-using System.CommandLine;
+using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Media;
 using Magic.Media.Pipeline;
@@ -22,44 +22,41 @@ internal static class ExportCommand
     /// </summary>
     public static Command CreateCommand(App app, Assets assets, IProgress<LoadProgress> progress, Log log)
     {
-        Argument<string> asset = new("asset")
-        {
-            Description =
-                "The asset's path from the name of its project, its gem or Magic, as Samples/Materials/Carpet.mat, or its id",
-        };
-        Argument<string?> file = new("file")
-        {
-            Description =
-                "The file to write, which ends in the extension of the asset's type, as Carpet.png; the asset's own file when left out",
-            Arity = ArgumentArity.ZeroOrOne,
-        };
-        Option<bool> defaults = new("--defaults")
-        {
-            Description = "Write each value that holds the default of its type too; without it, they are left out",
-        };
-        Command command = new("export", "Writes an asset, by its path or its id, to a file, or to its own file")
-        {
-            asset,
-            file,
-            defaults,
-        };
-        command.SetAction(
-            (parsed, cancel) =>
+        Parameter<string> asset = new(
+            "asset",
+            "The asset's path from the name of its project, its gem or Magic, as Samples/Materials/Carpet.mat, or its id"
+        );
+        Parameter<string?> file = new(
+            "file",
+            "The file to write, which ends in the extension of the asset's type, as Carpet.png; the asset's own file when left out",
+            null
+        );
+        Parameter<bool> defaults = new(
+            "--defaults",
+            "Write each value that holds the default of its type too; without it, they are left out",
+            false
+        );
+
+        return new Command(
+            "export",
+            "Writes an asset, by its path or its id, to a file, or to its own file",
+            (arguments, _) =>
                 WriteAsync(
                     app,
                     assets,
                     progress,
-                    parsed.GetRequiredValue(asset),
-                    parsed.GetValue(file),
-                    parsed.GetValue(defaults),
+                    arguments.Get(asset),
+                    arguments.Get(file),
+                    arguments.Get(defaults),
                     log
                 )
-        );
-
-        return command;
+        )
+        {
+            Parameters = [asset, file, defaults],
+        };
     }
 
-    private static async Task WriteAsync(
+    private static async Task<Result<JsonObject?>> WriteAsync(
         App app,
         Assets assets,
         IProgress<LoadProgress> progress,
@@ -71,19 +68,17 @@ internal static class ExportCommand
     {
         Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
         if (!found.Ok)
-        {
-            log.Error($"{asked} was not exported: {found.Error}");
-
-            return;
-        }
+            return Result.Failure($"{asked} was not exported: {found.Error}");
 
         string into = file ?? found.Value.File;
         Result written = await assets
             .ExportAsync(found.Value.Id, into, includesDefaults, progress, app.Lifetime)
             .ConfigureAwait(false);
-        if (written.Ok)
-            log.Info($"Exported {found.Value.Path} to {into}.");
-        else
-            log.Error($"{asked} was not exported: {written.Error}");
+        if (!written.Ok)
+            return Result.Failure($"{asked} was not exported: {written.Error}");
+
+        log.Info($"Exported {found.Value.Path} to {into}.");
+
+        return Command.Done;
     }
 }

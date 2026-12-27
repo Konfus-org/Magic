@@ -1,8 +1,9 @@
 using System.Collections.Concurrent;
-using System.CommandLine;
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Magic.Events;
 using Magic.Files;
+using Magic.Utils;
 using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
@@ -55,20 +56,23 @@ internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal termi
     /// </summary>
     internal Command CreateCommand()
     {
-        Option<bool> hdr = new("--hdr")
-        {
-            Description = "Save the frame's lit light before the exposure, in linear floats, as a PFM",
-        };
-        Command command = new("screenshot", "Saves what the next frame draws as a PNG under Screenshots/ beside Magic")
-        {
-            hdr,
-        };
-        command.SetAction((parsed, cancel) => TakeScreenshotAsync(parsed.GetValue(hdr), cancel));
+        Parameter<bool> hdr = new(
+            "--hdr",
+            "Save the frame's lit light before the exposure, in linear floats, as a PFM",
+            false
+        );
 
-        return command;
+        return new Command(
+            "screenshot",
+            "Saves what the next frame draws as a PNG under Screenshots/ beside Magic",
+            (arguments, cancel) => TakeScreenshotAsync(arguments.Get(hdr), cancel)
+        )
+        {
+            Parameters = [hdr],
+        };
     }
 
-    private async Task TakeScreenshotAsync(bool hdr, CancellationToken cancel)
+    private async Task<Result<JsonObject?>> TakeScreenshotAsync(bool hdr, CancellationToken cancel)
     {
         string name = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
         string path = IFileSystem.Combine(Folder, $"{name}.{(hdr ? "pfm" : "png")}");
@@ -83,5 +87,7 @@ internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal termi
         {
             _waits.TryRemove(path, out _);
         }
+
+        return Command.Done;
     }
 }

@@ -270,9 +270,9 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
     /// <c>query vram</c>, which prints the GPU memory: the VRAM and the system RAM in the allocator's blocks, their
     /// count, the driver's usage and budget, the device memory, and the bytes of each resource by name, largest first.
     /// </summary>
-    internal CliQuery CreateVramQuery() =>
+    internal Command CreateVramQuery() =>
         new(
-            "vram",
+            "query vram",
             "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
             _ =>
             {
@@ -291,16 +291,18 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
                 }
 
                 // Without the driver's budget, its two values are null.
-                return new JsonObject
-                {
-                    ["vramBytes"] = memory.DeviceBytes,
-                    ["hostBytes"] = memory.HostBytes,
-                    ["blocks"] = memory.Blocks,
-                    ["driverUsageBytes"] = memory.DriverUsageBytes,
-                    ["driverBudgetBytes"] = memory.DriverBudgetBytes,
-                    ["memoryBytes"] = _device.Limits.DeviceMemoryBytes,
-                    ["resources"] = resources,
-                };
+                return Result.Success<JsonObject?>(
+                    new JsonObject
+                    {
+                        ["vramBytes"] = memory.DeviceBytes,
+                        ["hostBytes"] = memory.HostBytes,
+                        ["blocks"] = memory.Blocks,
+                        ["driverUsageBytes"] = memory.DriverUsageBytes,
+                        ["driverBudgetBytes"] = memory.DriverBudgetBytes,
+                        ["memoryBytes"] = _device.Limits.DeviceMemoryBytes,
+                        ["resources"] = resources,
+                    }
+                );
             }
         );
 
@@ -308,9 +310,9 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
     /// <c>query gpu</c>, which prints the GPU that draws: the tags of the gem's meter, the device memory and whether
     /// the API validates, also for hazards between commands.
     /// </summary>
-    internal CliQuery CreateGpuQuery() =>
+    internal Command CreateGpuQuery() =>
         new(
-            "gpu",
+            "query gpu",
             "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates",
             _ =>
             {
@@ -327,7 +329,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
                 described["isValidating"] = _device.HasValidation;
                 described["isSyncValidating"] = _device.HasSyncValidation;
 
-                return described;
+                return Result.Success<JsonObject?>(described);
             }
         );
 

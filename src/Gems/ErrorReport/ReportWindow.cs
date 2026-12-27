@@ -1,4 +1,4 @@
-using System.CommandLine;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Input;
 using Magic.Platform;
@@ -108,30 +108,26 @@ internal sealed class ReportWindow(
     /// </summary>
     internal Command CreateCommand()
     {
-        Argument<string[]> summary = new("summary")
-        {
-            Description =
-                "What went wrong, in one line; when left out, the report window asks for a summary and a description",
-            Arity = ArgumentArity.ZeroOrMore,
-            DefaultValueFactory = _ => [],
-        };
-        Command command = new(
-            "report",
-            "Writes an error report zip with screenshots, the log, the state and what is wrong"
-        )
-        {
-            summary,
-        };
-        command.SetAction(
-            (parsed, cancel) =>
-            {
-                string[] words = parsed.GetRequiredValue(summary);
-
-                return OpenAsync(words.Length > 0 ? string.Join(' ', words) : null);
-            }
+        Parameter<string[]> summary = new(
+            "summary",
+            "What went wrong, in one line; when left out, the report window asks for a summary and a description",
+            []
         );
 
-        return command;
+        return new Command(
+            "report",
+            "Writes an error report zip with screenshots, the log, the state and what is wrong",
+            async (arguments, _) =>
+            {
+                string[] words = arguments.Get(summary);
+                await OpenAsync(words.Length > 0 ? string.Join(' ', words) : null).ConfigureAwait(false);
+
+                return Command.Done;
+            }
+        )
+        {
+            Parameters = [summary],
+        };
     }
 
     protected override void OnDispose()

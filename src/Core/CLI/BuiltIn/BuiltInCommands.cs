@@ -1,4 +1,3 @@
-using System.CommandLine;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
@@ -23,19 +22,18 @@ namespace Magic.CLI.BuiltIn;
 internal static class BuiltInCommands
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides(static services => new Cli(
-                services.Get<StartedGems>(),
-                services.Get<Settings>(),
+        gem.Provides(static services => new Commands(
                 services.Get<IFileSystem>(),
-                services.Get<World>(),
                 services.Get<JsonDialect>(),
-                services.Get<App>(),
-                services.Get<Assets>(),
-                services.Get<Threads>(),
+                services.Get<Log>()
+            ))
+            .Provides(static services => new CommandRunner(
+                services.Get<Commands>(),
+                services.Get<World>(),
                 services.Get<ITerminal>(),
                 services.Get<Log>()
             ))
-            .Update(static services => services.Get<Cli>().Update)
+            .Update(static services => services.Get<CommandRunner>().Update)
             .Provides(static services => new ScreenshotCommand(
                 services.Get<EventCoordinator>(),
                 services.Get<ITerminal>()
@@ -54,31 +52,42 @@ internal static class BuiltInCommands
             ))
             .Update(static services => services.Get<SetCommand>().Update)
             .Command(static services =>
+                QueryCommand.CreateCommand(
+                    services.Get<Settings>(),
+                    services.Get<IFileSystem>(),
+                    services.Get<World>(),
+                    services.Get<JsonDialect>(),
+                    services.Get<App>(),
+                    services.Get<Assets>(),
+                    services.Get<Threads>(),
+                    GetProgress(services),
+                    services.Get<Log>()
+                )
+            )
+            .Command(static services =>
                 OpenCommand.CreateCommand(
                     services.Get<App>(),
                     services.Get<IFileSystem>(),
                     services.Get<JsonDialect>(),
                     services.Get<Assets>(),
                     services.Get<World>(),
-                    GetProgress(services),
-                    services.Get<Log>()
+                    GetProgress(services)
                 )
             )
-            .Command(static services => new Command("new", "Makes the file of an asset")
-            {
+            .Command(static _ => new Command("new", "Makes the file of an asset"))
+            .Command(static services =>
                 AssetCommand.CreateCommand(
                     services.Get<App>(),
                     services.Get<IFileSystem>(),
-                    services.Get<JsonDialect>(),
                     services.Get<Assets>(),
                     services.Get<Threads>(),
-                    services.Get<ITerminal>(),
-                    GetProgress(services),
-                    services.Get<Log>()
-                ),
-            })
+                    GetProgress(services)
+                )
+            )
             .Command(static services => services.Get<ScreenshotCommand>().CreateCommand())
-            .Command(static services => CreateSaveCommand(services.Get<Settings>()))
+            // A gem can give save an argument, for the saves of the game.
+            .Command(static _ => new Command("save", "Saves what the run holds"))
+            .Command(static services => CreateSaveSettingsCommand(services.Get<Settings>()))
             .Command(static services =>
                 BakeCommand.CreateCommand(
                     services.Get<App>(),
@@ -94,7 +103,6 @@ internal static class BuiltInCommands
                     services.Get<IFileSystem>(),
                     services.Get<JsonDialect>(),
                     services.Get<Assets>(),
-                    services.Get<ITerminal>(),
                     GetProgress(services),
                     services.Get<Log>()
                 )
@@ -111,32 +119,19 @@ internal static class BuiltInCommands
             .Command(static services =>
                 ResetCommand.CreateCommand(services.Get<Settings>(), services.Get<JsonDialect>(), services.Get<Log>())
             )
+            .Command(static services => SpawnCommand.CreateCommand(services.Get<World>(), services.Get<Assets>()))
             .Command(static services =>
-                SpawnCommand.CreateCommand(
-                    services.Get<World>(),
-                    services.Get<Assets>(),
-                    services.Get<JsonDialect>(),
-                    services.Get<ITerminal>(),
-                    services.Get<Log>()
-                )
+                WaitCommand.CreateCommand(services.Get<World>(), services.Get<Threads>(), services.Get<TimeProvider>())
             )
             .Command(static services =>
-                WaitCommand.CreateCommand(
-                    services.Get<World>(),
-                    services.Get<Threads>(),
-                    services.Get<TimeProvider>(),
-                    services.Get<RenderGraph>(),
-                    services.Get<FrameHandoff>(),
-                    services.Get<Log>()
-                )
+                WaitDrawnCommand.CreateCommand(services.Get<RenderGraph>(), services.Get<FrameHandoff>())
             )
             .Command(static services =>
                 GoToCommand.CreateCommand(
                     services.Get<Assets>(),
                     services.Get<World>(),
                     services.Get<Threads>(),
-                    GetProgress(services),
-                    services.Get<Log>()
+                    GetProgress(services)
                 )
             )
             .Command(static services =>
@@ -168,65 +163,71 @@ internal static class BuiltInCommands
                     services.Get<Log>()
                 )
             )
-            .Command(static services => AssetQuery.CreateCommand(services.Get<Assets>(), services.Get<Log>()))
+            .Command(static services => AssetQuery.CreateCommand(services.Get<Assets>()))
             .Command(static services =>
                 SettingsQuery.CreateCommand(services.Get<Settings>(), services.Get<JsonDialect>())
             )
             .Command(static services => WorldQuery.CreateCommand(services.Get<Assets>(), services.Get<World>()))
-            .Command(static services => MetricsQuery.CreateCommand(services.Get<MetricsSampler>(), services.Get<Log>()))
+            .Command(static services => MetricsQuery.CreateCommand(services.Get<MetricsSampler>()))
             .Command(static services =>
-                ResourcesQuery.CreateCommand(
-                    services.Get<RenderGraph>(),
-                    services.Get<Log>(),
-                    services.Get<App>().Lifetime
-                )
+                ResourcesQuery.CreateCommand(services.Get<RenderGraph>(), services.Get<App>().Lifetime)
             );
 
     // save settings: saves the settings that differ from their defaults for this user and project, which opens with
-    // them from then on. It is a subcommand of save, which a gem can give an argument for the saves of the game.
-    private static Command CreateSaveCommand(Settings settings)
-    {
-        Command command = new(
-            "settings",
-            "Saves the settings that differ from their defaults, for this user and project"
-        );
-        command.SetAction((_, _) => settings.SaveAsync(CancellationToken.None));
+    // them from then on.
+    private static Command CreateSaveSettingsCommand(Settings settings) =>
+        new(
+            "save settings",
+            "Saves the settings that differ from their defaults, for this user and project",
+            async (_, _) =>
+            {
+                // It logs its outcome itself.
+                await settings.SaveAsync(CancellationToken.None).ConfigureAwait(false);
 
-        return new("save", "Saves what the run holds") { command };
-    }
+                return Command.Done;
+            }
+        );
 
     // exit: ends the run and exits; with --now, exits the process at once, without ending the run.
     private static Command CreateExitCommand(App app, Log log)
     {
-        Option<bool> now = new("--now") { Description = "Exit at once, without ending the run" };
-        Command command = new("exit", "Ends the run and exits") { now };
-        command.SetAction(parsed =>
-        {
-            if (parsed.GetValue(now))
-                app.ExitNow("exit --now");
-            else
-            {
-                log.Info("Exiting.");
-                app.Exit();
-            }
-        });
+        Parameter<bool> now = new("--now", "Exit at once, without ending the run", false);
 
-        return command;
+        return new Command(
+            "exit",
+            "Ends the run and exits",
+            arguments =>
+            {
+                if (arguments.Get(now))
+                    app.ExitNow("exit --now");
+                else
+                {
+                    log.Info("Exiting.");
+                    app.Exit();
+                }
+
+                return Command.Done;
+            }
+        )
+        {
+            Parameters = [now],
+        };
     }
 
     // restart: a build of a gem or of the project's code changes nothing in a run, so this is how the new build
     // starts. The world stays where it was.
-    private static Command CreateRestartCommand(App app, Log log)
-    {
-        Command command = new("restart", "Ends the run and runs the project again on the code that is built now");
-        command.SetAction(_ =>
-        {
-            log.Info("Restarting.");
-            app.Restart();
-        });
+    private static Command CreateRestartCommand(App app, Log log) =>
+        new(
+            "restart",
+            "Ends the run and runs the project again on the code that is built now",
+            _ =>
+            {
+                log.Info("Restarting.");
+                app.Restart();
 
-        return command;
-    }
+                return Command.Done;
+            }
+        );
 
     private static IProgress<LoadProgress> GetProgress(Services services) => services.Get<ITerminal>().Progress;
 

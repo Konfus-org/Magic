@@ -1,4 +1,3 @@
-using System.CommandLine;
 using Magic.Graphics;
 using Magic.Graphics.Graph;
 using Magic.Worlds;
@@ -10,13 +9,10 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 internal static class FlushCommand
 {
-    public static Command CreateCommand(RenderGraph graph, World world, FrameHandoff frames)
-    {
-        Command command = new(
+    public static Command CreateCommand(RenderGraph graph, World world, FrameHandoff frames) =>
+        new(
             "flush",
-            "Forgets what the renderers keep from the frames before, and frees the memory that the run holds and does not use"
-        );
-        command.SetAction(
+            "Forgets what the renderers keep from the frames before, and frees the memory that the run holds and does not use",
             async (_, cancel) =>
             {
                 graph.Unload();
@@ -26,9 +22,8 @@ internal static class FlushCommand
                 // asked it to unload. One collection that compacts then gives back what nothing holds.
                 await frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
                 GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+
+                return Command.Done;
             }
         );
-
-        return command;
-    }
 }

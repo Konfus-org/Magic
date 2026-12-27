@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Text.Json.Nodes;
 using Magic.Gem;
+using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
@@ -9,21 +10,26 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 internal static class GemsQuery
 {
-    public static CliQuery CreateCommand(StartedGems gems) =>
+    public static Command CreateCommand(StartedGems gems) =>
         new(
-            "gems",
+            "query gems",
             "Prints each gem that the run started, with its version, its author and what it provides",
-            _ => new JsonObject
-            {
-                ["gems"] = new JsonArray([
-                    .. gems.All.Select(static gem => new JsonObject
+            _ =>
+                Result.Success<JsonObject?>(
+                    new JsonObject
                     {
-                        ["name"] = gem.Name,
-                        ["version"] = gem.Version.ToString(3),
-                        ["author"] = gem.Author,
-                        ["provides"] = new JsonArray([.. gem.Provides.Select(static type => JsonValue.Create(type))]),
-                    }),
-                ]),
-            }
+                        ["gems"] = new JsonArray([
+                            .. gems.All.Select(static gem => new JsonObject
+                            {
+                                ["name"] = gem.Name,
+                                ["version"] = gem.Version.ToString(3),
+                                ["author"] = gem.Author,
+                                ["provides"] = new JsonArray([
+                                    .. gem.Provides.Select(static type => JsonValue.Create(type)),
+                                ]),
+                            }),
+                        ]),
+                    }
+                )
         );
 }

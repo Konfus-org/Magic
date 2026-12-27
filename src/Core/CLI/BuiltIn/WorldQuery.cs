@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Magic.Ecs;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Utils;
 using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
@@ -19,8 +20,12 @@ internal static class WorldQuery
     /// <summary>
     /// <c>query world</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    public static CliQuery CreateCommand(Assets assets, World world) =>
-        new("world", "Prints the world's domains and how many entities it holds", _ => Describe(assets, world));
+    public static Command CreateCommand(Assets assets, World world) =>
+        new(
+            "query world",
+            "Prints the world's domains and how many entities it holds",
+            _ => Result.Success<JsonObject?>(Describe(assets, world))
+        );
 
     private static JsonObject Describe(Assets assets, World world)
     {
@@ -36,7 +41,7 @@ internal static class WorldQuery
                 .. world
                     .Domains.Select(domain => assets.FindFile(domain.Id))
                     .OfType<IndexedFile>()
-                    .Select(AssetQuery.DescribeAsset),
+                    .Select(AssetQuery.Describe),
             ]),
             ["entities"] = entities,
         };
