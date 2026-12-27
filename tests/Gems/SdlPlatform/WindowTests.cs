@@ -25,10 +25,10 @@ public sealed class WindowTests
         using TestRun run = new();
         List<TimeSpan> waits = [];
         Window window = CreateWindow(run, new WindowHandoff(false), new WindowSettings { MaxFrameRate = 50 }, waits);
-        window.Update();
+        window.Update(TestRun.CreateFrame());
         run.Time.Advance(TimeSpan.FromMilliseconds(5));
 
-        window.Update();
+        window.Update(TestRun.CreateFrame());
 
         Assert.Equal([TimeSpan.FromMilliseconds(15)], waits);
     }
@@ -39,10 +39,10 @@ public sealed class WindowTests
         using TestRun run = new();
         List<TimeSpan> waits = [];
         Window window = CreateWindow(run, new WindowHandoff(false), new WindowSettings { MaxFrameRate = 50 }, waits);
-        window.Update();
+        window.Update(TestRun.CreateFrame());
         run.Time.Advance(TimeSpan.FromMilliseconds(30));
 
-        window.Update();
+        window.Update(TestRun.CreateFrame());
 
         Assert.Empty(waits);
     }
@@ -53,11 +53,11 @@ public sealed class WindowTests
         using TestRun run = new();
         List<TimeSpan> waits = [];
         Window window = CreateWindow(run, new WindowHandoff(false), new WindowSettings { MaxFrameRate = 50 }, waits);
-        window.Update();
+        window.Update(TestRun.CreateFrame());
         run.Time.Advance(TimeSpan.FromMilliseconds(30));
-        window.Update();
+        window.Update(TestRun.CreateFrame());
 
-        window.Update();
+        window.Update(TestRun.CreateFrame());
 
         Assert.Equal([TimeSpan.FromMilliseconds(20)], waits);
     }
@@ -69,9 +69,9 @@ public sealed class WindowTests
         List<TimeSpan> waits = [];
         WindowSettings settings = new() { MaxFrameRate = 50, UnfocusedMaxFrameRate = 10 };
         Window window = CreateWindow(run, new WindowHandoff(true) { IsFocused = false }, settings, waits);
-        window.Update();
+        window.Update(TestRun.CreateFrame());
 
-        window.Update();
+        window.Update(TestRun.CreateFrame());
 
         Assert.Equal([TimeSpan.FromMilliseconds(100)], waits);
     }
@@ -83,10 +83,10 @@ public sealed class WindowTests
         List<TimeSpan> waits = [];
         WindowSettings settings = new() { MaxFrameRate = 50 };
         Window window = CreateWindow(run, new WindowHandoff(false), settings, waits);
-        window.Update();
+        window.Update(TestRun.CreateFrame());
         settings.MaxFrameRate = 0;
 
-        window.Update();
+        window.Update(TestRun.CreateFrame());
 
         Assert.Empty(waits);
     }
@@ -154,6 +154,62 @@ public sealed class WindowTests
         run.UpdateUntil(() => handoff.IconToShow is not null);
 
         Assert.Equal("red!", GetPixels(handoff.IconToShow));
+    }
+
+    [Fact]
+    public void AnIconWhoseImageChangedGoesToThePlatformThreadAgain()
+    {
+        using TestRun run = CreateRunOfIcons();
+        WindowHandoff handoff = new(true);
+        Window window = ShowCabin(run, handoff);
+
+        run.WriteAsset<Texture>("Red.texel", RedId, "pink");
+        window.Update(run.CreateNextFrame());
+        run.UpdateUntil(() => handoff.IconToShow is not null);
+
+        Assert.Equal("pink", GetPixels(handoff.IconToShow));
+    }
+
+    [Fact]
+    public void AnIconWhoseFileChangedShowsItsNewImage()
+    {
+        using TestRun run = CreateRunOfIcons();
+        WindowHandoff handoff = new(true);
+        Window window = ShowCabin(run, handoff);
+
+        run.WriteAsset<Icon>("Cabin.icon", CabinId, GetIconText(BlueId));
+        window.Update(run.CreateNextFrame());
+        run.UpdateUntil(() => handoff.IconToShow is not null);
+
+        Assert.Equal("blue", GetPixels(handoff.IconToShow));
+    }
+
+    [Fact]
+    public void AnIconWhoseImageComesAfterItFailedIsShown()
+    {
+        using TestRun run = CreateRunOfIcons();
+        WindowHandoff handoff = new(true);
+        Window window = CreateWindow(run, handoff, new WindowSettings(), []);
+        run.WriteAsset<Icon>("Late.icon", 4, GetIconText(5));
+        window.Icon = new AssetHandle<Icon>(4);
+        run.UpdateUntil(() => run.Logged.Warnings.Count > 0);
+
+        run.WriteAsset<Texture>("Late.texel", 5, "late");
+        window.Update(run.CreateNextFrame());
+        run.UpdateUntil(() => handoff.IconToShow is not null);
+
+        Assert.Equal("late", GetPixels(handoff.IconToShow));
+    }
+
+    // A window that shows the icon of the cabin, which the platform thread has taken.
+    private static Window ShowCabin(TestRun run, WindowHandoff handoff)
+    {
+        Window window = CreateWindow(run, handoff, new WindowSettings(), []);
+        window.Icon = new AssetHandle<Icon>(CabinId);
+        run.UpdateUntil(() => handoff.IconToShow is not null);
+        handoff.IconToShow = null;
+
+        return window;
     }
 
     // A run whose project holds an icon and its image of one texel, whose bytes are the text of its file.

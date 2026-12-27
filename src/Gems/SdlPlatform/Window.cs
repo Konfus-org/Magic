@@ -1,8 +1,10 @@
 using Magic.Debugging;
+using Magic.Events;
 using Magic.Media;
 using Magic.Platform;
 using Magic.Threading;
 using Magic.Utils;
+using Magic.Worlds;
 using static Magic.SdlBindings.SDL3;
 
 namespace Magic.SdlPlatform;
@@ -42,6 +44,12 @@ internal sealed class Window : IWindow
 
     // The window is made with the app's name, which it shows until another title is set.
     private string _title;
+
+    // The image that the file of the icon names, or none before the file loaded.
+    private AssetHandle<Texture> _iconImage;
+
+    // Counts the times that the icon was to be shown: only the last one is shown, as an earlier load can end later.
+    private int _iconShows;
 
     // What the window was last given, to show a change of the settings.
     private Placement _shown;
@@ -101,7 +109,7 @@ internal sealed class Window : IWindow
     /// </summary>
     /// <remarks>
     /// Set it only on the game thread. It reaches the window after it and its image load, unless another icon was set
-    /// meanwhile.
+    /// meanwhile, and again when one of the two files changed.
     /// </remarks>
     public AssetHandle<Icon> Icon
     {
@@ -110,8 +118,8 @@ internal sealed class Window : IWindow
         {
             WindowHandoff.ThrowIfNotOnGame(_threads);
             field = value;
-            if (_handoff.HasWindow)
-                ShowIconAsync(value).FireAndForget(_log);
+            _iconImage = AssetHandle<Texture>.None;
+            ShowIconAsync(value).FireAndForget(_log);
         }
     }
 
@@ -133,13 +141,20 @@ internal sealed class Window : IWindow
     public WindowHandle Handle { get; }
 
     /// <summary>
-    /// Shows a changed window mode, display or resizability on the platform thread, then waits out the frame cap.
+    /// Shows a changed window mode, display, resizability or icon on the platform thread, then waits out the frame cap.
     /// </summary>
     /// <remarks>
     /// Call it only on the game thread.
     /// </remarks>
-    internal void Update()
+    internal void Update(in Frame frame)
     {
+        // The icon file or its image changed: the window shows the icon again as the files are now.
+        foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
+        {
+            if (changed.Id == Icon.Id || changed.Id == _iconImage.Id)
+                ShowIconAsync(Icon).FireAndForget(_log);
+        }
+
         Placement settings = new(_settings.Mode, _settings.Display, _settings.IsResizable);
         if (settings != _shown && _sdl is { } sdl)
             ShowWindowAsync(sdl, _shown, settings).FireAndForget(_log);
@@ -217,15 +232,24 @@ internal sealed class Window : IWindow
         }
     }
 
-    // It does nothing if the run ended or another icon was set meanwhile. If the icon does not load or is compressed,
-    // it logs a warning, and the window keeps its icon.
+    // Game thread. It does nothing if the run ended, or if another icon was set or a file of this one changed
+    // meanwhile. If the icon does not load or is compressed, it logs a warning, and the window keeps its icon.
     private async Task ShowIconAsync(AssetHandle<Icon> icon)
     {
-        if (icon == AssetHandle<Icon>.None)
+        int show = ++_iconShows;
+        if (icon == AssetHandle<Icon>.None || !_handoff.HasWindow)
             return;
 
         CancellationToken lifetime = _app.Lifetime;
         Result<Icon> loaded = await _assets.LoadAsync(icon, null, lifetime).ConfigureAwait(false);
+        await _threads.Enter(EngineThread.Game);
+        if (lifetime.IsCancellationRequested || show != _iconShows)
+            return;
+
+        // Before the image loads, so that a change during its load, or after it failed, shows the icon again.
+        if (loaded.Ok)
+            _iconImage = loaded.Value.Image;
+
         Result<Texture> image = loaded.Ok
             ? await _assets.LoadAsync(loaded.Value.Image, null, lifetime).ConfigureAwait(false)
             : Result.Failure(loaded.Error);
@@ -237,7 +261,7 @@ internal sealed class Window : IWindow
         }
 
         await _threads.Enter(EngineThread.Game);
-        if (lifetime.IsCancellationRequested || Icon != icon)
+        if (lifetime.IsCancellationRequested || show != _iconShows)
             return;
 
         Texture texture = image.Value;
