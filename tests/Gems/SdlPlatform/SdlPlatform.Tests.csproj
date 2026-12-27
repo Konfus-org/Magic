@@ -13,5 +13,6 @@
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Gems/SdlPlatform/SdlPlatform.csproj" />
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
+    <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
   </ItemGroup>
 </Project>
