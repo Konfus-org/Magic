@@ -294,16 +294,19 @@ public sealed class WorldTests
         Task<Result> open = world.OpenAsync(new AssetHandle<Domain>(Scene.YardId), null, CancellationToken.None);
         run.UpdateUntil(() => open.IsCompleted);
         Task<Result<byte[]>> saving = world.SaveAsync(CancellationToken.None);
+
+        // The write also ends after a check that fails, so that no thread goes on waiting.
+        using Subscription _ = new(() =>
+        {
+            serializer.Release();
+            run.Wait(saving);
+        });
         run.UpdateUntil(() => serializer.IsWriting);
         ScriptValues state = run.Get<World>().ScriptValueSets.Add([CreateValue("health", "5")]);
 
         Flush(run);
 
-        // The write ends before the check, so that a check that fails leaves no thread that waits.
-        bool isKept = !world.ScriptValueSets.Get(state).IsEmpty;
-        serializer.Release();
-        run.Wait(saving);
-        Assert.True(isKept);
+        Assert.False(world.ScriptValueSets.Get(state).IsEmpty);
     }
 
     [Fact]

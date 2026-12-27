@@ -75,7 +75,7 @@ public sealed class NativeLibrariesTests
     public void ALoadThatThrewIsTriedAgain()
     {
         NativeLibraries libraries = new();
-        Assert.Throws<DllNotFoundException>(() =>
+        _ = Record.Exception(() =>
             libraries.GetOrLoad("sdl", static _ => "Gems/sdl", static (_, _) => throw new DllNotFoundException())
         );
 

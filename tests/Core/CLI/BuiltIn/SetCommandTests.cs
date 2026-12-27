@@ -199,8 +199,8 @@ public sealed class SetCommandTests
         using CliRun cli = new();
         LoadCarpet(cli.Run);
         cli.Enter("""set Tests/Carpet.mat.params.color '{"r":0.5}'""");
-
         cli.Run.WriteAsset<Material>("Carpet.mat", 7, """{"shader":{"id":9},"params":{"color":{"r":0.25}}}""");
+
         cli.Enter("export Tests/Carpet.mat Out/Carpet.mat");
 
         JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Out/Carpet.mat").Value);

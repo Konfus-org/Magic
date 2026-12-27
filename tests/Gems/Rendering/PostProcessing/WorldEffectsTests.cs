@@ -95,7 +95,9 @@ public sealed class WorldEffectsTests
             return run.Lines.Any(static line => line.Contains("params of 80 bytes", StringComparison.Ordinal));
         });
 
-        Assert.Empty(RenderWorld(run, part).PointRows);
+        WorldEffects effects = RenderWorld(run, part);
+
+        Assert.Empty(effects.PointRows);
     }
 
     [Fact]

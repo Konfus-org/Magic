@@ -55,8 +55,8 @@ public sealed class LogFileTests
         using TestRun run = new();
         using (LogFile before = LogFile.Open(run.Files, FilePath, run.Get<Log>()))
             before.Write(CreateLine("first"));
-
         using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
+
         file.Write(CreateLine("second"));
 
         Assert.Equal($"{CreateLine("first")}\n{CreateLine("second")}\n", Read(run.Files));

@@ -33,8 +33,8 @@ public sealed class MetricsQueryTests
     public void QueryMetricsWithAnIntervalLogsTheCategoryAfterEachInterval()
     {
         using CliRun cli = new();
-
         cli.Enter("query metrics hook --every 2");
+
         cli.Run.Time.Advance(TimeSpan.FromSeconds(2));
         cli.Run.UpdateUntil(() => HasLogged(cli));
 
@@ -46,8 +46,8 @@ public sealed class MetricsQueryTests
     {
         using CliRun cli = new();
         cli.Enter("query metrics hook --every 2");
-
         cli.Enter("query metrics hook --every 0");
+
         cli.Run.Time.Advance(TimeSpan.FromSeconds(2));
         cli.Enter("wait 5");
 

@@ -92,8 +92,8 @@ public sealed class RenderingTests
         ViewSettings settings = run.Get<ViewSettings>();
         settings.Exposure = 3;
         Render(run);
-
         settings.Exposure = 4;
+
         Render(run);
 
         Assert.Equal(painter.Views[0].Exposure / 2, painter.Views[1].Exposure, tolerance: 0.0001f);

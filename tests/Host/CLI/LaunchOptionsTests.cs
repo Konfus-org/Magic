@@ -112,11 +112,11 @@ public sealed class LaunchOptionsTests
     {
         using TestRun run = new();
         run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
-
         Read(run, "open", ProjectPath, "--configure", "Garden.Soil=wet", "Garden.Trees=5");
 
         // No gem has them here, so the settings say which ones they kept.
         run.Get<Settings>().ReportUnknownKeys();
+
         Assert.Collection(
             run.Logged.Errors,
             static line => Assert.Contains("Garden.Soil", line, StringComparison.Ordinal),

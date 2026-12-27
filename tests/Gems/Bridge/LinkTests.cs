@@ -215,7 +215,6 @@ public sealed class LinkTests
     {
         using TestRun run = new();
         bool isOpened = false;
-
         using Link link = Create(
             run,
             () =>
@@ -225,6 +224,7 @@ public sealed class LinkTests
                 return Stream.Null;
             }
         );
+
         link.Write(CreateLine("a line"));
 
         Assert.False(isOpened);

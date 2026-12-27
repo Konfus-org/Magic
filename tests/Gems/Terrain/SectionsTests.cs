@@ -102,8 +102,8 @@ public sealed class SectionsTests
             [new Vector3(0, 0, 0), new Vector3(0, 0, 9), shared],
             [shared, new Vector3(10.4f, 1.2f, 3.9f), new Vector3(10.5f, 1.2f, 3.8f)]
         );
-
         Result<Model> left = sections.Generate(hill, "Hill", "10/0_0");
+
         Result<Model> right = sections.Generate(hill, "Hill", "10/1_0");
 
         Assert.Equal(GetDrawn(left, 2) - new Vector3(10, 0, 0), GetDrawn(right, 0));
