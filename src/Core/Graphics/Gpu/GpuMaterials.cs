@@ -68,8 +68,11 @@ public sealed class GpuMaterials
     // The ranges of the pool that rows have.
     private readonly RangeAllocator _poolRanges = new();
 
-    // The texture params that the row that is packed now asked for.
-    private readonly List<MaterialParam> _packedTextures = [];
+    // The texture params that the row that is packed now asked for, and the heap id that each one got.
+    private readonly List<(MaterialParam Param, uint Id)> _packedTextures = [];
+
+    // The number of the last look that a material got (GpuMaterial.Look). A material has 1 when it is new.
+    private int _lastLook = 1;
 
     // The time of the last call of Update, as RenderFrame.AppSec: the time of each ask until the next call.
     private double _nowSec;
@@ -239,7 +242,7 @@ public sealed class GpuMaterials
         {
             AskedSec = _nowSec,
         };
-        foreach (MaterialParam param in row.Textures)
+        foreach ((MaterialParam param, _) in row.Textures)
         {
             _textures.Get(param, out _, out _);
         }
@@ -402,6 +405,12 @@ public sealed class GpuMaterials
         if (isPacked && row.TexturesVersion == _textures.Version)
             return false;
 
+        // Asked before the row asks for its textures again, as it still names the ones that it was packed with. A
+        // row that showed a failure was packed from no material.
+        bool isRemade =
+            !ReferenceEquals(row.Source, material)
+            || !ReferenceEquals(row.Defaults, info.Defaults)
+            || (row.TexturesReplaced != _textures.ReplacedCount && HasReplacedTexture(row));
         int size = Align(info.Defaults.Length);
         uint offset = row.Offset;
         if (row.Offset == uint.MaxValue || row.Bytes != size)
@@ -437,6 +446,12 @@ public sealed class GpuMaterials
             );
         }
 
+        int look = row.Material.Look;
+        if (look == 0)
+            look = 1;
+        else if (isRemade)
+            look = ++_lastLook;
+
         bool castsShadows = values.CastsShadows ?? phase is BatchPhase.Opaque or BatchPhase.Masked;
         GpuMaterial gpuMaterial = new(
             info.Type,
@@ -446,7 +461,8 @@ public sealed class GpuMaterials
             castsShadows,
             offset,
             flags,
-            failed
+            failed,
+            look
         );
         // The version also changes when the last texture of the row arrives, so that its instances are made then, and
         // when the cutoff changes, so that the kept shadow maps and probes draw the new holes.
@@ -471,6 +487,19 @@ public sealed class GpuMaterials
         );
 
         return !isWaiting;
+    }
+
+    // Whether a texture that row was packed with is another one on the GPU now.
+    private bool HasReplacedTexture(in RowEntry row)
+    {
+        foreach ((MaterialParam param, uint packed) in row.Textures)
+        {
+            _textures.Get(param, out uint now, out _);
+            if (now != packed)
+                return true;
+        }
+
+        return false;
     }
 
     // Points the row of instance at the row of a failure, once that row is packed.
@@ -585,8 +614,8 @@ public sealed class GpuMaterials
             if (texture == 0)
                 continue;
 
-            _packedTextures.Add(param);
             GpuState got = _textures.Get(param, out uint id, out uint sampler);
+            _packedTextures.Add((param, id));
             PackTexture(fields, field.Name, id, sampler, words);
             if (got == GpuState.Failed && failedTexture == 0)
                 failedTexture = texture;
@@ -736,8 +765,9 @@ public sealed class GpuMaterials
     // A material's row: its byte offset in the pool, or none yet; its size, or 0 when it has no bytes of its own; the
     // values of the material that it was packed from; whether it waits for a texture, and the
     // GpuTextures.Version it was packed at; its GpuMaterial; whether its bytes are on the
-    // GPU; the texture params that it asks for; the time of the frame that last asked for it; and the material, the
-    // default row of its shader and the GpuTextures.ReplacedCount that it was packed from.
+    // GPU; the texture params that it asks for, with the heap id that it holds of each; the time of the frame that
+    // last asked for it; and the material, the default row of its shader and the GpuTextures.ReplacedCount that it was
+    // packed from.
     private readonly record struct RowEntry(
         uint Offset,
         int Bytes,
@@ -746,7 +776,7 @@ public sealed class GpuMaterials
         int TexturesVersion,
         GpuMaterial Material,
         bool IsSent,
-        ImmutableArray<MaterialParam> Textures,
+        ImmutableArray<(MaterialParam Param, uint Id)> Textures,
         double AskedSec,
         Material? Source,
         byte[]? Defaults,

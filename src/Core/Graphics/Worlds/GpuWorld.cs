@@ -55,8 +55,8 @@ public readonly record struct GpuWorld
     public required ReadOnlyMemory<WorldMesh> MeshList { get; init; }
 
     /// <summary>
-    /// Counts the changes of <see cref="MeshList"/>: when it changes, a mesh came, or an index holds a different mesh
-    /// or none.
+    /// Counts the changes of <see cref="MeshList"/>: when it changes, a mesh came, or an index holds a different mesh,
+    /// one that looks different (<see cref="WorldMesh"/>) or none.
     /// </summary>
     public int MeshesVersion { get; init; }
 
@@ -116,7 +116,8 @@ public readonly record struct GpuWorld
     public ReadOnlyMemory<MeshUse> MeshUses { get; init; }
 
     /// <summary>
-    /// Counts the times that the instances were made again: when it changes, <see cref="MeshUses"/> may have changed.
+    /// Counts the times that the instances were made again: when it changes, <see cref="MeshUses"/> may have changed,
+    /// or the file of a material, a shader or a texture that they draw with.
     /// </summary>
     public uint InstancesVersion { get; init; }
 

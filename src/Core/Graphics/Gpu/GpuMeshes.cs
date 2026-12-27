@@ -22,7 +22,8 @@ namespace Magic.Graphics.Gpu;
 /// its ranges of the pools are free for the next model, and a pool ends earlier when its last range is free. Nothing
 /// moves a mesh that stays, so the index of a mesh holds while its model is on the GPU. A model that loads again
 /// gets new rows and ranges, and the ones before are free when it is there. Each load has a version, so what keeps
-/// data by the index of a mesh sees when the index holds a different mesh. When a gem gives
+/// data by the index of a mesh sees when the index holds a different mesh, or one that looks different
+/// (<see cref="Renew"/>). When a gem gives
 /// <see cref="IExtraGeometry"/>, each mesh's extra vertices follow its own in the pool of vertices, and its extra
 /// indices follow its own in the pool of indices. Render thread.
 /// </remarks>
@@ -64,6 +65,9 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     private uint _nextVersion = 1;
 
+    // Counts the calls of Renew.
+    private int _renewedCount;
+
     public GpuMeshes(Assets assets, GpuResources gpu, IExtraGeometry? extraGeometry, Log log)
     {
         _assets = assets;
@@ -83,9 +87,9 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     public GpuBuffer Indices { get; private set; }
 
     /// <summary>
-    /// Counts the models that came onto the GPU, failed or left it, so a change of what draws is seen.
+    /// Counts the models that came onto the GPU, failed, left it or were renewed, so a change of what draws is seen.
     /// </summary>
-    public int Version => _models.Version;
+    public int Version => _models.Version + _renewedCount;
 
     /// <summary>
     /// How many models load or wait to be copied.
@@ -140,6 +144,30 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     /// Why <paramref name="model"/> did not load, or null when it did not fail to load.
     /// </summary>
     public string? GetError(AssetHandle<Model> model) => _models.GetError(model.Id);
+
+    /// <summary>
+    /// Gives the meshes of <paramref name="model"/> a new version, as if the model loaded again, because the look of a
+    /// material that draws them changed.
+    /// </summary>
+    /// <remarks>
+    /// All the meshes get one version, as in a load: what a gem keeps for a whole model holds the version of its first
+    /// mesh.
+    /// </remarks>
+    public void Renew(in GpuModel model)
+    {
+        uint version = _nextVersion++;
+        foreach (
+            ref WorldMesh mesh in CollectionsMarshal
+                .AsSpan(_meshList)
+                .Slice(model.FirstMesh, model.MaterialSlots.Length)
+        )
+        {
+            mesh = mesh with { Version = version };
+        }
+
+        _renewedCount++;
+        _isMeshListChanged = true;
+    }
 
     /// <summary>
     /// Asks for the pools, unloads each model that nothing asked for since <paramref name="keepSinceSec"/>, and copies

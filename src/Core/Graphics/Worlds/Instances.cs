@@ -74,6 +74,9 @@ internal sealed class Instances(
 
     private readonly HashSet<MaterialInstance> _usedMaterials = [];
 
+    // The newest look (GpuMaterial.Look) of the materials that drew each model whose version was renewed for it.
+    private readonly Dictionary<AssetHandle<Model>, int> _looks = [];
+
     public List<GpuInstance> Rows { get; } = [];
 
     public List<DrawBatch> Batches { get; } = [];
@@ -176,14 +179,15 @@ internal sealed class Instances(
             materials.TryGet(used, out _);
         }
 
-        (int, int) versions = (meshes.Version, materials.Version);
-        if (!_isAllDirty && versions == _madeAt)
+        if (!_isAllDirty && _madeAt == (meshes.Version, materials.Version))
             return;
 
         // What moved stays in its lists, so that the rows made again keep its motion and its catch-up of the next
         // frame.
         CreateRows();
-        _madeAt = versions;
+
+        // Read after the rows, which can renew the version of a model.
+        _madeAt = (meshes.Version, materials.Version);
         _isAllDirty = false;
         _isUnsent = true;
         _dirty.Clear();
@@ -382,8 +386,17 @@ internal sealed class Instances(
                 continue;
 
             _usedMaterials.Add(instance);
-            if (materials.TryGet(instance, out GpuMaterial material))
-                _draws.Add((mesh, material));
+            if (!materials.TryGet(instance, out GpuMaterial material))
+                continue;
+
+            _draws.Add((mesh, material));
+
+            // What is kept from the look of the model's meshes, such as an impostor, follows their version.
+            if (material.Look > _looks.GetValueOrDefault(drawn, 1))
+            {
+                _looks[drawn] = material.Look;
+                meshes.Renew(model.Value);
+            }
         }
 
         // A renderer with a porous material, such as a tree with its leaves, is porous whole: its bark too, so that

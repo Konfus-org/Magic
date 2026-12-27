@@ -48,7 +48,7 @@ internal sealed class OcclusionBaker
     private readonly ShaderEntry _compute;
 
     // The version of the load of each mesh whose occlusion is baked, by the index of the mesh. A mesh that loads
-    // into the index gets another version, and so is baked again.
+    // into the index gets another version, and so does one whose material changed, so each is baked again.
     private readonly Dictionary<int, uint> _baked = [];
 
     // Whether each mesh waits for its occlusion, by the index of the mesh: what Bake gives.

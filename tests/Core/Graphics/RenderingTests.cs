@@ -31,17 +31,17 @@ namespace Magic.Tests.Graphics;
 /// </remarks>
 public sealed class RenderingTests
 {
-    // The files of the crate that some tests draw: its model, its material and the texture of its material.
+    // The files of the crate that some tests draw: its model, its material, the texture of its material and the shader of its material.
     private const ulong CrateId = 7;
 
     private const ulong PaintId = 8;
 
     private const ulong WallId = 9;
 
-    // The module of the shader of the paint, which has no file, so its struct has no name.
     private const ulong ShaderId = 10;
 
-    private const string ShaderStruct = "";
+    // The struct of the shader of the paint, which has the name of its file.
+    private const string ShaderStruct = "Paint";
 
     [Fact]
     public void EachCameraDrawsItsPartOfTheWindow()
@@ -313,6 +313,100 @@ public sealed class RenderingTests
         Assert.True(HasOcclusionBake(api));
     }
 
+    // What a gem keeps from the look of a mesh, such as an impostor, follows the version of the mesh. What it keeps from
+    // the whole world, such as a probe's cube, follows the version of the instances.
+    [Fact]
+    public void ATextureThatChangedGivesTheMeshAndTheInstancesNewVersions()
+    {
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(new FakeGraphicsApi { Window = new(64, 32) }, painter);
+        RenderUntil(run, () => painter.World is { InstanceCount: 1 });
+        (uint Mesh, uint? Instances) before = (GetMeshVersion(painter), painter.World?.InstancesVersion);
+        run.WriteAsset<Texture>("Wall.tex", WallId, "dcba");
+
+        RenderUntil(run, () => GetMeshVersion(painter) != before.Mesh);
+
+        Assert.NotEqual(before.Instances, painter.World?.InstancesVersion);
+    }
+
+    [Fact]
+    public void AMaterialThatChangedGivesTheMeshAndTheInstancesNewVersions()
+    {
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(new FakeGraphicsApi { Window = new(64, 32) }, painter);
+        RenderUntil(run, () => painter.World is { InstanceCount: 1 });
+        (uint Mesh, uint? Instances) before = (GetMeshVersion(painter), painter.World?.InstancesVersion);
+        run.WriteAsset<Material>("Paint.paint", PaintId, "0.75");
+
+        RenderUntil(run, () => GetMeshVersion(painter) != before.Mesh);
+
+        Assert.NotEqual(before.Instances, painter.World?.InstancesVersion);
+    }
+
+    [Fact]
+    public void AShaderThatChangedGivesTheMeshAndTheInstancesNewVersions()
+    {
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(new FakeGraphicsApi { Window = new(64, 32) }, painter);
+        RenderUntil(run, () => painter.World is { InstanceCount: 1 });
+        (uint Mesh, uint? Instances) before = (GetMeshVersion(painter), painter.World?.InstancesVersion);
+        run.WriteAsset<Shader>("Paint.slang", ShaderId, "edited");
+
+        RenderUntil(run, () => GetMeshVersion(painter) != before.Mesh);
+
+        Assert.NotEqual(before.Instances, painter.World?.InstancesVersion);
+    }
+
+    [Fact]
+    public void ATextureThatChangedGivesAllTheMeshesOfAModelOneVersion()
+    {
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(new FakeGraphicsApi { Window = new(64, 32) }, painter, meshCount: "2");
+        RenderUntil(run, () => painter.World is { InstanceCount: 2 });
+        uint before = GetMeshVersion(painter);
+        run.WriteAsset<Texture>("Wall.tex", WallId, "dcba");
+
+        RenderUntil(run, () => GetMeshVersion(painter) != before);
+
+        // The levels of detail of a model go when its meshes have different versions.
+        Assert.Single((painter.World?.MeshList.ToArray() ?? []).Select(static mesh => mesh.Version).Distinct());
+    }
+
+    [Fact]
+    public void AParamThatTheGameSetsKeepsTheVersionsOfTheMeshAndTheInstances()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32) };
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(api, painter);
+        RenderUntil(run, () => painter.World is { InstanceCount: 1 });
+        (uint Mesh, uint? Instances) before = (GetMeshVersion(painter), painter.World?.InstancesVersion);
+        Material? paint = run.Wait(
+            run.Get<Assets>().LoadAsync(new AssetHandle<Material>(PaintId), null, CancellationToken.None)
+        ).Value;
+        paint?.Params["Tint"] = new Color(0.75f, 0.5f, 0.25f);
+
+        RenderUntil(run, () => GetTint(api, painter).X != 0.25f);
+
+        // A game sets a param in each frame of an animation, and must not draw each kept picture again for it.
+        Assert.Equal(before, (GetMeshVersion(painter), painter.World?.InstancesVersion));
+    }
+
+    [Fact]
+    public void APorousMeshWhoseTextureChangedGetsItsOcclusionAgain()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32) };
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(api, painter, isPorous: true);
+        RenderUntil(run, () => HasOcclusionBake(api));
+        Render(run);
+        run.WriteAsset<Texture>("Wall.tex", WallId, "dcba");
+
+        RenderUntil(run, () => HasOcclusionBake(api));
+
+        // The holes of the leaves are in the texture, and the bake lets light through them.
+        Assert.Equal(Encoding.UTF8.GetBytes("dcba"), api.GetPixels(GetMap(api, painter)));
+    }
+
     private static TestRun CreateRun(FakeGraphicsApi api, FakeRenderer painter)
     {
         TestRun run = new(
@@ -328,7 +422,12 @@ public sealed class RenderingTests
 
     // A run whose world holds a crate, which draws a mesh for each count in the text of its model, with a material
     // whose text is the red of its tint and a texture whose text is its texel.
-    private static TestRun CreateCrateRun(FakeGraphicsApi api, FakeRenderer painter, bool isPorous = false)
+    private static TestRun CreateCrateRun(
+        FakeGraphicsApi api,
+        FakeRenderer painter,
+        bool isPorous = false,
+        string meshCount = "1"
+    )
     {
         FakeShaderCompiler compiler = new();
         compiler.Fields[ShaderStruct] = [new("Tint", 0, 16, "float4"), new("Map", 16, 4, "TextureRef")];
@@ -337,9 +436,10 @@ public sealed class RenderingTests
 
         TestRun run = new(
             [
-                new TestAsset("Crate.mesh", CrateId, nameof(Model), "1"),
+                new TestAsset("Crate.mesh", CrateId, nameof(Model), meshCount),
                 new TestAsset("Paint.paint", PaintId, nameof(Material), "0.25"),
                 new TestAsset("Wall.tex", WallId, nameof(Texture), "abcd"),
+                new TestAsset("Paint.slang", ShaderId, nameof(Shader)),
             ],
             FakeEcs.Register,
             gem => gem.Provides<IGraphicsApi>(_ => api).Provides<IShaderCompiler>(_ => compiler),
