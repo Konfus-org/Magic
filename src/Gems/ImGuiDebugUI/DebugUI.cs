@@ -89,7 +89,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
 
     // The cameras that draw into the window in this frame, each with where it stands and its section of the window, in
     // the order that the renderer draws them.
-    private readonly List<(Transform Eye, Camera Camera, Rectangle Part)> _windowCameras = [];
+    private readonly List<(Transform Eye, Camera Camera, Rectangle Section)> _windowCameras = [];
 
     // The one-line field's text as the NUL-terminated UTF-8 ImGui edits.
     private readonly byte[] _typed = new byte[InputBytes];
@@ -672,14 +672,14 @@ internal sealed class DebugUI : Disposable, IDebugUI
         // and the width follows the shape of its section of the window.
         void DrawWorldText(int view, bool canHover)
         {
-            (Transform eye, Camera camera, Rectangle part) = _windowCameras[view];
-            Vector2 partMin = new(part.Left, part.Top);
-            Vector2 partMax = new(part.Right, part.Bottom);
-            Vector2 partSize = partMax - partMin;
+            (Transform eye, Camera camera, Rectangle section) = _windowCameras[view];
+            Vector2 sectionMin = new(section.Left, section.Top);
+            Vector2 sectionMax = new(section.Right, section.Bottom);
+            Vector2 sectionSize = sectionMax - sectionMin;
             Quaternion inverse = Quaternion.Conjugate(eye.Rotation);
             float tanY = MathF.Tan(camera.FieldOfView * (MathF.PI / 360));
-            Vector2 tangents = new(tanY * partSize.X / partSize.Y, tanY);
-            ImDrawList_PushClipRect(under, partMin.Im, partMax.Im, false);
+            Vector2 tangents = new(tanY * sectionSize.X / sectionSize.Y, tanY);
+            ImDrawList_PushClipRect(under, sectionMin.Im, sectionMax.Im, false);
             foreach (WorldText text in _inWorld)
             {
                 // Within reach and in front of the camera, which looks along its +Z with +Y up.
@@ -697,14 +697,14 @@ internal sealed class DebugUI : Disposable, IDebugUI
                 if (MathF.Abs(ndc.X) > 1 || MathF.Abs(ndc.Y) > 1)
                     continue;
 
-                Vector2 center = partMin + (new Vector2((ndc.X * 0.5f) + 0.5f, 0.5f - (ndc.Y * 0.5f)) * partSize);
+                Vector2 center = sectionMin + (new Vector2((ndc.X * 0.5f) + 0.5f, 0.5f - (ndc.Y * 0.5f)) * sectionSize);
                 if (IsCovered(view, center))
                     continue;
 
                 byte* label = _text.Add(text.Text);
                 Vector2 extent = ImGui_CalcTextSize(label).Vector;
                 (Vector2 min, Vector2 max) = DrawPlate(center - (extent * 0.5f), extent, label, text.Color);
-                (min, max) = (Vector2.Max(min, partMin), Vector2.Min(max, partMax));
+                (min, max) = (Vector2.Max(min, sectionMin), Vector2.Min(max, sectionMax));
                 if (text.Tooltip is { } tooltip && canHover && ImGui_IsMouseHoveringRect(min.Im, max.Im))
                 {
                     ImGui_BeginTooltip();
@@ -726,8 +726,8 @@ internal sealed class DebugUI : Disposable, IDebugUI
         }
     }
 
-    // Finds the cameras that draw into the window, whose size is window: the full window first, so
-    // a section of the window draws over it, as the renderer draws them.
+    // Finds the cameras that draw into the window, whose size is window: the full window first, so a section of the
+    // window draws over it, as the renderer draws them.
     private void FindWindowCameras(Size window)
     {
         _windowCameras.Clear();
@@ -755,7 +755,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
     {
         for (int i = view + 1; i < _windowCameras.Count; i++)
         {
-            if (_windowCameras[i].Part.Contains((int)pixel.X, (int)pixel.Y))
+            if (_windowCameras[i].Section.Contains((int)pixel.X, (int)pixel.Y))
                 return true;
         }
 
