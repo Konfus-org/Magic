@@ -30,11 +30,24 @@ public sealed class CubeFacesTests
     [InlineData(3)]
     [InlineData(4)]
     [InlineData(5)]
-    public void AViewIsTurnedAndNotMirrored(int face)
+    public void AViewIsNotMirrored(int face)
     {
         Matrix4x4 rotation = CubeFaces.GetRotation(face);
 
         Assert.Equal(1, rotation.GetDeterminant());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void AViewIsNotStretched(int face)
+    {
+        Matrix4x4 rotation = CubeFaces.GetRotation(face);
+
         Assert.Equal(Matrix4x4.Identity, rotation * Matrix4x4.Transpose(rotation));
     }
 }

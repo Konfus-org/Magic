@@ -30,14 +30,23 @@ public sealed class RenderGraphTests
     private static readonly BufferDescription _rows = new(new ResourceHandle<GpuBuffer>("Rows"), 64);
 
     [Fact]
-    public void APassHasItsNameAndItsConstants()
+    public void APassHasItsName()
     {
         using StepRun run = new();
 
         AddPass(run, "Fill", _early, run.CreateBuffer("Rows"));
 
-        GpuPass pass = Assert.Single(run.Present());
-        Assert.Equal(("Fill", new GpuConstants(1, 2)), (pass.Name, pass.Constants));
+        Assert.Equal("Fill", Assert.Single(run.Present()).Name);
+    }
+
+    [Fact]
+    public void APassHasItsConstants()
+    {
+        using StepRun run = new();
+
+        AddPass(run, "Fill", _early, run.CreateBuffer("Rows"));
+
+        Assert.Equal(new GpuConstants(1, 2), Assert.Single(run.Present()).Constants);
     }
 
     [Fact]
@@ -199,7 +208,20 @@ public sealed class RenderGraphTests
     }
 
     [Fact]
-    public void ABlitNamesItsTexturesAndThePart()
+    public void ABlitNamesThePart()
+    {
+        using StepRun run = new();
+        GpuTexture from = run.CreateTexture("From", new(8, 8));
+        GpuTexture to = run.CreateTexture("To", new(8, 8));
+
+        run.Graph.Blit(from, to, new Rectangle(1, 2, 3, 4), TextureFilter.Nearest, _early);
+
+        GpuCommand blit = Assert.Single(run.Present()).LastCommand;
+        Assert.Equal(((1ul << 32) | 2, (3ul << 32) | 4), (blit.Offset2, blit.Size));
+    }
+
+    [Fact]
+    public void ABlitNamesItsTextures()
     {
         using StepRun run = new();
         GpuTexture from = run.CreateTexture("From", new(8, 8));
@@ -209,14 +231,8 @@ public sealed class RenderGraphTests
 
         GpuPass pass = Assert.Single(run.Present());
         Assert.Equal(
-            (GpuCommandKind.BlitTexture, from.Id, to.Id, (1ul << 32) | 2, (3ul << 32) | 4),
-            (
-                pass.LastCommand.Kind,
-                pass.LastCommand.Id,
-                pass.LastCommand.Id2,
-                pass.LastCommand.Offset2,
-                pass.LastCommand.Size
-            )
+            (GpuCommandKind.BlitTexture, from.Id, to.Id),
+            (pass.LastCommand.Kind, pass.LastCommand.Id, pass.LastCommand.Id2)
         );
         Assert.True(pass.Has(from, GpuAccess.CopySource) && pass.Has(to, GpuAccess.CopyDestination));
     }

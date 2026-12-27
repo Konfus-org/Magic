@@ -45,13 +45,22 @@ public sealed class ReportWindowTests
     }
 
     [Fact]
-    public void ReportWithASummaryWritesTheReportWithNoWindow()
+    public void ReportWithASummaryWritesTheReport()
     {
         using ReportRun report = new();
 
         report.Enter("report it broke");
 
         Assert.Equal("Summary: it broke\n\nDescription:\n\n", ReadNote(report));
+    }
+
+    [Fact]
+    public void ReportWithASummaryOpensNoWindow()
+    {
+        using ReportRun report = new();
+
+        report.Enter("report it broke");
+
         Assert.Empty(report.UI.Windows);
     }
 
@@ -155,7 +164,7 @@ public sealed class ReportWindowTests
     }
 
     [Fact]
-    public void ASecondReportWarnsWhileOneIsOpen()
+    public void ASecondReportEndsAtOnceWhileOneIsOpen()
     {
         using ReportRun report = new();
         _ = report.Window.OpenAsync(null);
@@ -163,6 +172,16 @@ public sealed class ReportWindowTests
         Task second = report.Window.OpenAsync("it broke");
 
         Assert.True(second.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public void ASecondReportWarnsWhileOneIsOpen()
+    {
+        using ReportRun report = new();
+        _ = report.Window.OpenAsync(null);
+
+        _ = report.Window.OpenAsync("it broke");
+
         Assert.Contains(
             report.Run.Logged.Messages,
             static line => line.Contains("open already", StringComparison.Ordinal)

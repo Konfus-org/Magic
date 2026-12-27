@@ -153,6 +153,17 @@ public sealed class FramesTests
         frames.SendFrame(TestGpu.CreateFrame(0), CreateGraph(), new FrameInput(CreateView(), default));
 
         Assert.Equal(["frames"], connector.Names);
+    }
+
+    [Fact]
+    public void TheFrameThatConnectsReachesTheOwner()
+    {
+        using MemoryStream pipe = new();
+        using TestRun run = CreateRun(CreateOwner(null));
+        using Frames frames = new(run.Get<App>(), new Connector(pipe).ConnectAsync, run.Get<Log>());
+
+        frames.SendFrame(TestGpu.CreateFrame(0), CreateGraph(), new FrameInput(CreateView(), default));
+
         Assert.Equal(Message, pipe.ToArray());
     }
 

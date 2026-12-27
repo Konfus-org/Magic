@@ -473,6 +473,17 @@ public sealed class InputTests
         stage.Update();
 
         Assert.Equal([7u], stage.InputDevices.Closed);
+    }
+
+    [Fact]
+    public void AGamepadThatGoesIsNoDeviceOfTheInput()
+    {
+        using Stage stage = new();
+        stage.ConnectGamepad(7);
+        stage.Send(CreateGamepad(SDL_EVENT_GAMEPAD_REMOVED, 7));
+
+        stage.Update();
+
         Assert.Empty(stage.Input.Devices.ToArray());
     }
 

@@ -14,17 +14,31 @@ namespace Magic.Analyzers.Tests;
 public sealed class MemberOrderCodeFixTests
 {
     [Fact]
-    public Task TheMembersGoInOrderAndEqualOnesKeepTheirs() =>
+    public Task TheMembersGoInOrder() =>
+        AssertFixesAsync(
+            "class C\n{\n    void B() { }\n\n    int _c;\n}\n",
+            "class C\n{\n    int _c;\n\n    void B() { }\n}\n"
+        );
+
+    [Fact]
+    public Task MembersOfOneKindKeepTheirOrder() =>
         AssertFixesAsync(
             "class C\n{\n    void B() { }\n\n    void A() { }\n\n    int _c;\n}\n",
             "class C\n{\n    int _c;\n\n    void B() { }\n\n    void A() { }\n}\n"
         );
 
     [Fact]
-    public Task AMemberKeepsItsCommentAndItsAttribute() =>
+    public Task AMemberKeepsItsComment() =>
         AssertFixesAsync(
-            "class C\n{\n    // Reads.\n    void A() { }\n\n    // The count.\n    [System.Obsolete]\n    int _c;\n}\n",
-            "class C\n{\n    // The count.\n    [System.Obsolete]\n    int _c;\n\n    // Reads.\n    void A() { }\n}\n"
+            "class C\n{\n    // Reads.\n    void A() { }\n\n    // The count.\n    int _c;\n}\n",
+            "class C\n{\n    // The count.\n    int _c;\n\n    // Reads.\n    void A() { }\n}\n"
+        );
+
+    [Fact]
+    public Task AMemberKeepsItsAttribute() =>
+        AssertFixesAsync(
+            "class C\n{\n    void A() { }\n\n    [System.Obsolete]\n    int _c;\n}\n",
+            "class C\n{\n    [System.Obsolete]\n    int _c;\n\n    void A() { }\n}\n"
         );
 
     [Fact]
