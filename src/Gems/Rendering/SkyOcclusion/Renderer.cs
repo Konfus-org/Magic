@@ -217,16 +217,16 @@ internal sealed class Renderer
         TopView top = GetTopView(state);
         SkyOcclusionConstants occlusion = _metres with
         {
-            Heights = maps.Heights.Id,
-            SolidHeights = maps.SolidHeights.Id,
-            HeightFilter = graph.GetSampler(frame, Samplers.LinearClamp).Id,
+            Heights = maps.Heights,
+            SolidHeights = maps.SolidHeights,
+            HeightFilter = graph.GetSampler(frame, Samplers.LinearClamp),
             WorldMin = top.WorldMin,
             InverseExtent = 1 / state.Map.Extent,
-            RawSolidHeights = maps.RawSolidHeights.Id,
+            RawSolidHeights = maps.RawSolidHeights,
             Size = (uint)size,
-            HorizonsFirst = maps.HorizonsFirst.Id,
-            HorizonsLast = maps.HorizonsLast.Id,
-            ScreenVisibility = screenVisibility.Id,
+            HorizonsFirst = maps.HorizonsFirst,
+            HorizonsLast = maps.HorizonsLast,
+            ScreenVisibility = screenVisibility,
         };
         GpuBuffer occlusionConstants = graph.GetConstants(
             frame,
@@ -235,12 +235,12 @@ internal sealed class Renderer
         );
         ScreenVisibilityConstants screen = new()
         {
-            View = view.Row.Id,
-            Depth = gbuffer.Depth.Id,
-            Occlusion = occlusionConstants.Id,
-            Target = screenVisibility.Id,
-            Normal = gbuffer.Normal.Id,
-            Layers = gbuffer.Layers.Id,
+            View = view.Row,
+            Depth = gbuffer.Depth,
+            Occlusion = occlusionConstants,
+            Target = screenVisibility,
+            Normal = gbuffer.Normal,
+            Layers = gbuffer.Layers,
         };
         GpuBuffer screenConstants = graph.GetConstants(frame, SkyOcclusionResources.SkyVisibilityConstants, screen);
         ReadOnlySpan<Resource> reads =
@@ -301,10 +301,10 @@ internal sealed class Renderer
             );
             BlurHeightsConstants blur = new()
             {
-                Depth = depth.Id,
-                Across = across.Id,
-                Heights = maps.Heights.Id,
-                Raw = 0,
+                Depth = depth,
+                Across = across,
+                Heights = maps.Heights,
+                Raw = GpuTexture.None,
                 Size = (uint)size,
                 Top = top.Top,
                 DepthRange = _depthRange,
@@ -312,9 +312,9 @@ internal sealed class Renderer
             GpuBuffer blurConstants = graph.GetConstants(frame, SkyOcclusionResources.SkyOcclusionBlurConstants, blur);
             BlurHeightsConstants solidBlur = blur with
             {
-                Depth = solidDepth.Id,
-                Heights = maps.SolidHeights.Id,
-                Raw = maps.RawSolidHeights.Id,
+                Depth = solidDepth,
+                Heights = maps.SolidHeights,
+                Raw = maps.RawSolidHeights,
             };
             GpuBuffer solidBlurConstants = graph.GetConstants(
                 frame,

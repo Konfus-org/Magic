@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.Impostors;
 
@@ -8,8 +9,8 @@ namespace Magic.Impostors;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct BakeImpostorConstants
 {
-    public uint View;
-    public uint World;
+    public GpuBuffer View;
+    public GpuBuffer World;
     public uint Instance;
     public uint Frames;
 }

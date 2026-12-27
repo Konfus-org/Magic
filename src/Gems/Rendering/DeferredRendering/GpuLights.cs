@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.DeferredRendering;
 
@@ -28,14 +29,14 @@ internal record struct GpuLights
     public uint ClusterCount;
     public Vector4 ClusterFactors;
     public uint DirectionalLightCount;
-    public uint ClusteredLights;
-    public uint ClusterOffsetsAndCounts;
-    public uint ClusterableObjectIndexLists;
+    public GpuBuffer ClusteredLights;
+    public GpuBuffer ClusterOffsetsAndCounts;
+    public GpuBuffer ClusterableObjectIndexLists;
 
     /// <summary>
     /// The table that the rect lights read, and its sampler: Bevy's <c>area_light_luts</c>. 0 while the renderer has
     /// none, and then the clusters hold no rect light.
     /// </summary>
-    public uint AreaLightLuts;
-    public uint AreaLightLutsSampler;
+    public GpuTexture AreaLightLuts;
+    public GpuSampler AreaLightLutsSampler;
 }

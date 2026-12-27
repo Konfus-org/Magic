@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Worlds;
 
@@ -11,8 +12,8 @@ namespace Magic.DeferredRendering;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct EnvironmentLightConstants
 {
-    public uint DiffuseEnvironmentMap;
-    public uint EnvironmentMapSampler;
+    public GpuTexture DiffuseEnvironmentMap;
+    public GpuSampler EnvironmentMapSampler;
     public uint DiffuseFaceSize;
     public uint SpecularFaceSize;
     public uint SmallestSpecularMipLevelForView;
@@ -31,17 +32,17 @@ internal record struct EnvironmentLightConstants
 internal record struct ShadingConstants
 {
     public DrawConstants Draw;
-    public uint Lights;
+    public GpuBuffer Lights;
 
     /// <summary>
     /// The debug view that the shading draws in place of the light (<see cref="SurfaceDebugView.ShaderView"/>), 0
     /// for none.
     /// </summary>
     public uint DebugView;
-    public uint Environment;
-    public uint TransmissionBackground;
-    public uint TransmissionDepth;
-    public uint TransmissionSampler;
+    public GpuBuffer Environment;
+    public GpuTexture TransmissionBackground;
+    public GpuTexture TransmissionDepth;
+    public GpuSampler TransmissionSampler;
 
     /// <summary>
     /// The image of the part of the environment's light that reaches each surface
@@ -79,13 +80,13 @@ internal record struct ShadingConstants
     /// <summary>
     /// The room light of the frame before (<see cref="DeferredRendering.RoomLight"/>), 0 while it holds no measure.
     /// </summary>
-    public uint RoomLight;
+    public GpuTexture RoomLight;
 
     /// <summary>
     /// The <see cref="GpuReflectionProbes"/> of the view (<see cref="DeferredRendering.ReflectionProbes"/>), 0 for
     /// none.
     /// </summary>
-    public uint ReflectionProbes;
+    public GpuBuffer ReflectionProbes;
 
     /// <summary>
     /// The time of the app in seconds, which a failure flashes by.
@@ -95,27 +96,27 @@ internal record struct ShadingConstants
     /// <summary>
     /// The depth of the view's prepass, which the shading reads.
     /// </summary>
-    public uint Depth;
+    public GpuTexture Depth;
 
     /// <summary>
     /// The normal of the view's prepass, with the instance's porous flag in the alpha.
     /// </summary>
-    public uint Normal;
+    public GpuTexture Normal;
 
     /// <summary>
     /// The base colour of the view's prepass, with the roughness in the alpha.
     /// </summary>
-    public uint Albedo;
+    public GpuTexture Albedo;
 
     /// <summary>
     /// The reflectance, metallic and occlusion of the view's prepass, with the diffuse transmission in the alpha.
     /// </summary>
-    public uint Metallic;
+    public GpuTexture Metallic;
 
     /// <summary>
     /// The emissive light of the view's prepass, with the exposure.
     /// </summary>
-    public uint Emission;
+    public GpuTexture Emission;
 }
 
 /// <summary>
@@ -129,12 +130,12 @@ internal record struct TransparencyConstants
     public uint Height;
     public uint RowCapacity;
     public uint TilesX;
-    public uint Heads;
-    public uint Rows;
-    public uint Counters;
-    public uint TileCounts;
-    public uint Tiles;
-    public uint Layers;
+    public GpuBuffer Heads;
+    public GpuBuffer Rows;
+    public GpuBuffer Counters;
+    public GpuBuffer TileCounts;
+    public GpuBuffer Tiles;
+    public GpuBuffer Layers;
 }
 
 /// <summary>
@@ -146,10 +147,10 @@ internal record struct FilteringConstants
 {
     public uint SampleCount;
     public float Roughness;
-    public uint InputTexture;
-    public uint InputSampler;
+    public GpuTexture InputTexture;
+    public GpuSampler InputSampler;
     public uint InputFaceSize;
     public uint InputLevels;
-    public uint OutputTexture;
+    public GpuTexture OutputTexture;
     public uint OutputFaceSize;
 }

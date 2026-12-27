@@ -320,9 +320,9 @@ internal sealed class VolumeEffects
 
         WriteSurfaceVolumesConstants constants = new()
         {
-            View = view.Row.Id,
-            Depth = input.GBuffer.Depth.Id,
-            Layers = input.GBuffer.Layers.Id,
+            View = view.Row,
+            Depth = input.GBuffer.Depth,
+            Layers = input.GBuffer.Layers,
             SkyEffects = sky,
             AmbianceEffects = ambiance,
             EnvironmentVisibility = environmentVisibility,

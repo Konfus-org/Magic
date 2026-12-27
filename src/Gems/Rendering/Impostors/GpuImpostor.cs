@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.Impostors;
 
@@ -8,10 +9,10 @@ namespace Magic.Impostors;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct GpuImpostor
 {
-    public uint Albedo;
-    public uint Normal;
-    public uint Orm;
-    public uint Sampler;
+    public GpuTexture Albedo;
+    public GpuTexture Normal;
+    public GpuTexture Orm;
+    public GpuSampler Sampler;
     public uint Frames;
 
     /// <summary>
@@ -19,6 +20,6 @@ internal record struct GpuImpostor
     /// </summary>
     public float FrameTexels;
 
-    public uint Depth;
+    public GpuTexture Depth;
     public uint Pad1;
 }

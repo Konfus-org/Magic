@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Magic.Graphics.Api;
 
 namespace Magic.DeferredRendering;
 
@@ -9,5 +10,5 @@ namespace Magic.DeferredRendering;
 [InlineArray(13)]
 internal struct SpecularLevels
 {
-    private uint _first;
+    private GpuTexture _first;
 }

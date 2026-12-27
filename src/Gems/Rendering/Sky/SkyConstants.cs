@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.Sky;
 
@@ -55,7 +56,7 @@ internal record struct SkyConstants
     /// <summary>
     /// The environment that the filter reads, whose level 0 is the sky cube.
     /// </summary>
-    public uint Cube;
+    public GpuTexture Cube;
 
     /// <summary>
     /// Texels along an edge of a face of the sky cube.

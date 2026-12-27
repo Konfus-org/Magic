@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.PostProcessing;
 
@@ -10,13 +11,13 @@ namespace Magic.PostProcessing;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct BloomConstants
 {
-    public uint Source;
-    public uint Bloom;
-    public uint Sampler;
+    public GpuTexture Source;
+    public GpuTexture Bloom;
+    public GpuSampler Sampler;
     public Vector4 ThresholdPrecomputations;
 
     /// <summary>
     /// The auto exposure's buffer: one float, the view's exposure in stops.
     /// </summary>
-    public uint Exposure;
+    public GpuBuffer Exposure;
 }

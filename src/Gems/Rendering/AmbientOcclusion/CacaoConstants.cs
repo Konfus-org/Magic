@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.AmbientOcclusion;
 
@@ -58,19 +59,19 @@ internal record struct CacaoConstants
 
     public uint LayerStrideY;
 
-    public uint View;
+    public GpuBuffer View;
 
-    public uint DepthIn;
+    public GpuTexture DepthIn;
 
-    public uint NormalIn;
+    public GpuTexture NormalIn;
 
-    public uint DeinterleavedDepth;
+    public GpuTexture DeinterleavedDepth;
 
-    public uint SsaoBufferPing;
+    public GpuTexture SsaoBufferPing;
 
-    public uint SsaoBufferPong;
+    public GpuTexture SsaoBufferPong;
 
-    public uint Output;
+    public GpuTexture Output;
 
-    public uint LinearClampSampler;
+    public GpuSampler LinearClampSampler;
 }

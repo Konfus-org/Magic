@@ -263,14 +263,14 @@ internal sealed class Renderer
                 : GpuTexture.None;
         WriteSunShadowsConstants constants = new()
         {
-            View = view.Row.Id,
-            Depth = gbuffer.Depth.Id,
-            Normal = gbuffer.Normal.Id,
-            Layers = gbuffer.Layers.Id,
-            Cascades = drawn.Constants.Id,
+            View = view.Row,
+            Depth = gbuffer.Depth,
+            Normal = gbuffer.Normal,
+            Layers = gbuffer.Layers,
+            Cascades = drawn.Constants,
             Sun = GpuDirectionalLight.Create(sun),
             DirectionalVisibility = directionalVisibility,
-            ScreenSpaceShadow = screenSpace.Id,
+            ScreenSpaceShadow = screenSpace,
         };
         GpuBuffer buffer = graph.GetConstants(frame, CascadedShadowsResources.WriteSunShadowsConstants, constants);
         if (frame.LacksResource)

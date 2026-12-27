@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.SkyOcclusion;
 
@@ -8,11 +9,11 @@ namespace Magic.SkyOcclusion;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct BlurHeightsConstants
 {
-    public uint Depth;
-    public uint Across;
-    public uint Heights;
+    public GpuTexture Depth;
+    public GpuTexture Across;
+    public GpuTexture Heights;
     public uint Size;
     public float Top;
     public float DepthRange;
-    public uint Raw;
+    public GpuTexture Raw;
 }

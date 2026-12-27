@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.PostProcessing;
 
@@ -9,7 +10,7 @@ namespace Magic.PostProcessing;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public record struct GpuPointEffects
 {
-    public uint Rows;
+    public GpuBuffer Rows;
     public uint First;
     public uint Count;
 }

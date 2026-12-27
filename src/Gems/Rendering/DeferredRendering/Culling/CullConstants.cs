@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.DeferredRendering.Culling;
 
@@ -8,46 +9,46 @@ namespace Magic.DeferredRendering.Culling;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct CullConstants
 {
-    public uint View;
-    public uint Instances;
-    public uint Meshes;
-    public uint Batches;
-    public uint Lods;
-    public uint Arguments;
-    public uint Counts;
-    public uint Draws;
-    public uint KeyCounts;
-    public uint KeyBases;
-    public uint Kept;
-    public uint Slots;
-    public uint LateWorkItems;
-    public uint LateDispatch;
-    public uint LightViews;
-    public uint LightTexels;
-    public uint LightModes;
+    public GpuBuffer View;
+    public GpuBuffer Instances;
+    public GpuBuffer Meshes;
+    public GpuBuffer Batches;
+    public GpuBuffer Lods;
+    public GpuBuffer Arguments;
+    public GpuBuffer Counts;
+    public GpuBuffer Draws;
+    public GpuBuffer KeyCounts;
+    public GpuBuffer KeyBases;
+    public GpuBuffer Kept;
+    public GpuBuffer Slots;
+    public GpuBuffer LateWorkItems;
+    public GpuBuffer LateDispatch;
+    public GpuBuffer LightViews;
+    public GpuBuffer LightTexels;
+    public GpuBuffer LightModes;
     public uint InstanceCount;
     public uint DrawCount;
     public uint BatchCount;
     public uint ShadowViewCount;
     public uint DepthPyramidLevels;
     public float DetailTolerance;
-    public uint ProxyArguments;
-    public uint ProxyCounts;
-    public uint ProxyTexels;
+    public GpuBuffer ProxyArguments;
+    public GpuBuffer ProxyCounts;
+    public GpuBuffer ProxyTexels;
 
     /// <summary>
     /// The GPU views, which replace the first caster views.
     /// </summary>
-    public uint GpuViews;
+    public GpuBuffer GpuViews;
 
     public uint GpuViewCount;
 
     /// <summary>
     /// The receiver mask of each shadow view; 0 to keep every caster in a view's frustum.
     /// </summary>
-    public uint ReceiverMasks;
+    public GpuBuffer ReceiverMasks;
 
-    public uint LightClipFromWorld;
+    public GpuBuffer LightClipFromWorld;
 
     /// <summary>
     /// How many of the first shadow views have a receiver mask (<see cref="CasterViews.MaskedViewCount"/>).
@@ -66,12 +67,12 @@ internal record struct CullConstants
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct ReceiverMaskConstants
 {
-    public uint View;
-    public uint Depth;
-    public uint ClipFromWorld;
-    public uint GpuViews;
+    public GpuBuffer View;
+    public GpuTexture Depth;
+    public GpuBuffer ClipFromWorld;
+    public GpuBuffer GpuViews;
     public uint GpuViewCount;
-    public uint Masks;
+    public GpuBuffer Masks;
     public uint ViewCount;
     public uint PixelStep;
 }

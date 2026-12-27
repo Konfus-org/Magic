@@ -66,7 +66,7 @@ public readonly record struct ViewPointEffects
 
         return new GpuPointEffects
         {
-            Rows = Rows.Id,
+            Rows = Rows,
             First = (uint)first,
             Count = (uint)count,
         };

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 
 namespace Magic.AmbientOcclusion;
@@ -9,12 +10,12 @@ namespace Magic.AmbientOcclusion;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct WriteSurfaceOcclusionConstants
 {
-    public uint View;
-    public uint Depth;
-    public uint Normal;
-    public uint Layers;
-    public uint Occlusion;
-    public uint DeinterleavedDepth;
+    public GpuBuffer View;
+    public GpuTexture Depth;
+    public GpuTexture Normal;
+    public GpuBuffer Layers;
+    public GpuTexture Occlusion;
+    public GpuTexture DeinterleavedDepth;
     public uint LayerStrideX;
     public uint LayerStrideY;
     public uint OcclusionWidth;

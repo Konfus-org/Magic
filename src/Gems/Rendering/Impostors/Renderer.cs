@@ -181,11 +181,11 @@ internal sealed class Renderer
             AddReads(baked.Atlases);
             _rows[baked.Mesh] = new GpuImpostor
             {
-                Albedo = baked.Atlases.Albedo.Id,
-                Normal = baked.Atlases.Normal.Id,
-                Depth = baked.Atlases.Depth.Id,
-                Orm = baked.Atlases.Orm.Id,
-                Sampler = sampler.Id,
+                Albedo = baked.Atlases.Albedo,
+                Normal = baked.Atlases.Normal,
+                Depth = baked.Atlases.Depth,
+                Orm = baked.Atlases.Orm,
+                Sampler = sampler,
                 Frames = Frames,
                 FrameTexels = FrameTexels,
             };
@@ -510,8 +510,8 @@ internal sealed class Renderer
         GpuBuffer viewRow = graph.GetConstants(frame, ImpostorsResources.ImpostorBakeView, view);
         BakeImpostorConstants row = new()
         {
-            View = viewRow.Id,
-            World = world.Constants.Id,
+            View = viewRow,
+            World = world.Constants,
             Instance = (uint)use.FirstInstance,
             Frames = Frames,
         };

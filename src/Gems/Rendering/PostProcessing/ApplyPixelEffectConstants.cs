@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.PostProcessing;
 
@@ -9,10 +10,10 @@ namespace Magic.PostProcessing;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct ApplyPixelEffectConstants
 {
-    public uint Source;
-    public uint Sampler;
-    public uint Destination;
-    public uint Params;
+    public GpuTexture Source;
+    public GpuSampler Sampler;
+    public GpuTexture Destination;
+    public GpuBuffer Params;
     public uint ParamsOffset;
     public float Weight;
 }

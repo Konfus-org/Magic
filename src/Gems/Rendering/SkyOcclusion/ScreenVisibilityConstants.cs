@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.SkyOcclusion;
 
@@ -8,10 +9,10 @@ namespace Magic.SkyOcclusion;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct ScreenVisibilityConstants
 {
-    public uint View;
-    public uint Depth;
-    public uint Occlusion;
-    public uint Target;
-    public uint Normal;
-    public uint Layers;
+    public GpuBuffer View;
+    public GpuTexture Depth;
+    public GpuBuffer Occlusion;
+    public GpuTexture Target;
+    public GpuTexture Normal;
+    public GpuBuffer Layers;
 }

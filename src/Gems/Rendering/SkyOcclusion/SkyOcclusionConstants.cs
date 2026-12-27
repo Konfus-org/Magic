@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.SkyOcclusion;
 
@@ -10,16 +11,16 @@ namespace Magic.SkyOcclusion;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct SkyOcclusionConstants
 {
-    public uint Heights;
-    public uint HeightFilter;
+    public GpuTexture Heights;
+    public GpuSampler HeightFilter;
     public Vector2 WorldMin;
     public float InverseExtent;
-    public uint SolidHeights;
-    public uint RawSolidHeights;
+    public GpuTexture SolidHeights;
+    public GpuTexture RawSolidHeights;
     public uint Size;
-    public uint HorizonsFirst;
-    public uint HorizonsLast;
-    public uint ScreenVisibility;
+    public GpuTexture HorizonsFirst;
+    public GpuTexture HorizonsLast;
+    public GpuTexture ScreenVisibility;
     public float NormalOffset;
     public float Falloff;
     public float UnderBias;

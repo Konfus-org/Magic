@@ -31,7 +31,7 @@ public record struct GpuReflectionProbe
     /// <summary>
     /// The constants of the probe's filtered light (<see cref="EnvironmentLight"/>).
     /// </summary>
-    public uint Environment;
+    public GpuBuffer Environment;
 
     /// <summary>
     /// The turn of the probe's boxes in the world, as a quaternion.

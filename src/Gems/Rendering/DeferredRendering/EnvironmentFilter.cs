@@ -195,8 +195,8 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
         // Bevy's light_probes fields of the view's environment map.
         EnvironmentLightConstants row = new()
         {
-            DiffuseEnvironmentMap = maps[Levels].Id,
-            EnvironmentMapSampler = sampler.Id,
+            DiffuseEnvironmentMap = maps[Levels],
+            EnvironmentMapSampler = sampler,
             DiffuseFaceSize = DiffuseFaceSize,
             SpecularFaceSize = (uint)faceSize,
             SmallestSpecularMipLevelForView = (uint)(Levels - 1),
@@ -204,7 +204,7 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
         };
         for (int level = 0; level < Levels; level++)
         {
-            row.SpecularEnvironmentMaps[level] = maps[level].Id;
+            row.SpecularEnvironmentMaps[level] = maps[level];
         }
 
         GpuBuffer constants = graph.GetConstants(frame, _constants, row);
@@ -273,11 +273,11 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
     ) =>
         new()
         {
-            InputTexture = environment.Id,
-            InputSampler = sampler.Id,
+            InputTexture = environment,
+            InputSampler = sampler,
             InputFaceSize = (uint)faceSize,
             InputLevels = (uint)Levels,
-            OutputTexture = output.Id,
+            OutputTexture = output,
             OutputFaceSize = (uint)outputFaceSize,
         };
 

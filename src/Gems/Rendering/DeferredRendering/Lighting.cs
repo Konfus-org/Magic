@@ -113,11 +113,11 @@ internal sealed class Lighting(Assets assets)
             ClusterDimensionsZ = dimensions.Z,
             ClusterCount = (uint)clusterCount,
             ClusterFactors = factors,
-            ClusteredLights = input.Lights.Rows.Id,
-            ClusterOffsetsAndCounts = offsets.Id,
-            ClusterableObjectIndexLists = indices.Id,
-            AreaLightLuts = areaLightLuts?.Id ?? 0,
-            AreaLightLutsSampler = tableSampler.Id,
+            ClusteredLights = input.Lights.Rows,
+            ClusterOffsetsAndCounts = offsets,
+            ClusterableObjectIndexLists = indices,
+            AreaLightLuts = areaLightLuts ?? GpuTexture.None,
+            AreaLightLutsSampler = tableSampler,
         };
         if (world.Sun is { } sun)
         {
@@ -130,20 +130,20 @@ internal sealed class Lighting(Assets assets)
         ShadingImages images = ShadingImages.Read(graph);
         constants = constants with
         {
-            Lights = lights.Id,
-            Environment = input.Environment?.Constants.Id ?? 0,
-            ReflectionProbes = input.Probes?.Constants.Id ?? 0,
+            Lights = lights,
+            Environment = input.Environment?.Constants ?? GpuBuffer.None,
+            ReflectionProbes = input.Probes?.Constants ?? GpuBuffer.None,
             EnvironmentVisibility = images.EnvironmentVisibility,
             AmbientLight = images.AmbientLight,
             AmbientFloor = images.AmbientFloor,
             DirectionalVisibility = images.DirectionalVisibility,
             LocalLightVisibility = images.LocalLightVisibility,
             SurfaceOcclusion = images.SurfaceOcclusion,
-            Depth = gbuffer.Depth.Id,
-            Normal = gbuffer.Normal.Id,
-            Albedo = gbuffer.Albedo.Id,
-            Metallic = gbuffer.Metallic.Id,
-            Emission = gbuffer.Emission.Id,
+            Depth = gbuffer.Depth,
+            Normal = gbuffer.Normal,
+            Albedo = gbuffer.Albedo,
+            Metallic = gbuffer.Metallic,
+            Emission = gbuffer.Emission,
         };
         GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.DrawConstants, constants);
         if (frame.LacksResource)

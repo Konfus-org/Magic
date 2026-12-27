@@ -10,11 +10,11 @@ namespace Magic.ShadowMaps;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct WriteSurfaceShadowsConstants
 {
-    public uint View;
-    public uint Depth;
-    public uint Normal;
-    public uint Layers;
-    public uint Shadows;
+    public GpuBuffer View;
+    public GpuTexture Depth;
+    public GpuTexture Normal;
+    public GpuBuffer Layers;
+    public GpuBuffer Shadows;
     public GpuBuffer Lights;
     public GpuBuffer ShadowedLights;
     public uint ShadowedPoints;

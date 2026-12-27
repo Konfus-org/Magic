@@ -198,8 +198,8 @@ internal sealed class Renderer
             ProbeReflectionsResources.ProbeFaceConstants,
             new CopyProbeFaceConstants
             {
-                Picture = picture.Id,
-                Cube = environment.Id,
+                Picture = picture,
+                Cube = environment,
                 Face = (uint)cube.NextFace,
                 NitsPerUnit = 1 / view.Exposure,
             }
@@ -289,7 +289,7 @@ internal sealed class Renderer
             rows[count] = new GpuReflectionProbe
             {
                 Center = cube.ShadedCenter,
-                Environment = filtered.Constants.Id,
+                Environment = filtered.Constants,
                 Rotation = probe.Rotation,
                 HalfSize = probe.Probe.Size / 2,
                 Falloff = probe.Probe.Falloff,
@@ -470,9 +470,9 @@ internal sealed class Renderer
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     private record struct CopyProbeFaceConstants
     {
-        public uint Picture;
+        public GpuTexture Picture;
 
-        public uint Cube;
+        public GpuTexture Cube;
 
         public uint Face;
 

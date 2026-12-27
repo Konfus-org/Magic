@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
+using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 
 namespace Magic.CascadedShadows;
@@ -10,16 +11,16 @@ namespace Magic.CascadedShadows;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct WriteSunShadowsConstants
 {
-    public uint View;
-    public uint Depth;
-    public uint Normal;
-    public uint Layers;
-    public uint Cascades;
+    public GpuBuffer View;
+    public GpuTexture Depth;
+    public GpuTexture Normal;
+    public GpuBuffer Layers;
+    public GpuBuffer Cascades;
     public GpuDirectionalLight Sun;
     public ImageRef DirectionalVisibility;
 
     /// <summary>
     /// The sun's screen-space shadow (<see cref="ScreenSpaceShadows"/>) at the opaque surfaces; 0 for none.
     /// </summary>
-    public uint ScreenSpaceShadow;
+    public GpuTexture ScreenSpaceShadow;
 }

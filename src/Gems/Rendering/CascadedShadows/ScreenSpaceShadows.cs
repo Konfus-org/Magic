@@ -57,8 +57,8 @@ internal static class ScreenSpaceShadows
         WriteScreenSpaceShadowConstants constants = new()
         {
             LightCoordinate = coordinate,
-            Depth = gbuffer.Depth.Id,
-            Output = output.Id,
+            Depth = gbuffer.Depth,
+            Output = output,
             Width = (uint)view.Size.Width,
             Height = (uint)view.Size.Height,
         };

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
+using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 
 namespace Magic.PostProcessing;
@@ -10,9 +11,9 @@ namespace Magic.PostProcessing;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct WriteSurfaceVolumesConstants
 {
-    public uint View;
-    public uint Depth;
-    public uint Layers;
+    public GpuBuffer View;
+    public GpuTexture Depth;
+    public GpuBuffer Layers;
     public GpuPointEffects SkyEffects;
     public GpuPointEffects AmbianceEffects;
     public ImageRef EnvironmentVisibility;

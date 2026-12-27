@@ -194,29 +194,29 @@ internal sealed class Renderer
         // The constants and the data that each frame sends.
         AutoExposureConstants exposureRow = AutoExposure.CreateConstants(eye) with
         {
-            Color = source.Id,
-            Compensation = compensation.Id,
-            Histogram = histogram.Id,
-            Exposure = exposure.Id,
+            Color = source,
+            Compensation = compensation,
+            Histogram = histogram,
+            Exposure = exposure,
             DeltaTimeSec = (float)frame.AppDeltaSec,
         };
         BloomConstants bloomRow = new()
         {
-            Source = source.Id,
-            Bloom = bloom.Id,
-            Sampler = sampler.Id,
+            Source = source,
+            Bloom = bloom,
+            Sampler = sampler,
             ThresholdPrecomputations = Bloom.GetThresholdPrecomputations(bloomValues),
-            Exposure = exposure.Id,
+            Exposure = exposure,
         };
         float bloomConstant = hasBloom ? Bloom.ComputeBlendFactor(bloomValues, 0, bloomLevels - 1) : 0;
         TonemapConstants tonemapRow = new()
         {
-            Source = source.Id,
-            Sampler = sampler.Id,
-            Bloom = bloom.Id,
-            Exposure = exposure.Id,
-            Lut = lut.Id,
-            Display = display.Id,
+            Source = source,
+            Sampler = sampler,
+            Bloom = bloom,
+            Exposure = exposure,
+            Lut = lut,
+            Display = display,
             BloomConstant = bloomConstant,
         };
         GpuBuffer exposureConstants = graph.GetConstants(
@@ -443,10 +443,10 @@ internal sealed class Renderer
             GpuTexture written = pictures[i % 2];
             rows[i] = new ApplyPixelEffectConstants
             {
-                Source = picture.Id,
-                Sampler = sampler.Id,
-                Destination = written.Id,
-                Params = camera.CameraEffects.Params.Id,
+                Source = picture,
+                Sampler = sampler,
+                Destination = written,
+                Params = camera.CameraEffects.Params,
                 ParamsOffset = effect.ParamsOffset,
                 Weight = effect.Weight,
             };

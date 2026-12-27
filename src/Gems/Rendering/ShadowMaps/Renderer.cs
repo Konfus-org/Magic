@@ -281,11 +281,11 @@ internal sealed class Renderer
         ImageRef localLightVisibility = graph.Write(SurfaceImages.LocalLightVisibility, view.Size);
         WriteSurfaceShadowsConstants constants = new()
         {
-            View = view.Row.Id,
-            Depth = gbuffer.Depth.Id,
-            Normal = gbuffer.Normal.Id,
-            Layers = gbuffer.Layers.Id,
-            Shadows = maps.Constants.Id,
+            View = view.Row,
+            Depth = gbuffer.Depth,
+            Normal = gbuffer.Normal,
+            Layers = gbuffer.Layers,
+            Shadows = maps.Constants,
             Lights = input.Lights.Rows,
             ShadowedLights = shadowed,
             ShadowedPoints = (uint)shadowedPoints,

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.PostProcessing;
 
@@ -9,10 +10,10 @@ namespace Magic.PostProcessing;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct AutoExposureConstants
 {
-    public uint Color;
-    public uint Compensation;
-    public uint Histogram;
-    public uint Exposure;
+    public GpuTexture Color;
+    public GpuTexture Compensation;
+    public GpuBuffer Histogram;
+    public GpuBuffer Exposure;
     public float MinLogLum;
     public float InvLogLumRange;
     public float LogLumRange;

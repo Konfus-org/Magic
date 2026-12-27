@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.PostProcessing;
 
@@ -8,11 +9,11 @@ namespace Magic.PostProcessing;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct TonemapConstants
 {
-    public uint Source;
-    public uint Sampler;
-    public uint Bloom;
-    public uint Exposure;
-    public uint Lut;
-    public uint Display;
+    public GpuTexture Source;
+    public GpuSampler Sampler;
+    public GpuTexture Bloom;
+    public GpuBuffer Exposure;
+    public GpuTexture Lut;
+    public GpuTexture Display;
     public float BloomConstant;
 }

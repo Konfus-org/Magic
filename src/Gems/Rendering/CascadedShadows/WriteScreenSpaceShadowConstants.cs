@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Magic.Graphics.Api;
 
 namespace Magic.CascadedShadows;
 
@@ -10,8 +11,8 @@ namespace Magic.CascadedShadows;
 internal record struct WriteScreenSpaceShadowConstants
 {
     public Vector4 LightCoordinate;
-    public uint Depth;
-    public uint Output;
+    public GpuTexture Depth;
+    public GpuTexture Output;
     public uint Width;
     public uint Height;
 }

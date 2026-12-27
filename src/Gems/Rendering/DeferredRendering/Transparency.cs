@@ -183,12 +183,12 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
             Height = (uint)height,
             RowCapacity = (uint)(pixels * RowsPerPixel),
             TilesX = (uint)tilesX,
-            Heads = heads.Id,
-            Rows = rows.Id,
-            Counters = counters.Id,
-            TileCounts = tileCounts.Id,
-            Tiles = tileList.Id,
-            Layers = layers.Id,
+            Heads = heads,
+            Rows = rows,
+            Counters = counters,
+            TileCounts = tileCounts,
+            Tiles = tileList,
+            Layers = layers,
         };
         GpuBuffer listConstants = graph.GetConstants(frame, DeferredRenderingResources.TransparencyConstants, row);
         graph.Upload(
@@ -299,9 +299,9 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
             )
         );
         ShadingConstants constants = lit.Constants;
-        constants.TransmissionBackground = background.Id;
-        constants.TransmissionDepth = gbuffer.Depth.Id;
-        constants.TransmissionSampler = graph.GetSampler(frame, Samplers.TrilinearClamp).Id;
+        constants.TransmissionBackground = background;
+        constants.TransmissionDepth = gbuffer.Depth;
+        constants.TransmissionSampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
         GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.LayerConstants, constants);
         if (frame.LacksResource)
             return;

@@ -162,10 +162,7 @@ internal sealed class Renderer
         RenderView view = gbuffer.View;
         Kept<GpuTexture> room = RoomLight.Get(frame, graph);
         GpuTexture roomLight = room.IsStale ? GpuTexture.None : room.Resource;
-        ShadingConstants constants = GetConstants(frame, view, input.World, input.Draws) with
-        {
-            RoomLight = roomLight.Id,
-        };
+        ShadingConstants constants = GetConstants(frame, view, input.World, input.Draws) with { RoomLight = roomLight };
         LitSurfaces? lit = _lighting.Draw(frame, graph, input, constants, roomLight);
         if (lit is not { } surfaces)
             return null;
