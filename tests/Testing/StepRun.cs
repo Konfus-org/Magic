@@ -161,6 +161,13 @@ public sealed class StepRun : Disposable
     /// </summary>
     public void UpdateUntil(Func<bool> done) => _run.UpdateUntil(done);
 
+    /// <inheritdoc cref="TestRun.WriteAsset{T}(string, ulong, string)"/>
+    public AssetHandle<T> WriteAsset<T>(string name, ulong id, string text)
+        where T : IAsset<T> => _run.WriteAsset<T>(name, id, text);
+
+    /// <inheritdoc cref="TestRun.DeleteAsset"/>
+    public void DeleteAsset(string name) => _run.DeleteAsset(name);
+
     /// <summary>
     /// Makes a buffer for an input of a step.
     /// </summary>

@@ -1,7 +1,8 @@
-using System.Linq;
+using System.Text;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
 using Magic.Testing;
+using Magic.Utils;
 using Xunit;
 
 namespace Magic.DeferredRendering.Tests;
@@ -11,7 +12,12 @@ namespace Magic.DeferredRendering.Tests;
 /// </summary>
 public sealed class GpuLookupTableTests
 {
-    private static readonly byte[] _texels = [.. Enumerable.Range(0, 32).Select(static i => (byte)i)];
+    private const ulong SizesId = 7;
+
+    // The 32 bytes of 2 x 2 texels, and those of an edit.
+    private const string Texels = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef";
+
+    private const string EditedTexels = "fedcbaZYXWVUTSRQPONMLKJIHGFEDCBA";
 
     [Fact]
     public void ATableThatLoadedHasItsTexelsOnTheGpu()
@@ -21,7 +27,7 @@ public sealed class GpuLookupTableTests
 
         GpuTexture? texture = Settle(run, table);
 
-        Assert.Equal(_texels, run.Api.GetPixels(texture ?? default));
+        Assert.Equal(Encoding.UTF8.GetBytes(Texels), run.Api.GetPixels(texture ?? default));
     }
 
     [Fact]
@@ -87,20 +93,70 @@ public sealed class GpuLookupTableTests
         Assert.Null(texture);
     }
 
-    // A run whose project holds a table of one slice of 2 x 2 texels.
+    [Fact]
+    public void ATableWhoseFileChangedHasItsNewTexels()
+    {
+        using StepRun run = CreateRun();
+        GpuLookupTable table = Create(run, "Tests/Sizes.lut");
+        Settle(run, table);
+        run.WriteAsset<LookupTable>("Sizes.lut", SizesId, EditedTexels);
+        byte[] texels = [];
+
+        run.UpdateUntil(() =>
+        {
+            GpuTexture? texture = table.Get(run.BeginFrame(), run.Graph);
+            run.Present();
+            texels = run.Api.GetPixels(texture ?? default);
+
+            return texels[0] != Texels[0];
+        });
+
+        Assert.Equal(Encoding.UTF8.GetBytes(EditedTexels), texels);
+    }
+
+    [Fact]
+    public void ATableWhoseFileIsGoneStaysInUse()
+    {
+        using StepRun run = CreateRun();
+        GpuLookupTable table = Create(run, "Tests/Sizes.lut");
+        GpuTexture? before = Settle(run, table);
+        run.DeleteAsset("Sizes.lut");
+
+        GpuTexture? after = table.Get(run.BeginFrame(), run.Graph);
+
+        Assert.Equal(before, after);
+    }
+
+    [Fact]
+    public void ATableWhoseFileComesAfterItFailedIsThere()
+    {
+        using StepRun run = CreateRun();
+        GpuLookupTable table = Create(run, "Tests/Late.lut");
+        table.Get(run.BeginFrame(), run.Graph);
+        run.WriteAsset<LookupTable>("Late.lut", 8, Texels);
+
+        GpuTexture? texture = Settle(run, table);
+
+        Assert.Equal(Encoding.UTF8.GetBytes(Texels), run.Api.GetPixels(texture ?? default));
+    }
+
+    // A run whose project holds a table of one slice of 2 x 2 texels, which are the text of its file.
     private static StepRun CreateRun() =>
         new(
-            [new TestAsset("Sizes.lut", 7, nameof(LookupTable))],
+            [new TestAsset("Sizes.lut", SizesId, nameof(LookupTable), Texels)],
             static gem =>
                 gem.Asset<LookupTable>()
-                    .Provides(static _ => new FixedImporter<LookupTable>(
+                    .Provides(static _ => new TextImporter<LookupTable>(
                         ".lut",
-                        new LookupTable
-                        {
-                            Size = 2,
-                            Depth = 1,
-                            Texels = _texels,
-                        }
+                        static text =>
+                            Result.Success(
+                                new LookupTable
+                                {
+                                    Size = 2,
+                                    Depth = 1,
+                                    Texels = Encoding.UTF8.GetBytes(text),
+                                }
+                            )
                     ))
         );
 
