@@ -7,12 +7,8 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Graphics.Api;
-using Magic.Graphics.Graph;
-using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
-using Magic.Graphics.Worlds;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
@@ -33,7 +29,7 @@ public sealed class RenderingTests
     [Fact]
     public void EachCameraDrawsItsPartOfTheWindow()
     {
-        Painter painter = new();
+        FakeRenderer painter = new();
         using TestRun run = CreateRun(new FakeGraphicsApi { Window = new(64, 32) }, painter);
         CreateCamera(run, new Vector3(1, 0, 0), ScreenSection.Left);
         CreateCamera(run, new Vector3(2, 0, 0), ScreenSection.Right);
@@ -51,7 +47,7 @@ public sealed class RenderingTests
     [Fact]
     public void AWorldWithNoCameraFillsTheWindowWithOneView()
     {
-        Painter painter = new();
+        FakeRenderer painter = new();
         using TestRun run = CreateRun(new FakeGraphicsApi { Window = new(64, 32) }, painter);
 
         Render(run);
@@ -63,7 +59,7 @@ public sealed class RenderingTests
     public void ThePictureOfAViewGoesToItsPartOfTheWindow()
     {
         FakeGraphicsApi api = new() { Window = new(64, 32) };
-        using TestRun run = CreateRun(api, new Painter());
+        using TestRun run = CreateRun(api, new FakeRenderer());
         CreateCamera(run, default, ScreenSection.Right);
 
         Render(run);
@@ -76,7 +72,7 @@ public sealed class RenderingTests
     public void APictureOfAnotherShapeIsInTheMiddleOfTheWindow()
     {
         FakeGraphicsApi api = new() { Window = new(64, 32) };
-        using TestRun run = CreateRun(api, new Painter());
+        using TestRun run = CreateRun(api, new FakeRenderer());
         UpscalingSettings upscaling = run.Get<UpscalingSettings>();
         upscaling.Enabled = true;
         upscaling.To = new Size(100, 100);
@@ -92,7 +88,7 @@ public sealed class RenderingTests
     [Fact]
     public void AStepOfTheExposureHalvesTheLight()
     {
-        Painter painter = new();
+        FakeRenderer painter = new();
         using TestRun run = CreateRun(new FakeGraphicsApi { Window = new(64, 32) }, painter);
         ViewSettings settings = run.Get<ViewSettings>();
         settings.Exposure = 3;
@@ -108,7 +104,7 @@ public sealed class RenderingTests
     public void AViewKnowsWhereItsCameraWasInTheFrameBefore()
     {
         FakeGraphicsApi api = new() { Window = new(64, 32) };
-        Painter painter = new();
+        FakeRenderer painter = new();
         using TestRun run = CreateRun(api, painter);
         Entity camera = CreateCamera(run, new Vector3(1, 0, 0));
         Render(run);
@@ -124,7 +120,7 @@ public sealed class RenderingTests
     public void AViewOfAnotherSizeHasNoFrameBefore()
     {
         FakeGraphicsApi api = new() { Window = new(64, 32) };
-        Painter painter = new();
+        FakeRenderer painter = new();
         using TestRun run = CreateRun(api, painter);
         Entity camera = CreateCamera(run, new Vector3(1, 0, 0));
         Render(run);
@@ -141,7 +137,7 @@ public sealed class RenderingTests
     public void AViewThatAGemAsksForIsDrawnButNotShown()
     {
         FakeGraphicsApi api = new() { Window = new(64, 32) };
-        Painter painter = new()
+        FakeRenderer painter = new()
         {
             Capture = new CaptureView(new Vector3(0, 9, 0), Quaternion.Identity, 90, new(16, 16), 0),
         };
@@ -149,12 +145,11 @@ public sealed class RenderingTests
         CreateCamera(run, default);
         // The gem asks at a camera that the frame before drew.
         Render(run);
-        painter.Views.Clear();
 
         Render(run);
 
-        Assert.Equal([null, 0], painter.Views.Select(static view => view.CaptureOf));
-        Assert.Equal(new Vector3(0, 9, 0), painter.Views[1].Matrices.Position);
+        Assert.Equal([null, 0], painter.Views.TakeLast(2).Select(static view => view.CaptureOf));
+        Assert.Equal(new Vector3(0, 9, 0), painter.Views[^1].Matrices.Position);
         Assert.Single(GetCommands(api, GpuCommandKind.BlitTexture));
     }
 
@@ -162,7 +157,7 @@ public sealed class RenderingTests
     public void AnHdrScreenshotHoldsTheLightFromTheBottomRowUp()
     {
         FakeGraphicsApi api = new() { Window = new(1, 2) };
-        using TestRun run = CreateRun(api, new Painter());
+        using TestRun run = CreateRun(api, new FakeRenderer());
         // An exposure that multiplies the light by a half.
         run.Get<ViewSettings>().Exposure = -MathF.Log2(0.6f);
         Half[] pixels = [(Half)1, (Half)2, (Half)3, (Half)1, (Half)4, (Half)5, (Half)6, (Half)1];
@@ -187,7 +182,7 @@ public sealed class RenderingTests
     [Fact]
     public void AScreenshotThatNoGemWritesTellsWhy()
     {
-        using TestRun run = CreateRun(new FakeGraphicsApi { Window = new(1, 2) }, new Painter());
+        using TestRun run = CreateRun(new FakeGraphicsApi { Window = new(1, 2) }, new FakeRenderer());
         run.Get<EventCoordinator>().Publish(new ScreenshotRequested("Shot.png"));
         ImmutableArray<ScreenshotFailed> failed = [];
 
@@ -202,18 +197,37 @@ public sealed class RenderingTests
         Assert.Equal([new ScreenshotFailed("Shot.png", "no gem that the project lists writes Textures.")], failed);
     }
 
-    private static TestRun CreateRun(FakeGraphicsApi api, Painter painter)
+    [Fact]
+    public void ARunWithNoGpuRefusesAScreenshot()
+    {
+        using TestRun run = new();
+        run.Get<EventCoordinator>().Publish(new ScreenshotRequested("Shot.png"));
+
+        run.Update(run.CreateNextFrame());
+
+        Assert.Equal(
+            [new ScreenshotFailed("Shot.png", "this run has no GPU provider")],
+            run.CreateNextFrame().Events.Get<ScreenshotFailed>()
+        );
+    }
+
+    [Fact]
+    public void ARunWithAGpuDoesNotRefuseAScreenshot()
+    {
+        using TestRun run = CreateRun(new FakeGraphicsApi { Window = new(1, 2) }, new FakeRenderer());
+        run.Get<EventCoordinator>().Publish(new ScreenshotRequested("Shot.png"));
+
+        run.Update(run.CreateNextFrame());
+
+        Assert.Empty(run.CreateNextFrame().Events.Get<ScreenshotFailed>().ToArray());
+    }
+
+    private static TestRun CreateRun(FakeGraphicsApi api, FakeRenderer painter)
     {
         TestRun run = new(
             ArchEcs.Registration.Register,
             gem => gem.Provides<IGraphicsApi>(_ => api).Provides<IShaderCompiler>(static _ => new FakeShaderCompiler()),
-            gem =>
-                gem.Provides(_ => painter)
-                    .Render<Painter, GpuWorld, CaptureViews>(static part =>
-                        (in RenderFrame _, RenderGraph _, in GpuWorld _) =>
-                            part.Capture is { } capture ? new CaptureViews(new[] { capture }) : null
-                    )
-                    .Render<Painter, RenderView, Picture>(static part => part.Paint)
+            painter.Register
         );
         run.Get<UpscalingSettings>().Enabled = false;
         run.Get<ViewSettings>().Resolution = Size.Empty;
@@ -249,28 +263,4 @@ public sealed class RenderingTests
             (int)(blit.Size >> 32),
             (int)(blit.Size & uint.MaxValue)
         );
-
-    // A gem that paints each view, and asks for one view more when the test sets it.
-    private sealed class Painter
-    {
-        public List<RenderView> Views { get; } = [];
-
-        public CaptureView? Capture { get; init; }
-
-        public Picture? Paint(in RenderFrame frame, RenderGraph graph, in RenderView view)
-        {
-            Views.Add(view);
-            GpuTexture lit = graph.GetTexture(
-                frame,
-                new TextureDescription(
-                    new ResourceHandle<GpuTexture>("Lit"),
-                    view.Size.Width,
-                    view.Size.Height,
-                    GpuFormat.R16G16B16A16Sfloat
-                )
-            );
-
-            return new Picture(lit, view.Size);
-        }
-    }
 }

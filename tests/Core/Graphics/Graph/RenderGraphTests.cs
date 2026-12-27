@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Linq;
+using System.Numerics;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
@@ -16,9 +17,15 @@ namespace Magic.Tests.Graphics.Graph;
 /// </summary>
 public sealed class RenderGraphTests
 {
+    private const StringComparison Ordinal = StringComparison.Ordinal;
+
     private static readonly RenderStage _early = new(10);
 
     private static readonly RenderStage _late = new(20);
+
+    private static readonly Size _viewSize = new(8, 8);
+
+    private static readonly ImageKey _light = CreateImage("Light");
 
     private static readonly BufferDescription _rows = new(new ResourceHandle<GpuBuffer>("Rows"), 64);
 
@@ -311,8 +318,319 @@ public sealed class RenderGraphTests
         Assert.Equal("there is no GPU provider.", read.Error);
     }
 
+    [Fact]
+    public void UploadedRowsGoToTheirOffsetInTheBuffer()
+    {
+        using StepRun run = new();
+        GpuBuffer rows = run.CreateBuffer("Rows");
+
+        run.Graph.Upload<uint>(run.BeginFrame(), rows, [7, 8], offset: 8);
+
+        run.Present();
+        Assert.Equal([0u, 0, 7, 8, 0], run.Api.GetRows<uint>(rows.Id)[..5]);
+    }
+
+    [Fact]
+    public void RowsThatAStepWritesAfterItAskedForThemAreUploaded()
+    {
+        using StepRun run = new();
+        GpuBuffer rows = run.CreateBuffer("Rows");
+        Span<uint> room = run.Graph.Upload<uint>(run.BeginFrame(), rows, 2);
+
+        room[1] = 9;
+
+        run.Present();
+        Assert.Equal(9u, run.Api.GetRows<uint>(rows.Id)[1]);
+    }
+
+    [Fact]
+    public void UploadedPixelsGoToTheirLevel()
+    {
+        using StepRun run = new();
+        GpuTexture texture = run.CreateTexture("Picture", new(2, 2));
+
+        run.Graph.Upload(run.BeginFrame(), texture, [1, 2, 3, 4], level: 1);
+
+        run.Present();
+        Assert.Equal([1, 2, 3, 4], run.Api.GetPixels(texture, level: 1));
+    }
+
+    [Fact]
+    public void RowsWithNoRoomInTheFrameAreNotSent()
+    {
+        using StepRun run = new();
+        run.Api.IsUploadFull = true;
+        RenderFrame frame = run.BeginFrame();
+
+        bool isSent = run.Graph.Upload<uint>(frame, run.CreateBuffer("Rows"), [7]);
+
+        Assert.Equal((false, true), (isSent, frame.LacksResource));
+        Assert.Empty(run.Present());
+    }
+
+    [Fact]
+    public void AStepThatAsksForRowsWithNoRoomInTheFrameGetsNone()
+    {
+        using StepRun run = new();
+        run.Api.IsUploadFull = true;
+        RenderFrame frame = run.BeginFrame();
+
+        int count = run.Graph.Upload<uint>(frame, run.CreateBuffer("Rows"), 2).Length;
+
+        Assert.Equal((0, true), (count, frame.LacksResource));
+        Assert.Empty(run.Present());
+    }
+
+    [Fact]
+    public void PixelsWithNoRoomInTheFrameAreNotSent()
+    {
+        using StepRun run = new();
+        run.Api.IsUploadFull = true;
+        RenderFrame frame = run.BeginFrame();
+
+        bool isSent = run.Graph.Upload(frame, run.CreateTexture("Picture", new(1, 1)), [1, 2, 3, 4]);
+
+        Assert.Equal((false, true), (isSent, frame.LacksResource));
+        Assert.Empty(run.Present());
+    }
+
+    [Fact]
+    public void ARunWithNoGpuUploadsNothing()
+    {
+        using TestRun run = new();
+
+        bool isSent = run.Get<RenderGraph>().Upload<uint>(TestGpu.CreateFrame(0), new GpuBuffer(1), [7]);
+
+        Assert.False(isSent);
+    }
+
+    [Fact]
+    public void ThePassThatRunsFirstOverwritesAnImage()
+    {
+        using StepRun run = new();
+        RenderFrame frame = run.BeginFrame();
+        ImageRef late = run.Graph.Write(frame, _light, _viewSize);
+        ImageRef early = run.Graph.Write(frame, _light, _viewSize);
+        AddWrite(run, "Late", _late, late);
+        AddWrite(run, "Early", _early, early);
+
+        run.Present();
+
+        ImageRow row = GetRow(run, late);
+        Assert.Equal((early.Write, 1u << (int)late.Write), (row.FirstWrite, row.Earlier));
+    }
+
+    [Fact]
+    public void APassThatIsLeftOutDoesNotOverwriteAnImage()
+    {
+        using StepRun run = new();
+        run.Api.LeftOut.Add("First");
+        RenderFrame frame = run.BeginFrame();
+        ImageRef first = run.Graph.Write(frame, _light, _viewSize);
+        ImageRef second = run.Graph.Write(frame, _light, _viewSize);
+        AddWrite(run, "First", _early, first);
+        AddWrite(run, "Second", _late, second);
+
+        run.Present();
+
+        Assert.Equal(second.Write, GetRow(run, second).FirstWrite);
+    }
+
+    [Fact]
+    public void AReadOfTheEarlierWritesDoesNotOverwriteAnImage()
+    {
+        using StepRun run = new();
+        RenderFrame frame = run.BeginFrame();
+        ImageRef earlier = run.Graph.ReadEarlier(frame, _light, _viewSize);
+        ImageRef written = run.Graph.Write(frame, _light, _viewSize);
+        AddWrite(run, "Look", _early, earlier);
+        AddWrite(run, "Write", _late, written);
+
+        run.Present();
+
+        Assert.Equal(written.Write, GetRow(run, written).FirstWrite);
+    }
+
+    [Fact]
+    public void APassReadsTheTextureThatAnotherWrote()
+    {
+        using StepRun run = new();
+        RenderFrame frame = run.BeginFrame();
+        ImageRef read = run.Graph.Read(frame, _light);
+        AddRead(run, "Read", _late, read);
+        AddWrite(run, "Write", _early, run.Graph.Write(frame, _light, _viewSize));
+
+        IReadOnlyList<GpuPass> passes = run.Present();
+
+        GpuPass reader = Assert.Single(passes, static pass => pass.Name == "Read");
+        GpuTexture written = new(GetRow(run, read).Texture);
+        Assert.Equal(8, run.Api.GetDescription(written).Width);
+        Assert.True(reader.Reads(written));
+    }
+
+    [Fact]
+    public void AnImageThatNoPassWritesIsItsDefault()
+    {
+        using StepRun run = new();
+        ImageRef read = run.Graph.Read(run.BeginFrame(), _light);
+        AddRead(run, "Read", _late, read);
+
+        run.Present();
+
+        ImageRow row = GetRow(run, read);
+        Assert.Equal((_light.Default, 0u), (row.Default, row.Texture));
+    }
+
+    [Fact]
+    public void AnImageWithLayersIsAVolume()
+    {
+        using StepRun run = new();
+        ImageRef written = run.Graph.Write(run.BeginFrame(), _light with { LayerCount = 4 }, _viewSize);
+        AddWrite(run, "Write", _early, written);
+
+        run.Present();
+
+        TextureDescription made = run.Api.GetDescription(new GpuTexture(GetRow(run, written).Texture));
+        Assert.Equal((TextureKind.Texture3D, 4), (made.Kind, made.Depth));
+    }
+
+    [Fact]
+    public void AReadBeforeTheWriteFailsTheFrame()
+    {
+        using StepRun run = new();
+        RenderFrame frame = run.BeginFrame();
+        AddRead(run, "Read", _early, run.Graph.Read(frame, _light));
+        AddWrite(run, "Write", _late, run.Graph.Write(frame, _light, _viewSize));
+
+        run.Present();
+
+        Assert.Contains(run.Lines, static line => line.Contains("Read reads Light, which a later pass", Ordinal));
+    }
+
+    [Fact]
+    public void AnImageTakesNoMoreThan31Writes()
+    {
+        using StepRun run = new();
+        RenderFrame frame = run.BeginFrame();
+        for (int i = 0; i < 31; i++)
+        {
+            run.Graph.Write(frame, _light, _viewSize);
+        }
+
+        ImageRef last = run.Graph.Write(frame, _light, _viewSize);
+
+        Assert.True(last.IsNone);
+        Assert.Equal([(RenderFailureKind.Pass, "An image was not written")], frame.Failures.ToArray());
+    }
+
+    [Fact]
+    public void AFrameHasNoMoreThan256Images()
+    {
+        using StepRun run = new();
+        RenderFrame frame = run.BeginFrame();
+        for (int i = 0; i < 256; i++)
+        {
+            run.Graph.Read(frame, CreateImage($"Image {i}"));
+        }
+
+        ImageRef last = run.Graph.Read(frame, _light);
+
+        Assert.True(last.IsNone);
+        Assert.Equal([(RenderFailureKind.Resource, "Images were not made")], frame.Failures.ToArray());
+    }
+
+    [Fact]
+    public void AnImageThatTheGpuHasNoRoomForIsNone()
+    {
+        using StepRun run = new();
+        RenderFrame frame = run.BeginFrame();
+        // The table of the images is there, so the texture alone is not made.
+        run.Graph.Read(frame, _light);
+        run.Api.IsFull = true;
+
+        ImageRef written = run.Graph.Write(frame, _light, _viewSize);
+
+        Assert.True(written.IsNone);
+        Assert.Contains(run.Lines, static line => line.Contains("Images were not made: the GPU is full.", Ordinal));
+    }
+
+    [Fact]
+    public void ARunWithNoGpuHasNoImage()
+    {
+        using TestRun run = new();
+        RenderFrame frame = TestGpu.CreateFrame(0);
+
+        ImageRef written = run.Get<RenderGraph>().Write(frame, _light, _viewSize);
+
+        Assert.True(written.IsNone);
+        Assert.Equal([(RenderFailureKind.Resource, "Images were not made")], frame.Failures.ToArray());
+    }
+
+    [Fact]
+    public void TwoImagesOfOneNameThrow()
+    {
+        using StepRun run = new();
+        RenderFrame frame = run.BeginFrame();
+        run.Graph.Read(frame, _light);
+
+        void ReadAnother() => run.Graph.Read(frame, _light with { Default = Vector4.One });
+
+        Assert.Throws<InvalidOperationException>(ReadAnother);
+    }
+
+    [Fact]
+    public void AnImageOfTheFrameBeforeThrows()
+    {
+        using StepRun run = new();
+        ImageRef old = run.Graph.Read(run.BeginFrame(), _light);
+        run.Present();
+
+        void ReadOld() => AddRead(run, "Read", _early, old);
+
+        Assert.Throws<ArgumentException>(ReadOld);
+    }
+
+    [Fact]
+    public void AnImageToReadThatAPassWritesThrows()
+    {
+        using StepRun run = new();
+        ImageRef read = run.Graph.Read(run.BeginFrame(), _light);
+
+        void Write() => AddWrite(run, "Write", _early, read);
+
+        Assert.Throws<ArgumentException>(Write);
+    }
+
+    [Fact]
+    public void AnImageToWriteThatAPassReadsThrows()
+    {
+        using StepRun run = new();
+        ImageRef written = run.Graph.Write(run.BeginFrame(), _light, _viewSize);
+
+        void Read() => AddRead(run, "Read", _early, written);
+
+        Assert.Throws<ArgumentException>(Read);
+    }
+
     private static void AddPass(StepRun run, string name, RenderStage stage, GpuBuffer written) =>
         run.Graph.Compute(name, CreateEntry(name), new GpuConstants(1, 2), stage).Writes(written).Dispatch(1);
+
+    private static void AddWrite(StepRun run, string name, RenderStage stage, ImageRef image) =>
+        run.Graph.Compute(name, CreateEntry(name), default, stage).Writes(image).Dispatch(1);
+
+    private static void AddRead(StepRun run, string name, RenderStage stage, ImageRef image) =>
+        run
+            .Graph.Compute(name, CreateEntry(name), default, stage)
+            .Reads(image)
+            .Writes(run.CreateBuffer(name))
+            .Dispatch(1);
+
+    // The row of the image in the table that the shaders read.
+    private static ImageRow GetRow(StepRun run, ImageRef image) =>
+        run.Api.GetRows<ImageRow>(image.Table.Id)[(int)image.Slot];
+
+    private static ImageKey CreateImage(string name) =>
+        new(new ResourceHandle<GpuTexture>(name), GpuFormat.R8Unorm, new Vector4(0.5f));
 
     private static ShaderEntry CreateEntry(string name) =>
         new()
@@ -324,4 +642,13 @@ public sealed class RenderGraphTests
 
     private static TextureDescription CreateDescription(string name, int size) =>
         new(new ResourceHandle<GpuTexture>(name), size, size, GpuFormat.R8G8B8A8Unorm);
+
+    // A row of the table of the images, as the shaders read it.
+    private readonly record struct ImageRow(
+        Vector4 Default,
+        uint Texture,
+        uint FirstWrite,
+        uint LayerCount,
+        uint Earlier
+    );
 }

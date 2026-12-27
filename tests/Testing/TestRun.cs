@@ -284,7 +284,15 @@ public sealed class TestRun : Disposable
     /// <remarks>
     /// The world of the frame is the one that the last <see cref="LateUpdate"/> gave.
     /// </remarks>
-    public void Render(in Frame frame) => _gems.Render(frame);
+    public void Render(in Frame frame)
+    {
+        // A load of the world waits until a frame of it is drawn, so the frame is told as the host tells it.
+        FrameHandoff frames = Get<FrameHandoff>();
+        frames.Publish(frame.Index);
+        frames.Take();
+        _gems.Render(frame);
+        frames.MarkDrawn();
+    }
 
     /// <summary>
     /// Writes an asset file with its sidecar into the project of the run, and tells the assets that it changed.
