@@ -26,8 +26,8 @@ internal static class SettingPaths
         // A category can hold a dot, so the key is the longest start of the path that is one.
         for (int count = words.Length; count >= 2; count--)
         {
-            if (settings.Find(string.Join('.', words[..count])) is { } property)
-                return (property, words[count..]);
+            if (settings.Find(string.Join('.', words[..count])) is { Ok: true } found)
+                return (found.Value, words[count..]);
         }
 
         return null;

@@ -262,9 +262,9 @@ public sealed partial class SettingsTests
             .Register(json, Draw, "Rendering", static _ => new DrawSettings())
             .Registered;
 
-        SettingProperty? found = settings.Find("rendering.resolution");
+        Result<SettingProperty> found = settings.Find("rendering.resolution");
 
-        Assert.NotNull(found);
+        Assert.True(found.Ok);
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public sealed partial class SettingsTests
 
         registered.Dispose();
 
-        Assert.Null(settings.Find("Rendering.Resolution"));
+        Assert.False(settings.Find("Rendering.Resolution").Ok);
     }
 
     [Fact]
@@ -318,15 +318,23 @@ public sealed partial class SettingsTests
         };
 
     // Sets the setting of the key from its words, as the console does.
-    private static Result Set(Settings settings, string key, params string[] words) =>
-        settings.Find(key) is { } property ? property.Set(words) : Result.Failure($"no gem has the setting {key}.");
+    private static Result Set(Settings settings, string key, params string[] words)
+    {
+        Result<SettingProperty> found = settings.Find(key);
+
+        return found.Ok ? found.Value.Set(words) : found;
+    }
 
     // Sets the setting of the key, and throws when it refuses the words, so that no test goes on with the old value.
     private static void Change(Settings settings, string key, params string[] words) =>
         ThrowIfFailed(Set(settings, key, words));
 
-    private static Result Reset(Settings settings, string key) =>
-        settings.Find(key)?.Reset() ?? Result.Failure($"no gem has the setting {key}.");
+    private static Result Reset(Settings settings, string key)
+    {
+        Result<SettingProperty> found = settings.Find(key);
+
+        return found.Ok ? found.Value.Reset() : found;
+    }
 
     private static async Task SaveAsync(Settings settings) =>
         ThrowIfFailed(await settings.SaveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));

@@ -126,10 +126,13 @@ public sealed class Settings
     }
 
     /// <summary>
-    /// The setting with the key <paramref name="key"/>, such as <c>Rendering.Gpu</c>, in any case; null when there is
-    /// none.
+    /// Finds the setting with the key <paramref name="key"/>, such as <c>Rendering.Gpu</c>, in any case, or says why
+    /// there is none.
     /// </summary>
-    public SettingProperty? Find(string key) => _all.Find(property => IsKey(property, key));
+    public Result<SettingProperty> Find(string key) =>
+        _all.Find(property => IsKey(property, key)) is { } found
+            ? Result.Success(found)
+            : Result.Failure($"no gem that runs declares a setting named {key}.");
 
     // The command line gives its values before a project opens, when no gem runs: each waits for the gem with its key.
     internal void Configure(string key, string text) => _givenAtLaunch[key] = text;

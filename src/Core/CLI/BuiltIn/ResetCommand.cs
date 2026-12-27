@@ -39,8 +39,9 @@ internal static class ResetCommand
 
     private static Result<JsonObject?> Reset(Settings settings, JsonDialect json, string named, Log log)
     {
-        if (settings.Find(named) is { } one)
+        if (settings.Find(named) is { Ok: true } setting)
         {
+            SettingProperty one = setting.Value;
             Result reset = one.Reset();
             if (!reset.Ok)
                 return Result.Failure($"{one.Key} was not reset: {reset.Error}");
