@@ -486,14 +486,6 @@ public sealed partial class GemsTests
         public void Dispose() => ended.Add(name);
     }
 
-    // A log sink that keeps the message of each line.
-    private sealed class Lines : ILogSink
-    {
-        public List<string> Messages { get; } = [];
-
-        public void Write(in Log.Entry line) => Messages.Add(line.Message);
-    }
-
     private sealed class EndingSink(List<string> ended) : ILogSink, IDisposable
     {
         public void Dispose() => ended.Add("sink");

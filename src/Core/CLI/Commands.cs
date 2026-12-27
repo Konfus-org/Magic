@@ -22,23 +22,48 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
     // The word that the commands which a tool reads are under. It is there from the start, so it is first in the help.
     private const string Query = "query";
 
-    private readonly List<Command> _commands = [new(Query, string.Empty)];
+    private readonly List<Registered> _commands = [new(Registration.CLI.Name, new(Query, string.Empty))];
 
-    // Made at the first line, because the gems add their commands until each gem is made.
+    // Made at the first line after a command came or went, because the gems register their commands one after another.
     private RootCommand? _root;
 
     /// <summary>
-    /// Adds <paramref name="command"/> for the rest of the run.
+    /// Adds the commands that <paramref name="gem"/> gives, until the subscription is disposed when the gem ends.
     /// </summary>
     /// <remarks>
-    /// The first command of a name keeps it.
+    /// The first command of a name keeps it, and another one is an error.
     /// </remarks>
-    public void Add(Command command)
+    public Subscription Register(string gem, IEnumerable<Command> commands)
     {
-        if (command.Run is not null && _commands.Any(other => other.Run is not null && other.Name == command.Name))
-            log.Error($"The command {command.Name} was not added: the CLI has a command of that name.");
-        else
-            _commands.Add(command);
+        List<Registered> added = [];
+        foreach (Command command in commands)
+        {
+            // A command with no work can share its name: each gem names the command that its own are under.
+            if (
+                command.Run is not null
+                && _commands.Find(other => other.Command.Run is not null && other.Command.Name == command.Name)
+                    is { } first
+            )
+            {
+                log.Error(
+                    $"The command {command.Name} of {gem} was not added: more than one command is named {command.Name}: they are of {first.Gem} and {gem}."
+                );
+
+                continue;
+            }
+
+            Registered registered = new(gem, command);
+            _commands.Add(registered);
+            added.Add(registered);
+        }
+
+        _root = null;
+
+        return new Subscription(() =>
+        {
+            _commands.RemoveAll(added.Contains);
+            _root = null;
+        });
     }
 
     /// <summary>
@@ -144,7 +169,7 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
 
         // An option's action runs only before its command's own, so the root has one, which does nothing.
         root.SetAction(_ => { });
-        foreach (Command command in _commands)
+        foreach ((_, Command command) in _commands)
         {
             Place(root, command);
         }
@@ -221,4 +246,7 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
 
         return written.Ok ? Result.Success(string.Empty) : Result.Failure(written.Error);
     }
+
+    // A command, and the gem that gave it.
+    private sealed record Registered(string Gem, Command Command);
 }

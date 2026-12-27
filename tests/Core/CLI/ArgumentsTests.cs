@@ -100,21 +100,20 @@ public sealed class ArgumentsTests
     {
         List<T> read = [];
         Commands commands = new(new MemoryFileSystem(), JsonDialect.CreateCore(), new Log());
-        commands.Add(
-            new Command(
-                "read",
-                "Keeps what the line gives",
-                arguments =>
-                {
-                    read.Add(arguments.Get(asked));
-
-                    return Command.Done;
-                }
-            )
+        Command command = new(
+            "read",
+            "Keeps what the line gives",
+            arguments =>
             {
-                Parameters = [new Parameter<string>("first", "The first word"), asked],
+                read.Add(arguments.Get(asked));
+
+                return Command.Done;
             }
-        );
+        )
+        {
+            Parameters = [new Parameter<string>("first", "The first word"), asked],
+        };
+        using Subscription registered = commands.Register("Tests", [command]);
         Result<string> ran = await commands.RunAsync(line).ConfigureAwait(false);
 
         return (ran, read);

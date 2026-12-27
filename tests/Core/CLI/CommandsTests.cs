@@ -147,6 +147,34 @@ public sealed class CommandsTests
     }
 
     [Fact]
+    public void ACommandOfANameThatAnotherGemHasIsAnErrorThatNamesBothGems()
+    {
+        Log log = new();
+        Lines lines = new();
+        using Subscription sink = log.Register(lines);
+        Commands commands = new(new MemoryFileSystem(), JsonDialect.CreateCore(), log);
+        using Subscription shed = commands.Register("Shed", [new Command("ping", "The first", _ => Command.Done)]);
+
+        using Subscription barn = commands.Register("Barn", [new Command("ping", "The second", _ => Command.Done)]);
+
+        string error = Assert.Single(lines.Messages);
+        Assert.All(["Shed", "Barn"], gem => Assert.Contains(gem, error, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ACommandGoesWhenItsGemEnds()
+    {
+        Commands commands = CreateCommands();
+        Subscription registered = commands.Register("Shed", [new Command("ping", "Answers", _ => Command.Done)]);
+        await commands.RunAsync("ping");
+
+        registered.Dispose();
+        Result<string> after = await commands.RunAsync("ping");
+
+        Assert.False(after.Ok);
+    }
+
+    [Fact]
     public async Task ACommandThatFailsFailsItsLine()
     {
         Commands commands = CreateCommands(new Command("ping", "Fails", _ => Result.Failure("no answer")));
@@ -156,13 +184,10 @@ public sealed class CommandsTests
         Assert.Equal("no answer", ran.Error);
     }
 
-    private static Commands CreateCommands(params ReadOnlySpan<Command> given)
+    private static Commands CreateCommands(params IEnumerable<Command> given)
     {
         Commands commands = new(new MemoryFileSystem(), JsonDialect.CreateCore(), new Log());
-        foreach (Command command in given)
-        {
-            commands.Add(command);
-        }
+        _ = commands.Register("Tests", given);
 
         return commands;
     }

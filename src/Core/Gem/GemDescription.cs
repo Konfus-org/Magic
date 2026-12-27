@@ -216,7 +216,7 @@ public sealed class GemDescription
     }
 
     /// <summary>
-    /// Adds the CLI command that <paramref name="make"/> gives, for the rest of the run.
+    /// Adds the CLI command that <paramref name="make"/> gives, until the gem ends.
     /// </summary>
     /// <remarks>
     /// The first command of a name keeps it. The commands of Core come after those of the gems.

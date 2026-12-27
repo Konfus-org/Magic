@@ -281,10 +281,8 @@ internal sealed class Gems : Disposable
                     Track(_debugViews.Register(view(services)));
                 }
 
-                foreach (Func<Services, Command> make in given.Commands)
-                {
-                    services.Get<Commands>().Add(make(services));
-                }
+                Command[] commands = [.. given.Commands.Select(make => make(services))];
+                Track(services.Get<Commands>().Register(gem.Name, commands));
             }
             catch (Exception ex)
             {
