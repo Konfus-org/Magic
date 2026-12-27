@@ -12,7 +12,7 @@ namespace Magic.Gem;
 /// A name that two gems registered is an error when it is asked for, and the error names both gems. It is replaced
 /// whole on the game thread, and read whole on any thread.
 /// </remarks>
-/// <param name="what">What one of them is called in an error, such as <c>component</c>.</param>
+/// <param name="what">What one of them is called in an error, such as <c>component type</c>.</param>
 internal sealed class Named<T>(string what)
     where T : class
 {

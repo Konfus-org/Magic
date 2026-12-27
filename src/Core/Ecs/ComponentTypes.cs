@@ -14,7 +14,7 @@ namespace Magic.Ecs;
 /// </remarks>
 public sealed class ComponentTypes
 {
-    private readonly Named<ComponentType> _named = new("component");
+    private readonly Named<ComponentType> _named = new("component type");
 
     /// <summary>
     /// Makes the table with Core's own components. The run adds those of each gem with <see cref="Register"/>.
@@ -37,7 +37,7 @@ public sealed class ComponentTypes
     public Result<ComponentType> Find(Type type) =>
         _named.All.FirstOrDefault(declared => declared.Type == type) is { } found
             ? Result.Success(found)
-            : Result.Failure($"no gem that runs declares the component {type.Name}.");
+            : Result.Failure($"no gem that runs declares the component type {type.Name}.");
 
     /// <summary>
     /// Adds the component types that <paramref name="gem"/> declares, until the subscription is disposed when the gem

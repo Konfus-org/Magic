@@ -68,7 +68,7 @@ public sealed class Assets : Disposable
     private readonly Lock _gate = new();
 
     // Each asset type that Core and the gems declare, by the name that a .meta gives it.
-    private readonly Named<AssetType> _declared = new("type of asset");
+    private readonly Named<AssetType> _declared = new("asset type");
 
     private readonly IFileSystem _files;
 
