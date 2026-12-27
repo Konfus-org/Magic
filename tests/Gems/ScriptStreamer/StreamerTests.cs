@@ -547,6 +547,7 @@ public sealed partial class StreamerTests
         Entity entity = stage.Attach();
         stage.Run.DeleteAsset("Counter.script");
 
+        // The load of a file that is gone fails at once, so the frame that logs the error also keeps the failed load.
         stage.Run.UpdateUntil(() => stage.Run.Logged.Errors.Count > 0);
         stage.RunFrames(3);
 

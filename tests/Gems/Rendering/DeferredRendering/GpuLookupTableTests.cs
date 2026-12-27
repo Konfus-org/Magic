@@ -60,15 +60,8 @@ public sealed class GpuLookupTableTests
     {
         using StepRun run = CreateRun();
         GpuLookupTable table = Create(run, "Tests/None.lut");
-        RenderFrame frame = default;
 
-        run.UpdateUntil(() =>
-        {
-            frame = run.BeginFrame();
-            table.Get(frame, run.Graph);
-
-            return !frame.Failures.IsEmpty;
-        });
+        RenderFrame frame = SettleFailure(run, table);
 
         Assert.Equal([(RenderFailureKind.Resource, "There is no light")], frame.Failures);
     }
@@ -122,6 +115,7 @@ public sealed class GpuLookupTableTests
         GpuTexture? before = Settle(run, table);
         run.DeleteAsset("Sizes.lut");
 
+        // The load of a file that is gone fails at once, so this ask takes in the failure.
         GpuTexture? after = table.Get(run.BeginFrame(), run.Graph);
 
         Assert.Equal(before, after);
@@ -132,7 +126,7 @@ public sealed class GpuLookupTableTests
     {
         using StepRun run = CreateRun();
         GpuLookupTable table = Create(run, "Tests/Late.lut");
-        table.Get(run.BeginFrame(), run.Graph);
+        SettleFailure(run, table);
         run.WriteAsset<LookupTable>("Late.lut", 8, Texels);
 
         GpuTexture? texture = Settle(run, table);
@@ -177,5 +171,20 @@ public sealed class GpuLookupTableTests
         });
 
         return texture;
+    }
+
+    // Asks for the table in each frame until its load failed, and gives the frame that has the failure.
+    private static RenderFrame SettleFailure(StepRun run, GpuLookupTable table)
+    {
+        RenderFrame frame = default;
+        run.UpdateUntil(() =>
+        {
+            frame = run.BeginFrame();
+            table.Get(frame, run.Graph);
+
+            return !frame.Failures.IsEmpty;
+        });
+
+        return frame;
     }
 }
