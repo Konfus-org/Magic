@@ -28,6 +28,8 @@ public sealed class FakeGraphicsApi : IGraphicsApi
 
     private readonly Dictionary<GpuBuffer, byte[]> _buffers = [];
 
+    private readonly Dictionary<GpuBuffer, string> _bufferNames = [];
+
     private readonly Dictionary<GpuSampler, SamplerDescription> _samplers = [];
 
     private readonly List<ulong> _reloaded = [];
@@ -135,6 +137,7 @@ public sealed class FakeGraphicsApi : IGraphicsApi
 
         GpuBuffer buffer = new(++_lastId);
         _buffers[buffer] = new byte[description.Bytes];
+        _bufferNames[buffer] = description.Name;
 
         return Result.Success(buffer);
     }
@@ -152,7 +155,11 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     public void Destroy(GpuTexture texture) => _textures.Remove(texture);
 
     /// <inheritdoc/>
-    public void Destroy(GpuBuffer buffer) => _buffers.Remove(buffer);
+    public void Destroy(GpuBuffer buffer)
+    {
+        _buffers.Remove(buffer);
+        _bufferNames.Remove(buffer);
+    }
 
     /// <inheritdoc/>
     public void Copy(GpuBuffer from, GpuBuffer to, long bytes) =>
@@ -244,6 +251,11 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     /// </summary>
     public T[] GetRows<T>(uint id)
         where T : unmanaged => MemoryMarshal.Cast<byte, T>(_buffers[new GpuBuffer(id)]).ToArray();
+
+    /// <summary>
+    /// The buffer with the name, for what no constant of a pass gives.
+    /// </summary>
+    public GpuBuffer GetBuffer(string name) => _bufferNames.Single(buffer => buffer.Value == name).Key;
 
     /// <summary>
     /// The constants of a presented pass: the row of the buffer that its first constant names.
