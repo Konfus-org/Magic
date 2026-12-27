@@ -330,6 +330,30 @@ public sealed class WorldTests
     }
 
     [Fact]
+    public void AnOpenOverAWorldHidesItBeforeTheLoadingScreenAndTheLoadingScreenBeforeTheDomain()
+    {
+        List<string> steps = [];
+        using TestRun run = CreateSceneRun(gem => gem.Provides(_ => new Cover(steps)));
+        Open(run);
+        steps.Clear();
+
+        Open(run);
+
+        Assert.Equal(["Hide", "Show", "Hide", "Show"], steps);
+    }
+
+    [Fact]
+    public void AnOpenInAnEmptyWorldHidesTheLoadingScreenAtOnce()
+    {
+        List<string> steps = [];
+        using TestRun run = CreateSceneRun(gem => gem.Provides(_ => new Cover(steps)));
+
+        Open(run);
+
+        Assert.Equal(["Hide at once", "Show"], steps);
+    }
+
+    [Fact]
     public void ALoadNamesTheDomainThatItLoads()
     {
         Screen screen = new();
@@ -965,6 +989,24 @@ public sealed class WorldTests
         public Task OnDomainArrivedAsync(CancellationToken cancel)
         {
             Seen.Add(Look());
+
+            return Task.CompletedTask;
+        }
+    }
+
+    // Keeps each time that the world is hidden and shown, as a gem that fades it does.
+    private sealed class Cover(List<string> steps) : IHookIntoDomainLoading
+    {
+        public Task OnWorldHidingAsync(bool isAtOnce, CancellationToken cancel)
+        {
+            steps.Add(isAtOnce ? "Hide at once" : "Hide");
+
+            return Task.CompletedTask;
+        }
+
+        public Task OnWorldShowingAsync(CancellationToken cancel)
+        {
+            steps.Add("Show");
 
             return Task.CompletedTask;
         }
