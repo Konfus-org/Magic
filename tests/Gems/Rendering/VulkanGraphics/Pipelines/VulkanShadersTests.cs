@@ -62,8 +62,8 @@ public sealed class VulkanShadersTests
         using Bench bench = new();
         DrawShaders draw = CreateDraw();
         VulkanPipeline before = bench.BuildFirst(draw);
-        bench.Pipelines.Refused.TryAdd(bench.Edit(draw.Pixel), true);
 
+        bench.Edit(draw.Pixel, bench.Pipelines.Refuse);
         bench.Get(draw);
         bench.Run.UpdateUntil(() => bench.Run.Logged.Errors.Count == 1);
 
@@ -142,8 +142,7 @@ public sealed class VulkanShadersTests
         using Bench bench = new();
         DrawShaders draw = CreateDraw();
         VulkanPipeline before = bench.BuildFirst(draw);
-        CompiledShader edited = bench.Edit(draw.Pixel);
-        bench.Pipelines.Hold(edited);
+        bench.Edit(draw.Pixel, bench.Pipelines.Hold);
 
         VulkanPipeline? atTheAsk = bench.Get(draw);
         bench.Run.UpdateUntil(() => bench.Pipelines.Started.Count == 2);
@@ -193,8 +192,8 @@ public sealed class VulkanShadersTests
         using Bench bench = new();
         DrawShaders draw = CreateDraw();
         bench.BuildRefused(draw, draw.Pixel);
-        bench.Pipelines.Refused.TryAdd(bench.Edit(draw.Pixel), true);
 
+        bench.Edit(draw.Pixel, bench.Pipelines.Refuse);
         bench.Get(draw);
         bench.Run.UpdateUntil(() => bench.Run.Logged.Errors.Count == 2);
 
@@ -207,8 +206,8 @@ public sealed class VulkanShadersTests
         using Bench bench = new();
         DrawShaders draw = CreateDraw();
         bench.BuildRefused(draw, draw.Pixel);
-        bench.Pipelines.Hold(bench.Edit(draw.Pixel));
 
+        bench.Edit(draw.Pixel, bench.Pipelines.Hold);
         bench.Get(draw);
 
         Assert.Equal(GpuState.Loading, bench.Shaders.GetState(draw.Pixel));
@@ -261,8 +260,7 @@ public sealed class VulkanShadersTests
         using Bench bench = new();
         DrawShaders draw = CreateDraw();
         VulkanPipeline before = bench.BuildFirst(draw);
-        CompiledShader first = bench.Edit(draw.Pixel);
-        bench.Pipelines.Hold(first);
+        bench.Edit(draw.Pixel, bench.Pipelines.Hold);
         bench.Get(draw);
         CompiledShader last = bench.Edit(draw.Pixel);
         bench.Run.UpdateUntil(() => bench.Get(draw) != before);
@@ -283,7 +281,7 @@ public sealed class VulkanShadersTests
         DrawShaders draw = CreateDraw();
         CompiledShader vertex = bench.Compile(draw.Vertex);
         CompiledShader pixel = bench.Compile(draw.Pixel);
-        bench.Pipelines.Refused.TryAdd(repaired == ShaderStage.Vertex ? vertex : pixel, true);
+        bench.Pipelines.Refuse(repaired == ShaderStage.Vertex ? vertex : pixel);
         bench.Pipelines.Hold(pixel);
         bench.Get(draw);
         bench.Edit(repaired == ShaderStage.Vertex ? draw.Vertex : draw.Pixel);
@@ -292,6 +290,94 @@ public sealed class VulkanShadersTests
         bench.Run.UpdateUntil(() => bench.Shaders.GetState(draw.Pixel) != GpuState.Loading);
 
         Assert.Equal(GpuState.Ready, bench.Shaders.GetState(draw.Pixel));
+    }
+
+    [Fact]
+    public void AShaderIsReloadingUntilItsPipelineIsBuiltAgain()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        bench.BuildFirst(draw);
+
+        bench.Edit(draw.Pixel, bench.Pipelines.Hold);
+
+        Assert.Equal(GpuState.Reloading, bench.Shaders.GetState(draw.Pixel));
+    }
+
+    [Fact]
+    public void AShaderIsReadyOnceItsNewPipelineDraws()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        bench.BuildFirst(draw);
+
+        CompiledShader edited = bench.Edit(draw.Pixel);
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(draw.Pixel) == GpuState.Ready);
+
+        Assert.Same(edited, bench.Pipelines.GetShader(bench.Get(draw)));
+    }
+
+    [Fact]
+    public void AShaderIsReloadingWhileThePipelineOfItsChangedVertexShaderIsBuiltAgain()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        CompiledShader pixel = bench.Compile(draw.Pixel);
+        bench.BuildFirst(draw);
+        bench.Pipelines.Hold(pixel);
+
+        bench.Edit(draw.Vertex);
+
+        Assert.Equal(GpuState.Reloading, bench.Shaders.GetState(draw.Pixel));
+    }
+
+    [Fact]
+    public void AShaderWhosePipelineDoesNotBuildAgainIsReadyWithTheOldOne()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        VulkanPipeline before = bench.BuildFirst(draw);
+
+        bench.Edit(draw.Pixel, bench.Pipelines.Refuse);
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(draw.Pixel) == GpuState.Ready);
+
+        Assert.Same(before, bench.Get(draw));
+        Assert.Single(bench.Run.Logged.Errors);
+    }
+
+    [Fact]
+    public void AShaderWhosePipelineGoesWhileItIsBuiltAgainIsReady()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        bench.BuildFirst(draw);
+        bench.Edit(draw.Pixel, bench.Pipelines.Hold);
+        bench.Run.Time.Advance(TimeSpan.FromMinutes(1));
+
+        bench.Shaders.DestroyUnused();
+
+        Assert.Equal(GpuState.Ready, bench.Shaders.GetState(draw.Pixel));
+    }
+
+    [Fact]
+    public void APipelineIsBuiltAgainOneTimeWhenBothItsShadersChange()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        draw = draw with { Pixel = draw.Pixel with { Module = draw.Vertex.Module } };
+        bench.BuildFirst(draw);
+        TaskCompletionSource<Result<CompiledShader>> pixel = new();
+        bench.Give(draw.Vertex);
+        bench.Compiler.Compiles[draw.Pixel.Name] = pixel.Task;
+        bench.Shaders.Reload(VertexModule);
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(draw.Vertex) == GpuState.Ready);
+        CompiledShader edited = CreateCompiled(draw.Pixel);
+
+        pixel.SetResult(Result.Success(edited));
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(draw.Pixel) == GpuState.Ready);
+
+        Assert.Same(edited, bench.Pipelines.GetShader(bench.Get(draw)));
+        Assert.Equal(2, bench.Pipelines.Started.Count);
     }
 
     private static ShaderEntry CreateEntry(string name, ulong module, ShaderStage stage) =>
@@ -394,9 +480,12 @@ public sealed class VulkanShadersTests
         /// <summary>
         /// Changes the file of a vertex or pixel shader that compiled, and waits until the new compile is in use.
         /// </summary>
-        public CompiledShader Edit(ShaderEntry entry)
+        /// <param name="entry">The shader.</param>
+        /// <param name="prepare">Gets the new compile before a pipeline is built from it.</param>
+        public CompiledShader Edit(ShaderEntry entry, Action<CompiledShader>? prepare = null)
         {
             CompiledShader edited = Give(entry);
+            prepare?.Invoke(edited);
             Shaders.Reload(entry.Module.Id);
             Run.UpdateUntil(() => Shaders.Get(entry)?.Compiled == edited);
 
@@ -434,7 +523,7 @@ public sealed class VulkanShadersTests
         {
             CompiledShader vertex = Compile(draw.Vertex);
             CompiledShader pixel = Compile(draw.Pixel);
-            Pipelines.Refused.TryAdd(refused == draw.Vertex ? vertex : pixel, true);
+            Pipelines.Refuse(refused == draw.Vertex ? vertex : pixel);
             TryBuild(draw);
         }
     }
@@ -475,6 +564,11 @@ public sealed class VulkanShadersTests
         /// </summary>
         public CompiledShader? GetShader(VulkanPipeline? pipeline) =>
             pipeline is null ? null : _built.GetValueOrDefault(pipeline);
+
+        /// <summary>
+        /// Makes each build with the shader <paramref name="refused"/> fail.
+        /// </summary>
+        public void Refuse(CompiledShader refused) => Refused.TryAdd(refused, true);
 
         /// <summary>
         /// Makes each build with the pixel shader <paramref name="pixel"/> run until <see cref="ReleaseAll"/>.

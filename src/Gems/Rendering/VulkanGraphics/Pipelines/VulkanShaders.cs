@@ -91,7 +91,8 @@ internal sealed class VulkanShaders : Disposable
     /// leaves its passes out for the frames that it takes.
     /// </summary>
     /// <remarks>
-    /// It is reloading while it compiles again, and what compiled before stays in use.
+    /// It is reloading while it compiles again, and then while a pipeline that drew with it is built again. What was
+    /// built before stays in use until then, so a gem that keeps a picture draws it only from a shader that is ready.
     /// </remarks>
     public GpuState GetState(in ShaderEntry entry)
     {
@@ -99,7 +100,13 @@ internal sealed class VulkanShaders : Disposable
         if (shader.State.IsUsable && !shader.IsUsable)
             return GpuState.Failed;
 
-        return shader.State == GpuState.Ready && shader.BuildingPipelineCount > 0 ? GpuState.Loading : shader.State;
+        if (shader.State != GpuState.Ready)
+            return shader.State;
+
+        if (shader.BuildingPipelineCount > 0)
+            return GpuState.Loading;
+
+        return shader.RebuildingPipelineCount > 0 ? GpuState.Reloading : GpuState.Ready;
     }
 
     /// <summary>
@@ -113,7 +120,8 @@ internal sealed class VulkanShaders : Disposable
     /// </summary>
     /// <remarks>
     /// It gives none until the build ends, and after a failed build. A failed build also fails the pixel shader, until
-    /// one of the two shaders compiles again.
+    /// one of the two shaders compiles again. When one of the two compiles again, the pipeline is built again with no
+    /// ask, and the old one draws meanwhile.
     /// </remarks>
     public VulkanPipeline? Get(in DrawShaders shaders, in GpuRenderTargets targets)
     {
@@ -133,20 +141,13 @@ internal sealed class VulkanShaders : Disposable
             out bool wasAsked
         );
         kept.Timestamp = _frameTimestamp;
-        if (wasAsked && !kept.IsStale)
+        if (wasAsked)
             return kept.Pipeline;
 
-        // A shader of the pipeline compiled again: the pipeline is built again, and the old one draws meanwhile. With
-        // no old one, this is a first build again, so the shader is loading and a failure fails it.
-        kept.IsStale = false;
-        bool isRebuild = kept.Pipeline is not null;
-        if (!isRebuild)
-            GetOrStart(shaders.Pixel).BuildingPipelineCount++;
+        kept.ColorFormats = GetFormats(targets);
+        StartBuild((shaders, colors, depth), ref kept, vertex, pixel);
 
-        BuildDrawAsync((shaders, colors, depth), vertex, pixel, GetFormats(targets), depth, isRebuild)
-            .FireAndForget(_log);
-
-        return kept.Pipeline;
+        return null;
     }
 
     /// <summary>
@@ -183,12 +184,15 @@ internal sealed class VulkanShaders : Disposable
         int destroyed = 0;
         _frameTimestamp = _time.GetTimestamp();
         long unusedTicks = (long)(UnusedSec * _time.TimestampFrequency);
-        foreach (((DrawShaders, ulong, GpuFormat) key, Asked entry) in _drawPipelines)
+        foreach (((DrawShaders Shaders, ulong, GpuFormat) key, Asked entry) in _drawPipelines)
         {
             if (_frameTimestamp - entry.Timestamp < unusedTicks)
                 continue;
 
             _drawPipelines.Remove(key);
+            if (entry.IsRebuilding)
+                GetOrStart(key.Shaders.Pixel).RebuildingPipelineCount--;
+
             if (entry.Pipeline is not { } removed)
                 continue;
 
@@ -198,6 +202,45 @@ internal sealed class VulkanShaders : Disposable
 
         if (destroyed > 0)
             _log.Info($"Destroyed {destroyed} pipelines unused for {UnusedSec} s; {_pipelines.Count} live.");
+    }
+
+    // Starts the build of a draw pipeline from the two shaders. With no pipeline before it, this is a first build, so
+    // the pixel shader is loading and a failure fails it.
+    private void StartBuild(
+        (DrawShaders Shaders, ulong Colors, GpuFormat Depth) key,
+        ref Asked kept,
+        CompiledShader vertex,
+        CompiledShader pixel
+    )
+    {
+        kept.IsStale = false;
+        bool isRebuild = kept.Pipeline is not null;
+        if (!isRebuild)
+            GetOrStart(key.Shaders.Pixel).BuildingPipelineCount++;
+
+        BuildDrawAsync(key, vertex, pixel, kept.ColorFormats, key.Depth, isRebuild).FireAndForget(_log);
+    }
+
+    // Starts the build of each draw pipeline that is stale, once neither of its shaders compiles: the two often
+    // change together, and a pipeline from the new code of one and the old code of the other can be wrong.
+    private void BuildStale()
+    {
+        foreach ((DrawShaders Shaders, ulong Colors, GpuFormat Depth) key in _drawPipelines.Keys)
+        {
+            ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key);
+            if (!kept.IsStale)
+                continue;
+
+            VulkanShader vertex = GetOrStart(key.Shaders.Vertex);
+            VulkanShader pixel = GetOrStart(key.Shaders.Pixel);
+            if (
+                vertex is { State: GpuState.Ready, Compiled: { } vertexCode }
+                && pixel is { State: GpuState.Ready, Compiled: { } pixelCode }
+            )
+            {
+                StartBuild(key, ref kept, vertexCode, pixelCode);
+            }
+        }
     }
 
     // Builds a draw pipeline on a worker, and keeps it on the render thread. A rebuild leaves the pipeline before it in
@@ -246,13 +289,20 @@ internal sealed class VulkanShaders : Disposable
             pixelShader.BuildingPipelineCount--;
 
         // A build from a shader that compiled again since is dropped: the newer build can have ended before it. The
-        // compile made the pipeline stale, so the next ask builds it.
+        // compile made the pipeline stale, so it is built again.
         if (GetOrStart(key.Shaders.Vertex).Compiled != vertex || pixelShader.Compiled != pixel)
         {
             if (created.Ok)
                 _destroy(created.Value);
 
             return;
+        }
+
+        ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key);
+        if (!Unsafe.IsNullRef(ref kept) && kept.IsRebuilding)
+        {
+            kept.IsRebuilding = false;
+            pixelShader.RebuildingPipelineCount--;
         }
 
         if (!created.Ok && isRebuild)
@@ -273,7 +323,6 @@ internal sealed class VulkanShaders : Disposable
             return;
         }
 
-        ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key);
         if (Unsafe.IsNullRef(ref kept))
         {
             // No pass asked for it in the time that it took.
@@ -355,6 +404,7 @@ internal sealed class VulkanShaders : Disposable
                     : $"The passes that run {entry.Name} are left out: {built.Error}"
             );
             shader.State = isAgain ? GpuState.Ready : GpuState.Failed;
+            BuildStale();
 
             return;
         }
@@ -369,9 +419,19 @@ internal sealed class VulkanShaders : Disposable
         // A draw pipeline built from the shader before is built again, and draws until the new one is there.
         foreach ((DrawShaders Shaders, ulong Colors, GpuFormat Depth) key in _drawPipelines.Keys)
         {
-            if (key.Shaders.Vertex == entry || key.Shaders.Pixel == entry)
-                CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key).IsStale = true;
+            if (key.Shaders.Vertex != entry && key.Shaders.Pixel != entry)
+                continue;
+
+            ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key);
+            kept.IsStale = true;
+            if (kept.Pipeline is null || kept.IsRebuilding)
+                continue;
+
+            kept.IsRebuilding = true;
+            GetOrStart(key.Shaders.Pixel).RebuildingPipelineCount++;
         }
+
+        BuildStale();
     }
 
     // Keeps the compiled shader, and builds the pipeline of a compute shader.
@@ -402,7 +462,14 @@ internal sealed class VulkanShaders : Disposable
         return Result.Success();
     }
 
-    // A draw pipeline, the time of the last ask for it as a timestamp, and whether a shader of it
-    // compiled again since it was built.
-    private record struct Asked(VulkanPipeline? Pipeline, long Timestamp, bool IsStale);
+    // A draw pipeline, the time of the last ask for it as a timestamp, the formats of its color targets, whether a
+    // shader of it compiled again since its last build started, and whether it draws with older code than that of its
+    // shaders, until it is built again.
+    private record struct Asked(
+        VulkanPipeline? Pipeline,
+        long Timestamp,
+        GpuFormat[] ColorFormats,
+        bool IsStale,
+        bool IsRebuilding
+    );
 }
