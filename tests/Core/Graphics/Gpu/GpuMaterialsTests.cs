@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json.Serialization.Metadata;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Graphics;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
@@ -33,6 +34,8 @@ public sealed class GpuMaterialsTests
 
     // The module of the shader of the paint. The fake compiler knows each module, so it needs no file.
     private const ulong ShaderId = 9;
+
+    private static readonly TestAsset _paint = new("Paint.paint", PaintId, nameof(Material));
 
     [Fact]
     public void TheFirstAskGivesNoMaterialWhileItLoads()
@@ -187,31 +190,29 @@ public sealed class GpuMaterialsTests
     [Fact]
     public void AnInstanceWithAnOverrideHasItsOwnParams()
     {
-        using TestRun run = CreateRun();
-        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        using StepRun run = CreateStepRun();
         MaterialInstance paint = CreateInstance(PaintId);
         MaterialInstance red = paint with { Overrides = new() { ["Tint"] = new Color(1, 0, 0) } };
-        Settle(run, materials, paint);
-        Settle(run, materials, red);
+        SettleParams(run, paint);
+        SettleParams(run, red);
 
-        materials.TryGetParams(paint, out _, out ReadOnlySpan<byte> paintRow);
-        materials.TryGetParams(red, out _, out ReadOnlySpan<byte> redRow);
+        run.Materials.TryGetParams(red, out _, out ReadOnlySpan<byte> redRow);
 
-        Assert.Equal([0.25f, 0.5f, 0.75f, 1], MemoryMarshal.Cast<byte, float>(paintRow).ToArray());
+        run.Materials.TryGetParams(paint, out _, out ReadOnlySpan<byte> paintRow);
         Assert.Equal([1, 0, 0, 1], MemoryMarshal.Cast<byte, float>(redRow).ToArray());
+        Assert.Equal([0.25f, 0.5f, 0.75f, 1], MemoryMarshal.Cast<byte, float>(paintRow).ToArray());
     }
 
     [Fact]
-    public void ATextureInAFieldOfNumbersShowsAFailure()
+    public void ATextureInAFieldOfNumbersIsLoggedAndLeftOut()
     {
-        using TestRun run = CreateRun();
-        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        using StepRun run = CreateStepRun();
         MaterialParam texture = new() { Texture = new AssetHandle<Texture>(5) };
         MaterialInstance instance = CreateInstance(PaintId) with { Overrides = new() { ["Tint"] = texture } };
 
-        GpuMaterial paint = Settle(run, materials, instance);
+        SettleParams(run, instance);
 
-        Assert.NotEqual(0u, paint.Failure);
+        Assert.Contains(run.Lines, static line => line.Contains("the param does not fit", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -235,19 +236,29 @@ public sealed class GpuMaterialsTests
     }
 
     // A run whose project holds the file of the paint: a material that sets the tint of its shader.
-    private static TestRun CreateRun() =>
-        new(
-            [new TestAsset("Paint.paint", PaintId, nameof(Material))],
-            gem =>
-                gem.Provides(_ => new FixedImporter<Material>(
-                    ".paint",
-                    new Material
-                    {
-                        Shader = new AssetHandle<Shader>(ShaderId),
-                        Params = { ["Tint"] = new Color(0.25f, 0.5f, 0.75f) },
-                    }
-                ))
-        );
+    private static TestRun CreateRun() => new([_paint], ProvidePaint);
+
+    private static StepRun CreateStepRun() => new([_paint], ProvidePaint);
+
+    private static void ProvidePaint(GemDescription gem) =>
+        gem.Provides(static _ => new FixedImporter<Material>(
+            ".paint",
+            new Material
+            {
+                Shader = new AssetHandle<Shader>(ShaderId),
+                Params = { ["Tint"] = new Color(0.25f, 0.5f, 0.75f) },
+            }
+        ));
+
+    // Runs frames until the params of the instance are there.
+    private static void SettleParams(StepRun run, MaterialInstance instance) =>
+        run.UpdateUntil(() =>
+        {
+            run.UpdateMaterials(run.BeginFrame());
+            run.Present();
+
+            return run.Materials.TryGetParams(instance, out _, out _);
+        });
 
     // The materials of the assets of the run, over the GPU in memory and a compiler that reflects one struct.
     private static GpuMaterials Create(TestRun run, FakeGraphicsApi api)
