@@ -24,6 +24,8 @@ public sealed class FakeGraphicsApi : IGraphicsApi
 
     private readonly Dictionary<(uint Texture, int Level), byte[]> _levels = [];
 
+    private readonly Dictionary<ResourceHandle<GpuTexture>, GpuTexture> _transients = [];
+
     private readonly Dictionary<GpuBuffer, byte[]> _buffers = [];
 
     private readonly Dictionary<GpuSampler, SamplerDescription> _samplers = [];
@@ -65,9 +67,14 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     public bool IsUploadFull { get; set; }
 
     /// <summary>
-    /// What each readback gives, or null for bytes of zero.
+    /// What each readback gives, or null for <see cref="ReadBackBytes"/>.
     /// </summary>
     public Task<Result<ReadOnlyMemory<byte>>>? ReadBack { get; set; }
+
+    /// <summary>
+    /// The first bytes that a readback gives. The others are 0.
+    /// </summary>
+    public ReadOnlyMemory<byte> ReadBackBytes { get; set; }
 
     /// <summary>
     /// The textures that were created and not destroyed.
@@ -152,7 +159,22 @@ public sealed class FakeGraphicsApi : IGraphicsApi
         _buffers[from].AsSpan(0, (int)bytes).CopyTo(_buffers[to]);
 
     /// <inheritdoc/>
-    public Result<GpuTexture> TryGetTransientTexture(in TextureDescription description) => CreateTexture(description);
+    public Result<GpuTexture> TryGetTransientTexture(in TextureDescription description)
+    {
+        if (
+            _transients.TryGetValue(description.Handle, out GpuTexture made)
+            && _textures.GetValueOrDefault(made) == description
+        )
+        {
+            return Result.Success(made);
+        }
+
+        Result<GpuTexture> created = CreateTexture(description);
+        if (created.Ok)
+            _transients[description.Handle] = created.Value;
+
+        return created;
+    }
 
     /// <inheritdoc/>
     public GpuState GetState(in ShaderEntry entry) => ShaderStates.GetValueOrDefault(entry.Name, ShaderState);
@@ -181,7 +203,16 @@ public sealed class FakeGraphicsApi : IGraphicsApi
         long offset,
         int bytes,
         CancellationToken cancel
-    ) => ReadBack ?? Task.FromResult(Result.Success<ReadOnlyMemory<byte>>(new byte[bytes]));
+    )
+    {
+        if (ReadBack is { } readBack)
+            return readBack;
+
+        byte[] read = new byte[bytes];
+        ReadBackBytes.Span[..Math.Min(ReadBackBytes.Length, bytes)].CopyTo(read);
+
+        return Task.FromResult(Result.Success<ReadOnlyMemory<byte>>(read));
+    }
 
     /// <inheritdoc/>
     public void Present(in GpuCommands commands, Span<bool> isLeftOut)
@@ -213,6 +244,12 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     /// </summary>
     public T[] GetRows<T>(uint id)
         where T : unmanaged => MemoryMarshal.Cast<byte, T>(_buffers[new GpuBuffer(id)]).ToArray();
+
+    /// <summary>
+    /// The constants of a presented pass: the row of the buffer that its first constant names.
+    /// </summary>
+    public T GetConstants<T>(in GpuPass pass)
+        where T : unmanaged => GetRows<T>(pass.Constants.X)[0];
 
     /// <summary>
     /// The bytes that the frames presented so far uploaded into a level of the texture.

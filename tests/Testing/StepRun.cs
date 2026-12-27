@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Drawing;
+using System.Numerics;
 using Magic.Debugging;
 using Magic.Gem;
 using Magic.Graphics;
@@ -7,6 +9,8 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
+using Magic.Graphics.Views;
+using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Utils;
 using Magic.Worlds;
@@ -81,6 +85,20 @@ public sealed class StepRun : Disposable
     public IReadOnlyList<string> Lines => _lines.Messages;
 
     /// <summary>
+    /// Makes a batch of one draw that casts shadows, of the material <paramref name="material"/>.
+    /// </summary>
+    public static DrawBatch CreateBatch(BatchPhase phase, string material = "Paint") =>
+        new(
+            new ShaderTypeArgument(new AssetHandle<Shader>(1), material),
+            phase,
+            AlphaMode.Opaque,
+            IsDoubleSided: false,
+            CastsShadows: true,
+            FirstDraw: 0,
+            MaxDraws: 1
+        );
+
+    /// <summary>
     /// The part or the service of the type <typeparamref name="T"/>.
     /// </summary>
     public T Get<T>()
@@ -123,4 +141,100 @@ public sealed class StepRun : Disposable
     /// Runs what is posted to the engine threads until <paramref name="done"/> holds.
     /// </summary>
     public void UpdateUntil(Func<bool> done) => _run.UpdateUntil(done);
+
+    /// <summary>
+    /// Makes a buffer for an input of a step.
+    /// </summary>
+    public GpuBuffer CreateBuffer(string name) =>
+        Api.CreateBuffer(new BufferDescription(new ResourceHandle<GpuBuffer>(name), 256)).Value;
+
+    /// <summary>
+    /// Makes a texture for an input of a step.
+    /// </summary>
+    public GpuTexture CreateTexture(string name, Size size) =>
+        Api.CreateTexture(
+            new TextureDescription(
+                new ResourceHandle<GpuTexture>(name),
+                size.Width,
+                size.Height,
+                GpuFormat.R16G16B16A16Sfloat
+            )
+        ).Value;
+
+    /// <summary>
+    /// Makes a view of a camera at <paramref name="position"/> that looks along +Z, with 90 degrees from its bottom to
+    /// its top.
+    /// </summary>
+    public RenderView CreateView(Size size, Vector3 position = default, int index = 0)
+    {
+        const float Near = 0.1f;
+        const float FieldOfView = MathF.PI / 2;
+        Matrix4x4 viewFromWorld = Matrix4x4.CreateTranslation(-position);
+        Matrix4x4 clipFromView = ViewMatrices.CreatePerspectiveInfiniteReverse(
+            FieldOfView,
+            (float)size.Width / size.Height,
+            Near
+        );
+
+        return new RenderView
+        {
+            Index = index,
+            Size = size,
+            OutputSize = size,
+            Row = CreateBuffer("View"),
+            Depth = CreateTexture("Depth", size),
+            Matrices = new ViewMatrices(
+                viewFromWorld,
+                Matrix4x4.CreateTranslation(position),
+                clipFromView,
+                viewFromWorld * clipFromView,
+                position,
+                Near,
+                FieldOfView,
+                Vector2.Zero
+            ),
+            Exposure = 0.5f,
+            FrameIndex = _frameIndex,
+            RenderTexture = GpuTexture.None,
+            Section = new Rectangle(Point.Empty, size),
+        };
+    }
+
+    /// <summary>
+    /// Makes the world on the GPU with an instance and a draw for each of <paramref name="batches"/>, and with no
+    /// light.
+    /// </summary>
+    public GpuWorld CreateWorld(params ReadOnlySpan<DrawBatch> batches) =>
+        new()
+        {
+            Constants = CreateBuffer("World constants"),
+            Frame = new WorldFrame(),
+            Vertices = CreateBuffer("Vertices"),
+            Indices = CreateBuffer("Indices"),
+            Meshes = CreateBuffer("Meshes"),
+            Instances = CreateBuffer("Instances"),
+            InstanceCount = batches.Length,
+            MeshList = ReadOnlyMemory<WorldMesh>.Empty,
+            Materials = CreateBuffer("Materials"),
+            Failures = CreateBuffer("Failures"),
+            BatchRows = CreateBuffer("Batches"),
+            Draws = CreateBuffer("Draws"),
+            Batches = batches.ToArray(),
+            DrawCount = batches.Length,
+            Sun = null,
+            Illuminance = 0,
+            FrameIndex = _frameIndex,
+        };
+
+    /// <summary>
+    /// The world of the run as the render thread gets it, with each entity that the test made. The run needs the
+    /// ArchEcs gem.
+    /// </summary>
+    public WorldFrame CreateWorldFrame()
+    {
+        WorldFrame frame = new();
+        frame.Fill(Get<World>(), 0);
+
+        return frame;
+    }
 }
