@@ -28,30 +28,17 @@ public sealed class IParallelSystemTests
     }
 
     [Fact]
-    public void AParallelSystemOfTwoComponentsLeavesAnEntityWithOneOfThem()
+    public void AParallelSystemOfTwoComponentsGetsOnlyTheEntitiesWithBoth()
     {
         using TestRun run = new(ArchEcs.Registration.Register);
         World world = run.Get<World>();
         Entity plain = world.Create([new Transform()]);
-        world.Create([new Transform(), new Tags()]);
-        Magic.Scripting.ISystem system = new LiftTagged();
-
-        system.Run(run.CreateNextFrame(), world);
-
-        Assert.Equal(0, world.Get<Transform>(plain).Position.Y);
-    }
-
-    [Fact]
-    public void AParallelSystemOfTwoComponentsGetsAnEntityWithBoth()
-    {
-        using TestRun run = new(ArchEcs.Registration.Register);
-        World world = run.Get<World>();
         Entity tagged = world.Create([new Transform(), new Tags()]);
         Magic.Scripting.ISystem system = new LiftTagged();
 
         system.Run(run.CreateNextFrame(), world);
 
-        Assert.Equal(1, world.Get<Transform>(tagged).Position.Y);
+        Assert.Equal((0, 1), (world.Get<Transform>(plain).Position.Y, world.Get<Transform>(tagged).Position.Y));
     }
 
     // Moves each transform one metre up.
