@@ -847,7 +847,7 @@ public sealed class RenderGraph
             Result<GpuTexture> texture = gpu.TryGetTransientTexture(description, _view);
             if (!texture.Ok)
             {
-                State.Fail(RenderFailureKind.Resource, "Images are not made", texture.Error);
+                State.Fail(RenderFailureKind.Resource, "Images were not made", texture.Error);
 
                 return ImageRef.None;
             }
@@ -859,7 +859,7 @@ public sealed class RenderGraph
         {
             State.Fail(
                 RenderFailureKind.Pass,
-                "An image is not written",
+                "An image was not written",
                 $"{key.Handle.Name} has {MaxWrites} writes already."
             );
 
@@ -902,7 +902,7 @@ public sealed class RenderGraph
                 : Result.Failure(NoProvider);
             if (!table.Ok)
             {
-                State.Fail(RenderFailureKind.Resource, "Images are not made", table.Error);
+                State.Fail(RenderFailureKind.Resource, "Images were not made", table.Error);
 
                 return false;
             }
@@ -914,7 +914,7 @@ public sealed class RenderGraph
         {
             State.Fail(
                 RenderFailureKind.Resource,
-                "Images are not made",
+                "Images were not made",
                 $"the frame uses more than {TableRows} images, which the image table holds."
             );
 

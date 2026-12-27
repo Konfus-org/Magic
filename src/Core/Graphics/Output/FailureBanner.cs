@@ -12,8 +12,8 @@ using Magic.Utils;
 namespace Magic.Graphics.Output;
 
 /// <summary>
-/// Draws the frame's render failures over the top of the window, one line each, as "Shader failed: Surfaces are not
-/// shaded".
+/// Draws the frame's render failures over the top of the window, one line each, as "Shader failed: Surfaces were
+/// not shaded".
 /// </summary>
 /// <remarks>
 /// The banner draws in the overlay stage, after the picture is on the window. It draws nothing while nothing failed,

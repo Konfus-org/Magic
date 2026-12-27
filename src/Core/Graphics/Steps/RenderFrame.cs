@@ -89,7 +89,7 @@ public readonly record struct RenderFrame
     /// Tells that <paramref name="what"/> failed in this frame, so that it shows in the picture.
     /// </summary>
     /// <remarks>
-    /// <paramref name="what"/> is a short constant text, such as "Shadows are not traced". The first failed frame after
+    /// <paramref name="what"/> is a short constant text, such as "Shadows were not traced". The first failed frame after
     /// a good one logs it one time, with <paramref name="reason"/>, the full error. Tell it in each frame that fails,
     /// and try again in the next.
     /// </remarks>

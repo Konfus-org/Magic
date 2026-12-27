@@ -114,11 +114,11 @@ internal sealed class Renderer
     private static readonly float[] _noTexelSizes = new float[CascadeCount];
 
     // The resources of each cascade, made once each, so that a frame formats no text.
-    private static readonly ResourceHandle<GpuTexture>[] _maps = CreateIds<GpuTexture>("Cascade shadow map");
+    private static readonly ResourceHandle<GpuTexture>[] _maps = CreateHandles<GpuTexture>("Cascade shadow map");
 
-    private static readonly ResourceHandle<GpuBuffer>[] _viewRows = CreateIds<GpuBuffer>("Cascade view");
+    private static readonly ResourceHandle<GpuBuffer>[] _viewRows = CreateHandles<GpuBuffer>("Cascade view");
 
-    private static readonly ResourceHandle<GpuBuffer>[] _drawConstants = CreateIds<GpuBuffer>("Cascade draw constants");
+    private static readonly ResourceHandle<GpuBuffer>[] _drawConstants = CreateHandles<GpuBuffer>("Cascade draw constants");
 
     private readonly CascadedShadowsSettings _settings;
 
@@ -303,16 +303,16 @@ internal sealed class Renderer
     }
 
     // The resource of each cascade, named as prefix and the index of the cascade.
-    private static ResourceHandle<T>[] CreateIds<T>(string prefix)
+    private static ResourceHandle<T>[] CreateHandles<T>(string prefix)
         where T : struct
     {
-        ResourceHandle<T>[] ids = new ResourceHandle<T>[CascadeCount];
-        for (int i = 0; i < ids.Length; i++)
+        ResourceHandle<T>[] handles = new ResourceHandle<T>[CascadeCount];
+        for (int i = 0; i < handles.Length; i++)
         {
-            ids[i] = new ResourceHandle<T>($"{prefix} {i}");
+            handles[i] = new ResourceHandle<T>($"{prefix} {i}");
         }
 
-        return ids;
+        return handles;
     }
 
     // The buffer of the view row of the indexth cascade of the step's view. The passes that fit a

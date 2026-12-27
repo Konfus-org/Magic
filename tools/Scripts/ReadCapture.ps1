@@ -42,7 +42,7 @@ tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask actions
 tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask pixel -X 800 -Y 450
 
 .EXAMPLE
-tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask pixel -X 530 -Y 300 -Texture Metallic
+tools/Scripts/ReadCapture.ps1 -Capture <file.rdc> -Ask pixel -X 530 -Y 300 -Texture Metalness
 #>
 [CmdletBinding()]
 param(

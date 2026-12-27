@@ -33,8 +33,8 @@
 #   area lamp by the ray's own length, from the surface to a point of the rectangle (lights.place_rect_light), so the
 #   fade is not one value for the whole rectangle.
 # - The shadow of a rect light. Magic casts it from the center of the rectangle, as a point light's, and softens it as a
-#   disc with the area of the rectangle does (LightRows.cs of DeferredRendering, ToRect). Cycles traces a shadow ray to
-#   each point of the rectangle, so its shadow is softer along the long side of the rectangle.
+#   disc with the area of the rectangle does (LightRows.cs of DeferredRendering, CreateRectRow). Cycles traces a shadow
+#   ray to each point of the rectangle, so its shadow is softer along the long side of the rectangle.
 # - The soft edge of a shadow. Magic draws its shadows with shadow maps, and softens the sun's by the angle of the sun
 #   (CascadedShadows/Cascades.slang). Cycles traces each shadow. This add-on gives the sun lamp the same angle across
 #   (lights.SHADOW_DISC_DEGREES), for the sun and for the moon.
