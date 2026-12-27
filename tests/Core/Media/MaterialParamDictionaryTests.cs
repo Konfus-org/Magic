@@ -50,4 +50,57 @@ public sealed class MaterialParamDictionaryTests
             changed.Select(param => param.Key)
         );
     }
+
+    [Fact]
+    public void RemoveTakesTheParamOut()
+    {
+        MaterialParamDictionary held = new() { ["color"] = 1, ["roughness"] = 2 };
+
+        held.Remove("color");
+
+        Assert.Equal(["roughness"], held.Keys);
+    }
+
+    [Fact]
+    public void ASecondAddOfANameThrows()
+    {
+        MaterialParamDictionary held = new() { ["color"] = 1 };
+
+        void Add() => held.Add("color", 2);
+
+        Assert.Throws<ArgumentException>(Add);
+    }
+
+    [Fact]
+    public void AChangeRaisesTheVersion()
+    {
+        MaterialParamDictionary held = new() { ["color"] = 1 };
+        long before = held.Version;
+
+        held["color"] = 2;
+
+        Assert.True(held.Version > before);
+    }
+
+    [Fact]
+    public void AParamThatIsSetToTheSameValueKeepsTheVersion()
+    {
+        MaterialParamDictionary held = new() { ["color"] = 1 };
+        long before = held.Version;
+
+        held["color"] = 1;
+
+        Assert.Equal(before, held.Version);
+    }
+
+    [Fact]
+    public void ARemoveOfANameThatIsNotSetKeepsTheVersion()
+    {
+        MaterialParamDictionary held = new() { ["color"] = 1 };
+        long before = held.Version;
+
+        held.Remove("roughness");
+
+        Assert.Equal(before, held.Version);
+    }
 }

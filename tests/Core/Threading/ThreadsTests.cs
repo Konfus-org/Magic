@@ -15,6 +15,35 @@ namespace Magic.Tests.Threading;
 public sealed class ThreadsTests
 {
     [Fact]
+    public void ThrowIfNotOnThrowsOnAnotherThread()
+    {
+        using TestRun run = new();
+        Threads threads = run.Get<Threads>();
+
+        Exception? thrown = run.Wait(Task.Run(() => Record.Exception(() => threads.ThrowIfNotOn(EngineThread.Render))));
+
+        Assert.Contains(nameof(EngineThread.Render), thrown?.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EnterFromAnotherThreadGoesOnOnTheEngineThread()
+    {
+        using TestRun run = new();
+        Threads threads = run.Get<Threads>();
+
+        bool isOnThread = run.Wait(
+            Task.Run(async () =>
+            {
+                await threads.Enter(EngineThread.Game);
+
+                return threads.IsCurrent(EngineThread.Game);
+            })
+        );
+
+        Assert.True(isOnThread);
+    }
+
+    [Fact]
     public void EnterOfTheCurrentThreadDoesNotWait()
     {
         Threads threads = new(new Log(new FakeTime()));

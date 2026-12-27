@@ -44,15 +44,17 @@ public sealed class ExportCommandTests
         Assert.Contains("Tests/Ramp.curve", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ExportWithTheDefaultsOptionWritesAValueThatHoldsItsDefault()
+    [Theory]
+    [InlineData("export Tests/Ramp.curve", "{}")]
+    [InlineData("export Tests/Ramp.curve --defaults", """{"keys":[]}""")]
+    public void ExportWritesAValueThatHoldsItsDefaultOnlyWithTheDefaultsOption(string line, string expected)
     {
         using CliRun cli = new();
-        cli.Run.WriteAsset<Material>("Carpet.mat", 7, """{"shader":{"id":9}}""");
+        cli.Run.WriteAsset<Curve>("Ramp.curve", 7, """{"keys":[]}""");
 
-        cli.Enter("export Tests/Carpet.mat --defaults");
+        cli.Enter(line);
 
-        JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Tests/Carpet.mat").Value);
-        Assert.Equal("opaque", (string?)file?["transparency"]);
+        JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Tests/Ramp.curve").Value);
+        Assert.Equal(expected, file?.ToJsonString());
     }
 }
