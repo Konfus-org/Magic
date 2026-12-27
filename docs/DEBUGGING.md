@@ -45,7 +45,7 @@ that the layer finds, with the message ID in brackets.
 
 - The layer is off by default in each build, because it costs frame time.
 - `Rendering.Validation.Enabled` turns on the layer. `Rendering.Validation.Sync` also turns on sync validation, which
-  finds hazards between GPU commands, such as a missing barrier. Each takes effect at the next start.
+  finds hazards between GPU commands, such as a missing barrier. Each applies after a restart.
 - The headless step of `Validate.ps1` turns on the layer, so each validation of a change runs with it.
 - The layer comes with the Vulkan SDK. Without it, the gem logs a warning and does not validate. `query gpu` tells
   if the run validates.

@@ -45,7 +45,7 @@ new build. The world stays where it was.
 
 An editor such as Wizard hosts Magic through the Bridge gem ([Bridge](docs/GEMS.md#bridge)).
 
-[Command Line](docs/CLI.md) gives the commands and the options of Magic, its output and its exit codes.
+[CLI](docs/CLI.md) gives the commands and the options of Magic, its output and its exit codes.
 
 ## Folders
 

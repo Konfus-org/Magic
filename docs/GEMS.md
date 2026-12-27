@@ -62,24 +62,30 @@ code builds against its types. The code needs a `Registration` class only to giv
 
 ## CLI commands
 
-Each run has the CLI ([Command Line](CLI.md)). A gem adds to it what only that gem knows. Make a `Command` in
+Each run has the [CLI](CLI.md). A gem adds to it what only that gem knows. Make a `Command` in
 `Register` with `gem.Command`, from the services or one of the gem's parts:
 
 ```csharp
-gem.Provides(static services => new Captures(services.Get<App>())).Command(static services =>
+gem.Provides(static services => new Captures(services.Get<App>()))
+    .Command(static services => services.Get<Captures>().CreateCommand());
+```
+
+The part that does the work makes the command:
+
+```csharp
+internal Command CreateCommand()
 {
-    Captures captures = services.Get<Captures>();
     Parameter<int> frames = new("--frames", "How many frames it captures", 1);
 
     return new Command(
         "render-doc",
         "Captures the next frames with RenderDoc",
-        arguments => captures.Capture(arguments.Get(frames))
+        arguments => Capture(arguments.Get(frames))
     )
     {
         Parameters = [frames],
     };
-});
+}
 ```
 
 - The work gives a `Result`: `Command.Done`, an answer as a `JsonObject`, or a failure that says why. The CLI prints
@@ -165,7 +171,8 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 
 ### CSharpScripting
 
-Makes the copies of the C# scripts of the entities. It needs ScriptStreamer, which runs them. To write a script:
+Makes the copies of the C# scripts of the entities. Provides `IAssetImporter<Script>`. It needs ScriptStreamer, which
+runs them. To write a script:
 
 1. Write a class that implements `IBehavior`, or `ISystem` for work over many entities. Give the file the name of the
    class.
@@ -227,14 +234,14 @@ Reads and writes `.prefab`, `.chunk` and `.global` files. Provides `IAssetImport
 `IAssetExporter<Prefab>`.
 
 - A file is `{ "entities": [ ... ] }`. Each entity has a name, tags, components and the entities under it. An entity
-  can name a prefab, whose parts then go under it.
+  can name a prefab. The parts of the prefab then go under it.
 - A component with no type in the code, or with values that do not fit, logs an error. The entity goes without it.
 - If a prefab that a file names does not load, the file fails.
 
 ### SaveFiles
 
-Writes the saves of the game as files, and reads them. Provides `ISaveSerializer`, and adds `save` and `load` to the
-console.
+Writes the saves of the game as files, and reads them. Provides `ISaveSerializer`, and adds the CLI commands
+`save` and `load`.
 
 - A save is the open domains and what the world changed in them: only the components that differ from what the
   files of the domains make.
@@ -243,8 +250,8 @@ console.
 
 ### ErrorReport
 
-Writes an error report: one zip that holds what a person needs to see a fault again. It adds `report` to the
-console.
+Writes an error report: one zip that holds what a person needs to see a fault again. It adds the CLI command
+`report`.
 
 ### AssimpModelImporter
 
@@ -263,8 +270,9 @@ Captures frames with RenderDoc, through the CLI command `render-doc`
 
 ### SdlPlatform
 
-Gives the window, the clipboard and the input, through [SDL3](https://github.com/libsdl-org/SDL). Provides `IWindow`,
-`IClipboard` and `IInput`. A gem that needs SDL references the SDL bindings project.
+Gives the window, the clipboard, the input and the events of the OS, through
+[SDL3](https://github.com/libsdl-org/SDL). Provides `IWindow`, `IClipboard`, `IInput` and `IPlatform`. A gem that needs
+SDL references the SDL bindings project.
 
 - Keys are physical keys, the same on each keyboard layout. Typed text follows the layout.
 - Use the members of the window and the clipboard only on the game thread. On other threads, a set throws.

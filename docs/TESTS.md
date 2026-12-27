@@ -1,6 +1,6 @@
 # Tests
 
-The unit tests check one class at a time, in Core and in the gems.
+The unit tests check one class at a time, in Core, in the host and in the gems.
 
 An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENTS.md)).
 
@@ -12,8 +12,8 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 ## Test projects
 
 - `tests/` has the same folders as `src/`. Each tested project has one xunit test project, in the folder that its
-  own folder has in `src/`: `tests/Core` for Core, and `tests/Gems/<Gem>` for a gem. The name of the test project is
-  the name of that folder and `.Tests`.
+  own folder has in `src/`: `tests/Core` for Core, `tests/Host` for the host, and `tests/Gems/<Gem>` for a gem. The
+  name of the test project is the name of that folder and `.Tests`.
 - A gem gets a test project only when it has types with behaviour.
 - `tests/Testing` holds what the test files share, and no tests: the fakes of the edges that a test must not
   use, such as the disk and the GPU, and Core's objects for the test of a gem, which only Core can make.

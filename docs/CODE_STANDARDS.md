@@ -123,9 +123,9 @@ things:
   JSON type is the declaration, so a type that the JSON context does not list does not compile. A part takes the
   settings in its constructor. Core changes a member on that same object. Game code takes the settings class of the
   gem from the services, and sets its properties. The CLI and tools use the key, as `Rendering.DetailTolerance`.
-- The category of a setting is its subject, not its gem: `Rendering`, `Window`, `Input`, `World` or `Debug`. A
-  group of settings about one feature has a category under its subject, as `Rendering.Shadows`, and a property does
-  not repeat the words of its category.
+- The category of a setting is its subject, not its gem: `Rendering`, `Window`, `Input`, `World`, `Scripts` or `Debug`.
+  A group of settings about one feature has a category under its subject, as `Rendering.Shadows`, and a property does
+  not repeat the words of its category. The code of a project names its own subjects, as `Day` of the samples.
 - A setting that turns a feature on is `Enabled` in the category of the feature, as `Rendering.Validation.Enabled`.
   When the feature has no category of its own, the setting has the name of the feature, as `Rendering.VSync`. Each
   other boolean setting is `Is<Adjective>`, as `Window.IsResizable`.
@@ -251,7 +251,7 @@ things:
 - An asset type that gems share is Core's. One that only a gem reads is that gem's, and its `Register` declares it
   with `Asset<T>()`.
 - To read a file format is the one job of its importer, and to write one is the one job of its exporter. Anything else
-  known about an asset, also its sidecar, is Core's.
+  known about an asset, also its `.meta` file, is Core's.
 - What a gem makes from each asset of a type, such as the levels of detail of a model, is an
   `IAssetGenerator<T, TMade>` with no tag, which the gem provides as a part. It runs when the asset is imported, so
   `bake` runs every one on every asset. What it made is an asset in `AssetCache`, which the gem loads with

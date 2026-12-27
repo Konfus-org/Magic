@@ -1,4 +1,4 @@
-# Command Line
+# CLI
 
 Magic's command line opens a project (`open`) or makes one from a template (`new`), with the options that set how
 it runs. In a run, the CLI runs the lines of the terminal, which a person types or pipes in, or which a gem enters,
@@ -6,7 +6,7 @@ as Bridge does for an editor. Core and the gems of the project give the commands
 ([CLI commands](GEMS.md#cli-commands)). `Magic --help` lists the options of the command line, and `help` in a run
 lists the commands of the run. This doc gives only what the help does not.
 
-## Supported Commands and Options
+## Supported commands and options
 
 The CLI runs one command at a time, so a command after a load or a bake runs when that work ended. The options of
 the command line, such as `--headless`, apply to the process: a run does not take them.
