@@ -39,6 +39,9 @@ internal sealed unsafe class Importer : IAssetImporter<Model>
     // How many metres of a mesh without texture coordinates one tile of its material covers.
     private const float PlanarUvMetres = 4;
 
+    // Process-wide, as the text of the library that it guards is.
+    private static readonly Lock _reads = new();
+
     internal Importer() { }
 
     public ImmutableArray<string> Extensions { get; } = [".fbx", ".glb", ".gltf", ".obj"];
@@ -59,15 +62,28 @@ internal sealed unsafe class Importer : IAssetImporter<Model>
         // Read the scene
         Vector3 origin = file.Import<ModelImport>().Origin;
         ReadOnlySpan<byte> bytes = file.Bytes.Span;
+
+        // The library refuses an empty file with no reason of its own, which leaves the reason of the file before.
+        if (bytes.IsEmpty)
+            return Result.Failure("the file is empty.");
+
+        // The library keeps the reason of its last failure in one text for the whole process, and each failed read
+        // writes it with no lock. So one file is read at a time, and its reason is read before the next read starts.
         aiScene* scene;
+        string? reason = null;
         fixed (byte* data = bytes)
         fixed (byte* hintPointer = CString.ToBytes(Path.GetExtension(file.Path)[1..]))
         {
-            scene = aiImportFileFromMemory(data, (uint)bytes.Length, Steps, hintPointer);
+            lock (_reads)
+            {
+                scene = aiImportFileFromMemory(data, (uint)bytes.Length, Steps, hintPointer);
+                if (scene == null)
+                    reason = CString.Read(aiGetErrorString());
+            }
         }
 
-        if (scene == null)
-            return Result.Failure(CString.Read(aiGetErrorString()));
+        if (reason is not null)
+            return Result.Failure(reason);
 
         try
         {

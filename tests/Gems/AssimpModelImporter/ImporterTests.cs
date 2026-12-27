@@ -140,6 +140,43 @@ public sealed class ImporterTests
         Assert.Contains("No suitable reader", model.Error, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task FilesThatFailAtTheSameTimeEachGetTheirOwnReason()
+    {
+        // The library keeps the reason of its last failure in one place for the whole process.
+        (string Text, string Path, string Reason)[] files =
+        [
+            ("{ \"asset\": ", "Table.gltf", "No suitable reader"),
+            ("Kaydara FBX Binary  \0", "Table.fbx", "file is too short"),
+        ];
+        int[] order = [.. Enumerable.Range(0, 256).Select(index => index % files.Length)];
+
+        Result<Model>[] models = await Task.WhenAll(
+                order.Select(index => Task.Run(() => ImportAsync(files[index].Text, path: files[index].Path)))
+            )
+            .ConfigureAwait(true);
+
+        Assert.Equal(
+            order.Select(index => files[index].Reason),
+            models.Select(model =>
+                files
+                    .Select(file => file.Reason)
+                    .FirstOrDefault(reason => model.Error?.Contains(reason, StringComparison.Ordinal) == true)
+                ?? model.Error
+            )
+        );
+    }
+
+    [Fact]
+    public async Task AnEmptyFileFailsWithItsOwnReasonAfterAnotherFileFailed()
+    {
+        await ImportAsync("{ \"asset\": ", path: "Table.gltf").ConfigureAwait(true);
+
+        Result<Model> model = await ImportAsync("").ConfigureAwait(true);
+
+        Assert.Equal("the file is empty.", model.Error);
+    }
+
     private static Task<Result<Model>> ImportAsync(
         string text,
         ModelImport? import = null,
