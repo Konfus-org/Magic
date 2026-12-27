@@ -137,6 +137,12 @@ public sealed class StepRun : Disposable
     public void UpdateMaterials(in RenderFrame frame) => Materials.Update(frame, keepSinceSec: 0);
 
     /// <summary>
+    /// Loads again what the materials made from the asset with <paramref name="id"/>, as Core does when its file
+    /// changed.
+    /// </summary>
+    public void ReloadMaterials(ulong id) => Materials.Reload(id);
+
+    /// <summary>
     /// Presents the passes that were recorded since the last frame, and gives them in the order that they run.
     /// </summary>
     public IReadOnlyList<GpuPass> Present()

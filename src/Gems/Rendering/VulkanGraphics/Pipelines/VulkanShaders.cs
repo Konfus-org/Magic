@@ -166,8 +166,12 @@ internal sealed class VulkanShaders : Disposable
                 continue;
 
             shader.CompileCount++;
+            // One that failed has nothing in use, so it is loading as at its first ask: a gem that asks for the state
+            // one time after the edit must not take the old failure for that of the repair.
             if (shader.State == GpuState.Ready)
                 shader.State = GpuState.Reloading;
+            else if (shader.State == GpuState.Failed)
+                shader.State = GpuState.Loading;
 
             changed.Add((entry, shader));
         }
