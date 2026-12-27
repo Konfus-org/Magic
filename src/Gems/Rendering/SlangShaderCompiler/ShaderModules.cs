@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Magic.Graphics.Shaders;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
@@ -14,7 +15,7 @@ namespace Magic.SlangShaderCompiler;
 /// <remarks>
 /// <c>import R.A.B;</c> names the shader that <see cref="ShaderModuleNames.GetModulePath"/> gives for <c>R/A/B</c>. A
 /// shader is recorded as made from each shader that it imports, so a change to a module tells of a change to each
-/// shader that imports it, however far up. Any thread.
+/// shader that imports it, however far up. A file that comes where a missing module can be does so too. Any thread.
 /// </remarks>
 internal sealed partial class ShaderModules(Assets assets)
 {
@@ -124,15 +125,36 @@ internal sealed partial class ShaderModules(Assets assets)
         return imports;
     }
 
+    // Records that the shader dependent lists each folder that the missing module at path can come to, so a file that
+    // comes there makes the shader again. A module with no file has no id to record. The next read of the shader forgets
+    // the folders.
+    private void RecordMissing(string path, ulong dependent)
+    {
+        _ = assets.GetNeighbors(new AssetFile(dependent, path, default, null));
+
+        // ShaderModuleNames.GetModulePath also looks in the Shaders folder after the root.
+        int slash = path.IndexOf('/', StringComparison.Ordinal);
+        if (slash > 0)
+        {
+            string inShaders = $"{path[..slash]}/Shaders{path[slash..]}";
+            _ = assets.GetNeighbors(new AssetFile(dependent, inShaders, default, null));
+        }
+    }
+
     // Loads the Shader asset at path, or why not. The shader at
     // importedBy, when there is one, is recorded as made from it.
     private async Task<Result<Shader>> LoadShaderAsync(string path, string importedBy, CancellationToken cancel)
     {
+        ulong dependent = importedBy.Length == 0 ? 0 : assets.Find<Shader>(importedBy).Id;
         AssetHandle<Shader> handle = assets.Find<Shader>(path);
         if (handle == AssetHandle<Shader>.None)
-            return Result.Failure($"there is no {path}.");
+        {
+            if (dependent != 0)
+                RecordMissing(path, dependent);
 
-        ulong dependent = importedBy.Length == 0 ? 0 : assets.Find<Shader>(importedBy).Id;
+            return Result.Failure($"there is no {path}.");
+        }
+
         Result<Shader> loaded = await assets.LoadAsync(handle, dependent, null, cancel).ConfigureAwait(false);
 
         return loaded.Ok ? loaded : Result.Failure($"{path} was not read: {loaded.Error}");

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Linq;
+using Magic.Events;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Utils;
@@ -96,6 +97,37 @@ public sealed class ShaderModulesTests
         Assert.Equal("int b;", read.Value[0].Source);
     }
 
+    [Theory]
+    [InlineData("Light.slang")]
+    [InlineData("Shaders/Light.slang")]
+    public void AMissingModuleThatIsAddedTellsOfTheChangeOfItsImporter(string added)
+    {
+        using TestRun run = CreateRun(("Paint", "import Tests.Light;"));
+        Load(run, "Tests/Paint.slang");
+        run.CreateNextFrame();
+
+        run.WriteAsset<Shader>(added, 2, "int a;");
+
+        Assert.Equal([1UL, 2], GetChanged(run));
+    }
+
+    [Theory]
+    [InlineData("Light.slang")]
+    [InlineData("Shaders/Light.slang")]
+    public void AMissingModuleThatIsAddedIsFoundByTheNextLoad(string added)
+    {
+        using TestRun run = CreateRun(("Paint", "import Tests.Light;"));
+        ShaderModules modules = new(run.Get<Assets>());
+        run.Wait(modules.LoadAsync(["Tests/Paint.slang"], TestContext.Current.CancellationToken));
+        run.WriteAsset<Shader>(added, 2, "int a;");
+
+        Result<ImmutableArray<SlangModule>> read = run.Wait(
+            modules.LoadAsync(["Tests/Paint.slang"], TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(["Tests/Light", "Tests/Paint"], GetNames(read));
+    }
+
     // A run whose project has the shaders, with their ids from 1 on.
     private static TestRun CreateRun(params ReadOnlySpan<(string Name, string Text)> shaders)
     {
@@ -110,6 +142,10 @@ public sealed class ShaderModulesTests
 
     private static Result<ImmutableArray<SlangModule>> Load(TestRun run, string root) =>
         run.Wait(new ShaderModules(run.Get<Assets>()).LoadAsync([root], TestContext.Current.CancellationToken));
+
+    // The ids of the assets that changed since the last frame, in their order.
+    private static IEnumerable<ulong> GetChanged(TestRun run) =>
+        run.CreateNextFrame().Events.Get<AssetChanged>().ToArray().Select(static changed => changed.Id).Order();
 
     private static IEnumerable<string> GetNames(Result<ImmutableArray<SlangModule>> modules) =>
         modules.Value.Select(static module => module.Name);
