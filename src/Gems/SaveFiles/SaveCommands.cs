@@ -22,14 +22,14 @@ internal static class SaveCommands
     /// <summary>
     /// <c>save</c>, which runs <see cref="SaveAsync"/>.
     /// </summary>
-    internal static Command CreateSaveCommand(Project project, World world, IFileSystem files, Log log)
+    internal static Command CreateSaveCommand(Project project, World world, IFileSystem files, Folders folders, Log log)
     {
         Parameter<string> name = new("name", "The save's name");
 
         return new Command(
             "save",
             "Saves the game as Magic/<project>/Saves/<name>.save in the user's local application data",
-            (arguments, _) => SaveAsync(project, world, files, arguments.Get(name), log)
+            (arguments, _) => SaveAsync(project, world, files, folders, arguments.Get(name), log)
         )
         {
             Parameters = [name],
@@ -43,6 +43,7 @@ internal static class SaveCommands
         Project project,
         World world,
         IFileSystem files,
+        Folders folders,
         IProgress<LoadProgress> progress
     )
     {
@@ -51,7 +52,7 @@ internal static class SaveCommands
         return new Command(
             "load",
             "Puts the game back as the save named <name> holds it",
-            (arguments, _) => LoadAsync(project, world, files, progress, arguments.Get(name))
+            (arguments, _) => LoadAsync(project, world, files, folders, progress, arguments.Get(name))
         )
         {
             Parameters = [name],
@@ -62,11 +63,12 @@ internal static class SaveCommands
         Project project,
         World world,
         IFileSystem files,
+        Folders folders,
         string name,
         Log log
     )
     {
-        string path = GetPath(project, name);
+        string path = GetPath(folders, project, name);
         Result<byte[]> bytes = await world.SaveAsync(CancellationToken.None).ConfigureAwait(false);
         Result saved = bytes.Ok
             ? await files.WriteBytesAsync(path, bytes.Value, CancellationToken.None).ConfigureAwait(false)
@@ -83,12 +85,13 @@ internal static class SaveCommands
         Project project,
         World world,
         IFileSystem files,
+        Folders folders,
         IProgress<LoadProgress> progress,
         string name
     )
     {
         Result<byte[]> bytes = await files
-            .ReadBytesAsync(GetPath(project, name), CancellationToken.None)
+            .ReadBytesAsync(GetPath(folders, project, name), CancellationToken.None)
             .ConfigureAwait(false);
         Result loaded = bytes.Ok
             ? await world.RestoreAsync(bytes.Value, progress, CancellationToken.None).ConfigureAwait(false)
@@ -97,6 +100,6 @@ internal static class SaveCommands
         return loaded.Ok ? Command.Done : Result.Failure($"The save {name} was not loaded: {loaded.Error}");
     }
 
-    private static string GetPath(Project project, string name) =>
-        Folders.RelativeToUser(project.Name, "Saves", name + ".save");
+    private static string GetPath(Folders folders, Project project, string name) =>
+        folders.RelativeToUser(project.Name, "Saves", name + ".save");
 }

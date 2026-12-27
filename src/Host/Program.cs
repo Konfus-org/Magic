@@ -12,18 +12,32 @@ namespace Magic;
 
 internal static class Program
 {
+    // Whether a changed setting restarts the run: a Release build, which a player runs, does not restart under the
+    // player.
+#if RELEASE
+    private const bool CanRestart = false;
+#else
+    private const bool CanRestart = true;
+#endif
+
     private static int Main(string[] commandLine)
     {
         // The log and the crash are first, so that each fault from here on is told. An exception nothing caught, on any
         // thread, crashes, leaving a crash file.
-        Log log = new();
-        Assert assert = new(log);
+        TimeProvider time = TimeProvider.System;
+        Log log = new(time);
+        Folders folders = new(
+            AppContext.BaseDirectory,
+            BuildInfo.Resources.Length > 0 ? BuildInfo.Resources : null,
+            IFileSystem.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Magic")
+        );
+        Assert assert = new(folders, time, log);
         AppDomain.CurrentDomain.UnhandledException += (_, crash) =>
             assert.Now($"Unhandled exception: {crash.ExceptionObject}");
 
         // What outlasts a run too: the app, which the command line and the commands set, the settings, the native
         // libraries, and the world as the last run saved it.
-        using App app = new(log);
+        using App app = new(time, Environment.Exit, log);
         using Terminal terminal = new(app, log);
         log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         FileSystem files = new();
@@ -37,7 +51,7 @@ internal static class Program
 
         // With no run, no gem gives its types yet: Core's are enough for the project file and the file of the settings.
         JsonDialect json = JsonDialect.CreateCore();
-        Settings settings = new(app, files, json, log);
+        Settings settings = new(app, files, folders, json, CanRestart, log);
         Result read = LaunchOptions.Read(commandLine, app, settings, files, json, RunProcess, log);
         if (!read.Ok)
         {
@@ -54,7 +68,7 @@ internal static class Program
             if (GetExitCode(app, log) is { } code)
                 return code;
 
-            Run.Play(app, settings, files, natives, platform, terminal, assert, ref restorePoint, log);
+            Run.Play(app, settings, files, folders, natives, platform, terminal, assert, time, ref restorePoint, log);
         }
     }
 

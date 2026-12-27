@@ -87,23 +87,27 @@ internal static class Registration
             .Provides(static services => new Threads(services.Get<Log>()))
             .Provides(static services => new AssetCache(
                 services.Get<IFileSystem>(),
+                services.Get<Folders>(),
                 services.Get<App>(),
+                services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
             .Provides(static services => new Assets(
                 services.Get<IFileSystem>(),
+                services.Get<Folders>(),
                 services.Get<JsonDialect>(),
                 services.Get<HandleRecords>(),
                 services.Get<AssetCache>(),
                 services.Get<EventCoordinator>(),
                 services.Get<Metrics>(),
                 services.Get<App>(),
+                services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
             .Provides(static _ => new HandleRecords())
             .Provides(static _ => new ComponentTypes())
             .Provides(static _ => new TagNames())
-            .Provides(static _ => new MaterialSets())
+            .Provides(static services => new MaterialSets(services.Get<TimeProvider>()))
             .Provides(static _ => new ScriptValueSets())
             .Provides(static services => new JsonDialect(
                 services.Get<JsonContexts>().All,
@@ -124,6 +128,7 @@ internal static class Registration
                 services.Get<ScriptValueSets>(),
                 services.Find<IEcs>(),
                 services.Find<ISaveSerializer>(),
+                services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
             .Provides(static services => new RenderState(services.Get<Log>()))
@@ -232,7 +237,8 @@ internal static class Registration
                 services.Get<FrameHandoff>(),
                 services.Get<Threads>(),
                 services.Get<App>(),
-                services.Get<OutputSettings>()
+                services.Get<OutputSettings>(),
+                services.Get<TimeProvider>()
             ))
             .Provides(static services => new Rendering(
                 services.Get<Assets>(),

@@ -15,14 +15,14 @@ namespace Magic.VulkanGraphics.Heap;
 /// </remarks>
 internal sealed class VulkanResources : Disposable
 {
-    public VulkanResources(VulkanDevice device, VulkanHeap heap, Meter meter)
+    public VulkanResources(VulkanDevice device, VulkanHeap heap, Meter meter, TimeProvider time)
     {
         Allocator = new VulkanAllocator(device);
         Track(Allocator);
         Buffers = new VulkanBuffers(device, Allocator, heap);
         Textures = new VulkanTextures(device, Allocator, heap);
         Samplers = new VulkanSamplers(device, heap);
-        Pipelines = new VulkanPipelines(device, heap, meter);
+        Pipelines = new VulkanPipelines(device, heap, meter, time);
     }
 
     public VulkanAllocator Allocator { get; }

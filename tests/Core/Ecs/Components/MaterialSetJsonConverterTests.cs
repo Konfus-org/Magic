@@ -4,6 +4,7 @@ using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 
@@ -97,7 +98,7 @@ public sealed class MaterialSetJsonConverterTests
     // A new store, and the dialect that reads and writes its sets.
     private static (MaterialSets Sets, JsonDialect Json) CreateDialect()
     {
-        MaterialSets sets = new();
+        MaterialSets sets = new(new FakeTime());
 
         return (
             sets,

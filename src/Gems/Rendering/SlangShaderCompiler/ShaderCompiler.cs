@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Magic.Debugging;
 using Magic.Graphics.Shaders;
 using Magic.Media;
@@ -23,6 +22,8 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
 
     private readonly SlangShaderCompilerSettings _settings;
 
+    private readonly TimeProvider _time;
+
     private readonly Log _log;
 
     private readonly ShaderModules _modules;
@@ -37,15 +38,17 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         AssetCache assetCache,
         Metrics metrics,
         SlangShaderCompilerSettings settings,
+        TimeProvider time,
         Log log
     )
     {
         _assets = assets;
         _assetCache = assetCache;
         _settings = settings;
+        _time = time;
         _log = log;
         _modules = new ShaderModules(assets);
-        _workers = new SlangWorkers(settings.MaxCompileWorkers, metrics, app.Lifetime);
+        _workers = new SlangWorkers(settings.MaxCompileWorkers, metrics, time, app.Lifetime);
         Track(_workers);
     }
 
@@ -85,7 +88,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         }
 
         _log.Verbose($"Shader compiling: {entryPath}: {entry.Name}.");
-        long started = Stopwatch.GetTimestamp();
+        long started = _time.GetTimestamp();
         Result<CompiledShader> compiled = await _workers
             .RunAsync(
                 worker => SlangProgram.Compile(worker, modules.Value, entryPath, entry, typeArguments, optimization),
@@ -97,7 +100,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
             return Result.Failure($"{entryPath}: {entry.Name} did not compile: {compiled.Error}");
 
         _log.Verbose(
-            $"Shader compiled: {entryPath}: {entry.Name}, in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms."
+            $"Shader compiled: {entryPath}: {entry.Name}, in {_time.GetElapsedTime(started).TotalMilliseconds:F0} ms."
         );
         await _assetCache.WriteAsync(key, version, compiled.Value, _cache, cancel).ConfigureAwait(false);
 

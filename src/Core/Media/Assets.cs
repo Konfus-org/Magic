@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
@@ -72,6 +71,8 @@ public sealed class Assets : Disposable
 
     private readonly IFileSystem _files;
 
+    private readonly Folders _folders;
+
     private readonly JsonDialect _json;
 
     private readonly Log _log;
@@ -97,6 +98,8 @@ public sealed class Assets : Disposable
     // Its Lifetime cancels the loads in progress.
     private readonly App _app;
 
+    private readonly TimeProvider _time;
+
     /// <summary>
     /// Makes the assets with Magic's built-in folder and the asset types that Core registers; add the rest with
     /// <see cref="AddDirectory"/> and <see cref="RegisterTypes"/>.
@@ -106,25 +109,29 @@ public sealed class Assets : Disposable
     /// </remarks>
     internal Assets(
         IFileSystem files,
+        Folders folders,
         JsonDialect json,
         HandleRecords handles,
         AssetCache assetCache,
         EventCoordinator events,
         Metrics metrics,
         App app,
+        TimeProvider time,
         Log log
     )
     {
         _files = files;
+        _folders = folders;
         _json = json;
         _handles = handles;
         _assetCache = assetCache;
         _events = events;
         _metrics = metrics;
         _app = app;
+        _time = time;
         _log = log;
-        _versions = Track(new SourceVersions(files, assetCache, log));
-        AddDirectory(Folders.Resources, BuiltInRoot);
+        _versions = Track(new SourceVersions(files, assetCache, time, log));
+        AddDirectory(folders.Resources, BuiltInRoot);
         Track(RegisterTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
     }
 
@@ -204,7 +211,7 @@ public sealed class Assets : Disposable
     public AssetHandle<T> GetDefault<T>()
         where T : IAsset<T>
     {
-        Result<IndexedFile> found = FindDefaultOfType(Index, typeof(T).Name);
+        Result<IndexedFile> found = FindDefaultOfType(Index, typeof(T).Name, _folders.Resources);
         if (found.Ok)
             return new AssetHandle<T>(found.Value.Id);
 
@@ -550,7 +557,7 @@ public sealed class Assets : Disposable
             );
         }
 
-        return FindDefaultOfType(index, type);
+        return FindDefaultOfType(index, type, _folders.Resources);
     }
 
     /// <summary>
@@ -642,13 +649,13 @@ public sealed class Assets : Disposable
         AssetIndex index;
         lock (_indexing)
         {
-            long start = _metrics.AssetIndexDurations.Start();
+            long start = _metrics.AssetIndexDurations.Start(_time);
             AssetIndex before = Index;
             ImmutableArray<AssetDirectory> directories = before.Directories.IsEmpty
                 ? [directory]
                 : before.Directories.Insert(before.Directories.Length - 1, directory);
-            index = AssetIndex.Create(directories, Folders.Resources, _log);
-            _metrics.AssetIndexDurations.RecordSince(start);
+            index = AssetIndex.Create(directories, _folders.Resources, _log);
+            _metrics.AssetIndexDurations.RecordSince(start, _time);
             lock (_gate)
             {
                 Index = KeepGenerated(index);
@@ -797,10 +804,10 @@ public sealed class Assets : Disposable
         WaitForWrites();
     }
 
-    private static Result<IndexedFile> FindDefaultOfType(AssetIndex index, string type) =>
+    private static Result<IndexedFile> FindDefaultOfType(AssetIndex index, string type, string builtIn) =>
         index.Defaults.TryGetValue(type, out IndexedFile? found)
             ? Result.Success(found)
-            : Result.Failure($"no {type} is {type}s/Default or {type}s/Default/Default under {Folders.Resources}.");
+            : Result.Failure($"no {type} is {type}s/Default or {type}s/Default/Default under {builtIn}.");
 
     // The type of the indexed assets that have the extension of file.
     private static string? FindTypeByExtension(AssetIndex index, string file) =>
@@ -864,6 +871,7 @@ public sealed class Assets : Disposable
     private void RecordPhase(long start, string type, string phase) =>
         _metrics.AssetLoadDurations.RecordSince(
             start,
+            _time,
             new KeyValuePair<string, object?>(Metrics.TypeTag, type),
             new KeyValuePair<string, object?>(Metrics.PhaseTag, phase)
         );
@@ -920,7 +928,7 @@ public sealed class Assets : Disposable
         HandleRecord handles = _handles.Start();
 
         // The version of a file that did not change is known without reading it.
-        long start = _metrics.AssetLoadDurations.Start();
+        long start = _metrics.AssetLoadDurations.Start(_time);
         SourceVersions.Lookup lookup = _versions.LookUp(file.File, file.Settings, importerVersion);
         RecordPhase(start, typeName, "version_lookup");
         byte[]? bytes = null;
@@ -931,7 +939,7 @@ public sealed class Assets : Disposable
                 return Fail(read.Error);
 
             bytes = read.Value;
-            start = _metrics.AssetLoadDurations.Start();
+            start = _metrics.AssetLoadDurations.Start(_time);
             version = AssetIndex.ComputeVersion(bytes, file.Settings, importerVersion);
             _versions.Remember(lookup, version);
             RecordPhase(start, typeName, "hash");
@@ -954,7 +962,7 @@ public sealed class Assets : Disposable
         if (!imported.Ok)
             return Fail(imported.Error);
 
-        start = _metrics.AssetLoadDurations.Start();
+        start = _metrics.AssetLoadDurations.Start(_time);
         await RunGeneratorsAsync(id, version, imported.Value, cancel).ConfigureAwait(false);
         RecordPhase(start, typeName, "generate");
 
@@ -971,7 +979,7 @@ public sealed class Assets : Disposable
                 bytes = read.Value;
             }
 
-            long began = _metrics.AssetLoadDurations.Start();
+            long began = _metrics.AssetLoadDurations.Start(_time);
             Result<T> result = await reader
                 .ImportAsync(new AssetFile(id, file.Path, bytes, import.Value), progress, cancel)
                 .ConfigureAwait(false);
@@ -1022,14 +1030,14 @@ public sealed class Assets : Disposable
         int reloading = 0;
         lock (_indexing)
         {
-            long start = _metrics.AssetIndexDurations.Start();
+            long start = _metrics.AssetIndexDurations.Start(_time);
             AssetIndex before = Index;
             AssetIndex now = AssetIndex.Create(
                 [.. before.Directories.Select(directory => directory.Refresh(_files, _json, touched, _log))],
-                Folders.Resources,
+                _folders.Resources,
                 _log
             );
-            _metrics.AssetIndexDurations.RecordSince(start);
+            _metrics.AssetIndexDurations.RecordSince(start, _time);
             lock (_gate)
             {
                 now = KeepGenerated(now);
@@ -1242,7 +1250,7 @@ public sealed class Assets : Disposable
         if (format is null)
             return await create().ConfigureAwait(false);
 
-        long start = _metrics.AssetLoadDurations.Start();
+        long start = _metrics.AssetLoadDurations.Start(_time);
         Result<T> cached = await _assetCache.ReadAsync(id, version, format, cancel).ConfigureAwait(false);
         RecordPhase(start, type, "cache_read");
         if (cached.Ok)
@@ -1313,7 +1321,7 @@ public sealed class Assets : Disposable
             if (from.Version != sourceVersion)
                 return Result.Failure($"{Index.GetName(source.Id)} changed while it loaded.");
 
-            long start = _metrics.AssetLoadDurations.Start();
+            long start = _metrics.AssetLoadDurations.Start(_time);
             Result<TMade> generated = generator.Generate((T)from.Value.Value, Index.GetName(source.Id), name);
             RecordPhase(start, type, "generate");
 
@@ -1347,7 +1355,7 @@ public sealed class Assets : Disposable
     // The bytes of the file of an asset that loads as a type, or why they could not be read.
     private async Task<Result<byte[]>> ReadSourceAsync(IndexedFile file, string type, CancellationToken cancel)
     {
-        long start = _metrics.AssetLoadDurations.Start();
+        long start = _metrics.AssetLoadDurations.Start(_time);
         Result<byte[]> read = await _files.ReadBytesAsync(file.File, cancel).ConfigureAwait(false);
         if (!read.Ok)
             return Result.Failure($"{file.Path} was not read: {read.Error}");
@@ -1538,7 +1546,7 @@ public sealed class Assets : Disposable
     )
     {
         _log.Verbose($"Loading {file.Path}.");
-        long start = Stopwatch.GetTimestamp();
+        long start = _time.GetTimestamp();
         Made made;
         try
         {
@@ -1555,7 +1563,7 @@ public sealed class Assets : Disposable
             _log.Verbose(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Loaded {file.Path}, a {entry.Type.Name}, in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F0} ms."
+                    $"Loaded {file.Path}, a {entry.Type.Name}, in {_time.GetElapsedTime(start).TotalMilliseconds:F0} ms."
                 )
             );
         }

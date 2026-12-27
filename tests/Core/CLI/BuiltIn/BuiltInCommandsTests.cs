@@ -1,4 +1,3 @@
-using Magic.Files;
 using Magic.Testing;
 using Xunit;
 
@@ -39,6 +38,6 @@ public sealed class BuiltInCommandsTests
 
         cli.Enter("save settings");
 
-        Assert.True(cli.Run.Files.FileExists(Folders.RelativeToUser(TestRun.ProjectFolder, "Settings.json")));
+        Assert.True(cli.Run.Files.FileExists(cli.Run.Folders.RelativeToUser(TestRun.ProjectFolder, "Settings.json")));
     }
 }

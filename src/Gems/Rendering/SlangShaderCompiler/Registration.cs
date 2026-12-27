@@ -15,6 +15,7 @@ public static class Registration
                 services.Get<AssetCache>(),
                 services.Get<Metrics>(),
                 services.Get<SlangShaderCompilerSettings>(),
+                services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
             .Provides<IShaderCompiler>(static services => services.Get<ShaderCompiler>());

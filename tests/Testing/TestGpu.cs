@@ -24,6 +24,6 @@ public static class TestGpu
             },
             null,
             null,
-            new RenderState(new Log())
+            new RenderState(new Log(new FakeTime()))
         );
 }

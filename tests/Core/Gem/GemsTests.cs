@@ -30,7 +30,7 @@ public sealed partial class GemsTests
     public void PartsAreMadeInTheOrderThatTheGemProvidesThem()
     {
         List<string> made = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe(
             "Ordered",
             gem => gem.Provides(_ => new Lender(made)).Provides(_ => new Keeper(made))
@@ -45,7 +45,7 @@ public sealed partial class GemsTests
     public void APartIsMadeBeforeThePartThatTakesIt()
     {
         List<string> made = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe(
             "Taking",
             gem => gem.Provides(services => new Borrower(services.Get<Lender>(), made)).Provides(_ => new Lender(made))
@@ -60,7 +60,7 @@ public sealed partial class GemsTests
     public void APartOfAGemListedLaterIsMadeWhenAnEarlierGemTakesIt()
     {
         List<string> made = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem borrowing = Describe(
             "Borrowing",
             gem => gem.Provides(services => new Borrower(services.Get<Lender>(), made))
@@ -76,8 +76,8 @@ public sealed partial class GemsTests
     public void APartThatIsALogSinkGetsTheLinesOfTheRun()
     {
         Lines lines = new();
-        Log log = new();
-        using App app = new(log);
+        Log log = new(new FakeTime());
+        using App app = new(new FakeTime(), _ => { }, log);
         using Gems gems = new([Describe("Logging", gem => gem.Provides(_ => lines))], CreateServices(app, log));
 
         log.Info(Marker);
@@ -89,8 +89,8 @@ public sealed partial class GemsTests
     public void APartProvidedAsTwoTypesGetsEachLineOneTime()
     {
         Lines lines = new();
-        Log log = new();
-        using App app = new(log);
+        Log log = new(new FakeTime());
+        using App app = new(new FakeTime(), _ => { }, log);
         RegisteredGem gem = Describe(
             "Logging",
             gem => gem.Provides(_ => lines).Provides<ILogSink>(services => services.Get<Lines>())
@@ -106,7 +106,7 @@ public sealed partial class GemsTests
     public void HooksOfOneKindRunInTheOrderOfTheirCalls()
     {
         List<string> calls = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe(
             "Hooked",
             gem => gem.Update(_ => () => calls.Add("first")).Update(_ => () => calls.Add("second"))
@@ -122,7 +122,7 @@ public sealed partial class GemsTests
     public void GemsRunAHookInTheOrderThatTheyWereMade()
     {
         List<string> calls = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem early = Describe("Early", gem => gem.LateUpdate(_ => () => calls.Add("Early")));
         RegisteredGem late = Describe("Late", gem => gem.LateUpdate(_ => () => calls.Add("Late")));
         using Gems gems = new([early, late], CreateServices(app));
@@ -136,7 +136,7 @@ public sealed partial class GemsTests
     public void AHookOfTheFixedStepDoesNotRunInTheUpdate()
     {
         List<string> calls = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe("Stepped", gem => gem.FixedUpdate(_ => (in Frame _) => calls.Add("step")));
         using Gems gems = new([gem], CreateServices(app));
 
@@ -149,7 +149,7 @@ public sealed partial class GemsTests
     public void AGemThatProvidesWhatAnotherGemProvidesIsNotStarted()
     {
         List<string> calls = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem first = Describe("First", gem => gem.Provides(_ => new Lender([])));
         RegisteredGem second = Describe(
             "Second",
@@ -166,7 +166,7 @@ public sealed partial class GemsTests
     public void AGemThatProvidesWhatCoreProvidesIsNotStarted()
     {
         List<string> calls = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe(
             "Clashing",
             gem => gem.Provides(_ => new ScriptTypes()).Update(_ => () => calls.Add("Clashing"))
@@ -182,7 +182,7 @@ public sealed partial class GemsTests
     public void PartsEndLastMadeFirst()
     {
         List<string> ended = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe(
             "Ending",
             gem => gem.Provides(_ => new Ender("first", ended)).Provides(_ => new LastEnder("second", ended))
@@ -198,7 +198,7 @@ public sealed partial class GemsTests
     public void APartThatIsALogSinkEndsAfterEachOtherPart()
     {
         List<string> ended = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe(
             "Ending",
             gem => gem.Provides(_ => new Ender("part", ended)).Provides(_ => new EndingSink(ended))
@@ -213,7 +213,7 @@ public sealed partial class GemsTests
     [Fact]
     public void AComponentOfAGemIsFoundByItsNameWhileTheRunLives()
     {
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
         Services services = CreateServices(app);
 
@@ -225,7 +225,7 @@ public sealed partial class GemsTests
     [Fact]
     public void AComponentOfAGemGoesWhenTheRunEnds()
     {
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
         Services services = CreateServices(app);
         Gems gems = new([gem], services);
@@ -238,7 +238,7 @@ public sealed partial class GemsTests
     [Fact]
     public void AScriptOfAGemIsMadeByItsNameWhileTheRunLives()
     {
-        using App app = new(new Log());
+        using App app = CreateApp();
         Services services = CreateServices(app);
 
         using Gems gems = new([Describe("Scripted", gem => gem.Script<Greeter>())], services);
@@ -249,7 +249,7 @@ public sealed partial class GemsTests
     [Fact]
     public void AScriptOfAGemGoesWhenTheRunEnds()
     {
-        using App app = new(new Log());
+        using App app = CreateApp();
         Services services = CreateServices(app);
         Gems gems = new([Describe("Scripted", gem => gem.Script<Greeter>())], services);
 
@@ -262,7 +262,7 @@ public sealed partial class GemsTests
     public void AGemWhosePartThrowsRunsNoHook()
     {
         List<string> calls = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe(
             "Broken",
             gem => gem.Provides<Lender>(_ => throw new FormatException()).Update(_ => () => calls.Add("Broken"))
@@ -278,7 +278,7 @@ public sealed partial class GemsTests
     public void AGemWhosePartThrowsDoesNotStopTheGemsAfterIt()
     {
         List<string> calls = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem broken = Describe("Broken", gem => gem.Provides<Lender>(_ => throw new FormatException()));
         RegisteredGem sound = Describe("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
         using Gems gems = new([broken, sound], CreateServices(app));
@@ -292,7 +292,7 @@ public sealed partial class GemsTests
     public void AGemThatTakesAPartOfAGemThatWasNotStartedIsNotStarted()
     {
         List<string> calls = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem broken = Describe("Broken", gem => gem.Provides<Lender>(_ => throw new FormatException()));
         RegisteredGem needing = Describe(
             "Needing",
@@ -311,7 +311,7 @@ public sealed partial class GemsTests
     public void AGemThatThrowsInAHookRunsNoMoreHooks()
     {
         List<string> calls = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe(
             "Throwing",
             gem =>
@@ -336,7 +336,7 @@ public sealed partial class GemsTests
     public void AGemThatThrowsInAHookDoesNotStopTheGemsAfterIt()
     {
         List<string> calls = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem throwing = Describe("Throwing", gem => gem.Update(_ => () => throw new FormatException()));
         RegisteredGem sound = Describe("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
         using Gems gems = new([throwing, sound], CreateServices(app));
@@ -350,7 +350,7 @@ public sealed partial class GemsTests
     public void ASecondRunMakesEachPartAgain()
     {
         List<string> made = [];
-        using App app = new(new Log());
+        using App app = CreateApp();
         RegisteredGem gem = Describe("Lending", gem => gem.Provides(_ => new Lender(made)));
         Gems first = new([gem], CreateServices(app));
         first.Dispose();
@@ -390,8 +390,8 @@ public sealed partial class GemsTests
     public void ASinkOfTheNextRunGetsTheLinesFromBetweenTheRuns()
     {
         Lines lines = new();
-        Log log = new();
-        using App app = new(log);
+        Log log = new(new FakeTime());
+        using App app = new(new FakeTime(), _ => { }, log);
         Gems first = new([], CreateServices(app, log));
         first.Dispose();
         log.Info(Marker);
@@ -401,12 +401,15 @@ public sealed partial class GemsTests
         Assert.Contains(Marker, lines.Messages);
     }
 
+    private static App CreateApp() => new(new FakeTime(), _ => { }, new Log(new FakeTime()));
+
     // What the host adds before the parts of a run, which starts only for a project: the log, the application, its
-    // settings, the file system, the clock and the terminal.
+    // settings, the file system and its folders, the clock and the terminal.
     private static Services CreateServices(App app, Log? log = null)
     {
-        log ??= new Log();
+        log ??= new Log(new FakeTime());
         MemoryFileSystem files = new();
+        Folders folders = TestFolders.Create();
         app.Project = new Project
         {
             Name = "Tests",
@@ -417,8 +420,9 @@ public sealed partial class GemsTests
         Services services = new();
         services.Add(log);
         services.Add(app);
-        services.Add(new Settings(app, files, JsonDialect.CreateCore(), log));
+        services.Add(new Settings(app, files, folders, JsonDialect.CreateCore(), canRestart: true, log));
         services.Add<IFileSystem>(files);
+        services.Add(folders);
         services.Add<TimeProvider>(new FakeTime());
         services.Add<ITerminal>(new FakeTerminal());
 

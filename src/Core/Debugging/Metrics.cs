@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using Magic.Utils;
@@ -144,20 +143,25 @@ public static class HistogramExtensions
     extension(Histogram<double> timer)
     {
         /// <summary>
-        /// Gets the start time to give to <see cref="RecordSince"/>: 0 while nothing listens, so nothing is recorded.
+        /// Gets the start time on the clock <paramref name="time"/>, to give to
+        /// <see cref="RecordSince"/>: 0 while nothing listens, so nothing is recorded.
         /// </summary>
-        public long Start() => timer.Enabled ? Stopwatch.GetTimestamp() : 0;
+        public long Start(TimeProvider time) => timer.Enabled ? time.GetTimestamp() : 0;
 
         /// <summary>
-        /// Records the seconds since <paramref name="startTimestamp"/>, tagged with <paramref name="tags"/>, unless
-        /// nothing listened when it started.
+        /// Records the seconds since <paramref name="startTimestamp"/> on the clock <paramref name="time"/>, tagged with
+        /// <paramref name="tags"/>, unless nothing listened when it started.
         /// </summary>
-        public void RecordSince(long startTimestamp, params ReadOnlySpan<KeyValuePair<string, object?>> tags)
+        public void RecordSince(
+            long startTimestamp,
+            TimeProvider time,
+            params ReadOnlySpan<KeyValuePair<string, object?>> tags
+        )
         {
             if (startTimestamp == 0)
                 return;
 
-            timer.Record(Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds, tags);
+            timer.Record(time.GetElapsedTime(startTimestamp).TotalSeconds, tags);
         }
     }
 }

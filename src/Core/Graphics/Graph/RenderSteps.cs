@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Magic.Debugging;
@@ -10,7 +9,7 @@ using Magic.Worlds;
 
 namespace Magic.Graphics.Graph;
 
-internal sealed class RenderSteps(RenderState state, Metrics metrics)
+internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvider time)
 {
     private const double RetryPauseSec = 3;
 
@@ -75,7 +74,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics)
                 continue;
 
             metrics.HookDurations.Record(
-                (double)step.Ticks / Stopwatch.Frequency,
+                (double)step.Ticks / time.TimestampFrequency,
                 new KeyValuePair<string, object?>(Metrics.GemNameTag, step.Gem),
                 new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.GetHookName(Metrics.Hook.Render))
             );
@@ -91,7 +90,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics)
     )]
     private void Run(RenderStep step, in RenderFrame frame, RenderGraph graph)
     {
-        long start = metrics.HookDurations.Start();
+        long start = metrics.HookDurations.Start(time);
         state.BeginStep(step.LacksResource, step.LacksShader);
         if (step.Missing is null && (step.RetrySec is not { } retry || frame.AppSec >= retry))
         {
@@ -115,7 +114,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics)
 
         state.EndStep();
         if (start != 0)
-            step.Last.Ticks += Stopwatch.GetTimestamp() - start;
+            step.Last.Ticks += time.GetTimestamp() - start;
     }
 
     // Orders each step after its makers. It throws, with nothing changed, when two make one type that neither takes,

@@ -23,6 +23,7 @@ internal static class GemRegistry
     // nothing until the next run.
     public static (List<RegisteredGem> Gems, Dictionary<string, CodeLoadContext> Code) Load(
         IFileSystem files,
+        Folders folders,
         NativeLibraries natives,
         NativePlatform platform,
         ImmutableArray<string> listed,
@@ -52,11 +53,11 @@ internal static class GemRegistry
             string path =
                 isProject && projectCode is not null
                     ? projectCode
-                    : IFileSystem.Combine(Folders.Gems, name, name + ".dll");
+                    : IFileSystem.Combine(folders.Gems, name, name + ".dll");
             if (!files.FileExists(path))
                 return Result.Failure($"there is no {path}.");
 
-            code[name] = new CodeLoadContext(path, files, natives, platform, code, log);
+            code[name] = new CodeLoadContext(path, files, folders, natives, platform, code, log);
 
             return Result.Success();
         }

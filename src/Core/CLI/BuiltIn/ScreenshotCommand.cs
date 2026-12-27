@@ -17,15 +17,10 @@ namespace Magic.CLI.BuiltIn;
 /// when the file is there.
 /// While the renderer draws no picture of the window, the command waits, because a later frame can draw one.
 /// </remarks>
-internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal terminal)
+internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal terminal, Folders folders, TimeProvider time)
 {
     // The screenshots that a typed line waits for, by their paths. A command and the game thread both use it.
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _waits = new();
-
-    /// <summary>
-    /// Where the screenshots go.
-    /// </summary>
-    internal static string Folder { get; } = Folders.RelativeToInstall("Screenshots");
 
     /// <summary>
     /// Writes the path of each screenshot that the renderer saved as a result, also one that another part asked for,
@@ -52,6 +47,11 @@ internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal termi
     }
 
     /// <summary>
+    /// Where the screenshots go.
+    /// </summary>
+    internal static string GetFolder(Folders folders) => folders.RelativeToInstall("Screenshots");
+
+    /// <summary>
     /// <c>screenshot</c>, which runs <see cref="TakeScreenshotAsync"/>.
     /// </summary>
     internal Command CreateCommand()
@@ -74,8 +74,8 @@ internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal termi
 
     private async Task<Result<JsonObject?>> TakeScreenshotAsync(bool hdr, CancellationToken cancel)
     {
-        string name = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
-        string path = IFileSystem.Combine(Folder, $"{name}.{(hdr ? "pfm" : "png")}");
+        string name = time.GetLocalNow().ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
+        string path = IFileSystem.Combine(GetFolder(folders), $"{name}.{(hdr ? "pfm" : "png")}");
         TaskCompletionSource wait = new(TaskCreationOptions.RunContinuationsAsynchronously);
         _waits[path] = wait;
         events.Publish(new ScreenshotRequested(path));

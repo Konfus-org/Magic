@@ -19,6 +19,8 @@ public sealed class SettingProperty
 
     private readonly JsonPropertyInfo _member;
 
+    private readonly bool _canRestart;
+
     private readonly Log _log;
 
     internal SettingProperty(
@@ -28,6 +30,7 @@ public sealed class SettingProperty
         object? defaults,
         JsonPropertyInfo member,
         string category,
+        bool canRestart,
         Log log
     )
     {
@@ -36,6 +39,7 @@ public sealed class SettingProperty
         _owner = owner;
         _defaults = defaults;
         _member = member;
+        _canRestart = canRestart;
         _log = log;
         Category = category;
         Key = $"{category}.{member.Name}";
@@ -95,7 +99,7 @@ public sealed class SettingProperty
             if (!RequiresRestart || Equals(old, value))
                 return;
 
-            if (!CanRestart)
+            if (!_canRestart)
             {
                 _log.Warn($"{Key} changed. The new value applies after a restart.");
 
@@ -113,14 +117,6 @@ public sealed class SettingProperty
     internal bool HasDefault => _defaults is not null;
 
     internal object? Default => _defaults is null ? null : _member.Get?.Invoke(_defaults);
-
-    // A Release build, which a player runs, does not restart under the player.
-    private static bool CanRestart =>
-#if RELEASE
-        false;
-#else
-        true;
-#endif
 
     /// <summary>
     /// Sets the value from <paramref name="words"/>, the text of a value as the CLI takes it, or returns why not.

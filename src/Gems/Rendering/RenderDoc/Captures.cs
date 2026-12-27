@@ -21,14 +21,17 @@ internal sealed class Captures
 
     private readonly bool _hasWindow;
 
+    private readonly Folders _folders;
+
     private readonly Log _log;
 
     // The capture files that the log names already.
     private int _logged;
 
-    internal Captures(bool hasWindow, Log log)
+    internal Captures(bool hasWindow, Folders folders, Log log)
     {
         _hasWindow = hasWindow;
+        _folders = folders;
         _log = log;
     }
 
@@ -93,7 +96,7 @@ internal sealed class Captures
 
         // RenderDoc makes the folder when it writes the capture.
         string name = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
-        _api.Capture(Folders.RelativeToInstall("Captures", name), frames);
+        _api.Capture(_folders.RelativeToInstall("Captures", name), frames);
 
         return Command.Done;
     }

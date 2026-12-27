@@ -40,6 +40,8 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
 {
     private readonly IFileSystem _files;
 
+    private readonly Folders _folders;
+
     // The host's, so a library loads one time for all gems of all runs.
     private readonly NativeLibraries _natives;
 
@@ -55,6 +57,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
     internal CodeLoadContext(
         string path,
         IFileSystem files,
+        Folders folders,
         NativeLibraries natives,
         NativePlatform platform,
         IReadOnlyDictionary<string, CodeLoadContext> code,
@@ -64,6 +67,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
     {
         CodePath = path;
         _files = files;
+        _folders = folders;
         _natives = natives;
         _platform = platform;
         _code = code;
@@ -131,7 +135,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
 
     private bool IsCarried(AssemblyName asked)
     {
-        string carried = IFileSystem.Combine(Folders.Install, asked.Name + ".dll");
+        string carried = IFileSystem.Combine(_folders.Install, asked.Name + ".dll");
 
         return asked.Name is not null
             && _files.FileExists(carried)

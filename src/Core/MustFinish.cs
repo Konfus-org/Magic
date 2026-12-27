@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Magic;
 
 /// <summary>
@@ -39,7 +37,6 @@ public sealed class MustFinish : IDisposable
         _app = app;
         Name = name;
         Limit = limit;
-        StartedTimestamp = Stopwatch.GetTimestamp();
         app.StartMustFinish(this);
     }
 
@@ -47,8 +44,8 @@ public sealed class MustFinish : IDisposable
 
     internal TimeSpan Limit { get; }
 
-    // When the scope opened.
-    internal long StartedTimestamp { get; }
+    // When the scope opened, on the clock of the app, which sets it.
+    internal long StartedTimestamp { get; set; }
 
     public void Dispose()
     {

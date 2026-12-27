@@ -63,8 +63,8 @@ public sealed class TestRun : Disposable
             Write(asset.Name, asset.Id, asset.Type, string.Empty);
         }
 
-        Log log = new();
-        _app = new App(log)
+        Log log = new(Time);
+        _app = new App(Time, code => ExitCode = code, log)
         {
             Project = new Project
             {
@@ -78,10 +78,11 @@ public sealed class TestRun : Disposable
         // A new project ends the run that was. The next run starts here, as the host starts it.
         _app.Start();
         Services.Add(log);
-        Services.Add(new Assert(log));
+        Services.Add(new Assert(Folders, Time, log));
         Services.Add(_app);
-        Services.Add(new Settings(_app, Files, JsonDialect.CreateCore(), log));
+        Services.Add(new Settings(_app, Files, Folders, JsonDialect.CreateCore(), canRestart: true, log));
         Services.Add<IFileSystem>(Files);
+        Services.Add(Folders);
         Services.Add<TimeProvider>(Time);
         Services.Add<ITerminal>(Terminal);
         List<RegisteredGem> registered = [];
@@ -109,6 +110,16 @@ public sealed class TestRun : Disposable
     /// The disk of the run.
     /// </summary>
     public MemoryFileSystem Files { get; } = new();
+
+    /// <summary>
+    /// Where the run has its folders on its disk.
+    /// </summary>
+    public Folders Folders { get; } = TestFolders.Create();
+
+    /// <summary>
+    /// The code that the process was to end with at once, which a test does not do; null before.
+    /// </summary>
+    public int? ExitCode { get; private set; }
 
     /// <summary>
     /// The clock of the run, which the test moves on.

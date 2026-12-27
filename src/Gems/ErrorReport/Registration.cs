@@ -23,6 +23,7 @@ public static class Registration
                 services.Get<Assets>(),
                 services.Get<Settings>(),
                 services.Get<IFileSystem>(),
+                services.Get<Folders>(),
                 services.Get<JsonDialect>(),
                 services.Get<EventCoordinator>(),
                 services.Get<DebugViews>(),

@@ -20,6 +20,7 @@ public static class Registration
                 services.Find<IWindow>(),
                 services.Get<VulkanGraphicsSettings>(),
                 services.Get<ValidationSettings>(),
+                services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
             .Provides<IGraphicsApi>(static services => services.Get<GraphicsApi>())

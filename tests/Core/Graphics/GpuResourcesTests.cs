@@ -221,7 +221,7 @@ public sealed class GpuResourcesTests
     // The resources of a run whose one thread is each engine thread, as in the tests of a gem.
     private static GpuResources Create(FakeGraphicsApi api)
     {
-        Log log = new();
+        Log log = new(new FakeTime());
 
         return new(api, new Threads(log), new RenderGraph(new RenderState(log), log));
     }

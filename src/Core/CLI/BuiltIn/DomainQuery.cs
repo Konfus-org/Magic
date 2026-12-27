@@ -34,6 +34,7 @@ internal static class DomainQuery
     public static Command CreateCommand(
         Project project,
         IFileSystem files,
+        Folders folders,
         JsonDialect json,
         Assets assets,
         World world,
@@ -70,6 +71,7 @@ internal static class DomainQuery
                     await DescribeAsync(
                             project,
                             files,
+                            folders,
                             json,
                             assets,
                             world,
@@ -195,6 +197,7 @@ internal static class DomainQuery
     private static async Task<JsonObject> DescribeAsync(
         Project project,
         IFileSystem files,
+        Folders folders,
         JsonDialect json,
         Assets assets,
         World world,
@@ -234,7 +237,7 @@ internal static class DomainQuery
             {
                 ["name"] = project.Name,
                 ["path"] = project.Path,
-                ["screenshots"] = ScreenshotCommand.Folder,
+                ["screenshots"] = ScreenshotCommand.GetFolder(folders),
                 ["entryPoint"] = DescribeHandle(assets, project.EntryPoint.Id),
                 ["domains"] = new JsonArray([.. world.Domains.Select(open => DescribeHandle(assets, open.Id))]),
             },

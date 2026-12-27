@@ -67,6 +67,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         IWindow? window,
         VulkanGraphicsSettings settings,
         ValidationSettings validation,
+        TimeProvider time,
         Log log
     )
     {
@@ -96,7 +97,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         );
         _heap = new VulkanHeap(_device.Api);
         Track(_heap);
-        _resources = new VulkanResources(_device, _heap, meter);
+        _resources = new VulkanResources(_device, _heap, meter, time);
         Track(_resources);
         _transients = new VulkanTransients(_device, _resources.Textures, _resources.Allocator, _heap, log);
         Track(_transients);

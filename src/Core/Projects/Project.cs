@@ -63,14 +63,14 @@ public readonly record struct Project
     }
 
     // Projects/<name>/<name>.dll beside Magic, named for the one csproj beside the .magic file, or null.
-    internal string? FindCodePath(IFileSystem files)
+    internal string? FindCodePath(IFileSystem files, Folders folders)
     {
         Result<string[]> csprojs = files.EnumerateFiles(IFileSystem.GetParent(Path), "*.csproj", recursive: false);
         if (csprojs is not { Ok: true, Value: [string csproj] })
             return null;
 
         string name = System.IO.Path.GetFileNameWithoutExtension(csproj);
-        string code = IFileSystem.Combine(Folders.Projects, name, name + ".dll");
+        string code = IFileSystem.Combine(folders.Projects, name, name + ".dll");
 
         return files.FileExists(code) ? code : null;
     }

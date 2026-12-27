@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
@@ -68,6 +67,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private readonly ISaveSerializer? _serializer;
 
+    private readonly TimeProvider _time;
+
     private volatile LoadingText? _loading;
 
     // Pump completes it when the next frame starts, and replaces it for the frame after. Game thread.
@@ -90,6 +91,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         ScriptValueSets scriptValueSets,
         IEcs? ecs,
         ISaveSerializer? serializer,
+        TimeProvider time,
         Log log
     )
     {
@@ -103,6 +105,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         ScriptValueSets = scriptValueSets;
         _ecs = ecs;
         _serializer = serializer;
+        _time = time;
         _turn = Track(new SemaphoreSlim(1, 1));
     }
 
@@ -251,7 +254,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// </remarks>
     public async Task<Result<byte[]>> SaveAsync(CancellationToken cancel)
     {
-        long saveStart = _metrics.WorldLoadDurations.Start();
+        long saveStart = _metrics.WorldLoadDurations.Start(_time);
         Task<Result<byte[]>> saving;
         using (await EnterTurnAsync(cancel).ConfigureAwait(false))
         {
@@ -278,7 +281,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (_serializer is not { } serializer)
             return Result.Failure(NoSaveSerializer);
 
-        long restoreStart = _metrics.WorldLoadDurations.Start();
+        long restoreStart = _metrics.WorldLoadDurations.Start(_time);
 
         // The read makes the script values of the save, which no entity holds until the world is in. It is in the
         // turn, so that no save and no flush frees them before that.
@@ -416,7 +419,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (_ecs is null)
             return Result.Failure(NoEcs);
 
-        long openStart = _metrics.WorldLoadDurations.Start();
+        long openStart = _metrics.WorldLoadDurations.Start(_time);
         ShowLoading($"Loading {GetName(domain)}...", "Reading...", progress);
 
         // The loading screen and the player are read at the same time as the domain.
@@ -706,13 +709,17 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     }
 
     private void RecordPhase(long start, string phase) =>
-        _metrics.WorldLoadDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.PhaseTag, phase));
+        _metrics.WorldLoadDurations.RecordSince(
+            start,
+            _time,
+            new KeyValuePair<string, object?>(Metrics.PhaseTag, phase)
+        );
 
     // Records the time since start as phase, and starts the next phase.
     private void MarkPhase(ref long start, string phase)
     {
         RecordPhase(start, phase);
-        start = _metrics.WorldLoadDurations.Start();
+        start = _metrics.WorldLoadDurations.Start(_time);
     }
 
     private async Task StartAsync(
@@ -841,7 +848,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     )
     {
         IsLoading = true;
-        long replaceStart = _metrics.WorldLoadDurations.Start();
+        long replaceStart = _metrics.WorldLoadDurations.Start(_time);
         long phaseStart = replaceStart;
         try
         {
@@ -986,11 +993,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     {
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         Task settled = RunHooksAsync(hooks => hooks.OnDomainArrivedAsync(limit.Token), "settling");
-        long start = Stopwatch.GetTimestamp();
+        long start = _time.GetTimestamp();
         uint lastFrame = _frame + (uint)SettleLimitFrames;
         while (
-            !settled.IsCompleted
-            && (Stopwatch.GetElapsedTime(start).TotalSeconds < SettleLimitSec || _frame < lastFrame)
+            !settled.IsCompleted && (_time.GetElapsedTime(start).TotalSeconds < SettleLimitSec || _frame < lastFrame)
         )
         {
             await Task.WhenAny(settled, _frameStarting.Task).WaitAsync(cancel).ConfigureAwait(false);
@@ -1150,7 +1156,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         CancellationToken cancel
     )
     {
-        long start = _metrics.WorldLoadDurations.Start();
+        long start = _metrics.WorldLoadDurations.Start(_time);
         try
         {
             Result<Domain> domain = await _assets.LoadAsync(handle, progress, cancel).ConfigureAwait(false);

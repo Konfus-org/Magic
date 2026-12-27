@@ -25,6 +25,8 @@ public sealed class Log
     // The most lines that the log keeps for the sinks of the next run. The oldest go first.
     private const int KeptLines = 10_000;
 
+    private readonly TimeProvider _time;
+
     // Guards the sinks, so that a sink gets each line one time, in order, and never two at a time.
     private readonly Lock _lock = new();
 
@@ -38,7 +40,7 @@ public sealed class Log
 
     private int _warningCount;
 
-    internal Log() { }
+    internal Log(TimeProvider time) => _time = time;
 
     /// <summary>
     /// The lowest level that the log writes.
@@ -234,7 +236,7 @@ public sealed class Log
             return;
 
         Entry logged = new(
-            DateTime.Now,
+            _time.GetLocalNow().DateTime,
             level,
             message,
             Environment.CurrentManagedThreadId,

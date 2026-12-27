@@ -149,7 +149,7 @@ public sealed class CommandsTests
     [Fact]
     public void ACommandOfANameThatAnotherGemHasIsAnErrorThatNamesBothGems()
     {
-        Log log = new();
+        Log log = new(new FakeTime());
         Lines lines = new();
         using Subscription sink = log.Register(lines);
         Commands commands = new(new MemoryFileSystem(), JsonDialect.CreateCore(), log);
@@ -186,7 +186,7 @@ public sealed class CommandsTests
 
     private static Commands CreateCommands(params IEnumerable<Command> given)
     {
-        Commands commands = new(new MemoryFileSystem(), JsonDialect.CreateCore(), new Log());
+        Commands commands = new(new MemoryFileSystem(), JsonDialect.CreateCore(), new Log(new FakeTime()));
         _ = commands.Register("Tests", given);
 
         return commands;

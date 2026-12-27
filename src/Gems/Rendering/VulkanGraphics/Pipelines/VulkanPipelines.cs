@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Magic.Debugging;
 using Magic.Graphics.Api;
@@ -21,7 +20,7 @@ namespace Magic.VulkanGraphics.Pipelines;
 /// reads the vertices from the heap. Viewport and scissor are commands. The pipelines build with no pipeline cache of
 /// Magic's: the driver keeps its own on the disk, and a cache of Magic's held all that it ever built in memory.
 /// </remarks>
-internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap heap, Meter meter)
+internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap heap, Meter meter, TimeProvider time)
 {
     private readonly Histogram<double> _buildDuration = meter.CreateHistogram<double>(
         "magic.gems.vulkan_graphics.pipeline.load.duration",
@@ -49,7 +48,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
 
         VkPipeline pipeline;
         VkResult result;
-        long buildStart = Stopwatch.GetTimestamp();
+        long buildStart = time.GetTimestamp();
         fixed (byte* entry = CString.ToBytes(compute.EntryPoint))
         {
             VkComputePipelineCreateInfo createInfo = new()
@@ -65,7 +64,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
             result = device.Api.vkCreateComputePipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
         }
 
-        _buildDuration.RecordSince(buildStart, new KeyValuePair<string, object?>(Metrics.PhaseTag, "compute"));
+        _buildDuration.RecordSince(buildStart, time, new KeyValuePair<string, object?>(Metrics.PhaseTag, "compute"));
         device.Api.vkDestroyShaderModule(module.Value);
         if (result != VkResult.Success)
             return Result.Failure($"Vulkan did not build the compute pipeline {name}: {result}.");
@@ -176,9 +175,9 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
             layout = heap.PipelineLayout,
         };
         VkPipeline pipeline;
-        long buildStart = Stopwatch.GetTimestamp();
+        long buildStart = time.GetTimestamp();
         VkResult result = device.Api.vkCreateGraphicsPipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
-        _buildDuration.RecordSince(buildStart, new KeyValuePair<string, object?>(Metrics.PhaseTag, "graphics"));
+        _buildDuration.RecordSince(buildStart, time, new KeyValuePair<string, object?>(Metrics.PhaseTag, "graphics"));
         device.Api.vkDestroyShaderModule(vertexModule.Value);
         device.Api.vkDestroyShaderModule(pixelModule.Value);
         if (result != VkResult.Success)

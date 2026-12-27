@@ -36,11 +36,13 @@ internal sealed class SlangWorkers : Disposable
     // turn gives up.
     private readonly CancellationToken _lifetime;
 
+    private readonly TimeProvider _time;
+
     // Releases the workers IdleMs after the last work. Each piece of work starts it again, as a
     // debounce.
     private readonly Timer _idle;
 
-    public SlangWorkers(int maxWorkers, Metrics metrics, CancellationToken lifetime)
+    public SlangWorkers(int maxWorkers, Metrics metrics, TimeProvider time, CancellationToken lifetime)
     {
         _workerCount = Math.Clamp(Environment.ProcessorCount / 2, 1, Math.Max(maxWorkers, 1));
         _slots = new SemaphoreSlim(_workerCount, _workerCount);
@@ -48,6 +50,7 @@ internal sealed class SlangWorkers : Disposable
         Meter meter = Track(metrics.CreateMeter("Magic.Gems.SlangShaderCompiler"));
         Track(_slots);
         _lifetime = lifetime;
+        _time = time;
         _loadDuration = meter.CreateHistogram<double>(
             "magic.gems.slang_shader_compiler.load.duration",
             "s",
@@ -91,10 +94,11 @@ internal sealed class SlangWorkers : Disposable
                         cancel,
                         _lifetime
                     );
-                    long waitStart = _loadDuration.Start();
+                    long waitStart = _loadDuration.Start(_time);
                     await _slots.WaitAsync(waiting.Token).ConfigureAwait(false);
                     _loadDuration.RecordSince(
                         waitStart,
+                        _time,
                         new KeyValuePair<string, object?>(Metrics.PhaseTag, "lock_wait")
                     );
                 }
@@ -106,12 +110,16 @@ internal sealed class SlangWorkers : Disposable
                 SlangWorker? worker = null;
                 try
                 {
-                    long workStart = _loadDuration.Start();
+                    long workStart = _loadDuration.Start(_time);
                     if (!_free.TryPop(out worker))
                         worker = new SlangWorker();
 
                     Result<T> result = await worker.RunAsync(work).ConfigureAwait(false);
-                    _loadDuration.RecordSince(workStart, new KeyValuePair<string, object?>(Metrics.PhaseTag, phase));
+                    _loadDuration.RecordSince(
+                        workStart,
+                        _time,
+                        new KeyValuePair<string, object?>(Metrics.PhaseTag, phase)
+                    );
 
                     return result;
                 }

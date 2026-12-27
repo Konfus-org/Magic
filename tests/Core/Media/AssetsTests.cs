@@ -511,8 +511,10 @@ public sealed class AssetsTests
         {
             _files = files;
             // The asset cache keeps what a generator makes for one project.
-            Log log = new();
-            _app = new App(log)
+            FakeTime time = new();
+            Log log = new(time);
+            Folders folders = TestFolders.Create();
+            _app = new App(time, _ => { }, log)
             {
                 Project = new Project
                 {
@@ -529,12 +531,14 @@ public sealed class AssetsTests
             files.CreateDirectory(Folder);
             Assets = new Assets(
                 files,
+                folders,
                 new JsonDialect(Registration.Core.Given.Contexts, Handles),
                 Handles,
-                new AssetCache(files, _app, log),
+                new AssetCache(files, folders, _app, time, log),
                 Events,
                 Metrics,
                 _app,
+                time,
                 log
             );
             Track(Assets);

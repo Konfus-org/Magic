@@ -76,12 +76,13 @@ public sealed class ProjectTests
     public void TheCodeOfAProjectHasTheNameOfTheCodeProjectBesideItsFile()
     {
         MemoryFileSystem files = new();
+        Folders folders = TestFolders.Create();
         files.WriteText("Games/Game/Sources.csproj", string.Empty);
-        string built = IFileSystem.Combine(Folders.Projects, "Sources", "Sources.dll");
+        string built = IFileSystem.Combine(folders.Projects, "Sources", "Sources.dll");
         files.WriteText(built, string.Empty);
         Project project = CreateProject();
 
-        string? code = project.FindCodePath(files);
+        string? code = project.FindCodePath(files, folders);
 
         Assert.Equal(built, code);
     }
@@ -90,10 +91,11 @@ public sealed class ProjectTests
     public void AProjectWithNoCodeProjectBesideItsFileHasNoCode()
     {
         MemoryFileSystem files = new();
+        Folders folders = TestFolders.Create();
         files.WriteText(ProjectPath, string.Empty);
         Project project = CreateProject();
 
-        string? code = project.FindCodePath(files);
+        string? code = project.FindCodePath(files, folders);
 
         Assert.Null(code);
     }
@@ -102,12 +104,13 @@ public sealed class ProjectTests
     public void AProjectWithTwoCodeProjectsBesideItsFileHasNoCode()
     {
         MemoryFileSystem files = new();
+        Folders folders = TestFolders.Create();
         files.WriteText("Games/Game/Sources.csproj", string.Empty);
         files.WriteText("Games/Game/Tools.csproj", string.Empty);
-        files.WriteText(IFileSystem.Combine(Folders.Projects, "Sources", "Sources.dll"), string.Empty);
+        files.WriteText(IFileSystem.Combine(folders.Projects, "Sources", "Sources.dll"), string.Empty);
         Project project = CreateProject();
 
-        string? code = project.FindCodePath(files);
+        string? code = project.FindCodePath(files, folders);
 
         Assert.Null(code);
     }
@@ -116,10 +119,11 @@ public sealed class ProjectTests
     public void AProjectWhoseCodeIsNotBuiltHasNoCode()
     {
         MemoryFileSystem files = new();
+        Folders folders = TestFolders.Create();
         files.WriteText("Games/Game/Sources.csproj", string.Empty);
         Project project = CreateProject();
 
-        string? code = project.FindCodePath(files);
+        string? code = project.FindCodePath(files, folders);
 
         Assert.Null(code);
     }

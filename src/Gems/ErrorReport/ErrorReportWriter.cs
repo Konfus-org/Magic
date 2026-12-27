@@ -39,6 +39,7 @@ internal sealed class ErrorReportWriter(
     Assets assets,
     Settings allSettings,
     IFileSystem files,
+    Folders folders,
     JsonDialect json,
     EventCoordinator events,
     DebugViews debugViews,
@@ -65,7 +66,7 @@ internal sealed class ErrorReportWriter(
     /// </remarks>
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
-        string folder = settings.Folder.Length > 0 ? settings.Folder : Folders.RelativeToUser("Error Reports");
+        string folder = settings.Folder.Length > 0 ? settings.Folder : folders.RelativeToUser("Error Reports");
         Transform? player = world.FindPlayer();
         Vector3 position = player?.Position ?? Vector3.Zero;
         string[] domains =

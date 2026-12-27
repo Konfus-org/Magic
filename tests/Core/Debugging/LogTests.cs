@@ -1,3 +1,4 @@
+using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 using ILogSink = Magic.Debugging.ILogSink;
@@ -14,7 +15,7 @@ public sealed class LogTests
     public void ASinkThatThrowsGetsNoMoreLines()
     {
         ThrowingSink sink = new();
-        Log log = new();
+        Log log = new(new FakeTime());
         using Subscription registered = log.Register(sink);
         log.Info("The first line, which the sink throws on.");
 

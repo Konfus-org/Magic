@@ -3,19 +3,26 @@ namespace Magic.Testing;
 /// <summary>
 /// A clock that stands still until the test moves it on.
 /// </summary>
+/// <remarks>
+/// It starts at the time of the first write of a <see cref="MemoryFileSystem"/>, so the age of a file is what the test
+/// moves the clock on by. Its local time is UTC, so a test reads the same time on each machine.
+/// </remarks>
 public sealed class FakeTime : TimeProvider
 {
     private readonly Lock _lock = new();
 
     private readonly List<FakeTimer> _timers = [];
 
-    private long _ticks;
+    // The UTC time. It is also the timestamp, which so is never 0, as 0 means "no start" where a time is recorded.
+    private long _ticks = MemoryFileSystem.FirstWrite.Ticks;
+
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
     public override long GetTimestamp() => Volatile.Read(ref _ticks);
 
-    public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(GetTimestamp());
+    public override DateTimeOffset GetUtcNow() => new(GetTimestamp(), TimeSpan.Zero);
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {

@@ -36,7 +36,7 @@ internal sealed class SourceVersions : Disposable
     private static readonly TimeSpan _saveDelay = TimeSpan.FromSeconds(2);
 
     // Saves _saveDelay after the last Remember. Each Remember starts it again, as a debounce.
-    private readonly Timer _save;
+    private readonly ITimer _save;
 
     private readonly IFileSystem _files;
 
@@ -48,12 +48,12 @@ internal sealed class SourceVersions : Disposable
     // stopped.
     private Task _saving = Task.CompletedTask;
 
-    public SourceVersions(IFileSystem files, AssetCache assetCache, Log log)
+    public SourceVersions(IFileSystem files, AssetCache assetCache, TimeProvider time, Log log)
     {
         _files = files;
         _assetCache = assetCache;
         _entries = new(() => Load(assetCache, log));
-        _save = new Timer(_ => _saving = SaveAsync(), null, Timeout.Infinite, Timeout.Infinite);
+        _save = time.CreateTimer(_ => _saving = SaveAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>
@@ -99,12 +99,8 @@ internal sealed class SourceVersions : Disposable
     )]
     protected override void OnDispose()
     {
-        using (ManualResetEvent stopped = new(false))
-        {
-            // Dispose(WaitHandle) returns false, and never signals, on a timer that is already disposed.
-            if (_save.Dispose(stopped))
-                _ = stopped.WaitOne();
-        }
+        // It ends when no callback of the timer runs.
+        _save.DisposeAsync().AsTask().Wait();
 
         if (_entries.IsValueCreated)
             _ = Task.WhenAll(_saving, SaveAsync()).Wait(TimeSpan.FromSeconds(5));

@@ -4,7 +4,6 @@ using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Gem;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.Setting;
@@ -46,9 +45,14 @@ public sealed class Settings
 
     private readonly IFileSystem _files;
 
+    private readonly Folders _folders;
+
     // Core's dialect: the store outlives a run, and its file holds only text and JSON. A value of a gem is read and
     // written with the dialect of the run that made the gem.
     private readonly JsonDialect _json;
+
+    // Whether a new value of a setting that requires a restart restarts the run.
+    private readonly bool _canRestart;
 
     private readonly Log _log;
 
@@ -65,11 +69,13 @@ public sealed class Settings
     // The keys that are not saved: the table keeps them, but the file does not.
     private readonly HashSet<string> _notSaved = [with(StringComparer.OrdinalIgnoreCase)];
 
-    internal Settings(App app, IFileSystem files, JsonDialect json, Log log)
+    internal Settings(App app, IFileSystem files, Folders folders, JsonDialect json, bool canRestart, Log log)
     {
         _app = app;
         _files = files;
+        _folders = folders;
         _json = json;
+        _canRestart = canRestart;
         _log = log;
     }
 
@@ -107,7 +113,7 @@ public sealed class Settings
                 saved[key] = value;
         }
 
-        string file = GetFile(project);
+        string file = _folders.RelativeToUser(project.Name, "Settings.json");
         Result written;
         if (saved.Count > 0)
         {
@@ -178,8 +184,6 @@ public sealed class Settings
     private static bool IsKey(SettingProperty property, string key) =>
         property.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
 
-    private static string GetFile(Project project) => Folders.RelativeToUser(project.Name, "Settings.json");
-
     // For settings that the store made, it keeps only each value that differs from its default.
     private void Capture(Registered registered)
     {
@@ -223,7 +227,7 @@ public sealed class Settings
         [
             .. jsonType
                 .Properties.Where(member => member.Get is not null)
-                .Select(member => new SettingProperty(_app, json, part, defaults, member, category, _log)),
+                .Select(member => new SettingProperty(_app, json, part, defaults, member, category, _canRestart, _log)),
         ];
         foreach (Registered other in _registered)
         {
@@ -303,7 +307,7 @@ public sealed class Settings
         if (_app.Project is not { } project)
             return overrides;
 
-        string file = GetFile(project);
+        string file = _folders.RelativeToUser(project.Name, "Settings.json");
         if (!_files.FileExists(file))
             return overrides;
 

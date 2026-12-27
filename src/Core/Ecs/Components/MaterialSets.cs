@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Magic.Media;
 using Magic.Utils;
 
@@ -41,23 +40,24 @@ public sealed class MaterialSets
     // The sets that live renderers hold, gathered for a sweep. Game thread.
     private readonly HashSet<int> _held = [];
 
+    private readonly TimeProvider _time;
+
     private int _lastId;
 
     // How many sweeps ran. The game thread writes it.
     private volatile int _sweeps;
 
     // Game thread.
-    private long _sweptTimestamp = Stopwatch.GetTimestamp();
+    private long _sweptTimestamp;
 
     // Game thread.
     private int _framesSinceSweep;
 
-    internal MaterialSets() { }
-
-    /// <summary>
-    /// How many lists the run holds.
-    /// </summary>
-    internal int Count => _byId.Count;
+    internal MaterialSets(TimeProvider time)
+    {
+        _time = time;
+        _sweptTimestamp = time.GetTimestamp();
+    }
 
     /// <summary>
     /// Returns the set of <paramref name="instances"/>, by slot.
@@ -115,7 +115,7 @@ public sealed class MaterialSets
     internal void SweepIfDue(IEcs ecs)
     {
         _framesSinceSweep++;
-        if (_framesSinceSweep < 3 || Stopwatch.GetElapsedTime(_sweptTimestamp) < _sweepInterval || _made.IsEmpty)
+        if (_framesSinceSweep < 3 || _time.GetElapsedTime(_sweptTimestamp) < _sweepInterval || _made.IsEmpty)
             return;
 
         _held.Clear();
@@ -125,32 +125,7 @@ public sealed class MaterialSets
             last = AddHeld(chunk.First, last);
         }
 
-        FreeUnheld(_held);
-    }
-
-    /// <summary>
-    /// Frees the lists made in code that are not in <paramref name="held"/> now, were not at the sweep before, and were
-    /// not asked for since.
-    /// </summary>
-    internal void FreeUnheld(IReadOnlySet<int> held)
-    {
-        _framesSinceSweep = 0;
-        _sweptTimestamp = Stopwatch.GetTimestamp();
-        int sweep = ++_sweeps;
-        foreach ((int id, Stored stored) in _made)
-        {
-            // A file gave the same list after code made it.
-            if (stored.IsKept)
-                _made.TryRemove(id, out _);
-            else if (held.Contains(id))
-                stored.TryUse(sweep);
-            else if (stored.TryFree(sweep - 1))
-            {
-                _made.TryRemove(id, out _);
-                _bySlots.TryRemove(KeyValuePair.Create(stored.Slots, stored));
-                _byId.TryRemove(id, out _);
-            }
-        }
+        FreeUnheld();
     }
 
     private static Slots ToSlots(ReadOnlySpan<MaterialInstance> instances)
@@ -201,6 +176,29 @@ public sealed class MaterialSets
                 _made.TryAdd(stored.Id, stored);
 
             return new MaterialSet(stored.Id);
+        }
+    }
+
+    // Frees the lists made in code that are not in _held now, were not at the sweep before, and were not asked for
+    // since.
+    private void FreeUnheld()
+    {
+        _framesSinceSweep = 0;
+        _sweptTimestamp = _time.GetTimestamp();
+        int sweep = ++_sweeps;
+        foreach ((int id, Stored stored) in _made)
+        {
+            // A file gave the same list after code made it.
+            if (stored.IsKept)
+                _made.TryRemove(id, out _);
+            else if (_held.Contains(id))
+                stored.TryUse(sweep);
+            else if (stored.TryFree(sweep - 1))
+            {
+                _made.TryRemove(id, out _);
+                _bySlots.TryRemove(KeyValuePair.Create(stored.Slots, stored));
+                _byId.TryRemove(id, out _);
+            }
         }
     }
 

@@ -19,11 +19,20 @@ public sealed class Assert
     // The time at the start of the name of a crash file, so that the names sort by age.
     private const string TimeFormat = "yyyy-MM-dd_HH-mm-ss.fff";
 
+    private readonly Folders _folders;
+
+    private readonly TimeProvider _time;
+
     private readonly Log _log;
 
     private int _crashing;
 
-    internal Assert(Log log) => _log = log;
+    internal Assert(Folders folders, TimeProvider time, Log log)
+    {
+        _folders = folders;
+        _time = time;
+        _log = log;
+    }
 
     /// <summary>
     /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is false, a state that cannot be.
@@ -106,12 +115,12 @@ public sealed class Assert
 
         // The log has already written the message to the terminal.
         string path = IFileSystem.Combine(
-            Folders.Crashes,
-            DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"
+            _folders.Crashes,
+            _time.GetLocalNow().ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"
         );
         try
         {
-            Directory.CreateDirectory(Folders.Crashes);
+            Directory.CreateDirectory(_folders.Crashes);
             File.WriteAllText(path, text.ToString().ReplaceLineEndings("\n"));
             Console.Error.WriteLine($"Crash file: {path}");
         }

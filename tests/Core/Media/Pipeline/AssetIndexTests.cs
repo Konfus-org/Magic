@@ -293,7 +293,7 @@ public sealed class AssetIndexTests
     {
         AssetDirectory project = new("Project", "Tests");
         AssetDirectory gem = new("Project/Gems/Lamp", "Lamp");
-        AssetIndex index = AssetIndex.Create([project, gem], BuiltIn, new Log());
+        AssetIndex index = AssetIndex.Create([project, gem], BuiltIn, new Log(new FakeTime()));
 
         AssetDirectory? found = index.FindDirectory("Project/Gems/Lamp/Shade.note");
 
@@ -303,7 +303,11 @@ public sealed class AssetIndexTests
     [Fact]
     public void FindDirectoryGivesNullForAFileThatNoDirectoryHolds()
     {
-        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn, new Log());
+        AssetIndex index = AssetIndex.Create(
+            [new AssetDirectory("Project", "Tests")],
+            BuiltIn,
+            new Log(new FakeTime())
+        );
 
         AssetDirectory? found = index.FindDirectory("Elsewhere/First.note");
 
@@ -313,7 +317,11 @@ public sealed class AssetIndexTests
     [Fact]
     public void GetAssetPathGivesThePathUnderTheRootOfTheDirectory()
     {
-        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn, new Log());
+        AssetIndex index = AssetIndex.Create(
+            [new AssetDirectory("Project", "Tests")],
+            BuiltIn,
+            new Log(new FakeTime())
+        );
 
         string path = index.GetAssetPath("Project/Notes/First.note");
 
@@ -323,7 +331,11 @@ public sealed class AssetIndexTests
     [Fact]
     public void GetAssetPathGivesTheNameOfAFileThatNoDirectoryHolds()
     {
-        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn, new Log());
+        AssetIndex index = AssetIndex.Create(
+            [new AssetDirectory("Project", "Tests")],
+            BuiltIn,
+            new Log(new FakeTime())
+        );
 
         string path = index.GetAssetPath("Elsewhere/First.note");
 
@@ -408,7 +420,7 @@ public sealed class AssetIndexTests
     private static AssetIndex CreateIndex(MemoryFileSystem files, params AssetDirectory[] directories)
     {
         JsonDialect json = JsonDialect.CreateCore();
-        Log log = new();
+        Log log = new(new FakeTime());
 
         return AssetIndex.Create([.. directories.Select(directory => directory.Read(files, json, log))], BuiltIn, log);
     }

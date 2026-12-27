@@ -17,6 +17,7 @@ public static class Registration
                     GetProject(services),
                     services.Get<World>(),
                     services.Get<IFileSystem>(),
+                    services.Get<Folders>(),
                     services.Get<Log>()
                 )
             )
@@ -25,6 +26,7 @@ public static class Registration
                     GetProject(services),
                     services.Get<World>(),
                     services.Get<IFileSystem>(),
+                    services.Get<Folders>(),
                     services.Get<ITerminal>().Progress
                 )
             );

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Magic.Ecs;
 using Magic.Threading;
 using Magic.Worlds;
@@ -13,8 +12,14 @@ namespace Magic.Graphics.Output;
 /// It fades in when the world hides and fades out when the world shows. A run with no window shows nothing, so its
 /// cover changes at once.
 /// </remarks>
-internal sealed class Cover(World world, FrameHandoff frames, Threads threads, App app, OutputSettings settings)
-    : IHookIntoDomainLoading
+internal sealed class Cover(
+    World world,
+    FrameHandoff frames,
+    Threads threads,
+    App app,
+    OutputSettings settings,
+    TimeProvider time
+) : IHookIntoDomainLoading
 {
     private float _opacity;
 
@@ -48,14 +53,14 @@ internal sealed class Cover(World world, FrameHandoff frames, Threads threads, A
     {
         float from = Volatile.Read(ref _opacity);
         double fadeSec = settings.CoverFadeSec;
-        long start = Stopwatch.GetTimestamp();
+        long start = time.GetTimestamp();
         float done = 0;
         while (!isAtOnce && app.Window is not null && from != to && fadeSec > 0 && done < 1)
         {
             Volatile.Write(ref _opacity, float.Lerp(from, to, done));
             cancel.ThrowIfCancellationRequested();
             await threads.EnterNext(EngineThread.Game);
-            done = (float)(Stopwatch.GetElapsedTime(start).TotalSeconds / fadeSec);
+            done = (float)(time.GetElapsedTime(start).TotalSeconds / fadeSec);
         }
 
         Volatile.Write(ref _opacity, to);

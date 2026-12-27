@@ -24,8 +24,6 @@ public sealed class LogFile : Disposable, ILogSink
 {
     private const int KeptFiles = 20;
 
-    private static readonly string _folder = Folders.RelativeToInstall("Logs");
-
     private readonly StreamWriter? _writer;
 
     private LogFile(string? path, StreamWriter? writer)
@@ -59,17 +57,18 @@ public sealed class LogFile : Disposable, ILogSink
         "CA2000:Dispose objects before losing scope",
         Justification = "The log file that it returns disposes the writer."
     )]
-    internal static LogFile Open(IFileSystem files, Log log)
+    internal static LogFile Open(IFileSystem files, Folders folders, Log log)
     {
+        string folder = folders.RelativeToInstall("Logs");
         using Process self = Process.GetCurrentProcess();
         string started = self.StartTime.ToString("yyyy-MM-dd_HH-mm-ss.fff", CultureInfo.InvariantCulture);
-        string path = IFileSystem.Combine(_folder, $"{started}_{Environment.ProcessId}.log");
-        Result made = files.CreateDirectory(_folder);
+        string path = IFileSystem.Combine(folder, $"{started}_{Environment.ProcessId}.log");
+        Result made = files.CreateDirectory(folder);
         if (!made.Ok)
             return CreateWithoutFile(path, made.Error, log);
 
         if (!files.FileExists(path))
-            DeleteOldest(files, log);
+            DeleteOldest(files, folder, log);
 
         try
         {
@@ -104,9 +103,9 @@ public sealed class LogFile : Disposable, ILogSink
 
     // Deletes the oldest files, so that the folder keeps KeptFiles with the new one. A file that another process
     // still writes cannot be deleted, and stays.
-    private static void DeleteOldest(IFileSystem files, Log log)
+    private static void DeleteOldest(IFileSystem files, string folder, Log log)
     {
-        Result<string[]> logs = files.EnumerateFiles(_folder, "*.log", false);
+        Result<string[]> logs = files.EnumerateFiles(folder, "*.log", false);
         foreach (string old in logs.Ok ? logs.Value.OrderDescending().Skip(KeptFiles - 1) : [])
         {
             Result deleted = files.Delete(old);

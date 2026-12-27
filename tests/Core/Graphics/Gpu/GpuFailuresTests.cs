@@ -48,7 +48,7 @@ public sealed class GpuFailuresTests
 
     private static GpuFailures Create()
     {
-        Log log = new();
+        Log log = new(new FakeTime());
 
         return new(
             new GpuResources(new FakeGraphicsApi(), new Threads(log), new RenderGraph(new RenderState(log), log)),

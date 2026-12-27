@@ -37,7 +37,9 @@ internal static class BuiltInCommands
             .Update(static services => services.Get<CommandRunner>().Update)
             .Provides(static services => new ScreenshotCommand(
                 services.Get<EventCoordinator>(),
-                services.Get<ITerminal>()
+                services.Get<ITerminal>(),
+                services.Get<Folders>(),
+                services.Get<TimeProvider>()
             ))
             .Update(static services => services.Get<ScreenshotCommand>().Update)
             .Provides(static services => new SetCommand(
@@ -136,6 +138,7 @@ internal static class BuiltInCommands
                 DomainQuery.CreateCommand(
                     GetProject(services),
                     services.Get<IFileSystem>(),
+                    services.Get<Folders>(),
                     services.Get<JsonDialect>(),
                     services.Get<Assets>(),
                     services.Get<World>(),

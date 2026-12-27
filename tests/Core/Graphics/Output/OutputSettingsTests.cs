@@ -1,6 +1,7 @@
 using System.Linq;
 using Magic.Graphics.Output;
 using Magic.Media;
+using Magic.Testing;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
@@ -17,7 +18,7 @@ public sealed class OutputSettingsTests
     [InlineData(9, 8)]
     public void ColorBitsOutOfRangeBecomeTheNearestInRange(int given, int kept)
     {
-        OutputSettings output = new(new Log()) { ColorBits = given };
+        OutputSettings output = new(new Log(new FakeTime())) { ColorBits = given };
 
         Assert.Equal(kept, output.ColorBits);
     }
@@ -25,7 +26,7 @@ public sealed class OutputSettingsTests
     [Fact]
     public void ANegativeCoverFadeBecomesNoFade()
     {
-        OutputSettings output = new(new Log()) { CoverFadeSec = -1 };
+        OutputSettings output = new(new Log(new FakeTime())) { CoverFadeSec = -1 };
 
         Assert.Equal(0, output.CoverFadeSec);
     }
@@ -33,7 +34,7 @@ public sealed class OutputSettingsTests
     [Fact]
     public void APaletteKeepsNoMoreColorsThanItsLimit()
     {
-        OutputSettings output = new(new Log())
+        OutputSettings output = new(new Log(new FakeTime()))
         {
             Palette = [.. Enumerable.Repeat(new Color(1, 1, 1), OutputSettings.MaxPaletteColors + 1)],
         };
@@ -44,7 +45,7 @@ public sealed class OutputSettingsTests
     [Fact]
     public void APaletteThatIsNotSetIsEmpty()
     {
-        OutputSettings output = new(new Log()) { Palette = default };
+        OutputSettings output = new(new Log(new FakeTime())) { Palette = default };
 
         Assert.Empty(output.Palette);
     }
@@ -52,7 +53,7 @@ public sealed class OutputSettingsTests
     [Fact]
     public void TheStepOfAPaletteIsTheDistanceBetweenItsColors()
     {
-        OutputSettings output = new(new Log()) { Palette = [new Color(0, 0, 0), new Color(1, 0, 0)] };
+        OutputSettings output = new(new Log(new FakeTime())) { Palette = [new Color(0, 0, 0), new Color(1, 0, 0)] };
 
         Assert.Equal(1, output.EncodedStep, tolerance: 0.001f);
     }
@@ -60,7 +61,7 @@ public sealed class OutputSettingsTests
     [Fact]
     public void APaletteOfOneColorHasNoStep()
     {
-        OutputSettings output = new(new Log()) { Palette = [new Color(0, 0, 0), new Color(1, 0, 0)] };
+        OutputSettings output = new(new Log(new FakeTime())) { Palette = [new Color(0, 0, 0), new Color(1, 0, 0)] };
 
         output.Palette = [new Color(1, 1, 1)];
 

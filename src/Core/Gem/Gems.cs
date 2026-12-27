@@ -39,6 +39,8 @@ internal sealed class Gems : Disposable
 
     private readonly Metrics _metrics;
 
+    private readonly TimeProvider _time;
+
     private readonly Log _log;
 
     // The gems are made in the order of the list. A part that another part takes is made before it.
@@ -76,7 +78,8 @@ internal sealed class Gems : Disposable
         _graph = services.Get<RenderGraph>();
         _debugViews = services.Get<DebugViews>();
         _metrics = services.Get<Metrics>();
-        _renderSteps = new(services.Get<RenderState>(), _metrics);
+        _time = services.Get<TimeProvider>();
+        _renderSteps = new(services.Get<RenderState>(), _metrics, _time);
         ComponentTypes componentTypes = services.Get<ComponentTypes>();
         ScriptTypes scriptTypes = services.Get<ScriptTypes>();
 
@@ -368,7 +371,7 @@ internal sealed class Gems : Disposable
             if (gem.HasFailed || !gem.Hooks.TryGetValue(hook, out ImmutableArray<FrameHook> hooks))
                 continue;
 
-            long start = _metrics.HookDurations.Start();
+            long start = _metrics.HookDurations.Start(_time);
             try
             {
                 foreach (FrameHook run in hooks)
@@ -384,6 +387,7 @@ internal sealed class Gems : Disposable
 
             _metrics.HookDurations.RecordSince(
                 start,
+                _time,
                 new KeyValuePair<string, object?>(Metrics.GemNameTag, gem.Name),
                 new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.GetHookName(hook))
             );

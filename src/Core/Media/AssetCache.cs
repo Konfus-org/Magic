@@ -41,24 +41,28 @@ public sealed class AssetCache
 
     private static readonly TimeSpan _keptUnused = TimeSpan.FromDays(30);
 
-    // What this machine built from the assets of the projects, each in a folder of its name.
-    private static readonly string _caches = Folders.RelativeToUser("Cache");
-
     // The end of the newest write of each lane. Any thread swaps one in.
     private readonly Task[] _laneEnds = [.. Enumerable.Repeat(Task.CompletedTask, 64)];
 
     private readonly IFileSystem _files;
 
+    // What this machine built from the assets of the projects, each in a folder of its name.
+    private readonly string _caches;
+
     private readonly App _app;
+
+    private readonly TimeProvider _time;
 
     private readonly Log _log;
 
     private Project? _project;
 
-    internal AssetCache(IFileSystem files, App app, Log log)
+    internal AssetCache(IFileSystem files, Folders folders, App app, TimeProvider time, Log log)
     {
         _files = files;
+        _caches = folders.RelativeToUser("Cache");
         _app = app;
+        _time = time;
         _log = log;
     }
 
@@ -204,10 +208,10 @@ public sealed class AssetCache
             return;
         }
 
-        DateTime usedSince = DateTime.UtcNow - _keptUnused;
+        long usedSince = (_time.GetUtcNow() - _keptUnused).UtcTicks;
         foreach (string entry in entries.Value)
         {
-            if (_files.ReadStamp(entry) is { Ok: true, Value: { } stamp } && stamp.Ticks < usedSince.Ticks)
+            if (_files.ReadStamp(entry) is { Ok: true, Value: { } stamp } && stamp.Ticks < usedSince)
                 _ = _files.Delete(entry);
         }
 

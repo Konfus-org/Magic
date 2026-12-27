@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using Magic.Debugging;
@@ -18,6 +17,11 @@ namespace Magic;
 /// </remarks>
 public sealed class App : Disposable
 {
+    private readonly TimeProvider _time;
+
+    // Ends the process at once, with a code.
+    private readonly Action<int> _exitProcess;
+
     private readonly Log _log;
 
     // Exit cancels it. That also cancels the Lifetime of each run.
@@ -37,15 +41,19 @@ public sealed class App : Disposable
     private bool _isExitAsked;
 
     // After Exit, fires at the next time limit of an open MustFinish.
-    private readonly Timer _mustFinishLimit;
+    private readonly ITimer _mustFinishLimit;
 
-    internal App(Log log)
+    internal App(TimeProvider time, Action<int> exitProcess, Log log)
     {
+        _time = time;
+        _exitProcess = exitProcess;
         _log = log;
         _exiting = Track(new CancellationTokenSource());
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
         Track(() => _lifetime.Dispose());
-        _mustFinishLimit = Track(new Timer(_ => ContinueExit()));
+        _mustFinishLimit = Track(
+            time.CreateTimer(_ => ContinueExit(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
+        );
     }
 
     /// <summary>
@@ -139,7 +147,7 @@ public sealed class App : Disposable
     public void ExitNow(string asker)
     {
         _log.Info($"Exiting immediately with code 0, as {asker} asks.");
-        Environment.Exit(0);
+        _exitProcess(0);
     }
 
     /// <summary>
@@ -178,9 +186,10 @@ public sealed class App : Disposable
             _lifetime.Cancel();
     }
 
-    // A MustFinish starts: an exit waits for it.
+    // A MustFinish starts: an exit waits for it, up to its limit from now.
     internal void StartMustFinish(MustFinish finish)
     {
+        finish.StartedTimestamp = _time.GetTimestamp();
         lock (_mustFinishLock)
         {
             _mustFinish = _mustFinish.Add(finish);
@@ -219,12 +228,12 @@ public sealed class App : Disposable
             if (!_isExitAsked || _exiting.IsCancellationRequested)
                 return;
 
-            long now = Stopwatch.GetTimestamp();
+            long now = _time.GetTimestamp();
             TimeSpan next = TimeSpan.MaxValue;
             ImmutableArray<MustFinish> open = _mustFinish;
             foreach (MustFinish finish in open)
             {
-                TimeSpan left = finish.Limit - Stopwatch.GetElapsedTime(finish.StartedTimestamp, now);
+                TimeSpan left = finish.Limit - _time.GetElapsedTime(finish.StartedTimestamp, now);
                 if (left > TimeSpan.Zero)
                 {
                     next = left < next ? left : next;
