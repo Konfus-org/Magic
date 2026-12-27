@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Views;
@@ -11,7 +12,7 @@ using Log = Magic.Debugging.Log;
 namespace Magic.Bridge.Tests;
 
 /// <summary>
-/// The pictures of the window that reach the owner. Its pipe is a stream in memory that is connected already.
+/// The pictures of the window that reach the owner. Its pipe is a stream in memory.
 /// </summary>
 public sealed class FramesTests
 {
@@ -143,16 +144,91 @@ public sealed class FramesTests
         Assert.Contains(lines.Messages, line => line.Contains("the device is lost", StringComparison.Ordinal));
     }
 
-    // An owner that takes frames, connected to the pipe.
-    // The owner of each test has its pipe, so the gem connects none.
-    private static Frames CreateFrames(TestRun run) =>
-        new(
+    [Fact]
+    public void TheFirstFrameConnectsToThePipeThatTheOwnerNamed()
+    {
+        using MemoryStream pipe = new();
+        using TestRun run = CreateRun(CreateOwner(null));
+        Connector connector = new(pipe);
+        using Frames frames = new(run.Get<App>(), connector.ConnectAsync, run.Get<Log>());
+
+        frames.SendFrame(TestGpu.CreateFrame(0), CreateGraph(), new FrameInput(CreateView(), default));
+
+        Assert.Equal(["frames"], connector.Names);
+        Assert.Equal(Message, pipe.ToArray());
+    }
+
+    [Fact]
+    public void TheNextFrameGoesOnTheSameConnection()
+    {
+        using MemoryStream pipe = new();
+        using TestRun run = CreateRun(CreateOwner(null));
+        Connector connector = new(pipe);
+        using Frames frames = new(run.Get<App>(), connector.ConnectAsync, run.Get<Log>());
+        RenderGraph graph = CreateGraph();
+        frames.SendFrame(TestGpu.CreateFrame(0), graph, new FrameInput(CreateView(), default));
+
+        frames.SendFrame(TestGpu.CreateFrame(1, index: 1), graph, new FrameInput(CreateView(), default));
+
+        Assert.Equal([.. Message, .. Message], pipe.ToArray());
+    }
+
+    [Fact]
+    public void AFrameAfterAPipeThatClosedGoesOnANewConnection()
+    {
+        using MemoryStream pipe = new();
+        using TestRun run = CreateRun(CreateOwner(new Closed()));
+        using Frames frames = new(run.Get<App>(), new Connector(pipe).ConnectAsync, run.Get<Log>());
+        RenderGraph graph = CreateGraph();
+        frames.SendFrame(TestGpu.CreateFrame(0), graph, new FrameInput(CreateView(), default));
+
+        frames.SendFrame(TestGpu.CreateFrame(1, index: 1), graph, new FrameInput(CreateView(), default));
+
+        Assert.Equal(Message, pipe.ToArray());
+    }
+
+    [Fact]
+    public void AFrameAfterAConnectionThatFailedConnectsAgain()
+    {
+        using MemoryStream pipe = new();
+        using TestRun run = CreateRun(CreateOwner(null));
+        using Frames frames = new(run.Get<App>(), new Connector(null, pipe).ConnectAsync, run.Get<Log>());
+        RenderGraph graph = CreateGraph();
+        frames.SendFrame(TestGpu.CreateFrame(0), graph, new FrameInput(CreateView(), default));
+
+        frames.SendFrame(TestGpu.CreateFrame(1, index: 1), graph, new FrameInput(CreateView(), default));
+
+        Assert.Equal(Message, pipe.ToArray());
+    }
+
+    [Fact]
+    public void TheEndOfTheGemStopsAConnectionThatIsNotMadeYet()
+    {
+        using TestRun run = CreateRun(CreateOwner(null));
+        CancellationToken connecting = CancellationToken.None;
+        using Frames frames = new(
             run.Get<App>(),
-            static (name, _) => Task.FromException<Stream>(new IOException($"No pipe is named {name}.")),
+            (_, cancel) =>
+            {
+                connecting = cancel;
+
+                return new TaskCompletionSource<Stream>().Task;
+            },
             run.Get<Log>()
         );
+        frames.SendFrame(TestGpu.CreateFrame(0), CreateGraph(), new FrameInput(CreateView(), default));
 
-    private static AppOwner CreateOwner(Stream pipe) =>
+        frames.Dispose();
+
+        Assert.True(connecting.IsCancellationRequested);
+    }
+
+    // For an owner that has its pipe, so the gem connects none.
+    private static Frames CreateFrames(TestRun run) =>
+        new(run.Get<App>(), new Connector().ConnectAsync, run.Get<Log>());
+
+    // An owner that takes frames, connected to the pipe, or not connected yet when it is null.
+    private static AppOwner CreateOwner(Stream? pipe) =>
         new("Editor")
         {
             IsReady = true,
@@ -197,5 +273,29 @@ public sealed class FramesTests
             ReadOnlyMemory<byte> buffer,
             CancellationToken cancellationToken = default
         ) => throw new IOException("The pipe is closed.");
+    }
+
+    // Gives the pipes one after another, and fails for a null and after the last one.
+    private sealed class Connector(params IEnumerable<Stream?> pipes)
+    {
+        private readonly Queue<Task<Stream>> _connections = new(pipes.Select(ConnectToAsync));
+
+        private readonly List<string> _names = [];
+
+        // The name of each pipe that was asked for.
+        public IReadOnlyList<string> Names => _names;
+
+        public Task<Stream> ConnectAsync(string name, CancellationToken cancel)
+        {
+            cancel.ThrowIfCancellationRequested();
+            _names.Add(name);
+
+            return _connections.Count > 0 ? _connections.Dequeue() : ConnectToAsync(null);
+        }
+
+        private static Task<Stream> ConnectToAsync(Stream? pipe) =>
+            pipe is null
+                ? Task.FromException<Stream>(new IOException("The owner has no such pipe."))
+                : Task.FromResult(pipe);
     }
 }
