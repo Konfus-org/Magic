@@ -13,14 +13,19 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
   - A function that returns a value starts with `Get` (`GetLuminance`), or `Load`/`Sample` for memory reads, `To` for
     conversions, `Encode`/`Decode` for packing and `Create` for a struct it builds. A contract's work is `Evaluate`,
     `Shade` or `Apply`.
-  - A bool starts with `Is`, `Has` or `Can` (`IsCutOut`, a field's in camel case: `isProxy`).
+  - A bool starts with `Is`, `Has` or `Can` (`IsCutOut`).
+  - A function of Magic is in PascalCase. A function of a port keeps the name of its source
+    (`position_world_to_clip`), and so can a helper that Magic adds to the port's module.
+  - A field is in snake_case (`is_proxy`). A param of a material or an effect is in camel case, as its file names it
+    (`baseColor`).
   - A contract is `I` plus a noun (`IMaterial`), and what it gets is the noun plus `Inputs` (`SurfaceInputs`). A heap
     reference ends in `Ref`, stage-to-stage data in `Varyings`, a draw's outputs in `Targets`. A set of codes is an
     `enum`.
   - A struct shared with C# has the same type name as its C# twin: `<Pass>Constants` for the constants of a pass
-    (`SetupCascadesConstants`), and `Gpu<Thing>` for a row of a buffer (`GpuLight`). A struct of a port can keep the
-    name of its source (`CacaoConstants`), and the struct of a material or an effect has the name of its file
-    (`BloomEffect`): the C# twin then takes that name.
+    (`SetupCascadesConstants`), and `Gpu<Thing>` for a row of a buffer (`GpuLight`). Constants that several passes share
+    are named for what those passes do together (`ShadingConstants`). A struct of a port can keep the name of its source
+    (`CacaoConstants`), and the struct of a material or an effect has the name of its file (`BloomEffect`): the C# twin
+    then takes that name.
 - Put what a struct does on it as extensions (`view.position_world_to_clip(position)`), so a struct shared with C# keeps
   only its fields. Return a struct rather than `out` parameters.
 - A struct C# reads or writes holds only 32-bit scalars, their vectors, row-major matrices, heap references and such
@@ -34,7 +39,7 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
   - Slang's `f16tof32` and `f32tof16` emit 16-bit types (the Int16 and Float16 capabilities) in SPIR-V. Pack a float
     into 16 bits with 32-bit bit math, as `PackTop16` and `UnpackTop16` in `DeferredRendering/Transparency.slang` do.
 - Index an array that a struct holds by value only with a constant: unroll the loop, or pick the item with a helper
-  that does (`get_cascade_map` in `CascadedShadows/Cascades.slang`). An index that is known only as the shader runs
+  that does (`GetCascadeMap` in `CascadedShadows/Cascades.slang`). An index that is known only as the shader runs
   makes the compiler keep the whole array in memory for each pixel. A table in a buffer (`ArrayRef`) takes any index.
 - Guard values where they go wrong: clamp roughness where the BRDF takes it, keep n·v above 0, normalise with the
   helper that allows zero, and use `SampleGrad` or `SampleLevel` inside a branch.
