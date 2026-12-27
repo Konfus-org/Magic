@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Magic.Graphics;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
@@ -6,6 +8,7 @@ using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Threading;
+using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
@@ -25,7 +28,10 @@ public sealed class GpuTexturesTests
     // The id of no file of the project.
     private const ulong MissingId = 8;
 
-    private static readonly byte[] _pixels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    private const ulong TargetId = 9;
+
+    // The 16 bytes of 2 x 2 texels.
+    private const string Pixels = "abcdefghijklmnop";
 
     [Fact]
     public void TheFirstAskGivesATextureThatLoads()
@@ -63,7 +69,7 @@ public sealed class GpuTexturesTests
 
         gpu.Present(graph.Finish());
 
-        Assert.Equal(_pixels, api.GetPixels(Assert.Single(api.Textures)));
+        Assert.Equal(Encoding.UTF8.GetBytes(Pixels), api.GetPixels(Assert.Single(api.Textures)));
     }
 
     [Fact]
@@ -125,23 +131,135 @@ public sealed class GpuTexturesTests
         Assert.Equal(GpuState.Ready, state);
     }
 
-    // A run whose project holds the file of the wall: a texture of 2 x 2 texels with one level.
+    [Fact]
+    public void ATextureThatLoadedAgainHasTheNewPixels()
+    {
+        FakeGraphicsApi api = new();
+        using TestRun run = CreateRun();
+        Log log = run.Get<Log>();
+        RenderGraph graph = new(new RenderState(log), log);
+        GpuResources gpu = new(api, run.Get<Threads>(), graph);
+        GpuTextures textures = new(run.Get<Assets>(), gpu, new TextureSettings(log), log);
+        Settle(run, textures, CreateParam(WallId));
+        run.WriteAsset<Texture>("Wall.tex", WallId, "ponmlkjihgfedcba");
+        Reload(run, textures, CreateParam(WallId));
+
+        gpu.Present(graph.Finish());
+
+        Assert.Equal(Encoding.UTF8.GetBytes("ponmlkjihgfedcba"), api.GetPixels(Assert.Single(api.Textures)));
+    }
+
+    [Fact]
+    public void ATextureThatLoadsAgainIsDestroyedOnlyWhenTheNewOneIsReady()
+    {
+        FakeGraphicsApi api = new();
+        using TestRun run = CreateRun();
+        GpuTextures textures = Create(run, api);
+        MaterialParam wall = CreateParam(WallId);
+        Settle(run, textures, wall);
+        textures.Get(wall, out uint before, out _);
+        run.WriteAsset<Texture>("Wall.tex", WallId, "ponmlkjihgfedcba");
+        api.IsUploadFull = true;
+        textures.Reload(WallId);
+
+        // The new texture loads, and then it waits for room in the upload ring.
+        run.UpdateUntil(() =>
+        {
+            textures.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
+            return textures.PendingCount > 0;
+        });
+
+        textures.Get(wall, out uint during, out _);
+        Assert.Equal(before, during);
+        Assert.Contains(new GpuTexture(before), api.Textures);
+    }
+
+    [Fact]
+    public void ATextureThatLoadedAgainWithAnotherSizeHasThatSize()
+    {
+        FakeGraphicsApi api = new();
+        using TestRun run = CreateRun();
+        GpuTextures textures = Create(run, api);
+        Settle(run, textures, CreateParam(WallId));
+        run.WriteAsset<Texture>("Wall.tex", WallId, "abcd");
+
+        Reload(run, textures, CreateParam(WallId));
+
+        Assert.Equal((1, 1), GetSize(api));
+    }
+
+    [Fact]
+    public void ARenderTextureThatLoadedAgainHasItsNewSize()
+    {
+        FakeGraphicsApi api = new();
+        using TestRun run = CreateRun();
+        GpuTextures textures = Create(run, api);
+        MaterialParam target = new() { RenderTexture = new AssetHandle<RenderTexture>(TargetId) };
+        Settle(run, textures, target);
+        run.WriteAsset<RenderTexture>("Mirror.target", TargetId, "32");
+
+        Reload(run, textures, target);
+
+        Assert.Equal((32, 32), GetSize(api));
+    }
+
+    // A run whose project holds the file of the wall and of a render texture. The text of the wall is its pixels: a
+    // square of one level. The text of the render texture is its width and its height.
     private static TestRun CreateRun() =>
         new(
-            [new TestAsset("Wall.tex", WallId, nameof(Texture))],
-            gem =>
-                gem.Provides(_ => new FixedImporter<Texture>(
-                    ".tex",
-                    new Texture
-                    {
-                        Width = 2,
-                        Height = 2,
-                        Format = TextureFormat.Rgba8Srgb,
-                        Pixels = _pixels,
-                        Levels = [new TextureLevel(2, 2, 0, 16)],
-                    }
-                ))
+            [
+                new TestAsset("Wall.tex", WallId, nameof(Texture), Pixels),
+                new TestAsset("Mirror.target", TargetId, nameof(RenderTexture), "64"),
+            ],
+            static gem =>
+                gem.Provides(static _ => new TextImporter<Texture>(".tex", ReadTexture))
+                    .Provides(static _ => new TextImporter<RenderTexture>(".target", ReadRenderTexture))
         );
+
+    private static Result<Texture> ReadTexture(string text)
+    {
+        int side = (int)Math.Sqrt(text.Length / 4);
+
+        return Result.Success(
+            new Texture
+            {
+                Width = side,
+                Height = side,
+                Format = TextureFormat.Rgba8Srgb,
+                Pixels = Encoding.UTF8.GetBytes(text),
+                Levels = [new TextureLevel(side, side, 0, text.Length)],
+            }
+        );
+    }
+
+    private static Result<RenderTexture> ReadRenderTexture(string text)
+    {
+        int side = int.Parse(text, CultureInfo.InvariantCulture);
+
+        return Result.Success(new RenderTexture { Width = side, Height = side });
+    }
+
+    // The size of the one texture on the GPU.
+    private static (int Width, int Height) GetSize(FakeGraphicsApi api)
+    {
+        TextureDescription made = api.GetDescription(Assert.Single(api.Textures));
+
+        return (made.Width, made.Height);
+    }
+
+    // Loads the texture again, as Core does when its file changed, until the new one is on the GPU or failed.
+    private static void Reload(TestRun run, GpuTextures textures, MaterialParam param)
+    {
+        textures.Reload(WallId);
+        textures.Reload(TargetId);
+        run.UpdateUntil(() =>
+        {
+            textures.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
+            return textures.Get(param, out _, out _) == GpuState.Ready;
+        });
+    }
 
     // The textures of the assets of the run, over the GPU in memory.
     private static GpuTextures Create(TestRun run, FakeGraphicsApi api)
