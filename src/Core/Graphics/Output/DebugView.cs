@@ -13,7 +13,7 @@ namespace Magic.Graphics.Output;
 /// </remarks>
 /// <param name="Gem">The gem that draws it, as the project lists it, or <c>Output</c> for a view of Core.</param>
 /// <param name="Name">Its name in its gem, unique there.</param>
-/// <param name="Summary">What it shows, in one sentence, for <c>query DebugViews.All</c>.</param>
+/// <param name="Summary">What it shows, in one sentence, for <c>query Debug.Views.All</c>.</param>
 public record DebugView(string Gem, string Name, string Summary)
 {
     /// <summary>
