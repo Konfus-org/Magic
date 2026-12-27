@@ -35,10 +35,11 @@ public interface IScript
     void Start(Entity owner, World world) { }
 
     /// <summary>
-    /// Ends the copy: its slot went, its entity was destroyed, or the world or the run ended.
+    /// Ends the copy: its slot went, its entity was destroyed, it threw, or the world or the run ended.
     /// </summary>
     /// <remarks>
-    /// Undo here what <see cref="Start"/> made, and free what the copy holds. Call it on the game thread.
+    /// Undo here what <see cref="Start"/> made, and free what the copy holds. It also follows a <see cref="Start"/> that
+    /// threw, so what is undone here can be made in part. Call it on the game thread.
     /// </remarks>
     void Stop() { }
 }
