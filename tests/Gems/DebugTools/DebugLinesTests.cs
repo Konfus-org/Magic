@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.Metrics;
 using Magic.Ecs;
 using Magic.Gem;
 using Magic.Graphics.Output;
@@ -8,6 +9,7 @@ using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
 using IDebugUI = Magic.Debugging.IDebugUI;
+using Metrics = Magic.Debugging.Metrics;
 
 namespace Magic.DebugTools.Tests;
 
@@ -94,6 +96,79 @@ public sealed class DebugLinesTests
     }
 
     [Fact]
+    public void TheLineOfTheFrameRateComesAfterHalfASecond()
+    {
+        using TestRun run = CreateRunWithFrameRate();
+        run.LateUpdate(run.CreateNextFrame());
+        run.Time.Advance(TimeSpan.FromSeconds(0.5));
+
+        run.LateUpdate(run.CreateNextFrame());
+
+        Assert.StartsWith("FPS:", Assert.Single(GetLines(run)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLineOfTheFrameRateDoesNotComeBeforeHalfASecond()
+    {
+        using TestRun run = CreateRunWithFrameRate();
+        run.LateUpdate(run.CreateNextFrame());
+        run.Time.Advance(TimeSpan.FromSeconds(0.499));
+
+        run.LateUpdate(run.CreateNextFrame());
+
+        Assert.Empty(GetLines(run));
+    }
+
+    [Fact]
+    public void TheLineOfTheFrameRateStaysTheSameUntilTheNextHalfSecond()
+    {
+        using TestRun run = CreateRunWithFrameRate();
+        using Meter meter = run.Get<Metrics>().CreateMeter("Test");
+        Histogram<double> frames = meter.CreateHistogram<double>(Metrics.RenderFrameDuration);
+        run.LateUpdate(run.CreateNextFrame());
+        run.Time.Advance(TimeSpan.FromSeconds(0.5));
+        run.LateUpdate(run.CreateNextFrame());
+        frames.Record(0.01);
+        run.Time.Advance(TimeSpan.FromSeconds(0.4));
+
+        run.LateUpdate(run.CreateNextFrame());
+
+        Assert.Equal(GetLines(run)[0], GetLines(run)[1]);
+    }
+
+    [Fact]
+    public void TheLineOfTheFrameRateIsReadAgainAfterTheNextHalfSecond()
+    {
+        using TestRun run = CreateRunWithFrameRate();
+        using Meter meter = run.Get<Metrics>().CreateMeter("Test");
+        Histogram<double> frames = meter.CreateHistogram<double>(Metrics.RenderFrameDuration);
+        run.LateUpdate(run.CreateNextFrame());
+        run.Time.Advance(TimeSpan.FromSeconds(0.5));
+        run.LateUpdate(run.CreateNextFrame());
+        frames.Record(0.01);
+        run.Time.Advance(TimeSpan.FromSeconds(0.5));
+
+        run.LateUpdate(run.CreateNextFrame());
+
+        Assert.StartsWith("FPS: 2 (10.0 ms)", GetLines(run)[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALineThatWasHiddenComesBackOnlyAfterHalfASecond()
+    {
+        using TestRun run = CreateRunWithFrameRate();
+        run.LateUpdate(run.CreateNextFrame());
+        run.Time.Advance(TimeSpan.FromSeconds(0.5));
+        run.Get<IDebugUI>().IsEnabled = false;
+        run.LateUpdate(run.CreateNextFrame());
+        run.Get<IDebugUI>().IsEnabled = true;
+
+        run.LateUpdate(run.CreateNextFrame());
+
+        Assert.Empty(GetLines(run));
+    }
+
+    [Fact]
     public void ALoadShowsWhatLoadsAndItsStep()
     {
         EndlessLoad load = new();
@@ -110,6 +185,15 @@ public sealed class DebugLinesTests
         run.LateUpdate(run.CreateNextFrame());
 
         Assert.Equal([$"Loading {TestRun.ProjectFolder}/Yard.domain...", "    Preparing 0 entities..."], GetLines(run));
+    }
+
+    // A run whose settings show the line of the frame rate.
+    private static TestRun CreateRunWithFrameRate()
+    {
+        TestRun run = new(ProvideUI, Registration.Register);
+        run.Get<DebugToolsSettings>().IsFrameRateShown = true;
+
+        return run;
     }
 
     private static void ProvideUI(GemDescription gem) =>
