@@ -1,4 +1,4 @@
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Development;
 using Magic.Files;
@@ -29,10 +29,10 @@ internal static class Program
         // With no run, no gem gives its types yet: Core's are enough for the project file and the file of the settings.
         JsonDialect json = JsonDialect.CreateCore();
         Settings settings = new(app, files, json, log);
-        Result read = Config.Read(commandLine, app, settings, files, json, log);
+        Result read = LaunchOptions.Read(commandLine, app, settings, files, json, log);
         if (!read.Ok)
         {
-            log.Critical($"Couldn't run the command line: {read.Error}");
+            log.Critical($"The command line was not run: {read.Error}");
 
             return 1;
         }

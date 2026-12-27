@@ -1,4 +1,4 @@
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Files;
 using Magic.Setting;
 using Magic.Testing;
@@ -6,7 +6,7 @@ using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
-namespace Magic.Host.Tests.CommandLine;
+namespace Magic.Host.Tests.CLI;
 
 /// <summary>
 /// The command line of the process, as it sets the app and the settings.
@@ -15,7 +15,7 @@ namespace Magic.Host.Tests.CommandLine;
 /// <c>open</c> sets the project, and each option applies before its command. A line with no command or with an unknown
 /// option does not apply.
 /// </remarks>
-public sealed class ConfigTests
+public sealed class LaunchOptionsTests
 {
     private const string ProjectPath = "Game/Game.magic";
 
@@ -85,7 +85,7 @@ public sealed class ConfigTests
     }
 
     private static Result Read(TestRun run, params string[] commandLine) =>
-        Config.Read(
+        LaunchOptions.Read(
             commandLine,
             run.Get<App>(),
             run.Get<Settings>(),

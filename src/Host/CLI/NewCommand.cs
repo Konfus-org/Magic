@@ -2,8 +2,9 @@ using System.CommandLine;
 using System.ComponentModel;
 using System.Diagnostics;
 using Magic.Debugging;
+using ParsedCommand = System.CommandLine.Command;
 
-namespace Magic.CommandLine;
+namespace Magic.CLI;
 
 /// <summary>
 /// <c>new</c>: makes a project or gem from the <c>dotnet new</c> templates of Magic, and passes on each option that
@@ -15,11 +16,11 @@ namespace Magic.CommandLine;
 /// </remarks>
 internal static class NewCommand
 {
-    public static Command CreateCommand(Log log)
+    public static ParsedCommand CreateCommand(Log log)
     {
         Argument<string> template = new("template") { Description = "Which template: X in dotnet new magic-X" };
         Argument<string> name = new("name") { Description = "What to call it" };
-        Command make = new("new", "Makes a project or gem from Magic's dotnet new templates") { template, name };
+        ParsedCommand make = new("new", "Makes a project or gem from Magic's dotnet new templates") { template, name };
 
         // Options Magic doesn't know, like -o or --force, go to dotnet new.
         make.TreatUnmatchedTokensAsErrors = false;
@@ -44,11 +45,11 @@ internal static class NewCommand
                 // Holds the terminal until dotnet new ends: at launch nothing else runs yet.
                 process.WaitForExit();
                 if (process.ExitCode != 0)
-                    log.Error($"Couldn't make {name} from {fullTemplate}: dotnet exited with code {process.ExitCode}.");
+                    log.Error($"{name} was not made from {fullTemplate}: dotnet exited with code {process.ExitCode}.");
             }
             catch (Win32Exception ex)
             {
-                log.Error($"Couldn't make {name} from {fullTemplate}: dotnet didn't start: {ex.Message}");
+                log.Error($"{name} was not made from {fullTemplate}: dotnet did not start: {ex.Message}");
             }
         }
     }

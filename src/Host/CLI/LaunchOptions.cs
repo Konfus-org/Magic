@@ -6,18 +6,19 @@ using Magic.Files;
 using Magic.Projects;
 using Magic.Setting;
 using Magic.Utils;
+using ParsedCommand = System.CommandLine.Command;
 
-namespace Magic.CommandLine;
+namespace Magic.CLI;
 
 /// <summary>
-/// What the command line sets for the process: <c>open</c> and a project, or <c>new</c> and a template, and the options
-/// that say how the process runs.
+/// What the command line that Magic starts with sets for the process: <c>open</c> and a project, or <c>new</c> and a
+/// template, and the options that say how the process runs.
 /// </summary>
 /// <remarks>
 /// Magic reads it one time, before the first run, so a restart keeps it. The CLI runs the lines that come after
 /// it. Only <c>open</c> runs a project: each other command does its job, and then Magic exits.
 /// </remarks>
-internal static class Config
+internal static class LaunchOptions
 {
     /// <summary>
     /// Applies <paramref name="commandLine"/> to the process, or returns why it does not apply.
@@ -32,10 +33,12 @@ internal static class Config
     )
     {
         Argument<string> path = new("project") { Description = "The .magic file to run" };
-        Command open = new("open", "Opens the project at the given path and runs it") { path };
+        ParsedCommand open = new("open", "Opens the project at the given path and runs it") { path };
         open.SetAction(parsed => OpenProject(app, files, json, parsed.GetRequiredValue(path), log));
 
-        RootCommand root = new("Magic CLI.\nAllows interaction with the Magic game engine from the command line.")
+        RootCommand root = new(
+            "Magic's command line.\nOpens a project of the Magic game engine, or makes a new project or gem."
+        )
         {
             Subcommands = { open, NewCommand.CreateCommand(log) },
             Options =

@@ -1,11 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Threading.Channels;
-using Magic.CLI;
 using Magic.Debugging;
 using Magic.Utils;
 
-namespace Magic.CommandLine;
+namespace Magic.CLI;
 
 /// <summary>
 /// The terminal Magic runs in.
@@ -153,7 +152,7 @@ internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>,
         if (!Console.IsInputRedirected)
         {
             lock (_screen)
-                Console.Error.Write($"{ClearLine}Welcome to the magic CLI, type 'help' for commands.\n{Prompt}");
+                Console.Error.Write($"{ClearLine}Welcome to the CLI, type 'help' for commands.\n{Prompt}");
         }
 
         ChannelWriter<string> lines = _app.Owner is not null ? _ownerMessages.Writer : _lines.Writer;
