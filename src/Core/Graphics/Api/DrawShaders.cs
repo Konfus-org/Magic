@@ -17,7 +17,7 @@ public readonly record struct DrawShaders(ShaderEntry Vertex, ShaderEntry Pixel)
 
     /// <summary>
     /// Clamps the depth of what lies outside the near and the far planes to them, instead of clipping it, as an
-    /// orthographic shadow view does so that a caster between the light and its near plane still casts.
+    /// orthographic caster view does so that a caster between the light and its near plane still casts.
     /// </summary>
     /// <remarks>
     /// Source: <c>unclipped_depth</c> of <c>UNCLIPPED_DEPTH_ORTHO</c>, Bevy v0.20.1

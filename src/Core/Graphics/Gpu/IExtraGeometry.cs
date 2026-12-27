@@ -22,7 +22,7 @@ namespace Magic.Graphics.Gpu;
 public interface IExtraGeometry
 {
     /// <summary>
-    /// The extra geometry of each mesh of <paramref name="model"/>, by the mesh's index, or why it could not load.
+    /// The extra geometry of each mesh of <paramref name="model"/>, by the mesh's index, or why it did not load.
     /// </summary>
     /// <remarks>
     /// It runs on a worker, for several models at the same time. <paramref name="loaded"/> is the model that

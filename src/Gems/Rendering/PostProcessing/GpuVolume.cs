@@ -5,7 +5,8 @@ using Magic.Ecs.Components;
 namespace Magic.PostProcessing;
 
 /// <summary>
-/// The twin of <c>GpuVolume</c> in <c>PostProcessing/Effect/IPointEffect.slang</c>: where a <see cref="Volume"/> is, or everywhere.
+/// The twin of <c>GpuVolume</c> in <c>PostProcessing/Effect/IPointEffect.slang</c>: where a
+/// <see cref="Volume"/> is, or everywhere.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct GpuVolume

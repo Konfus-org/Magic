@@ -44,7 +44,8 @@ internal sealed class Renderer
     // bounding sphere with this, to pick the instances that draw as their impostor.
     // An instance switches to its impostor where a texel of a view covers one pixel, so this also sets the switch:
     // 512 pixels across. Over 8 views, 512 texels make an atlas of 4096 texels, the size of Godot-Octahedral-Impostors'
-    // default atlas (256 texels over 16 views): three such atlases of a mesh take 256 MB of VRAM with their mips.
+    // default atlas (256 texels over 16 views): three such atlases of a mesh take 256 MB of device memory with
+    // their mips.
     private const int FrameTexels = 512;
 
     // The texels along each side of an atlas.

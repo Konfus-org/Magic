@@ -14,7 +14,7 @@ public enum RenderFailureKind : byte
     Pass,
 
     /// <summary>
-    /// A texture, buffer or other GPU resource that the frame could not get.
+    /// A texture, buffer or other GPU resource that the frame did not get.
     /// </summary>
     Resource,
 

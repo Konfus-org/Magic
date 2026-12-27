@@ -300,7 +300,7 @@ internal sealed class Renderer
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
 
-    // casters with the views that shadows draws in this frame after its own.
+    // casters with the views that state draws in this frame after its own.
     private static CasterViews AddViews(ViewState state, in CasterViews casters)
     {
         int first = casters.ClipFromWorld.Length;
@@ -339,8 +339,7 @@ internal sealed class Renderer
         };
     }
 
-    // The resource at index in handles, named as prefix and the
-    // index, made the first time it is asked for.
+    // The handle at index in handles, named as prefix and the index, made the first time it is asked for.
     private static ResourceHandle<T> GetHandle<T>(List<ResourceHandle<T>> handles, string prefix, int index)
         where T : struct
     {
