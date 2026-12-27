@@ -51,14 +51,43 @@ public sealed class GpuMeshesTests
     }
 
     [Fact]
-    public void AModelThatLoadedIsOnTheGpuAfterTheUpdate()
+    public void TheIndicesOfAModelThatLoadedAreOnTheGpu()
     {
+        FakeGraphicsApi api = new();
         using TestRun run = CreateRun();
-        GpuMeshes meshes = Create(run, new FakeGraphicsApi());
+        RenderGraph graph = CreateGraph(run);
+        GpuResources gpu = new(api, run.Get<Threads>(), graph);
+        GpuMeshes meshes = new(run.Get<Assets>(), gpu, null, run.Get<Log>());
+        Settle(run, meshes, new AssetHandle<Model>(CrateId));
 
-        GpuResource<GpuModel> crate = Settle(run, meshes, new AssetHandle<Model>(CrateId));
+        gpu.Present(graph.Finish());
 
-        Assert.Equal(GpuState.Ready, crate.State);
+        Assert.Equal([2, 0, 1], api.GetRows<uint>(meshes.Indices.Id)[..3]);
+    }
+
+    [Fact]
+    public void ThePositionsOfAModelThatLoadedAreOnTheGpuAsStepsFromTheCenterOfTheMesh()
+    {
+        FakeGraphicsApi api = new();
+        using TestRun run = CreateRun();
+        RenderGraph graph = CreateGraph(run);
+        GpuResources gpu = new(api, run.Get<Threads>(), graph);
+        GpuMeshes meshes = new(run.Get<Assets>(), gpu, null, run.Get<Log>());
+        Settle(run, meshes, new AssetHandle<Model>(CrateId));
+
+        gpu.Present(graph.Finish());
+
+        // The box of the crate is 4 x 4 x 6 around (2, 2, 3), so its steps are 1 / 8192.
+        Assert.Equal(
+            [new Vector3(0, 0, 0), new Vector3(2, 4, 6), new Vector3(4, 2, 2)],
+            [Unpack(0), Unpack(1), Unpack(2)]
+        );
+        Vector3 Unpack(int vertex)
+        {
+            ReadOnlySpan<ushort> counts = api.GetRows<ushort>(meshes.Vertices.Id).AsSpan(vertex * 12, 3);
+
+            return new Vector3(2, 2, 3) + ((new Vector3(counts[0], counts[1], counts[2]) - new Vector3(32_768)) / 8192);
+        }
     }
 
     [Fact]
@@ -95,7 +124,7 @@ public sealed class GpuMeshesTests
 
         string? why = meshes.GetError(missing);
 
-        Assert.NotNull(why);
+        Assert.Contains($"{MissingId}", why, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -129,7 +158,7 @@ public sealed class GpuMeshesTests
                                     new() { Position = new Vector3(2, 4, 6) },
                                     new() { Position = new Vector3(4, 2, 2) },
                                 },
-                                Indices = new uint[] { 0, 1, 2 },
+                                Indices = new uint[] { 2, 0, 1 },
                             },
                         ],
                     }
@@ -137,16 +166,14 @@ public sealed class GpuMeshesTests
         );
 
     // The models of the assets of the run, over the GPU in memory.
-    private static GpuMeshes Create(TestRun run, FakeGraphicsApi api)
+    private static GpuMeshes Create(TestRun run, FakeGraphicsApi api) =>
+        new(run.Get<Assets>(), new GpuResources(api, run.Get<Threads>(), CreateGraph(run)), null, run.Get<Log>());
+
+    private static RenderGraph CreateGraph(TestRun run)
     {
         Log log = run.Get<Log>();
 
-        return new(
-            run.Get<Assets>(),
-            new GpuResources(api, run.Get<Threads>(), new RenderGraph(new RenderState(log), log)),
-            null,
-            log
-        );
+        return new RenderGraph(new RenderState(log), log);
     }
 
     // Asks for the model in each frame until it loads no more, and gives it then. A worker loads the file, so the

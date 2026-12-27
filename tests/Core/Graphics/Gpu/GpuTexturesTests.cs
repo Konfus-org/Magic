@@ -25,6 +25,8 @@ public sealed class GpuTexturesTests
     // The id of no file of the project.
     private const ulong MissingId = 8;
 
+    private static readonly byte[] _pixels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+
     [Fact]
     public void TheFirstAskGivesATextureThatLoads()
     {
@@ -49,14 +51,31 @@ public sealed class GpuTexturesTests
     }
 
     [Fact]
-    public void ATextureThatLoadedIsOnTheGpuAfterTheUpdate()
+    public void ThePixelsOfATextureThatLoadedAreOnTheGpu()
     {
+        FakeGraphicsApi api = new();
         using TestRun run = CreateRun();
-        GpuTextures textures = Create(run, new FakeGraphicsApi());
+        Log log = run.Get<Log>();
+        RenderGraph graph = new(new RenderState(log), log);
+        GpuResources gpu = new(api, run.Get<Threads>(), graph);
+        GpuTextures textures = new(run.Get<Assets>(), gpu, new TextureSettings(log), log);
+        Settle(run, textures, CreateParam(WallId));
 
-        GpuState state = Settle(run, textures, CreateParam(WallId));
+        gpu.Present(graph.Finish());
 
-        Assert.Equal(GpuState.Ready, state);
+        Assert.Equal(_pixels, api.GetPixels(Assert.Single(api.Textures)));
+    }
+
+    [Fact]
+    public void ATextureHasTheFormatOfItsAsset()
+    {
+        FakeGraphicsApi api = new();
+        using TestRun run = CreateRun();
+        GpuTextures textures = Create(run, api);
+
+        Settle(run, textures, CreateParam(WallId));
+
+        Assert.Equal(GpuFormat.R8G8B8A8Srgb, api.GetDescription(Assert.Single(api.Textures)).Format);
     }
 
     [Fact]
@@ -117,8 +136,8 @@ public sealed class GpuTexturesTests
                     {
                         Width = 2,
                         Height = 2,
-                        Format = TextureFormat.Rgba8Unorm,
-                        Pixels = new byte[16],
+                        Format = TextureFormat.Rgba8Srgb,
+                        Pixels = _pixels,
                         Levels = [new TextureLevel(2, 2, 0, 16)],
                     }
                 ))

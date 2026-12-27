@@ -35,14 +35,29 @@ public sealed class PositionGridTests
         Assert.Equal(new Vector3(MathF.Round(steps.X), MathF.Round(steps.Y), MathF.Round(steps.Z)), steps);
     }
 
-    [Fact]
-    public void AWiderBoxNeverHasAFinerStep()
+    [Theory]
+    [InlineData(16_383, 0.5f)]
+    [InlineData(16_384, 1)]
+    [InlineData(32_766, 1)]
+    [InlineData(32_767, 2)]
+    [InlineData(65_532, 2)]
+    [InlineData(65_533, 4)]
+    public void TheStepDoublesWhenTheBoxIsWiderThanItsCounts(float half, float step)
     {
-        float narrow = PositionGrid.GetStep(half: 1, reach: 1);
+        float got = PositionGrid.GetStep(half, reach: half);
 
-        float wide = PositionGrid.GetStep(half: 2, reach: 2);
+        Assert.Equal(step, got);
+    }
 
-        Assert.True(wide >= narrow);
+    [Theory]
+    [InlineData(1 << 22, 1)]
+    [InlineData(1 << 23, 2)]
+    [InlineData(1 << 24, 4)]
+    public void AStepIsNoFinerThanTheFloatsAtTheFarthestCoordinate(float reach, float step)
+    {
+        float got = PositionGrid.GetStep(half: 1, reach);
+
+        Assert.Equal(step, got);
     }
 
     [Fact]

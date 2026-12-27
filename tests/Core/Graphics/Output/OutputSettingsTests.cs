@@ -32,14 +32,16 @@ public sealed class OutputSettingsTests
     }
 
     [Fact]
-    public void APaletteKeepsNoMoreColorsThanItsLimit()
+    public void APaletteKeepsTheFirstColorsUpToItsLimit()
     {
-        OutputSettings output = new(new Log(new FakeTime()))
-        {
-            Palette = [.. Enumerable.Repeat(new Color(1, 1, 1), OutputSettings.MaxPaletteColors + 1)],
-        };
+        Color[] given =
+        [
+            .. Enumerable.Range(0, OutputSettings.MaxPaletteColors + 1).Select(static i => new Color(i / 255f, 0, 0)),
+        ];
 
-        Assert.Equal(OutputSettings.MaxPaletteColors, output.Palette.Length);
+        OutputSettings output = new(new Log(new FakeTime())) { Palette = [.. given] };
+
+        Assert.Equal(given[..OutputSettings.MaxPaletteColors], output.Palette);
     }
 
     [Fact]

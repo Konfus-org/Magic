@@ -135,10 +135,10 @@ public sealed class GpuMaterialsTests
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
         Settle(run, materials, CreateInstance(PaintId));
-
         LoadPaint(run).Transparency = Transparency.Masked;
 
         materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
         materials.TryGet(CreateInstance(PaintId), out GpuMaterial paint);
         Assert.Equal(AlphaMode.Mask, paint.AlphaMode);
     }
@@ -151,14 +151,10 @@ public sealed class GpuMaterialsTests
         Material material = LoadPaint(run);
         material.Transmission = new MaterialTransmission();
         Settle(run, materials, CreateInstance(PaintId));
-
-        // The set command of the CLI writes a member of the object that the material holds.
-        run.Get<JsonDialect>()
-            .FindJsonType(typeof(MaterialTransmission))
-            .Value?.Properties.Single(static member => member.Name == nameof(MaterialTransmission.Specular))
-            .Set?.Invoke(material.Transmission, 0.5f);
+        SetMember(run, material.Transmission, nameof(MaterialTransmission.Specular), 0.5f);
 
         materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
         materials.TryGet(CreateInstance(PaintId), out GpuMaterial paint);
         Assert.Equal(BatchPhase.Transmissive, paint.Phase);
     }
@@ -169,14 +165,11 @@ public sealed class GpuMaterialsTests
         using TestRun run = CreateRun();
         GpuMaterials materials = Create(run, new FakeGraphicsApi());
         Settle(run, materials, CreateInstance(PaintId));
-
-        // The set command of the CLI replaces them through the JSON type, as they are init only in C#.
-        JsonPropertyInfo? replaced = run.Get<JsonDialect>()
-            .FindJsonType(typeof(Material))
-            .Value?.Properties.Single(static member => member.Name == nameof(Material.Params));
-        replaced?.Set?.Invoke(LoadPaint(run), new MaterialParamDictionary { ["Tint"] = new Color(0.75f, 0.5f, 0.25f) });
+        MaterialParamDictionary replaced = new() { ["Tint"] = new Color(0.75f, 0.5f, 0.25f) };
+        SetMember(run, LoadPaint(run), nameof(Material.Params), replaced);
 
         materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
         materials.TryGetParams(CreateInstance(PaintId), out _, out ReadOnlySpan<byte> row);
         Assert.Equal([0.75f, 0.5f, 0.25f, 1], MemoryMarshal.Cast<byte, float>(row).ToArray());
     }
@@ -222,6 +215,19 @@ public sealed class GpuMaterialsTests
     private static Material LoadPaint(TestRun run) =>
         run.Wait(run.Get<Assets>().LoadAsync(new AssetHandle<Material>(PaintId), null, CancellationToken.None)).Value
         ?? throw new InvalidOperationException("The paint did not load.");
+
+    // Sets a member that is init only in C# through its JSON type, as the set command of the CLI does.
+    private static void SetMember<T>(TestRun run, T of, string name, object value)
+        where T : class
+    {
+        JsonTypeInfo type =
+            run.Get<JsonDialect>().FindJsonType(typeof(T)).Value
+            ?? throw new InvalidOperationException($"The dialect has no {typeof(T).Name}.");
+        Action<object, object?> set =
+            type.Properties.Single(member => member.Name == name).Set
+            ?? throw new InvalidOperationException($"The member {name} cannot be set.");
+        set(of, value);
+    }
 
     // Asks for the material in each frame until it is there, and gives it then. Workers load the file and reflect
     // the shader, so the material has no frame in which it must arrive.

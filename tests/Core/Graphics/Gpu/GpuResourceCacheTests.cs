@@ -52,14 +52,14 @@ public sealed class GpuResourceCacheTests
     }
 
     [Fact]
-    public void AnAssetThatDidNotLoadHasAnError()
+    public void TheErrorOfAnAssetThatDidNotLoadIsTheReasonOfItsLoad()
     {
         GpuResourceCache<string, int> cache = new(new Uploader { Fails = true }, new Log(new FakeTime()));
         cache.Get(Asset);
 
         cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
-        Assert.NotNull(cache.GetError(Asset));
+        Assert.Equal(Uploader.Reason, cache.GetError(Asset));
     }
 
     [Fact]
@@ -193,6 +193,8 @@ public sealed class GpuResourceCacheTests
     // Loads each asset at once, and gives each upload the next number as its value on the GPU.
     private sealed class Uploader : IGpuUpload<string, int>
     {
+        public const string Reason = "The file is not an asset.";
+
         private int _uploads;
 
         public bool Fails { get; set; }
@@ -202,7 +204,7 @@ public sealed class GpuResourceCacheTests
         public List<int> Freed { get; } = [];
 
         public Task<Result<string>> LoadAsync(ulong id, CancellationToken cancel) =>
-            Task.FromResult(Fails ? Result.Failure("The file is not an asset.") : Result.Success("source"));
+            Task.FromResult(Fails ? Result.Failure(Reason) : Result.Success("source"));
 
         public GpuResource<int> Upload(in RenderFrame frame, ulong id, string source) =>
             IsFull ? new GpuResource<int>(GpuState.Loading, 0) : new GpuResource<int>(GpuState.Ready, ++_uploads);
