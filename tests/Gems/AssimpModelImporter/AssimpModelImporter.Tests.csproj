@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The tests of the AssimpModelImporter gem: one class each. -->
+  <!-- The tests of the AssimpModelImporter gem: one class each, over files in memory. They call the native library. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -12,6 +12,14 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Gems/AssimpModelImporter/AssimpModelImporter.csproj" />
-    <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
   </ItemGroup>
+  <!-- In a run, the load context of the gem finds its native libraries in their runtimes folder. The tests have no such
+       context, so they need the libraries beside the assembly. -->
+  <Target Name="CopyNativeLibrariesBesideTheTests" AfterTargets="CopyFilesToOutputDirectory">
+    <ItemGroup>
+      <_NativeBesideTheTests Include="$(OutDir)runtimes/$(MagicNativeRid)/native/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_NativeBesideTheTests)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

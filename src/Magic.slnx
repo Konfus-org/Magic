@@ -60,12 +60,20 @@
     <File Path="../docs/TOOLS.md" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="../tests/Analyzers/Analyzers.Tests.csproj" />
     <Project Path="../tests/Core/Core.Tests.csproj" />
     <Project Path="../tests/Gems/ArchEcs/ArchEcs.Tests.csproj" />
+    <Project Path="../tests/Gems/AssimpModelImporter/AssimpModelImporter.Tests.csproj" />
     <Project Path="../tests/Gems/Bridge/Bridge.Tests.csproj" />
     <Project Path="../tests/Gems/CSharpScripting/CSharpScripting.Tests.csproj" />
+    <Project Path="../tests/Gems/DebugTools/DebugTools.Tests.csproj" />
+    <Project Path="../tests/Gems/DomainImporter/DomainImporter.Tests.csproj" />
+    <Project Path="../tests/Gems/ImGuiDebugUI/ImGuiDebugUI.Tests.csproj" />
+    <Project Path="../tests/Gems/PrefabImporter/PrefabImporter.Tests.csproj" />
     <Project Path="../tests/Gems/SaveFiles/SaveFiles.Tests.csproj" />
     <Project Path="../tests/Gems/ScriptStreamer/ScriptStreamer.Tests.csproj" />
+    <Project Path="../tests/Gems/SdlPlatform/SdlPlatform.Tests.csproj" />
+    <Project Path="../tests/Gems/SdlTextureImporter/SdlTextureImporter.Tests.csproj" />
     <Project Path="../tests/Gems/Terrain/Terrain.Tests.csproj" />
     <Project Path="../tests/Host/Host.Tests.csproj" />
     <Project Path="../tests/Testing/Testing.csproj" />
