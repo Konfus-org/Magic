@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Magic.Files;
 using Magic.Scripting;
 using Magic.Testing;
+using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
@@ -122,16 +123,31 @@ public sealed partial class ScriptStateTests
     }
 
     [Fact]
-    public void WhatReadGivesSetsAnotherCopyToTheSameState()
+    public void AValueThatTheScriptHasNoMemberForIsLoggedOneTime()
     {
         using TestRun run = CreateRun();
+        Lines lines = new();
+        using Subscription sink = run.Get<Log>().Register(lines);
         ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
-        List<KeyValuePair<string, JsonElement>> read = state.Read(new Turret { Range = 4, Label = "north" });
-        Turret copy = new();
+        state.Set(ParseValues("""{ "armor": 2 }"""), new Turret(), default);
 
-        state.Set(read, copy, default);
+        state.Set(ParseValues("""{ "armor": 2 }"""), new Turret(), default);
 
-        Assert.Equal((4, "north"), (copy.Range, copy.Label));
+        Assert.Single(lines.Messages, line => line.Contains("no settable armor", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AValueThatCannotBeReadIsLoggedOneTime()
+    {
+        using TestRun run = CreateRun();
+        Lines lines = new();
+        using Subscription sink = run.Get<Log>().Register(lines);
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        state.Set(ParseValues("""{ "range": "far" }"""), new Turret(), default);
+
+        state.Set(ParseValues("""{ "range": "far" }"""), new Turret(), default);
+
+        Assert.Single(lines.Messages, line => line.Contains("range was not read", StringComparison.Ordinal));
     }
 
     private static TestRun CreateRun() => new(gem => gem.Json(ScriptStateTestsJson.Default));

@@ -53,29 +53,19 @@ public sealed class PacingTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(3)]
-    [InlineData(8)]
-    public void AnEntityIsDueOneTimeInEachInterval(int interval)
+    [InlineData(0, 0u, 3, true)]
+    [InlineData(0, 1u, 3, false)]
+    [InlineData(0, 2u, 3, false)]
+    [InlineData(0, 3u, 3, true)]
+    [InlineData(1, 0u, 3, false)]
+    [InlineData(1, 2u, 3, true)]
+    [InlineData(5, 4u, 1, true)]
+    public void AnEntityIsDueInOneFrameOfEachIntervalByItsId(int id, uint frame, int interval, bool expected)
     {
-        Entity entity = new(5, 0, 0);
-        int due = 0;
-        for (uint frame = 0; frame < interval * 4; frame++)
-        {
-            if (Pacing.IsDue(entity, frame, interval))
-                due++;
-        }
+        Entity entity = new(id, 0, 0);
 
-        Assert.Equal(4, due);
-    }
+        bool isDue = Pacing.IsDue(entity, frame, interval);
 
-    [Fact]
-    public void TwoEntitiesAreDueInDifferentFrames()
-    {
-        bool first = Pacing.IsDue(new Entity(0, 0, 0), frameIndex: 0, intervalFrames: 2);
-
-        bool second = Pacing.IsDue(new Entity(1, 0, 0), frameIndex: 0, intervalFrames: 2);
-
-        Assert.NotEqual(first, second);
+        Assert.Equal(expected, isDue);
     }
 }
